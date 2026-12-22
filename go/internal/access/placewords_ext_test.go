@@ -8,7 +8,9 @@ import (
 )
 
 // PageSeenBy and PageMark, which say a page's place by its slug, for each
-// kind of place and spelling, with users and before them.
+// kind of place, with users and before them; no words for a slug spelled
+// another way (~/Alice/Home/x, ops/../dev/x), which names no page: no one
+// sees one there.
 func TestWhoSeesAPageInWords(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
@@ -27,11 +29,9 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		"\nseen by: the space dev (@dev: alice and carol; its folder is dev/). Not for a page or task outside the space"
 	const devTitle = "dev: alice and carol see this page"
 	want := map[string][2]string{
-		"~/alice/home/x": {alices, ""}, "~/alice/home/index": {alices, ""}, "~/Alice/Home/x": {alices, ""},
-		"~/bob/home/../alice/x": {alices, ""},
-		"~/bob/home/x":          {"\nseen by: only bob (a private page, in ~/bob/home/)", ""},
-		"dev/x":                 {devs, devTitle}, "dev/index": {devs, devTitle}, "Dev/x": {devs, devTitle},
-		"ops/../dev/x": {devs, devTitle},
+		"~/alice/home/x": {alices, ""}, "~/alice/home/index": {alices, ""},
+		"~/bob/home/x": {"\nseen by: only bob (a private page, in ~/bob/home/)", ""},
+		"dev/x":        {devs, devTitle}, "dev/index": {devs, devTitle},
 		"ops/x": {"\nseen by: the space ops (@ops: bob; its folder is ops/). Not for a page or task outside the space",
 			"ops: bob sees this page"},
 		"nobody/x": {"\nseen by: the space nobody (no entry: nobody; its folder is nobody/). Not for a page or task outside the space",
@@ -39,6 +39,13 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		// The group alice's folder, never the user alice's.
 		"alice/x": {"\nseen by: the space alice (no entry: nobody; its folder is alice/). Not for a page or task outside the space",
 			"alice: nobody sees this page"},
+	}
+	for _, slug := range []string{"~/Alice/Home/x", "~/bob/home/../alice/x", "Dev/x", "ops/../dev/x"} {
+		for _, who := range []string{"alice", "bob", "carol"} {
+			if ac.CanSee(AsUser(who), slug) {
+				t.Errorf("%s sees %s, which no words say", who, slug)
+			}
+		}
 	}
 	for _, slug := range slugs {
 		if got := [2]string{ac.PageSeenBy(slug), ac.PageMark(slug, AsUser("alice")).Title}; got != want[slug] {

@@ -129,6 +129,7 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 // not in git yet that couldn't be committed first), says what it left,
 // not the commit's error, git's text (which may name a path on the server).
 func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a page's text not in git yet, and git's commit failing")
 	wk := wikitest.ImportOpWiki(t)
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
 		t.Fatal(err)

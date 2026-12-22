@@ -611,7 +611,8 @@ func entriesUser(name, more string) string {
 // private/ghost/, groups/nobody/, Private/Alice/, private/alice.md,
 // groups/x_y/), as a folder left by hand. Each commit's message names what
 // it did ("Create private/alice/diary"); the move's is wikitest's
-// OldLayoutMove. Made as wikitest.OldLayout makes a wiki: on one store.
+// OldLayoutMove. Made as wikitest.OldLayout makes a wiki: on one store,
+// under git alone, which its callers ask (storeOnDiskOnly).
 func oldLayout(t *testing.T) *Content {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -623,13 +624,8 @@ func oldLayout(t *testing.T) *Content {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
-	landed := map[string]bool{} // on the SQLite store: the rels landed there
 	commit := func(msg string, rels ...string) {
 		t.Helper()
-		if store.OpenerInUse() != nil {
-			x3OldLayoutLand(t, cn, msg, landed, rels...)
-			return
-		}
 		var paths []string
 		for _, rel := range rels {
 			paths = append(paths, at(rel))

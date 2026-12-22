@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/layouttest"
 
 	"zonewiki/internal/people"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -37,6 +38,7 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 	})
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
+	storetest.GitOn(t, wk.Store) // the view's menu has History and Watch
 	for _, c := range []struct {
 		who, chip string
 		sees      bool
@@ -56,6 +58,9 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 				t.Errorf("%s's %s: chip %q, want %q", c.who, name, got, c.chip)
 			}
 		}
+		if !strings.Contains(view.Body.String(), `menu-watch"`) || !strings.Contains(view.Body.String(), `href="/history/main/x"`) {
+			t.Errorf("%s's view menu: no Watch or History", c.who)
+		}
 		b := edit.Body.String()
 		if strings.Contains(b, "commit-file-form") {
 			t.Errorf("%s's editor has Commit", c.who)
@@ -67,7 +72,7 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 				t.Errorf("%s's editor menu: no %s", c.who, want)
 			}
 		}
-		for _, not := range []string{`data-action="print"`, `href="/history/main/x"`, `id="present-btn"`, "menu-watch", `data-action="tell"`, `data-action="privacy"`, `value="page"`} {
+		for _, not := range []string{`data-action="print"`, `href="/history/main/x"`, `id="present-btn"`, `menu-watch"`, `data-action="tell"`, `data-action="privacy"`, `value="page"`} {
 			if strings.Contains(b, not) {
 				t.Errorf("%s's editor menu has the view's %s", c.who, not)
 			}

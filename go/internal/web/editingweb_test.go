@@ -126,7 +126,8 @@ func pageHashAskAnswer(t *testing.T, wk *wiki.Wiki, user, slug string) map[strin
 // no line.
 func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WritePage(t, wk, "main/p.md")
+	text := "# P\n"
+	wikitest.ByHand(t, wk, "main/p.md", &text)
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	h := gateSignedIn(t, wk)
 	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}

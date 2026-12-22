@@ -15,7 +15,8 @@ import (
 
 // With ZONE_SYNC on, an upload, the files of an md import and the copies
 // a move takes along each have their bytes synced before their name is
-// there; off, none of them is.
+// there; off, none of them is but a move's copy in another space's store,
+// on disk before the old one goes whatever ZONE_SYNC says (docs/spec/tasks.md).
 func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
@@ -48,7 +49,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		if err := moveLandingPage(mwph, mw, "main/x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 			t.Fatal(err)
 		}
-		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) != map[bool]int{true: 1, false: 0}[on] {
+		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) != 1 {
 			t.Errorf("ZONE_SYNC %v: the move's copy synced %q", on, got)
 		}
 	}

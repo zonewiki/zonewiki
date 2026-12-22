@@ -148,8 +148,15 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 				t.Errorf("%s: the journal's task is read as %q's", name, task.Owner)
 			}
 		}
-		if got := ac.TaskFiles.OpenOf(journalOwner); len(got) != 0 { // no store of the space to keep them
-			t.Errorf("%s: the journal's file holds %d tasks", name, len(got))
+		kept := 0 // on git no store of the space to read them from
+		if store.OpenerInUse() != nil {
+			kept = 1 // the one database holds the file still, left as it is
+		}
+		if err := accessStat(ac, "~/alice/journal/_tasks/tasks.json"); err != nil {
+			t.Errorf("%s: the journal's file isn't left as it was: %v", name, err)
+		}
+		if got := ac.TaskFiles.OpenOf(journalOwner); len(got) != kept {
+			t.Errorf("%s: the journal's file holds %d tasks, want %d", name, len(got), kept)
 		}
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -118,21 +119,24 @@ func TestAccessWithUsers(t *testing.T) {
 
 // What lies in ~/ under a name of no user is stray, a user's own and
 // private spaces' folders never: not named yet (no users) every folder
-// there is listed, once each, a file there (no store's folder) none.
+// there is listed, once each; a file there is no store's folder on disk,
+// so not listed, but one the store that keeps every space holds is.
 func TestStrayPrivate(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	for _, rel := range []string{"~/alice/home/a.md", "~/alice/journal/j.md", "~/carol/home/c.md", "~/carol/journal/d.md", "~/loose.md"} {
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-		mustDo(t, os.MkdirAll(filepath.Dir(p), 0o777))
-		mustDo(t, os.WriteFile(p, []byte("# X\n"), 0o666))
+		accessByHand(t, ac, rel, ptr("# X\n"))
 	}
-	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/alice", "~/carol"}) {
+	var loose []string
+	if store.OpenerInUse() != nil {
+		loose = []string{"~/loose.md"}
+	}
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, append([]string{"~/alice", "~/carol"}, loose...)) {
 		t.Errorf("not named yet, every folder is no one's: %v %v", got, err)
 	}
 	withUsers(t, ac, "alice")
 	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, place.UserMark, ".DS_Store"), nil, 0o666)
-	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/carol"}) {
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, append([]string{"~/carol"}, loose...)) {
 		t.Errorf("%v %v", got, err)
 	}
 }
@@ -227,11 +231,8 @@ func TestStrayGroups(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"~/alice/home/a": "# A\n", "main/loose": "# L\n",
 		"main/private/alice/a": "# A\n", "main/Groups/dev/x": "# X\n", "main/notes/private/x": "# X\n"})
-	for _, rel := range []string{"dev/x.md", "~/carol/home/c.md", "nobody/x.md"} { // folders on disk, dev a space only later
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil || os.WriteFile(p, []byte("# X\n"), 0o644) != nil {
-			t.Fatal("can't write", rel)
-		}
+	for _, rel := range []string{"dev/x.md", "~/carol/home/c.md", "nobody/x.md"} { // put by hand, dev a space only later
+		accessByHand(t, ac, rel, ptr("# X\n"))
 	}
 	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"dev", "nobody"}) {
 		t.Errorf("not named yet, no space has a file: %v %v", got, err)
@@ -1021,14 +1022,18 @@ func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 // kept a user's and a group's pages, is the main space's as any path
 // there: who is in the main space reads it, and its names in a commit's
 // message, whoever the folder names; who isn't (a connection given dev
-// alone) reads neither. A task registry there is the main space's, whose
-// list names are hidden from who doesn't see the main space's tasks.
+// alone) reads neither. But a space's own word in such a path ("dev/plan"
+// in "main/groups/dev/plan") is hidden from who doesn't see that space, as
+// anywhere in a message (docs/spec/security.md). A task registry there is
+// the main space's, whose list names are hidden from who doesn't see the
+// main space's tasks.
 func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice:dev", "bob")
+	storetest.GitOn(t, ac.Store, "main", "dev") // dev a store of the history's
 	devOnly := Less{Spaces: &[]string{"dev"}}.Asker("alice")
-	for _, rel := range []string{"main/private/alice/plan.md", "main/groups/dev/plan.md", "main/PRIVATE/Alice/plan.md", "main/groupſ/dev/plan.md"} {
+	for _, rel := range []string{"main/private/alice/plan.md", "main/groups/dev/plan.md", "main/PRIVATE/Alice/plan.md", "main/groupſ/dev/plan.md", "main/groups/gone/plan.md"} {
 		msg := "Rename " + strings.TrimSuffix(rel, ".md") + " to main/notes/plan"
 		hidden := []string{rel, "main/notes/plan.md"}
 		for _, who := range []Asker{AsUser("bob"), AsUser("alice")} {
@@ -1038,8 +1043,12 @@ func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 			if !ac.CanSeeInHistory(who, rel) || !ac.CanSeePath(who, rel) {
 				t.Errorf("%s doesn't read %s", who.Name, rel)
 			}
-			if got := ac.HideNames(who, msg, hidden); got != msg {
-				t.Errorf("%s: %q", who.Name, got)
+			want := msg
+			if who.Name == "bob" && strings.Contains(rel, "/dev/") {
+				want = "Rename a private page to main/notes/plan"
+			}
+			if got := ac.HideNames(who, msg, hidden); got != want {
+				t.Errorf("%s: %q, want %q", who.Name, got, want)
 			}
 		}
 		if ac.CanSeeInHistory(devOnly, rel) {
@@ -1065,11 +1074,13 @@ func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 // spaces/) is no one's: a commit message that spells a hidden path so is
 // hidden all the same, never shown for a word of no space, and a task's
 // folder spelled so is seen by no one (CanSeePath). main's own folders
-// private/ and groups/ are read as any of its paths, in any case.
+// private/ and groups/ are read as any of its paths, in any case, but for
+// the word of a space in one, hidden from who doesn't see that space.
 func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice:dev", "bob:desk")
+	storetest.GitOn(t, ac.Store, "main", "dev") // dev a store of the history's
 	const kelvin = "\u212a"
 	id := "0a1b2c3d-0000-4000-8000-00000000abcd"
 	for _, c := range []struct {
@@ -1094,9 +1105,14 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 			t.Errorf("%q: %q", c.msg, got)
 		}
 	}
-	for _, msg := range []string{"Rename main/groupſ/dev/plan to main/plan", "Rename main/PRIVATE/alice/plan to main/plan"} {
-		if got := ac.HideNames(AsUser("bob"), msg, nil); got != msg {
-			t.Errorf("%q: %q", msg, got)
+	for _, c := range []struct{ who, msg, want string }{
+		{"bob", "Rename main/groupſ/desk/plan to main/plan", "Rename main/groupſ/desk/plan to main/plan"},
+		{"bob", "Rename main/PRIVATE/alice/plan to main/plan", "Rename main/PRIVATE/alice/plan to main/plan"},
+		{"alice", "Rename main/groupſ/dev/plan to main/plan", "Rename main/groupſ/dev/plan to main/plan"},
+		{"bob", "Rename main/groupſ/dev/plan to main/plan", "Rename a private page to main/plan"},
+	} {
+		if got := ac.HideNames(AsUser(c.who), c.msg, nil); got != c.want {
+			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)
 		}
 	}
 	for _, rel := range []string{"~/Bob/home/x.md", "Des" + kelvin + "/x.md", "DESK/x.md", "ſpaces/~bob/x.md", "Main/x.md",

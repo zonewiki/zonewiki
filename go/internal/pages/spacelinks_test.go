@@ -54,19 +54,24 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	}
 }
 
-// Pointing one link into the space (the new page's editor's offer,
+// Pointing one link at the shared page (the new page's editor's offer,
 // LinkNewOp) changes that link alone: the page's other missing links stay
-// as they are until the page is saved.
+// as they are. One that names main's page from the top names it on
+// purpose: pointing it into the space is refused, nothing written.
 func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	p := moveLinkPage(t, cn, layouttest.Space("dev", "standup"), "/main/plan]] and [[/main/orchard")
-	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/plan"); err != nil {
+	p := moveLinkPage(t, cn, layouttest.Space("dev", "standup"), "plan]], [[orchard]] and [[/main/pears")
+	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), layouttest.Space("dev", "plan")); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := storeFile(t, cn, p), "# Notes\n\nSee [[plan]] and [[/main/orchard]].\n"; got != want {
+	want := "# Notes\n\nSee [[/main/plan|plan]], [[orchard]] and [[/main/pears]].\n"
+	if got := storeFile(t, cn, p); got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/pears"); err == nil || storeFile(t, cn, p) != want {
+		t.Errorf("a link from the top pointed into the space: %v, %q", err, storeFile(t, cn, p))
 	}
 }
 

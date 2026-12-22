@@ -3,10 +3,6 @@ package content
 import (
 	"context"
 	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -117,39 +113,4 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Cont
 		writeSpace(t, cn, name, members)
 	}
 	return cn, fail
-}
-
-// x3OldLayoutLand: oldLayout's commit of rels (files or folders, as the
-// test left them on disk) on the SQLite store: landed through it as
-// alice's version with msg, a file there with its text, one gone, or a
-// folder gone with every rel landed under it (landed: the rels landed so
-// far, kept up to date).
-func x3OldLayoutLand(t *testing.T, cn *Content, msg string, landed map[string]bool, rels ...string) {
-	t.Helper()
-	texts := map[string]*string{}
-	for _, rel := range rels {
-		root := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if _, err := os.Stat(root); errors.Is(err, fs.ErrNotExist) {
-			for r := range landed {
-				if r == rel || strings.HasPrefix(r, rel+"/") {
-					texts[r] = nil
-					delete(landed, r)
-				}
-			}
-			continue
-		}
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			b, err := os.ReadFile(path)
-			r := storeRel(cn, path)
-			texts[r], landed[r] = storeText(string(b)), true
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	storeLand(t, cn, "alice", msg, texts)
 }

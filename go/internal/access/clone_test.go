@@ -21,8 +21,17 @@ import (
 // disabled, write), garden ended (alice owns, bob writes), broken a space
 // file that can't be read, alice's private space journal with its file;
 // the table holds those, main, alice's and bob's own, ghost's (no user)
-// and Dev (a key in another case).
+// and Dev (a key in another case). On git alone: a clone is of a space's
+// own repository, and a wiki kept in another store clones nothing
+// (TestClonesStoreOtherOpenerNoOne).
 func cloneJudgeAccess(t *testing.T) *Access {
+	t.Helper()
+	accessOnDiskOnly(t, "a clone is of a space's own git repository")
+	return cloneSpacesAccess(t)
+}
+
+// cloneSpacesAccess: cloneJudgeAccess's wiki, in whichever store.
+func cloneSpacesAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := spacesWiki(t)
 	ac.Settings().Clone = true
@@ -150,7 +159,7 @@ func TestClonesStoreOneStoreNoOne(t *testing.T) {
 // folder it is, never one it only folds to or a path into one, nor the
 // wiki's whole folder.
 func TestStorePlaceAsSpelled(t *testing.T) {
-	ac := cloneJudgeAccess(t)
+	ac := cloneSpacesAccess(t)
 	for key, want := range map[storage.StoreKey]place.Place{
 		"main": place.Everyone(), "dev": ac.PlaceOf("dev/x"), "~/alice/home": ac.PlaceOf("~/alice/home/x"),
 		"~/alice/journal": ac.PlaceOf("~/alice/journal/x"), "ops": ac.PlaceOf("ops/x"),
@@ -174,8 +183,15 @@ func TestStorePlaceAsSpelled(t *testing.T) {
 // A wiki kept in another store (store.OpenerInUse()) clones nothing, its
 // keys listed or not. Not parallel: the opener is the process's.
 func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
-	ac := cloneJudgeAccess(t)
+	ac := cloneSpacesAccess(t)
 	before := store.OpenerInUse()
+	if before != nil { // the suite's own, the SQLite store
+		for _, key := range []storage.StoreKey{"", "main", "dev", "garden", "~/alice/home"} {
+			if got := ac.clonesStore(AsUser("alice"), key); !reflect.DeepEqual(got, cloneNo) {
+				t.Errorf("the store in use, %q: %+v", key, got)
+			}
+		}
+	}
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("not opened")
 	}})
