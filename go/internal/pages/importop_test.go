@@ -129,7 +129,7 @@ func TestImportOptions(t *testing.T) {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
 	// A folder holding only empty folders (an import undone) clashes with nothing.
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "main/undone", "sub"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "undone", "sub"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/undone"); err != nil {
