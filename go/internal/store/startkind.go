@@ -184,6 +184,12 @@ func (st *Store) reposLostUsers() error {
 	if at == "" {
 		return nil
 	}
+	return usersFileLost(at)
+}
+
+// usersFileLost: reposLostUsers' words, at what says the wiki had users
+// (topBeforeMain's too, for the users' folder).
+func usersFileLost(at string) error {
 	return fmt.Errorf("the wiki's files are in format %d (%s), and its settings file %s names no user, but %s is there, "+
 		"as a wiki with users keeps its users' spaces (~/) and its made spaces: the users' file is lost. "+
 		"Restore %s from a backup, or add a user (zonewiki user add NAME)",

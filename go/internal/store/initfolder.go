@@ -217,8 +217,8 @@ func (st *Store) initMainState() (state mainState, unnamed bool, err error) {
 		return mainNone, false, err
 	case state == mainForeign:
 		return state, unnamed, initForeignMain(filepath.Join(st.Cfg.Data, string(mainStore)))
-	case state == mainLost:
-		return state, unnamed, st.mainLostError()
+	case state == mainLost, state == mainNoHistory:
+		return state, unnamed, st.mainLostError(state, unnamed)
 	}
 	return state, unnamed, nil
 }

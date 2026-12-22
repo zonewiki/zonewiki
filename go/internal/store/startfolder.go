@@ -85,7 +85,7 @@ func (st *Store) StartFolder(s *Settings) error {
 	case openStore != nil:
 		err = st.startWhole(said)
 	case said.n == 0 || said.unnamed:
-		err = st.startNotNamed(said)
+		err = st.startNotNamed(said, s)
 	case said.n == ReposFormat:
 		err = st.mainMissing()
 	}
