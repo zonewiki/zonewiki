@@ -710,3 +710,26 @@ def test_markup_in_a_title_shows_as_text(page, wiki):
     expect(card.locator(".result-title")).to_have_text(title)
     expect(card.locator("mark")).to_have_text("Zebrafinch")
     expect(page.locator("#evil")).to_have_count(0)
+
+
+def test_the_preview_asks_for_a_page_whose_name_has_a_question_mark(new_page, wiki):
+    # The search answer is the test's, so no file with such a name is needed.
+    page = new_page(viewport={"width": 1400, "height": 900})
+    page.route("**/api/pages-list", lambda r: r.fulfill(json=[
+        {"title": "Why wait", "slug": "main/why?", "href": "/page/main/why%3F", "links": 1, "mtime": 1}]))
+    page.route("**/api/page-preview/**", lambda r: r.fulfill(json={"title": "Why wait", "html": "<p>Ask.</p>"}))
+    page.goto("/page/main/index")
+    with page.expect_request("**/api/page-preview/**") as asked:
+        page.keyboard.press("Control+p")
+        page.locator("#modal-filter").fill("why wait")
+    assert asked.value.url.endswith("/api/page-preview/main/why%3F")
+
+
+def test_the_preview_asks_for_no_way_up(new_page, wiki):
+    # An encoded ../ in a link's address would ask another route.
+    page = new_page(viewport={"width": 1400, "height": 900})
+    page.goto("/page/main/index")
+    read = "href => import('/public/js/util.js').then(m => m.pageOfHref(href)?.slug ?? null)"
+    assert page.evaluate(read, "/page/main/a%20b") == "main/a b"
+    for href in ("/page/..%2f..%2fapi%2ftasks", "/page/main%2f..", "/page/main/%ff", "/page/_x", "https://example.org/page/main/a"):
+        assert page.evaluate(read, href) is None, href

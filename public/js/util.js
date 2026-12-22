@@ -248,19 +248,26 @@ export function putTask(id, body) {
 
 // pageOfHref: the page of this wiki a link leads to, as { slug, hash, url }
 // (slug and hash decoded, hash without its "#"), or null: another site, a
-// built-in page (/page/_…), an address that isn't a page's or can't be read.
+// built-in page (/page/_…), an address that isn't a page's or can't be read,
+// one with an encoded way up (..%2f), which no page has and which would lead
+// a request made from it to another route.
 export function pageOfHref(href) {
   try {
     const url = new URL(href, location.origin);
     const m = url.origin === location.origin && url.pathname.match(/^\/page\/(.+)$/);
     if (!m || m[1].startsWith('_')) return null;
-    return { slug: decodeURIComponent(m[1]), hash: decodeURIComponent(url.hash.slice(1)), url };
+    const slug = decodeURIComponent(m[1]);
+    if (/(^|\/)\.\.?(\/|$)/.test(slug)) return null;
+    return { slug, hash: decodeURIComponent(url.hash.slice(1)), url };
   } catch (_) { return null; }
 }
 
-// pagePreviewPath: where a page's preview is asked for.
-export function pagePreviewPath(slug) {
-  return `/api/page-preview/${encodeURI(slug)}`;
+// pagePreviewPath: where a page's preview is asked for, params ({ card: 1 })
+// after it. Each part of the slug is encoded whole: encodeURI leaves "?" and
+// "#", which would ask for another page.
+export function pagePreviewPath(slug, params = {}) {
+  const query = String(new URLSearchParams(params));
+  return `/api/page-preview/${slug.split('/').map(encodeURIComponent).join('/')}${query && `?${query}`}`;
 }
 
 // askJson: the JSON a GET answers with, or null for everything else: an
