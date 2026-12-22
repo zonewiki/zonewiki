@@ -75,3 +75,49 @@ func TestGitElsewhere(t *testing.T) {
 		}
 	}
 }
+
+// Whose alternates lead into a folder: said whole or from its objects, a
+// link followed; none, a comment, a path elsewhere, beside it or gone
+// borrows nothing; one in quotes, or a file that can't be read, is an
+// error, never "no".
+func TestBorrowsFrom(t *testing.T) {
+	top := t.TempDir()
+	lender, dir := filepath.Join(top, "dev"), filepath.Join(top, "main")
+	info := filepath.Join(dir, ".git", "objects", "info")
+	for _, at := range []string{filepath.Join(lender, ".git", "objects"), filepath.Join(top, "dev2"), info} {
+		if err := os.MkdirAll(at, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(lender, filepath.Join(top, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if lent, err := BorrowsFrom(dir, lender); lent || err != nil {
+		t.Errorf("no alternates: %v, %v", lent, err)
+	}
+	alternates := filepath.Join(info, "alternates")
+	for text, want := range map[string]struct{ lent, bad bool }{
+		filepath.Join(lender, ".git", "objects") + "\n":      {true, false},
+		"# one\n\n../../../dev/.git/objects":                 {true, false},
+		filepath.Join(top, "link", ".git", "objects") + "\n": {true, false},
+		"# " + lender + "\n":                                 {false, false},
+		filepath.Join(top, "dev2") + "\n/nowhere/objects\n":  {false, false},
+		`"` + lender + `"`:                                   {false, true},
+	} {
+		if err := os.WriteFile(alternates, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if lent, err := BorrowsFrom(dir, lender); lent != want.lent || (err != nil) != want.bad {
+			t.Errorf("%q: %v, %v", text, lent, err)
+		}
+	}
+	if err := os.Remove(alternates); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(alternates, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if lent, err := BorrowsFrom(dir, lender); lent || err == nil {
+		t.Errorf("unreadable: %v, %v", lent, err)
+	}
+}

@@ -395,7 +395,7 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 	if err = errors.Join(err, err2); err != nil {
 		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	gd := filepath.Join(abs, ".git")
+	gd := gitFolderIn(abs)
 	if err := cloneOwnObjects(base, gd); err != nil {
 		if errors.Is(err, ErrCloneNotThere) {
 			return gitrepo.Repo{}, "", "", err
@@ -409,6 +409,9 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 	}
 	return r, gd, branch, nil
 }
+
+// gitFolderIn: the git folder of the repository in dir.
+func gitFolderIn(dir string) string { return filepath.Join(dir, ".git") }
 
 // cloneOwnObjects: nil where the repository of the git folder gd, in a
 // folder in the wiki's (base), holds its own objects and refs

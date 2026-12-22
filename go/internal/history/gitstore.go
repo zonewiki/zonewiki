@@ -6,6 +6,7 @@ package history
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
@@ -107,6 +109,41 @@ func GitElsewhere(dir string) (string, error) {
 		return "", fmt.Errorf("%s names no history", git)
 	}
 	return at, nil
+}
+
+// BorrowsFrom: whether the alternates of the repository in dir name a
+// folder in lender (its real path); none there, or one that leads
+// nowhere, borrows nothing. An error where that can't be told, as for a
+// path in quotes, which only git reads.
+func BorrowsFrom(dir, lender string) (bool, error) {
+	objects := filepath.Join(dir, ".git", "objects")
+	b, err := os.ReadFile(filepath.Join(objects, "info", "alternates"))
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	for at := range strings.Lines(string(b)) {
+		at = strings.TrimSuffix(at, "\n")
+		switch {
+		case at == "" || at[0] == '#':
+			continue
+		case at[0] == '"':
+			return false, fmt.Errorf("its alternates name %s", at)
+		case !filepath.IsAbs(at):
+			at = filepath.Join(objects, at)
+		}
+		real, err := filepath.EvalSymlinks(at)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return false, err
+		}
+		if rel, err := filepath.Rel(lender, real); err != nil || filepath.IsLocal(rel) {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // CommitFailed: the error of a git call of a commit that failed, logged.

@@ -28,7 +28,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -173,7 +172,7 @@ func gitInside(data, dir string) error {
 		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted, nothing written; "+
 			"move it back into the space's folder first", dir, at)
 	}
-	if err := cloneOwnObjects(data, filepath.Join(dir, ".git")); err != nil && !errors.Is(err, ErrCloneNotThere) {
+	if err := cloneOwnObjects(data, gitFolderIn(dir)); err != nil && !errors.Is(err, ErrCloneNotThere) {
 		return fmt.Errorf("the history of the space's folder %s isn't all its own, or that can't be told (%w): what is kept elsewhere would stay, "+
 			"the space isn't deleted", dir, err)
 	}
@@ -198,50 +197,15 @@ func (st *Store) gitLent(key storage.StoreKey) error {
 		if other == string(key) {
 			continue
 		}
-		switch lent, err := borrowsFrom(keyDir(st.Cfg.Data, storage.StoreKey(other)), lender); {
+		switch lent, err := history.BorrowsFrom(keyDir(st.Cfg.Data, storage.StoreKey(other)), lender); {
 		case err != nil:
 			return fmt.Errorf("whether the space %q borrows its history from %q can't be told (%w): %q isn't deleted", other, key, err, key)
 		case lent:
-			return fmt.Errorf("the space %q borrows its history from %q (.git/objects/info/alternates) and would lose it: %q isn't deleted; "+
+			return fmt.Errorf("the space %q borrows its history from %q (objects/info/alternates in its git folder) and would lose it: %q isn't deleted; "+
 				"give it its own objects first (git repack -a -d in its folder, then remove that file)", other, key, key)
 		}
 	}
 	return nil
-}
-
-// borrowsFrom: whether the alternates of the repository in dir name a
-// folder in lender (its real path); none there, or one that leads
-// nowhere, borrows nothing. An error where that can't be told, as for a
-// path in quotes, which only git reads.
-func borrowsFrom(dir, lender string) (bool, error) {
-	objects := filepath.Join(dir, ".git", "objects")
-	b, err := os.ReadFile(filepath.Join(objects, "info", "alternates"))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	for at := range strings.Lines(string(b)) {
-		at = strings.TrimSuffix(at, "\n")
-		switch {
-		case at == "" || at[0] == '#':
-			continue
-		case at[0] == '"':
-			return false, fmt.Errorf("its alternates name %s", at)
-		case !filepath.IsAbs(at):
-			at = filepath.Join(objects, at)
-		}
-		real, err := filepath.EvalSymlinks(at)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		} else if err != nil {
-			return false, err
-		}
-		if rel, err := filepath.Rel(lender, real); err != nil || filepath.IsLocal(rel) {
-			return err == nil, err
-		}
-	}
-	return false, nil
 }
 
 // mountBelow: nil where dir and every folder below it is on its parent's mount;
