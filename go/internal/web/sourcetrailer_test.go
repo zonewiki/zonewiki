@@ -48,7 +48,7 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 	slug, named = wikitest.SourceTrailerCommit(t, twinWk)
 	for _, door := range []string{"/changes", "/history/" + slug} {
 		body := gatesDo(t, twin.h, "GET", "localhost", door, http.Header{"Cookie": {gateSession(t, twinWk, "bob").String()}}, nil).Body.String()
-		if want := "from https://zone.example/" + named[0] + " and " + named[1]; !strings.Contains(body, want) {
+		if want := "from " + wikitest.SourceTrailerOutside + " and https://zone.example/" + named[0] + " and " + named[1]; !strings.Contains(body, want) {
 			t.Errorf("OneStore, bob at %s: no %q: %.3000s", door, want, body)
 		}
 	}
@@ -57,7 +57,7 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 // The source of a commit Zonewiki wrote for alice before a landing took
 // other stores' names out (store's otherStoresNamed), so made here with git
 // as by her, naming her journal page and dev's, is partly hidden from bob, in main alone, at Changes and at
-// the page's History: neither page, but the rest of it; alice reads it whole.
+// the page's History: neither page, but what stands before them; alice reads it whole.
 func TestSourceOfACommitZonewikiWroteIsPartlyHidden(t *testing.T) {
 	wk, _, _ := wikitest.DoorsTwins(t)
 	h := spacedDoorsSideOf(t, wk, place.SpaceStores).h
@@ -67,7 +67,7 @@ func TestSourceOfACommitZonewikiWroteIsPartlyHidden(t *testing.T) {
 	if err := os.WriteFile(file, []byte("# For alice\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	source := "https://zone.example/" + journal + " and " + dev + " from " + wikitest.SourceTrailerOutside
+	source := wikitest.SourceTrailerOutside + " and https://zone.example/" + journal + " and " + dev
 	for _, args := range [][]string{{"add", "for-alice.md"}, {"commit", "-q", "--author", "alice <" + history.AuthorEmail("alice") + ">",
 		"-m", "add for alice\n\nAssistant: Claude\nSource: " + source}} {
 		if r := storetest.GitIn(t, wk.Store, "main", args...); r.Code != 0 {
@@ -77,7 +77,7 @@ func TestSourceOfACommitZonewikiWroteIsPartlyHidden(t *testing.T) {
 	for _, door := range []string{"/changes", "/history/main/for-alice"} {
 		for who, whole := range map[string]bool{"alice": true, "bob": false} {
 			body := gatesDo(t, h, "GET", "localhost", door, http.Header{"Cookie": {gateSession(t, wk, who).String()}}, nil).Body.String()
-			if !strings.Contains(body, " from "+wikitest.SourceTrailerOutside) {
+			if !strings.Contains(body, wikitest.SourceTrailerOutside) {
 				t.Errorf("%s at %s: not the source's open part: %.3000s", who, door, body)
 			}
 			if strings.Contains(body, source) != whole || !whole && (strings.Contains(body, journal) || strings.Contains(body, dev)) {

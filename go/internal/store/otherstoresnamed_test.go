@@ -118,6 +118,36 @@ func TestLandReplacesOtherStorePath(t *testing.T) {
 	}
 }
 
+// A file the commit itself writes, moves from or commits from disk is
+// plans' own, though its folder is called as another space is: its name
+// hides, the words after it land. The same words in a commit without
+// that file land up to the name, and so does an odd name of dev's page,
+// whose trailer leaves the next one whole.
+func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
+	st := landHideStore(t)
+	disk := firstWriteFile(t, st, "plans/dev/disk.md", "# disk\n")
+	co := "\nCo-authored-by: Carl <carl@example.com>"
+	for _, c := range []struct {
+		l    Landing
+		want string
+	}{
+		{Landing{Message: "Edit plans/dev/x: fixed (a)", Writes: []storage.Write{routedText("plans/dev/x.md", "x\n")}}, "Edit a group's page: fixed (a)"},
+		{Landing{Message: "Edit plans/dev/x: fixed (a)", Writes: []storage.Write{routedText("plans/a.md", "a\n")}}, "Edit a group's page"},
+		{Landing{Message: "Rename plans/dev/x (3 links)", Writes: []storage.Write{{Rel: "plans/y.md", From: "plans/dev/x.md"}}}, "Rename a group's page (3 links)"},
+		{Landing{Message: "Add plans/dev/disk: by hand", Paths: []string{disk}}, "Add a group's page: by hand"},
+		{Landing{Message: "Edit plans/a: from dev/Plan (wombat) (MCP)\n\nSource: dev/Big plan (wombat)" + co,
+			Writes: []storage.Write{routedText("plans/a.md", "b\n")}}, "Edit plans/a: from a group's page\n\nSource: a group's page" + co},
+	} {
+		c.l.User = "alice"
+		if _, err := st.Land(c.l); err != nil {
+			t.Fatalf("%q: %v", c.l.Message, err)
+		}
+		if got := firstWriteGit(t, st, "plans", "log", "-1", "--format=%B"); strings.TrimSpace(got) != c.want {
+			t.Errorf("%q landed as %q, want %q", c.l.Message, got, c.want)
+		}
+	}
+}
+
 // The Source trailer an assistant's write carries lands with another
 // space's page in it replaced too, a URL of one hidden whole, so the
 // history's mark reads it so (CommitMarkOfMessage).

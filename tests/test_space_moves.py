@@ -1114,7 +1114,7 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
     assert f" | Tidy up: move {ops}/run to {dev}/run, and main/plans (by Rosa) | main/plans" in row, row
     assert f"Tidy up: move {ops}/run to {dev}/run, and main/plans" in changes_what(web), changes_what(web)
-    hidden = "move a group's page to a group's page"
+    hidden = "move a group's page"
     assert f" | Tidy more: {hidden} (by alice) | main/notes/a" in tool and f"Tidy more: {hidden}" in changes_what(web), tool
     assert f"@{ops}" not in tool and f"@{dev}" not in tool, tool
 
@@ -1126,12 +1126,12 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     assert newest("main/notes/a") == f"Tidy more: {hidden}"
     client.set_cookie("zone-sharing", "1")
     shared = changes_what(client.get("/changes", headers=HOST).get_data(as_text=True))
-    assert f"Tidy up: {hidden}, and main/plans" in shared and not [w for w in shared if f"{ops}/run" in w], shared
-    assert newest("main/plans") == f"Tidy up: {hidden}, and main/plans"
+    assert f"Tidy up: {hidden}" in shared and not [w for w in shared if f"{ops}/run" in w], shared
+    assert newest("main/plans") == f"Tidy up: {hidden}"
     client.delete_cookie("zone-sharing")
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
     client.post("/logout", headers=HOST)
-    assert newest("main/plans") == f"Tidy up: {hidden}, and main/plans"
+    assert newest("main/plans") == f"Tidy up: {hidden}"
 
 
 def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
@@ -1158,8 +1158,33 @@ def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
     assert own not in changes_what(web) and f" | {own} | " not in tool and "Odd" not in tool + web, (changes_what(web)[:3], tool)
     said = f"Edit {ops}/{name} and main/plans"
     assert said in changes_what(web) and f" | {said} (by Rosa) | main/plans" in tool, (changes_what(web)[:2], tool)
-    assert f"Edit {ops}/{name} and main/notes/a" not in tool + html.unescape(web), tool
+    assert " | Edit a group's page (by alice) | main/notes/a" in tool and "Edit a group's page" in changes_what(web), tool
+    assert "ocelot" not in tool.replace(said, "") + " ".join(changes_what(web)).replace(said, ""), tool
     assert said in html.unescape(hist) and f"@{ops}" not in tool, tool
+
+
+@pytest.mark.parametrize("name", ["Plan (wombat)", "Layoffs to wombat", "Plan and wombat", "Plan, wombat", "Plan. wombat", "(wombat) plan"])
+def test_a_summary_lands_without_any_of_another_spaces_odd_name(client, wiki, name):
+    """alice's assistant names a page of ops, its name with a word or a
+    sign a message goes on with, in its summary or as its source, in the
+    main space: nothing of the name lands there, so neither erin, in the
+    main space alone, nor a clone reads it, nor an undo that quotes it."""
+    ops = layout.space("ops")
+    sign_in(client, "alice")
+    assert client.post(f"/api/save/{ops}/{quote(name)}", data={"content": "# X\n"}, headers=HOST).status_code == 200
+    assert (wiki / ops / f"{name}.md").exists()
+    before = git(wiki, "rev-parse", "HEAD")
+    mcp(client, "alice", "append_to_page", slug="main/plans", content="One.", summary=f"Taken from {ops}/{name}")
+    mcp(client, "alice", "append_to_page", slug="main/plans", content="Two.", source=f"{ops}/{name}")
+    mcp(client, "alice", "delete_page", slug="main/notes/a", summary=f"Now in {ops}/{name}")
+    out = mcp(client, "alice", "undo_changes", versions=[f"{git(wiki, 'rev-parse', 'HEAD')}@{layout.MAIN}"])
+    assert "Undone" in out, out
+    landed = git(wiki, "log", f"{before}..HEAD", "--format=%B")
+    read = {"tool": mcp(client, "erin", "history"), "changes": " | ".join(changes_what(review_changes(client, "erin"))),
+            "page": review_history(client, "erin", "main/plans")}
+    assert "Append to main/plans: Taken from" in read["tool"], read["tool"]
+    told = [line for text in (landed, *read.values()) for line in text.splitlines() if "wombat" in line]
+    assert not told, told
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):

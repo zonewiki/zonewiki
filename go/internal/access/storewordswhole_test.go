@@ -22,10 +22,25 @@ func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
 		want string
 	}{
 		{AsUser("alice"), msg},
-		{AsUser("bob"), "Move a group's page and a private page to main/notes"},
+		{AsUser("bob"), "Move a group's page"},
 	} {
 		if got := ac.HideCommitNames(c.who, v, msg, nil); got != c.want {
 			t.Errorf("%s: %q, want %q", c.who.Name, got, c.want)
+		}
+	}
+}
+
+// There a message is kept as it was typed: an odd name of a page of dev
+// is whole to who sees dev, and ends the message to who doesn't.
+func TestOddNameOnSQLiteReadPerReader(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
+	}
+	ac := spacesWiki(t)
+	msg := "Append to main/plans: Taken from dev/Plan (wombat) (MCP)"
+	for who, want := range map[string]string{"alice": msg, "bob": "Append to main/plans: Taken from a group's page"} {
+		if got := ac.HideCommitNames(AsUser(who), storage.VersionAt{}, msg, nil, "main/plans.md"); got != want {
+			t.Errorf("%s: %q, want %q", who, got, want)
 		}
 	}
 }

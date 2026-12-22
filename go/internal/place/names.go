@@ -147,15 +147,54 @@ func NameGoesOn(rest string) bool {
 	return true
 }
 
-// NameWordsEnd: where a name ending at end in text ends with the words
-// it goes on in (NameGoesOn).
-func NameWordsEnd(text string, end int) int {
+// nameWordsEnd: where a name ending at end in text ends with the words
+// it goes on in (NameGoesOn), at the latest with its line (NameLineEnd).
+func nameWordsEnd(text string, end int) int {
+	if !NameGoesOn(text[end:]) {
+		return end
+	}
+	text = text[:NameLineEnd(text, end)]
 	for NameGoesOn(text[end:]) {
 		next := strings.IndexByte(text[end+1:], ' ')
 		if next < 0 {
 			next = len(text) - end - 1
 		}
 		end += 1 + next
+	}
+	return end
+}
+
+// NameLineEnd: where the line of text, a commit message, that holds at
+// ends: the one end sure to be past a name standing there, which may
+// hold anything but a control character. In the first paragraph that is
+// the paragraph's end, as git reads it as one line, the subject; after it
+// the first "\n" whose next line doesn't start with a space or a tab, as
+// one that does goes on with a trailer.
+func NameLineEnd(text string, at int) int {
+	if end := firstParagraphEnd(text); at <= end {
+		return end
+	}
+	for i := at; i < len(text); i++ {
+		if text[i] == '\n' && !strings.HasPrefix(text[i+1:], " ") && !strings.HasPrefix(text[i+1:], "\t") {
+			return i
+		}
+	}
+	return len(text)
+}
+
+// firstParagraphEnd: the end of the last line of text's first paragraph,
+// after any blank lines (a line of git's white space alone is blank).
+func firstParagraphEnd(text string) int {
+	end, from := 0, 0
+	for line := range strings.SplitSeq(text, "\n") {
+		blank := strings.Trim(line, " \t\r") == ""
+		if blank && end > 0 {
+			break
+		}
+		if from += len(line); !blank {
+			end = from
+		}
+		from++
 	}
 	return end
 }

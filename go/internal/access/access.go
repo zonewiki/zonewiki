@@ -1224,8 +1224,8 @@ func sameLength(s string) string {
 // "Move a private page to notes/x/": a folder reads as a page does, and
 // tells no more) or, in a commit made by hand, without it, each in
 // whatever case the message has it (ReplaceName); then any other path in a private or a group's folder, or
-// of a task's files (privateNameRE, its name going on past a space as
-// place.NameGoesOn says).
+// of a task's files (privateNameRE), with the rest of its line, as a name
+// may hold anything (place.NameLineEnd).
 //
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
@@ -1250,7 +1250,7 @@ func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 // HideCommitNames: HideNames of the message of the commit v (its store's,
 // as the caller has it), whose registries as they were then tell which
 // list it named (listChangeHidden). seen: the commit's files user sees,
-// whose folders are read whole under SpaceStores (ownFolderWords); without
+// whose names and folders are read whole under SpaceStores (ownFiles); without
 // them more is hidden, never less. Not asked for a commit made by hand
 // that its reader reads as written (pages.AsWritten).
 func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string, seen ...string) string {
@@ -1324,7 +1324,7 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
 		if !ac.isMainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
-			for _, folder := range FoldersWithin(l, f) {
+			for _, folder := range l.FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~/alice/a b
 				// into notes").
@@ -1335,7 +1335,12 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 	return names
 }
 
-// replaceNames: msg with each of names replaced by what stands for it.
+// replaceNames: msg with each of names replaced by what stands for it,
+// and nothing after it: at the doors the names are files their reader
+// sees, which only a list leaves out (CommitSaid tells a commit with a
+// file its reader doesn't see in Zonewiki's words). A caller with names
+// its reader may not know would leave the rest of a longer one that
+// starts with one of them ("Plan (x)" after "Plan").
 func replaceNames(msg string, names map[string]string) string {
 	// Longest first, so that a name that starts another doesn't take part of it.
 	for _, name := range slices.SortedFunc(maps.Keys(names), func(a, b string) int {
@@ -1350,14 +1355,14 @@ func replaceNames(msg string, names map[string]string) string {
 // replaced, with the words it goes on in, as the wiki's layout reads a
 // name: under OneStore a name in a user's or group's folder
 // (hideOneStoreNames), under SpaceStores every store's word
-// (hideStoreWords, the folders of the commit's files user sees, seen,
-// read whole: ownFolderWords); under a layout that is neither, all of it.
+// (hideStoreWords, the commit's files user sees, seen, and their folders
+// read whole: ownFiles); under a layout that is neither, all of it.
 func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, seen []string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return ac.hideOneStoreNames(user, l, string(v.ID), msg)
 	case place.SpaceStores:
-		return ac.hideStoreWords(user, l, v, msg, ac.ownFolderWords(user, l, msg, seen)...)
+		return ac.hideStoreWords(user, l, v, msg, l.OwnWords(msg, ac.ownFiles(user, seen))...)
 	default:
 		return l.HiddenAs(msg)
 	}
@@ -1389,7 +1394,8 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 
 // hideOneStoreNames: hidePrivateNames under the layout l, OneStore: each name in a
 // user's or group's folder, or of a task's files (privateNameRE), that
-// user doesn't see in the commit sha.
+// user doesn't see in the commit sha, with the rest of its line
+// (place.NameLineEnd).
 func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg string) string {
 	var out strings.Builder
 	last := 0
@@ -1402,7 +1408,7 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 		if ac.CanSeeInHistoryAt(user, strings.TrimSuffix(name, ".md"), sha) {
 			out.WriteString(name)
 		} else {
-			end = place.NameWordsEnd(msg, end)
+			end = place.NameLineEnd(msg, end)
 			out.WriteString(l.HiddenAs(name))
 		}
 		last = end
@@ -1414,7 +1420,7 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // word of msg that is a store's rel (StoreWords, read by spelling alone)
 // is shown only where seesStoreWord says so, and a user's folder named
 // alone only to who sees it (userFolderWords); any other is replaced,
-// with the words its name goes on in, as hiddenAs says of it, and so is a
+// with the rest of its line, as hiddenAs says of it, and so is a
 // shown word that overlaps a hidden one ("main/dev/plan" holds
 // "dev/plan"), the overlapping words replaced as one (hiddenSpans). But a
 // hidden word of no store wholly inside a shown word, or starting in a URL
@@ -1426,7 +1432,8 @@ func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg st
 // "") the stores are told: each word of a URL is judged by the place it
 // names (seesStoreWord), a URL of no place of the wiki read as written,
 // and a word of a space or user the settings have is a store's. own: words
-// of msg known to be user's to see (ownFolderWords).
+// of msg known to be user's to see, one of another store inside it hidden
+// to its own end alone (place.StoreLayout.OwnWords).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, false
 	for _, k := range ac.HistoryKeys() {
@@ -1456,47 +1463,17 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	return l.HideJudged(msg, words, isStore, urls)
 }
 
-// ownFolderWords: the folders of the commit's files user sees (seen) that
-// lie in a place they see (asked here again), where msg names one whole,
-// each a word shown: its name may hold a space ("~/alice/home/how to
-// quit/"), after which a word of no store ("quit/") would be hidden from
-// its own reader. A word in it of a store user doesn't see hides it all
-// the same (hideStoreWords). No folder of a task's files, each judged by
-// its task.
-func (ac *Access) ownFolderWords(user Asker, l place.StoreLayout, msg string, seen []string) []place.JudgedWord {
-	var out []place.JudgedWord
-	asked := map[string]bool{} // each folder once, however many files it holds
+// ownFiles: of the commit's files user sees (seen), those that lie in a
+// place they see (asked here again): what its message may name as its own
+// (place.StoreLayout.OwnWords). No task's file, each judged by its task.
+func (ac *Access) ownFiles(user Asker, seen []string) []string {
+	var out []string
 	for _, f := range seen {
-		if ac.isTaskFile(f) || !ac.Sees(ac.HistoryPlaceOf(f), user) {
-			continue
-		}
-		for _, folder := range FoldersWithin(l, f) {
-			if !asked[folder] {
-				asked[folder] = true
-				out = append(out, wholeWords(msg, folder)...)
-			}
+		if !ac.isTaskFile(f) && ac.Sees(ac.HistoryPlaceOf(f), user) {
+			out = append(out, f)
 		}
 	}
 	return out
-}
-
-// wholeWords: folder where it stands whole in msg (no letter, digit, ".",
-// "-", "_" or "/" just before or after it), each a word shown.
-func wholeWords(msg, folder string) []place.JudgedWord {
-	var out []place.JudgedWord
-	for from := 0; ; {
-		i := strings.Index(msg[from:], folder)
-		if i < 0 {
-			return out
-		}
-		at := from + i
-		from = at + len(folder)
-		before, _ := utf8.DecodeLastRuneInString(msg[:at])
-		after, _ := utf8.DecodeRuneInString(msg[from:])
-		if (at == 0 || !place.PathRune(before)) && (from == len(msg) || !place.PathRune(after)) {
-			out = append(out, place.JudgedWord{Word: place.StoreWord{Word: folder, At: at, Rel: folder}})
-		}
-	}
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),
@@ -1582,26 +1559,6 @@ func nextSlash(s string, i int) int {
 		return i + 1 + j
 	}
 	return -1
-}
-
-// FoldersWithin: the folders a file kept in a user's or a group's folder
-// is in under l, below that folder (the place's own is its user's or
-// group's name, which privateNameRE takes whole; its store's key under
-// SpaceStores: l.FolderNames), each with its "/" as a commit message
-// writes a folder: of spaces/~/alice/a b/c/d.md, spaces/~/alice/a b/ and
-// spaces/~/alice/a b/c/; under SpaceStores of ~/alice/home/a b/d.md,
-// ~/alice/home/a b/.
-func FoldersWithin(l place.StoreLayout, file string) []string {
-	var folders []string
-	depth, own := 0, l.FolderNames(file)
-	for i := 0; i < len(file); i++ {
-		if file[i] == '/' {
-			if depth++; depth > own {
-				folders = append(folders, file[:i+1])
-			}
-		}
-	}
-	return folders
 }
 
 // ReplaceName: msg with name, where it stands as a whole (no letter, digit,

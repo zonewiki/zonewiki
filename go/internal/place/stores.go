@@ -147,7 +147,7 @@ func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 
 // StoreWord: a word of a text that is a rel of a store, as it was spelt.
 type StoreWord struct {
-	Word  string // the word as written, with the words its name goes on in (NameWordsEnd)
+	Word  string // the word as written, with the words its name goes on in (nameWordsEnd)
 	Store string // the key of the store it is a rel of (StoreOf), its case folded
 	At    int    // where Word starts in the text, in bytes
 	Rel   string // the rel its path reads as: case folded, "%2F" and "\\" as "/", without "spaces/" or a last "/"
@@ -193,7 +193,7 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 	prev := ' '
 	for i, r := range text {
 		if r == '~' || !nameLetter(prev) || i >= 3 && strings.EqualFold(text[i-3:i], "%2f") {
-			if n, key, rel, ok := storeWordAt(text[i:]); ok {
+			if n, key, rel, ok := storeWordAt(text, i); ok {
 				found = append(found, StoreWord{Word: text[i : i+n], Store: key, At: i, Rel: rel})
 			}
 		}
@@ -202,11 +202,11 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 	return found
 }
 
-// storeWordAt: the length of the word of StoreWords that text starts
-// with, the key of its store under SpaceStores and the rel it reads as;
+// storeWordAt: the length of the word of StoreWords that starts at at in
+// text, the key of its store under SpaceStores and the rel it reads as;
 // false where it is no store's rel.
-func storeWordAt(text string) (n int, key, rel string, ok bool) {
-	path := text[:storePathLen(text)]
+func storeWordAt(text string, at int) (n int, key, rel string, ok bool) {
+	path := text[at : at+storePathLen(text[at:])]
 	rel = strings.NewReplacer("%2f", "/", `\`, "/").Replace(FoldName(path))
 	if !strings.Contains(rel, "/") {
 		return 0, "", "", false
@@ -215,7 +215,7 @@ func storeWordAt(text string) (n int, key, rel string, ok bool) {
 	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
 		return 0, "", "", false
 	}
-	return NameWordsEnd(text, len(path)), key, rel, true
+	return nameWordsEnd(text, at+len(path)) - at, key, rel, true
 }
 
 // storePathLen: the length of the path text starts with, as a word of
@@ -388,6 +388,64 @@ type JudgedWord struct {
 	Word   StoreWord
 	Hidden bool
 	Placed bool // judged by a place, never as a word of no store: a user's folder (access's userFolderWords), a URL (URLAddressHidden)
+	Own    bool // shown, a file of the commit itself or a folder of one (OwnWords)
+}
+
+// OwnWords: the words of text, a commit's message, that name one of the
+// commit's files or a folder of one below its store's (FoldersWithin,
+// with its "/"), whole: its name may hold a space or a sign
+// ("~/alice/home/how to quit/"), after which a word of no store ("quit/")
+// would be hidden from its own reader. files: those the text's reader
+// may know. A word in one of a store the reader doesn't see hides it all
+// the same, but no more of the line than itself (hiddenToLineEnd).
+func (l StoreLayout) OwnWords(text string, files []string) []JudgedWord {
+	var out []JudgedWord
+	asked := map[string]bool{} // each name once, however many files a folder holds
+	for _, f := range files {
+		for _, name := range append(l.FoldersWithin(f), f, strings.TrimSuffix(f, ".md")) {
+			if !asked[name] {
+				asked[name] = true
+				out = append(out, wholeWords(text, name)...)
+			}
+		}
+	}
+	return out
+}
+
+// wholeWords: name where it stands whole in text, each an own word:
+// nothing of a path just before it (PathRune, "~", a backslash, "%"), and
+// after it, past a sentence's or a quote's signs, a space or the text's
+// end: anything else may be a longer name's ("main/dev/Plan(x)",
+// "main/dev/(x)" after the folder "main/dev/").
+func wholeWords(text, name string) []JudgedWord {
+	var out []JudgedWord
+	for i := strings.Index(text, name); i >= 0; i = nextIndex(text, name, i) {
+		before, _ := utf8.DecodeLastRuneInString(text[:i])
+		starts := !PathRune(before) && !strings.ContainsRune(`~\%`, before)
+		after := strings.TrimLeft(text[i+len(name):], `.,:;)]"'”’`)
+		if starts && (after == "" || strings.ContainsRune(" \t\n", rune(after[0]))) {
+			out = append(out, JudgedWord{Word: StoreWord{Word: name, At: i, Rel: name}, Own: true})
+		}
+	}
+	return out
+}
+
+// hiddenToLineEnd: words, of msg, each hidden one going on to the end of
+// its line (NameLineEnd): a page's name may hold any word or sign a
+// message goes on with, so no earlier end is sure to be past it. But one
+// that starts inside the commit's own word (Own: "dev/plan" of
+// "main/dev/plan", a page of main the commit writes) is that name read
+// from within, and keeps its end.
+func hiddenToLineEnd(msg string, words []JudgedWord) []JudgedWord {
+	out := slices.Clone(words)
+	for i, w := range words {
+		at := w.Word.At
+		inOwn := slices.ContainsFunc(words, func(o JudgedWord) bool { return o.Own && o.Word.At < at && at < o.Word.At+len(o.Word.Word) })
+		if w.Hidden && !inOwn {
+			out[i].Word.Word = msg[at:NameLineEnd(msg, at+len(w.Word.Word))]
+		}
+	}
+	return out
 }
 
 // withoutNoStoreInsideShown: words without each hidden word whose store
@@ -558,11 +616,12 @@ type hiddenSpan struct {
 // HideJudged: msg under l with its words (judged, sorted by where each
 // starts) hidden: without each hidden word of no store (isStore false)
 // that a shown word or a URL (urls) holds (withoutNoStoreInsideShown),
-// each part hiddenSpans gives replaced by what stands for it.
+// each other one with the rest of its line (hiddenToLineEnd), each part
+// hiddenSpans gives replaced by what stands for it.
 func (l StoreLayout) HideJudged(msg string, words []JudgedWord, isStore func(key string) bool, urls []URLSpan) string {
 	var out strings.Builder
 	last := 0
-	for _, span := range hiddenSpans(l, msg, withoutNoStoreInsideShown(words, isStore, urls)) {
+	for _, span := range hiddenSpans(l, msg, hiddenToLineEnd(msg, withoutNoStoreInsideShown(words, isStore, urls))) {
 		out.WriteString(msg[last:span.from] + span.as)
 		last = span.to
 	}
@@ -713,14 +772,16 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // or cleaned
 // ("main/../dev/x" is dev's, "main/x/../../dev/y" main's and dev's), lies
 // in a place names knows other than key's store (landHides), and each URL holding an address of one
-// (URLAddressHidden), hidden as HideJudged hides them, a word overlapping
-// a hidden one with it. A word of no place names knows ("client/server",
+// (URLAddressHidden), hidden as HideJudged hides them, with the rest of
+// its line, a word overlapping a hidden one with it. files: the rels the
+// commit writes, moves or commits, in whose names a word of another place
+// hides no more than itself (OwnWords). A word of no place names knows ("client/server",
 // "~/ghost") is kept as written, so a summary loses only what names
 // another place; the read side still judges it per reader. And the
 // places hidden, each once, for the log; none, and text as it is, under
 // any layout but SpaceStores. Where a summary lands, so a clone of key's
 // history gives no other place's names (store's Land).
-func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bool) (string, []string) {
+func (l StoreLayout) HideOtherStores(text, key string, files []string, names func(key string) bool) (string, []string) {
 	if l != SpaceStores {
 		return text, nil
 	}
@@ -758,6 +819,7 @@ func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bo
 		// read side drops it (withoutNoStoreInsideShown).
 		judge(w, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }), wordReadings(text, w)...)
 	}
+	words = append(words, l.OwnWords(text, files)...)
 	// In the read side's order (access's hideStoreWords), so a part is
 	// named by the same word.
 	slices.SortStableFunc(words, func(a, b JudgedWord) int { return a.Word.At - b.Word.At })

@@ -25,7 +25,7 @@ func TestAFolderOfASeenFileIsReadWhole(t *testing.T) {
 		{"bob", "Move dev/how to quit/ to dev/on time, now/", []string{"dev/how to quit/a.md", "dev/on time, now/a.md"},
 			"Move dev/how to quit/ to dev/on time, now/"},
 		{"bob", "Move dev/how to quit/ to ~/alice/home/secret/", []string{"dev/how to quit/a.md"}, "Move dev/how to quit/ to a private page"},
-		{"alice", "Move ~/alice/home/how to quit/ to main/x/", []string{"~/alice/home/index.md"}, "Move ~/alice/home/how to a group's page to main/x/"},
+		{"alice", "Move ~/alice/home/how to quit/ to main/x/", []string{"~/alice/home/index.md"}, "Move ~/alice/home/how to a group's page"},
 	} {
 		if got := ac.HideCommitNames(AsUser(c.who), storage.VersionAt{}, c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)
@@ -33,10 +33,10 @@ func TestAFolderOfASeenFileIsReadWhole(t *testing.T) {
 	}
 }
 
-// ownFolderWords asks for itself who sees the place of a file it is given,
-// takes no folder of a task's files, and finds a folder's name only where
-// it stands whole; one named by many files is one word.
-func TestOwnFolderWordsAreSeenAndWhole(t *testing.T) {
+// ownFiles asks for itself who sees the place of a file it is given,
+// and takes no task's file; of those place finds a folder's name only
+// where it stands whole, one named by many files as one word.
+func TestOwnFilesAreSeenAndWhole(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# M\n", "~/alice/home/index": "# A\n"})
 	withUsers(t, ac, "alice", "bob")
@@ -54,7 +54,7 @@ func TestOwnFolderWordsAreSeenAndWhole(t *testing.T) {
 		{"alice", "Upload to " + task, task + "_assets/a.png", 0},
 		{store.Visitor, "Upload to " + task, task + "_assets/a.png", 0},
 	} {
-		words := ac.ownFolderWords(AsUser(c.who), place.SpaceStores, c.msg, []string{c.file, c.file})
+		words := place.SpaceStores.OwnWords(c.msg, ac.ownFiles(AsUser(c.who), []string{c.file, c.file}))
 		if len(words) != c.want {
 			t.Errorf("%s, %q: %+v, want %d words", c.who, c.msg, words, c.want)
 		}

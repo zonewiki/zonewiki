@@ -811,6 +811,8 @@ The token opens these routes only: a page, the task API or any other route with 
 
 Every write tool takes an optional `summary`; the commit message's first line is the action, then the summary, then `(MCP)` (`commitMsg`: `Update tickets/bug-1: add findings (MCP)`, `Create task (MCP)`), for whoever reads the history with git.
 Zonewiki doesn't go by that line: a page's name can end in `(MCP)` too.
+A summary that names another space's page is kept up to that name, which reads "a group's page" or "a private page": nothing after it on the line is kept, `(MCP)` neither, as a page's name may hold anything (A commit message names a file in `docs/spec/security.md`).
+So say what matters before such a name.
 What tells the history the model's changes from the user's is the trailer after it (Which assistant).
 
 ### Which assistant

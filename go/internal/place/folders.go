@@ -523,6 +523,26 @@ func (l StoreLayout) FolderNames(file string) int {
 	return 1
 }
 
+// FoldersWithin: the folders a file kept in a user's or a group's folder
+// is in under l, below that folder (the place's own is its user's or
+// group's name, which privateNameRE takes whole; its store's key under
+// SpaceStores: l.FolderNames), each with its "/" as a commit message
+// writes a folder: of spaces/~/alice/a b/c/d.md, spaces/~/alice/a b/ and
+// spaces/~/alice/a b/c/; under SpaceStores of ~/alice/home/a b/d.md,
+// ~/alice/home/a b/.
+func (l StoreLayout) FoldersWithin(file string) []string {
+	var folders []string
+	depth, own := 0, l.FolderNames(file)
+	for i := 0; i < len(file); i++ {
+		if file[i] == '/' {
+			if depth++; depth > own {
+				folders = append(folders, file[:i+1])
+			}
+		}
+	}
+	return folders
+}
+
 // oneStoreOwnerFolder: OwnerFolder under OneStore, its body before the
 // layouts.
 func oneStoreOwnerFolder(owner taskmodel.Owner) string {

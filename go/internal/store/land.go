@@ -355,12 +355,25 @@ func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error)
 	if err != nil {
 		return "", err
 	}
-	message, err := st.otherStoresNamed(l.Message, key)
+	message, err := st.otherStoresNamed(l.Message, key, landedRels(a))
 	if err != nil {
 		return "", err
 	}
 	l.Message = message
 	return key, nil
+}
+
+// landedRels: the rels a writes, moves from or commits: the files its
+// message may name as its own (place.StoreLayout.OwnWords).
+func landedRels(a storage.Landing) []string {
+	rels := slices.Clone(a.Also)
+	for _, w := range a.Writes {
+		rels = append(rels, w.Rel)
+		if w.From != "" {
+			rels = append(rels, w.From)
+		}
+	}
+	return rels
 }
 
 // otherStoresNamed: the write rule (design-4 4.1, design-9 open point
@@ -374,7 +387,9 @@ func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error)
 // read side shows it to who sees key's store alone
 // (place.StoreLayout.HideOtherStores), the log naming the places, not
 // the words; so a summary that names another space's page lands as "a
-// private page", and the history of key, a clone of it too, names none.
+// private page", with nothing after it on its line (a page's name may
+// hold anything; but for a word inside the name of one of files, the
+// commit's own), and the history of key, a clone of it too, names none.
 // A word of no place the settings name ("client/server", a trailer's
 // "claude/web") lands as written. Where the settings can't tell the
 // places (registryError) and a word needs judging, an error: nothing
@@ -382,7 +397,7 @@ func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error)
 // (StoreOf's place.KeptWholeOf: SQLite, format 1-3's contract), message
 // as it is: there is no other store, and the doors hide per reader what
 // it names (pages.CommitSaid).
-func (st *Store) otherStoresNamed(message string, key router.Key) (string, error) {
+func (st *Store) otherStoresNamed(message string, key router.Key, files []string) (string, error) {
 	if err := st.otherStoresRefused(message, key); err != nil {
 		return "", err
 	}
@@ -395,7 +410,7 @@ func (st *Store) otherStoresNamed(message string, key router.Key) (string, error
 	s := st.Settings()
 	unjudged := registryError(s)
 	names := func(k string) bool { return unjudged != nil || s.Names(k) }
-	landed, hidden := layout.HideOtherStores(message, string(key), names)
+	landed, hidden := layout.HideOtherStores(message, string(key), files, names)
 	if len(hidden) > 0 && unjudged != nil {
 		// Not the message: it may name the very paths it can't judge.
 		return "", fmt.Errorf("a commit in the store %q: %w, so whether its message names another's path can't be told: nothing written", key, unjudged)

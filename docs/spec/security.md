@@ -1035,9 +1035,14 @@ That text, read as a path, starts with no private folder, so Changes would show 
   the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.
   A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written): a commit made in git by hand may say "moved ~/ALICE/home/how to quit into main/notes" (`TestHideNames` in `go/internal/access/access_test.go`).
-  What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is left to the pattern, which may stop early at such a word.
-  Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
-  Who sees every file of the commit reads the folders those files are in whole, a space in the name too (`ownFolderWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, through `CommitSaid`.
+  What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is hidden with the rest of its line (`place.NameLineEnd`):
+  a page's name may hold anything but a control character ("Plan (wombat)", "Layoffs to 2027"), so no word or sign is sure to be past it, and the line's end is.
+  The message's first paragraph is one line, as git reads its subject; after it a line that starts with a space or a tab goes on with the one before, as a folded trailer's does, and any other is kept (the next trailer).
+  A word with a `/` that is no space's hides to the line's end too, from everyone ("fix and/or list", "open 24/7 from now on"): it may be a page of a space that was removed.
+  That is lost where the history is shown; what git holds stays whole.
+  What stands before the name stays, also where it tells the page's title: "[Plan (wombat)](dev/plan)", "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
+  Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.StoreLayout.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, through `CommitSaid`.
+  In such a name a word of another space ("dev/plan" in `main/dev/plan`, a page of the main space) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.
   A folder reads as a page does, so the words tell nothing of what moved: "Move ~/alice/home/how to quit/ to main/notes/x/" reads "Move a private page to main/notes/x/", as "Rename ~/alice/home/how to quit to main/notes/plan" reads "Rename a private page to main/notes/plan".
   A user's or a group's own folder (`dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
   A commit that holds any file its reader doesn't see, a task's file too, or whose files git doesn't give, is not told in its own words at all (What a commit says to whom, in `docs/spec/rendering.md`): Zonewiki's words of what the reader sees stand for it, so no summary, folder name or source its committer wrote reaches them; the names this hides are those of the commits they read as written.
@@ -1049,12 +1054,14 @@ That text, read as a path, starts with no private folder, so Changes would show 
 - **Where a wiki is kept in a store per space, a message names no other place's page as it lands** (`otherStoresNamed` in `go/internal/store/land.go`, `place.StoreLayout.HideOtherStores`).
   A summary someone wrote, and an assistant's `Source` trailer, land with each path of a place the settings name other than the landing store (a space, one made but not written yet too, a user's private space or folder, `~/bob` alone too), and each URL holding an address of one, replaced as the read side shows it to a reader who sees that store alone ("a private page", "a group's page").
   Each word is judged by itself and as its path reads cleaned, so `main/../dev/x` is dev's, and `dev/plan` in `main/dev/plan` or `~/alice/home/x` inside a path of main is hidden as anywhere.
+  The rest of the line goes with it, as on the read side, so nothing of an odd name lands ("Taken from ops/Plan (wombat) (MCP)" lands as "Taken from a group's page"); but for a word inside the name of a file the commit itself writes, moves or commits, or of a folder of one.
   What judges a word is the one function the read side asks too (people's `Settings.Names`, through access's `storeOrSpace` and `userFolderPlace`), so a word of no place the settings name lands as written: "client/server", "and/or", `~/ghost`, a trailer's `claude/web` (trailers are not set apart: one holding such a path is replaced, any other stays); the read side still hides such a word per reader.
   Where the settings can't tell the places (their spaces' files not read) and a word needs judging, the commit is refused, never landed raw.
   The log names the store whose path was replaced, not the words; the history, and anything that hands it out raw, names no page of another place, whatever the writer saw.
+  An error the server logs before the message is judged may quote it as it was typed.
   A wiki a test splits refuses such a message instead (Zonewiki's own words never name another store); where the wiki is kept in one store nothing is replaced.
   A list's name of another space is not replaced yet (piece 9h2).
-  Tests: `TestHideOtherStores` in `go/internal/place/hiddenwords_test.go`; `TestLandReplacesOtherStorePath`, `TestLandKeepsWordsOfNoPlace`, `TestLandPathsReplacesOtherStorePath` and `TestLandRefusesHidingWithoutSettings` in `go/internal/store/otherstoresnamed_test.go`; `TestHiddenAsOneRule` in `go/internal/access/hidestorewords_test.go` (both sides alike).
+  Tests: `TestHideOtherStores` in `go/internal/place/hiddenwords_test.go`, the odd names in `oddnames_test.go` there and in `go/internal/access/`, and `test_a_summary_lands_without_any_of_another_spaces_odd_name` in `tests/test_space_moves.py`; `TestLandReplacesOtherStorePath`, `TestLandKeepsWordsOfNoPlace`, `TestLandPathsReplacesOtherStorePath` and `TestLandRefusesHidingWithoutSettings` in `go/internal/store/otherstoresnamed_test.go`; `TestHiddenAsOneRule` in `go/internal/access/hidestorewords_test.go` (both sides alike).
 
 `tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
 

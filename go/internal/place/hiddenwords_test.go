@@ -45,7 +45,7 @@ func TestHideOtherStores(t *testing.T) {
 		{"copied from ~//alice/journal/salary", "copied from a private page", []string{"~/alice/journal"}},
 		{"copied from ~/./alice/journal/salary", "copied from a private page", []string{"~/alice/journal"}},
 		{"see ~/dev/plan", "see a private page", []string{"dev"}},
-		{"see ~dev/plan and %7Edev/x", "see a private page and a private page", []string{"dev"}},
+		{"see ~dev/plan and %7Edev/x", "see a private page", []string{"dev"}},
 		{"see spaces/~/dev/plan", "see a private page", []string{"dev"}},
 		{"copied from ~/alice/home/salary", "copied from a private page", []string{"~/alice"}},
 		{"Edit main/a\n\nSource: https://h/dev/plan", "Edit main/a\n\nSource: https://a group's page", []string{"dev"}},
@@ -60,12 +60,12 @@ func TestHideOtherStores(t *testing.T) {
 		{"Edit ops/plan, ask ~/ghost", "Edit ops/plan, ask ~/ghost", nil},
 		{"Edit main/a\n\nAssistant: claude/web\nCo-authored-by: Bob <bob@example.com>", "Edit main/a\n\nAssistant: claude/web\nCo-authored-by: Bob <bob@example.com>", nil},
 	} {
-		got, hidden := SpaceStores.HideOtherStores(c.text, "main", hideOtherStoresNames)
+		got, hidden := SpaceStores.HideOtherStores(c.text, "main", nil, hideOtherStoresNames)
 		if got != c.want || !slices.Equal(hidden, c.hidden) {
 			t.Errorf("%q: %q, %q, want %q, %q", c.text, got, hidden, c.want, c.hidden)
 		}
 	}
-	if got, hidden := OneStore.HideOtherStores("Edit dev/plan", "", hideOtherStoresNames); got != "Edit dev/plan" || hidden != nil {
+	if got, hidden := OneStore.HideOtherStores("Edit dev/plan", "", nil, hideOtherStoresNames); got != "Edit dev/plan" || hidden != nil {
 		t.Errorf("OneStore: %q, %v", got, hidden)
 	}
 }
@@ -78,11 +78,11 @@ func TestHideOtherStoresPrivateKeepsOwn(t *testing.T) {
 		"Edit ~/alice/journal/a from https://h/~alice/x and https://h/~bob/x": "Edit ~/alice/journal/a from https://h/~alice/x and https://a private page",
 		"see ~/alice and ~/alice/home/x":                                      "see ~/alice and a private page",
 	} {
-		if got, _ := SpaceStores.HideOtherStores(text, "~/alice/journal", hideOtherStoresNames); got != want {
+		if got, _ := SpaceStores.HideOtherStores(text, "~/alice/journal", nil, hideOtherStoresNames); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
-	if got, hidden := SpaceStores.HideOtherStores("see https://h/~alice/x", "~/alice/journal", hideOtherStoresNames); hidden != nil {
+	if got, hidden := SpaceStores.HideOtherStores("see https://h/~alice/x", "~/alice/journal", nil, hideOtherStoresNames); hidden != nil {
 		t.Errorf("own URL: %q, hidden %q", got, hidden)
 	}
 }
@@ -104,7 +104,7 @@ func TestHideOtherStoresSpelledOrCleaned(t *testing.T) {
 		{"main", "ask ~/Bob", "ask a private page", []string{"~/bob"}},
 		{"main", "ask ~/BOB/", "ask a private page", []string{"~/bob"}},
 	} {
-		got, hidden := SpaceStores.HideOtherStores(c.text, c.key, hideOtherStoresNames)
+		got, hidden := SpaceStores.HideOtherStores(c.text, c.key, nil, hideOtherStoresNames)
 		if got != c.want || !slices.Equal(hidden, c.hidden) {
 			t.Errorf("%q in %q: %q, %q, want %q, %q", c.text, c.key, got, hidden, c.want, c.hidden)
 		}
@@ -149,7 +149,7 @@ func TestHideJudgedMarksAndOverlaps(t *testing.T) {
 	no := func(string) bool { return false }
 	text := "a SPACES/~alice/home/x b"
 	w := StoreWord{Word: "alice/home/x", At: len("a SPACES/~"), Rel: "alice/home/x", Store: "alice"}
-	if got := SpaceStores.HideJudged(text, []JudgedWord{{Word: w, Hidden: true}}, func(string) bool { return true }, nil); got != "a a private page b" {
+	if got := SpaceStores.HideJudged(text, []JudgedWord{{Word: w, Hidden: true}}, func(string) bool { return true }, nil); got != "a a private page" {
 		t.Errorf("mark: %q", got)
 	}
 	u := StoreWord{Word: "alice/home/x", At: len("~/"), Rel: "alice/home/x", Store: "alice"}
@@ -161,7 +161,7 @@ func TestHideJudgedMarksAndOverlaps(t *testing.T) {
 	}
 	v := StoreWord{Word: "dev/x", At: 2, Rel: "dev/x", Store: "dev"}
 	o := StoreWord{Word: "x y", At: 6, Rel: "x/y", Store: "x"}
-	if got := SpaceStores.HideJudged("a dev/x y z", []JudgedWord{{Word: v, Hidden: true}, {Word: o}}, func(string) bool { return true }, nil); got != "a a group's page z" {
+	if got := SpaceStores.HideJudged("a dev/x y z", []JudgedWord{{Word: v, Hidden: true}, {Word: o}}, func(string) bool { return true }, nil); got != "a a group's page" {
 		t.Errorf("overlap: %q", got)
 	}
 	if got, ok := PercentDecoded("%7e%7E"); got != "~~" || !ok {

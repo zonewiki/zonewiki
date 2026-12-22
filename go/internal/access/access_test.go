@@ -267,13 +267,13 @@ func TestHideNames(t *testing.T) {
 	// of their pages has them: a word of no store is hidden from all.
 	ac := testAccess(t, map[string]string{"~/alice/home/index": "# A\n", "~/bob/home/index": "# B\n"})
 	msg := "Promote ~/alice/home/2026-10-27_12-00-00_idea to main/idea (MCP)"
-	if got := ac.HideNames(AsUser("bob"), msg, nil); got != "Promote a private page to main/idea (MCP)" {
+	if got := ac.HideNames(AsUser("bob"), msg, nil); got != "Promote a private page" {
 		t.Errorf("not named yet, a user's folder's name is told: %q", got)
 	}
 	withUsers(t, ac, "alice", "bob")
 	for user, want := range map[string]string{
 		"alice": msg,
-		"bob":   "Promote a private page to main/idea (MCP)",
+		"bob":   "Promote a private page",
 	} {
 		if got := ac.HideNames(AsUser(user), msg, nil); got != want {
 			t.Errorf("%s: %q", user, got)
@@ -283,7 +283,7 @@ func TestHideNames(t *testing.T) {
 	files := []string{"~/alice/home/how to quit/a.md", "~/alice/home/how to quit/deep and down/b.md"}
 	for msg, want := range map[string]string{
 		"moved ~/alice/home/how to quit into main/notes":        "moved a private page into main/notes",
-		"~/alice/home/how to quitting stays as the pattern has": "a private page to quitting stays as the pattern has",
+		"~/alice/home/how to quitting stays as the pattern has": "a private page",
 		// Letters whose small form takes fewer bytes, or more, leave every place where it is.
 		"İ moved ~/alice/home/how to quit into main/notes Ⱥ": "İ moved a private page into main/notes Ⱥ",
 		"Ⱥ moved ~/alice/home/how to quit into main/notes ẞ": "Ⱥ moved a private page into main/notes ẞ",
@@ -315,23 +315,22 @@ func TestHideNames(t *testing.T) {
 		t.Errorf("bob's own folder: %q", got)
 	}
 	for msg, want := range map[string]string{
-		"Rename ~/bob/home/a to ~/alice/home/b.": "Rename ~/bob/home/a to a private page.",
+		"Rename ~/bob/home/a to ~/alice/home/b.": "Rename ~/bob/home/a to a private page",
 		// Only a path that starts there; a shown word holding a store's
 		// word bob doesn't see is hidden with it (hideStoreWords).
 		"Rename main/notspaces/x to main/archive/x": "Rename main/notspaces/x to main/archive/x",
 		"Edit main/notes/~/alice/home/x":            "Edit a private page",
 		"Upload ~/alice/home/_assets/photo.png":     "Upload a private page",
-		"Move (~/alice/home/a) to main/x":           "Move (a private page) to main/x",
-		"~/alice/home/a, ~/bob/home/b":              "a private page, ~/bob/home/b",
+		"Move (~/alice/home/a) to main/x":           "Move (a private page",
+		"~/alice/home/a, ~/bob/home/b":              "a private page",
 		// A folder made by hand in another case is the same user's (PlaceOf).
-		"Rename ~/alice/Home/a to main/x": "Rename a private page to main/x",
-		// A name in any script, with spaces: hidden whole, up to what goes on
-		// with the message.
-		"Rename ~/alice/home/gehälter-übersicht to main/notes":   "Rename a private page to main/notes",
+		"Rename ~/alice/Home/a to main/x": "Rename a private page",
+		// A name in any script, with spaces: hidden with the rest of its line.
+		"Rename ~/alice/home/gehälter-übersicht to main/notes":   "Rename a private page",
 		"Upload ~/alice/home/_assets/Arztbrief März.pdf":         "Upload a private page",
-		"Upload ~/alice/home/_assets/Arztbrief März.pdf (MCP)":   "Upload a private page (MCP)",
-		"Move ~/alice/home/a b/ to ~/alice/home/c d/":            "Move a private page to a private page",
-		"Rename ~/alice/home/a to main/notes, then ~/bob/home/b": "Rename a private page to main/notes, then ~/bob/home/b",
+		"Upload ~/alice/home/_assets/Arztbrief März.pdf (MCP)":   "Upload a private page",
+		"Move ~/alice/home/a b/ to ~/alice/home/c d/":            "Move a private page",
+		"Rename ~/alice/home/a to main/notes, then ~/bob/home/b": "Rename a private page",
 		// A task's file in a space bob isn't in (a task no one has, made
 		// yet or any more, among them): its id and its name are that
 		// space's past.
@@ -352,7 +351,7 @@ func TestHideNames(t *testing.T) {
 		{"Upload ~/alice/home/_assets/Brief to Mom (Kopie).pdf", []string{"~/alice/home/_assets/Brief to Mom (Kopie).pdf"},
 			"Upload a private page"},
 		{"Rename ~/alice/home/Brief, 1 to main/brief", []string{"~/alice/home/Brief, 1.md"}, "Rename a private page to main/brief"},
-		{"Rename ~/alice/home/ab to ~/alice/home/a", []string{"~/alice/home/a.md"}, "Rename a private page to a private page"},
+		{"Rename ~/alice/home/ab to ~/alice/home/a", []string{"~/alice/home/a.md"}, "Rename a private page"},
 		{"Share dev/plan (alt) to main/plan", []string{"dev/plan (alt).md"}, "Share a group's page to main/plan"},
 		// A folder such a file is in, as a message writes one, reads as a
 		// page does: whole too, the folders in it as well, and for several
@@ -368,7 +367,7 @@ func TestHideNames(t *testing.T) {
 		// Not the folder of a file that is everyone's; one behind a letter is
 		// no whole name, but its store's word is hidden wherever it starts.
 		{"Move main/notes/how to/ to ~/alice/home/x/", []string{"main/notes/how to/a.md", "~/alice/home/x/a.md"}, "Move main/notes/how to/ to a private page"},
-		{"Move x~/alice/home/a b/ to main/notes/", []string{"~/alice/home/a b/x.md"}, "Move xa private page to main/notes/"},
+		{"Move x~/alice/home/a b/ to main/notes/", []string{"~/alice/home/a b/x.md"}, "Move xa private page"},
 		// A place's own folder is its user's or group's name: by the pattern.
 		{"The group dev is called ops: dev/ is ops/", []string{"dev/a.md", "ops/a.md"},
 			"The group dev is called ops: a group's page"},
@@ -384,7 +383,7 @@ func TestHideNames(t *testing.T) {
 	if got := ac.HideCommitNames(AsUser("alice"), storage.VersionAt{}, msg, []string{photo}, photo); got != msg {
 		t.Errorf("alice's own folder: %q", got)
 	}
-	if got := FoldersWithin(place.SpaceStores, "~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || FoldersWithin(place.SpaceStores, "~/alice/home/d.md") != nil {
+	if got := place.SpaceStores.FoldersWithin("~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || place.SpaceStores.FoldersWithin("~/alice/home/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 	// A path in private/ or groups/ is read as any main-space path: its name
@@ -548,7 +547,7 @@ func TestGroupFolders(t *testing.T) {
 	}
 	// A commit message names no page of a group to who isn't in it.
 	msg := "Rename dev/roadmap to main/roadmap, and main/notes/x"
-	if got := ac.HideNames(AsUser("carol"), msg, nil); got != "Rename a group's page to main/roadmap, and main/notes/x" {
+	if got := ac.HideNames(AsUser("carol"), msg, nil); got != "Rename a group's page" {
 		t.Errorf("HideNames for carol: %q", got)
 	}
 	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
@@ -1101,7 +1100,8 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"Upload ~/alice/home/_tasks/fileſ/" + id + "/_assets/secret.png to main/x", nil},
 	} {
 		got := ac.HideNames(AsUser("bob"), c.msg, c.hidden)
-		if strings.Contains(got, "secret") || strings.Contains(got, " plan") || strings.Contains(strings.ToLower(got), "alice") || !strings.HasSuffix(got, " to main/x") {
+		if strings.Contains(got, "secret") || strings.Contains(got, " plan") || strings.Contains(strings.ToLower(got), "alice") ||
+			c.hidden != nil && !strings.HasSuffix(got, " to main/x") || c.hidden == nil && !strings.HasSuffix(got, " page") && !strings.HasSuffix(got, " a task's file") {
 			t.Errorf("%q: %q", c.msg, got)
 		}
 	}

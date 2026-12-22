@@ -44,7 +44,7 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 	slug, named = wikitest.SourceTrailerCommit(t, twinWk)
 	for _, args := range []map[string]any{{"slug": slug}, {}} {
 		text, _ := spacedToolsCall(t, twinWk, "history", args, access.AsUser("bob"))
-		if want := "from https://zone.example/" + named[0] + " and " + named[1]; !strings.Contains(text, want) {
+		if want := "from " + wikitest.SourceTrailerOutside + " and https://zone.example/" + named[0] + " and " + named[1]; !strings.Contains(text, want) {
 			t.Errorf("OneStore, bob, history %v: no %q: %.2000s", args, want, text)
 		}
 	}

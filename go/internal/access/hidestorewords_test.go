@@ -15,10 +15,11 @@ var hidePrivateNamesCommit = storage.VersionAt{Store: "main", ID: "0123456789abc
 
 // A hand commit in main's store whose message names dev/plan, alice's
 // ~/alice/journal/plan, a task's file and a main page: each reader is shown
-// a name only where its store is the wiki's and they read that place now
+// a name, and what follows it, only where its store is the wiki's and they read that place now
 // (alice dev's and her own, bob and dana, an admin, main's alone, a
 // visitor main's but the task's file, a connection narrowed to dev
-// without private pages dev's alone), each other name said as what it is.
+// without private pages dev's alone); the first other name is said as what it is, and
+// ends the message.
 func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	msg := "Move dev/plan, ~/alice/journal/plan and main/_tasks/files/t1/scan.png to main/notes"
@@ -28,10 +29,10 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 		want string
 	}{
 		{AsUser("alice"), msg},
-		{AsUser("bob"), "Move a group's page, a private page and main/_tasks/files/t1/scan.png to main/notes"},
-		{AsUser("dana"), "Move a group's page, a private page and main/_tasks/files/t1/scan.png to main/notes"},
-		{AsUser(store.Visitor), "Move a group's page, a private page and a task's file to main/notes"},
-		{devOnly, "Move dev/plan, a private page and a task's file to a private page"},
+		{AsUser("bob"), "Move a group's page"},
+		{AsUser("dana"), "Move a group's page"},
+		{AsUser(store.Visitor), "Move a group's page"},
+		{devOnly, "Move dev/plan, a private page"},
 	} {
 		if got := ac.HideCommitNames(c.who, hidePrivateNamesCommit, msg, nil); got != c.want {
 			t.Errorf("%s: %q, want %q", c.who.Name, got, c.want)
@@ -60,16 +61,16 @@ func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
 		}
 	}
 	for msg, want := range map[string]string{
-		"Edit main/dev/plan to x":     "Edit a private page to x",
+		"Edit main/dev/plan to x":     "Edit a private page",
 		"Move dev/ away":              "Move a group's page",
 		"Edit dev%2Fplan":             "Edit a group's page",
 		`Edit dev\plan`:               "Edit a group's page",
 		"Edit ~/alice/home/a b.md":    "Edit a private page",
 		"Edit main/x/dev/plan":        "Edit a private page",
 		"Edit ~/alice/../bob/home/x":  "Edit a private page",
-		"Edit ~/alice and ~/bob":      "Edit a private page and ~/bob",
+		"Edit ~/alice and ~/bob":      "Edit a private page",
 		"Edit ~/alice/home/notes/x":   "Edit a private page",
-		"Move dev/a b/plan to main/x": "Move a group's page to main/x",
+		"Move dev/a b/plan to main/x": "Move a group's page",
 		"Edit ~/alice/home/x\n\nWhy: dev/plan\nSource: ~/alice/journal/y": "Edit a private page\n\nWhy: a group's page\nSource: a private page",
 	} {
 		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got != want {
@@ -96,7 +97,7 @@ func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 	if got := ac.HideNames(AsUser("bob"), "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
 		t.Errorf("bob: %q", got)
 	}
-	if got := FoldersWithin(l, "~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
+	if got := l.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 	if got := place.StoreLayout(9).HiddenAs("dev/plan"); got != "a private page" {
@@ -150,7 +151,7 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 	if keys := ac.HistoryKeys(); slices.Contains(keys, "dev") {
 		t.Fatalf("the stores are listed: %q", keys)
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Move dev/plan to main/x", nil); got != "Move a group's page to a private page" {
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Move dev/plan to main/x", nil); got != "Move a group's page" {
 		t.Errorf("%q", got)
 	}
 }
@@ -176,7 +177,7 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 		"https://host/dev/plan":               "https://a group's page",
 		"https://host/spaces/dev/plan":        "https://a group's page",
 		"see https://host/~/alice/journal/x":  "see https://a private page",
-		"https://host/x/~/alice and dev/plan": "https://a private page and a group's page",
+		"https://host/x/~/alice and dev/plan": "https://a private page",
 		"ops/plan":                            "a group's page",
 	} {
 		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != want {
@@ -437,7 +438,7 @@ func TestHiddenAsOneRule(t *testing.T) {
 		if c.key == place.MainSpaceName {
 			reader = mainOnly
 		}
-		written, _ := place.SpaceStores.HideOtherStores(c.msg, c.key, names)
+		written, _ := place.SpaceStores.HideOtherStores(c.msg, c.key, nil, names)
 		read := ac.HideCommitNames(reader, hidePrivateNamesCommit, c.msg, nil)
 		if c.written == "=" && written != c.msg || c.written == "" && (written != read || written == c.msg) {
 			t.Errorf("%q: written %q, read %q", c.msg, written, read)

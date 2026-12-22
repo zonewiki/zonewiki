@@ -80,7 +80,7 @@ var accessExports = []string{
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
 	// the doors get from its operations.
-	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.RestoredBy", "FoldersWithin", "GroupHomeText", "ImportDepth",
+	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.RestoredBy", "GroupHomeText", "ImportDepth",
 	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
