@@ -10,8 +10,8 @@
 // there, or neither; both keys listed), it refuses and the intent is
 // kept, never guessed. In a store that keeps the wiki whole (SQLite)
 // 3a is one landing that moves every entry under the old key to the new
-// one (moveSpaceEntries); 3b, 3d and 3e find nothing to carry, and the
-// versions made before stay at the old names.
+// one (moveSpaceEntries); 3b and 3d are none's there, 3e finds nothing to
+// carry, and the versions made before stay at the old names.
 //
 // Locks, in the move's order (page → ReloadMu → task → settings flock,
 // exclusive → CommitMu → pack claim → tables): the old repository's
@@ -169,6 +169,9 @@ func (st *Store) RenameSpaceStore(id string) error {
 	}
 	if err := st.landStep(stepSpaceFolder, Landing{}); err != nil {
 		return err
+	}
+	if openStore != nil {
+		return nil // no repository and no table to carry; what lies on the disk at new is no store's
 	}
 	if err := renameRepo(st.Cfg.Data, old, new); err != nil {
 		return err

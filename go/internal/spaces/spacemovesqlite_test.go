@@ -440,3 +440,24 @@ func TestSpaceMoveSQLiteThePastStaysTheSharersAlone(t *testing.T) {
 		t.Error("the past shown while the private space's file can't be read")
 	}
 }
+
+// What lies on the disk at the private space's place is no store's there
+// (a folder with a page, or with a repository): Make private isn't
+// refused by it, nor stopped after its landing, and leaves it.
+func TestSpaceMoveSQLiteStrayFolderIsNotAsked(t *testing.T) {
+	wk := spaceMoveSQLiteWiki(t)
+	stray := filepath.Join(wk.Cfg.Data, "~", "alice", "dev")
+	if err := errors.Join(os.MkdirAll(filepath.Join(stray, ".git", "objects"), 0o777), os.MkdirAll(filepath.Join(stray, ".git", "refs"), 0o777),
+		os.WriteFile(filepath.Join(stray, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o666),
+		os.WriteFile(filepath.Join(stray, "p.md"), []byte("# Stray\n"), 0o666)); err != nil {
+		t.Fatal(err)
+	}
+	inner := spaceMoveSQLiteInner(t, wk, "dev")
+	if err := spaceMoveMakePrivate(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	spaceMoveSQLiteAt(t, wk, "dev", "~/alice/dev", inner)
+	if b, err := os.ReadFile(filepath.Join(stray, "p.md")); err != nil || string(b) != "# Stray\n" {
+		t.Errorf("the stray page: %q, %v", b, err)
+	}
+}
