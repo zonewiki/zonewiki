@@ -452,7 +452,7 @@ def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
     under More ▾ and the toolbar stays on the tabs' line, with the field's
     12rem to type in."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
-                   + [{"name": f"Some tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
+                   + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
     wait_until(page, lambda: header_lines(page)["lines"] == 1)
