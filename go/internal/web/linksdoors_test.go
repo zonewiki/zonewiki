@@ -450,7 +450,7 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 	if body := html.UnescapeString(d.do("alice", "GET", folder, nil).Body.String()); !strings.Contains(body, want) {
 		t.Errorf("the folder view doesn't say the old copy kept: %.300s", body)
 	}
-	// Each view with the line names its parameters for js/pagemenu.js, which
+	// Each view with the line names its parameters for js/chrome.js, which
 	// takes them out of the address: it holds the old name in plain text.
 	for _, at := range []string{where, folder, strings.Replace(where, "/page/", "/edit/", 1)} {
 		if body := d.do("alice", "GET", at, nil).Body.String(); !strings.Contains(body, `data-said="old_copy old_at"`) {

@@ -1,5 +1,15 @@
 import { whileUsed } from './util.js';
 
+// A line said once after a move (templates/folder.html, view.html, edit.html):
+// the parameters that brought it (data-said, parted by spaces) leave the
+// address, so a reload or a copied link says it no more, nor names a place.
+// Before the trail's record below, which keeps the address.
+for (const line of document.querySelectorAll('[data-said]')) {
+  const url = new URL(location.href);
+  for (const name of line.dataset.said.split(' ')) url.searchParams.delete(name);
+  history.replaceState(null, '', url);
+}
+
 // ── Navigation trail ─────────────────────────────────────────────────────────
 
 // The trail is kept for the browser's tab (sessionStorage), with whom it is
