@@ -33,6 +33,7 @@ func TestAnUploadAddressNamesTheLongestFileThereIs(t *testing.T) {
 		"see /uploads/dev/My Deck.pdf?p=1 now":                     "My Deck.pdf",
 		"see /uploads/dev/My Deck here":                            "My Deck",
 		"see /uploads/dev/My Talk.pdf":                             "My",
+		"see /uploads/dev/My Decks.pdf":                            "My", // no name ends within a word
 		"see /uploads/dev/My\nDeck.pdf":                            "My",
 		"see /uploads/dev/My?p=1 Deck.pdf":                         "My?p=1",
 		"see /uploads/dev/Bob's.pdf":                               "Bob's.pdf",
@@ -168,5 +169,40 @@ func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 				t.Errorf("%s: the copy %s holds %q", text, n, storeFile(t, cn, at))
 			}
 		}
+	}
+}
+
+// The format step reads a definition whose title isn't closed as before:
+// only a move takes it for no link.
+func TestTheFormatReadsADefinitionWithItsTitleOpen(t *testing.T) {
+	t.Parallel()
+	const text = "[d]: /uploads/dev/Report (1).pdf"
+	if got := formatLinkRefs(text, nil); len(got) != 1 || got[0].link != "/uploads/dev/Report" {
+		t.Errorf("%q, the format's: %+v", text, got)
+	}
+}
+
+// A longer name the store can't look at refuses the move, never read as
+// not there: the page would take along the file its first word names.
+func TestOnSQLiteAMoveRefusesALongerNameTheStoreCantLookAt(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "a move refusing a longer name it can't look at")
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	dev := func(n string) string { return layouttest.Uploads(layouttest.Space("dev"), n) }
+	for _, n := range []string{"My", "My Deck.pdf"} {
+		movesPutFile(t, cn, dev(n), []byte("dev's "+n))
+	}
+	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "x2")
+	movesPutFile(t, cn, from+".md", []byte("see /uploads/dev/My Deck.pdf now\n"))
+	movesHistoryOn(t, cn)
+	*fault = x4FailingOn("Files.Stat", dev("My Deck.pdf"))
+	alice := access.AsUser("alice")
+	_, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to))
+	*fault = nil
+	if err == nil || !strings.Contains(err.Error(), "My Deck.pdf can't be read") {
+		t.Errorf("the move with a file unread: %v", err)
+	}
+	if storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
+		t.Error("ops has the file the first word names")
 	}
 }
