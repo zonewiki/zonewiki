@@ -94,7 +94,7 @@ func privateNameRemoved(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki) {
 // Only me brings back a private space alice removed, with its list and
 // task as they were, as Remove's question says it does. home is her
 // personal space's name, never a private space's: Only me home is refused,
-// nothing written.
+// nothing written, her own lists there no mark of one removed.
 func TestOnlyMeBringsBackAPrivateSpaceSheRemoved(t *testing.T) {
 	alice := access.AsUser("alice")
 	t.Run("removed, with its lists", func(t *testing.T) {
@@ -115,6 +115,9 @@ func TestOnlyMeBringsBackAPrivateSpaceSheRemoved(t *testing.T) {
 	t.Run("home", func(t *testing.T) {
 		wk := spacesSpacesWiki(t)
 		spacesByHand(t, wk, layouttest.Own("alice", "beds.md"), "# Beds\n")
+		// Her own list and task, in ~/alice/home: no lists of a removed home.
+		own := taskmodel.UserOwner("alice")
+		spacesWriteTasks(t, wk, own, &access.Task{ID: "h2", Title: "seeds", List: "garden", Owner: own})
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); err == nil || !strings.Contains(err.Error(), `"home" can't be`) {
 				t.Errorf("made: %v", err)
