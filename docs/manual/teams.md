@@ -160,7 +160,8 @@ A **space** is a folder `spaces/<name>/` with a member list: whoever is on it se
 You own the new space, and Zonewiki opens its home page.
 While the space has no other pages, its home offers **Import pages**, to bring notes from Obsidian, a DokuWiki or Markdown files into it ([Importing notes](importing.md)).
 The name is the space's address for good, and can't be reused, even after the space is removed.
-The one exception is a space you made private: sharing that private space again gives it its old name back.
+The one exception is a space you made private: sharing that same private space again gives it its old name back, as long as you were its only owner.
+If Zonewiki can't tell that it is the same space, for example after an export and import, it says that the name is taken.
 The title can change.
 
 ### Private spaces
