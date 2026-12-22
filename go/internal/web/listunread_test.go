@@ -66,3 +66,35 @@ func TestAListThatCantBeReadIsNotSaidToBeNoneOnSQLiteToo(t *testing.T) {
 		t.Errorf("alice: %d %.300s", w.Code, w.Body)
 	}
 }
+
+// A name with its space asks that space alone: while dev's lists can't be
+// read bob is told so of a name in dev, and of one in main, zeta or a space
+// that isn't there that there is none. To alice, who sees zeta and not dev,
+// a name in dev answers as one in a space that isn't there, zeta's lists
+// unread too.
+func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
+	wk, get := listUnreadWeb(t)
+	none := func(user, name string) string {
+		t.Helper()
+		w := get(user, "/tasks?list="+name)
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "There is no list") {
+			t.Errorf("%s, ?list=%s: %d %.300s", user, name, w.Code, w.Body)
+		}
+		return strings.ReplaceAll(w.Body.String(), name, "NAME")
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wikitest.NewTask(ph, t, wk, "bob", "Sow", false, "list", "zeta/general") })
+	wikitest.TasksUnread(t, wk, "dev", "lists.json")
+	for _, name := range []string{"main/nosuch", "zeta/nosuch", "xyz/nosuch", "private/nosuch", "private/xyz/nosuch"} {
+		none("bob", name)
+	}
+	brokenPastRefused(t, get("bob", "/tasks?list=dev/nosuch"))
+	if unseen, nowhere := none("alice", "dev/general"), none("alice", "xyz/general"); unseen != nowhere {
+		t.Error("dev, its lists unread, is told from no space")
+	}
+	wikitest.TasksUnread(t, wk, "zeta", "lists.json")
+	brokenPastRefused(t, get("alice", "/tasks?list=zeta/nosuch"))
+	brokenPastRefused(t, get("alice", "/tasks?list=nosuch"))
+	if unseen, nowhere := none("alice", "dev/general"), none("alice", "xyz/general"); unseen != nowhere {
+		t.Error("beside zeta's unread lists dev is told from no space")
+	}
+}

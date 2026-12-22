@@ -296,7 +296,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
   and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
 - `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so (404).
-  Where the lists of a space the asker sees can't be read it may be one of those: "A part of the wiki you see couldn't be read" instead (500, `MsgPartUnread`), which names no space.
+  Where the lists of a space the asker sees can't be read, a plain name, or one with that space in it, may be one of those: "A part of the wiki you see couldn't be read" instead (500, `MsgPartUnread`), which names no space.
 - A list is shown also where the pages of a space the asker sees can't all be listed: a line in the place of its Backlinks says that.
 - `?list=mine` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks` with the rest of the query: the tab, the grouping, the filter); to a viewer, who has none, All tasks.
 - `?list=all` shows All tasks, as `/tasks` does.

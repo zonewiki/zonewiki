@@ -224,7 +224,9 @@ document.addEventListener('zone:list-made', async e => {
   if (seen && e.detail?.ref) { seen.add('list:' + e.detail.ref); writeSeen(seen); }
   try {
     const res = await fetch(location.href, { headers: { Accept: 'text/html' } });
-    if (!res.ok) return;
+    // 404: no list has the name in the address (any more); the page is the
+    // Tasks page all the same.
+    if (!res.ok && res.status !== 404) return;
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     const swap = (sel, into) => {
       const fresh = doc.querySelector(sel);

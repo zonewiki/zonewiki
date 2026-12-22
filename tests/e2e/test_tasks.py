@@ -3072,6 +3072,24 @@ def test_a_list_made_in_the_move_dialog_is_a_pill_beside_the_pinned(page, wiki):
     assert pills.evaluate_all("els => els.map(a => a.dataset.place)") == ["list:work", "list:home"]
 
 
+def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
+    # chores is deleted elsewhere while its view is open: its address is a
+    # 404 from then, and the row still takes the list made here.
+    make_list(page, "chores", pin=True)
+    page.request.post("/api/tasks", data={"title": "Rake", "list": "chores"})
+    page.goto("/tasks?list=chores&view=open&group=none")
+    modal = open_edit(page, "Rake")
+    assert page.request.post("/tasks/delete-list", form={"list": "chores"}, max_redirects=0).status == 302
+    assert page.request.get("/tasks?list=chores").status == 404
+    modal.locator("#task-edit-list").select_option(label="New list…")
+    page.locator("#task-new-list-name").fill("garden")
+    page.locator("#task-new-list-create").click()
+    expect(page.locator(".list-new-modal")).to_have_count(0)
+    pills = page.locator("a.tasks-place[data-place^='list:']")
+    expect(pills).to_have_count(1)
+    expect(pills).to_have_attribute("data-place", "list:garden")
+
+
 def test_moving_tasks_out_of_the_list_shown(page, wiki):
     for name in ("shop", "work"):
         make_list(page, name)

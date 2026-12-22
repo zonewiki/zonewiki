@@ -2684,8 +2684,9 @@ class TestTasksPage:
         assert "<h1>List: groceries</h1>" in body
 
     def test_list_name_escaped(self, client, wiki_dir):
-        body = self.get(client, "?list=<b>x")
-        assert "<b>x" not in body
+        resp = client.get("/tasks?list=<b>x", headers=HOST)
+        assert resp.status_code == 404
+        assert "<b>x" not in resp.get_data(as_text=True)
 
     def test_in_search_modal_list(self, client, wiki_dir):
         pages = client.get("/api/pages-list", headers=HOST).get_json()
