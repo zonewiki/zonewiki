@@ -298,11 +298,19 @@ func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
-// found or made it), which noRepository reads.
+// found or made it), which isSetUp reads.
 func (r *repo) noteSetUp() {
 	r.setUp.Lock()
 	defer r.setUp.Unlock()
 	r.setUp.dir = r.dir()
+}
+
+// isSetUp: the repository was set up in the folder data in this process
+// (noteSetUp).
+func (r *repo) isSetUp(data string) bool {
+	r.setUp.Lock()
+	defer r.setUp.Unlock()
+	return r.setUp.dir != "" && r.setUp.dir == data
 }
 
 // NoRepository: the store key, one of the wiki's, has no repository
@@ -342,10 +350,7 @@ func (r *repo) noRepositoryIn(data string) (bool, error) {
 	if err := r.st.unopenableErr(r.key); err != nil {
 		return false, err
 	}
-	r.setUp.Lock()
-	set := r.setUp.dir != "" && r.setUp.dir == data
-	r.setUp.Unlock()
-	if set {
+	if r.isSetUp(data) {
 		return false, nil
 	}
 	there, err := history.HasGitDir(data)

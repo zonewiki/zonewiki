@@ -11,8 +11,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/router"
@@ -107,15 +110,42 @@ func (st *Store) newRouter(rules storage.NameRules) *router.Router {
 }
 
 // servedWay: nil where the store key may answer a call now: it can be
-// opened (unopenableErr: listed, its folder without a repository) and
-// the way to its folder may be taken (storeWay); asked before every call,
-// so a store found without its repository answers no more, though it was
-// opened before.
+// opened (unopenableErr: listed, its folder without a repository), its
+// folder didn't go since (goneErr) and the way to it may be taken
+// (storeWay); asked before every call, so a store found without its
+// repository answers no more, though it was opened before.
 func (st *Store) servedWay(key router.Key) error {
 	if err := st.unopenableErr(key); err != nil {
 		return err
 	}
-	return st.storeWay(key)
+	if err := st.storeWay(key); err != nil {
+		return err
+	}
+	return st.repoOf(key).goneErr()
+}
+
+// goneErr: why the store can't answer though its repository was set up in
+// this process (setUp): its folder is empty now, or not there, as where the
+// volume mounted there went. It would read as a space without a page or a
+// task, whose names and task ids are free. It answers again once the
+// folder is back. nil with a .git there, which is all a healthy store is
+// asked, and with other files beside none (its history's reads fail then:
+// noRepositoryIn), for the store "" and where no git keeps a history,
+// whose folder nothing tells from one never written in.
+func (r *repo) goneErr() error {
+	if r.key == "" || !r.isSetUp(r.dir()) {
+		return nil
+	}
+	if there, err := history.HasGitDir(r.dir()); there || err != nil {
+		return nil // one that can't be looked at: the call's own reads say it
+	}
+	switch es, err := os.ReadDir(r.dir()); {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("the store %q can't be looked at: %v", r.key, err)
+	case len(es) > 0:
+		return nil
+	}
+	return fmt.Errorf("the folder of the store %q, %s, is empty or gone, with its repository: mount it again, or restore it from a backup", r.key, r.dir())
 }
 
 // openKept: the store of key opened on rules: the git store of its

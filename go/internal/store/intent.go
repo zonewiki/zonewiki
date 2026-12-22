@@ -203,9 +203,7 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	set := false
 	if slices.Contains(keys, key) {
 		r := st.repoOf(key)
-		r.setUp.Lock()
-		set = r.setUp.dir != "" && r.setUp.dir == r.dir()
-		r.setUp.Unlock()
+		set = r.isSetUp(r.dir())
 	} else if made, err := st.madeOnFirstWrite(key); err != nil {
 		return err
 	} else if !made {
