@@ -230,6 +230,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(sv.apiClosedCount))
 	mux.HandleFunc("GET /api/tasks/due-count", sv.apiDueCount)
 	mux.HandleFunc("POST /api/tasks", tasksRoute(sv.apiCreateTask))
+	mux.HandleFunc("GET /api/tasks/{id}/card", tasksRoute(sv.apiTaskCard))
 	mux.HandleFunc("PUT /api/tasks/{id}", tasksRoute(sv.apiUpdateTask))
 	mux.HandleFunc("POST /api/tasks/{id}/toggle-check", tasksRoute(sv.apiToggleCheck))
 	mux.HandleFunc("POST /api/tasks/{id}/comments", tasksRoute(sv.apiAddComment))

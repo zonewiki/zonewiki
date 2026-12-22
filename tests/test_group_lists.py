@@ -146,6 +146,8 @@ READS = [
     ("GET", "/api/tasks/export", {}),
     ("GET", "/api/tasks/export", {"query_string": {"list": REF}}),
     ("GET", "/api/tasks/headless", {}),
+    ("GET", "/api/tasks/{open}/card", {}),
+    ("GET", "/api/tasks/{done}/card", {}),
     ("GET", "/api/tasks/assignable", {}),
     ("GET", "/search", {"query_string": {"q": SECRET}}),
     ("GET", "/api/search", {"query_string": {"q": SECRET}}),
@@ -176,7 +178,7 @@ def fill(value):
 def test_anyone_else_reads_nothing_of_it(client, wiki, who, method, path, kwargs):
     # dana is an admin: none of its members by that.
     sign_in(client, who)
-    resp = client.open(path, method=method, headers=HOST, **fill(kwargs))
+    resp = client.open(fill(path), method=method, headers=HOST, **fill(kwargs))
     body = resp.get_data(as_text=True)
     asked = json.dumps(fill(kwargs))
     assert not any(m in body for m in MARKS), "a task of the list"

@@ -1,16 +1,19 @@
 // The short answers a link's preview card is made of (docs/spec/routes.md):
-// a page's, GET /api/page-preview/<slug>?card=1. Plain text alone, nothing
-// rendered: where the page is, its title, its summary or first paragraph
-// and when it changed. Who may see it is asked by the route, before.
+// a page's, GET /api/page-preview/<slug>?card=1, and a task's, GET
+// /api/tasks/{id}/card. Plain text alone, nothing rendered. Who may see the
+// page is asked by its route before (apiPagePreview), the task by the tasks
+// (WholeTaskByID).
 
 package web
 
 import (
+	"net/http"
 	"path"
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/tasksyntax"
 )
 
 // cardTextMax: how much text a card shows, in characters.
@@ -45,6 +48,34 @@ func (sv *Server) pageCard(rq *shared.Req, slug, content, section string) M {
 		card["changed"] = changed.Rel
 	}
 	return card
+}
+
+// apiTaskCard: the card of the task with exactly the id in the path: {title,
+// state (open, done, wontdo), list (as its chip names it), text (its notes'
+// first paragraph), due, start, closed, today (days, "" for none), comments
+// (how many)}. One 404 for a task that isn't there, one the asker doesn't
+// see, one whose file can't be read and, in sharing mode, one not for
+// sharing (tasksyntax.ForSharing).
+func (sv *Server) apiTaskCard(w http.ResponseWriter, r *http.Request) error {
+	rq := sv.newReq(r)
+	t, lists := sv.wk.Tasks.WholeTaskByID(rq.Who(), r.PathValue("id")), sv.wk.Tasks.TaskLists(rq.Who())
+	if t == nil || rq.Sharing && !tasksyntax.ForSharing(t, lists) {
+		http.NotFound(w, r)
+		return nil
+	}
+	state := "open"
+	switch {
+	case t.IsOpen():
+	case t.WontDo:
+		state = "wontdo"
+	default:
+		state = "done"
+	}
+	_, text := sv.openingOf(t.Description, "")
+	writeJSON(w, http.StatusOK, M{"title": mdtext.PlainTaskTitle(t.Title), "state": state, "list": tasksyntax.TaskListRef(t, lists),
+		"text": cutText(text), "due": t.DueDate, "start": t.StartDate, "closed": mdtext.RunePrefix(t.ClosedAt, 10),
+		"today": tasksyntax.IsoDay(sv.wk.Tasks.Today()), "comments": len(t.Comments)})
+	return nil
 }
 
 // openingOf: render.Opening of a text as it is kept, a page's or a task's

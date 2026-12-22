@@ -320,7 +320,7 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
             ("DELETE", f"/api/tasks/{TASK_ID}", {}),
             ("POST", "/tasks/new-list", {"data": {"name": "errands"}}),
             ("POST", "/api/tasks/lists", {"json": {"name": "errands"}}),
-            ("GET", "/api/tasks", {}), ("GET", "/tasks", {}), ("GET", "/notes", {}), ("GET", "/uncommitted", {}),
+            ("GET", "/api/tasks", {}), ("GET", f"/api/tasks/{TASK_ID}/card", {}), ("GET", "/tasks", {}), ("GET", "/notes", {}), ("GET", "/uncommitted", {}),
             ("GET", "/page/_deleted", {}), ("GET", "/changes", {}), ("GET", "/admin", {}), ("GET", "/assistant", {}), ("GET", "/private", {})):
         assert to_login(client.open(path, method=method, headers=HOST, **kwargs)), path
     assert (wiki / "main/garden.md").exists() and not (wiki / layout.uploads(layout.MAIN, "x.png")).exists()

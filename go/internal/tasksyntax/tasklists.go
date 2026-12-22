@@ -128,6 +128,14 @@ func TaskListRef(t *taskmodel.Task, lists map[string]ListInfo) string {
 	return ""
 }
 
+// ForSharing: a task may be shown in sharing mode: its list is found among
+// lists, those the user sees, and is not left out there (NoShare). So none
+// in no list (a user's Inbox), and none where the lists couldn't be read.
+func ForSharing(t *taskmodel.Task, lists map[string]ListInfo) bool {
+	l, ok := lists[TaskListRef(t, lists)]
+	return ok && !l.NoShare
+}
+
 // InboxRef: what names the Inbox where a list is named: the tasks in no
 // list (/tasks?list=inbox, [[tasks: list=inbox]], the filter word
 // list:inbox). Those are each user's own, private: a new task goes there

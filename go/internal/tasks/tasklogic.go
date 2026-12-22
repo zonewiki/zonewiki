@@ -676,6 +676,24 @@ func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.T
 	return out
 }
 
+// WholeTaskByID: the task with exactly this id (its case aside) among
+// those user sees, whole, read from its file (a copy); nil where there is
+// none, for "", and where its file no longer holds it, never its record.
+func (tk *Tasks) WholeTaskByID(user access.Asker, id string) *access.Task {
+	open, done := tk.taskRecords(user)
+	return fullTaskOf(slices.Concat(open, done), id)
+}
+
+// fullTaskOf: WholeTaskByID among recs.
+func fullTaskOf(recs []*TaskRecord, id string) *access.Task {
+	for _, d := range recs {
+		if id != "" && strings.EqualFold(d.Task.ID, id) {
+			return d.FullTask()
+		}
+	}
+	return nil
+}
+
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
 // those user sees.
 func (tk *Tasks) PageTaskRefs(user access.Asker, content string) map[string]bool {

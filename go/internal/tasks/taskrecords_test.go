@@ -4,6 +4,7 @@ package tasks
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
@@ -40,5 +41,52 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	if r.Path != archive || r.WholeTask().Description == "" {
 		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path, archive, r.WholeTask())
+	}
+}
+
+// WholeTaskByID gives the one task with exactly the id, whole, to who sees
+// it: none by the id's start, for "" or another user's.
+func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
+	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice", "bob")
+	ph := sharedtest.HoldPages(t, cn)
+	team := newTestTask(t, ph, cn, "alice", "Milk", false, "description", "Oat")
+	own := newTestTask(t, ph, cn, "alice", "Diary", true)
+	for _, id := range []string{team.ID, strings.ToUpper(team.ID)} {
+		if got := cn.WholeTaskByID(access.AsUser("bob"), id); got == nil || got.ID != team.ID || got.Description != "Oat" {
+			t.Errorf("%s: %+v; want the whole task", id, got)
+		}
+	}
+	if got := cn.WholeTaskByID(access.AsUser("alice"), own.ID); got == nil {
+		t.Error("alice's own: none")
+	}
+	for _, id := range []string{"", team.ID[:8], team.ID + "0", own.ID} {
+		if got := cn.WholeTaskByID(access.AsUser("bob"), id); got != nil {
+			t.Errorf("%q for bob: %+v; want none", id, got)
+		}
+	}
+	// A task without an id (written by hand) is no one's.
+	open, _ := cn.taskRecords(access.AsUser("bob"))
+	storeByHandAt(t, cn, open[0].Path, `[{"title": "No id", "list": "team"}]`)
+	if open, _ = cn.taskRecords(access.AsUser("bob")); len(open) != 1 || open[0].Task.ID != "" {
+		t.Fatalf("no record without an id: %d", len(open))
+	}
+	if got := cn.WholeTaskByID(access.AsUser("bob"), ""); got != nil {
+		t.Errorf("of no id: %+v", got)
+	}
+}
+
+// A task its file lost since the records were made is none, not its record.
+func TestAWholeTaskItsFileLostIsNone(t *testing.T) {
+	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice")
+	milk := newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Milk", false)
+	open, _ := cn.taskRecords(access.AsUser("alice"))
+	if fullTaskOf(open, milk.ID) == nil {
+		t.Fatal("none before")
+	}
+	storeByHandAt(t, cn, open[0].Path, "[]")
+	if got := fullTaskOf(open, milk.ID); got != nil {
+		t.Errorf("%+v; want none", got)
 	}
 }

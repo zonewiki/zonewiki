@@ -9,8 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
+	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -141,4 +144,90 @@ func TestACardOfAPageNotSeenIsAsOfNone(t *testing.T) {
 	if card, _ := cardGet(t, do, "bob", "/api/page-preview/dev/p?card=1"); card["text"] != "two" {
 		t.Errorf("bob's: %v", card)
 	}
+}
+
+func TestATasksCard(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	wikitest.Clock(t, wk, time.Date(2026, 3, 4, 23, 30, 0, 0, time.UTC))
+	ph := sharedtest.HoldPages(t, wk.Shared)
+	other := wikitest.NewTask(ph, t, wk, "alice", "Surprise party", true)
+	task := wikitest.NewTask(ph, t, wk, "bob", "Read *the* [[main/p|plan]]", false, "due_date", "2026-03-09", "start_date", "2026-03-04",
+		"description", "- a list\n\nAsk [[task:"+other.ID[:8]+"]] [the shop](/uploads/main/secret.pdf) first.\n\nMore.\n")
+	target := "/api/tasks/" + task.ID + "/card"
+	card, keys := cardGet(t, do, "alice", target)
+	if keys != "closed comments due list start state text title today" {
+		t.Errorf("keys: %s", keys)
+	}
+	day := wk.Tasks.Today().Format("2006-01-02")
+	for key, want := range map[string]any{"title": "Read *the* plan", "state": "open", "list": "team", "text": "Ask the shop first.",
+		"due": "2026-03-09", "start": "2026-03-04", "closed": "", "today": day, "comments": 0.0} {
+		if card[key] != want {
+			t.Errorf("%s: %v; want %v", key, card[key], want)
+		}
+	}
+	for _, c := range []struct{ change, state, closed string }{
+		{`{"completed": true}`, "done", day}, {`{"completed": false}`, "open", ""}, {`{"wont_do": true}`, "wontdo", day},
+	} {
+		req := httptest.NewRequest("PUT", "/api/tasks/"+task.ID, strings.NewReader(c.change))
+		req.Host = "localhost:5000"
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(gateSession(t, wk, "bob"))
+		w := httptest.NewRecorder()
+		web(wk).NewHandler().ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", c.change, w.Code, w.Body)
+		}
+		if card, _ := cardGet(t, do, "alice", target); card["state"] != c.state || card["closed"] != c.closed {
+			t.Errorf("%s: %v", c.change, card)
+		}
+	}
+	if w := brokenPastJSON(t, wk, "bob", "/api/tasks/"+task.ID+"/comments", `{"text": "Hush"}`); w.Code != 201 {
+		t.Fatalf("a comment: %d %s", w.Code, w.Body)
+	}
+	if card, _ := cardGet(t, do, "alice", target); card["comments"] != 1.0 {
+		t.Errorf("with a comment: %v", card)
+	}
+}
+
+// Every task the asker isn't shown is answered as one that isn't there, byte
+// for byte: another user's, the start of an id, one whose file can't be
+// read; in sharing mode also one in no list, one in a list not for sharing
+// and any while the lists can't be read.
+func TestATasksCardNotSeenIsAsOfNone(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	ph := sharedtest.HoldPages(t, wk.Shared)
+	wikitest.MustList(ph, t, wk, "bob", "hush", false)
+	hers := wikitest.NewTask(ph, t, wk, "alice", "Hers", true)
+	team := wikitest.NewTask(ph, t, wk, "bob", "Team's", false)
+	inbox := wikitest.NewTask(ph, t, wk, "bob", "In no list", false, "list", "")
+	hush := wikitest.NewTask(ph, t, wk, "bob", "Hushed", false, "list", "hush")
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "hush", "", map[string]string{"noshare": "1"})
+	const sharing = "bob, sharing"
+	refused := func(user, id, why string) {
+		t.Helper()
+		got := do(user, "GET", "/api/tasks/"+id+"/card", nil)
+		none := do(user, "GET", "/api/tasks/0123abcd-0000-4000-8000-000000000000/card", nil)
+		if got.Code != http.StatusNotFound || nameUnreadAnswer(got) != nameUnreadAnswer(none) {
+			t.Errorf("%q, %s: %d %s; of no task: %d %s", user, why, got.Code, got.Body, none.Code, none.Body)
+		}
+	}
+	for _, task := range []*access.Task{team, inbox, hush} {
+		cardGet(t, do, "bob", "/api/tasks/"+task.ID+"/card")
+	}
+	cardGet(t, do, sharing, "/api/tasks/"+team.ID+"/card")
+	for _, user := range []string{"bob", "dana", sharing} {
+		refused(user, hers.ID, "alice's")
+		refused(user, team.ID[:8], "the start of an id")
+	}
+	refused(sharing, inbox.ID, "in no list")
+	refused(sharing, hush.ID, "in a list not for sharing")
+	if w := do("", "GET", "/api/tasks/"+team.ID+"/card", nil); w.Code != http.StatusFound || strings.Contains(w.Body.String(), "Team") {
+		t.Errorf("a visitor: %d %s", w.Code, w.Body)
+	}
+	broken := "{"
+	wikitest.ByHand(t, wk, "main/_tasks/lists.json", &broken)
+	cardGet(t, do, "bob", "/api/tasks/"+team.ID+"/card")
+	refused(sharing, team.ID, "the lists unreadable")
+	wikitest.TasksUnread(t, wk, "main", "lists/team/tasks.json")
+	refused("bob", team.ID, "its file unreadable")
 }

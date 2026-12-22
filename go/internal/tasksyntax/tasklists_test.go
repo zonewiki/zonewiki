@@ -332,3 +332,26 @@ func TestGeneralInStoresItsTabs(t *testing.T) {
 		t.Errorf("a second GeneralIn made one: %+v", reg.Lists)
 	}
 }
+
+// In sharing mode a task shows by a list that is found and for sharing.
+func TestForSharing(t *testing.T) {
+	alice, everyone := taskmodel.UserOwner("alice"), taskmodel.SharedOwner()
+	lists := map[string]ListInfo{"team": {Name: "team", Owner: everyone}, "hush": {Name: "hush", Owner: everyone, NoShare: true}, "private/own": {Name: "own", Owner: alice}}
+	for _, c := range []struct {
+		why   string
+		task  taskmodel.Task
+		lists map[string]ListInfo
+		want  bool
+	}{
+		{"a list for sharing", taskmodel.Task{List: "team", Owner: everyone}, lists, true},
+		{"her own", taskmodel.Task{List: "own", Owner: alice}, lists, true},
+		{"a list not for sharing", taskmodel.Task{List: "hush", Owner: everyone}, lists, false},
+		{"no list", taskmodel.Task{Owner: alice}, lists, false},
+		{"another's list of the name", taskmodel.Task{List: "team", Owner: alice}, lists, false},
+		{"no list read", taskmodel.Task{List: "team", Owner: everyone}, nil, false},
+	} {
+		if got := ForSharing(&c.task, c.lists); got != c.want {
+			t.Errorf("%s: %v", c.why, got)
+		}
+	}
+}

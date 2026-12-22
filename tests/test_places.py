@@ -124,6 +124,9 @@ READS = [
     ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {"query_string": {"list": "mine"}}),
     ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {}),
     ("GET /api/tasks/headless", "GET", "/api/tasks/headless", {}),
+    ("GET /api/tasks/{id}/card", "GET", f"/api/tasks/{TASK_ID}/card", {}),
+    ("GET /api/tasks/{id}/card", "GET", f"/api/tasks/{INBOX_ID}/card", {}),
+    ("GET /api/tasks/{id}/card", "GET", f"/api/tasks/{OLD_ID}/card", {}),
     ("GET /api/tasks/assignable", "GET", "/api/tasks/assignable", {}),
     # Who a text on a page can name: nobody for a page the asker doesn't see (and who reads it isn't said).
     ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": DIARY}}),

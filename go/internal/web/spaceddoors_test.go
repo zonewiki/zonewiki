@@ -203,6 +203,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /api/tasks/settings":              spacedDoorsJSON("/api/tasks/settings", func(a spacedDoorsAim) string { return `{"list":"` + spacedDoorsList(a) + `","set":{"keep":"1"}}` }),
 	"POST /api/tasks/lists":                 spacedDoorsJSON("/api/tasks/lists", func(a spacedDoorsAim) string { return `{"name":"sneaked","for":"` + spacedDoorsFor(a) + `"}` }),
 	"POST /api/tasks":                       spacedDoorsJSON("/api/tasks", func(a spacedDoorsAim) string { return `{"title":"Sneaked","list":"` + spacedDoorsList(a) + `"}` }),
+	"GET /api/tasks/{id}/card":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/api/tasks/" + spacedDoorsTask(a) + "/card" }),
 	"PUT /api/tasks/{id}":                   spacedDoorsTaskJSON("", `{"title":"Sneaked"}`),
 	"POST /api/tasks/{id}/toggle-check":     spacedDoorsTaskJSON("/toggle-check", `{"idx":0}`),
 	"POST /api/tasks/{id}/comments":         spacedDoorsTaskJSON("/comments", `{"text":"Sneaked"}`),

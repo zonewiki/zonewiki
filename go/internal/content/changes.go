@@ -537,8 +537,7 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 	ct.Lists = cn.TaskLists(user)
 	if sharing {
 		for id, t := range ct.Seen {
-			l, ok := ct.Lists[tasksyntax.TaskListRef(t, ct.Lists)]
-			if ok && l.NoShare || !ok {
+			if !tasksyntax.ForSharing(t, ct.Lists) {
 				delete(ct.Seen, id)
 			}
 		}

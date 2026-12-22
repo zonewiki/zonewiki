@@ -357,6 +357,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 |--------|------------------------|-------------------------------------------------|
 | GET    | `/api/tasks`           | JSON list of all open tasks; the scope a view loads, below; the `Zone-Tasks` header is the word of the tasks answered |
 | POST   | `/api/tasks`           | Create a task; returns JSON task object (201). |
+| GET    | `/api/tasks/<id>/card` | `{ title, state, list, text, due, start, closed, today, comments }`: a task as a link's preview card, plain text; see Reading tasks, below |
 | PUT    | `/api/tasks/<id>`      | Update a task's fields; see Updating a task, below |
 | DELETE | `/api/tasks/<id>`      | Delete a task; returns 204. The task app never calls it (a task is closed undone, not deleted): it is for taking back a task just made. |
 | POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx }`; returns the task. |
@@ -390,6 +391,14 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 - `?held=a,b`: the lists the page holds, for the `Zone-Tasks` word.
 - `?list=<ref>` (`inbox`, `mine` and `all` among them), `?lists=a|b`, `?updates=1`: those a view of that scope shows (what a task list loads); Updates' are the tasks with news for who asks, the closed ones of this month and the last among them.
 - `?with=order`: `{ tasks, order }`, with the user's own order of My tasks (task ids; Lists → My tasks in `docs/spec/tasks.md`).
+
+`GET /api/tasks/<id>/card` takes a whole id (a chip's link has it) and answers plain text (`apiTaskCard`, `go/internal/web/linkcards.go`):
+
+- `state`: `open`, `done` or `wontdo`; `list`: the list's address, as the task's chip names it.
+- `text`: the first paragraph of the task's notes, as a page's card has it (Search and the page list, above); `comments`: how many it has.
+- `due`, `start`, `closed` and `today` (the wiki's day) as `YYYY-MM-DD`; what the task has none of is empty.
+- One and the same 404 for a task that isn't there, one the asker doesn't see, one whose file can't be read, and in sharing mode one in no list or in a list that is not for sharing.
+- A public wiki's visitor is sent to sign in, as at every task route.
 
 ### Updating a task
 
