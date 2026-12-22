@@ -190,7 +190,8 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(1)
     expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
-    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))   # its repository stays, closed
+    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))
+    assert (wiki.root / layout.space("garden", ".git")).is_dir()   # its repository stays, closed
 
 
 def test_archive_a_space_and_unarchive_it(bob, wiki):
@@ -242,6 +243,7 @@ def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
     assert all((wiki.root / layout.page(layout.MAIN, f"old-garden/{name}.md")).exists() for name in ("beds", "index"))
     assert not any((wiki.root / layout.space("garden")).rglob("*.md"))
+    assert (wiki.root / layout.space("garden", ".git")).is_dir()
 
 
 def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeypatch):

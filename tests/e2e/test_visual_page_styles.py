@@ -438,7 +438,7 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     markdown's formatting bar, is a band tinted with it, and the saved page's column stands back
     until the pointer or the focus is in it. The view has none of it."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
-    wiki.write(layout.own("tester", "tools"), f"# Tools\n\nKept in [[shed]].\n")
+    wiki.write(layout.own("tester", "tools"), "# Tools\n\nKept in [[shed]].\n")
     page = new_page(viewport={"width": 1440, "height": 900})
     page.goto("/page/" + FRAME_SLUG)
     expect(page.locator(".rail-context")).to_contain_text("Tools")

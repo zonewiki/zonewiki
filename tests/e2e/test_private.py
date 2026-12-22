@@ -518,6 +518,7 @@ def test_the_link_opens_the_private_pages_editor(diary):
     expect(diary.locator("a.wikilink-shared-new")).to_have_count(0)
     diary.locator("a.wikilink-missing", has_text="Garden").click()
     diary.wait_for_url("**/edit/~/alice/home/garden?on=**")
+    assert "link=" not in diary.url   # the bare link names this page already
     expect(diary.locator("#space-new-banner")).to_contain_text("This new page will be in your private space")
     diary.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
     diary.wait_for_url("**/edit/main/garden?from=private&on=**")
