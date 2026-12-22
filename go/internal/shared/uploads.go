@@ -212,11 +212,10 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 }
 
 // FileBody: a Body (storage.Write) copying the bytes of the wiki's file
-// rel, streamed, none held whole. Each try opens it through the stores in
-// force then, never those of when the landing was planned: a landing whose
-// first write makes a store closes those before it reads its bodies
-// (store's keyMade). A file that can't be opened or read refuses the
-// landing, never "nothing to copy".
+// rel, streamed, none held whole. Each try opens it in the wiki's stores
+// as they are then, not as they were when the landing was planned. A
+// file that can't be opened or read refuses the landing, never "nothing
+// to copy".
 func (sh *Shared) FileBody(rel string) func(io.Writer) error {
 	return func(w io.Writer) error {
 		in, err := sh.FileStore().Open(context.Background(), rel)

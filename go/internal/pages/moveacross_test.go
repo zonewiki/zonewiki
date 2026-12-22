@@ -98,9 +98,8 @@ func movedAcrossSaid(t *testing.T, pg *Pages, from, to storage.StoreKey, lost, g
 }
 
 // A page that shows an upload, moved into the listed space later, whose
-// store isn't made yet: the move makes it, which closes the stores the
-// move was planned on, and copies the upload's bytes all the same; no
-// intent is left.
+// store isn't made yet: the move makes it, and copies the upload's bytes
+// all the same; no intent is left.
 func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store")

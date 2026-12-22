@@ -258,8 +258,10 @@ func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
 // link among them, or an error, a Skipped too) and where <id> itself is
 // reached through a link (Entries leaves out its scope's own folder; the
 // store's List of its _assets fails there): anything but "nothing there".
-// So does a store that leaves the wiki while its folders are asked, back
-// again or not: its files may have moved with their space.
+// So does a store that the table loses while its folders are asked, back
+// again or not: its files may have moved with their space. Not told: a
+// folder being renamed that the table still has when the walk ends (the
+// moment before HandOverRepo).
 func (ac *Access) TaskFolderAnywhere(id string) bool {
 	return ac.taskFolderAnywhere(ac.FileStore(), id)
 }

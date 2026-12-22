@@ -13,9 +13,8 @@ import (
 )
 
 // A Body planned before a landing makes a space's store (an upload
-// carried into it with its task or page), which closes the stores before
-// it, copies its file's bytes after it too; one whose file has gone since
-// fails, never an empty copy.
+// carried into it with its task or page) copies its file's bytes after
+// it too; one whose file has gone since fails, never an empty copy.
 func TestAFileBodyOutlivesTheStoresItWasPlannedOn(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store")
