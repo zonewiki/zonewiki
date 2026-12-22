@@ -726,7 +726,7 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 		case rel == people.StateDirName:
 			say = is + ": the wiki's users, its spaces' member lists and its settings are in it; put the folder itself, with all it holds, in its place"
 		case strings.HasPrefix(rel, people.StateDirName+"/"):
-			say = is + ": put Zonewiki's own file back in its place, from a backup where it is lost"
+			say = is + ": put Zonewiki's own file or folder back in its place, from a backup where it is lost"
 		}
 		r.refuse(word, "%s %s", name, say)
 	}

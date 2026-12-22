@@ -288,15 +288,16 @@ func TestFormatNeverAdvisesRemovingTheSpacesFiles(t *testing.T) {
 		name  string
 		setup func(t *testing.T, dir string)
 		says  string
+		git   bool // git lists the folder's link: refused as a link too, told to put the folder back
 	}{
-		{"the folder a dead link", deadFolder, "/.zone/spaces "},
+		{"the folder a dead link", deadFolder, "/.zone/spaces ", false},
 		{"the folder a dead link git doesn't ignore", func(t *testing.T, dir string) {
 			deadFolder(t, dir)
 			formatFrameWrite(t, dir, ".gitignore", "!.zone/\n!.zone/spaces\n")
-		}, "/.zone/spaces "},
+		}, "/.zone/spaces ", true},
 		{"a space's file a folder", func(t *testing.T, dir string) {
 			formatFrameWrite(t, dir, ".zone/spaces/other/x", "")
-		}, "/.zone/spaces/other "},
+		}, "/.zone/spaces/other ", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir, getenv := formatFrameWiki(t)
@@ -304,6 +305,9 @@ func TestFormatNeverAdvisesRemovingTheSpacesFiles(t *testing.T) {
 			code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
 			if code != formatExitRefused || !strings.Contains(errs, "refused: space: "+dir+c.says) || strings.Contains(errs, "remove it") {
 				t.Errorf("exit %d: %s", code, errs)
+			}
+			if _, link, there := strings.Cut(errs, "refused: owner: .zone/spaces is a link"); there != c.git || there && !strings.Contains(link, "put Zonewiki's own file or folder back in its place") {
+				t.Errorf("the folder's link as git lists it (%v): %s", c.git, errs)
 			}
 		})
 	}
