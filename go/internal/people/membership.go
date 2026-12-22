@@ -192,7 +192,9 @@ func ListOf(sp Space) MemberList {
 }
 
 // MembersIn: members under the settings s, which a whole move reads once
-// (WatchesMoved).
+// (WatchesMoved). A place whose deletion for good is certain (goes) takes
+// in no one, here for every door: a private space and a home as no one's, a
+// made space as a closed one, whatever its file says now.
 func (s *Settings) MembersIn(p place.Place) (list MemberList, ok bool) {
 	switch p.Kind {
 	case place.OfEveryone:
@@ -204,6 +206,9 @@ func (s *Settings) MembersIn(p place.Place) (list MemberList, ok bool) {
 		}
 		return MemberList{main: true}, true
 	case place.OfUser:
+		if s != nil && s.spaces.goes(p) {
+			return MemberList{}, true
+		}
 		return fixedList(MemberEntry{aUser, p.Name, SpaceOwns}), true
 	case place.OfGuide:
 		l := fixedList(MemberEntry{everyUser, "", SpaceReads}, MemberEntry{theAdmins, "", SpaceWrites})
@@ -211,7 +216,9 @@ func (s *Settings) MembersIn(p place.Place) (list MemberList, ok bool) {
 		return l, true
 	case place.OfSpace:
 		if k := s.spaces.Space(p.Name); k != nil {
-			return k.list, true
+			l := k.list
+			l.closed = l.closed || s.spaces.goes(p)
+			return l, true
 		}
 		return MemberList{made: true}, true
 	case place.OfTask:
@@ -400,13 +407,14 @@ func (s *Settings) ClosedIn(p place.Place) bool {
 // lists kept at p, nor does a start file them, nor is any of its uploads
 // served or written (UploadPath): p is an ended space (nobody
 // sees its lists until it is reopened), or a space whose
-// file can't be read, so whether it is ended isn't known.
+// file can't be read, so whether it is ended isn't known, or one whose
+// deletion for good is certain (goes).
 func (s *Settings) TasksClosed(p place.Place) bool {
 	if p.Kind != place.OfSpace || s == nil {
 		return false
 	}
 	k := s.spaces.Space(p.Name)
-	return k != nil && (k.Ended || k.Broken != "")
+	return k != nil && (k.Ended || k.Broken != "" || s.spaces.goes(p))
 }
 
 // ReadByNoOne: no one reads what is kept at p: its list takes in no one

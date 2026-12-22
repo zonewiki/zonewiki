@@ -988,14 +988,11 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/shared/watchfile.go SignedIn":                2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/store/config.go SettingsAt":              1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
-		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/store/configfile.go Store.SwapSpacesNow": 1, // WithSpaceBook: a copy with the spaces' files read again, for a deletion for good
-		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
-		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/shared/watchfile.go SignedIn":            1, // WithUsers: a copy with a user who may sign in
-		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
-		"internal/spaces/settingsedit.go SettingsOf":       1, // Settings{}: empty settings, where the text has an error
+		"internal/store/config.go SettingsAt":             1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
+		"internal/store/configfile.go Store.WithSpacesOf": 1, // WithSpaceBook: the spaces' files, and which spaces are going, read again with the settings of a start, a reload or a deletion for good, before they are in effect
+		"internal/shared/watchfile.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
+		"internal/people/configfile.go LoadSettings":      1, // Settings{…}: the settings a file makes, with their own memo
+		"internal/spaces/settingsedit.go SettingsOf":      1, // Settings{}: empty settings, where the text has an error
 	}
 	s := readSource(t)
 	settings := s.people.Scope().Lookup("Settings").Type()
@@ -1272,7 +1269,7 @@ var peopleWikiOnly = map[string][]string{
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateFiles",
-		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName"},
+		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName", "WithGoing", "Going"},
 }
 
 // peopleForAnyone: the exported names of package people that any package

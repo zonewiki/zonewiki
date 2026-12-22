@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -191,7 +192,8 @@ func partsIntentSaid(dir string) bool {
 // openSpaceIntents: the space intents open in .zone/sequences; an
 // error wrapping storage.ErrSequenceUnread where the folder is there
 // and can't be listed, or an intent in it can't be read and doesn't say
-// it is a part sequence's (partsIntentSaid): never read as none. One
+// it is a part sequence's (partsIntentSaid): never read as none, the
+// others handed out beside it. One
 // that says so is openLosses' to refuse.
 func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	top := st.StatePath(sequencesFolder)
@@ -203,6 +205,7 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
 	}
 	var open []spaceIntentFile
+	var unread error
 	for _, e := range es {
 		if st.sequenceEntryStray(top, e) {
 			continue
@@ -219,10 +222,37 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 			continue
 		}
 		if !partsIntentSaid(dir) {
-			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
+			unread = cmp.Or(unread, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread))
 		}
 	}
-	return open, nil
+	return open, unread
+}
+
+// goingSpaces: the places of the spaces whose deletion for good is open, at
+// any stage, by their intents' ids (OpenSpaceIntents), for the settings to
+// carry (WithSpacesOf). Where an intent can't be read no other place goes
+// for it, which the log says once per cause; one that was (its place known,
+// its folder still there) goes on going.
+func (st *Store) goingSpaces(was map[place.Place]string) map[place.Place]string {
+	going := map[place.Place]string{}
+	open, err := st.OpenSpaceIntents()
+	if err != nil {
+		st.goingSaid.Failed(sequencesFolder, "", fmt.Sprintf("which spaces are being deleted for good can't all be told: "+
+			"a user added again by hand in %s would see one of theirs that is, until this is mended: %s/%s: %v", people.ConfigName(), people.StateDirName, sequencesFolder, err))
+		for p, id := range was {
+			if _, gone := os.Lstat(filepath.Join(st.StatePath(sequencesFolder), id)); !errors.Is(gone, os.ErrNotExist) {
+				going[p] = id
+			}
+		}
+	} else {
+		st.goingSaid.Answered(sequencesFolder, "")
+	}
+	for _, si := range open {
+		if p, ok := st.Layout().SpaceAt(string(si.Key)); ok {
+			going[p] = si.ID
+		}
+	}
+	return going
 }
 
 // SpaceUnderway: a space's deletion for good is open, at any stage, and
@@ -523,13 +553,10 @@ func (st *Store) RemoveSpaceIntent(id string) error {
 
 // OpenSpaceIntents: the space intents open now, oldest first, for the
 // start to say (the spaces' FinishSpaceMove); an error wrapping
-// storage.ErrSequenceUnread where one may be a space's and can't be
-// read, never read as none (openSpaceIntents).
+// storage.ErrSequenceUnread, beside those that can be read, where one may
+// be a space's and can't be, never read as none (openSpaceIntents).
 func (st *Store) OpenSpaceIntents() ([]SpaceIntent, error) {
 	open, err := st.openSpaceIntents()
-	if err != nil {
-		return nil, err
-	}
 	slices.SortFunc(open, func(a, b spaceIntentFile) int {
 		return cmp.Or(strings.Compare(a.At, b.At), strings.Compare(a.ID, b.ID))
 	})
@@ -537,5 +564,5 @@ func (st *Store) OpenSpaceIntents() ([]SpaceIntent, error) {
 	for _, f := range open {
 		out = append(out, f.intent())
 	}
-	return out, nil
+	return out, err
 }

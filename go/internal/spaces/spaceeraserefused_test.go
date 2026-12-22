@@ -202,6 +202,9 @@ func TestADeletionTakenBackIsToldSo(t *testing.T) {
 			}
 			atomicfile.SyncFile = was
 			mustDo(t, os.Chmod(data, 0o700))
+			if going := wk.Settings().Spaces().Going(); len(going) > 0 {
+				t.Errorf("synced %v, at a start %v: still seen by nobody: %v", synced, start, going)
+			}
 			want, words := "isn't deleted", msgSpaceNotDeleted
 			if !synced {
 				want, words = "The next start may still delete it", msgSpaceNotDeletedUnsynced

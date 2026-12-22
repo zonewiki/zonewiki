@@ -26,10 +26,10 @@ import (
 
 // PrivateSpaces: the private spaces of user besides the personal one, each
 // its name and title, A–Z by title (then name): those whose file is there
-// and read, for user alone, while they have their Private (HasPrivate:
+// and read, for user alone, while they have their Private (givenPrivate:
 // none to a connection not given it, a visitor, Zonewiki itself).
 func (ac *Access) PrivateSpaces(user Asker) []people.Space {
-	if !ac.HasPrivate(user) {
+	if !ac.givenPrivate(user) {
 		return nil
 	}
 	b := ac.Settings().Spaces()
@@ -510,7 +510,7 @@ func (ac *Access) TakeSpacesNow() {
 	ac.TakeSpaces()
 }
 
-// TakeSpaces: the spaces' files that changed since the settings in effect
+// TakeSpaces: the spaces' files, and which spaces are going, that changed since the settings in effect
 // (or the change waiting) read them, read again and put in effect between
 // requests (BetweenRequests) with the settings as they are: the settings
 // file isn't read for it. Called with ReloadMu held.
@@ -519,11 +519,11 @@ func (ac *Access) TakeSpaces() {
 	if base == nil || ac.Cfg == nil {
 		return
 	}
-	book := people.LoadSpaceBook(ac.StatePath(people.SpaceFilesDir), base.Spaces())
-	if book == base.Spaces() {
+	s := ac.WithSpacesOf(base, base)
+	if s.Spaces() == base.Spaces() {
 		return
 	}
-	ac.BetweenRequests(base.WithSpaceBook(book))
+	ac.BetweenRequests(s)
 }
 
 // GroupSpaceEntries: the member list the space of the group g's folder

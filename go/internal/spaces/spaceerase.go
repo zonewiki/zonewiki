@@ -356,19 +356,21 @@ func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.Space
 
 // eraseHeld: the steps of the open deletion si up to the stage gone, its
 // locks held, h among them; each may run again, at any later stage too
-// (SQLite may lose its transaction in a power cut and keep the stage). The
-// space's file goes after its folder,
+// (SQLite may lose its transaction in a power cut and keep the stage).
+// Before them all the space is put in effect as going, so that no one sees
+// it any more (SwapGoingNow). The space's file goes after its folder,
 // and the stage gone is noted only once the file is in effect: up to then
 // every message that may name a list is hidden (access's spaceMoving), from
 // then on the tombstone hides a made space's. rest: for the caller, the
 // locks let go (SwapSpacesNow).
 func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
-	rest = func() {}
+	rest = sps.SwapGoingNow() // before anything else, a stop too: who asked is answered only after it
 	if err := sps.eraseStep(stepEraseIntent); err != nil {
 		return rest, err
 	}
 	if err := sps.EraseSpaceStore(si.ID); err != nil {
-		return rest, err
+		going, again := rest, sps.SwapGoingNow() // taken back, its intent is gone
+		return func() { going(); again() }, err
 	}
 	if err := sps.DropSpaceRepo(si.ID); err != nil {
 		return rest, err
@@ -379,7 +381,10 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) (rest 
 	if err := sps.eraseStep(stepEraseFile); err != nil {
 		return rest, err
 	}
-	if rest, err = sps.SwapSpacesNow(); err != nil {
+	going := rest
+	files, err := sps.SwapSpacesNow()
+	rest = func() { going(); files() }
+	if err != nil {
 		return rest, err
 	}
 	if err := sps.eraseStep(stepEraseTaken); err != nil || si.Stage != store.SpaceStageStart {
@@ -443,7 +448,18 @@ func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string, search func(key sto
 	if err := sps.EraseSpaceBytes(id); err != nil {
 		return err
 	}
-	return sps.RemoveSpaceIntent(id)
+	err = sps.RemoveSpaceIntent(id)
+	sps.goingAgain() // whatever err: the intent may be gone, only not synced
+	return err
+}
+
+// goingAgain: which spaces are going read again and in effect at once
+// (SwapGoingNow), once an intent is removed, the page lock alone held.
+func (sps *Spaces) goingAgain() {
+	sps.ReloadMu.Lock()
+	rest := sps.SwapGoingNow()
+	sps.ReloadMu.Unlock()
+	rest()
 }
 
 // eraseWaits: the log's word that the deletion si, certain to go, waits

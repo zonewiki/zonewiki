@@ -438,13 +438,17 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
 // finds it (PlaceAt of the layout's PrivateSpaceFolder: spaces/~/alice/journal,
 // ~/alice/journal), so a book that can't be read leaves the personal
-// space alone.
+// space alone; the personal space not while its deletion for good is
+// certain, which the others outlive.
 func (ac *Access) PrivatePlaces(user Asker) []place.Place {
-	if !ac.HasPrivate(user) {
+	if !ac.givenPrivate(user) {
 		return nil
 	}
 	l := ac.Layout()
-	out := []place.Place{{Kind: place.OfUser, Name: user.Name}}
+	var out []place.Place
+	if ac.HasPrivate(user) {
+		out = append(out, place.Place{Kind: place.OfUser, Name: user.Name})
+	}
 	for _, sp := range ac.PrivateSpaces(user) {
 		folder, named := l.PrivateSpaceFolder(user.Name, sp.Name)
 		if p, ok := ac.PlaceAt(folder); named && ok {
@@ -517,10 +521,10 @@ func (ac *Access) TaskSpaces(user Asker) []string {
 // TaskPrivateSpaces: the private spaces whose lists and tasks user reads
 // and writes (the task store's Spaces): those whose file is there
 // and read under the settings user is asked under (SettingsUnder), while they
-// have their Private (HasPrivate: none to a connection not given it, a
+// have their Private (givenPrivate: none to a connection not given it, a
 // visitor, Zonewiki itself).
 func (ac *Access) TaskPrivateSpaces(user Asker) []string {
-	if !ac.HasPrivate(user) {
+	if !ac.givenPrivate(user) {
 		return nil
 	}
 	return ac.SettingsUnder(user).Spaces().PrivateNames(user.Name)
@@ -717,6 +721,19 @@ func (ac *Access) PrivateFolder(user Asker) string {
 // Zonewiki itself or a visitor, who have no PrivateFolder: here the Inbox, the notes and the private lists are, and aren't its.
 func (ac *Access) LacksPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && !ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
+}
+
+// givenPrivate: user has a private folder (PrivateFolder), and their
+// connection was given it: whose private spaces are there for them, also
+// while their home is not (HasPrivate), its deletion for good certain.
+func (ac *Access) givenPrivate(user Asker) bool {
+	return ac.PrivateFolder(user) != "" && limitReaches(place.Place{Kind: place.OfUser, Name: user.Name}, user)
+}
+
+// ownSpaceGone: p is a private space user would have, but its file is gone,
+// it is closed or its deletion for good is certain (SpaceGoneIn).
+func (ac *Access) ownSpaceGone(p place.Place, user Asker) bool {
+	return p.Space != "" && p.Name == user.Name && ac.givenPrivate(user) && ac.SettingsUnder(user).SpaceGoneIn(p)
 }
 
 // HasPrivate: user has a private place (PrivateFolder) and it is there for

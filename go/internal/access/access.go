@@ -660,7 +660,7 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 	case ac.Sees(ac.PlaceIn(folder), user):
 		return true
 	case ac.holdsFolders(top):
-		return ac.HasPrivate(user) || len(ac.SpacePlaces(user)) > 0
+		return ac.givenPrivate(user) || len(ac.SpacePlaces(user)) > 0
 	}
 	return false
 }
@@ -1199,7 +1199,7 @@ var errSpacesUnread = errors.New("the spaces' files couldn't be listed")
 // connection without it sees none of them, so they stop nothing for it.
 func (ac *Access) placesUnread(user Asker) error {
 	owner := user.Name
-	if !ac.HasPrivate(user) {
+	if !ac.givenPrivate(user) {
 		owner = "" // of no user: the spaces' folder alone
 	}
 	if _, unread := ac.Settings().Spaces().PrivateUnread(owner, "home/page"); unread {

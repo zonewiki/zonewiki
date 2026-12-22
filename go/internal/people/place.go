@@ -31,6 +31,12 @@ func (b *spaceBook) PrivateIn(user, below string) string {
 	return space
 }
 
+// privateGoes: the deletion for good of user's private space name is
+// certain (goes).
+func (b *spaceBook) privateGoes(user, name string) bool {
+	return b.goes(place.Place{Kind: place.OfUser, Name: user, Space: name})
+}
+
 // PrivateUnread: the private space of user that below (as PrivateIn has
 // it) may be, where the space book can't say: its file is there and can't
 // be read, or user's files, or the spaces' folder, can't be listed
@@ -49,9 +55,10 @@ func (b *spaceBook) PrivateUnread(user, below string) (string, bool) {
 
 // SpaceGoneIn: p is a private space whose file the settings s don't keep,
 // or keep closed or can't read (PrivateSpace): one removed, closed, or never
-// made, whose tasks no one sees (SeesTasksAt). The book only denies here, never grants.
+// made, whose tasks no one sees (SeesTasksAt); or a user's home whose
+// deletion for good is certain (goes). The book only denies here, never grants.
 func (s *Settings) SpaceGoneIn(p place.Place) bool {
-	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space)
+	return p.Kind == place.OfUser && (s.spaces.goes(p) || p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space))
 }
 
 // KeptLists: the names of the lists the made spaces' files keep

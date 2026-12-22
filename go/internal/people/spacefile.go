@@ -424,7 +424,11 @@ type spaceBook struct {
 	// read among them, kept to see it change.
 	private map[string]map[string]*keptSpace
 	unread  unlisted // whose private spaces' files can't be listed (PrivateUnread)
-	stamp   string   // key's answer, made with the book (stampOf)
+	// going: the places whose deletion for good is certain, each by its
+	// open intent's id, which no one sees (MembersIn, PrivateSpace); the
+	// store fills it (its WithSpacesOf).
+	going map[place.Place]string
+	stamp string // key's answer, made with the book (stampOf)
 }
 
 // unlisted: whose private spaces' files can't be listed, so that their
@@ -476,7 +480,8 @@ func ListSpaceFiles(dir string) ([]os.DirEntry, error) {
 
 // LoadSpaceBook: the spaces' files in dir, read anew where a file is new or
 // changed since old (nil: all of them), the rest taken from old; old itself
-// when nothing changed. A file Zonewiki can't read, and an entry it can't,
+// when nothing changed. Which places are going the caller adds (WithGoing).
+// A file Zonewiki can't read, and an entry it can't,
 // is said in the log when it is read; the main space's file (main) is
 // kept apart from the made spaces' (spaceBook.main), and a file whose name
 // is no space's (a temporary file of a write, a name with a capital) is no
@@ -521,6 +526,34 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	b.index()
 	b.stamp = b.stampOf()
 	return b
+}
+
+// WithGoing: b with the places going (their deletion for good certain, by
+// its intent's id) no one's; b itself where it has the same. b is left as
+// it is.
+func (b *spaceBook) WithGoing(going map[place.Place]string) *spaceBook {
+	if maps.Equal(b.going, going) {
+		return b
+	}
+	c := *b
+	c.going = going
+	c.stamp = c.stampOf()
+	return &c
+}
+
+// Going: the places b has as going (WithGoing), by their intents' ids; none
+// for no book. Read, never changed.
+func (b *spaceBook) Going() map[place.Place]string {
+	if b == nil {
+		return nil
+	}
+	return b.going
+}
+
+// goes: the deletion for good of p is certain (WithGoing).
+func (b *spaceBook) goes(p place.Place) bool {
+	_, going := b.Going()[p]
+	return going
 }
 
 // spaceFileInfo: the file of the entry e of the spaces' files' folder,
@@ -692,12 +725,12 @@ func (b *spaceBook) PrivateKept(user, name string) *keptSpace {
 }
 
 // PrivateSpace: user has a private space name that is open, its file
-// there, read and not closed (Ended): what makes spaces/~/<user>/<name>/ a
-// space (PlaceOf). By the names as the file's are written: PlaceOf folds a
+// there, read and not closed (Ended), nor going (WithGoing): what makes
+// spaces/~/<user>/<name>/ a space (PlaceOf). By the names as the file's are written: PlaceOf folds a
 // path's case first.
 func (b *spaceBook) PrivateSpace(user, name string) bool {
 	k := b.PrivateKept(user, name)
-	return k != nil && k.Broken == "" && !k.Ended
+	return k != nil && k.Broken == "" && !k.Ended && !b.privateGoes(user, name)
 }
 
 // PrivateNames: the names of user's open private spaces (PrivateSpace),
@@ -811,8 +844,8 @@ func (b *spaceBook) Key() string {
 }
 
 // stampOf: a hash of the spaces' files as b read them, each its name,
-// time, size and mode and what was read of it, so that a file's change
-// that makes b another book makes another stamp.
+// time, size and mode and what was read of it, and of the places going, so
+// that a change that makes b another book makes another stamp.
 func (b *spaceBook) stampOf() string {
 	h := sha256.New()
 	for _, k := range append([]*keptSpace{b.main}, b.ByName()...) {
@@ -827,6 +860,7 @@ func (b *spaceBook) stampOf() string {
 		}
 	}
 	fmt.Fprintf(h, "unread %t %q %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)), slices.Sorted(maps.Keys(b.unread.spaces)))
+	fmt.Fprintf(h, "going %v\x00", b.going)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -952,6 +986,9 @@ func SpacesChange(old, now *spaceBook) string {
 		if now.Space(n) == nil {
 			names = append(names, n+" (gone)")
 		}
+	}
+	if len(names) == 0 && !maps.Equal(old.Going(), now.Going()) {
+		names = append(names, "a space being deleted for good")
 	}
 	if len(names) == 0 { // the books differ, so a private space's file did: named to no one, its user's alone
 		names = append(names, "a private space's file")

@@ -192,7 +192,7 @@ func (st *Store) Settings() *Settings { return st.Current.Load() }
 // (WithSpaceBook), not s itself: ask st.Settings() for it after.
 func (st *Store) StartSettings(s *Settings) {
 	if st.Cfg != nil {
-		s = s.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), s.Spaces()))
+		s = st.WithSpacesOf(s, s)
 	}
 	st.Current.Store(s)
 	st.settingsErr.Store(nil)
@@ -204,6 +204,15 @@ func (st *Store) StartSettings(s *Settings) {
 		people.WarnReadable(st.ConfigPath())
 	}
 	logNonASCIIEmails(s)
+}
+
+// WithSpacesOf: s with the spaces' files read into it (LoadSpaceBook),
+// those unchanged since before's were read taken from it, and which spaces
+// are going (goingSpaces): every reading of a running wiki's comes here.
+func (st *Store) WithSpacesOf(s, before *Settings) *Settings {
+	was := before.Spaces()
+	book := people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), was)
+	return s.WithSpaceBook(book.WithGoing(st.goingSpaces(was.Going())))
 }
 
 // SettingsError: why the file's last change wasn't taken ("": it was).
@@ -345,14 +354,34 @@ func (st *Store) SwapSpacesNow() (rest func(), err error) {
 		_, err := st.scanStores()
 		return func() {}, err
 	}
-	s := base.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), base.Spaces()))
+	rest = st.swapSpaces(base)
+	st.straysForgotten()
+	_, err = st.scanStores()
+	return rest, err
+}
+
+// SwapGoingNow: which spaces are going (WithSpacesOf) read again and in
+// effect now, as SwapSpacesNow puts the spaces' files, the stores left as
+// they are: once a deletion's intent is written, before anyone is
+// answered, and once it is removed. With ReloadMu held; rest as
+// SwapSpacesNow's.
+func (st *Store) SwapGoingNow() (rest func()) {
+	base := st.LatestSettings()
+	if base == nil {
+		return func() {}
+	}
+	return st.swapSpaces(base)
+}
+
+// swapSpaces: base with the spaces' files read again (WithSpacesOf) in
+// effect now, a waiting change dropped; rest is SwapSpacesNow's.
+func (st *Store) swapSpaces(base *Settings) (rest func()) {
+	s := st.WithSpacesOf(base, base)
 	st.FlightMu.Lock()
 	st.waiting = nil
 	old := st.swapSettings(s)
 	st.FlightMu.Unlock()
-	st.straysForgotten()
-	_, err = st.scanStores()
-	return func() { st.tookRest(old, s) }, err
+	return func() { st.tookRest(old, s) }
 }
 
 // tookRest: tookSettings after the stores are read again.

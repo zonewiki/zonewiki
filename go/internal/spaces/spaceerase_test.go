@@ -603,6 +603,94 @@ func TestADeletionWhoseStoresCantBeReadStaysAtItsStart(t *testing.T) {
 	deleteGone(t, wk, false, "shed", folder)
 }
 
+// A space certain to go is read by nobody while its deletion waits, a user
+// added again under its name neither: not before the start, nor after one
+// that can't finish it; once it is finished the name is theirs, empty. A
+// made space opened again by hand too.
+func TestASpaceCertainToGoIsReadByNobodyOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, file := range []string{"~alice/journal", "~alice", "shed"} {
+			wk, folder := deleteWiki(t, sqlite, map[bool]string{true: "shed", false: "~alice/journal"}[file == "shed"])
+			page, by, typed := "# Mine\n", "dana", "journal"
+			spacesSQLiteLand(t, wk, "alice", "~/alice/home/plan.md", &page)
+			alice := wk.Settings().Users["alice"]
+			switch file {
+			case "shed":
+				by, typed = "alice", "shed"
+			case "~alice":
+				folder, typed = "~/alice/home", "alice"
+				fallthrough
+			default:
+				spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\n") // open
+				if !wk.CanSee(access.AsUser("alice"), folder+"/plan") {
+					t.Fatalf("%s: alice doesn't see it before", file)
+				}
+				delete(wk.Settings().Users, "alice")
+			}
+			wk.Steps = func(at store.Step, _ store.Landing) error {
+				if at == stepEraseIntent {
+					return errDeleteStop
+				}
+				return nil
+			}
+			if _, err := deleteYes(t, wk, by, file, typed); err == nil || !strings.Contains(err.Error(), "can't be undone") {
+				t.Fatalf("%s: %v", file, err)
+			}
+			wk.Settings().Users["alice"] = alice
+			if file == "shed" {
+				spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:reads\n")
+			}
+			unread := func(when string) {
+				t.Helper()
+				if !deletePageThere(t, wk, sqlite, folder) {
+					t.Fatalf("%s, %s: it is gone", file, when)
+				}
+				for _, user := range []string{"alice", "bob", "dana"} {
+					u := access.AsUser(user)
+					if wk.CanSee(u, folder+"/plan") || wk.CanSeeInHistory(u, folder+"/plan.md") || wk.CanWrite(u, folder+"/plan") {
+						t.Errorf("%s, %s: %s sees it", file, when, user)
+					}
+				}
+			}
+			unread("stopped")
+			wk.TakeSpacesNow()
+			unread("read again")
+			if said := deleteStart(t, wk); !strings.Contains(said, "waits") {
+				t.Errorf("%s: %s", file, said)
+			}
+			unread("after a start that can't finish it")
+			if file == "shed" {
+				spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\nended = yes\n") // a tombstone is written over a closed one
+			}
+			wk.Steps = nil
+			deleteStart(t, wk)
+			if deletePageThere(t, wk, sqlite, folder) || len(wk.Settings().Spaces().Going()) > 0 {
+				t.Errorf("%s: not finished, or still going: %v", file, wk.Settings().Spaces().Going())
+			}
+			if file == "~alice" && (!wk.CanSee(access.AsUser("alice"), "~/alice/home/new") || !wk.CanSee(access.AsUser("alice"), "~/alice/journal/plan")) {
+				t.Error("alice's new home, or her journal, isn't hers")
+			}
+		}
+	})
+}
+
+// A deletion taken back leaves its space as it was seen.
+func TestADeletionTakenBackIsSeenAgain(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "~alice/journal")
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\n")
+	si, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "dana", Key: "~/alice/journal", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "alice"}})
+	mustDo(t, err)
+	wk.TakeSpacesNow()
+	if wk.CanSee(access.AsUser("alice"), folder+"/plan") {
+		t.Error("seen while it is certain to go")
+	}
+	mustDo(t, os.RemoveAll(wk.StatePath("sequences", si.ID)))
+	wk.TakeSpacesNow()
+	if !wk.CanSee(access.AsUser("alice"), folder+"/plan") {
+		t.Error("not seen once the intent is gone")
+	}
+}
+
 // A yes is none once the space has changed: its list, or its newest page;
 // asked again it goes. One whose newest version can't be told isn't deleted.
 func TestAYesIsNoneOnceTheSpaceChangedOnEveryStore(t *testing.T) {

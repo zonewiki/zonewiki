@@ -498,3 +498,65 @@ func TestASpaceMendedMeanwhileKeepsItsTaskIDs(t *testing.T) {
 		t.Errorf("ids %v, %v; want t1 taken", ids, err)
 	}
 }
+
+// goingNow: the places' deletion for good is certain from now on.
+func goingNow(ac *Access, places ...place.Place) {
+	going := map[place.Place]string{}
+	for _, p := range places {
+		going[p] = "1"
+	}
+	s := ac.Settings()
+	ac.Current.Store(s.WithSpaceBook(s.Spaces().WithGoing(going)))
+}
+
+// An open private space whose deletion for good is certain is as closed as a
+// closed one to everyone, her other private place open.
+func TestAPrivateSpaceGoingIsOpenToNoOne(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	if got := closedPrivateDoors(ac, AsUser("alice")); len(got) < 10 {
+		t.Fatalf("open to alice before: %q", got)
+	}
+	goingNow(ac, place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"})
+	closedPrivateShut(t, ac, "going", []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), AsUser(store.Visitor)}, true)
+}
+
+// A home whose deletion for good is certain is no one's, its pages, tasks,
+// notes and past; its user's private spaces stay open to them, listed too.
+func TestAHomeGoingIsOpenToNoOneItsSpacesStay(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	alice, home := AsUser("alice"), taskmodel.UserOwner("alice")
+	before := closedPrivateDoors(ac, alice)
+	doors := func(user Asker) (open []string) {
+		const page = "~/alice/home/a"
+		for what, yes := range map[string]bool{
+			"page":    ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md") || ac.CanWrite(user, page),
+			"history": ac.CanSeeInHistory(user, page+".md") || ac.CanSeeInHistoryAt(user, page+".md", "x") || ac.PastSeer(user).At(page+".md", "x"),
+			"store":   ac.PastSeer(user).ReadsStore("~/alice/home"),
+			"folder":  ac.SeesIn(user, "~/alice/home"),
+			"private": user.Name == "alice" && (ac.HasPrivate(user) || ac.KeepsUnsaved(user)),
+			"tasks":   ac.CanSeeTask(user, &Task{ID: "h1", Owner: home}) || slices.Contains(ac.TaskFiles.Owners(user), home) || ac.MayPutAt(user, home) == nil,
+			"places":  slices.Contains(ac.PrivatePlaces(user), place.Place{Kind: place.OfUser, Name: "alice"}),
+		} {
+			if yes {
+				open = append(open, what)
+			}
+		}
+		return open
+	}
+	if got := doors(alice); len(got) < 6 { // the store is git's alone
+		t.Fatalf("open to alice before: %q", got)
+	}
+	goingNow(ac, place.Place{Kind: place.OfUser, Name: "alice"})
+	for _, name := range []string{"alice", "bob", "dana", store.Visitor} {
+		if got := doors(AsUser(name)); got != nil {
+			t.Errorf("open to %s: %q", name, got)
+		}
+	}
+	// "spaces" asks for a second private place beside the home's.
+	if got := closedPrivateDoors(ac, alice); !slices.Equal(got, before) {
+		t.Errorf("her journal: %q, before %q", got, before)
+	}
+	if !ac.SeesIn(alice, "~/alice") || !slices.Contains(ac.ListSpacesReached(alice), "private/journal") {
+		t.Error("her journal isn't reached")
+	}
+}

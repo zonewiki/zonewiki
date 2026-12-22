@@ -505,3 +505,38 @@ func TestSettingsNamesUnlookedSpace(t *testing.T) {
 		t.Errorf("hush %v, gone %v, caps %v, before %v", u.Names("hush"), u.Names("gone"), u.Names("caps"), s.Names("hush"))
 	}
 }
+
+// A place whose deletion for good is certain is seen by nobody: a private
+// space and a home as no one's, a made space as a closed one, open though
+// its file says it is; every other place as before, and so once it is over.
+func TestAPlaceGoingIsSeenByNobody(t *testing.T) {
+	t.Parallel()
+	s, _ := peopleRolesSettings(t)
+	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	going := map[place.Place]string{spaceOf("dev"): "1", userOf("alice"): "2", journal: "3"}
+	now := s.WithSpaceBook(s.Spaces().WithGoing(going))
+	for p := range going {
+		was, _ := s.MembersIn(p)
+		list, ok := now.MembersIn(p)
+		who := map[bool]string{true: "eve", false: "alice"}[p.Kind == place.OfSpace]
+		if !was.UserIn(s, who) || !ok || list.UserIn(now, who) || len(now.People().Listed(list).In()) > 0 {
+			t.Errorf("%+v: %s in it before %v, now %v", p, who, was.UserIn(s, who), list.UserIn(now, who))
+		}
+		made := p.Kind == place.OfSpace
+		if now.ClosedIn(p) != made || now.TasksClosed(p) != made || now.ReadByNoOne(p) == made || now.SpaceGoneIn(p) == made {
+			t.Errorf("%+v: closed %v tasks closed %v read by no one %v gone %v", p, now.ClosedIn(p), now.TasksClosed(p), now.ReadByNoOne(p), now.SpaceGoneIn(p))
+		}
+	}
+	if s.ClosedIn(spaceOf("dev")) || now.ClosedIn(spaceOf("open")) {
+		t.Error("the settings before, or another space, changed")
+	}
+	if now.Spaces().PrivateSpace("alice", "journal") || now.Spaces().PrivateKept("alice", "journal") == nil {
+		t.Error("journal is open, or its name forgotten")
+	}
+	if now.Spaces().stamp == s.Spaces().stamp || now.Spaces().WithGoing(map[place.Place]string{journal: "3", spaceOf("dev"): "1", userOf("alice"): "2"}) != now.Spaces() {
+		t.Error("the stamp is the same, or the same places make another book")
+	}
+	if over := now.Spaces().WithGoing(nil); over.goes(journal) || over.stamp == now.Spaces().stamp {
+		t.Error("still going once it is over")
+	}
+}

@@ -568,3 +568,19 @@ func oneStoreFolderOwner(folder string) (taskmodel.Owner, bool) {
 	}
 	return taskmodel.Owner{}, false
 }
+
+// SpaceAt: the place of the space whose folder is folder (FolderOwner), by
+// its name alone: a made space's, a user's home or private space; ok false
+// for the main space's folder and any that is no space's.
+func (l StoreLayout) SpaceAt(folder string) (p Place, ok bool) {
+	owner, ok := l.FolderOwner(folder)
+	if !ok || owner.Shared() {
+		return Place{}, false
+	}
+	if group, made := owner.Group(); made {
+		return Place{Kind: OfSpace, Name: group}, true
+	}
+	user, ok := owner.User()
+	space, _ := owner.Space()
+	return Place{Kind: OfUser, Name: user, Space: space}, ok
+}

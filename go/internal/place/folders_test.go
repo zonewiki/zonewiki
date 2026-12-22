@@ -309,3 +309,17 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 		t.Errorf("the no one's folder %q is a store's key", f)
 	}
 }
+
+// A space's folder names its place; main's, and one that is no space's, none.
+func TestSpaceAt(t *testing.T) {
+	for folder, want := range map[string]place.Place{
+		"dev":             {Kind: place.OfSpace, Name: "dev"},
+		"~/alice/home":    {Kind: place.OfUser, Name: "alice"},
+		"~/alice/journal": {Kind: place.OfUser, Name: "alice", Space: "journal"},
+		"main":            {}, "": {}, "~/alice": {}, "dev/x": {},
+	} {
+		if p, ok := place.SpaceStores.SpaceAt(folder); p != want || ok != (want != place.Place{}) {
+			t.Errorf("%q: %+v, %v", folder, p, ok)
+		}
+	}
+}

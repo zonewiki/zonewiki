@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -411,5 +413,47 @@ func TestSpaceIntentAtStoreClock(t *testing.T) {
 	set(t, &st.Clock, func() time.Time { return at })
 	if si := spaceIntentOfDev(t, st); si.At != "2026-03-04T05:06:07Z" {
 		t.Errorf("written at %q", si.At)
+	}
+}
+
+// The settings carry the places whose deletion is open, at each stage, from
+// the start and each reading on; a damaged intent hides no other place, is
+// named in the log once, and one known before goes on being hidden while its
+// folder is there.
+func TestTheSettingsCarryThePlacesGoing(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	going := func() []place.Place {
+		s := st.WithSpacesOf(st.Settings(), st.Settings())
+		st.Current.Store(s)
+		return slices.Collect(maps.Keys(s.Spaces().Going()))
+	}
+	if got := going(); len(got) > 0 {
+		t.Fatalf("none is open: %v", got)
+	}
+	journal, dev := spaceEraseWritten(t, st, spaceEraseJournal), spaceEraseWritten(t, st, "dev")
+	places := []place.Place{{Kind: place.OfUser, Name: "alice", Space: "journal"}, {Kind: place.OfSpace, Name: "dev"}}
+	both := func(what string) {
+		t.Helper()
+		if got := going(); len(got) != 2 || !slices.Contains(got, places[0]) || !slices.Contains(got, places[1]) {
+			t.Errorf("%s: %v", what, got)
+		}
+	}
+	both("written")
+	file := st.StatePath(sequencesFolder, dev.ID, "intent.json")
+	whole := must(os.ReadFile(file))
+	must(0, os.WriteFile(file, []byte("{"), 0o600))
+	said := openStoreStderr(t, func() { both("damaged"); both("damaged still") })
+	if strings.Count(said, dev.ID) != 1 {
+		t.Errorf("the log: %q", said)
+	}
+	st.StartSettings(must(SettingsIn(st.Cfg.Data)))
+	if got := slices.Collect(maps.Keys(st.Settings().Spaces().Going())); !slices.Equal(got, places[:1]) {
+		t.Errorf("a start beside a damaged one: %v", got)
+	}
+	must(0, os.WriteFile(file, whole, 0o600))
+	both("mended")
+	must(0, os.RemoveAll(st.StatePath(sequencesFolder, journal.ID)))
+	if got := going(); !slices.Equal(got, places[1:]) {
+		t.Errorf("one removed: %v", got)
 	}
 }

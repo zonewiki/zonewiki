@@ -795,7 +795,8 @@ func (ac *Access) OnePast(a, b string) bool {
 // in a user's store (~/<user>/home, ~/<user>/<name>) the user's place
 // without its Space, as for OneStore above: the past of a private space
 // is its user's only while its file is there and it is open
-// (PrivateSpace); without its file, closed, or where that can't be told,
+// (PrivateSpace), and keeps its Space only while the home itself is going
+// (SpaceGoneIn), which no one sees then; without its file, closed, or where that can't be told,
 // it is no one's, as its pages are. A user the settings don't have, no one's.
 func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	s := ac.Settings()
@@ -809,7 +810,11 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 		if s.Users[u] == nil || private && !s.Spaces().PrivateSpace(u, space) {
 			return place.Place{Kind: place.OfNoOne}
 		}
-		return place.Place{Kind: place.OfUser, Name: u}
+		home := place.Place{Kind: place.OfUser, Name: u}
+		if s.SpaceGoneIn(home) {
+			return place.Place{Kind: place.OfUser, Name: u, Space: space}
+		}
+		return home
 	}
 	return ac.PlaceOf(rel)
 }

@@ -87,5 +87,5 @@ func (ac *Access) SpacesLog() (io.ReadCloser, error) {
 // those unchanged since the settings in effect (or the change waiting)
 // read them taken from those.
 func (ac *Access) WithSpaceFiles(s *people.Settings) *people.Settings {
-	return s.WithSpaceBook(people.LoadSpaceBook(ac.StatePath(people.SpaceFilesDir), ac.LatestSettings().Spaces()))
+	return ac.WithSpacesOf(s, ac.LatestSettings())
 }

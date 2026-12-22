@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/settingsfile"
@@ -107,6 +108,10 @@ type Store struct {
 		sync.Mutex
 		said map[string]bool
 	}
+
+	// goingSaid: what the log has of an intent that can't be read, as the
+	// settings ask which spaces are going (goingSpaces).
+	goingSaid oplog.Said
 
 	// folderLock: the wiki folder's lock (LockFolder), which the start
 	// took (TakeFolderLock) and holds as long as the process runs; nil:

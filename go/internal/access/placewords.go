@@ -509,10 +509,10 @@ func (ac *Access) ListSpacesReached(user Asker) []string {
 	}
 	if ac.HasPrivate(user) {
 		out = append(out, tasksyntax.AddressPrivate)
-		for _, o := range ac.TaskFiles.Owners(user) {
-			if _, ok := o.Space(); ok && ac.SeesTasksAt(user, ac.OwnerPlace(o)) {
-				out = append(out, PlaceName(ac.OwnerPlace(o)))
-			}
+	}
+	for _, o := range ac.TaskFiles.Owners(user) {
+		if _, ok := o.Space(); ok && ac.SeesTasksAt(user, ac.OwnerPlace(o)) {
+			out = append(out, PlaceName(ac.OwnerPlace(o)))
 		}
 	}
 	for _, p := range ac.SpacePlaces(user) {

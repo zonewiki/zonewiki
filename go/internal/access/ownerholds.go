@@ -39,6 +39,9 @@ func (ac *Access) MayPutAt(user Asker, owner Owner) error {
 	if ac.SeesTasksAt(user, p) || ac.ClosedTo(p, user) || ac.Own(p, user) && ac.SettingsUnder(user).SpaceGoneIn(p) {
 		return ac.MayWriteTasksAt(user, p)
 	}
+	if ac.ownSpaceGone(p, user) {
+		return refusal.RefuseSaid(refusal.RefusedInvalid, goneSaid(p)) // its deletion for good certain: not theirs any more (Own)
+	}
 	if g, ok := owner.Group(); ok {
 		return refusal.Refuse(MsgListGroupNotMember, g)
 	}
