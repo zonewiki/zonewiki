@@ -208,6 +208,14 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		{"a user's folder not listed", "a folder's mode", shed, unlisted("~/owner")},
 		{"Make private under way", "", spaceListsWiki, intent(store.SpacePrivate, "frsh", "~/owner/frsh")},
 		{"Share… under way", "", spaceListsWiki, intent(store.SpaceShare, "~/owner/frsh", "frsh")},
+		{"a deletion for good at its start", "a space's deletion for good (none on SQLite yet)", spaceListsWiki, func(t *testing.T, ac *Access) func() {
+			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: "~/owner/unwritten", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "owner"}})
+			mustDo(t, err)
+			return func() {
+				mustDo(t, ac.EraseSpaceStore(si.ID))
+				mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageGone))
+			}
+		}},
 		{"the open moves unread", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
 			at := ac.StatePath("sequences")
 			mustDo(t, os.RemoveAll(filepath.Clean(at)))
