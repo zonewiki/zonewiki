@@ -311,6 +311,24 @@ type keptSpace struct {
 	list MemberList
 }
 
+// ListSpaceFiles: the entries of the spaces' files' folder dir, A–Z; none
+// and no error where there is no such folder. One that can't be listed is
+// an error, and so is a link that leads nowhere (a disk not mounted), in an
+// error that isn't fs.ErrNotExist: the files are away, not gone, and whom
+// they name can't be told.
+func ListSpaceFiles(dir string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return entries, err
+	}
+	if _, lerr := os.Lstat(dir); errors.Is(lerr, fs.ErrNotExist) {
+		return nil, nil
+	} else if lerr != nil {
+		return nil, lerr
+	}
+	return nil, fmt.Errorf("it is a link that leads nowhere: %v", err) // %v: no "not there"
+}
+
 // LoadSpaceBook: the spaces' files in dir, read anew where a file is new or
 // changed since old (nil: all of them), the rest taken from old; old itself
 // when nothing changed. A file Zonewiki can't read, and an entry it can't,

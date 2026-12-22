@@ -7,7 +7,6 @@ package access
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -19,12 +18,10 @@ import (
 
 // SpaceFileNames: the spaces' files in .zone/spaces/, A–Z: each made
 // space's and the main space's; a temporary file, a lock, a name no space
-// has are none. None and no error where the folder isn't there.
+// has are none. None and no error where the folder isn't there; an error
+// where it can't be listed (people.ListSpaceFiles).
 func (ac *Access) SpaceFileNames() ([]string, error) {
-	entries, err := os.ReadDir(ac.StatePath(people.SpaceFilesDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	entries, err := people.ListSpaceFiles(ac.StatePath(people.SpaceFilesDir))
 	if err != nil {
 		return nil, err
 	}
@@ -41,16 +38,9 @@ func (ac *Access) SpaceFileNames() ([]string, error) {
 // .zone/spaces/~<name>, is there, in any case and whatever is in it (a
 // link or a file at its name too): a space made and never written to has
 // no folder but its file, and is handed with it to whoever gets the name.
-// An error where the spaces' files can't be listed, as where their folder
-// is a link that leads nowhere (a disk not mounted).
+// An error where the spaces' files can't be listed (people.ListSpaceFiles).
 func (ac *Access) HasPrivateSpaceFiles(name string) (bool, error) {
-	entries, err := os.ReadDir(ac.StatePath(people.SpaceFilesDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		if there, lerr := ac.SpaceFileThere(""); !there || lerr != nil { // "": their folder itself
-			return false, lerr
-		}
-		return false, fmt.Errorf("the spaces' files can't be listed: %v", err) // %v: no "not there"
-	}
+	entries, err := people.ListSpaceFiles(ac.StatePath(people.SpaceFilesDir))
 	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), place.UserMark+name) }), err
 }
 

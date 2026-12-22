@@ -1,6 +1,8 @@
 package spaces
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -337,6 +339,60 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if wk.CanSee(access.AsUser("member"), layouttest.Space("s", "x")) {
 		t.Error("member, signed up again, is in s by the entry left of the name")
 	}
+}
+
+// Where the spaces' files' folder is a link that leads nowhere (a disk not
+// mounted), what they name can't be told: a user removed is removed all
+// the same, but neither that name nor a group's is made while it is so,
+// else whoever takes it was in the old one's spaces once the disk is back.
+// Then both are made, the entries naming them taken out first.
+func TestANameIsNotMadeWhileTheSpacesFilesAreAway(t *testing.T) {
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("member", "")+spacesEntriesUser("maker", ""))
+	page := layouttest.Space("s", "x")
+	spacesWritePages(t, wk, page)
+	spacesWriteSpace(t, wk, "s", "members = owner:owns, member:writes, @ops:writes\n")
+	dir, away := wk.StatePath(people.SpaceFilesDir), filepath.Join(t.TempDir(), "disk")
+	mustDo(t, os.Rename(dir, away+".off"))
+	mustDo(t, os.Symlink(away, dir))
+	wk.TakeSpacesNow()
+	mustDo(t, wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("member"); return nil }))
+	wk.ReloadSettings()
+	makeMember := func() error {
+		defer wk.ReloadSettings()
+		return wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.Set("member", "password", people.HashPassword("new")); return nil })
+	}
+	makeOps := func() error {
+		defer wk.ReloadSettings()
+		_, err := wk.MakeGroupOp(access.AsUser("maker"), "ops", "")
+		return err
+	}
+	inS := func(when string) {
+		t.Helper()
+		for _, who := range []string{"member", "maker"} {
+			if wk.CanSee(access.AsUser(who), page) {
+				t.Errorf("%s: %s, new to the name, is in s: %q", when, who, spacesMembersOf(t, wk, "s"))
+			}
+		}
+	}
+	memberErr, opsErr := makeMember(), makeOps()
+	mustDo(t, os.Rename(away+".off", away))
+	wk.TakeSpacesNow()
+	inS("the disk back")
+	if memberErr == nil || !strings.Contains(memberErr.Error(), ".zone/spaces") {
+		t.Errorf("member made again while the files are away: %v", memberErr)
+	}
+	if opsErr == nil || strings.Contains(opsErr.Error(), ".zone/spaces") {
+		t.Errorf("the group ops made while the files are away: %v; want refused, no file named", opsErr)
+	}
+	if t.Failed() {
+		return
+	}
+	mustDo(t, makeMember())
+	mustDo(t, makeOps())
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns" {
+		t.Errorf("s after both were made: %q", got)
+	}
+	inS("made with the disk back")
 }
 
 // A rename carries an entry only as it is read: one that can't be read

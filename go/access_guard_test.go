@@ -1306,6 +1306,7 @@ var peopleForAnyone = map[string]string{
 	"SpaceFileName":       "a space's file as a message names it",
 	"SpaceFilesDir":       "the folder of the spaces' files",
 	"SpacesLogName":       "the spaces' log's file name",
+	"ListSpaceFiles":      "the names in the folder of the spaces' files, none read",
 	"SpaceFileEmpty":      "whether a file on disk is empty",
 	"SpaceTitleBad":       "whether a title is a title",
 	"DefaultTitle":        "the title a space has where its file sets none",
