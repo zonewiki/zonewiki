@@ -1,9 +1,11 @@
 package history
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -119,5 +121,50 @@ func TestBorrowsFrom(t *testing.T) {
 	}
 	if lent, err := BorrowsFrom(dir, lender); lent || err == nil {
 		t.Errorf("unreadable: %v, %v", lent, err)
+	}
+}
+
+// Borrowed another way than by its own alternates: a worktree of the
+// lender or a link to its .git keeps the whole history there, an objects
+// folder linked elsewhere says its relative path from there, and an
+// alternate has alternates of its own, which may lead round in a ring.
+func TestBorrowsFromByAnotherWay(t *testing.T) {
+	for name, c := range map[string]struct {
+		links, files map[string]string
+		lent         bool
+	}{
+		"worktree":      {nil, map[string]string{"main/.git": "gitdir: TOP/dev/.git/worktrees/main\n"}, true},
+		"relative file": {nil, map[string]string{"main/.git": "gitdir: ../dev/.git/worktrees/main\n"}, true},
+		"linked .git":   {map[string]string{"main/.git": "../dev/.git"}, nil, true},
+		"worktree of a borrower": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git/worktrees/main\n",
+			"away/.git/worktrees/main/commondir": "../..\n", "away/.git/objects/info/alternates": "TOP/dev/.git/objects\n"}, true},
+		"linked objects": {map[string]string{"main/.git/objects": "TOP/away/objects"},
+			map[string]string{"away/objects/info/alternates": "../../dev/.git/objects\n"}, true},
+		"chain": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n",
+			"away/objects/info/alternates": "TOP/dev/.git/objects\n"}, true},
+		"ring": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n",
+			"away/objects/info/alternates": "TOP/main/.git/objects\n"}, false},
+		"kept elsewhere": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git\n", "away/.git/HEAD": "x"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			top := t.TempDir()
+			err := errors.Join(os.MkdirAll(filepath.Join(top, "dev", ".git", "worktrees", "main"), 0o700),
+				os.MkdirAll(filepath.Join(top, "dev", ".git", "objects"), 0o700))
+			for at, text := range c.files {
+				at = filepath.Join(top, at)
+				err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700),
+					os.WriteFile(at, []byte(strings.ReplaceAll(text, "TOP", top)), 0o600))
+			}
+			for at, to := range c.links {
+				at = filepath.Join(top, at)
+				err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700), os.Symlink(strings.ReplaceAll(to, "TOP", top), at))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lent, err := BorrowsFrom(filepath.Join(top, "main"), filepath.Join(top, "dev")); lent != c.lent || err != nil {
+				t.Errorf("%v, %v; want %v", lent, err, c.lent)
+			}
+		})
 	}
 }

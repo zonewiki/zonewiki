@@ -111,39 +111,104 @@ func GitElsewhere(dir string) (string, error) {
 	return at, nil
 }
 
-// BorrowsFrom: whether the alternates of the repository in dir name a
-// folder in lender (its real path); none there, or one that leads
-// nowhere, borrows nothing. An error where that can't be told, as for a
-// path in quotes, which only git reads.
+// BorrowsFrom: whether the repository in dir keeps its history in the
+// folder lender or borrows objects there: its git folder (GitElsewhere, a
+// worktree's too), its objects, or its alternates and theirs in turn, as
+// git reads them. None, or one that leads nowhere, borrows nothing. An
+// error where that can't be told. Links among its objects aren't looked at.
 func BorrowsFrom(dir, lender string) (bool, error) {
-	objects := filepath.Join(dir, ".git", "objects")
-	b, err := os.ReadFile(filepath.Join(objects, "info", "alternates"))
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return false, nil
-	} else if err != nil {
+	git := filepath.Join(dir, ".git")
+	at, err := GitElsewhere(dir)
+	if err != nil {
 		return false, err
+	} else if at != "" {
+		git = pathFrom(dir, at)
 	}
-	for at := range strings.Lines(string(b)) {
-		at = strings.TrimSuffix(at, "\n")
-		switch {
-		case at == "" || at[0] == '#':
-			continue
-		case at[0] == '"':
-			return false, fmt.Errorf("its alternates name %s", at)
-		case !filepath.IsAbs(at):
-			at = filepath.Join(objects, at)
-		}
-		real, err := filepath.EvalSymlinks(at)
-		if errors.Is(err, os.ErrNotExist) {
+	ask := []string{git}
+	common, err := readOrNone(filepath.Join(git, "commondir"))
+	if err != nil {
+		return false, err
+	} else if common != "" {
+		git = pathFrom(git, strings.TrimSpace(common))
+	}
+	ask = append(ask, filepath.Join(git, "objects"))
+	for seen := map[string]bool{}; len(ask) > 0; ask = ask[1:] {
+		at, err := filepath.EvalSymlinks(ask[0])
+		if errors.Is(err, os.ErrNotExist) || err == nil && seen[at] {
 			continue
 		} else if err != nil {
 			return false, err
 		}
-		if rel, err := filepath.Rel(lender, real); err != nil || filepath.IsLocal(rel) {
-			return err == nil, err
+		seen[at] = true
+		if in, err := folderIn(at, lender); in || err != nil {
+			return in, err
 		}
+		more, err := alternatesOf(at)
+		if err != nil {
+			return false, err
+		}
+		ask = append(ask, more...)
 	}
 	return false, nil
+}
+
+// alternatesOf: the folders the alternates of the folder objects (its real
+// path) name, none where it has none; an error for a path in quotes, which
+// only git reads.
+func alternatesOf(objects string) ([]string, error) {
+	text, err := readOrNone(filepath.Join(objects, "info", "alternates"))
+	if err != nil {
+		return nil, err
+	}
+	var named []string
+	for at := range strings.Lines(text) {
+		at = strings.TrimSuffix(at, "\n")
+		switch {
+		case at == "" || at[0] == '#':
+		case at[0] == '"':
+			return nil, fmt.Errorf("the alternates in %s name %s", objects, at)
+		default:
+			named = append(named, pathFrom(objects, at))
+		}
+	}
+	return named, nil
+}
+
+// pathFrom: at, said from dir where it is relative; its ".." are left for
+// the system, as one after a link leads elsewhere than its text.
+func pathFrom(dir, at string) string {
+	if filepath.IsAbs(at) {
+		return at
+	}
+	return dir + string(filepath.Separator) + at
+}
+
+// readOrNone: the text of the file at path, "" where none is there.
+func readOrNone(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+// folderIn: whether at, a real path, is the folder top or below it, asked
+// of the folders themselves: a name may be written in another case.
+func folderIn(at, top string) (bool, error) {
+	want, err := os.Stat(top)
+	if err != nil {
+		return false, err
+	}
+	for {
+		fi, err := os.Stat(at)
+		if err != nil || os.SameFile(fi, want) {
+			return err == nil, err
+		}
+		if filepath.Dir(at) == at {
+			return false, nil
+		}
+		at = filepath.Dir(at)
+	}
 }
 
 // CommitFailed: the error of a git call of a commit that failed, logged.

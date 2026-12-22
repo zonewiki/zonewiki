@@ -179,17 +179,12 @@ func gitInside(data, dir string) error {
 	return nil
 }
 
-// gitLent: nil where no other repository on the list borrows key's
-// objects; refused, naming it, where one's alternates lead into key's
-// folder, as it would lose its history with them, or where that can't be
-// told. One outside the wiki can't be known, nor one that borrows by way
-// of it.
+// gitLent: nil where no other repository on the list has its history in
+// key's folder or borrows objects there (history.BorrowsFrom); refused,
+// naming it, where one does, as it would lose its history with them, or
+// where that can't be told. One outside the wiki can't be known.
 func (st *Store) gitLent(key storage.StoreKey) error {
 	list, err := readReposList(st.Cfg.Data)
-	if err != nil {
-		return err
-	}
-	lender, err := filepath.EvalSymlinks(keyDir(st.Cfg.Data, key))
 	if err != nil {
 		return err
 	}
@@ -197,12 +192,13 @@ func (st *Store) gitLent(key storage.StoreKey) error {
 		if other == string(key) {
 			continue
 		}
-		switch lent, err := history.BorrowsFrom(keyDir(st.Cfg.Data, storage.StoreKey(other)), lender); {
+		switch lent, err := history.BorrowsFrom(keyDir(st.Cfg.Data, storage.StoreKey(other)), keyDir(st.Cfg.Data, key)); {
 		case err != nil:
 			return fmt.Errorf("whether the space %q borrows its history from %q can't be told (%w): %q isn't deleted", other, key, err, key)
 		case lent:
-			return fmt.Errorf("the space %q borrows its history from %q (objects/info/alternates in its git folder) and would lose it: %q isn't deleted; "+
-				"give it its own objects first (git repack -a -d in its folder, then remove that file)", other, key, key)
+			return fmt.Errorf("the space %q has its history, or part of it, in the folder of %q and would lose it: %q isn't deleted; "+
+				"give it a whole repository of its own first (where only objects/info/alternates in its git folder leads there: "+
+				"git repack -a -d in its folder, then remove that file)", other, key, key)
 		}
 	}
 	return nil

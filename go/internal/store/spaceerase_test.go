@@ -706,3 +706,20 @@ func TestSpaceEraseRefusesWhatAnotherSpaceBorrows(t *testing.T) {
 		})
 	}
 }
+
+// Another space that is a worktree of this one's repository has its whole
+// history in this one's folder: refused, naming it, nothing written.
+func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	git := filepath.Join(st.Cfg.Data, "main", ".git")
+	at := filepath.Join(st.Cfg.Data, "dev", ".git", "worktrees", "main")
+	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
+	must(0, os.Rename(git, at))
+	must(0, os.WriteFile(git, []byte("gitdir: "+at+"\n"), 0o600))
+	if si, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); err == nil || !strings.Contains(err.Error(), `"main"`) {
+		t.Errorf("answers %+v, %v; want refused, naming main", si, err)
+	}
+	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+		t.Errorf("the sequences hold %v", es)
+	}
+}
