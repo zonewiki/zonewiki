@@ -81,24 +81,53 @@ func renameRepo(data string, old, new storage.StoreKey) error {
 // a repository its move to new can carry; asked before the move's intent,
 // as each of these would stop the move after the folder is renamed, at
 // every start again: the list of the repositories can't be read; new is
-// on it (a line outlives a folder moved away by hand); or git keeps a
-// history and old's folder holds no .git (put there by hand) or can't be
-// looked at. Nothing is written then. A store that keeps the wiki whole
-// has no repositories: the list alone is asked.
+// on it (a line outlives a folder moved away by hand); a last-change table
+// is left at new beside old's (renameLastChange); git keeps a history and
+// old's folder holds no .git (put there by hand); it holds one the list
+// doesn't name (renameRepo); or it can't be looked at. Nothing is written
+// then, and the error names all that has to go. A store that keeps the
+// wiki whole has no repositories and no tables: the list alone is asked.
 func (st *Store) SpaceRepoMoves(old, new storage.StoreKey) error {
 	list, err := readReposList(st.Cfg.Data)
 	if err != nil {
 		return err
 	}
-	if _, on := list[string(new)]; on {
-		return fmt.Errorf("%q is on the list of the repositories made (%s/%s) though nothing is at its folder: "+
-			"the space at %q isn't moved there, nothing written; put the folder back, or take the line off the list", new, people.StateDirName, ReposListName, old)
+	table := ""
+	if openStore == nil {
+		if table, err = st.lastChangeInTheWay(old, new); err != nil {
+			return err
+		}
 	}
-	if openStore != nil || !st.Cfg.Caps.History {
+	if _, on := list[string(new)]; on {
+		also := ""
+		if table != "" {
+			also = " and move " + table + " away"
+		}
+		return fmt.Errorf("%q is on the list of the repositories made (%s/%s) though nothing is at its folder: "+
+			"the space at %q isn't moved there, nothing written; put the folder back, or take the line off the list%s",
+			new, people.StateDirName, ReposListName, old, also)
+	}
+	if table != "" {
+		return fmt.Errorf("the last-change table %s is left of an earlier space at %q: the space at %q isn't moved there, nothing written; "+
+			"move that file away", table, new, old)
+	}
+	if openStore != nil {
 		return nil
 	}
+	_, listed := list[string(old)]
+	return st.repoGoesAlong(old, listed)
+}
+
+// repoGoesAlong: SpaceRepoMoves' check of the repository in old's folder,
+// whose key is on the list of the repositories or not (listed).
+func (st *Store) repoGoesAlong(old storage.StoreKey, listed bool) error {
 	git, err := history.HasGitDir(keyDir(st.Cfg.Data, old))
-	if err == nil && !git {
+	switch {
+	case err == nil && git && !listed:
+		return fmt.Errorf("the space's folder %s holds a repository that isn't on the list of the repositories made (%s/%s): the space isn't "+
+			"moved, nothing written; take the list back from a backup where the repository is this wiki's own, else move its repository away",
+			old, people.StateDirName, ReposListName)
+	case err == nil && !git && st.Cfg.Caps.History:
 		err = errors.New("it has none")
 	}
 	if err != nil {
@@ -311,16 +340,32 @@ func folderThere(dir string) (bool, error) {
 	return true, nil
 }
 
+// lastChangeTable: the path of the store key's last-change table.
+func (st *Store) lastChangeTable(key storage.StoreKey) string {
+	return filepath.Join(st.StatePath(history.LastChangeDir), filepath.FromSlash(string(key))+".json")
+}
+
+// lastChangeInTheWay: the path of a last-change table at new that
+// renameLastChange would refuse old's for, "" where none is or old has
+// none; an error where either can't be looked at.
+func (st *Store) lastChangeInTheWay(old, new storage.StoreKey) (string, error) {
+	for _, path := range []string{st.lastChangeTable(old), st.lastChangeTable(new)} {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		} else if err != nil {
+			return "", fmt.Errorf("the last-change table %s can't be looked at: %w", path, err)
+		}
+	}
+	return st.lastChangeTable(new), nil
+}
+
 // renameLastChange: 3d, the last-change table of old
 // (.zone/last-change/<key>.json) renamed to new's, its folder made
 // first, synced; nothing to do where old has none (none written, or
 // renamed already). Refused where new has one too (renameNew), or old's
 // can't be looked at.
 func (st *Store) renameLastChange(old, new storage.StoreKey) error {
-	path := func(key storage.StoreKey) string {
-		return filepath.Join(st.StatePath(history.LastChangeDir), filepath.FromSlash(string(key))+".json")
-	}
-	from, to := path(old), path(new)
+	from, to := st.lastChangeTable(old), st.lastChangeTable(new)
 	if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {

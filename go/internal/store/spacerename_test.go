@@ -397,8 +397,9 @@ func TestSpacePackClaim(t *testing.T) {
 }
 
 // SpaceRepoMoves: a listed repository in place, to a key no line names,
-// can be carried; not where the new key's line is left on the list, the
-// folder holds no .git though git keeps a history (without one it needs
+// can be carried; not where the new key's line is left on the list or a
+// last-change table at it (each named), the old key's line is gone with
+// its .git there, the folder holds no .git though git keeps a history (without one it needs
 // none), or the list can't be read.
 func TestSpaceRepoMoves(t *testing.T) {
 	st, _ := spaceRenameWiki(t)
@@ -411,6 +412,37 @@ func TestSpaceRepoMoves(t *testing.T) {
 	if err := st.SpaceRepoMoves(spaceRenameJournal, "dev"); err == nil {
 		t.Error("the new key listed: moved")
 	}
+	table := filepath.Join(st.StatePath("last-change"), "~", "alice", "journal.json")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(table), 0o700), os.WriteFile(table, []byte("{}"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err == nil || !strings.Contains(err.Error(), table) {
+		t.Errorf("a last-change table at the new key: %v, want it named", err)
+	}
+	line := func(key string, on bool) {
+		if err := editReposList(st.Cfg.Data, func(list map[string]RepoMade) (bool, error) {
+			delete(list, key)
+			if on {
+				list[key] = RepoMade{Key: key, How: repoByWrite}
+			}
+			return true, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line(string(spaceRenameJournal), true)
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err == nil || !strings.Contains(err.Error(), "off the list") || !strings.Contains(err.Error(), table) {
+		t.Errorf("the new key listed, a table there: %v, want both named", err)
+	}
+	line(string(spaceRenameJournal), false)
+	if err := os.Remove(table); err != nil {
+		t.Fatal(err)
+	}
+	line("dev", false)
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err == nil || !strings.Contains(err.Error(), "isn't on the list") {
+		t.Errorf("dev's .git there, its line gone: %v, want refused", err)
+	}
+	line("dev", true)
 	if err := os.Rename(filepath.Join(st.Cfg.Data, "dev", ".git"), filepath.Join(st.Cfg.Data, "dev", "git")); err != nil {
 		t.Fatal(err)
 	}
