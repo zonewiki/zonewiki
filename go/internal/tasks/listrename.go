@@ -550,6 +550,8 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // place it leaves is kept in another store than the one it goes to, it
 // lands as a sequence (listMoveSequence), the registry it leaves written
 // last (registryLast): the new store's part first, then the old one's.
+// A rename puts the tasks in the folder of the new name before the
+// registry says it (registryBetween).
 // Made in part there, it answers shared.ErrTasksMadeInPart: not saved;
 // its tasks settled with the store's own answer.
 func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, theirs []shared.PlaceLanding, message, suffix string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
@@ -566,6 +568,8 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 	var seq *store.Sequence
 	if plan.to != plan.l.Owner {
 		tl.Writes, seq = tk.registryLast(plan.l.Owner, tl.Writes), tk.listMoveSequence(plan, message)
+	} else {
+		tl.Writes = tk.registryBetween(plan.l.Owner, tl.Writes)
 	}
 	var files []shared.FileLand
 	for _, f := range own.Pages {
@@ -638,6 +642,27 @@ func (tk *Tasks) registryLast(owner access.Owner, writes []storage.Write) []stor
 		return writes
 	}
 	return append(slices.Delete(slices.Clone(writes), i, i+1), writes[i])
+}
+
+// registryBetween: writes, a list's rename's registry and task files
+// (landListPlace), with owner's registry moved behind the files the tasks
+// go to and before the first one taken away: a kill before the registry is
+// written leaves the list under its old name with its files, not a new
+// name without a task. A kill beside it still leaves each task in two
+// files, of which a reader takes the first by name (taskfiles' unique): it
+// may be the one of the name no list has, until a later write of them.
+func (tk *Tasks) registryBetween(owner access.Owner, writes []storage.Write) []storage.Write {
+	from := tk.registryRel(owner)
+	i := slices.IndexFunc(writes, func(w storage.Write) bool { return w.Rel == from })
+	if i < 0 {
+		return writes
+	}
+	rest := slices.Delete(slices.Clone(writes), i, i+1)
+	at := slices.IndexFunc(rest, storage.Write.Removes)
+	if at < 0 {
+		at = len(rest)
+	}
+	return slices.Insert(rest, at, writes[i])
 }
 
 // registryRel: the wiki's rel of owner's registry.
