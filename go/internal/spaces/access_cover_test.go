@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -39,9 +40,13 @@ func accessCoverRegistry(t *testing.T, wk *spacesTestWiki, owner access.Owner) s
 }
 
 // accessCoverSays: msg of the commit sha of the store key, hidden the files user doesn't
-// see, as each of the users reads it, against what each is to read.
+// see, as each of the users reads it, against what each is to read. The
+// SQLite store keeps every space, so the commit is the store ""'s there.
 func accessCoverSays(t *testing.T, wk *spacesTestWiki, key storage.StoreKey, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
+	if store.OpenerInUse() != nil {
+		key = ""
+	}
 	for user, w := range want {
 		if got := wk.HideCommitNames(access.AsUser(user), storage.VersionAt{Store: key, ID: storage.Version(sha)}, msg, hidden); got != w {
 			t.Errorf("%q (commit %.8s) to %s: %q, want %q", msg, sha, user, got, w)

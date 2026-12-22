@@ -1,6 +1,8 @@
 package spaces
 
 import (
+	"context"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -9,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -76,18 +79,52 @@ func TestNameWikiFormat4NoNoshareStep(t *testing.T) {
 }
 
 // The format is noted by writing its file alone: no commit has it, and
-// no repository tracks it, as in format 4 .zone/ is no repository's.
+// no repository tracks it, as in format 4 .zone/ is no repository's, nor
+// does the SQLite store keep it or a version name it.
 func TestNameWikiFormat4CommitsNothingAtRoot(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, 0, false)
 	naming4Reload(t, wk, naming4Alice(""))
-	if got := spacesGitIn(t, wk, "main", "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {
-		t.Errorf("a commit of %s: %q", store.FormatFileName, got)
-	}
-	if got := spacesGitIn(t, wk, "main", "ls-files", "--", store.FormatFileName); got != "" {
-		t.Errorf("%s tracked: %q", store.FormatFileName, got)
+	if store.OpenerInUse() != nil {
+		naming4NotStored(t, wk, store.FormatFileName)
+	} else {
+		if got := spacesGitIn(t, wk, "main", "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {
+			t.Errorf("a commit of %s: %q", store.FormatFileName, got)
+		}
+		if got := spacesGitIn(t, wk, "main", "ls-files", "--", store.FormatFileName); got != "" {
+			t.Errorf("%s tracked: %q", store.FormatFileName, got)
+		}
 	}
 	if _, err := os.Stat(wk.Store.FormatPath()); err != nil {
 		t.Errorf("%s not written: %v", store.FormatFileName, err)
+	}
+}
+
+// naming4NotStored: the SQLite store, which keeps versions of this wiki,
+// neither holds rel nor has a version that wrote it.
+func naming4NotStored(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	ctx, versions := context.Background(), 0
+	h, err := wk.HistoryIn("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.Log(ctx, storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+		versions++
+		for _, f := range c.Files {
+			if f.Rel == rel {
+				t.Errorf("a version of %s: %+v", rel, c)
+			}
+		}
+		return true
+	})
+	if err != nil || versions == 0 {
+		t.Errorf("the store's versions: %d, %v", versions, err)
+	}
+	if f, err := wk.FileStore().Open(ctx, rel); err == nil {
+		f.Close()
+		t.Errorf("%s is in the store", rel)
+	} else if !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("%s: can't be told: %v", rel, err)
 	}
 }

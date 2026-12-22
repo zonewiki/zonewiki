@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -31,7 +32,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 	}
 	if git {
 		storetest.GitOn(t, wk.Store)
-		if kept { // solo's repository, made with the space, commits the file
+		if kept && store.OpenerInUse() == nil { // the SQLite store has it since spacesPutFile; solo's repository, made with the space, commits the file
 			spacesGitIn(t, wk, "solo", "add", "--", rel)
 			spacesGitIn(t, wk, "solo", "commit", "-q", "-m", "Kept", "--", rel)
 		}

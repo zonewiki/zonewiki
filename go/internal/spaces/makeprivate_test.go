@@ -234,21 +234,21 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 			}
 		})
 	}
-	// A folder holding no page, only uploads (what Share… leaves), is
-	// taken as the private space's folder, its upload kept; where git keeps
-	// a repository per space, no store says what is in it: refused, kept.
+	// A folder holding no page, only uploads, is in the way as one with
+	// pages is, on both stores: no space's, so refused before the question,
+	// its upload kept, nothing moved (the space's folder goes whole).
 	wk := makePrivateWiki(t)
 	up := layouttest.Private("alice", "shed", "_assets/x.png")
 	spacesByHand(t, wk, up, "x")
-	err := makePrivateNow(t, wk, alice, "shed")
-	if store.OpenerInUse() == nil {
-		if !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), makePrivateNoSpacesSaid("~/alice/shed")) {
-			t.Errorf("only _assets, on git: %v; want refused", err)
-		}
-		err = nil
+	if wk.MakePrivateYes(alice, "shed") != "" {
+		t.Error("only _assets: asked, though its yes is refused")
 	}
-	if err != nil || spacesTextOf(t, wk, up) != "x" {
-		t.Errorf("only _assets: %v", err)
+	err := makePrivateNow(t, wk, alice, "shed")
+	if !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), makePrivateNoSpacesSaid("~/alice/shed")) {
+		t.Errorf("only _assets: %v; want refused", err)
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended || spacesTextOf(t, wk, up) != "x" || !spacesThere(t, wk, layouttest.Space("shed", "beds.md")) {
+		t.Error("only _assets: the upload went, or something moved or ended")
 	}
 }
 

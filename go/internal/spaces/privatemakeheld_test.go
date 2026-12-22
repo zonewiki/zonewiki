@@ -50,7 +50,7 @@ func TestSharePrivateRefusesAnotherWikisLock(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk, other := privateHeldGit(t, spacesSpacesWiki(t)), spacesSpacesWiki(t)
-			spacesWritePages(t, wk, pages...)
+			spacesWritePages(t, wk, append(pages, layouttest.Space("main", "welcome"))...) // main's: a version to compare, in SQLite too
 			alice := access.AsUser("alice")
 			entries := []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
 			var yes string

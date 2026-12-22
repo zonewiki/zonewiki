@@ -223,12 +223,11 @@ func corruptObject(t *testing.T, wk *spacesTestWiki, key, rev string) {
 	}
 }
 
-// A repository with no commit yet has no past under any name: a space
-// may have one, whatever git answers of a log there. Its subject is a
-// repository Zonewiki made (on .zone/repos, no first commit: "" where git
-// kept none); one a hand made and no list names is foreign, and a space
-// made over it would take a stranger's repository in: that is refused.
-func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
+// A repository with no commit yet at a space's place takes its name, as
+// anything there does that no space keeps (FolderLies): one Zonewiki made
+// (on .zone/repos, no first commit), and one a hand made and no list
+// names, a stranger's; no file of a space is written over either.
+func TestASpacesNameIsTakenByARepositoryWithNoCommitYet(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -259,15 +258,14 @@ func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
 	if _, err := wk.StartStores(wk.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden2", "", nil); err != nil {
-		t.Fatalf("a listed repository with no commit yet: %v", err)
-	}
 	gitInit("garden3")
-	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden3", "", nil); err == nil {
-		t.Error("a space was made over a repository no list names (foreign): FAIL-OPEN")
-	}
-	if sp, ok := wk.Space("garden3"); ok && strings.Contains(SpaceEntriesText(sp.Entries), "frank") {
-		t.Error("the file of a space over a foreign repository was written")
+	for name, what := range map[string]string{"garden2": "a listed repository", "garden3": "a repository no list names"} {
+		if _, err := wk.MakeSpaceOp(access.AsUser("frank"), name, "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("a space made over %s with no commit yet: %v", what, err)
+		}
+		if there, err := wk.SpaceFileThere(name); there || err != nil {
+			t.Errorf("the file of a space over %s: %v, %v", what, there, err)
+		}
 	}
 }
 

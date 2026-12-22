@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -167,8 +168,8 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 // What would stop a list's move refuses before anything moves: a task
 // file or registry that can't be read (named), the space's or one of
 // alice's own that the move reads, a list folder its registry
-// doesn't name, a task in no list, and a list of the same name kept in the
-// private space's folder from a Remove.
+// doesn't name, a task in no list, and a private space's folder a Remove
+// left, whatever its task folder holds (the folder named: no space's).
 func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, wk *spacesTestWiki){
 		"lists.json unreadable": func(t *testing.T, wk *spacesTestWiki) {
@@ -248,15 +249,17 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			if storetest.HeadSHA(t, wk.Store, "shed") != head || registries() != before {
 				t.Error("a commit was made or a registry changed")
 			}
-			if want := "Only me"; strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
-				if strings.Contains(name, "unreadable") || strings.Contains(name, "file lists/todo") {
-					want = "~/alice/shed/_tasks/"
+			// What a removed private space left is no space's: its folder is
+			// named, whatever is in it; a file of a space's own is named itself.
+			if strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
+				want := makePrivateNoSpacesSaid("~/alice/shed")
+				if store.OpenerInUse() != nil {
+					want = "Only me" // its lists may be named first (msgMakePrivateListsKept)
 				}
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal doesn't say %q: %v", want, err)
 				}
-			}
-			if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
+			} else if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {
 				t.Errorf("the refusal names no file: %v", err)
 			}
 			if sp, _ := wk.Space("shed"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "plan.md"))) || wk.ownPrivateSpace(alice, "shed") {
@@ -402,7 +405,9 @@ func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
 
 // A space made private with its general, then shared again by Share…
 // of the private space: the list general goes along, with its task, as
-// any list does.
+// any list does. In the SQLite store no one takes the ended name again
+// (docs/spec/spaces.md, "A name made private isn't taken back"), and Share…
+// asks no other: refused there, general and its task still alice's.
 func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	wk := shedWithLists(t)
 	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
@@ -411,7 +416,17 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	if wk.TaskFiles.ReadLists(shedPrivate).Find(tasksyntax.GeneralListName) == nil {
 		t.Fatal("Make private left general behind")
 	}
-	if err := spaceMoveShareWith(t, wk, "shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}); err != nil {
+	err := spaceMoveShareWith(t, wk, "shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}})
+	if store.OpenerInUse() != nil {
+		if !spacesRefusedWith(err, refusal.RefusedExists) || wk.TaskFiles.ReadLists(shedPrivate).Find(tasksyntax.GeneralListName) == nil {
+			t.Errorf("the ended name taken back on SQLite, or general went: %v", err)
+		}
+		if got := spacesOpenByID(wk, "alice")["s3"]; got == nil || got.Owner != shedPrivate || spacesOpenByID(wk, "bob")["s3"] != nil {
+			t.Errorf("general's task after the refusal: %+v, or bob sees it", got)
+		}
+		return
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if wk.TaskFiles.ReadLists(shedOwner).Find(tasksyntax.GeneralListName) == nil {

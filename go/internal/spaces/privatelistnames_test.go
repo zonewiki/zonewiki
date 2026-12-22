@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 
 	"zonewiki/internal/access"
@@ -46,6 +47,12 @@ func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 		also = append(also, storage.StoreKey(key))
 	}
 	storetest.GitOn(t, wk.Store, also...)
+	if store.OpenerInUse() != nil { // testSpaces put them on disk, where SQLite keeps none
+		for rel, text := range pages {
+			spacesByHand(t, wk, rel+".md", text)
+		}
+		return wk
+	}
 	for _, key := range also {
 		if r := storetest.GitIn(t, wk.Store, string(key), "status", "--porcelain"); r.Code != 0 || r.Stdout != "" {
 			t.Fatalf("the pages aren't committed: %q %s", r.Stdout, r.Stderr)

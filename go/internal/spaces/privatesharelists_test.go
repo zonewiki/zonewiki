@@ -344,6 +344,9 @@ func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 // it, as alice wrote it. A personal list of hers made shared with the
 // space after brings none of its past: bob is told that it was shared,
 // never of what it held before (its task, its making).
+// In the SQLite store the past stays at the old place, alice's alone, and
+// the question says so (docs/spec/spaces.md, "The past stays at the old
+// place"): bob reads of the move on, and of nothing before it.
 func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
@@ -378,8 +381,12 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 	}
 	var ask *shared.AskError
 	do(func(ph shared.PagesHeld) error { ask = askShare(t, ph, wk); return nil })
-	if !strings.Contains(ask.Text(), "earlier versions") {
-		t.Errorf("the question doesn't say the past goes along: %s", ask.Text())
+	past := "earlier versions and Deleted Pages go along"
+	if store.OpenerInUse() != nil {
+		past = "earlier versions stay with"
+	}
+	if !strings.Contains(ask.Text(), past) {
+		t.Errorf("the question doesn't say %q: %s", past, ask.Text())
 	}
 	if err := shareYes(wk, ask.Digest()); err != nil {
 		t.Fatal(err)
@@ -394,8 +401,15 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 		return err
 	})
 	want := "Share list #errands with the group journal\nShare this space\nAdd day\nRename list #hideout to #todo\nCreate task\nCreate list #hideout"
+	if store.OpenerInUse() != nil {
+		// One version writes both places there, hers too: said in Zonewiki's words.
+		want = "Change tasks\nShare this space\nMoved in from another space; Change tasks\nBy hand"
+	}
 	if said := spacesChangesSay(wk, "bob"); said != want {
 		t.Errorf("bob's Changes:\n%s\nwant\n%s", said, want)
+	}
+	if said := spacesChangesSay(wk, "alice"); !strings.Contains(said, "Rename list #hideout to #todo") || !strings.Contains(said, "Create list #hideout") {
+		t.Errorf("alice's Changes lost the journal's past:\n%s", said)
 	}
 }
 

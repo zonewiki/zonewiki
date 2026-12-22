@@ -44,6 +44,9 @@ func spaceMoveSQLiteWiki(t *testing.T) *spacesTestWiki {
 	if err := wk.StartFolder(wk.Settings()); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := wk.WriteWikiFormat(store.ReposFormat); err != nil { // named, as a start with users leaves it
+		t.Fatal(err)
+	}
 	wk.PageStore()
 	spacesWriteSpace(t, wk, "dev", "title = Dev\nmembers = alice:owns\n")
 	spacesWriteSpace(t, wk, "~alice/garden", "title = Garden\n")
