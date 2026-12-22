@@ -301,9 +301,9 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 // doesn't see its pages. Make private refuses it before its question,
 // nothing written, whatever lists its pages name: her personal errands by
 // its plain name, which would mean the space's own list after the yes, or
-// a list going into the space, or none. On disk the host has to move it;
-// on SQLite, whose store holds its pages, Only me makes it hers, and Make
-// private again then finds that space.
+// a list going into the space, or none. Only me of shed (which a made space
+// shed doesn't refuse) makes it hers, and Make private again then carries
+// the space's list into it, its page as she wrote it.
 func TestMakePrivateAgainRefusesAFolderNoSpaceKeeps(t *testing.T) {
 	for name, text := range map[string]string{
 		"her own list":     "# Mine\n\n[[tasks: list=errands]]\n",
@@ -323,61 +323,25 @@ func TestMakePrivateAgainRefusesAFolderNoSpaceKeeps(t *testing.T) {
 			if sp, _ := wk.Space("shed"); sp.Ended || before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 				t.Fatalf("something was written; ended %v", sp.Ended)
 			}
-			if store.OpenerInUse() == nil {
-				return
-			}
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
 					t.Fatalf("Only me: %v", err)
 				}
 				var ask *shared.AskError
 				if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
-					t.Errorf("the question after Only me: %v", err)
+					t.Fatalf("the question after Only me: %v", err)
 				}
 			})
+			if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+				t.Fatal(err)
+			}
+			if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
+				t.Errorf("tools wasn't carried: %v", err)
+			}
+			if got, _ := spacesPageText(t, wk, layouttest.Private("alice", "shed", "mine")); got != text {
+				t.Errorf("her page: %q", got)
+			}
 		})
-	}
-}
-
-// What Remove left of a private space shed of alice's (its folder, no
-// file), beside the empty made space of its name: Make private, its yes
-// said too, writes nothing over it. After Only me of shed (which a made
-// space shed doesn't refuse) Make private again carries the space's list
-// into the private space there, whose page stays as she wrote it.
-func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
-	spacesOnDiskOnly(t, "a folder of a store no space names, which only a disk keeps")
-	text := "# Mine\n\n[[tasks: list=errands]]\n"
-	wk := makePrivateResumeOwnFolder(t, text)
-	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
-	files := func() string { // the space's folder and hers, where Make private writes
-		return fmt.Sprint(filesUnder(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed"))), filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "~", "alice")))
-	}
-	before := files()
-	if err := makePrivateNow(t, wk, alice, "shed"); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Fatalf("made private over her folder: %v", err)
-	}
-	if sp, _ := wk.Space("shed"); sp.Ended || before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
-		t.Error("something was written")
-	}
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
-			t.Fatalf("Only me: %v", err)
-		}
-	})
-	var ask *shared.AskError
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
-			t.Fatalf("the question after Only me: %v", err)
-		}
-	})
-	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
-		t.Fatal(err)
-	}
-	if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
-		t.Errorf("tools wasn't carried: %v", err)
-	}
-	if got, _ := spacesPageText(t, wk, page); got != text {
-		t.Errorf("her page: %q", got)
 	}
 }
 
