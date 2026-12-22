@@ -67,18 +67,18 @@ func TestReadingToolsSayAPageTheyCouldntRead(t *testing.T) {
 	}
 }
 
-// A folder of hers that can't be listed: list_pages and list_tags give the
-// rest and say so; check_links and grep_wiki, whose "no page" and "no line"
-// it would make wrong, refuse.
+// A folder of hers that can't be listed: list_pages, list_tags and
+// check_links give the rest and say so; grep_wiki, whose "no line" it would
+// make wrong, refuses.
 func TestReadingToolsPastAnUnlistedFolderSeen(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder that can't be read")
 	wk := wikitest.New(t, map[string]string{"main/a": "---\ntags: garden\n---\n# A\n\n[[shut/b]]\n", "main/shut/b": "# B\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	unlistedShut(t, wk, "main/shut")
-	for name, refuses := range map[string]bool{"list_pages": false, "list_tags": false, "check_links": true, "grep_wiki": true} {
+	for name, refuses := range map[string]bool{"list_pages": false, "list_tags": false, "check_links": false, "grep_wiki": true} {
 		ask := partUnreadAsks[name]
 		got, err := ask.call(toolsFor(wk), ask.args, "", access.AsUser("alice"))
-		if refuses != (err != nil) || !refuses && !strings.HasSuffix(got, partUnread) {
+		if refuses != (err != nil) || strings.Contains(got, "[[shut/b]]") || !refuses && !strings.HasSuffix(got, partUnread) {
 			t.Errorf("%s: %q, %v; want refused %v, else that a part couldn't be read", name, got, err, refuses)
 		}
 	}

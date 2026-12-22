@@ -454,7 +454,11 @@ func TestSpaceMoveLeavesNoPastOnGit(t *testing.T) {
 			if wk.SeesPast(&shared.Req{User: alice}, "~/alice/garden/plan") || wk.SeesOwnPast(alice, "~/alice/garden/plan.md") {
 				t.Error("a past shown on git at a place that is no one's")
 			}
-			for _, p := range wk.DeletedPagesFor(&shared.Req{User: alice}) {
+			deleted, err := wk.DeletedPagesFor(&shared.Req{User: alice})
+			if err != nil {
+				t.Error(err)
+			}
+			for _, p := range deleted {
 				if strings.HasPrefix(p.Slug, "~/alice/garden/") {
 					t.Errorf("Deleted Pages lists %s", p.Slug)
 				}

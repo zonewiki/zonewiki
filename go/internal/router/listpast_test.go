@@ -24,21 +24,38 @@ func TestRouterListsPastAFailedStore(t *testing.T) {
 	}
 }
 
-// A call whose context ended asks no store after the first; one whose
-// store refuses a grep's pattern asks no other for it.
+// A question whose failure is every store's asks no store after the
+// first: the context's end, its deadline, the router closed, a grep's
+// pattern the store refuses.
 func TestRouterStopsWhereEveryStoreWouldFail(t *testing.T) {
 	t.Parallel()
-	opened := 0
-	open := func(Key, string, storage.NameRules) (storage.Store, error) {
-		opened++
-		return nil, context.Canceled
+	for _, end := range []error{context.Canceled, context.DeadlineExceeded, ErrClosed} {
+		opened := 0
+		open := func(Key, string, storage.NameRules) (storage.Store, error) {
+			opened++
+			return nil, end
+		}
+		if _, err := routerNames(New(routerSpaces, Fixed("dev", "main"), open, routerRules), storage.Whole()); !errors.Is(err, end) || opened != 1 {
+			t.Errorf("Names, %v: %v, %d stores opened; want one", end, err, opened)
+		}
 	}
-	if _, err := routerNames(New(routerSpaces, Fixed("dev", "main"), open, routerRules), storage.Whole()); !errors.Is(err, context.Canceled) || opened != 1 {
-		t.Errorf("Names, the context ended: %v, %d stores opened; want one", err, opened)
-	}
-	r, _ := routerRoots(t, nil)
+	asked := 0
+	open := func(Key, string, storage.NameRules) (storage.Store, error) { return refusingGrep{asked: &asked}, nil }
 	var bad *storage.GrepError
-	if hits, err := r.Grep(context.Background(), storage.GrepAsk{Pattern: "(", In: storage.Whole()}); hits != nil || !errors.As(err, &bad) || bad.Pattern == "" {
-		t.Errorf("Grep of a bad pattern: %v, %v", hits, err)
+	r := New(routerSpaces, Fixed("dev", "main"), open, routerRules)
+	if hits, err := r.Grep(context.Background(), storage.GrepAsk{Pattern: "(", In: storage.Whole()}); hits != nil || !errors.As(err, &bad) || asked != 1 {
+		t.Errorf("Grep of a bad pattern: %v, %v, %d stores asked; want one", hits, err, asked)
 	}
+}
+
+// refusingGrep: a store whose every grep is refused for its pattern, each
+// counted.
+type refusingGrep struct {
+	storage.Store
+	asked *int
+}
+
+func (s refusingGrep) Grep(context.Context, storage.GrepAsk) ([]storage.GrepHit, error) {
+	*s.asked++
+	return nil, &storage.GrepError{Pattern: "("}
 }

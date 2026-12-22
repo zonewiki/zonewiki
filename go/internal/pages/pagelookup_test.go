@@ -102,7 +102,7 @@ func TestAllSlugsAreEveryPageSorted(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/b/c": "# C\n", "main/a": "# A\n", "main/secret/d": "# D\n", layouttest.Own("alice", "p"): "# P\n"})
 	withUsers(t, cn, "alice")
-	got := cn.AllSlugs()
+	got := must(cn.AllSlugs(nil))
 	if !slices.IsSorted(got) {
 		t.Errorf("not sorted: %v", got)
 	}

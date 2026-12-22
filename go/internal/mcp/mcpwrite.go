@@ -699,8 +699,9 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
+	listed := tl.linkPages(user)
 	var linking []wiki.PageRef
-	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug, listed.files) {
 		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b)
 		}
@@ -721,7 +722,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		}
 		out += "\nThese pages still link to it: " + strings.Join(slugs, ", ")
 	}
-	return out + pending, nil
+	return out + pending + listed.note(), nil
 }
 
 func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {

@@ -411,22 +411,16 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	pending := pages.PendingPagesNote(replaced.Kept, what) + pointedNote(replaced.Pointed)
-	all := tl.wk.Shared.SlugSet()
-	brokenSet := map[string]bool{}
+	listed, added := tl.linkPages(user), map[string]string{}
 	for _, h := range hits {
-		for _, l := range tl.newMissing(h.Slug, h.old, h.Text, user, all) {
-			brokenSet[l] = true
-		}
+		maps.Copy(added, tl.newMissing(h.Slug, h.old, h.Text, user, listed))
 	}
 	commits := "in one commit"
 	if replaced.Stores > 1 {
 		commits = fmt.Sprintf("in %d commits, one per space", replaced.Stores)
 	}
 	out := "Replaced " + counted + where + code + ", " + commits + ": " + strings.Join(slugs, ", ")
-	if len(brokenSet) > 0 {
-		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(tasksyntax.SortedKeys(brokenSet), ", ")
-	}
-	return out + pending, nil
+	return out + pending + listed.newNote(added), nil
 }
 
 // closeInContent: for a new page (semantic search only), the existing pages

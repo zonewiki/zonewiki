@@ -455,7 +455,8 @@ the one page whose last path part is the link's (`[[foo]]` or `[[old/foo]]` for 
 else, with none or several of that name, the closest slug (`textsearch.CloseMatches`, cutoff 0.8) among the pages of the link's own space, measured by their names inside it (`place.StoreOf`): every rel starts with its space's key, which alone would make `main/cars/golf` close to `main/sports/golf`, and another space's page is never the closest guess (it still is the one page of that last name).
 Only pages the asker sees are guessed or counted: a private page of another user is never offered, nor makes a visible page of its name one of several.
 A guess is help to fix the link, not how links resolve: a wikilink is still a path from the wiki's root (Wikilinks in `docs/spec/rendering.md`).
-Where a folder of a space the asker sees can't be listed it is refused, as links to the pages there would read as broken; a page that couldn't be read is said as grep_wiki says it.
+Where a folder of a space the asker sees can't be listed no link into that space is called broken, as its page may be there: the answer names the others and ends with grep_wiki's note (`linkPages`), as it does for a page that couldn't be read; where none is broken and what was asked for couldn't all be listed, it is refused.
+read_page's lines on links, a write's note on new links and delete_page's on the pages that still link there go by the same pages.
 Writes name the new ones in a note in the same form (Wikilink check).
 
 ### Writing

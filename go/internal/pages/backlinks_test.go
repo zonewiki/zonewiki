@@ -35,7 +35,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 	backlinks := func(slug string) []string {
 		var out []string
-		for _, b := range cn.FindBacklinks(slug) {
+		for _, b := range cn.FindBacklinks(slug, cn.IterPages()) {
 			out = append(out, b.Slug)
 		}
 		return out

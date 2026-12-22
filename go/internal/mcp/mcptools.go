@@ -42,9 +42,11 @@ import (
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
 // Of the pages user finds (CanFind); a link to one they don't isn't broken.
+// Where a part they see couldn't be listed it says so (linkPages).
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
+	listed := tl.linkPages(user)
 	var linking []string
-	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug, listed.files) {
 		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b.Slug)
 		}
@@ -57,8 +59,8 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		shown += fmt.Sprintf(", … and %d more", len(linking)-backlinksShown)
 	}
 	out := fmt.Sprintf("\n\n---\nLinked from (%d): %s", len(linking), shown)
-	if missing := tl.missingLinks(content, tl.wk.Shared.SlugSet(), slug, user); len(missing) > 0 {
-		out += "\nBroken links (no such page): " + strings.Join(tasksyntax.SortedKeys(missing), ", ")
+	if dead, _ := listed.dead(tl.missingLinks(content, listed, slug, user)); len(dead) > 0 {
+		out += "\nBroken links (no such page): " + strings.Join(dead, ", ")
 	}
 	if tl.wk.Search.Semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
@@ -73,7 +75,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 		}
 	}
-	return out
+	return out + listed.note()
 }
 
 func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -148,6 +150,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	rq := &shared.Req{User: user}
 	listed, err := tl.wk.Pages.ListedFacts(rq)
 	if err != nil {
+		_, err = listedWhole(nil, err) // in the tool's words
 		return "", err
 	}
 	counts := tl.wk.Pages.AllBacklinkCounts(rq)
@@ -215,22 +218,18 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	// Of the pages user finds: a link to one they may not see isn't broken,
 	// nor suggested. Where a part of what they see couldn't be listed, a
-	// link to a page there would read as broken: refused.
-	listed, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, ""))
-	if err != nil {
-		return "", err
-	}
+	// link to a page there isn't either (linkPages.dead), which is said.
+	listed := tl.linkPages(user)
 	var all []string
-	slugs := (&shared.Req{User: user}).SlugSet(tl.wk.Shared) // whether a page is there, whoever finds it
-	byBase := map[string][]string{}                          // a page's last path part → the pages that have it
-	for _, p := range pagefiles.SortPages(listed) {
+	byBase := map[string][]string{} // a page's last path part → the pages that have it
+	for _, p := range pagefiles.SortPages(listed.files) {
 		if s := p.Slug; tl.wk.Access.CanFind(user, s) {
 			all = append(all, s)
 			byBase[path.Base(s)] = append(byBase[path.Base(s)], s)
 		}
 	}
 	var out []string
-	total, unread := 0, ""
+	total, unread := 0, listed.note()
 	for _, slug := range all {
 		if !shared.InFolder(slug, under) {
 			continue
@@ -240,12 +239,13 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 			unread = cmp.Or(unread, unreadNote(err))
 			continue
 		}
-		missing := tl.missingLinks(content, slugs, slug, user)
-		if len(missing) == 0 {
+		missing := tl.missingLinks(content, listed, slug, user)
+		dead, _ := listed.dead(missing)
+		if len(dead) == 0 {
 			continue
 		}
 		var links []string
-		for _, link := range tasksyntax.SortedKeys(missing) {
+		for _, link := range dead {
 			links = append(links, link+linkSuggestion(tl.wk.Pages.LinksFrom(slug), missing[link], all, byBase))
 		}
 		total += len(links)
@@ -253,6 +253,10 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	where := underWhere(under)
 	if len(out) == 0 {
+		if listed.unlistedAt(under) { // nor is it known what is asked for
+			_, err := listedWhole(nil, errPartUnlisted)
+			return "", err
+		}
 		return "No broken links" + where + "." + unread, nil
 	}
 	return fmt.Sprintf("%d links%s point to pages that don't exist, on %d pages "+
@@ -938,7 +942,7 @@ func (tl *Tools) underSeen(under string, user asker.Asker) error {
 func (tl *Tools) anyPage(user asker.Asker, folder string, is func(slug string) bool) (bool, error) {
 	found := func(p wiki.PageFile) bool { return is(p.Slug) && tl.wk.Access.CanFind(user, p.Slug) }
 	listed, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, folder))
-	if err != nil && slices.ContainsFunc(tl.wk.Access.IterPages(), found) {
+	if err != nil && slices.ContainsFunc(tl.wk.Access.PagesAround(user), found) {
 		return true, nil
 	}
 	return slices.ContainsFunc(listed, found), err

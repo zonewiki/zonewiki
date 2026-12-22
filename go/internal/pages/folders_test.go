@@ -109,7 +109,7 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 		}
 		return out
 	}
-	cn.FindBacklinks("main/notes/b") // the page meta, without summaries
+	cn.FindBacklinks("main/notes/b", cn.IterPages()) // the page meta, without summaries
 	if got := summaries(); !reflect.DeepEqual(got, []string{"First.", "Bee."}) {
 		t.Fatalf("summaries: %q", got)
 	}

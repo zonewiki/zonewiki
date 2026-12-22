@@ -5,10 +5,14 @@ package access
 // lie in, told by the database, where no store has a folder on disk.
 
 import (
+	"database/sql"
 	"errors"
+	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -135,5 +139,56 @@ func TestSQLiteTaskFilesLieInTheOneStore(t *testing.T) {
 		if err != nil || !slices.Contains(keys, key) {
 			t.Errorf("the store of %s's task files (%s): %q, %v; want one of %q", o, filepath.Base(ac.TaskFiles.Dir(o)), key, err, keys)
 		}
+	}
+}
+
+// seenStoresDamage damages the row of rel, at which every listing that
+// comes to it fails.
+func seenStoresDamage(t *testing.T, ac *Access, rel string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(ac.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A damaged row that is a space's first, dev's here, refuses nothing to
+// bob, who isn't in it, and is an error to alice, who is; she still finds
+// the pages of every other place she sees.
+func TestSQLiteADamagedSpaceTakesNoOthersPages(t *testing.T) {
+	ac := seenStoresWiki(t)
+	seenStoresDamage(t, ac, "dev/a.md")
+	bobs := []string{"main/a", "main/notes/b", "~/bob/home/a"}
+	if got, err := ac.SeenPagesStrict(AsUser("bob"), ""); err != nil || !slices.Equal(listPastSlugs(got), bobs) {
+		t.Errorf("bob's listing: %q, %v; want %q", listPastSlugs(got), err, bobs)
+	}
+	if got := listPastSlugs(ac.VisiblePages(AsUser("bob"))); !slices.Equal(got, bobs) {
+		t.Errorf("bob finds %q, want %q", got, bobs)
+	}
+	if got, err := ac.SeenPagesStrict(AsUser("alice"), ""); err == nil {
+		t.Errorf("alice's listing: %q, no error", listPastSlugs(got))
+	}
+	alices := []string{"gone/a", "kept/a", "main/a", "main/notes/b", "old/a", "~/alice/home/a", "~/alice/journal/a"}
+	if got := listPastSlugs(ac.VisiblePages(AsUser("alice"))); !slices.Equal(got, alices) {
+		t.Errorf("alice finds %q, want %q", got, alices)
+	}
+}
+
+// Where the spaces' files can't be listed no one's spaces can be told: an
+// error, never only the folders the rest of the settings tell of.
+func TestSQLiteSeenFoldersPastUnreadSpaceFilesIsAnError(t *testing.T) {
+	ac := seenStoresWiki(t)
+	dir := filepath.Join(store.StateDirIn(ac.Cfg.Data), people.SpaceFilesDir)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	withUsers(t, ac, "alice", "bob") // the files read again
+	if got, err := ac.SeenFolders(AsUser("alice")); err == nil {
+		t.Errorf("SeenFolders: %q, no error", got)
 	}
 }

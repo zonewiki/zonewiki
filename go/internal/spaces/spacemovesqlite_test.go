@@ -381,7 +381,11 @@ func TestSpaceMoveSQLiteNewKeyTaken(t *testing.T) {
 // spaceMoveSQLiteDeleted: the slugs Deleted Pages lists for asker.
 func spaceMoveSQLiteDeleted(wk *spacesTestWiki, asker access.Asker, sharing bool) (slugs []string) {
 	asker.Under = wk.LatestSettings()
-	for _, p := range wk.DeletedPagesFor(&shared.Req{User: asker, Sharing: sharing}) {
+	deleted, err := wk.DeletedPagesFor(&shared.Req{User: asker, Sharing: sharing})
+	if err != nil {
+		panic(err)
+	}
+	for _, p := range deleted {
 		slugs = append(slugs, p.Slug)
 		if p.NoRestore == "" {
 			slugs = append(slugs, p.Slug+" restorable")
@@ -406,7 +410,7 @@ func TestSpaceMoveSQLiteThePastStaysTheSharersAlone(t *testing.T) {
 		t.Errorf("alice's Deleted Pages: %q, want %s without Restore", got, gone)
 	}
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, p := range wk.ListDeletedPages() {
+		for _, p := range wk.ListDeletedPages(nil) {
 			if p.Slug != gone {
 				continue
 			}

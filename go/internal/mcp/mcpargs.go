@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -24,6 +25,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -282,15 +284,83 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	return slug, nil
 }
 
+// linkPages: the pages a tool judges a link by, and asked for user:
+// files, every page listed, slugs theirs, and the folders of the
+// places user sees whose pages couldn't all be listed
+// (Access.PagesListed): a link there is no dead one, as its page may be
+// there, which the answer says (note).
+type linkPages struct {
+	files    []wiki.PageFile
+	slugs    map[string]bool
+	unlisted []string
+}
+
+func (tl *Tools) linkPages(user asker.Asker) linkPages {
+	files, unlisted := tl.wk.Access.PagesListed(user)
+	slugs := make(map[string]bool, len(files))
+	for _, p := range files {
+		slugs[p.Slug] = true
+	}
+	return linkPages{files, slugs, unlisted}
+}
+
+// dead: the links of missing (missingLinks) that lead to no page, A–Z;
+// unsure where one of them leads into a folder that couldn't be listed.
+func (lp linkPages) dead(missing map[string]string) (links []string, unsure bool) {
+	for _, link := range tasksyntax.SortedKeys(missing) {
+		if rel := missing[link]; rel != "" && lp.unlistedAt(rel) {
+			unsure = true
+		} else {
+			links = append(links, link)
+		}
+	}
+	return links, unsure
+}
+
+// unlistedAt: rel (a page or a folder, "" the whole wiki) lies in a folder
+// that couldn't be listed.
+func (lp linkPages) unlistedAt(rel string) bool {
+	return slices.ContainsFunc(lp.unlisted, func(folder string) bool { return shared.InFolder(rel, folder) })
+}
+
+// note: partUnread where a part user sees couldn't be listed.
+func (lp linkPages) note() string {
+	if len(lp.unlisted) == 0 {
+		return ""
+	}
+	return partUnread
+}
+
+// newNote: a write's note on the links it added that lead nowhere (added,
+// newMissing's), so the model can fix a typo or create the page, and on
+// one of them that couldn't be told.
+func (lp linkPages) newNote(added map[string]string) string {
+	out := ""
+	dead, unsure := lp.dead(added)
+	if len(dead) > 0 {
+		out = "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(dead, ", ")
+	}
+	if unsure {
+		out += partUnread
+	}
+	return out
+}
+
+// errPartUnlisted: why a tool answers nothing, for the log; which part is
+// logged where it was listed.
+var errPartUnlisted = errors.New("the part asked for couldn't be listed")
+
 // missingLinks: the links in content, a page at slug, that lead to no
-// page user may see is there (linkMisses, from the page's From, the pages
-// slugs): each link as written → the rel it resolves to, to suggest a near
-// match; "" for a link that resolves to none.
-func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
+// page of listed (linkMisses, from the page's From): each link as written
+// → the rel it resolves to, to suggest a near match; "" for a link that
+// resolves to none. Of the pages user finds (CanFind) alone: the wiki's
+// guide, which who is outside the main space reads and finds in no list,
+// may be there and not listed to them.
+func (tl *Tools) missingLinks(content string, listed linkPages, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
 	masked = tl.wk.Pages.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
-	sees := func(rel string) bool { return tl.wk.Access.CanSee(user, rel) }
-	isPage := func(rel string) bool { return slugs[rel] }
+	sees := func(rel string) bool { return tl.wk.Access.CanFind(user, rel) }
+	isPage := func(rel string) bool { return listed.slugs[rel] }
 	return linkMisses(masked, content, tl.wk.Pages.LinksFrom(slug), sees, isPage)
 }
 
@@ -326,27 +396,19 @@ func linkMisses(masked, content string, f place.From, sees, isPage func(rel stri
 	return missing
 }
 
-// newMissing: the links of missingLinks in new that old didn't have, A–Z.
-func (tl *Tools) newMissing(slug, old, new string, user asker.Asker, slugs map[string]bool) []string {
-	before := tl.missingLinks(old, slugs, slug, user)
-	var added []string
-	for k := range tl.missingLinks(new, slugs, slug, user) {
-		if _, ok := before[k]; !ok {
-			added = append(added, k)
-		}
+// newMissing: the links of missingLinks in new that old didn't have.
+func (tl *Tools) newMissing(slug, old, new string, user asker.Asker, listed linkPages) map[string]string {
+	added := tl.missingLinks(new, listed, slug, user)
+	for link := range tl.missingLinks(old, listed, slug, user) {
+		delete(added, link)
 	}
-	sort.Strings(added)
 	return added
 }
 
-// linkWarning: a note on the links a write added that lead nowhere, so the
-// model can fix a typo or create the page.
+// linkWarning: newNote on the links the write of new over old added.
 func (tl *Tools) linkWarning(slug, old, new string, user asker.Asker) string {
-	added := tl.newMissing(slug, old, new, user, tl.wk.Shared.SlugSet())
-	if len(added) == 0 {
-		return ""
-	}
-	return "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(added, ", ")
+	listed := tl.linkPages(user)
+	return listed.newNote(tl.newMissing(slug, old, new, user, listed))
 }
 
 var notTitleRE = regexp.MustCompile(`[^a-z0-9]+`)

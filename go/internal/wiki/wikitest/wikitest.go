@@ -9,9 +9,11 @@ package wikitest
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -313,6 +315,35 @@ func OnDiskOnly(t testing.TB, why string) {
 	t.Helper()
 	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
+	}
+}
+
+// Unlisted: the pages of the space folder (a store's key, "dev") can't be
+// listed until the test's end: on git its folder can't be read, in the
+// SQLite store the row of the page rel in it is damaged, which every
+// listing that comes to it fails at.
+func Unlisted(t testing.TB, wk *wiki.Wiki, folder, rel string) {
+	t.Helper()
+	data := wk.Store.Cfg.Data
+	if store.OpenerInUse() == nil {
+		shut := filepath.Join(data, filepath.FromSlash(folder))
+		if err := os.Chmod(shut, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+		return
+	}
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	res, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel+".md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := res.RowsAffected(); n != 1 || err != nil {
+		t.Fatalf("%s: %d rows damaged, %v; want one", rel, n, err)
 	}
 }
 

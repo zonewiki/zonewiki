@@ -235,7 +235,7 @@ func deletedB6History(cn *Pages, rel string) (storage.History, bool) { return cn
 // deletedB6Slugs: the slugs Deleted Pages lists.
 func deletedB6Slugs(cn *Pages) []string {
 	out := []string{}
-	for _, p := range cn.ListDeletedPages() {
+	for _, p := range cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))) {
 		out = append(out, p.Slug)
 	}
 	return out

@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -167,7 +166,7 @@ func TestToolsFindPagesPastAnUnlistedStoreNotSeen(t *testing.T) {
 	text := "# A\n"
 	wikitest.LandTexts(t, wk, "bob", "Add dev/a", map[string]*string{"dev/a": &text}) // which makes dev's store
 	unlistedShut(t, wk, "dev")
-	if err := wk.Access.PageStore().Names(context.Background(), storage.Whole(), func(string) bool { return true }); err == nil {
+	if _, err := wk.Access.SeenPagesStrict(access.AsUser("bob"), ""); err == nil {
 		t.Fatal("dev was listed")
 	}
 	tl, alice := toolsFor(wk), access.AsUser("alice")

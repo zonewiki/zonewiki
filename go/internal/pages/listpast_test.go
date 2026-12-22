@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
@@ -93,13 +94,71 @@ func TestOnSQLiteListedFactsPastAPlaceNotSeen(t *testing.T) {
 	if facts, _ := listPastFacts(t, cn, "bob"); !slices.Equal(facts, bobs) {
 		t.Fatalf("bob is listed %q before, want %q", facts, bobs)
 	}
+	listPastDamage(t, cn, "garden/b.md")
+	listPastWant(t, cn, bobs)
+}
+
+// listPastDamage damages the row of rel in cn's SQLite store, at which
+// every listing that comes to it fails.
+func listPastDamage(t *testing.T, cn *Pages, rel string) {
+	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(cn.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = 'garden/b.md'"); err != nil {
+	if _, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel); err != nil {
 		t.Fatal(err)
 	}
-	listPastWant(t, cn, bobs)
+}
+
+// A page deleted once and made again is no deleted page to bob past a
+// damaged row of a space he isn't in; alice, who is in it, is refused the
+// list, as a page there would read as deleted.
+func TestOnSQLiteDeletedPagesPastAPlaceNotSeen(t *testing.T) {
+	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
+	deletedB6Gone(t, cn, "main/gone.md", "# Gone\n")
+	deletedB6Gone(t, cn, "main/again.md", "# Again\n")
+	writersLand(t, cn, "", "main/again.md", "# Again\n", false)
+	deleted := func(who string) (slugs []string) {
+		listed, err := cn.DeletedPagesFor(&shared.Req{User: access.AsUser(who)})
+		if (err != nil) != (who == "alice") {
+			t.Errorf("the deleted pages, to %s: %v", who, err)
+		}
+		for _, p := range listed {
+			slugs = append(slugs, p.Slug)
+		}
+		return slugs
+	}
+	if got := deleted("bob"); !slices.Equal(got, []string{"main/gone"}) {
+		t.Fatalf("deleted before, to bob: %q", got)
+	}
+	listPastDamage(t, cn, "garden/b.md")
+	if got := deleted("bob"); !slices.Equal(got, []string{"main/gone"}) {
+		t.Errorf("deleted, to bob: %q; want main/gone alone", got)
+	}
+	if got := deleted("alice"); len(got) != 0 {
+		t.Errorf("deleted, to alice, who sees the place that can't be listed: %q; want refused", got)
+	}
+}
+
+// Backlinks' listing cut to the places bob sees drops no other page's
+// entry from the cache every request shares.
+func TestOnSQLiteBacklinksPastAPlaceNotSeenKeepTheCache(t *testing.T) {
+	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
+	if _, err := cn.Backlinks(&shared.Req{User: access.AsUser("alice")}, "main/a"); err != nil {
+		t.Fatal(err)
+	}
+	listPastDamage(t, cn, "garden/b.md")
+	cn.MetaMu.Lock()
+	cn.metaPruned = time.Time{} // a look at every page is due again
+	cn.MetaMu.Unlock()
+	if _, err := cn.Backlinks(&shared.Req{User: access.AsUser("bob")}, "main/a"); err != nil {
+		t.Fatal(err)
+	}
+	cn.MetaMu.Lock()
+	defer cn.MetaMu.Unlock()
+	if _, ok := cn.MetaCache["garden/a"]; !ok {
+		t.Error("garden/a's entry is gone from the shared cache")
+	}
 }

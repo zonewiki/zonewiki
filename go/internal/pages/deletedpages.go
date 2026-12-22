@@ -39,13 +39,13 @@ func (pg *Pages) movedOut(p DeletedPage) bool {
 	return p.to == "" || pg.HistoryPlaceOf(p.Slug) != pg.HistoryPlaceOf(p.to)
 }
 
-// ListDeletedPages: the deleted pages (not on disk now), newest deletion
+// ListDeletedPages: the deleted pages (none of there now), newest deletion
 // first, the removals of each store merged by their time (each store's
 // own order kept); a page moved to another place is deleted in the one
 // it left (movedOut). Each store's list is read on from its own head
 // (readDeletions). None where a store's history couldn't say (what was
 // read of that store before is kept: the next look reads on from it).
-func (pg *Pages) ListDeletedPages() []DeletedPage {
+func (pg *Pages) ListDeletedPages(there []pagefiles.PageStat) []DeletedPage {
 	if !pg.Cfg.Caps.History {
 		return nil
 	}
@@ -68,7 +68,10 @@ func (pg *Pages) ListDeletedPages() []DeletedPage {
 	if len(lists) == 0 {
 		return nil
 	}
-	existing := pg.SlugSet()
+	existing := map[string]bool{}
+	for _, p := range there {
+		existing[p.Slug] = true
+	}
 	var out []DeletedPage
 	listed := map[string]bool{}
 	for _, p := range mergeDeletions(lists) {
@@ -454,17 +457,22 @@ type DeletedPageShown struct {
 // DeletedPagesFor: the deleted pages (ListDeletedPages) Deleted Pages
 // shows rq's user, newest deletion first: those they read as they were
 // last (readsDeleted) and that sharing mode shows (SeesPast). Every door
-// that lists them asks this.
-func (pg *Pages) DeletedPagesFor(rq *shared.Req) []DeletedPageShown {
+// that lists them asks this. The error where a place they see can't be
+// listed (ShownStats): a page there would read as deleted.
+func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
+	there, _, err := rq.ShownStats(pg.Shared)
+	if err != nil {
+		return nil, err
+	}
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
 	// counts.
 	var pages []DeletedPageShown
-	for _, p := range pg.ListDeletedPages() {
+	for _, p := range pg.ListDeletedPages(there) {
 		if pg.SeesPast(rq, p.Slug) && pg.readsDeleted(rq.User, p) {
 			pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: pg.NoRestoreWhy(rq.User, p.Slug)})
 		}
 	}
-	return pages
+	return pages, nil
 }
 
 // NoRestoreWhy: why a page at slug, deleted or of an older version, can't

@@ -128,7 +128,7 @@ func TestADeletedPageOfAnotherSpaceIsListedToItsPeopleAlone(t *testing.T) {
 	gone, _, _, _ := cn.LastDeletion(access.AsUser("alice"), slug)
 	for name, sees := range map[string]bool{"carol": false, "bob": true} {
 		who := access.AsUser(name)
-		if got := cn.DeletedPagesFor(&shared.Req{User: who}); (len(got) != 0) != sees {
+		if got := must(cn.DeletedPagesFor(&shared.Req{User: who})); (len(got) != 0) != sees {
 			t.Errorf("%s is listed %+v", name, got)
 		}
 		if sha, _, _, ok := cn.LastDeletion(who, slug); ok != sees {

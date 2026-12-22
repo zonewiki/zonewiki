@@ -213,10 +213,11 @@ func (rq *Req) ListSeen(sh *Shared, see func(storage.PageInfo) bool) error {
 	return sh.Listed(sh.PageStore().List(rq.Context(), in, see))
 }
 
-// SlugSet: every page's slug (SlugSet), once per request.
+// SlugSet: every page's slug (PageFiles) as a set, whoever may see the
+// page, once per request: for whether a page is there, not for what to show.
 func (rq *Req) SlugSet(sh *Shared) map[string]bool {
 	if rq == nil {
-		return sh.SlugSet()
+		rq = &Req{}
 	}
 	if rq.slugs == nil {
 		rq.slugs = map[string]bool{}
@@ -234,16 +235,6 @@ func (rq *Req) Who() access.Asker {
 		return access.Asker{}
 	}
 	return rq.User
-}
-
-// SlugSet: every page's slug as a set, whoever may see the page: for whether
-// a page is there, not for what to show.
-func (sh *Shared) SlugSet() map[string]bool {
-	out := map[string]bool{}
-	for _, p := range sh.IterPages() {
-		out[p.Slug] = true
-	}
-	return out
 }
 
 // ListHidden: in sharing mode a list that is not for sharing shows nowhere

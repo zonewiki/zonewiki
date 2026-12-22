@@ -112,7 +112,7 @@ func TestR5SplitDeletedPagesMergeTheStores(t *testing.T) {
 	r5SplitLand(t, pg, "alice", "main/a.md", nil)
 	slugs := func(user access.Asker) []string {
 		var out []string
-		for _, p := range pg.DeletedPagesFor(&shared.Req{User: user}) {
+		for _, p := range must(pg.DeletedPagesFor(&shared.Req{User: user})) {
 			out = append(out, p.Slug)
 		}
 		slices.Sort(out)
@@ -172,7 +172,7 @@ func TestR5SplitDeletedPagesFailClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, who := range []string{"alice", "bob"} {
-		if got := pg.DeletedPagesFor(&shared.Req{User: access.AsUser(who)}); len(got) != 0 {
+		if got := must(pg.DeletedPagesFor(&shared.Req{User: access.AsUser(who)})); len(got) != 0 {
 			t.Errorf("%s's deleted pages with dev unreadable: %+v", who, got)
 		}
 	}
@@ -211,7 +211,7 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 	pg := r5SplitPages(t)
 	alice := &shared.Req{User: access.AsUser("alice")}
 	r5SplitLand(t, pg, "alice", "dev/b.md", nil)
-	if got := pg.DeletedPagesFor(alice); len(got) != 1 {
+	if got := must(pg.DeletedPagesFor(alice)); len(got) != 1 {
 		t.Fatalf("alice's deleted pages: %+v", got)
 	}
 	pg.deletions.Lock()
@@ -225,7 +225,7 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 	if err := os.Mkdir(objects, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := pg.DeletedPagesFor(alice); len(got) != 0 {
+	if got := must(pg.DeletedPagesFor(alice)); len(got) != 0 {
 		t.Errorf("alice's deleted pages with dev unreadable: %+v", got)
 	}
 	pg.deletions.Lock()
@@ -240,7 +240,7 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	r5SplitLand(t, pg, "alice", "dev/d.md", nil)
-	if got := pg.DeletedPagesFor(alice); len(got) != 2 {
+	if got := must(pg.DeletedPagesFor(alice)); len(got) != 2 {
 		t.Errorf("alice's deleted pages after dev/d: %+v", got)
 	}
 	pg.deletions.Lock()

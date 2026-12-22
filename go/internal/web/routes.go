@@ -98,8 +98,13 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/render-notes", sv.apiRenderNotes)
 	mux.HandleFunc("GET /api/pages", func(w http.ResponseWriter, r *http.Request) {
 		rq := sv.newReq(r)
+		slugs, err := sv.wk.Pages.AllSlugs(rq)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
 		out := []string{}
-		for _, s := range sv.wk.Pages.AllSlugs() {
+		for _, s := range slugs {
 			if !sv.wk.Pages.HiddenPage(rq, s) {
 				out = append(out, s)
 			}

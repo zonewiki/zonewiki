@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -124,7 +125,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	remove := func(slug string) { g.remove(cn, "main/"+slug+".md") }
 	list := func() []string {
 		var out []string
-		for _, p := range cn.ListDeletedPages() {
+		for _, p := range cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))) {
 			if _, subject, ok := cn.CommitOf(storage.VersionAt{Store: place.MainSpaceName, ID: storage.Version(p.Sha)}); !ok || subject != "Delete "+p.Slug+".md" {
 				t.Errorf("%s: %q is not its deletion (%q)", p.Slug, p.Sha, subject)
 			}
@@ -181,7 +182,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	g := pastContentGitWrites{t}
 	list := func() []string {
 		var out []string
-		for _, p := range cn.ListDeletedPages() {
+		for _, p := range cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))) {
 			out = append(out, p.Slug+": "+p.Title)
 		}
 		return out

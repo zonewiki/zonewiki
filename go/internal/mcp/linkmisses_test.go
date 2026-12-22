@@ -109,7 +109,7 @@ func TestMissingLinksLeaveAnotherUsersPagesOut(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice", "bob")
 	text := "[[/~/bob/home/diary]] [[/~/bob/home/plans]] [d](/page/~/bob/home/diary) [p](/page/~/bob/home/plans) [[Nowhere]]\n"
 	missing := func(who string) map[string]string {
-		return toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "main/notes/x", access.AsUser(who))
+		return toolsFor(wk).missingLinks(text, toolsFor(wk).linkPages(access.AsUser(who)), "main/notes/x", access.AsUser(who))
 	}
 	if got, want := missing("alice"), map[string]string{"[[Nowhere]]": "main/nowhere"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("alice: %v; want %v", got, want)

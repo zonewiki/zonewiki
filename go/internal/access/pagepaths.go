@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -280,35 +281,70 @@ func (ac *Access) IterPages() []pagefiles.PageFile {
 	return out
 }
 
-// PagesAround: IterPages for what is shown to user, whoever may see a
-// page: where the listing failed as a whole, with it every page of the
-// places user sees that it didn't come to (SeenPagesStrict), so that a
-// place they don't see that can't be read takes none of their pages away,
-// in a store that keeps the wiki whole too. What of a place they see
-// couldn't be read is left out and logged.
+// PagesAround: PagesListed's pages, for what is shown to user where a part
+// that couldn't be listed is left out (logged).
 func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
+	pages, _ := ac.PagesListed(user)
+	return pages
+}
+
+// PagesListed: every page, whoever may see it, for what is told to user,
+// and unlisted, the folders of the places they see whose pages couldn't
+// all be listed ([""]: any of them): whether a page there is isn't known,
+// so nothing is said of it as not there. Where the listing of the whole
+// wiki failed, what it handed out and every page of the places user sees,
+// each listed by itself (seenParts), so that one that can't be read takes
+// no other's pages away, in a store that keeps the wiki whole too; one
+// they don't see is in the log alone.
+func (ac *Access) PagesListed(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
 	ac.PageWalks.Add(1)
-	var out []pagefiles.PageFile
-	err := ac.listStore(storage.Whole(), func(p pagefiles.PageFile) bool { out = append(out, p); return true })
-	if err == nil {
-		return out
-	}
-	oplog.Logf("the pages couldn't all be listed: %v", err)
-	seen, err := ac.SeenPagesStrict(user, "")
-	if err != nil {
-		oplog.Logf("the pages of the places %q sees couldn't all be listed: %v", user.Name, err)
-		return out
-	}
 	there := map[string]bool{}
-	for _, p := range out {
-		there[p.Slug] = true
+	list := func(in storage.Scope) error {
+		err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool {
+			if !there[slug] {
+				there[slug] = true
+				pages = append(pages, ac.pageFile(slug))
+			}
+			return true
+		})
+		if err != nil {
+			oplog.Logf("the pages couldn't all be listed: %v", err)
+		}
+		if storage.OnlyPagesSkipped(err) {
+			return nil
+		}
+		return err
 	}
-	for _, p := range seen {
-		if !there[p.Slug] {
-			out = append(out, p)
+	if list(storage.Whole()) == nil {
+		return pages, nil
+	}
+	parts, err := ac.seenParts(user)
+	if err != nil {
+		oplog.Logf("the places %q sees couldn't be told: %v", user.Name, err)
+		return pages, []string{""}
+	}
+	for _, folder := range slices.Sorted(maps.Keys(parts)) {
+		if list(parts[folder]) != nil {
+			unlisted = append(unlisted, folder)
 		}
 	}
-	return out
+	return pages, unlisted
+}
+
+// seenParts: what user sees of the wiki in the parts that are listed each
+// by itself, by their folder: under SpaceStores each seen place's
+// (seenStores), in the layout before all of it as one ("").
+func (ac *Access) seenParts(user Asker) (map[string]storage.Scope, error) {
+	if ac.Layout() != place.SpaceStores {
+		in, err := ac.SeenScope(user)
+		return map[string]storage.Scope{"": in}, err
+	}
+	folders, err := ac.seenStores(user)
+	parts := map[string]storage.Scope{}
+	for _, folder := range folders {
+		parts[folder] = storage.Under(folder)
+	}
+	return parts, err
 }
 
 // WalkPages: IterPages' walk, each page handed to page, which answers

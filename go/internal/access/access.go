@@ -1100,13 +1100,12 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 // listed is the error of what then lists it. The table's error where it
 // refuses (before the start's scan, a scan that failed, a folder being
 // taken), never no folders: the grep would answer no hits. A store that
-// keeps the wiki whole (SQLite) has no such table: there the folders it
-// holds something in are walked down to the places' (seenPlacesIn), and
-// one that can't be listed is the error: a damaged row that is a folder's
-// first, in any place, refuses every asker's (closed; the log names it).
+// keeps the wiki whole (SQLite) has no such table: there they are the
+// places the settings name (seenByName), so a damaged row of a place they
+// don't see is never come to.
 func (ac *Access) seenStores(user Asker) ([]string, error) {
 	if store.OpenerInUse() != nil {
-		return ac.seenPlacesIn(user, "")
+		return ac.seenByName(user)
 	}
 	repos, err := ac.Repositories()
 	if err != nil {
@@ -1121,10 +1120,29 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 	return out, nil
 }
 
-// seenPlacesIn: the folders in dir (spaces/ as on disk; "" under
-// SpaceStores) whose place user sees, and those in the folders there that
-// hold places' (holdsFolders: the users' folder, each user's in it under
-// SpaceStores), relative to the wiki (SeenFolders); the error of one that
+// errSpacesUnread: why no place of a user can be told.
+var errSpacesUnread = errors.New("the spaces' files couldn't be listed")
+
+// seenByName: the folders of the places user sees as the settings name
+// them, whether a page is there or not: the main space, the made spaces,
+// ended ones too, and their own. The error where the spaces' files, or
+// those of user's private spaces, couldn't be listed (PrivateUnread):
+// never only the places the rest of the settings tell of.
+func (ac *Access) seenByName(user Asker) ([]string, error) {
+	if _, unread := ac.Settings().Spaces().PrivateUnread(user.Name, "home/page"); unread {
+		return nil, errSpacesUnread
+	}
+	var out []string
+	for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.EndedPlaces(user), ac.PrivatePlaces(user)) {
+		if folder, ok := ac.Layout().Folder(p); ok && ac.Sees(ac.PlaceOf(folder+"/page"), user) { // as its pages are judged: no place of one who is no user
+			out = append(out, folder)
+		}
+	}
+	return out, nil
+}
+
+// seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user sees, and those in the folders there that
+// hold places' (holdsFolders: the users' folder), relative to the wiki (SeenFolders); the error of one that
 // couldn't be listed.
 func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	var out []string

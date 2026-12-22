@@ -32,14 +32,20 @@ func (pg *Pages) IsProtected(slug string) bool {
 	return slug == pg.Layout().Home(place.Everyone()) || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
 }
 
-// AllSlugs: every page's slug, sorted, whoever may see the page
-// (SortedPages).
-func (pg *Pages) AllSlugs() []string {
-	var out []string
-	for _, p := range pg.SortedPages() {
+// AllSlugs: the slug of every page the request lists (ShownStats), sorted,
+// whoever may see the page; the error where a place its user sees can't be
+// listed.
+func (pg *Pages) AllSlugs(rq *shared.Req) ([]string, error) {
+	stats, _, err := rq.ShownStats(pg.Shared)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(stats))
+	for _, p := range stats {
 		out = append(out, p.Slug)
 	}
-	return out
+	slices.Sort(out)
+	return out, nil
 }
 
 // SameNamePages: the pages rq's user sees (and sharing mode shows) whose
@@ -381,12 +387,12 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	return counts
 }
 
-// FindBacklinks: the pages with a link to slug, A–Z by title.
-func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
-	pages := pg.IterPages()
+// FindBacklinks: those of files (Access.PagesListed) with a link to slug,
+// A–Z by title.
+func (pg *Pages) FindBacklinks(slug string, files []pagefiles.PageFile) []pagefiles.PageRef {
 	var out []pagefiles.PageRef
 	pg.fillPageMeta(context.Background())
-	for _, p := range pages {
+	for _, p := range files {
 		if p.Slug == slug {
 			continue
 		}
@@ -395,7 +401,6 @@ func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: title})
 		}
 	}
-	pg.prunePageMeta(pages)
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
 }

@@ -53,7 +53,11 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	pages := sv.wk.Pages.DeletedPagesFor(rq)
+	pages, err := sv.wk.Pages.DeletedPagesFor(rq)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "")})
 }

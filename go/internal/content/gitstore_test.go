@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 )
@@ -54,7 +55,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
-	if deleted := cn.ListDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
+	if deleted := cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
 }
