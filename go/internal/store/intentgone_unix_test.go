@@ -4,6 +4,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -13,10 +14,12 @@ import (
 )
 
 // intentPipe: the intent's file path made a pipe, whose reader waits for
-// the text it held until end is through, no sleeps; end's error on the
-// channel. Where end fails the pipe is taken away, so that no later
-// reader waits on it for good.
-func intentPipe(t *testing.T, path string, end func() error) <-chan error {
+// the text it held until end is through, no sleeps. Where end fails the
+// pipe is taken away, so that no later reader waits on it for good.
+// ended, asked once the read is over, is end's error, and one where no
+// one read the pipe, whose writer it lets go then (it would wait for a
+// reader for good).
+func intentPipe(t *testing.T, path string, end func() error) (ended func() error) {
 	t.Helper()
 	text, err := os.ReadFile(path)
 	if err == nil {
@@ -28,20 +31,30 @@ func intentPipe(t *testing.T, path string, end func() error) <-chan error {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Skipf("no pipe: %v", err)
 	}
-	ended := make(chan error, 1)
+	wrote := make(chan error, 1)
 	go func() {
 		f, err := os.OpenFile(path, os.O_WRONLY, 0) // waits for the reader
 		if err != nil {
-			ended <- err
+			wrote <- err
 			return
 		}
 		_, err = f.Write(text)
 		if err = errors.Join(err, end()); err != nil {
 			_ = os.Remove(path)
 		}
-		ended <- errors.Join(err, f.Close())
+		wrote <- errors.Join(err, f.Close())
 	}()
-	return ended
+	return func() error {
+		f, err := os.OpenFile(path, os.O_RDWR, 0) // a pipe opened so has its reader: the writer is let go
+		if err != nil {
+			return <-wrote // read, and removed by end
+		}
+		defer f.Close()
+		if fi, err := f.Stat(); err != nil || fi.Mode()&os.ModeNamedPipe != 0 {
+			return errors.Join(<-wrote, err, fmt.Errorf("%s was never read", path))
+		}
+		return <-wrote // read, and written anew by end
+	}
 }
 
 // intentGoneBeside: read run while the intent in dir is removed (remove,
@@ -52,11 +65,7 @@ func intentGoneBeside(t *testing.T, dir, name string, read func()) {
 	path := filepath.Join(dir, name)
 	removed := intentPipe(t, path, (&sequenceIntent{dir: dir}).remove)
 	read()
-	if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil { // never read: the writer let go
-		defer f.Close()
-		t.Errorf("%s was never read", name)
-	}
-	if err := <-removed; err != nil {
+	if err := removed(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -210,7 +219,7 @@ func TestIntentReadOnce(t *testing.T) {
 	if err != nil || len(open) != 1 || open[0].Unreadable || open[0].Kind != SequenceTag {
 		t.Errorf("listed %+v, %v, want the tag's as first read", open, err)
 	}
-	if err := <-put; err != nil {
+	if err := put(); err != nil {
 		t.Fatal(err)
 	}
 }

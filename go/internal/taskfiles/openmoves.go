@@ -332,7 +332,8 @@ func (s *Store) OldCopyAt(rel string) (open, pending bool, err error) {
 // task it moved and still hides (Moved, without those given back:
 // stillHides, a file that can't be read keeping it open): its left
 // parts' files are the tasks' again, no admin's to take away. Logged
-// where that fails (the move stays open, as it was).
+// where that fails: the move stays open, as it was, or is closed with
+// only its intent's folder left, which the next start removes.
 func (s *Store) closeGivenBack(l storage.Landing) {
 	if s.CloseMove == nil {
 		return
@@ -360,8 +361,8 @@ func (s *Store) closeGivenBack(l storage.Landing) {
 			}
 			continue
 		}
-		if err := s.CloseMove(m.ID); err != nil {
-			oplog.Logf("task files: the move %s, whose files a move back took over, stays open: %v", m.ID, err)
+		if err := s.CloseMove(m.ID); err != nil { // the move open still, or closed but for its folder, as err says
+			oplog.Logf("task files: closing the move %s, whose files a move back took over: %v", m.ID, err)
 		}
 	}
 }
