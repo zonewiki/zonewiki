@@ -306,6 +306,13 @@ def _surface_field_reaches(name: str, text: str) -> list[str]:
     return [found[n] for n in sorted(found)]
 
 
+def test_a_diagram_keeps_no_attribute_a_page_may_not_have():
+    """What the renderer defuses in a page's raw HTML (defuseHTML in
+    go/internal/render/markdown.go) is taken out of a diagram too."""
+    [attrs] = re.findall(r"^const DIAGRAM_ATTRS = \[(.*)\];$", (PUBLIC / "js" / "figures.js").read_text(encoding="utf-8"), re.M)
+    assert {"srcdoc", "ping", "attributionsrc"} <= set(re.findall(r"'(\w+)'", attrs)), attrs
+
+
 def test_the_markdown_fields_are_reached_through_the_surface():
     """Outside the surface and its helpers no file names the page editor's,
     the task notes' or the comment's id, but where it looks the field up to

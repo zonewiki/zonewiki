@@ -939,13 +939,13 @@ var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|texta
 //
 // attributionRE: an attributionsrc attribute (attribution reporting), on
 // any element: a browser that has it asks each URL in it as the page
-// shows, with the viewer's cookie, and the request says it is a script's
-// fetch, so the request checks let it through (partOfPage in
-// go/internal/web). With no value it is the element's own src that is
-// asked, so no "=" is looked for, and what follows isn't matched: it may
-// be the space before a second one, the one the browser would take once
-// the first is renamed. The word in a raw HTML block's sentence is renamed
-// too.
+// shows (a link's: with the click), with the viewer's cookie, and the
+// request says it is a script's fetch, so the request checks let it
+// through (partOfPage in go/internal/web). With no value it is the
+// element's own src that is asked, so no "=" is looked for, and what
+// follows isn't matched: it may be the space before a second one, the one
+// the browser would take once the first is renamed. The word in a raw HTML block's sentence, or in an
+// address in raw HTML, is renamed too.
 //
 // idRE: an id or name attribute's value, wherever "id" or "name" is a name
 // of its own followed by "=" (after what can end an attribute before it:

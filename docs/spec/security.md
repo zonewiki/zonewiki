@@ -864,8 +864,8 @@ A link's `ping` becomes `data-defused-ping`, wherever `ping` is a name of its ow
 A followed link posts to each URL in its `ping`, same-origin and with the viewer's cookie (Chromium and Safari send pings by default).
 So `<a href="/page/index" ping="/delete/plans">Read on</a>` would delete a page with the click that reads on.
 
-An `attributionsrc` (attribution reporting, in some Chromium browsers) becomes `data-defused-attributionsrc` likewise, on any element, with a value or none: the browser asks each URL in it as the page shows, with the viewer's cookie, and as a script's fetch (`empty`), so A part of a page comes from few routes (below) doesn't stop it.
-Without a value it has no `=` to be known by, so in raw HTML the word alone is renamed in a sentence too.
+An `attributionsrc` (attribution reporting, in some Chromium browsers) becomes `data-defused-attributionsrc` likewise, on any element, with a value or none: the browser asks each URL in it as the page shows (a picture's) or with the click (a link's), with the viewer's cookie, and as a script's fetch (`empty`), so A part of a page comes from few routes (below) doesn't stop it.
+Without a value it has no `=` to be known by, so in raw HTML the word alone is renamed in a sentence or an address too (a link to a page or a picture of that name, written as raw HTML, finds nothing).
 
 The request checks also refuse a ping that gets past the render (403 "A link's ping changes nothing"; `isPing` in `go/internal/web/security.go`): a request with a `Ping-To` or `Ping-From` header, or of type `text/ping`.
 
