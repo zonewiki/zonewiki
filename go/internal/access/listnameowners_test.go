@@ -460,6 +460,8 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 		"/tasks?list=+newplan":               true, "/tasks?list=%20newplan": true, "/tasks?list=frsh/newplan+": true, "/tasks?list=%23+NewPlan&view=board": true,
 		"/tasks?view=board&amp;list=%20newplan": true, "/tasks?list=-newplan-": true, "/tasks?list=100%&list=+newplan": true, "/tasks?list=+newplan%": true,
 		"/tasks?list=new+plan": false, "/tasks?list=+newplans": false, "/tasks?list=newplan+b": false, "/tasks?tag=+newplan": false,
+		"/tasks?list=newplan+#top": true, "[x](/tasks?list=newplan+)": true, "/tasks?list=newplan-.": true, "see #newplan-, too": true, "see #newplan--b": false,
+		"/tasks?list=newplan&eth=1": true, "/tasks?l%69st=%20newplan": true, "/tasks?list": false,
 		"see [[tasks: list=newplan]]": true, "see [[Tasks:view=board  LIST=frsh/NewPlan keep=1]]": true, "[[tasks: list=-newplan-]]": true,
 		"%5B%5Btasks:%20list=frsh/newplan%5D%5D": true, "[[tasks: list=main/x list=private/shed/newplan]]": true,
 		"[[tasks: list=newplans]]": false, "[[tasks: tag=newplan newplan]]": false, "[[task: list=newplan]]": false, "[[Tasks]] list=newplan": false,
@@ -489,7 +491,8 @@ func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
 	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
-	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " /tasks?list=+newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl"} {
+	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " /tasks?list=+newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl",
+		" /tasks?list=newpl%", " /tasks?list=newpl%6", " /tasks?list=newpl%C3", " /tasks?list=newpl%C3%A"} {
 		whole := strings.Repeat("ü", history.SourceMax-len(end)) + end
 		if got := ac.HideSourceNames(AsUser("outsider"), v, whole); got != "a private page" {
 			t.Errorf("cut off at %q: %q", end, got)

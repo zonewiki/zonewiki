@@ -7,6 +7,7 @@ package access
 import (
 	"html"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -36,8 +37,10 @@ func listTexts(msg string) []string {
 
 // listNamings: where in text (one of listTexts') a list may be named,
 // each the text from there on: after a "#", in a query of the Tasks
-// page's address (addressNamings of its "list=", its value cleaned as
-// that page cleans it: CleanList), and in an embed (embedNamings).
+// page's address (queryNamings, of it as written and as HTML has it: an
+// "&eth=1" is a parameter in the one, a letter in the other), its value
+// cleaned as that page cleans it (CleanList), and in an embed
+// (embedNamings).
 func listNamings(text string) []string {
 	var out []string
 	for rest := text; ; {
@@ -57,16 +60,27 @@ func listNamings(text string) []string {
 		if end := strings.IndexFunc(after, unicode.IsSpace); end >= 0 {
 			query = after[:end]
 		}
-		for part := range strings.SplitSeq(html.UnescapeString(query), "&") {
-			if value, ok := strings.CutPrefix(part, "list="); ok {
-				out = append(out, addressNamings(tasksyntax.CleanList(queryValue(value)))...)
-			}
+		out = append(out, queryNamings(query)...)
+		if read := html.UnescapeString(query); read != query {
+			out = append(out, queryNamings(read)...)
 		}
 	}
 }
 
-// queryValue: value, a query's, as an address is read ("+" and "%20" a
-// space); one with a "%" that is no escape keeps its escapes.
+// queryNamings: where a query of the Tasks page's address may name a
+// list: the value of each "list=" of it.
+func queryNamings(query string) []string {
+	var out []string
+	for part := range strings.SplitSeq(query, "&") {
+		if key, value, ok := strings.Cut(part, "="); ok && queryValue(key) == "list" {
+			out = append(out, addressNamings(tasksyntax.CleanList(queryValue(value)))...)
+		}
+	}
+	return out
+}
+
+// queryValue: value, a query's or its key, as an address is read ("+" and
+// "%20" a space); one with a "%" that is no escape keeps its escapes.
 func queryValue(value string) string {
 	if read, err := url.QueryUnescape(value); err == nil {
 		return read
@@ -132,15 +146,27 @@ func mayNameList(msg string) bool {
 	return false
 }
 
+// cutEscapeRE: what a cut leaves of an escape at a text's end ("caf%C3%A",
+// decoded in part to U+FFFD).
+var cutEscapeRE = regexp.MustCompile(`\x{FFFD}*(?:%[0-9a-f]?)?$`)
+
 // namedIn: texts (listTexts) name the list name; cut: the text was cut
-// off at its end, where the start of the name is taken for it.
+// off at its end, where the start of the name is taken for it, before
+// what the cut left of an escape too. A "-" that ends the name is no
+// letter of it, as CleanList has it ("#hiring-, …").
 func namedIn(texts []string, name string, cut bool) bool {
 	name = strings.ToLower(name)
 	for _, text := range texts {
 		for _, rest := range listNamings(text) {
 			after, whole := strings.CutPrefix(rest, name)
-			if whole && !listLetter(after) || cut && rest != "" && strings.HasPrefix(name, rest) {
+			if whole && !listLetter(strings.TrimLeft(after, "-")) {
 				return true
+			}
+			if cut {
+				start := cutEscapeRE.ReplaceAllString(rest, "")
+				if start != "" && strings.HasPrefix(name, start) {
+					return true
+				}
 			}
 		}
 	}
