@@ -48,7 +48,7 @@ var accessExports = []string{
 	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PagesAround", "Access.PartPages", "PartUnlisted", "PartUnlisted.Error", "PartUnlisted.Err", "PartUnlisted.Folder", "PartUnlisted.Unwrap", "Access.PastSeer", "Access.PinOwners",
 	"Access.PlaceLeftRefused", "Access.PlaceOnDisk", "Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
 	"Access.RemovePlaceFolder", "Access.RemovePrivateSpaceFile", "Access.RoleChanges",
-	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
+	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenPartsScope", "Access.PastFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",

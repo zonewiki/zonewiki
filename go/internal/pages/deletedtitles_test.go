@@ -27,11 +27,11 @@ func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
 	}
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "cat-file") // the reads of the last texts (the walk's cat-file --batch, then each one's)
-		if got := cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))); len(got) != 1 || got[0].Title != "Plan" {
+		if got := must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))); len(got) != 1 || got[0].Title != "Plan" {
 			t.Fatalf("while the texts can't be read: %+v", got)
 		}
 	})
-	if got := cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))); len(got) != 1 || got[0].Title != "Fancy Title" {
+	if got := must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))); len(got) != 1 || got[0].Title != "Fancy Title" {
 		t.Errorf("once git answers again: %+v", got)
 	}
 }

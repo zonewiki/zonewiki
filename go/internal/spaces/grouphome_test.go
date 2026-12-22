@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // A group's home is made at the first visit of a member who writes: the
@@ -33,7 +34,7 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if got := spacesFileText(t, wk, home); got != wk.Spaces.SpaceHomeText("shed") {
 		t.Errorf("the home holds %q", got)
 	}
-	for _, f := range spacesMust(wk.Shared.UncommittedFiles()) {
+	for _, f := range spacesMust(wk.Shared.UncommittedFiles(storage.Whole())) {
 		if strings.HasPrefix(f.Filepath, "shed/") {
 			t.Errorf("%s was left uncommitted", f.Filepath)
 		}

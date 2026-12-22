@@ -111,7 +111,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.UncommittedEntries()
+			_, err := cn.UncommittedEntries(access.AsUser("alice"))
 			return "", err
 		},
 		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {

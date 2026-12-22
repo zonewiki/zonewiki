@@ -125,6 +125,9 @@ func TestR5SplitDeletedPagesMergeTheStores(t *testing.T) {
 		t.Errorf("bob's deleted pages: %q", got)
 	}
 	pg.deletions.Lock()
+	if pg.deletions.stores["dev"] == nil {
+		t.Error("dev's list, read for alice, was dropped by the look of bob, who doesn't see dev")
+	}
 	mainRead := pg.deletions.stores["main"]
 	mainHead, devHead := mainRead.head, pg.deletions.stores["dev"].head
 	pg.deletions.Unlock()
@@ -158,9 +161,9 @@ func TestR5SplitMergeDeletionsByTime(t *testing.T) {
 	}
 }
 
-// A store whose history can't be read leaves Deleted Pages empty for
-// every reader, one who doesn't see that store too: never a list of the
-// other stores' alone.
+// A store whose history can't be read stops nobody who doesn't see it:
+// they get their list as ever; who does is refused, never told there are
+// none.
 func TestR5SplitDeletedPagesFailClosed(t *testing.T) {
 	pg := r5SplitPages(t)
 	r5SplitLand(t, pg, "alice", "main/a.md", nil)
@@ -171,10 +174,11 @@ func TestR5SplitDeletedPagesFailClosed(t *testing.T) {
 	if err := os.Mkdir(objects, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []string{"alice", "bob"} {
-		if got := must(pg.DeletedPagesFor(&shared.Req{User: access.AsUser(who)})); len(got) != 0 {
-			t.Errorf("%s's deleted pages with dev unreadable: %+v", who, got)
-		}
+	if got, err := pg.DeletedPagesFor(&shared.Req{User: access.AsUser("alice")}); err == nil {
+		t.Errorf("alice's deleted pages with dev unreadable: %+v, no error", got)
+	}
+	if got := must(pg.DeletedPagesFor(&shared.Req{User: access.AsUser("bob")})); len(got) != 1 || got[0].Slug != "main/a" {
+		t.Errorf("bob's deleted pages with dev unreadable: %+v", got)
 	}
 }
 
@@ -225,8 +229,8 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 	if err := os.Mkdir(objects, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := must(pg.DeletedPagesFor(alice)); len(got) != 0 {
-		t.Errorf("alice's deleted pages with dev unreadable: %+v", got)
+	if got, err := pg.DeletedPagesFor(alice); err == nil {
+		t.Errorf("alice's deleted pages with dev unreadable: %+v, no error", got)
 	}
 	pg.deletions.Lock()
 	if sd := pg.deletions.stores["dev"]; sd != devRead || sd.head != devHead {

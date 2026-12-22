@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -25,7 +26,7 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 	if left := x1Under(t, cn, folder(taskmodel.SharedOwner())); left != nil {
 		t.Errorf("the old space's folder of the task's files: %v, want gone", left)
 	}
-	if left := must(cn.UncommittedFiles()); len(left) != 0 {
+	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
 		t.Errorf("left uncommitted: %v", left)
 	}
 }

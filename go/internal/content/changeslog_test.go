@@ -134,7 +134,7 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 			if c.since == "2026-13-01" {
 				want = nil // git's approxidate makes some time of it; no day lists nothing
 			}
-			got, err := cn.changesLog(c.since, c.paths, c.limit, c.see, c.keep)
+			got, err := cn.changesLog(c.since, c.paths, []string{""}, c.limit, c.see, c.keep)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -433,7 +433,7 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	see := func(sha, path string) bool { return !strings.HasPrefix(path, "main/secret/") }
-	if entries, err := cn.changesLog("", nil, 1, see, nil); err == nil {
+	if entries, err := cn.changesLog("", nil, []string{""}, 1, see, nil); err == nil {
 		t.Errorf("a log git cut short (exit 128) read as whole: %+v", entries)
 	}
 }
@@ -445,20 +445,20 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 // literal pathspec read it.
 func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	cn := x3ChangesLogWiki(t)
-	want, err := cn.changesLog("", []string{"main/top.md"}, 50, nil, nil)
+	want, err := cn.changesLog("", []string{"main/top.md"}, []string{""}, 50, nil, nil)
 	if err != nil || len(want) == 0 {
 		t.Fatalf("main/top.md alone: %v, %d rows", err, len(want))
 	}
 	changesLogUnclocked(want)
-	got, err := cn.changesLog("", []string{"/x/", "main/top.md", "x/../", "/main/top.md"}, 50, nil, nil)
+	got, err := cn.changesLog("", []string{"/x/", "main/top.md", "x/../", "/main/top.md"}, []string{""}, 50, nil, nil)
 	changesLogUnclocked(got)
 	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("with paths that are no clean rel: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
 	}
-	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, 50, nil, nil); err != nil || len(got) != 0 {
+	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, []string{""}, 50, nil, nil); err != nil || len(got) != 0 {
 		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
 	}
-	got, err = cn.changesLog("", []string{"./main/top.md", "main/x/../top.md"}, 50, nil, nil)
+	got, err = cn.changesLog("", []string{"./main/top.md", "main/x/../top.md"}, []string{""}, 50, nil, nil)
 	changesLogUnclocked(got)
 	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("paths that clean to top.md: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))

@@ -100,12 +100,12 @@ func TestR5SplitChangesShowNothingOfAStoreNotSeen(t *testing.T) {
 	}
 }
 
-// A store that can't give its log fails Changes for every reader, one
-// who doesn't see that store too (never a partial list), with an error
-// that names no store.
+// A store that can't give its log fails Changes for who sees it (never a
+// partial list), with an error that names no store, and for nobody else.
 func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
 	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	before := must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100))
 	objects := filepath.Join(cn.Cfg.Data, "dev", ".git", "objects")
 	if err := os.RemoveAll(objects); err != nil {
 		t.Fatal(err)
@@ -113,15 +113,13 @@ func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 	if err := os.Mkdir(objects, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []string{"alice", "bob"} {
-		got, err := cn.WikiChanges(access.AsUser(who), history.ChangesOf{}, 100)
-		if err == nil {
-			t.Errorf("%s's Changes with dev unreadable: %d rows, no error", who, len(got))
-			continue
-		}
-		if msg := err.Error(); strings.Contains(msg, "dev") || strings.Contains(msg, cn.Cfg.Data) {
-			t.Errorf("%s's Changes: %q names the store", who, msg)
-		}
+	if got, err := cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100); err == nil {
+		t.Errorf("alice's Changes with dev unreadable: %d rows, no error", len(got))
+	} else if msg := err.Error(); strings.Contains(msg, "dev") || strings.Contains(msg, cn.Cfg.Data) {
+		t.Errorf("alice's Changes: %q names the store", msg)
+	}
+	if got, err := cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100); err != nil || len(before) == 0 || len(got) != len(before) {
+		t.Errorf("bob's Changes with dev unreadable: %d rows, %v; want the %d there were", len(got), err, len(before))
 	}
 }
 

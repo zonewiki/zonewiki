@@ -410,7 +410,7 @@ func TestSpaceMoveSQLiteThePastStaysTheSharersAlone(t *testing.T) {
 		t.Errorf("alice's Deleted Pages: %q, want %s without Restore", got, gone)
 	}
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, p := range wk.ListDeletedPages(nil) {
+		for _, p := range spacesMust(wk.ListDeletedPages(spacesMust(wk.EveryPart()), nil)) {
 			if p.Slug != gone {
 				continue
 			}

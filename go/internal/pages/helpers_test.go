@@ -235,7 +235,7 @@ func deletedB6History(cn *Pages, rel string) (storage.History, bool) { return cn
 // deletedB6Slugs: the slugs Deleted Pages lists.
 func deletedB6Slugs(cn *Pages) []string {
 	out := []string{}
-	for _, p := range cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))) {
+	for _, p := range must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))) {
 		out = append(out, p.Slug)
 	}
 	return out
@@ -2027,7 +2027,7 @@ func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.S
 func x4Uncommitted(t *testing.T, cn *Pages) []string {
 	t.Helper()
 	var out []string
-	for _, f := range must(cn.UncommittedFiles()) {
+	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
 		out = append(out, f.Filepath)
 	}
 	slices.Sort(out)

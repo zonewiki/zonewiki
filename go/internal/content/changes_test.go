@@ -57,7 +57,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		{"Update p", "MCP token", "", "", true},
 		{"Update notes (MCP)", "", "", "", false},
 	}
-	entries := must(cn.changesLog("", nil, 4, nil, nil))
+	entries := must(cn.changesLog("", nil, []string{""}, 4, nil, nil))
 	if len(entries) != 4 {
 		t.Fatalf("%d commits", len(entries))
 	}
@@ -672,7 +672,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 		}
 	}
 	// Zonewiki itself, which may see all, still reads the words: the test asks something.
-	log := must(cn.changesLog("", nil, 10, nil, nil))
+	log := must(cn.changesLog("", nil, []string{""}, 10, nil, nil))
 	if !slices.ContainsFunc(log, func(e history.LogEntry) bool { return e.Msg == "Write the quokkasecret plan" }) {
 		t.Fatalf("the commits: %+v", log)
 	}

@@ -663,7 +663,7 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.UncommittedFiles()) {
+	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
 		left[f.Filepath] = true
 	}
 	if !left[layouttest.Space("cellar", "draft.md")] {

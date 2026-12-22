@@ -196,7 +196,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Tasks) (*access.Task
 		t.Fatalf("the refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	files := must(cn.UncommittedFiles())
+	files := must(cn.UncommittedFiles(storage.Whole()))
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}

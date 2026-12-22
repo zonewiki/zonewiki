@@ -9,10 +9,11 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
-// A failed read of the history lists no deleted page, and keeps nothing:
+// A failed read of the history is an error, never no deleted page, and keeps nothing:
 // the next look reads what was new since the last good one, a deletion
 // made while git failed too.
 func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
@@ -26,8 +27,8 @@ func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 	for _, fails := range []string{"--diff-filter=DR", "HEAD^{commit}"} {
 		t.Run(fails, func(t *testing.T) {
 			failingGit(t, fails)
-			if got := deletedB6Slugs(cn); len(got) != 0 {
-				t.Errorf("listed while git fails: %q", got)
+			if got, err := cn.ListDeletedPages(must(cn.EveryPart()), nil); err == nil || len(got) != 0 {
+				t.Errorf("listed while git fails: %v, no error", got)
 			}
 		})
 	}
@@ -88,7 +89,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	deletedB6Gone(t, cn, "main/v1/_assets/a.bin", "binary")
 	h, _ := deletedB6History(cn, "main/top.md")
 	read := func() map[string]string {
-		_, rs, err := deletedRemovals(context.Background(), place.OneStore, h, "")
+		_, rs, err := deletedRemovals(context.Background(), place.OneStore, h, storage.Whole(), "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -31,7 +31,8 @@ type Pages struct {
 	// deletions: every page's latest deletion in the history and its
 	// renames since (deletedPagesOf), newest first (Sha the deleting or
 	// renaming commit, Title not yet known), as read up to the
-	// commit head of the wiki's repository (wiki: cfg.Data then); and the
+	// commit head of its history (wiki: cfg.Data then), by the part of the
+	// wiki they lay in (PastFolders' folders; "" the whole); and the
 	// titles found so far, by parent and slug. ListDeletedPages reads the
 	// history once and after that only what was committed since: a look for
 	// deletions reads every commit of it, which takes seconds in a long one
@@ -40,7 +41,7 @@ type Pages struct {
 	deletions struct {
 		sync.Mutex
 		wiki   string
-		stores map[storage.StoreKey]*storeDeletions // each store's deleted pages, as of its head
+		stores map[string]*storeDeletions // each part's deleted pages, as of its history's head
 		titles map[string]string
 	}
 	// givenBases, writtenBases: the texts handed out and the texts saves

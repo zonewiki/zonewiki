@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -106,7 +107,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
 		t.Error("the temp file is an upload's name")
 	}
-	if files := must(cn.UncommittedFiles()); len(files) != 0 {
+	if files := must(cn.UncommittedFiles(storage.Whole())); len(files) != 0 {
 		t.Errorf("offered for commit: %+v", files)
 	}
 	cn.SweepAtStart(time.Now().Add(time.Minute))

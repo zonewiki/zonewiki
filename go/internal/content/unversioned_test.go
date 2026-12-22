@@ -123,11 +123,13 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 			t.Errorf("%s held: %v %v, git status said %v", rel, is, err, was)
 		}
 	}
-	files, err := cn.UncommittedFiles()
+	files, err := cn.UncommittedFiles(storage.Whole())
 	if err != nil || !slices.Equal(uncommittedFilesRels(files), whole) {
 		t.Fatalf("the Uncommitted list: %v %v, git status said %q", files, err, whole)
 	}
-	listed, err := cn.UncommittedEntries()
+	// The page's list asks alice's parts of the wiki alone, not bob's.
+	files = slices.DeleteFunc(files, func(f history.UncommittedFile) bool { return strings.HasPrefix(f.Filepath, "~/bob/") })
+	listed, err := cn.UncommittedEntries(access.AsUser("alice"))
 	if err != nil || len(listed) != len(files) {
 		t.Fatalf("the History page lists %d (%v), git status %d", len(listed), err, len(files))
 	}
@@ -166,7 +168,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.UncommittedEntries()
+			_, err := cn.UncommittedEntries(access.AsUser("alice"))
 			return "", err
 		},
 		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {

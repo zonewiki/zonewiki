@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 )
 
 // refuseCommits: the main space's git refuses every commit from here on,
@@ -71,7 +72,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Ta
 		t.Fatalf("the refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	files := must(cn.UncommittedFiles())
+	files := must(cn.UncommittedFiles(storage.Whole()))
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}

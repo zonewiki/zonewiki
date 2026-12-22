@@ -23,7 +23,7 @@ import (
 
 // moveListedBy: the commit Deleted Pages lists the name slug by ("" for none).
 func moveListedBy(cn *Pages, slug string) string {
-	for _, p := range cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))) {
+	for _, p := range must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))) {
 		if p.Slug == slug {
 			return p.Sha
 		}

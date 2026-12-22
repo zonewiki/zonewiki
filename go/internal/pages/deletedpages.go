@@ -39,34 +39,32 @@ func (pg *Pages) movedOut(p DeletedPage) bool {
 	return p.to == "" || pg.HistoryPlaceOf(p.Slug) != pg.HistoryPlaceOf(p.to)
 }
 
-// ListDeletedPages: the deleted pages (none of there now), newest deletion
-// first, the removals of each store merged by their time (each store's
-// own order kept); a page moved to another place is deleted in the one
-// it left (movedOut). Each store's list is read on from its own head
-// (readDeletions). None where a store's history couldn't say (what was
-// read of that store before is kept: the next look reads on from it).
-func (pg *Pages) ListDeletedPages(there []pagefiles.PageStat) []DeletedPage {
+// ListDeletedPages: the deleted pages (none of there now) of the parts of
+// the wiki folders (PastFolders of who they are for; no other part's
+// history is asked), newest deletion first, the removals of each part
+// merged by their time (each part's own order kept); a page moved to
+// another place is deleted in the one it left (movedOut). Each part's list
+// is read on from its history's own head (readDeletions). The error where
+// one of the parts' history couldn't say, never "none" (what was read of
+// it before is kept: the next look reads on from it).
+func (pg *Pages) ListDeletedPages(folders []string, there []pagefiles.PageStat) ([]DeletedPage, error) {
 	if !pg.Cfg.Caps.History {
-		return nil
+		return nil, nil
 	}
 	ctx := context.Background()
 	pg.deletions.Lock()
 	defer pg.deletions.Unlock()
 	if pg.deletions.wiki != pg.Cfg.Data || pg.deletions.stores == nil {
-		pg.deletions.wiki, pg.deletions.stores, pg.deletions.titles = pg.Cfg.Data, map[storage.StoreKey]*storeDeletions{}, map[string]string{}
+		pg.deletions.wiki, pg.deletions.stores, pg.deletions.titles = pg.Cfg.Data, map[string]*storeDeletions{}, map[string]string{}
 	}
-	keys := pg.HistoryKeys()
-	maps.DeleteFunc(pg.deletions.stores, func(k storage.StoreKey, _ *storeDeletions) bool { return !slices.Contains(keys, k) })
+	pg.pruneDeletions()
 	var lists [][]DeletedPage
-	for _, key := range keys {
-		pages, ok := pg.storeDeletionsOf(ctx, key)
-		if !ok {
-			return nil
+	for _, folder := range folders {
+		pages, err := pg.partDeletions(ctx, folder)
+		if err != nil {
+			return nil, err
 		}
 		lists = append(lists, pages)
-	}
-	if len(lists) == 0 {
-		return nil
 	}
 	existing := map[string]bool{}
 	for _, p := range there {
@@ -83,42 +81,67 @@ func (pg *Pages) ListDeletedPages(there []pagefiles.PageStat) []DeletedPage {
 		}
 	}
 	pg.addDeletedTitles(ctx, out)
-	return out
+	return out, nil
 }
 
-// storeDeletions: what Deleted Pages keeps of one store: the deleted
-// pages it holds, newest first, as of its head.
+// pruneDeletions: what is kept of a part that is none of the wiki's any
+// more dropped, judged by every part there is (EveryPart), never by those
+// one asker sees, and nothing dropped where they can't be told; under
+// deletions' lock.
+func (pg *Pages) pruneDeletions() {
+	parts, err := pg.EveryPart()
+	if err != nil {
+		return
+	}
+	maps.DeleteFunc(pg.deletions.stores, func(folder string, _ *storeDeletions) bool {
+		return folder != "" && !slices.ContainsFunc(parts, func(part string) bool { return part == folder || strings.HasPrefix(part, folder+"/") })
+	})
+}
+
+// storeDeletions: what Deleted Pages keeps of one part of the wiki: the
+// deleted pages it holds, newest first, as of its history's head.
 type storeDeletions struct {
 	head  string
 	pages []DeletedPage
 }
 
-// storeDeletionsOf: the deleted pages of the store key, read on from its
-// head where it moved (readDeletions); a store with no version yet has
-// none, and is left out (ok false) only where no store has one. False
-// where its history couldn't say: what was read of it is kept as it was
-// then, so the next look reads on from there. Under deletions' lock.
-func (pg *Pages) storeDeletionsOf(ctx context.Context, key storage.StoreKey) ([]DeletedPage, bool) {
-	h, err := pg.HistoryIn(key)
+// partHistory: the history the part folder of the wiki is kept in, and
+// what of it is the part's ("": the whole wiki, kept in one), as a file in
+// it is: /home/page, which one of ~/<user> is too.
+func (pg *Pages) partHistory(folder string) (h storage.History, in storage.Scope, err error) {
+	if folder == "" {
+		h, err = pg.HistoryIn("")
+		return h, storage.Whole(), err
+	}
+	_, h, err = pg.HistoryOfRel(folder + "/home/page")
+	return h, storage.Under(folder), err
+}
+
+// partDeletions: the deleted pages of the part folder, read on from the
+// head its list was read up to where its history moved (readDeletions);
+// none where that has no version yet. The error where it couldn't say:
+// what was read of it is kept as it was then, so the next look reads on
+// from there. Under deletions' lock.
+func (pg *Pages) partDeletions(ctx context.Context, folder string) ([]DeletedPage, error) {
+	h, in, err := pg.partHistory(folder)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	head, err := h.Head(ctx)
-	if err != nil {
-		return nil, false
+	if err != nil || head == "" {
+		return nil, err
 	}
-	if head == "" {
-		return nil, len(pg.HistoryKeys()) > 1
-	}
-	sd := pg.deletions.stores[key]
+	sd := pg.deletions.stores[folder]
 	if sd == nil {
 		sd = &storeDeletions{}
 	}
-	if string(head) != sd.head && !pg.readDeletions(ctx, h, head, sd) {
-		return nil, false
+	if string(head) != sd.head {
+		if err := pg.readDeletions(ctx, h, in, head, sd); err != nil {
+			return nil, err
+		}
 	}
-	pg.deletions.stores[key] = sd
-	return sd.pages, true
+	pg.deletions.stores[folder] = sd
+	return sd.pages, nil
 }
 
 // mergeDeletions: the stores' lists (each newest first) as one, newest
@@ -141,20 +164,22 @@ func mergeDeletions(lists [][]DeletedPage) []DeletedPage {
 	}
 }
 
-// readDeletions: the removals of the store of h since the commit its
+// readDeletions: the removals of the part in of the history h since the commit its
 // list sd was read up to (all of them on the first look, or where the
 // history was rewritten: that commit is no longer in head's line) put in
 // front of what sd keeps, with the titles their last texts give, read in
-// the same walk; under deletions' lock. False where the history couldn't
-// give them, or a commit landed in that store meanwhile (head is no
-// longer its newest): nothing of sd changed then.
-func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head storage.Version, sd *storeDeletions) bool {
-	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, sd.head)
+// the same walk; under deletions' lock. The error where the history couldn't
+// give them, or a commit landed in it meanwhile (head is no longer its
+// newest): nothing of sd changed then.
+func (pg *Pages) readDeletions(ctx context.Context, h storage.History, in storage.Scope, head storage.Version, sd *storeDeletions) error {
+	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, in, sd.head)
 	if err != nil {
-		return false
+		return err
 	}
-	if now, err := h.Head(ctx); err != nil || now != head {
-		return false
+	if now, err := h.Head(ctx); err != nil {
+		return err
+	} else if now != head {
+		return errDeletionsMoved
 	}
 	newer := deletedPagesOf(pg.Layout(), removals, pg.FmtDate, pg.deletions.titles)
 	kept := sd.pages
@@ -169,17 +194,20 @@ func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head stor
 	}
 	sd.pages = append(newer, slices.DeleteFunc(slices.Clone(kept), func(p DeletedPage) bool { return taken[p.Slug] })...)
 	sd.head = string(head)
-	return true
+	return nil
 }
 
-// deletedRemovals: the removals and moves away of the whole wiki after
+// errDeletionsMoved: readDeletions' error where a commit landed meanwhile.
+var errDeletionsMoved = errors.New("a change was committed while the deleted pages were read")
+
+// deletedRemovals: the removals and moves away of the part in after
 // known (all with known "", and where known is no longer in the newest
 // commit's line: all true then), newest first, the pages' with their last
 // texts (deletedTexts). Only a failed walk is an error.
-func deletedRemovals(ctx context.Context, l place.StoreLayout, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
+func deletedRemovals(ctx context.Context, l place.StoreLayout, h storage.History, in storage.Scope, known string) (all bool, rs []storage.Removal, err error) {
 	walk := func(after string) error {
 		rs = nil
-		return h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
+		return h.Deleted(ctx, storage.DeletedAsk{In: in, After: storage.Version(after)}, func(rm storage.Removal) bool {
 			rm.TextErr = errDeletedTextUnread
 			rs = append(rs, rm)
 			return true
@@ -456,23 +484,56 @@ type DeletedPageShown struct {
 
 // DeletedPagesFor: the deleted pages (ListDeletedPages) Deleted Pages
 // shows rq's user, newest deletion first: those they read as they were
-// last (readsDeleted) and that sharing mode shows (SeesPast). Every door
-// that lists them asks this. The error where a place they see can't be
-// listed (ShownStats): a page there would read as deleted.
+// last (readsDeleted) and that sharing mode shows (SeesPast), of the parts
+// whose past they may see (PastFolders). Every door that lists them asks
+// this. The error where a place they see can't be listed (ShownStats), as
+// a page there would read as deleted, and where the history of one of
+// those parts can't say; any other part stops nothing.
 func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
-	there, _, err := rq.ShownStats(pg.Shared)
+	there, whole, err := rq.ShownStats(pg.Shared)
+	if err != nil {
+		return nil, err
+	}
+	folders, err := pg.PastFolders(rq.User)
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := pg.ListDeletedPages(folders, there)
 	if err != nil {
 		return nil, err
 	}
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
 	// counts.
 	var pages []DeletedPageShown
-	for _, p := range pg.ListDeletedPages(there) {
-		if pg.SeesPast(rq, p.Slug) && pg.readsDeleted(rq.User, p) {
-			pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: pg.NoRestoreWhy(rq.User, p.Slug)})
+	for _, p := range deleted {
+		if !pg.SeesPast(rq, p.Slug) || !pg.readsDeleted(rq.User, p) {
+			continue
 		}
+		if !whole {
+			if live, err := pg.liveUnlisted(rq, p.Slug); err != nil {
+				return nil, err
+			} else if live {
+				continue
+			}
+		}
+		pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: pg.NoRestoreWhy(rq.User, p.Slug)})
 	}
 	return pages, nil
+}
+
+// liveUnlisted: the page slug, whose past rq's user reads, is there now
+// though the pages of the places they see lack it (ShownStats, not whole):
+// one in a folder that is no place of theirs now (a private space without
+// a file), which was not listed and is looked at by itself.
+func (pg *Pages) liveUnlisted(rq *shared.Req, slug string) (bool, error) {
+	if pg.Sees(pg.PlaceOf(slug), rq.User) {
+		return false, nil // listed, and not among them
+	}
+	_, err := pg.PageStore().Stat(rq.Context(), slug)
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // NoRestoreWhy: why a page at slug, deleted or of an older version, can't

@@ -31,7 +31,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		storeCommit(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
 	}
 	var files []string
-	for _, e := range must(cn.changesLog("", nil, 10, nil, nil)) {
+	for _, e := range must(cn.changesLog("", nil, []string{""}, 10, nil, nil)) {
 		files = append(files, e.Files...)
 	}
 	for _, name := range odd {
@@ -55,7 +55,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
-	if deleted := cn.ListDeletedPages(must((&shared.Req{}).ListedStats(cn.Shared))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
+	if deleted := must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
 }

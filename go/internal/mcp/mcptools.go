@@ -587,7 +587,7 @@ func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, e
 // with changes not committed yet, those user sees; none where there are
 // none; where git can't say which they are, that it can't.
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
-	files, err := tl.wk.Shared.UncommittedFiles()
+	files, err := tl.wk.Shared.UncommittedSeen(user)
 	if err != nil {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
 		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}

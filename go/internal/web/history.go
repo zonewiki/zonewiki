@@ -418,7 +418,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := sv.wk.Content.UncommittedEntries()
+	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -473,7 +473,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	entries, err := sv.wk.Content.UncommittedEntries()
+	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
@@ -530,7 +530,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
-	entries, err := sv.wk.Shared.UncommittedFiles()
+	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
@@ -562,7 +562,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
-	entries, err := sv.wk.Shared.UncommittedFiles()
+	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return

@@ -8,6 +8,7 @@ package content
 import (
 	"context"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,14 +23,17 @@ import (
 // which of their files are listed; all of each commit's files are read
 // all the same, and those the paths leave out are kept as outside: a
 // commit's message may name any of its files, so what is hidden in it
-// must not depend on the paths. Of each commit only the files see takes
+// must not depend on the paths. Only the history of folders is asked, the
+// parts its reader may see the past of (PastFolders; "" the whole wiki),
+// narrowed to the paths (changesIn): paths in none of them list nothing,
+// as a folder that isn't there. Of each commit only the files see takes
 // (given the commit and the path; nil: all), and a commit with none of
 // them is left out (but Zonewiki's own that took .zone/ out of git:
 // history.OwnStateCommit), as is one keep refuses (nil: none; it is given
 // the commit with the files see took). A merge has no files here, as
 // git's log without -m listed none. A log the history couldn't give is an
 // error, a missing .git too; a wiki with no commit yet has none.
-func (cn *Content) changesLog(since string, paths []string, limit int, see func(sha, path string) bool, keep func(history.LogEntry) bool) ([]history.LogEntry, error) {
+func (cn *Content) changesLog(since string, paths, folders []string, limit int, see func(sha, path string) bool, keep func(history.LogEntry) bool) ([]history.LogEntry, error) {
 	if !cn.Cfg.Caps.History || limit < 1 {
 		return nil, nil
 	}
@@ -38,7 +42,10 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 			return nil, nil
 		}
 	}
-	ask := storage.LogAll{In: changesScope(paths), Files: true}
+	ask := storage.LogAll{In: changesScope(changesIn(paths, folders)), Files: true}
+	if ask.In.Empty() {
+		return nil, nil
+	}
 	if since != "" {
 		day, ok := dayStart(since, cn.Zone())
 		if !ok {
@@ -126,14 +133,37 @@ func changesPaths(paths []string) []string {
 	return out
 }
 
-// changesScope: the part of the wiki the paths of changesLog lie in: a
-// folder's ("x/") all below it, a file's the files beside it (no scope
-// names one file; changesLog keeps those outside the paths apart), none
-// the whole wiki.
-func changesScope(paths []string) storage.Scope {
+// changesIn: paths (none: all) as they lie in folders ("" the whole
+// wiki), for what the history is asked: a path in one of them stays, of a
+// folder above some those are left, any other goes. Each as changesLog's
+// paths are written, a folder with a "/" after it; "/" the whole wiki.
+func changesIn(paths, folders []string) []string {
 	if len(paths) == 0 {
-		return storage.Whole()
+		paths = []string{"/"}
 	}
+	if slices.Contains(folders, "") {
+		return paths
+	}
+	var out []string
+	for _, p := range paths {
+		if slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(p, f+"/") }) {
+			out = append(out, p)
+			continue
+		}
+		for _, f := range folders {
+			if p == "/" || strings.HasSuffix(p, "/") && strings.HasPrefix(f+"/", p) {
+				out = append(out, f+"/")
+			}
+		}
+	}
+	return out
+}
+
+// changesScope: the part of the wiki the paths (changesIn's) lie in: a
+// folder's ("x/") all below it, a file's the files beside it (no scope
+// names one file; changesLog keeps those outside the paths apart), "/"
+// the whole wiki, none nothing.
+func changesScope(paths []string) storage.Scope {
 	var in storage.Scope
 	for _, p := range paths {
 		folder, isFolder := strings.CutSuffix(p, "/")

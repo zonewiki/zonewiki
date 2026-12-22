@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -35,8 +36,8 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	if task == nil || openByID(cn, "alice")[task.ID] == nil {
 		t.Errorf("the task isn't written: %v", task)
 	}
-	if headSHA(t, cn) != head || len(must(cn.UncommittedFiles())) == 0 {
-		t.Errorf("committed, or not in the Uncommitted list: %v", must(cn.UncommittedFiles()))
+	if headSHA(t, cn) != head || len(must(cn.UncommittedFiles(storage.Whole()))) == 0 {
+		t.Errorf("committed, or not in the Uncommitted list: %v", must(cn.UncommittedFiles(storage.Whole())))
 	}
 }
 
@@ -59,7 +60,7 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	if got, want := catchUpCommit(cn, "HEAD"), "bob\n"+commitwords.TaskCreated.Say()+"\n"+third.ID; got != want {
 		t.Errorf("the write's own commit: %q, want %q", got, want)
 	}
-	if left := must(cn.UncommittedFiles()); len(left) != 0 {
+	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
@@ -107,7 +108,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
 		t.Errorf("commits of the fix: %s, want one", got)
 	}
-	if left := must(cn.UncommittedFiles()); len(left) != 0 {
+	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
@@ -174,7 +175,7 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	if n := len(log); n < 2 || log[n-1] != commitwords.TasksUncommittedSaved.Say() || slices.Contains(log[:n-1], log[n-1]) {
 		t.Errorf("the move's commits, newest first: %q", log)
 	}
-	if left := must(cn.UncommittedFiles()); len(left) != 0 {
+	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
@@ -204,7 +205,7 @@ func TestAStartCommitsATaskFileLeftUncommitted(t *testing.T) {
 		t.Errorf("the start's commit: %q, want %q", got, want)
 	}
 	var left []string
-	for _, f := range must(cn.UncommittedFiles()) {
+	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
 		left = append(left, filepath.Base(f.Filepath))
 	}
 	slices.Sort(left)

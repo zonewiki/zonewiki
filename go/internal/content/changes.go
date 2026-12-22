@@ -39,8 +39,9 @@ import (
 // watched page may name a private one it moved there. In sharing mode a
 // commit shows only when all it changed shows: its message names what it
 // changed, so that too is asked of all the commit's files, also of those
-// a filter's paths leave out. An error where git couldn't give the log
-// (changesLog).
+// a filter's paths leave out. Only the parts of the wiki whose past they
+// may see are asked (PastFolders). An error where one of those couldn't
+// give the log (changesLog): another's stops nothing.
 func (cn *Content) WikiChanges(user access.Asker, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
 	return cn.ChangesSeen(cn.PastSeer(user), of, limit)
 }
@@ -63,7 +64,11 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		}
 		see = watchedSee(w, shown)
 	}
-	entries, err := cn.changesLog(of.Since, paths, limit, see, keep)
+	folders, err := cn.PastFolders(user)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := cn.changesLog(of.Since, paths, folders, limit, see, keep)
 	if err != nil {
 		return nil, err
 	}
@@ -589,11 +594,12 @@ func (cn *Content) AcrossItem(a history.MovedAcross) history.ChangeItem {
 	return history.ChangeItem{Label: a.Slug, Href: mdtext.PathURL("history", a.Slug)}
 }
 
-// UncommittedEntries: the uncommitted files, a page's with its slug and
-// title; an error where the history couldn't say which they are (never
+// UncommittedEntries: the uncommitted files of the parts of the wiki user
+// sees (SeenPartsScope; which of them they see is judged file by file by
+// the caller), a page's with its slug and title; an error where the history couldn't say which they are (never
 // an empty list, "all committed").
-func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
-	files, err := cn.UncommittedFiles()
+func (cn *Content) UncommittedEntries(user access.Asker) ([]history.UncommittedFile, error) {
+	files, err := cn.UncommittedSeen(user)
 	if err != nil {
 		return nil, err
 	}

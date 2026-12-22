@@ -1,0 +1,99 @@
+package access
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
+)
+
+// pastFoldersIn: rel lies in one of the folders.
+func pastFoldersIn(rel string, folders []string) bool {
+	return slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(rel, f+"/") })
+}
+
+// PastFolders holds every folder of whose files an asker sees the past,
+// and none of whose they see nothing: a private space without a file any
+// more is still its user's, a closed one nobody's.
+func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
+	folders := []string{"main", "dev", "zeta", "gone", "kept", "old", "~/alice/home", "~/alice/plans", "~/alice/shut", "~/alice/trips", "~/bob/home"}
+	pages := map[string]string{}
+	for _, f := range folders {
+		pages[f+"/a"] = "# A\n"
+	}
+	ac := testAccess(t, pages)
+	withGroups(t, ac, nil, "alice:dev", "bob:zeta", "dana")
+	for name, text := range map[string]string{"gone": "members = alice:owns\nended = yes\n", "kept": "members = alice:owns\nended = private\n",
+		"old": "members = alice:owns\narchived = yes\n", "~alice/plans": "title = Plans\n", "~alice/shut": "title = Shut\nended = yes\n", "~alice/trips": "title = Trips\n"} {
+		writeSpace(t, ac, name, text)
+	}
+	storetest.GitOn(t, ac.Store)
+	file := ac.StatePath("spaces", "~alice", "trips")
+	if err := os.Rename(file, file+".away"); err != nil {
+		t.Fatal(err)
+	}
+	ac.TakeSpacesNow()
+	t.Cleanup(func() { // the check at the test's end wants each page in a space
+		_ = os.Rename(file+".away", file)
+		ac.TakeSpacesNow()
+	})
+	narrow := AsUser("alice").WithSpaces([]string{"dev"})
+	narrow.NoPrivate = true
+	parts, err := ac.EveryPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for who, user := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "dana": AsUser("dana"), "nobody": AsUser("nobody"), "no one": {},
+		"a visitor": AsUser(store.Visitor), "alice for dev": narrow} {
+		past, err := ac.PastFolders(user)
+		if err != nil {
+			t.Fatalf("%s: %v", who, err)
+		}
+		for _, f := range folders {
+			if store.OpenerInUse() == nil && !slices.Contains(parts, f) {
+				continue // git keeps no store of a folder that is no space's (any more): there is no past to ask
+			}
+			sees := ac.CanSeeInHistory(user, f+"/a.md")
+			if in := pastFoldersIn(f+"/a.md", past); in != sees && (sees || f != "~/alice/shut" || store.OpenerInUse() == nil) { // SQLite's ~/alice holds shut too, judged file by file
+				t.Errorf("%s: the past of %s is seen: %v, among %q: %v", who, f, sees, past, in)
+			}
+		}
+	}
+	if !ac.CanSeeInHistory(AsUser("alice"), "~/alice/trips/a.md") || ac.CanSeeInHistory(AsUser("alice"), "~/alice/shut/a.md") {
+		t.Error("the wiki isn't as made: alice reads the past of trips, not of shut")
+	}
+}
+
+// Which private spaces are alice's can't be told: her past and her places
+// are refused, but not a connection of hers without Private, nor bob.
+func TestPrivateSpacesUnreadStopTheirUserAloneOnSQLiteToo(t *testing.T) {
+	ac := testAccess(t, map[string]string{"main/a": "# A\n", "~/alice/plans/a": "# A\n"})
+	withGroups(t, ac, nil, "alice", "bob")
+	writeSpace(t, ac, "~alice/plans", "title = Plans\n")
+	storetest.GitOn(t, ac.Store)
+	dir := ac.StatePath("spaces", "~alice")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	ac.TakeSpacesNow()
+	narrow := AsUser("alice").WithSpaces([]string{"main"})
+	narrow.NoPrivate = true
+	for who, c := range map[string]struct {
+		user    Asker
+		refused bool
+	}{"alice": {AsUser("alice"), true}, "alice for main": {narrow, false}, "bob": {AsUser("bob"), false}} {
+		past, err := ac.PastFolders(c.user)
+		if (err != nil) != c.refused || err == nil && !slices.Contains(past, "main") {
+			t.Errorf("%s's past: %q, %v; want refused %v", who, past, err, c.refused)
+		}
+		if store.OpenerInUse() == nil {
+			continue // on git the places seen are the stores'
+		}
+		if in, err := ac.SeenPartsScope(c.user); (err != nil) != c.refused || err == nil && !in.Covers("main/a") {
+			t.Errorf("%s's places: %v, %v; want refused %v", who, in, err, c.refused)
+		}
+	}
+}

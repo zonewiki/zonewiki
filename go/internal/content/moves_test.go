@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -201,7 +202,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Errorf("her task file: by %q, not Zonewiki's re-pointing after her change, committed first, after her task's creation", got)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.UncommittedFiles()) {
+	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
 		left[f.Filepath] = true
 	}
 	if !left[layouttest.Own("alice", "other.md")] || !left[layouttest.Space("dev", "loose.md")] || len(left) != 2 {

@@ -182,7 +182,8 @@ func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(st
 }
 
 // removals: the removals and moves away ask picks, newest first, read
-// whole before any is handed out.
+// whole before any is handed out. Only the rows of what ask picks are
+// read, so a damaged one of another space stops nothing.
 func removals(ctx context.Context, q querier, ask storage.DeletedAsk) ([]removal, error) {
 	var after int64
 	if ask.After != "" {
@@ -199,7 +200,10 @@ func removals(ctx context.Context, q querier, ask storage.DeletedAsk) ([]removal
 		query += "(c.how = 3 AND c.rel = ? OR c.how = 4 AND c.from_rel = ?)"
 		args = append(args, ask.Rel, ask.Rel)
 	} else {
-		query += "c.how IN (3, 4)"
+		in, inArgs := rangesOf(ask.In, "c.rel")
+		away, awayArgs := rangesOf(ask.In, "c.from_rel")
+		query += "(c.how = 3 AND " + in + " OR c.how = 4 AND " + away + ")"
+		args = append(append(args, inArgs...), awayArgs...)
 	}
 	rows, err := q.QueryContext(ctx, query+" ORDER BY c.version DESC, c.rel", args...)
 	if err != nil {
@@ -217,6 +221,21 @@ func removals(ctx context.Context, q querier, ask storage.DeletedAsk) ([]removal
 		}
 	}
 	return out, rows.Err()
+}
+
+// rangesOf: the condition that the column col lies in a range of in's
+// prefixes (Scope.Prefixes), with its values; "1" for the whole wiki. in
+// isn't empty.
+func rangesOf(in storage.Scope, col string) (cond string, args []any) {
+	ranges := in.Prefixes()
+	if ranges[0] == "" { // alone then: the whole wiki
+		return "1", nil
+	}
+	var ors []string
+	for _, pre := range ranges {
+		ors, args = append(ors, col+" >= ? AND "+col+" < ?"), append(args, pre, past(pre))
+	}
+	return "(" + strings.Join(ors, " OR ") + ")", args
 }
 
 // scanRemoval: a row of removals' query.
@@ -290,12 +309,9 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	var args []any
 	if ask.Rel != "" {
 		query, args = query+" AND rel = ?", []any{ask.Rel}
-	} else if ranges := ask.In.Prefixes(); ranges[0] != "" { // "" is alone: the whole wiki
-		var ors []string
-		for _, pre := range ranges {
-			ors, args = append(ors, "rel >= ? AND rel < ?"), append(args, pre, past(pre))
-		}
-		query += " AND (" + strings.Join(ors, " OR ") + ")"
+	} else {
+		in, inArgs := rangesOf(ask.In, "rel")
+		query, args = query+" AND "+in, inArgs
 	}
 	rows, err := s.read.QueryContext(ctx, query+" ORDER BY rel", args...)
 	if err != nil {
