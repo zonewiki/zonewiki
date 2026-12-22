@@ -67,7 +67,10 @@ func (tk *Tasks) SetUpTasks() {
 // Without git it does nothing; where git can't say what is uncommitted in
 // a store it logs that and commits nothing there (the leftover then stays
 // for the next task write's commit, as before this step); one store's
-// failure stops no other's. Before the start's other landings of task
+// failure stops no other's. Never a file of an open sequence's part not
+// in place (openSequenceRels): FinishSequences ran before and couldn't
+// land it, and committed alone it would be half of a change; where the
+// open ones can't be read it logs that and commits nothing. Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
 	if !tk.Cfg.Caps.History {
@@ -84,14 +87,19 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
+	open, err := tk.openSequenceRels(notPlaced)
+	if err != nil {
+		oplog.Logf("The task files not committed before stay so: which changes across spaces are still open can't be read: %v", err)
+		return
+	}
 	for _, key := range slices.Sorted(maps.Keys(byStore)) {
-		tk.commitLeftIn(byStore[key])
+		tk.commitLeftIn(byStore[key], open)
 	}
 }
 
 // commitLeftIn: CommitLeftTaskFiles in the task folders dirs, all of one
-// store, in one landing there; under TaskFiles' lock.
-func (tk *Tasks) commitLeftIn(dirs []string) {
+// store, in one landing there, but the rels in open; under TaskFiles' lock.
+func (tk *Tasks) commitLeftIn(dirs []string, open map[string]bool) {
 	files, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(dirs...)})
 	if err != nil {
 		oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
@@ -99,7 +107,7 @@ func (tk *Tasks) commitLeftIn(dirs []string) {
 	}
 	var paths []string
 	for _, f := range files {
-		if _, ok := tk.TaskFiles.FileOwner(f.Rel); ok {
+		if _, ok := tk.TaskFiles.FileOwner(f.Rel); ok && !open[f.Rel] {
 			paths = append(paths, filepath.Join(tk.Cfg.Data, filepath.FromSlash(f.Rel)))
 		}
 	}

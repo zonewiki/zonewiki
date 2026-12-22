@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -123,7 +124,7 @@ func (tk *Tasks) MendTaskFiles() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	tk.KeepUnsaved()
-	open, err := tk.openSequenceRels()
+	open, err := tk.openSequenceRels(anyPart)
 	if err != nil {
 		oplog.Logf("the tasks' files outside their spaces' folders stay there: which changes across spaces are still open can't be read: %v", err)
 		return
@@ -148,11 +149,11 @@ func (tk *Tasks) MendTaskFiles() {
 	}
 }
 
-// openSequenceRels: every file the open sequences name (OpenSequences),
-// in the parts landed and in those still to land, for MendTaskFiles to
-// leave alone; an error where they can't be listed or one can't be read:
+// openSequenceRels: every file the open sequences name (OpenSequences)
+// in the parts of takes, for MendTaskFiles (anyPart: landed and still to
+// land) and CommitLeftTaskFiles (notPlaced) to leave alone; an error where they can't be listed or one can't be read:
 // never "none open".
-func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
+func (tk *Tasks) openSequenceRels(takes func(store.OpenPart) bool) (map[string]bool, error) {
 	open, err := tk.OpenSequences()
 	if err != nil {
 		return nil, err
@@ -163,6 +164,9 @@ func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
 			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
 		}
 		for _, p := range o.Parts {
+			if !takes(p) {
+				continue
+			}
 			for _, rel := range p.Rels {
 				rels[rel] = true
 			}
@@ -170,6 +174,13 @@ func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
 	}
 	return rels, nil
 }
+
+// anyPart: every part of an open sequence (openSequenceRels).
+func anyPart(store.OpenPart) bool { return true }
+
+// notPlaced: p isn't in place: its files may be half of a change
+// (openSequenceRels).
+func notPlaced(p store.OpenPart) bool { return !p.Placed() }
 
 // taskFilesAt: the files of the task id that lie in here (a folder of
 // _tasks/files/), and where they belong (taskFilesHome; "" not known yet).

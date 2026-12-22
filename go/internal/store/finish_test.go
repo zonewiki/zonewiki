@@ -586,7 +586,8 @@ func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
 }
 
 // Part 1 half placed (dev/moved.md there, dev/b.md not), every part
-// pending: as design 3.2's row 3, the intent removed, the source and the
+// pending, but the intent holds no reading of dev/b.md, so whether it is
+// as before can't be told: the intent removed, the source and the
 // placed file left as they are.
 func TestFinishSequencesHalfPlacedPartOneRemoved(t *testing.T) {
 	st, main, dev, _ := routedStore(t)

@@ -204,3 +204,53 @@ func TestMendMovesNeitherEndAnOpenSequenceNames(t *testing.T) {
 		}
 	}
 }
+
+// A task file of an open sequence's part not in place, uncommitted at a
+// start (its landing failed there again): CommitLeftTaskFiles leaves it
+// so, as committed alone it would be half of the change; once the intent
+// is gone it commits it, as any other.
+func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
+	cn, _ := mendOpenStopped(t, 1)
+	open, err := cn.OpenSequences()
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open sequences %v, %v; want one", open, err)
+	}
+	var file string
+	for _, p := range open[0].Parts {
+		for _, rel := range p.Rels {
+			if _, ok := cn.TaskFiles.FileOwner(rel); ok && !p.Placed() {
+				file = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+			}
+		}
+	}
+	text := fileText(t, file) + "\n"
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	left := func() bool {
+		files, err := cn.UnversionedFiles(t.Context(), storage.UnversionedAsk{In: storage.Under(cn.taskDirs()...)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if filepath.Join(cn.Cfg.Data, filepath.FromSlash(f.Rel)) == file {
+				return true
+			}
+		}
+		return false
+	}
+	if !left() {
+		t.Fatalf("%s isn't uncommitted before", file)
+	}
+	cn.CommitLeftTaskFiles()
+	if !left() {
+		t.Error("the file of the part still to land committed")
+	}
+	if err := os.RemoveAll(cn.StatePath("sequences")); err != nil {
+		t.Fatal(err)
+	}
+	cn.CommitLeftTaskFiles()
+	if left() {
+		t.Error("the file still uncommitted with no sequence open")
+	}
+}

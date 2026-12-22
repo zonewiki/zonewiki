@@ -231,8 +231,8 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // where every part is in place and, for a move, its pairing written
 // (closeSequence; where either fails the intent is kept, for the
 // start; where a loss was left, kept for an admin, no pairing). Part 1 failing
-// ends it, the intent removed: nothing happened (the start never lands
-// part 1 itself). A later part that
+// ends it, the intent removed: nothing happened (the start lands part 1
+// itself only where a kill left it half placed: finishFirst). A later part that
 // gains, failing, ends it with its error, made in part (pending in the
 // intent, for the start). A part that loses, failing, is Left where
 // refused as changed, else Pending, and the parts after it go on: the
@@ -658,6 +658,15 @@ func (p seqPart) rank() int {
 	return 1
 }
 
+// textsLast: w's place in the part that puts uploads (bodyFirst): 0 with
+// a Body, else 1.
+func textsLast(w storage.Write) int {
+	if w.Body != nil {
+		return 0
+	}
+	return 1
+}
+
 // endAtBarrier: p's last write a barrier (storage.Write.Durable): all p
 // writes is on disk before the part after it lands, whatever ZONE_SYNC
 // says.
@@ -672,7 +681,11 @@ func (p seqPart) endAtBarrier() { p.l.Writes[len(p.l.Writes)-1].Durable = true }
 // that drops a task would land before the gain it waits for. An upload's
 // bytes alone gain nothing a stop could lose where they land first;
 // refused where they touch what the others or an earlier round write.
-// Their part ends at a barrier (endAtBarrier), so a crash of the host
+// In their part the bytes are placed before its other files, in their
+// order: a stop among these finds every upload in place, and the start
+// lands the rest from the intent, which holds the texts but no bytes
+// (finishFirst); one among the uploads finds no page or task placed. The
+// part ends at a barrier (endAtBarrier), so a crash of the host
 // after the old copy went finds them on disk.
 func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	at := -1
@@ -694,6 +707,7 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 			return nil, errors.New("an upload's bytes in a later round of a sequence, at a name written or moved before them: refused, nothing written")
 		}
 	}
+	slices.SortStableFunc(parts[at].l.Writes, func(a, b storage.Write) int { return textsLast(a) - textsLast(b) })
 	parts[at].endAtBarrier()
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
 }
