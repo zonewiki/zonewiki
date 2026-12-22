@@ -36,15 +36,22 @@ type PageHeading struct {
 
 var atxLineRE = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t\r\n]|$)`)
 
-// HeadingsIn: the headings of markdown without frontmatter, not those in a
-// quote, a list or a footnote.
-func HeadingsIn(body string) []PageHeading {
-	src := []byte(body)
+// parsed: src as the block parser reads it, with nothing of a wiki (an
+// empty Env), for what looks at its nodes and renders nothing.
+func parsed(src []byte) ast.Node {
 	m := blockRenderers.Get().(*mdRenderer)
 	defer blockRenderers.Put(m)
 	m.transformer.env = &Env{}
 	doc := m.md.Parser().Parse(text.NewReader(src))
 	m.transformer.env = nil
+	return doc
+}
+
+// HeadingsIn: the headings of markdown without frontmatter, not those in a
+// quote, a list or a footnote.
+func HeadingsIn(body string) []PageHeading {
+	src := []byte(body)
+	doc := parsed(src)
 	lineEnd := func(at int) int {
 		if i := strings.IndexByte(body[at:], '\n'); i >= 0 {
 			return at + i + 1
@@ -74,6 +81,68 @@ func HeadingsIn(body string) []PageHeading {
 		found = append(found, PageHeading{h.Level, strings.Join(words, " "), start, after})
 	}
 	return found
+}
+
+// Opening: the first paragraph of markdown without frontmatter as plain
+// text (plainWords), for a link's preview card; "" where it has none. It is
+// one directly in the text that says something: no heading, list, table,
+// quote, code or raw HTML, and no paragraph of images alone. With an
+// anchor, the paragraph of the section whose heading has that id, up to
+// the next heading of its level or higher, and the heading's own words;
+// heading "" where no heading has it, and then no text either.
+func Opening(body, anchor string) (heading, words string) {
+	src := []byte(body)
+	level := 0 // the section's heading's, once it is found
+	for n := parsed(src).FirstChild(); n != nil; n = n.NextSibling() {
+		switch n := n.(type) {
+		case *ast.Heading:
+			if level > 0 && n.Level <= level {
+				return heading, ""
+			}
+			if id, ok := n.AttributeString("id"); level == 0 && anchor != "" && ok && id == anchor {
+				heading, level = plainWords(n, src), n.Level
+			}
+		case *ast.Paragraph:
+			if anchor != "" && level == 0 {
+				continue
+			}
+			if words = plainWords(n, src); words != "" {
+				return heading, words
+			}
+		}
+	}
+	return heading, ""
+}
+
+// plainWords: what a block says as plain text, by its parsed nodes: each
+// link its words, never its target; a bare address its host alone; no
+// image, nor the link in place of one on another site, whose words can be
+// its address; no raw HTML; a line break or a run of spaces one space.
+func plainWords(block ast.Node, src []byte) string {
+	var b strings.Builder
+	_ = ast.Walk(block, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Image:
+			return ast.WalkSkipChildren, nil
+		case *ast.Link:
+			if class, _ := n.AttributeString("class"); class == "external-image" {
+				return ast.WalkSkipChildren, nil
+			}
+		case *ast.AutoLink:
+			host, _ := urlHost(string(n.URL(src)))
+			b.WriteString(host)
+			return ast.WalkSkipChildren, nil
+		}
+		b.WriteString(nodeWords(n, src))
+		if t, ok := n.(*ast.Text); ok && (t.SoftLineBreak() || t.HardLineBreak()) {
+			b.WriteByte(' ')
+		}
+		return ast.WalkContinue, nil
+	})
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // PageHeadings: the headings of a page; offsets are into content. The

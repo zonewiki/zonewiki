@@ -604,29 +604,39 @@ func headingTitle(h ast.Node, src []byte) string {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		switch n := n.(type) {
-		case *ast.Image:
+		if n.Kind() == ast.KindImage {
 			return ast.WalkSkipChildren, nil
-		case *ast.Text:
-			v := n.Segment.Value(src)
-			if !n.IsRaw() && n.Parent().Kind() != ast.KindCodeSpan {
-				v = util.ResolveNumericReferences(util.ResolveEntityNames(util.UnescapePunctuations(v)))
-			}
-			b.Write(v)
-		case *ast.String:
-			// The typographer's quotes and dashes come as entities
-			// (&rsquo;): the character, which the id then drops, as a
-			// #Section link's id (mdtext.SectionAnchor) does.
-			b.Write(util.ResolveEntityNames(n.Value))
-		case *mathInline:
-			b.Write(n.TeX)
-		case *wikilinkNode:
-			_, _, label := mdtext.SplitWikilink(n.Inner)
-			b.WriteString(mdtext.PlainHeading(label))
 		}
+		b.WriteString(nodeWords(n, src))
 		return ast.WalkContinue, nil
 	})
 	return b.String()
+}
+
+// nodeWords: the words a node says itself, as plain text, for a text made of
+// the parsed nodes (headingTitle, plainWords): a text run's, its entities and
+// escapes read but in code, a math span's TeX, a wikilink's label; "" for any
+// other, whose words are its children's.
+func nodeWords(n ast.Node, src []byte) string {
+	switch n := n.(type) {
+	case *ast.Text:
+		v := n.Segment.Value(src)
+		if !n.IsRaw() && n.Parent().Kind() != ast.KindCodeSpan {
+			v = util.ResolveNumericReferences(util.ResolveEntityNames(util.UnescapePunctuations(v)))
+		}
+		return string(v)
+	case *ast.String:
+		// The typographer's quotes and dashes come as entities
+		// (&rsquo;): the character, which the id then drops, as a
+		// #Section link's id (mdtext.SectionAnchor) does.
+		return string(util.ResolveEntityNames(n.Value))
+	case *mathInline:
+		return string(n.TeX)
+	case *wikilinkNode:
+		_, _, label := mdtext.SplitWikilink(n.Inner)
+		return mdtext.PlainHeading(label)
+	}
+	return ""
 }
 
 // tocLabel: a heading's label for the side column, made from its parsed
