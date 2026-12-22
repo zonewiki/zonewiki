@@ -253,9 +253,6 @@ WRITES = [
     # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
     ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/journal/remove", {"data": {"confirmed": "x"}}),
-    ("POST /spaces/private/{space}/share", "POST", "/spaces/private/journal/share", {"data": {"name": "stolen", "members": "bob"}}),
-    # Make private of a made space: its one owning entry alone; to anyone else not in it a space that isn't there.
-    ("POST /spaces/{space}/make-private", "POST", "/spaces/journal/make-private", {"data": {"confirmed": "x"}}),
 ]
 
 
@@ -603,7 +600,6 @@ class GroupsPlace(Place):
         ("POST /new", "POST", "/new", {"data": {"slug": f"{folder}/AGENTS"}}),
         ("POST /edit/{slug...}", "POST", f"/edit/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
         ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "dev/sub/plans"}}),
-        ("POST /spaces/{space}/make-private", "POST", "/spaces/dev/make-private", {"data": {"confirmed": "x"}}),
     ]
     mcp_reads = _aimed_tools(MCP_READS) + [
         ("list_pages", {"under": "groups"}),

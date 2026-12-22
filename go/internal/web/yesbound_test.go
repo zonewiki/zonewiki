@@ -16,7 +16,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// The key a space's question page carries (members, End, Make private,
+// The key a space's question page carries (members, End,
 // Restore) is the Digest of the question the page shows, as the op
 // returned it: no second read after the op asked, which another owner's
 // change could make fit words the page doesn't show.
@@ -24,7 +24,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice := access.AsUser("alice")
-	for _, name := range []string{"garden", "yard", "shed", "barn"} {
+	for _, name := range []string{"garden", "yard", "barn"} {
 		entries := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
 		if name == "garden" {
 			entries = append(entries, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
@@ -68,7 +68,6 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func(ph shared.PagesHeld) error {
 			return wk.Spaces.EndSpaceOp(ph, alice, "yard", "")
 		}},
-		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func(ph shared.PagesHeld) error { return wk.Spaces.MakePrivateOp(ph, alice, "shed", "") }},
 		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func(shared.PagesHeld) error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
 		var w *httptest.ResponseRecorder

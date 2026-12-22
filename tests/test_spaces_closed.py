@@ -537,3 +537,61 @@ def test_every_door_writes_in_it_open_and_none_ended(wiki, lying, client, door, 
     touched = git(wiki, "log", "--format=%H", f"{head}..HEAD", space=GARDEN).split()
     changed = files() != before or touched != []
     assert changed != lying, answer if isinstance(answer, str) else (answer.status_code, body(answer)[:300])
+
+
+def closed_for_good(client, wiki):
+    """The garden with a page, beds, in two versions and an upload, its files
+    then gone and its file saying ended = private; the page's last version."""
+    garden(client, wiki)
+    for text in ("# Beds\n\ntomatoes\n", "# Beds\n\nRaised, cedar-lined.\n"):
+        assert client.post(f"/edit/{BEDS}", data={"content": text}, headers=HOST).status_code in (302, 303)
+    assert client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG\r\n\x1a\nseed"), "seedling.png"), "page": BEDS}, headers=HOST).status_code == 200
+    sha = git(wiki, "log", "-1", "--format=%H", "--", "beds.md", space=GARDEN)
+    git(wiki, "rm", "-rqf", ".", space=GARDEN)
+    git(wiki, "commit", "-q", "-m", "Gone", space=GARDEN)
+    write_space(wiki, "garden", space_file(wiki, "garden") + "ended = private\n")
+    return sha
+
+
+def test_a_space_closed_for_good_is_never_reopened(client, wiki):
+    """A space whose file says ended = private: neither dana, an admin, nor
+    alice, its owner, reopens it, nor does dana add bob to its list; each is
+    refused with why, the Spaces page shows it closed for good without
+    Reopen, and after each try bob finds nothing of its pages' past by any
+    door: Deleted Pages, History, Changes, search, and his assistant's
+    restore_page, undo_changes and history. A write in it is refused without
+    the word to reopen it first."""
+    sha = closed_for_good(client, wiki)
+    title = re.search(r"title = (.*)", space_file(wiki, "garden"))[1]
+    before = space_file(wiki, "garden")
+
+    def bob_finds_nothing():
+        sign_in(client, "bob")
+        texts = [page(client, path) for path in (
+            "/page/_deleted", f"/changes?under={GARDEN}", "/changes", f"/history/{BEDS}", f"/revision/{BEDS}/{sha}", "/search?q=Raised", "/spaces")]
+        texts += [ask(client, "bob", "history"), ask(client, "bob", "undo_changes", versions=sha), ask(client, "bob", "search_wiki", query="Raised")]
+        for i, text in enumerate(texts):
+            assert "cedar" not in text and BEDS not in text and "seedling" not in text and title not in text, i
+        for tool_name, args in (("restore_page", {"version": sha[:7]}), ("history", {})):
+            mine, none = (ask(client, "bob", tool_name, slug=layout.space(n, "beds"), **args) for n in ("garden", "nothere"))
+            assert mine.replace("garden", "nothere") == none, tool_name
+        assert space_file(wiki, "garden") == before
+
+    sign_in(client, "alice")
+    assert until(lambda: "closed for good" in ended_row(page(client)))
+    bob_finds_nothing()
+    for who in ("dana", "alice"):
+        sign_in(client, who)
+        row = ended_row(page(client))
+        assert "closed for good" in row and "<a " not in row and "/restore" not in row and "alice" not in row, (who, row)
+        resp = client.post("/spaces/garden/restore", headers=HOST)
+        assert resp.status_code in (403, 409) and say.space_made_private(title) in body(resp), (who, body(resp)[:300])
+        assert 'name="confirmed"' not in body(resp), who
+        bob_finds_nothing()
+    sign_in(client, "dana")
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
+    assert resp.status_code in (403, 404, 409), body(resp)[:300]
+    bob_finds_nothing()
+    sign_in(client, "alice")
+    resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
+    assert resp.status_code == 403 and say.space_made_private(title) in body(resp) and "Reopen it first" not in body(resp), body(resp)[:300]

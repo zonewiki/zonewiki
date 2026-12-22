@@ -475,48 +475,6 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     assert (wiki.root / layout.private("bob", "journal", "day.md")).exists()
 
 
-def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
-    """A space bob alone is in offers Make private… under Manage…, inside
-    the dialog; asked first, it moves its pages into his Private as a
-    private space of its name and title, listed under Only you, and the
-    made space is under Closed."""
-    bob.goto("/spaces")
-    bob.get_by_label("The space's name").fill("shed")
-    bob.get_by_label("Its title").fill("The shed")
-    bob.get_by_role("button", name="Make the space").click()
-    bob.wait_for_url(f"**/page/{layout.space("shed", "index")}")
-    wiki.write(layout.space("shed", "beds"), "# Beds\n")
-    bob.goto("/spaces")
-    r = row(bob, "shed")
-    r.locator(".space-manage summary").click()
-    button = r.get_by_role("button", name="Make private…")
-    dialog, at = box_of(r.locator(".space-manage")), box_of(button)
-    assert dialog["x"] <= at["x"] and at["x"] + at["width"] <= dialog["x"] + dialog["width"], "the button outside its dialog"
-    button.click()
-    ask = bob.locator(".space-ask")
-    expect(ask).to_contain_text("Make The shed private? Its 2 pages move to ~/bob/shed")
-    ask.get_by_role("button", name="Yes, do it").click()
-    expect(bob.locator(".users-done")).to_have_text("Made the private space The shed.")
-    expect(bob.locator('.spaces-private li[data-private-space="shed"] .group-name')).to_have_text("🔒 The shed (shed)")
-    expect(bob.locator('.spaces-ended li[data-space="shed"]')).to_have_count(1)
-    assert (wiki.root / layout.private("bob", "shed", "beds.md")).exists() and not (wiki.root / layout.space("shed")).exists()
-
-
-def test_make_private_with_another_in_the_space_says_what_is_in_the_way(bob, wiki):
-    """Make private… is under Manage… of a space bob owns with alice in it
-    too; clicked, the refusal says she is in the way and what to do, and
-    nothing moves."""
-    make_garden(bob)
-    bob.goto("/spaces")
-    r = row(bob, "garden")
-    r.locator(".space-manage summary").click()
-    r.get_by_role("button", name="Make private…").click()
-    expect(bob.locator('p.users-error[role="alert"]')).to_have_text(say.make_private_not_alone("The garden", "bob"))
-    expect(bob.locator(".space-ask")).to_have_count(0)
-    assert (wiki.root / layout.space("garden")).is_dir()
-    assert not (wiki.root / layout.private("bob", "garden")).exists()
-
-
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
     """Without JavaScript Only me and With others are radio buttons, and the
     stylesheet alone hides the members field; with Only me the server
@@ -534,28 +492,58 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     assert (wiki.root / layout.private_space_file("bob", "papers")).read_text() == "title = papers\n"
 
 
-def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
-    """Share… under a private space's Manage… asks for the new space's
-    title and members (it keeps its name), the member box
-    completing names as on Make a space; then says who will see the pages,
-    and Yes moves them into the made space."""
+ALONE = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
+
+
+def test_make_a_space_says_what_the_choice_is_and_that_only_you_are_in_it(bob):
+    """Each choice shows its own words alone; With others says too that only
+    you are in it, until somebody is added, and again once they are out."""
+    bob.goto("/spaces")
+    new = bob.locator(".spaces-new")
+    me, others = new.get_by_text("Private for good. Nobody can ever be added"), new.get_by_text("You choose who is in it, now or later.")
+    alone = new.get_by_text(ALONE)
+    expect(others).to_be_visible()
+    expect(alone).to_be_visible()
+    expect(me).to_be_hidden()
+    new.locator(".roles-who").press_sequentially("alice,")
+    expect(new.locator('.roles-row[data-who="alice"]')).to_be_visible()
+    expect(alone).to_be_hidden()
+    expect(others).to_be_visible()
+    new.get_by_label("Only me").check()
+    expect(me).to_be_visible()
+    expect(others).to_be_hidden()
+    expect(alone).to_be_hidden()
+    new.get_by_label("With others").check()
+    new.locator('.roles-row[data-who="alice"]').get_by_role("button").click()
+    expect(alone).to_be_visible()
+
+
+def test_make_a_space_without_javascript_says_only_you_while_the_field_is_empty(new_page, monkeypatch):
+    """Without JavaScript the stylesheet alone shows each choice's words,
+    and that only you are in it while the members field is empty."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page = new_page(java_script_enabled=False)
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    page.goto("/spaces", ready=False, settled=False)   # no page code runs to be ready
+    alone = page.get_by_text(ALONE)
+    expect(alone).to_be_visible()
+    page.locator('.spaces-new input[name="members"]').fill("alice")
+    expect(alone).to_be_hidden()
+    page.locator('.spaces-new input[name="members"]').fill("")
+    expect(alone).to_be_visible()
+    page.get_by_label("Only me").check()
+    expect(alone).to_be_hidden()
+    expect(page.get_by_text("Private for good.")).to_be_visible()
+
+
+def test_manage_of_a_private_space_leads_to_where_its_pages_are_moved(bob, wiki):
+    """Manage… of a private space says how to share something from it, its
+    link the space's folder, where Move folder… is."""
     bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
     wiki.write(layout.private("bob", "journal", "day"), "# Day\n")
     bob.goto("/spaces")
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
     mine.get_by_text("Manage…").click()
-    form = mine.locator(".space-share")
-    expect(form.get_by_label("Its name as a space")).to_have_count(0)   # it keeps its name
-    expect(form.get_by_label("Its title as a space")).to_have_value("Journal")
-    box = form.get_by_label("Who else will be in it")
-    box.press_sequentially("al")
-    shown, under = box_of(bob.locator(".tag-ac-dropdown")), box_of(box)
-    assert shown["y"] >= under["y"] + under["height"] - 1
-    box.press("Enter")
-    expect(form.get_by_label("The role of alice")).to_have_value("writes")
-    form.get_by_role("button", name="Share…").click()
-    expect(bob.locator(".space-ask")).to_contain_text("will be seen by alice and bob (Journal)")
-    assert not (wiki.root / layout.space("journal")).exists()
-    bob.get_by_role("button", name="Yes, do it").click()
-    bob.wait_for_url(f"**/page/{layout.space("journal")}/**")
-    assert (wiki.root / layout.space("journal", "day.md")).exists() and not (wiki.root / layout.private("bob", "journal", "day.md")).exists()
+    mine.get_by_role("link", name="Journal's pages").click()
+    bob.wait_for_url(f"**/folder/{layout.private('bob', 'journal')}")
+    expect(bob.get_by_role("button", name="Move folder…").first).to_be_visible()

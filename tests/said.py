@@ -200,23 +200,10 @@ def space_ended(title):
 
 
 def space_made_private(title):
-    """What a change in a space Make private ended is refused with
-    (msgSpaceEndedPrivate): no restore offered, as none can be done, and no
-    word of a private space of its name."""
+    """What a change in a space closed for good (ended = private) is
+    refused with (msgSpaceEndedPrivate): no restore offered, as none can be
+    done, and no word of a private space of its name."""
     return f"{title} was made private: it can't be reopened here, and nothing in it changes."
-
-
-def make_private_not_alone(title, user):
-    """What Make private of a space with more than its one owning entry is
-    refused with (msgMakePrivateNotAlone): what is in the way, what to do."""
-    return (f"{title} can be made private only while you alone are in it, named in its member list as its owner, "
-            f"not through a group, everyone or admins: first change its Members to {user}:owns alone.")
-
-
-def make_private_space_there(name, title):
-    """What Make private is refused with where the asker has a private
-    space of its name (msgMakePrivateSpaceThere)."""
-    return f"You have a private space {name} already, and {title} would become one of that name: remove that one under Only you, and rename or move its folder in your Private, first."
 
 
 def close_asks(title, who):

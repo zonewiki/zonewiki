@@ -1,0 +1,104 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// What Make a space says of its choices.
+const (
+	spaceTextOnlyMe = "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
+	spaceTextOthers = "You choose who is in it, now or later. Admins see that it exists."
+	spaceTextAlone  = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
+)
+
+// spaceTextsPage: /spaces as user reads it, its escapes read.
+func spaceTextsPage(t *testing.T, d *linksDoors, user string) string {
+	t.Helper()
+	w := d.do(user, "GET", "/spaces", nil)
+	if w.Code != 200 {
+		t.Fatalf("%s's Spaces: %d", user, w.Code)
+	}
+	return html.UnescapeString(w.Body.String())
+}
+
+// Make a space says of each choice what it is for good; in sharing mode,
+// which offers With others alone, that one's words alone, none naming the
+// choice that isn't there.
+func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	page := spaceTextsPage(t, d, "alice")
+	for _, text := range []string{spaceTextOnlyMe, spaceTextOthers, spaceTextAlone, "Its name is its address for good"} {
+		if !strings.Contains(page, text) {
+			t.Errorf("Spaces doesn't say %q", text)
+		}
+	}
+	sharing := http.Header{"Cookie": {gateSession(t, d.wk, "alice").String() + "; zone-sharing=1"}}
+	page = html.UnescapeString(gatesDo(t, d.h, "GET", "localhost", "/spaces", sharing, nil).Body.String())
+	if !strings.Contains(page, spaceTextOthers) || strings.Contains(page, spaceTextOnlyMe) || strings.Contains(page, "Only me") {
+		t.Error("in sharing mode Make a space should say With others' words alone")
+	}
+}
+
+// Manage… of a private space says how something in it is shared, leading to
+// its folder, whose view offers Move folder…, and has no form that shares
+// it; that of a made space none that makes it private.
+func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	page := spaceTextsPage(t, d, "alice")
+	for _, want := range []string{`<a href="/folder/~/alice/journal">Journal's pages</a> and choose Move folder….`, "A task list goes with Make shared… in its ⋯ menu."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Manage… of the journal doesn't say %q", want)
+		}
+	}
+	for _, gone := range []string{`/share"`, `/make-private"`, "Share…", "Make private…"} {
+		if strings.Contains(page, gone) {
+			t.Errorf("Spaces still has %q", gone)
+		}
+	}
+	if view := d.do("alice", "GET", "/folder/~/alice/journal", nil); !strings.Contains(view.Body.String(), "Move folder…") {
+		t.Errorf("the journal's folder (%d) offers no Move folder…", view.Code)
+	}
+}
+
+// A made space whose people are the user alone says so, by a group of one
+// too; one with another in it, by a group as well, names them, and the main
+// space and a space of someone else's never say it.
+func TestASpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	wikitest.WithGroups(t, d.wk, nil, "alice:solo,pair", "bob", "carol:pair")
+	for name, members := range map[string]string{"dev": "alice:owns", "ops": "alice:owns, @pair", "shed": "@solo:owns", "hers": "carol:owns"} {
+		gitDoorSpaceFile(t, d.wk, name, "members = "+members+"\n")
+	}
+	page := spaceTextsPage(t, d, "alice")
+	for name, want := range map[string]bool{"dev": true, "ops": false, "shed": true, "main": false} {
+		_, row, found := strings.Cut(page, `<li data-space="`+name+`">`)
+		row, _, _ = strings.Cut(row, "<details")
+		if !found || strings.Contains(row, "only you so far") != want {
+			t.Errorf("%s (listed: %v) says only you so far: %v, want %v: %s", name, found, !want, want, row)
+		}
+	}
+	if strings.Contains(page, `data-space="hers"`) {
+		t.Error("carol's space is on alice's Spaces")
+	}
+}
+
+// A space whose file says ended = private is closed for good: its row says
+// so, with no Reopen… and no way into its past.
+func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	gitDoorSpaceFile(t, d.wk, "dev", "title = Dev\nmembers = alice:owns\nended = private\n")
+	_, closed, _ := strings.Cut(spaceTextsPage(t, d, "alice"), `<h2 id="closed-spaces">`)
+	_, row, found := strings.Cut(closed, `<li data-space="dev">`)
+	row, _, _ = strings.Cut(row, "</li>")
+	if !found || !strings.Contains(row, "closed for good") || strings.Contains(row, "<a ") || strings.Contains(row, "<form") {
+		t.Errorf("the closed space's row (there: %v): %s", found, row)
+	}
+	if w := d.do("alice", "POST", "/spaces/dev/restore", url.Values{}); w.Code != 409 && w.Code != 403 {
+		t.Errorf("reopening it: %d, want refused", w.Code)
+	}
+}

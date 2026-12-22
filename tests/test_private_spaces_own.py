@@ -6,6 +6,8 @@ made at the first visit; Spaces lists it under Only you with Manage…: its
 title, Remove, which takes the file away and leaves its pages a folder of
 Private. Its name is checked against the asker's own private spaces alone,
 so two users each have a journal and nothing said tells of another's.
+And a new page from a link on a page of a private space is offered in that
+space's folder.
 
 The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
 admin, vera a viewer."""
@@ -13,7 +15,7 @@ admin, vera a viewer."""
 import re
 
 from tests import layout
-from tests.conftest import HOST
+from tests.conftest import HOST, write_page
 from tests.test_spaces_own import sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
 
 TITLE = "Quillwort"   # alice's journal's title: in no answer to anyone else
@@ -160,3 +162,47 @@ def test_only_me_keeps_what_a_folders_embeds_show(client, wiki):
     assert text == "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=nolist]]\n"
     assert git(wiki, "log", "-1", "--format=%an %s") == "alice Re-point embeds to your own lists before making the space journal"
     assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))), "after"
+
+
+def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
+    """A link on a private space's page to a page not there: a bare one
+    makes it in that space, and one from the top to a shared page is marked,
+    its editor naming that space's page, not one of Private, to link to."""
+    sign_in(client, "alice")
+    make(client, "journal")
+    assert until((wiki / layout.private_space_file("alice", "journal")).exists)
+    day, garden = layout.private("alice", "journal", "day"), layout.private("alice", "journal", "garden")
+    write_page(wiki, day, "# Day\n\n[[garden]] [[/main/garden|shared]]\n")
+    assert until(lambda: "from=private:journal" in body(client.get(f"/page/{day}", headers=HOST)))
+    page = body(client.get(f"/page/{day}", headers=HOST))
+    assert re.search(rf'<a href="/page/{garden}\?on=[^"]*" class="wikilink wikilink-missing">garden</a>', page)
+    assert '<a href="/page/main/garden?from=private:journal" class="wikilink wikilink-missing wikilink-shared-new"' in page
+    edit = body(client.get("/edit/main/garden?from=private:journal", headers=HOST))
+    assert 'id="shared-new-banner"' in edit and f"<code>[[/{garden}]]</code>" in edit
+    assert client.post(f"/edit/{garden}", data={"content": "# Garden\n"}, headers=HOST).status_code == 302
+    assert (wiki / f"{garden}.md").exists() and not (wiki / "main/garden.md").exists()
+
+
+def test_no_route_turns_a_space_into_the_other_kind(client, wiki):
+    """A private space is private for good and a made one keeps its member
+    list: for its owner, another user, an admin, a viewer and who isn't
+    signed in, a post that would share the one or make the other private
+    is answered as any address there isn't, and changes nothing."""
+    sign_in(client, "alice")
+    make(client, "journal", TITLE)
+    assert client.post("/spaces", data={"name": "shed", "members": ""}, headers=HOST).status_code == 303
+    files = [wiki / layout.member_list(n) for n in ("~alice/journal", "shed")]
+    assert until(lambda: all(f.exists() for f in files) and TITLE in body(client.get("/spaces", headers=HOST)))
+    before = [f.read_text() for f in files]
+    for who in ("alice", "bob", "dana", "vera", None):
+        if who:
+            sign_in(client, who)
+        else:
+            client.delete_cookie("zone-session")
+        for path in ("/spaces/private/journal/share", "/spaces/shed/make-private"):
+            got = client.post(path, data={"members": "bob", "confirmed": "x"}, headers=HOST)
+            none = client.post(path.rsplit("/", 1)[0] + "/nosuchthing", data={"members": "bob", "confirmed": "x"}, headers=HOST)
+            assert (got.status_code, body(got)) == (none.status_code, body(none)), (who, path)
+            assert got.status_code == 404 or who in ("vera", None), (who, path, got.status_code)
+    assert [f.read_text() for f in files] == before
+    assert not (wiki / layout.member_list("journal")).exists() and not (wiki / layout.member_list("~alice/shed")).exists()

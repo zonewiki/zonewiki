@@ -152,17 +152,17 @@ A **space** is a folder `<name>/` with a member list: whoever is on it sees ever
 ### Making a space
 
 1. Under **Make a space**, choose who it is for: **With others** (the default) or **Only me** (a private space, below).
+   The choice is for good: a private space never gets members, and a space with others never becomes a private one.
 2. Give it a name (lowercase letters, digits and hyphens) and, if you like, a title.
    A few names, such as `main` or `home`, are Zonewiki's own; it says so when you try one.
 3. Add who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
    Matching names are offered as you type.
+   With nobody added you are in it alone so far, but an admin sees that it exists and can add people; for something private, choose **Only me**.
 4. Click **Make the space**.
 
 You own the new space, and Zonewiki opens its home page.
 While the space has no other pages, its home offers **Import pages**, to bring notes from Obsidian, a DokuWiki or Markdown files into it ([Importing notes](importing.md)).
 The name is the space's address for good, and can't be reused, even after the space is removed.
-The one exception is a space you made private: sharing that same private space again gives it its old name back, as long as you were its only owner.
-If Zonewiki can't tell that it is the same space, for example after an export and import, it says that the name is taken.
 The title can change.
 
 ### Private spaces
@@ -182,20 +182,16 @@ Remove asks first, then turns the space back into a folder of your Private: its 
 Its task lists close with it; making the space again with the same name brings them back as they were.
 The full rules: [Private spaces](../spec/spaces.md#what-a-private-space-is).
 
-#### Sharing a private space
+#### Sharing something private
 
-When a private space is ready for others, turn it into a space with others:
+A private space is private for good: nobody can ever be added to it.
+To share something from it, move it into a space with others:
 
-1. Under its **Manage…**, click **Share…**.
-2. Give its title and who else is in it, as under **Make a space**, and click **Share…**. It keeps its name.
-3. Zonewiki says who will see its pages and which task lists go along; click **Yes, do it**.
+- **Pages:** click the space in the breadcrumb of one of its pages, then **Move folder…** ([Moving a page into a folder](pages.md#moving-a-page-into-a-folder)).
+  **Manage…** on **Settings › Spaces** leads there too. For a single page, use **Move to space…** in its ⋯ menu.
+- **A task list:** choose **Make shared…** in its ⋯ menu ([Lists](tasks.md#lists)).
 
-The space, with its pages, uploads and task lists, becomes the space `<name>`, and you own it.
-Its history goes along: the new members also see its earlier versions and deleted pages.
-Links to it on your own pages follow, so do the addresses of its files and lists.
-While it is being shared, a change in it is refused for a moment ("Try again in a moment").
-Links on them to the rest of your Private lead nowhere for the others.
-A guide in the folder (`AGENTS.md`, `CLAUDE.md`) would steer every member's assistant, so move or delete it first.
+Zonewiki says who will see it before anything moves.
 
 ### Managing a space
 
@@ -206,6 +202,7 @@ If you own a space, **Manage…** beside it changes its **Members** and its **Ti
 - Someone named twice gets the larger role: read by name and write through a group means they write.
 - Changing who is in, or who only reads, asks first, naming whom it affects; click **Yes, do it**.
 - A space always keeps an owner: name another before you take out the last one.
+- To have a space to yourself again, take the others out, or move its pages into a private space.
 - Everyone in the space sees its latest member changes under **Manage…**: when, by whom, and what changed.
   So an admin who adds themselves is seen.
 
@@ -257,28 +254,13 @@ After that:
 
 The full rules: [A space closed](../spec/spaces.md#a-space-closed).
 
-### Making a space private
-
-**Make private…** under **Manage…** turns a space you own into a private space of yours, with the same name and title.
-It works only while the member list names you alone, as owner (not a group, `everyone` or `admins`); otherwise it says what to change first.
-
-Zonewiki asks first, naming the task lists that move.
-Then the space, with its pages, uploads, history and task lists, becomes your private space `<name>`, and the space ends.
-Links to it on your own private pages follow; on pages others read they keep the old address, which leads them nowhere.
-In the private space nobody else is assigned to or follows those tasks.
-
-> [!WARNING]
-> A space made private can't be reopened, not even by an admin.
-> Under **Closed** it says **made private: it can't be reopened here**.
-
-The full rules: [Making a space private](../spec/spaces.md#making-a-space-private).
-
 ### Reopening a space
 
 An owner of a closed space, or an admin, finds **Reopen…** beside it under **Closed**.
 Zonewiki asks first, naming who will see it again; then it is there as it was, with its members, pages, lists and files.
 If an older version of Zonewiki deleted its pages when the space ended, restore the ones you want from its **Deleted Pages**.
 An assistant connection limited to the space before doesn't get it back: change the connection.
+A space marked **closed for good** can't be reopened by anyone.
 
 ### The main space
 

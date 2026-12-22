@@ -1,21 +1,18 @@
 {{- /* /spaces: the spaces the user is in, each with its member list as
     written and the people it comes to, their role, Manage… for who
-    manages it (its list, its title, Archive or Unarchive, Close, and
-    Make private for its owners, done while they alone are in it,
-    owning) and
+    manages it (its list, its title, Archive or Unarchive, Close) and
     for who is in it (the changes to its list, .zone/spaces.log), and
-    under Only you the user's private spaces, each with Manage… (Share…
-    where the user may make a space; its
-    title, Remove; never in sharing mode), and
+    under Only you the user's private spaces, each with Manage… (its
+    title, how to share something from it, Remove; never in sharing
+    mode), and
     Leave… for who its list names, and Listed for who owns it; under
     Archived the archived spaces the user is in; the listed spaces the
     user isn't in, by name, title and owners alone, each with Ask to join
     (Asked once they did); the form that makes a space; and for an admin every other space
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one; under Closed the closed spaces
-    the user may reopen (an admin's every one), by title and name alone, and
-    the one Make private ended, with its Changes and Deleted Pages for its
-    owner (spacesweb.go; a member list's field is a row per
+    the user may reopen (an admin's every one), by title and name alone, or
+    closed for good (spacesweb.go; a member list's field is a row per
     entry with its role chosen, completing the names of .Names, js/rolepick.js; docs/spec/users.md, Making and
     managing a space, A space closed). A space's name links to its pages
     only for who is in it. */ -}}
@@ -27,7 +24,7 @@
       {{- if $s.Broken}}<span class="users-error">its file can't be read: {{$s.Broken}}</span>
       {{- else}}
       {{- range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}
-      <span class="user-you space-people"> · {{if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
+      <span class="user-you space-people"> · {{if $s.Alone}}only you so far{{else if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
       {{- end}}
       {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
       {{- if and $s.Listed $.Listing}} <span class="user-you space-listed">· listed</span>{{end}}
@@ -77,12 +74,6 @@
         <p class="users-help"><strong>Close the space.</strong> Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it under Closed. Its name stays taken.</p>
         <button type="submit" class="btn btn-danger">Close…</button>
       </form>
-      {{- if $s.MakePrivate}}
-      <form method="post" action="/spaces/{{$s.Name}}/make-private" class="group-form space-make-private">
-        <p class="users-help"><strong>Make it private.</strong> While you alone are in it, owning: its pages move to your Private, a private space {{$s.Name}} there, and this space is removed, its name still taken.</p>
-        <button type="submit" class="btn">Make private…</button>
-      </form>
-      {{- end}}
       </div>
       {{- end}}
       {{- else}}
@@ -118,8 +109,7 @@
   <li data-space="{{$s.Name}}">
     <span class="group-name">👥 {{$s.Title}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
     {{- if $s.EndedPrivate}}
-    <span class="group-who"><span class="user-you space-for-good">made private: it can't be reopened here</span>
-      {{- if $s.In}} <span class="user-you space-history">· <a href="/changes?under={{$s.Folder}}">Changes</a>, <a href="/page/_deleted">Deleted Pages</a></span>{{end}}</span>
+    <span class="group-who"><span class="user-you space-for-good">closed for good</span></span>
     {{- end}}
     {{- if $s.Restores}}
     <form method="post" action="/spaces/{{$s.Name}}/restore" class="space-restore">
@@ -164,18 +154,7 @@
         <button type="submit" class="btn">Save</button>
         <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its folder in your Private.</p>
       </form>
-      {{- if $.MayMake}}
-      <form method="post" action="/spaces/private/{{.Name}}/share" class="group-form space-share">
-        <p class="users-help"><strong>Share…</strong> Make it a space with others: its pages move into the new space's folder, links to them following, and you are asked who will see them first.</p>
-        {{- if not $.ShareKeepsName}}
-        <input type="text" name="name" value="{{.Name}}" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Its name as a space">
-        {{- end}}
-        <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off" aria-label="Its title as a space">
-        <span class="spaces-new-members"><input type="text" name="members" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else will be in it"></span>
-        <button type="submit" class="btn">Share…</button>
-        <p class="users-help">Links on its pages to the rest of your Private lead to no page for the others; your task lists stay in Private.</p>
-      </form>
-      {{- end}}
+      <p class="users-help space-to-share"><strong>To share something from it,</strong> move its pages into a space with others: open <a href="{{.FolderURL}}">{{.Title}}'s pages</a> and choose Move folder…. A task list goes with Make shared… in its ⋯ menu.</p>
       <div class="group-remove">
       <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>
@@ -222,14 +201,23 @@
   {{- else if .MayMakePrivate}}
   <input type="hidden" name="for" value="me">
   {{- end}}
+  {{- if .MayMakePrivate}}
+  <p class="users-help spaces-new-me">Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages.</p>
+  {{- end}}
+  {{- if .MayMake}}
+  <p class="users-help spaces-new-others">You choose who is in it, now or later. Admins see that it exists.</p>
+  {{- end}}
   <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name">
   <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
   {{- if .MayMake}}
   <span class="spaces-new-members"><input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it"></span>
   {{- end}}
+  {{- if and .MayMake .MayMakePrivate}}
+  <p class="users-help spaces-new-others spaces-new-alone">Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me.</p>
+  {{- end}}
   <button type="submit" class="btn btn-primary">Make the space</button>
 </form>
-<p class="users-help">{{if .MayMake}}With others, you own it, and who else is in it reads, writes or owns, as you choose. {{end}}{{if .MayMakePrivate}}Only me makes a private space: a folder of your Private that is a space, seen by you alone; a folder of Private of that name becomes it. {{end}}Its name is its address for good; its title is what it is called. <a href="/help/teams">More in the manual</a>.</p>
+<p class="users-help">Its name is its address for good; its title is what it is called. <a href="/help/teams">More in the manual</a>.</p>
 {{- end}}
 {{- if .Admin}}
 {{- if .Others}}
