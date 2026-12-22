@@ -19,7 +19,9 @@ import (
 // then out of its cache file (DropSaved; a damaged one is written anew from
 // the index). A sync that runs is ended (endSyncs), as the caller holds
 // every write of the wiki up, and the worker told to sync again after it:
-// what the ended one had left is embedded then.
+// what the ended one had left is embedded then. One at a time, under the
+// wiki's page lock: of two at once, the second would wait for a whole sync
+// that began between them.
 func (x *Index) Drop(gone func(slug string) bool, there func(taskID string) bool) error {
 	x.endSyncs()
 	x.syncMu.Lock()

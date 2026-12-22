@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestMeanPooled(t *testing.T) {
@@ -144,14 +145,14 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// dropStalled: a server of model files whose first answer's body stalls
-// until the request ends, and which has no file from then on; asked says
-// how often it was.
-func dropStalled(t *testing.T) (asked *atomic.Int32) {
+// dropStalled: a server of model files whose first answers' bodies, stalls
+// of them, stall until the request ends, and which has no file from then
+// on; asked says how often it was.
+func dropStalled(t *testing.T, stalls int32) (asked *atomic.Int32) {
 	t.Helper()
 	asked = &atomic.Int32{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if asked.Add(1) > 1 {
+		if asked.Add(1) > stalls {
 			http.NotFound(w, r)
 			return
 		}
@@ -169,7 +170,7 @@ func dropStalled(t *testing.T) (asked *atomic.Int32) {
 // A Drop ends a sync whose model's download stalls, and the sync that
 // follows asks for the file again.
 func TestDropEndsAStalledDownload(t *testing.T) {
-	asked := dropStalled(t)
+	asked := dropStalled(t, 1)
 	wk := newTestWiki(t, map[string]string{"p1": "# P1\n", "p10": "# P10\n"})
 	x := testIndex(wk, NewModelEmbedder(t.TempDir()), nil)
 	x.Start()
@@ -185,7 +186,7 @@ func TestDropEndsAStalledDownload(t *testing.T) {
 
 // A Drop ends a sync that waits for the download a query began, too.
 func TestDropEndsASyncBehindAQuerysDownload(t *testing.T) {
-	asked := dropStalled(t)
+	asked := dropStalled(t, 1)
 	wk := newTestWiki(t, map[string]string{"p10": "# P10\n"})
 	emb := NewModelEmbedder(t.TempDir()).(*modelEmbedder)
 	x := testIndex(wk, emb, nil)
@@ -202,4 +203,32 @@ func TestDropEndsASyncBehindAQuerysDownload(t *testing.T) {
 	})
 	dropEnds(t, x)
 	synced.Wait()
+}
+
+// After a Drop ended the first sync in its download, a query is answered
+// at once, by keywords: it doesn't wait for the next sync's download.
+func TestAQueryDoesntWaitForTheDownloadAfterADrop(t *testing.T) {
+	asked := dropStalled(t, 2)
+	wk := newTestWiki(t, map[string]string{"p1": "# P1\n", "p10": "# P10\n"})
+	x := testIndex(wk, NewModelEmbedder(t.TempDir()), nil)
+	x.Start()
+	dropWait(t, "no download", func() bool { return asked.Load() == 1 })
+	dropEnds(t, x)
+	dropWait(t, "no second download", func() bool { return asked.Load() == 2 })
+	if x.Ready() {
+		t.Error("ready with nothing embedded")
+	}
+	answered := make(chan int, 1)
+	go func() { answered <- len(x.search("plan", nil, 30)) }()
+	select {
+	case n := <-answered:
+		if n > 0 || x.Failing() {
+			t.Errorf("%d hits, failing %v", n, x.Failing())
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the query waits for the download")
+	}
+	x.endSyncs()
+	x.syncMu.Lock() // until the second download has ended
+	defer x.syncMu.Unlock()
 }

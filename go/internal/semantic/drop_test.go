@@ -100,17 +100,33 @@ func (h *heldEmbedder) EmbedDocs(ctx context.Context, texts []string) ([][]float
 	return h.conceptEmbedder.EmbedDocs(ctx, texts)
 }
 
+// dropHeld: an index of n pages whose embedder holds its second batch.
+func dropHeld(t *testing.T, n int) (*testWiki, *Index, *heldEmbedder) {
+	t.Helper()
+	wk := newTestWiki(t, nil)
+	for i := range n {
+		putPage(t, wk, "p"+strconv.Itoa(i), "# P"+strconv.Itoa(i)+"\n\nbackup "+strconv.Itoa(i)+"\n")
+	}
+	emb := &heldEmbedder{conceptEmbedder: newRecorder().conceptEmbedder, held: make(chan struct{})}
+	return wk, testIndex(wk, emb, nil), emb
+}
+
+// dropFiles deletes the files of the pages dropDev says are gone.
+func dropFiles(t *testing.T, wk *testWiki) {
+	t.Helper()
+	for i := range 10 {
+		if err := os.Remove(filepath.Join(wk.dir, "p"+strconv.Itoa(i)+".md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A Drop ends a sync that embeds after the batch in hand: what is done
 // stays, the pages dropped are in neither index nor file, and the rest are
 // embedded by the sync that follows by itself.
 func TestDropEndsASyncBetweenBatches(t *testing.T) {
-	wk := newTestWiki(t, nil)
 	const pages = 200 // four batches of 64
-	for i := range pages {
-		putPage(t, wk, "p"+strconv.Itoa(i), "# P"+strconv.Itoa(i)+"\n\nbackup "+strconv.Itoa(i)+"\n")
-	}
-	emb := &heldEmbedder{conceptEmbedder: newRecorder().conceptEmbedder, held: make(chan struct{})}
-	x := testIndex(wk, emb, nil)
+	wk, x, emb := dropHeld(t, pages)
 	var listing atomic.Pointer[chan struct{}] // what the next sync waits for
 	files := x.src.Files
 	x.src.Files = func() (map[string]File, []string, func(string) bool, error) {
@@ -123,11 +139,7 @@ func TestDropEndsASyncBetweenBatches(t *testing.T) {
 	<-emb.held
 	next := make(chan struct{})
 	listing.Store(&next)
-	for i := range 10 {
-		if err := os.Remove(filepath.Join(wk.dir, "p"+strconv.Itoa(i)+".md")); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dropFiles(t, wk)
 	dropEnds(t, x)
 	if n := emb.batches.Load(); n != 2 {
 		t.Errorf("%d batches, want the two done before the end", n)
@@ -154,10 +166,85 @@ func TestDropEndsASyncBetweenBatches(t *testing.T) {
 	if x.Failing() {
 		t.Error("an ended sync is told as a failing model")
 	}
+	if x.Ready() {
+		t.Error("ready with a part of the pages")
+	}
 	close(next)
 	dropWait(t, "the ended sync didn't run again", func() bool { n, _ := indexed(); return n == pages-10 })
 	x.syncMu.Lock() // until it has written its file
 	defer x.syncMu.Unlock()
+	if !x.Ready() {
+		t.Error("not ready after the sync that ran again")
+	}
+}
+
+// A first sync a Drop ends in its last batch leaves the next one nothing to
+// embed; that one marks the index ready all the same.
+func TestDropInTheLastBatchLeavesTheIndexToBecomeReady(t *testing.T) {
+	wk, x, emb := dropHeld(t, 100) // two batches of 64
+	x.Start()
+	<-emb.held
+	dropFiles(t, wk)
+	dropEnds(t, x)
+	dropWait(t, "never ready", x.Ready)
+	if n := emb.batches.Load(); n != 2 {
+		t.Errorf("%d batches, want all done by the ended sync", n)
+	}
+	x.syncMu.Lock()
+	defer x.syncMu.Unlock()
+}
+
+// An index that was ready stays so when a Drop ends a later sync.
+func TestDropLeavesAReadyIndexReady(t *testing.T) {
+	wk, x, emb := dropHeld(t, 20)
+	x.Sync()
+	if !x.Ready() {
+		t.Fatal("not ready after its first sync")
+	}
+	putPage(t, wk, "p20", "# P20\n\nbackup twenty\n")
+	ended := make(chan bool)
+	go func() { _, e := x.sync(); ended <- e }()
+	<-emb.held
+	dropEnds(t, x)
+	if !<-ended {
+		t.Error("the sync wasn't ended")
+	}
+	if !x.Ready() {
+		t.Error("no longer ready")
+	}
+}
+
+// What is indexed is said once, by the first sync that runs to its end, not
+// by one a Drop ended.
+func TestAnEndedSyncDoesntSayWhatIsIndexed(t *testing.T) {
+	wk, x, emb := dropHeld(t, 100)
+	log, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	was := os.Stderr
+	os.Stderr = log
+	defer func() { os.Stderr = was }()
+	ended := make(chan bool)
+	go func() { ended <- x.safeSync(true) }()
+	<-emb.held
+	dropFiles(t, wk)
+	dropEnds(t, x)
+	if !<-ended {
+		t.Error("the sync wasn't ended")
+	}
+	if said := readFile(t, log.Name()); said != "" {
+		t.Errorf("the ended sync said %q", said)
+	}
+	for _, first := range []bool{true, false} {
+		if x.safeSync(first) {
+			t.Error("a whole sync told as ended")
+		}
+	}
+	if said := readFile(t, log.Name()); said != "[semantic] 90 pages (90 sections) and 0 tasks indexed\n" {
+		t.Errorf("the whole syncs said %q", said)
+	}
 }
 
 // A Drop that can't write the file is an error, a damaged file is written

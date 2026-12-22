@@ -664,12 +664,19 @@ func semanticChunks(title, body string) [][2]string {
 // Drop ends keeps what it has embedded and leaves the rest as it was, for
 // the sync the Drop asks for.
 func (x *Index) Sync() bool {
+	changed, _ := x.sync()
+	return changed
+}
+
+// sync: Sync, and whether a Drop ended it.
+func (x *Index) sync() (changed, ended bool) {
 	x.syncMu.Lock()
 	defer x.syncMu.Unlock()
 	x.mu.Lock()
 	ctx := x.syncCtx
 	x.mu.Unlock()
-	return x.doSync(ctx)
+	changed = x.doSync(ctx)
+	return changed, ctx.Err() != nil
 }
 
 // doSync: sync's work, called with syncMu held. It reads the index's state
@@ -696,9 +703,12 @@ func (x *Index) doSync(ctx context.Context) bool {
 	changed = changed || !maps.Equal(tasks, x.tasks)
 	newVecs := x.embedWanted(ctx, todo, pages)
 	if !changed && len(newVecs) == 0 {
+		if ctx.Err() == nil && len(x.vecs) > 0 { // an ended sync may have left nothing to do but this
+			x.ready.Store(true)
+		}
 		return false
 	}
-	x.replaceState(pages, tasks, taskOrder, newVecs)
+	x.replaceState(ctx, pages, tasks, taskOrder, newVecs)
 	return true
 }
 
@@ -845,10 +855,14 @@ func retryUnembedded(pages, old map[string]*semPage, had, got map[string][]float
 }
 
 // replaceState makes pages and tasks the index's (takeState), marks it
-// ready and writes the cache. Called with syncMu held.
-func (x *Index) replaceState(pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
+// ready and writes the cache. A sync ended by ctx leaves an index that
+// wasn't ready so: it may have only a part, and a query would wait for the
+// model the next sync still loads. Called with syncMu held.
+func (x *Index) replaceState(ctx context.Context, pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
 	x.takeState(pages, tasks, taskOrder, newVecs)
-	x.ready.Store(true)
+	if ctx.Err() == nil {
+		x.ready.Store(true)
+	}
 	if err := x.saveCache(); err != nil {
 		Logf("could not write %s: %v", x.CachePath, err)
 	}
@@ -936,21 +950,22 @@ func (x *Index) Start() {
 	go func() {
 		first := true
 		for {
-			x.safeSync(first)
-			first = false
+			first = x.safeSync(first) && first
 			<-x.wake
 		}
 	}()
 }
 
-func (x *Index) safeSync(first bool) {
+// safeSync: a sync whose panic is a line in the log; whether a Drop ended
+// it. The first one that ran to its end says what is indexed.
+func (x *Index) safeSync(first bool) (ended bool) {
 	defer func() {
 		if e := recover(); e != nil {
 			Logf("sync failed: %v", e)
 		}
 	}()
-	x.Sync()
-	if first {
+	_, ended = x.sync()
+	if first && !ended {
 		x.mu.Lock()
 		sections := 0
 		for _, p := range x.pages {
@@ -959,6 +974,7 @@ func (x *Index) safeSync(first bool) {
 		Logf("%d pages (%d sections) and %d tasks indexed", len(x.pages), sections, len(x.tasks))
 		x.mu.Unlock()
 	}
+	return ended
 }
 
 // Poke asks the worker to check for changed pages (it doesn't wait).
