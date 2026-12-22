@@ -1377,8 +1377,9 @@ func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, 
 // as a message is hidden (NamesListUnseen), or ends in the start of such a
 // name where a source's length cut it off (history.SourceMax); under
 // OneStore as written, as before the stores (design-4 section 8); under a
-// layout that is neither, all of it.
-func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string) string {
+// layout that is neither, all of it. seen: the commit's files user sees,
+// read whole as in its message (HideCommitNames, ownFiles).
+func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string, seen ...string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return source
@@ -1386,7 +1387,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 		if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
 			return l.HiddenAs(source)
 		}
-		return ac.hideStoreWords(user, l, v, source)
+		return ac.hideStoreWords(user, l, v, source, l.OwnWords(source, ac.ownFiles(user, seen))...)
 	default:
 		return l.HiddenAs(source)
 	}

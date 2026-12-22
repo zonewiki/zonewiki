@@ -176,14 +176,14 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
 	if !split.Told() && (!ownWords || len(across) == 0) {
-		m.Source = pg.HideSourceNames(user, v, m.Source)
+		m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
 		return pg.HideCommitNames(user, v, msg, unlisted, seen...)
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
 		*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
 	} else { // sees all of it, and where it went or came from
-		m.Source = pg.HideSourceNames(user, v, m.Source)
+		m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
 		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)

@@ -1085,24 +1085,23 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 	for _, c := range []struct {
 		msg    string
 		hidden []string
+		want   string
 	}{
-		{"Move ~/Alice/home/secret plan to main/x", []string{"~/Alice/home/secret plan.md"}},
-		{"Move ~/Alice/home/secret plan to main/x", nil},
-		{"Move ~/ALICE/home/secret to main/x", nil},
-		{"Move ſpaces/~alice/secret plan to main/x", []string{"ſpaces/~alice/secret plan.md"}},
-		{"Move ſpaces/~alice/secret plan to main/x", nil},
-		{"Move ſPACES/~alice/secret to main/x", nil},
-		{"Rename Dev/secret to main/x", nil},
-		{"Rename DEV/secret to main/x", []string{"DEV/secret.md"}},
-		{"Rename spaces/dev/secret to main/x", nil},
-		{"Upload ~/alice/home/_taſks/files/" + id + "/_assets/secret.png to main/x", nil},
-		{"Upload ~/alice/home/_tas" + kelvin + "s/files/" + id + "/_assets/secret.png to main/x", nil},
-		{"Upload ~/alice/home/_tasks/fileſ/" + id + "/_assets/secret.png to main/x", nil},
+		{"Move ~/Alice/home/secret plan to main/x", []string{"~/Alice/home/secret plan.md"}, "Move a private page to main/x"},
+		{"Move ~/Alice/home/secret plan to main/x", nil, "Move a private page"},
+		{"Move ~/ALICE/home/secret to main/x", nil, "Move a private page"},
+		{"Move ſpaces/~alice/secret plan to main/x", []string{"ſpaces/~alice/secret plan.md"}, "Move a private page to main/x"},
+		{"Move ſpaces/~alice/secret plan to main/x", nil, "Move ſpaces/a private page"},
+		{"Move ſPACES/~alice/secret to main/x", nil, "Move ſPACES/a private page"},
+		{"Rename Dev/secret to main/x", nil, "Rename a group's page"},
+		{"Rename DEV/secret to main/x", []string{"DEV/secret.md"}, "Rename a private page to main/x"},
+		{"Rename spaces/dev/secret to main/x", nil, "Rename a group's page"},
+		{"Upload ~/alice/home/_taſks/files/" + id + "/_assets/secret.png to main/x", nil, "Upload a task's file"},
+		{"Upload ~/alice/home/_tas" + kelvin + "s/files/" + id + "/_assets/secret.png to main/x", nil, "Upload a task's file"},
+		{"Upload ~/alice/home/_tasks/fileſ/" + id + "/_assets/secret.png to main/x", nil, "Upload a task's file"},
 	} {
-		got := ac.HideNames(AsUser("bob"), c.msg, c.hidden)
-		if strings.Contains(got, "secret") || strings.Contains(got, " plan") || strings.Contains(strings.ToLower(got), "alice") ||
-			c.hidden != nil && !strings.HasSuffix(got, " to main/x") || c.hidden == nil && !strings.HasSuffix(got, " page") && !strings.HasSuffix(got, " a task's file") {
-			t.Errorf("%q: %q", c.msg, got)
+		if got := ac.HideNames(AsUser("bob"), c.msg, c.hidden); got != c.want {
+			t.Errorf("%q, %q: %q, want %q", c.msg, c.hidden, got, c.want)
 		}
 	}
 	for _, c := range []struct{ who, msg, want string }{

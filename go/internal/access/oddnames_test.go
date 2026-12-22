@@ -70,3 +70,30 @@ func TestOddNameOnOneStoresPaths(t *testing.T) {
 		t.Errorf("alice: %q", got)
 	}
 }
+
+// A Source naming the commit's own page is read whole by who sees that
+// page, a space or another space's word in its name too, and only by the
+// files the commit has: with none of them, or one in a place the reader
+// doesn't see, the name ends the Source.
+func TestOddNameOwnFilesReadWholeInASource(t *testing.T) {
+	ac := spacesWiki(t) // SQLite's: one store keeps every space
+	if store.OpenerInUse() == nil {
+		ac = placeSpacedAccess(t) // git's: a store per space, dev's among them
+	}
+	quit, dev, hers := "main/how to quit/plan.md", "main/dev/plan.md", "~/alice/home/how to quit/plan.md"
+	for _, c := range []struct {
+		who, source string
+		seen        []string
+		want        string
+	}{
+		{"alice", "main/how to quit/plan (2nd part)", []string{quit}, "main/how to quit/plan (2nd part)"},
+		{"alice", "main/how to quit/plan (2nd part)", nil, "main/how to a group's page"},
+		{"bob", "main/dev/plan (2nd part)", []string{dev}, "a private page (2nd part)"},
+		{"bob", "main/dev/plan (2nd part)", nil, "a private page"},
+		{"bob", "~/alice/home/how to quit/plan (2nd part)", []string{hers}, "a private page"},
+	} {
+		if got := ac.HideSourceNames(AsUser(c.who), storage.VersionAt{}, c.source, c.seen...); got != c.want {
+			t.Errorf("%s, %q, seeing %q: %q, want %q", c.who, c.source, c.seen, got, c.want)
+		}
+	}
+}
