@@ -94,7 +94,10 @@ func sharedFileFree(text string, want *settingsfile.File, was people.Space, user
 // name's file as it is, nil where it wouldn't (sharedFileFree), nothing
 // written: asked by the holder of the settings lock before anything of the
 // private space moves to the name, so it never lands in a space that is
-// someone else's. One that can't be read is an error.
+// someone else's; and why the private space isn't to be shared any more:
+// its file gone (removed by hand since) and the made one not written by
+// this Share…, which takes the private one away last. One that can't be
+// read is an error.
 func (ac *Access) ShareHeldMayWrite(h *store.SettingsLock, user, name, title string, entries []people.SpaceEntry) error {
 	words, err := MemberWords(entries)
 	if err != nil {
@@ -108,8 +111,15 @@ func (ac *Access) ShareHeldMayWrite(h *store.SettingsLock, user, name, title str
 	if err != nil {
 		return err
 	}
-	if there && !sharedFileFree(text, sharedFile(name, title, words), people.ReadSpace(path, name), user) {
+	want := sharedFile(name, title, words)
+	if there && !sharedFileFree(text, want, people.ReadSpace(path, name), user) {
 		return fmt.Errorf("the space %s has a file already (%s) that isn't this Share…'s: someone else's space, or one written by hand", name, people.SpaceFileName(name))
+	}
+	private := privateFile(user, name)
+	if had, err := ac.SpaceFileThere(private); err != nil {
+		return err
+	} else if !had && text != want.Text() {
+		return fmt.Errorf("%s's private space %s is gone (%s): it was removed, so it isn't shared", user, name, people.SpaceFileName(private))
 	}
 	return nil
 }
