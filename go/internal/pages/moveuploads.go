@@ -372,10 +372,10 @@ type UploadRef struct {
 
 // The forms of a link to an upload, beside OwnUploadRE and UploadPath
 // (place.go): one in
-// angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)"),
-// and the value of an HTML srcset, a list of addresses.
+// angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)",
+// "</uploads/dev/My Deck.pdf>"), and the value of an HTML srcset, a list of addresses.
 var (
-	angleUploadRE = regexp.MustCompile(`<((?:https?://[^\s<>/]+)?/[^<>\n]*_assets/[^<>\n]*)>`)
+	angleUploadRE = regexp.MustCompile(`<((?:https?://[^\s<>/]+)?/(?:[^<>\n]*_assets|uploads)/[^<>\n]*)>`)
 	srcsetRE      = regexp.MustCompile(`(?i)\ssrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))`)
 	linkAttrRE    = regexp.MustCompile(`(?i)\s(?:src|href|poster)=$`)
 	// uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
@@ -409,7 +409,9 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 			refs = append(refs, r)
 		}
 	}
+	angled := map[int]bool{} // read whole or not at all, never up to a space
 	for _, m := range angleUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+		angled[m[2]] = true
 		add(m[2], m[3], masked[m[2]:m[3]])
 	}
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
@@ -426,7 +428,7 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 	}
 	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
 		for _, m := range re.FindAllStringIndex(masked, -1) {
-			if opensLink(masked, m[0]) && (m[1] == len(masked) || masked[m[1]] != '/') {
+			if !angled[m[0]] && standsAlone(masked, m[0], m[1]) {
 				add(m[0], m[1], masked[m[0]:m[1]])
 			}
 		}
@@ -466,6 +468,12 @@ func srcsetRefs(masked string, start, end int, add func(start, end int, target s
 		}
 		i += j + 1
 	}
+}
+
+// standsAlone: the address masked[start:end] starts a link's target
+// (opensLink) and goes on into no folder below it.
+func standsAlone(masked string, start, end int) bool {
+	return opensLink(masked, start) && (end == len(masked) || masked[end] != '/')
 }
 
 // opensLink: what comes before masked[i] starts a link's target of the
