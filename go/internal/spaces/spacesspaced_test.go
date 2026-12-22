@@ -158,10 +158,8 @@ func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 	if again, _, moves, err := w.makePrivateAgain(alice, sp, access.SpacePlace("spaces")); err == nil {
 		t.Errorf("Make private again: %v, %d moves, want refused", again, len(moves))
 	}
-	for _, pg := range []string{SpacePagesDelete, SpacePagesMove} {
-		if end, err := w.planSpaceEnd(alice, "spaces", pg, "dev", "old"); err == nil {
-			t.Errorf("End (%s): planned from %q, %d pages, want refused", pg, end.from, len(end.paths))
-		}
+	if end, err := w.planSpaceEnd(alice, "spaces"); err == nil {
+		t.Errorf("End: planned from %q, %d pages, want refused", end.from, len(end.paths))
 	}
 	spacesWriteSpace(t, w, "spaces", "members = alice:owns\nended = yes\n")
 	if ask, err := w.restoreAsk(alice, mustSpace(t, w, "spaces")); err == nil {
@@ -213,9 +211,9 @@ func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
 	alice := access.AsUser("alice")
 	data := w.Content.Cfg.Data
 	want := []string{filepath.Join(data, "dev", "sub", "y.md"), filepath.Join(data, "dev", "x.md")}
-	end, err := w.planSpaceEnd(alice, "dev", SpacePagesDelete, "", "")
-	if got := slices.Sorted(slices.Values(end.paths)); err != nil || end.from != "dev" || !end.holds || !slices.Equal(got, want) {
-		t.Errorf("End of dev: from %q, holds %v, paths %v, %v; want from dev, %v", end.from, end.holds, got, err, want)
+	end, err := w.planSpaceEnd(alice, "dev")
+	if got := slices.Sorted(slices.Values(end.paths)); err != nil || end.from != "dev" || !slices.Equal(got, want) {
+		t.Errorf("End of dev: from %q, paths %v, %v; want from dev, %v", end.from, got, err, want)
 	}
 	spacesSpacedPagesStay(t, w, pages)
 	for _, f := range want {

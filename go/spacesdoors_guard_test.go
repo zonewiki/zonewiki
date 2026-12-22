@@ -14,7 +14,7 @@ var spacesForDoors = []string{
 	"ListedSpace", "MemberNames", "SettingsRefused", "ShareTarget", "ShownAsk", "SpaceChange", "SpaceShown", "WelcomeLink",
 	// An error a door tells apart, constants a door spells (a log's file,
 	// a space's folder, what ending a space does with its pages, a limit).
-	"ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacePagesDelete", "SpacesLogFile",
+	"ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacesLogFile",
 	// Pure functions of the settings and their file a door reads or edits
 	// with (the admin page, the commands, sign-up and the reset mail).
 	"DomainAllowed", "DropOwner", "GroupLine", "LeftGroup", "OrList", "ParseSpaceEntries", "ResetTarget",
@@ -41,7 +41,7 @@ var spacesNotForDoors = []string{
 	"New", "Spaces",
 	// Exported for the wiki's tests, or by spaces for its own: no door
 	// names them, and a door asks the wiki's operation that does.
-	"CheckSpaceEntries", "EndSpaceChoice", "MadeByAdmin", "RenameGroupInFile", "ResetMailable", "SpacePagesMove",
+	"CheckSpaceEntries", "MadeByAdmin", "RenameGroupInFile", "ResetMailable",
 	// The type of adopt's refusals (AdoptSpaceChecks): zonewiki space adopt
 	// reads its fields without naming it; nor the type of AdoptFirst and
 	// the rest, which it spells as constants.

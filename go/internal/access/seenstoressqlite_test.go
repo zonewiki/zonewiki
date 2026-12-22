@@ -68,7 +68,7 @@ func TestSQLiteSeenFoldersAreThoseOfTheAskersPlaces(t *testing.T) {
 		user Asker
 		want []string
 	}{
-		{"alice", AsUser("alice"), []string{"dev", "gone", "kept", "main", "old", "~/alice/home", "~/alice/journal"}},
+		{"alice", AsUser("alice"), []string{"dev", "kept", "main", "old", "~/alice/home", "~/alice/journal"}},
 		{"bob", AsUser("bob"), []string{"main", "~/bob/home"}},
 		{"alice for main", mainOnly, []string{"main"}},
 		{"a visitor", AsUser(store.Visitor), []string{"main"}},
@@ -178,7 +178,7 @@ func TestSQLiteADamagedSpaceTakesNoOthersPages(t *testing.T) {
 	if got, err := ac.SeenPagesStrict(AsUser("alice"), ""); err == nil {
 		t.Errorf("alice's listing: %q, no error", listPastSlugs(got))
 	}
-	alices := []string{"gone/a", "kept/a", "main/a", "main/notes/b", "old/a", "~/alice/home/a", "~/alice/journal/a"}
+	alices := []string{"kept/a", "main/a", "main/notes/b", "old/a", "~/alice/home/a", "~/alice/journal/a"}
 	if got := listPastSlugs(ac.VisiblePages(AsUser("alice"))); !slices.Equal(got, alices) {
 		t.Errorf("alice finds %q, want %q", got, alices)
 	}

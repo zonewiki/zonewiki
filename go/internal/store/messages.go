@@ -22,7 +22,7 @@ const msgSequenceNoHistory said.Message = "This change reaches two spaces kept a
 
 // MsgSequenceNoStore: a change across stores reaching a place that is in
 // none of the wiki's stores (SequenceHistoryRefused, and a move's own
-// checks: pages' HistoryAcrossRefused): nothing was written.
+// checks: pages' historyAcrossRefused): nothing was written.
 const MsgSequenceNoStore said.Message = "This change reaches a place that none of the wiki's spaces keeps: nothing was written."
 
 // MsgCloneNotNow: what a clone of a space's history is told, to one who

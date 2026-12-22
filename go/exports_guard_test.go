@@ -85,8 +85,6 @@ var pagesNotUsedAbove = map[string]string{
 	"ImportLine":                   forWikiTests,
 	"LinksLeft.Error":              throughAnInterface,
 	"LinksLeft.Unwrap":             throughAnInterface,
-	"madeKeptOld.Error":            throughAnInterface,
-	"madeKeptOld.Unwrap":           throughAnInterface,
 	"copyLeftRefusal.Error":        throughAnInterface,
 	"copyLeftRefusal.Unwrap":       throughAnInterface,
 	"copyLeftRefusal.Is":           throughAnInterface,

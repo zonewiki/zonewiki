@@ -44,18 +44,14 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 	return wk
 }
 
-// endUnkeptOps: Make private of solo, and its End by Move into shed, each
-// said yes to; the folder each moves its pages into.
+// endUnkeptOps: Make private of solo, said yes to; the folder it moves its
+// pages into.
 var endUnkeptOps = []struct {
 	name, to string
 	do       func(t *testing.T, wk *spacesTestWiki) error
 }{
 	{"make private", layouttest.Private("alice", "solo"), func(t *testing.T, wk *spacesTestWiki) error {
 		return makePrivateNow(t, wk, access.AsUser("alice"), "solo")
-	}},
-	{"end by move", layouttest.Space("shed", "old"), func(t *testing.T, wk *spacesTestWiki) error {
-		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", SpacePagesMove, "shed", "old")
-		return err
 	}},
 }
 
@@ -116,8 +112,8 @@ func endUnkeptUpFront(t *testing.T, admin bool, want string) {
 // Make private is refused before anything moves where an upload of the
 // space (_assets/) isn't kept by git as it is (not committed, or git
 // off), in End's words: the page and the upload stay, the space isn't
-// ended. One kept by git goes along with the folder and its history. End by Delete or Move keeps the uploads closed with
-// the space, so the same upload doesn't stop it.
+// ended. One kept by git goes along with the folder and its history. Close keeps the
+// uploads where they are, so the same upload doesn't stop it.
 func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
@@ -149,16 +145,14 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 			}
 		}
 	}
-	for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
-		wk := endUnkeptWiki(t, true, false, "_assets/a.png")
-		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", pages, "shed", "old"); err != nil {
-			t.Errorf("end by %s: %v", pages, err)
-		}
-		wk.TakeSpacesNow()
-		sp, _ := wk.Space("solo")
-		if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, upload)); err != nil || !sp.Ended {
-			t.Errorf("end by %s: upload %v, ended %v", pages, err, sp.Ended)
-		}
+	wk := endUnkeptWiki(t, true, false, "_assets/a.png")
+	if err := spacesEndIt(t, wk, access.AsUser("alice"), "solo"); err != nil {
+		t.Errorf("close: %v", err)
+	}
+	wk.TakeSpacesNow()
+	sp, _ := wk.Space("solo")
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, upload)); err != nil || !sp.Ended {
+		t.Errorf("close: upload %v, ended %v", err, sp.Ended)
 	}
 }
 
@@ -262,21 +256,6 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 	}
 }
 
-// With git off, an upload in the space keeps Make private from being
-// done, so End's question to one alone in it doesn't offer it: it says
-// the files stay, not "choose Make private".
-func TestEndOffersNoMakePrivateWhereAnUploadIsntKept(t *testing.T) {
-	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
-	t.Parallel()
-	wk := spacesOpsWiki(t)
-	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	spacesPutTestFile(t, wk, layouttest.Uploads(layouttest.Space("shed"), "a.pdf"), "pdf")
-	want := msgSpaceEndAloneFiles.With(msgSpaceEndFilesAsk.With("The shed")).String()
-	if got := endFilesWordsAsked(t, wk, "", false); got != want {
-		t.Errorf("asked\n%q\nwant\n%q", got, want)
-	}
-}
-
 // A git that can't say what it keeps refuses, the files taken for unkept,
 // and its error goes to the log, never into the answer; the files are
 // logged once a refusal, not each time End's question asks whether Make
@@ -319,7 +298,7 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 		t.Skip("no git")
 	}
 	failed := errors.New("the file can't be written")
-	for _, stop := range []error{refusal.Refuse(msgSpaceEndHow), failed} {
+	for _, stop := range []error{refusal.Refuse(msgSpaceMainEnds), failed} {
 		wk := endUnkeptWiki(t, true, true, "notes.txt")
 		var mk makePrivate
 		var err error
@@ -341,7 +320,7 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 		said := msgMakePrivateUnkept.With(mk.to, mk.from)
 		re, ok := refusal.RefusalOf(err)
 		switch {
-		case stop != failed && (!ok || re.Kind != refusal.RefusedConflict || re.Text() != msgStoppedWhy.With(said, msgSpaceEndHow.With().String()).String()):
+		case stop != failed && (!ok || re.Kind != refusal.RefusedConflict || re.Text() != msgStoppedWhy.With(said, msgSpaceMainEnds.With().String()).String()):
 			t.Errorf("stopped by a refusal: told %v", err)
 		case stop == failed && (ok || !errors.Is(err, failed) || !strings.HasPrefix(err.Error(), said.String())):
 			t.Errorf("stopped by a failure: told %v", err)

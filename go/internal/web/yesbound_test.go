@@ -66,8 +66,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 			return wk.Spaces.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func(ph shared.PagesHeld) error {
-			_, err := wk.Spaces.EndSpaceOp(ph, alice, "yard", "", "", "", "", false)
-			return err
+			return wk.Spaces.EndSpaceOp(ph, alice, "yard", "")
 		}},
 		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func(ph shared.PagesHeld) error { return wk.Spaces.MakePrivateOp(ph, alice, "shed", "") }},
 		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func(shared.PagesHeld) error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},

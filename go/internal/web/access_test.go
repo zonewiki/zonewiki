@@ -19,7 +19,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -269,7 +268,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 }
 
 // endsDuring: write, started while alice ends the space garden (under
-// the page lock, as its route holds it), its pages deleted: it waits for the
+// the page lock, as its route holds it): it waits for the
 // end; what it answered after.
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
@@ -283,8 +282,8 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 			t.Fatal("the write didn't wait for the end")
 		case <-time.After(300 * time.Millisecond):
 		}
-		_, err = wk.Spaces.EndSpaceOp(ph, alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
-		_, err = wk.Spaces.EndSpaceOp(ph, alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
+		err = wk.Spaces.EndSpaceOp(ph, alice, "garden", "")
+		err = wk.Spaces.EndSpaceOp(ph, alice, "garden", wikitest.AskDigest(t, err))
 	})
 	if err != nil {
 		t.Fatal(err)

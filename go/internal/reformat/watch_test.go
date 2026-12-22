@@ -90,7 +90,7 @@ func TestReformatWatchRekeyed(t *testing.T) {
 	}
 }
 
-// A space ended before the format (no file, no folder left) is no space
+// A space closed before the format (no file, no folder left) is no space
 // of the new layout: its pages' watches, seen marks and mentions are an
 // orphan's, dropped and counted, and stop nothing.
 func TestReformatWatchEndedSpaceIsOrphan(t *testing.T) {

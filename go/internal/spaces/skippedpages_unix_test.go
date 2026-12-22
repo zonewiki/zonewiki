@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
@@ -150,57 +149,4 @@ func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
 		})
 		spacesS3Still(t, wk, layouttest.Space("shed", "beds.md"))
 	})
-}
-
-// An end that moves the pages into another space, where the listing
-// skipped an entry, moves none and doesn't end it (the end's moves): with
-// a page beside it, and where it is the space's only page, so no move
-// would be tried at all.
-func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
-	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
-	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
-		for _, alone := range []bool{false, true} {
-			wk := spacesOpsWiki(t)
-			spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-			if alone {
-				if err := os.Remove(filepath.Join(wk.Cfg.Data, "garden", "beds.md")); err != nil {
-					t.Fatal(err)
-				}
-			}
-			skip(t, wk, layouttest.Space("garden", "deep/odd.md"))
-			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds")
-			spacesS3Refused(t, "End", err)
-			if sp, _ := wk.Space("garden"); sp.Ended {
-				t.Errorf("alone %v: the garden ended", alone)
-			}
-		}
-	})
-}
-
-// An end that moves the pages into a folder that can't be looked at
-// (its space's folder, or a folder on its way, can't be listed) takes it
-// for none in the way no more: it moves nothing and doesn't end
-// (moveFolderInto), and its answer doesn't name the wiki's folder on the
-// host (as a failed mkdir's would).
-func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
-	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
-	if !modetest.FolderModeHolds(t) {
-		t.Skip("this process lists a folder past its mode")
-	}
-	for locked, folder := range map[string]string{layouttest.Space("shed"): "beds", layouttest.Space("shed", "deep"): "deep/beds"} {
-		wk := spacesOpsWiki(t)
-		spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-		spacesPutFile(t, wk, layouttest.Space("shed", "tools.md"), []byte("# Tools\n"))
-		spacesPutFile(t, wk, layouttest.Space("shed", "deep/x.md"), []byte("# X\n"))
-		spacesS3Lock(t, wk, locked)
-		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", folder)
-		spacesS3Refused(t, "End", err)
-		if err != nil && strings.Contains(err.Error(), wk.Cfg.Data) {
-			t.Errorf("%s: the answer names the wiki's folder: %v", folder, err)
-		}
-		spacesS3Still(t, wk, layouttest.Space("garden", "beds.md"))
-		if sp, _ := wk.Space("garden"); sp.Ended {
-			t.Errorf("%s: the garden ended", folder)
-		}
-	}
 }

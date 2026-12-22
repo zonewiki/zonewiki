@@ -1,156 +1,29 @@
-// What a space's end does to its folder's pages (docs/spec/users.md, A
-// space ended): moved into another place's folder (moveFolderInto) or
-// deleted (deletePlaceFolder), with the pages' own steps (the pending
-// pages kept, the folder's move, the watches); what no page shows is
-// removed after them, and whether a folder may move or holds anything is
-// asked, by placefolders.go. This file uses nothing groups.go declares
+// What Make private does to the folder of the made space it leaves
+// (docs/spec/spaces.md): its pages deleted with what no page shows
+// (deletePlaceFolder), the pending ones kept in git first; whether a folder
+// holds anything is asked, and it is removed, by placefolders.go. This file uses nothing groups.go declares
 // (TestAPlacesFolderNeedsNoGroupsPage).
 
 package spaces
 
 import (
-	"errors"
-	"fmt"
-	"path/filepath"
-	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 )
 
-// moveFolderInto moves the pages of a place's folder from (paths, their
-// files: FolderHolds) to folder, a folder of another place that isn't
-// there yet, with the links on that place's pages re-pointed and the files
-// they show, so who sees that place sees them; what else is left in from,
-// but its uploads, is deleted with it: its caller has refused a folder
-// holding anything the history doesn't keep as it is (endUnkeptRefused), so it
-// stays in git. The links on the pages of every other
-// place stay as they were: who reads there isn't told where the pages
-// went, and nothing is written in a place the mover may not be in. Its
-// uploads (_assets/) stay where they are, the originals of the copies the
-// pages took along too, closed with the space (RemovePlaceFolder). Which
-// place folder is in, and whether user may move the pages there, is the
-// caller's to have asked. plain is the links the caller's question listed
-// that the move writes as their words: where it would write others, nothing
-// is moved (folderMoveYes). moved is the message of the commit that brings
-// the pages in, which who is in the other place reads: it says nothing of
-// the place they came from. Where folder lies in another store than from,
-// that commit is the first part of a sequence (MoveFolderSaid), and out
-// the message of its second, which takes the pages from from's store and
-// names nothing of folder's. left is the message of the commit that
-// touches from alone, doing a log line's. Returns why nothing moved (err),
-// or that the pages moved but an old copy stayed in from (err too:
-// copiesLeftRefusal, nothing after the move done, so the space isn't
-// ended), or that it moved but not all of it is committed, or the rest
-// of from is left there (uncommitted).
-func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, plain map[string][]string, moved, out, left, doing string) (uncommitted, err error) {
-	// The name judged without a file (FolderNameFor): what is in the folder the
-	// store says (FolderUse), on every store. The caller asked that user
-	// writes in the folder's place; one they don't see (it changed
-	// meanwhile) is answered by the name alone, the store not asked.
-	if sps.FolderNameFor(user, folder) != access.NameKept {
-		return nil, sps.UnsafeRefusal(user, folder+"/page", folder, true)
-	}
-	// A look refused is no folder free: only "nothing there" is.
-	if held, _, err := sps.FolderUse(folder); err != nil {
-		oplog.Logf("%s: %v", doing, err)
-		return nil, fmt.Errorf("%s can't be looked at, so nothing is moved there", folder)
-	} else if held {
-		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
-	}
-	if err := sps.FolderMoveRefused(user, from, folder); err != nil {
-		return nil, err
-	}
-	if len(paths) > 0 {
-		keep := func() error {
-			_, err := sps.KeepPendingPages(ph, paths, from+"/")
-			return err
-		}
-		yes, err := sps.folderMoveYes(user, from, folder, plain)
-		if err != nil {
-			return nil, err
-		}
-		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, yes, keep); err != nil {
-			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
-				return nil, err // nothing moved
-			}
-			uncommitted = err
-			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
-		}
-		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
-		if left, notWhole, pending, unknown := pages.OldCopiesKept(uncommitted); left || pending || unknown {
-			return nil, sps.copiesLeftRefusal(from, folder, left, notWhole, unknown, uncommitted) // the space keeps the copy, open
-		}
-	}
-	// What else is left is deleted with the folder, but for its task folder
-	// and its uploads (RemovePlaceFolder): kept in git, as planSpaceEnd
-	// refused it otherwise (endUnkeptRefused). All or none: where nothing of
-	// it was deleted, the answer says the pages moved and the rest is left.
-	if err := sps.RemovePlaceFolder(user, from, left, true); err != nil {
-		if !pagefiles.WrittenAnyway(err) {
-			err = pagefiles.WriteFailed(msgShareFolderLeft.With(from).String(), err)
-		}
-		uncommitted = pages.ErrOrElse(uncommitted, err)
-	}
-	return uncommitted, nil
-}
-
-// copiesLeftRefusal: the answer to an end whose move across stores kept
-// old copies in from (pages.OldCopiesKept, whatever else it answered):
-// the pages moved, the copies named as the folder lists them now (from
-// itself where it lists none), and nothing after the move was done, so
-// the space holds them, open, until it is ended again: once they are
-// removed where one is left as changed meanwhile, removed after the new
-// copy is checked to have everything where one is left as a write
-// beside the new failed (notWhole: the old may be the only copy), after
-// the next start where none is (unknown: whether the start takes them
-// away can't be told). uncommitted: what the move
-// answered too; where a commit of it failed (storage.ErrNotCommitted)
-// the answer says the pages in folder aren't committed. Who ends a
-// space by moving its pages is in it, so sees the names.
-func (sps *Spaces) copiesLeftRefusal(from, folder string, left, notWhole, unknown bool, uncommitted error) error {
-	paths, _, _ := sps.FolderHolds(from)
-	var names []string
-	for _, p := range paths {
-		if rel, ok := sps.WikiRel(p); ok {
-			names = append(names, strings.TrimSuffix(filepath.ToSlash(rel), ".md"))
-		}
-	}
-	if len(names) == 0 {
-		names = []string{from}
-	}
-	note := ""
-	if errors.Is(uncommitted, storage.ErrNotCommitted) {
-		note = msgSpaceEndCopyNotCommitted.With(folder).String()
-	}
-	switch {
-	case left && notWhole:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyNotWhole, strings.Join(names, ", "), note)
-	case left:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "), note)
-	case unknown:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyUnknown, strings.Join(names, ", "), note)
-	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyPending, strings.Join(names, ", "), note)
-}
-
 // deletePlaceFolder deletes the pages of a place's folder (paths:
-// FolderHolds) and what else is in it but its task folder, and but its
-// uploads where keepUploads (End's: they come back with Restore, for the
-// pages restored from its Deleted Pages too), in one commit with the
-// message given; what it deletes stays in git where its caller asked
-// (endUnkeptRefused; Make private's end deletes its uploads unasked). Returns why nothing was
-// deleted (err), or that it was but isn't committed (uncommitted).
-func (sps *Spaces) deletePlaceFolder(ph shared.PagesHeld, user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
+// FolderHolds) and what else is in it but its task folder, its uploads too,
+// in one commit with the message given: the half Make private leaves. What
+// it deletes stays in git, as its caller asked (makePrivateUnkept). Returns
+// why nothing was deleted (err), or that it was but isn't committed
+// (uncommitted).
+func (sps *Spaces) deletePlaceFolder(ph shared.PagesHeld, user access.Asker, folder string, paths []string, message string) (uncommitted, err error) {
 	if _, err := sps.KeepPendingPages(ph, paths, folder+"/"); err != nil {
 		return nil, err
 	}
-	if err := sps.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {
+	if err := sps.RemovePlaceFolder(user, folder, message, false); err != nil {
 		if !pagefiles.WrittenAnyway(err) {
 			return nil, err
 		}

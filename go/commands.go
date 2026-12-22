@@ -1120,7 +1120,7 @@ func spaceLine(wk *wiki.Wiki, sp wiki.Space) string {
 	}
 	switch {
 	case sp.Ended:
-		return line + ": ended"
+		return line + ": closed"
 	case sp.Broken != "":
 		return line + ": its file can't be read: " + sp.Broken
 	}

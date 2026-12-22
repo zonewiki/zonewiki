@@ -135,9 +135,6 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 			if err := wk.MakePrivateOp(ph, alice, "barn", ""); !spacesRefusedWith(err, refusal.RefusedExists) || strings.Contains(err.Error(), "you removed") {
 				t.Errorf("Make private: %v", err)
 			}
-			if _, err := wk.moveFolderInto(ph, alice, "barn", "~/alice/barn", nil, nil, "Move", "Out", "Left", "moving"); err == nil {
-				t.Error("moveFolderInto went ahead")
-			}
 			if what != "other case" {
 				home := filepath.Join(wk.Cfg.Data, "~", "dana", "home")
 				if err := errors.Join(os.Mkdir(filepath.Dir(home), 0o755), plant(home)); err != nil {
@@ -286,24 +283,18 @@ func TestAnEndIsRefusedOverWhatNoStoreKeeps(t *testing.T) {
 	}
 }
 
-// placeLeftEnd: alice ends barn: refused with nothing asked, whatever she
-// says of its pages, or asked and ended.
+// placeLeftEnd: alice ends barn: refused with nothing asked, or asked and
+// ended.
 func placeLeftEnd(t *testing.T, wk *spacesTestWiki, refused bool) {
 	t.Helper()
-	for _, pages := range []string{"", SpacePagesDelete} {
-		said, err := placeOnDiskYes(wk, func(ph shared.PagesHeld, yes string) error {
-			_, err := wk.EndSpaceOp(ph, access.AsUser("alice"), "barn", pages, "", "", yes, false)
-			return err
-		})
-		if !refused {
-			if said == "" || err != nil {
-				t.Errorf("asked %q, then %v; want it ended", said, err)
-			}
-			break
-		}
-		if said != "" || err == nil || !strings.HasPrefix(err.Error(), "Nothing was deleted: what is in barn couldn't all be read") {
-			t.Errorf("pages %q: asked %q, then %v; want it refused as unread", pages, said, err)
-		}
+	said, err := placeOnDiskYes(wk, func(ph shared.PagesHeld, yes string) error {
+		return wk.EndSpaceOp(ph, access.AsUser("alice"), "barn", yes)
+	})
+	switch {
+	case !refused && (said == "" || err != nil):
+		t.Errorf("asked %q, then %v; want it ended", said, err)
+	case refused && (said != "" || err == nil || !strings.HasPrefix(err.Error(), "Nothing was deleted: what is in barn couldn't all be read")):
+		t.Errorf("asked %q, then %v; want it refused as unread", said, err)
 	}
 	if sp, _ := wk.Space("barn"); sp.Ended == refused {
 		t.Errorf("ended: %v", sp.Ended)

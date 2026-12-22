@@ -67,13 +67,13 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	if err := pg.HistoryAcrossRefused(slug, newSlug); err != nil {
+	if err := pg.historyAcrossRefused(slug, newSlug); err != nil {
 		return err
 	}
 	return pg.checkReaders(user, map[string]string{slug: newSlug}, yes)
 }
 
-// HistoryAcrossRefused: the refusal of a move of old (a page's slug, a
+// historyAcrossRefused: the refusal of a move of old (a page's slug, a
 // folder's) to new where they lie in different stores and one of them
 // keeps no history (store.SequenceHistoryRefused): asked with the move's
 // other checks, before its question, so the dialog says it; a refusal
@@ -83,7 +83,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // passes and lands as one commit (movedAcross: the store takes the
 // spaces' names out of its words, and the doors hide what a reader may
 // not see, as under format 1-3's OneStore).
-func (pg *Pages) HistoryAcrossRefused(old, new string) error {
+func (pg *Pages) historyAcrossRefused(old, new string) error {
 	a := pg.movedAcross(false, old, new)
 	if !a.oldOK || !a.newOK {
 		oplog.Logf("a move refused: %q or %q is in none of the wiki's stores", old, new)
@@ -220,7 +220,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.UploadsRefused(moved); err != nil {
 		return nil, err
 	}
-	if err := pg.HistoryAcrossRefused(folder, newFolder); err != nil {
+	if err := pg.historyAcrossRefused(folder, newFolder); err != nil {
 		return nil, err
 	}
 	if err := pg.checkReaders(user, moved, yes); err != nil {

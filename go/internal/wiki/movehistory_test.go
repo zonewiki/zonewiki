@@ -6,7 +6,6 @@ package wiki
 // old space's, read at the old name there.
 
 import (
-	"errors"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -14,7 +13,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -88,16 +86,6 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	if len(q) != 1 || history.VersionLabel(q[0], q) != commitwords.MovedInMessage {
 		t.Errorf("carol's history of a page from alice's own space: %+v", q)
 	}
-
-	ended := gitOpsWiki(t)
-	writeSpace(t, ended, "shed", "members = alice:owns\n")
-	commitText(t, ended, "alice", layouttest.Space("garden", "beds.md"), "# Beds\n\nmore\n", "Update garden/beds")
-	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", spaces.SpacePagesMove, "shed", "old-garden"); err != nil {
-		t.Fatal(err)
-	}
-	if log := logOf(ended, access.AsUser("alice"), layouttest.Space("shed", "old-garden/beds.md")); len(log) != 1 {
-		t.Errorf("an ended space's page in shed: %d versions, want the move alone", len(log))
-	}
 }
 
 // opsWiki: membersWiki (alice in dev and ops, bob in design, carol in dev
@@ -111,20 +99,6 @@ func opsWiki(t *testing.T) *Wiki {
 	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	writeTestPage(t, wk, layouttest.Space("garden", "beds.md"))
 	return wk
-}
-
-// endIt: the space name ended by user as asked, with the yes.
-func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (ended string, err error) {
-	t.Helper()
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, err = wk.Spaces.EndSpaceOp(ph, user, name, pages, to, folder, "", false)
-		var ask *shared.AskError
-		if !errors.As(err, &ask) {
-			return
-		}
-		ended, err = wk.Spaces.EndSpaceOp(ph, user, name, pages, to, folder, ask.Digest(), false)
-	})
-	return ended, err
 }
 
 // gitOpsWiki: opsWiki with git, garden's page committed.

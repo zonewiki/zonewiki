@@ -63,13 +63,12 @@ func cloneJudgeCheck(t *testing.T, ac *Access, cases []cloneJudgeCase) {
 }
 
 var (
-	cloneYes   = CloneAnswer{Verdict: Clones}
-	cloneNo    = CloneAnswer{}
-	cloneEnded = CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded.With()}
+	cloneYes = CloneAnswer{Verdict: Clones}
+	cloneNo  = CloneAnswer{}
 )
 
-// The judge's table (design-9 section 5): who clones which store, who
-// finds it not there, and who is told it is closed, every kind of asker at
+// The judge's table (design-9 section 5): who clones which store and
+// who finds it not there, a closed space's owner too, every kind of asker at
 // every kind of key.
 func TestClonesStoreTable(t *testing.T) {
 	ac := cloneJudgeAccess(t)
@@ -93,8 +92,8 @@ func TestClonesStoreTable(t *testing.T) {
 		{"an admin at main", AsUser("dana"), "main", cloneYes},
 		{"a viewer at main", AsUser("vera"), "main", cloneYes},
 		{"a disabled user at main", AsUser("carol"), "main", cloneNo},
-		{"the owner of an ended space", alice, "garden", cloneEnded},
-		{"a member of an ended space", AsUser("bob"), "garden", cloneEnded},
+		{"the owner of an ended space", alice, "garden", cloneNo},
+		{"a member of an ended space", AsUser("bob"), "garden", cloneNo},
 		{"one outside an ended space", AsUser("frank"), "garden", cloneNo},
 		{"an admin at an ended space", AsUser("dana"), "garden", cloneNo},
 		{"anyone at a broken space file", alice, "broken", cloneNo},
@@ -344,7 +343,7 @@ func TestCloneRunsOnlyWhenJudged(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	for _, c := range []cloneJudgeCase{
 		{"one outside", AsUser("frank"), "garden", cloneNo},
-		{"a member of an ended space", AsUser("bob"), "garden", cloneEnded},
+		{"a member of an ended space", AsUser("bob"), "garden", cloneNo},
 		{"a disabled member", AsUser("carol"), "dev", cloneNo},
 		// 9e's rules of main's task history, through the one call: a
 		// visitor, a name with no account and Zonewiki's own "" read

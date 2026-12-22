@@ -457,7 +457,8 @@ func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
 	if !errors.Is(err, ErrMoveCopiesNotWhole) || errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesNotWhole.With(msgMoveCopyAt.With("dev/a").String()).String() {
 		t.Errorf("moveWaits answers %v, want the copy dev/a named, not whole", err)
 	}
-	if _, notWhole, _, _ := OldCopiesKept(oldCopiesKept(store.SequenceLanded{ID: "x", Stopped: true}, "dev/a")); !notWhole {
+	var l *LinksLeft
+	if !errors.As(oldCopiesKept(store.SequenceLanded{ID: "x", Stopped: true}, "dev/a"), &l) || !l.oldNotWhole {
 		t.Error("a move stopped by a failed write beside it isn't said not whole")
 	}
 }

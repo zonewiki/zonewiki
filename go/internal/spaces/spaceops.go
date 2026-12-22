@@ -1,29 +1,30 @@
-// Making, managing, leaving and ending a space (docs/spec/users.md, Making
+// Making, managing, leaving and closing a space (docs/spec/users.md, Making
 // and managing a space): the operations the Spaces page (/spaces, spacesweb.go) and the
 // command zonewiki space ask, each with the place it changes. Whoever may
 // write makes a space and owns it; its owners, and an admin who isn't in
-// it, change its member list and title and end it; its owners alone mark
+// it, change its member list and title and close it; its owners alone mark
 // it listed (SpaceListedOp); whoever its list names leaves it. Every one of these is a write, so a viewer who owns, or a
 // connection that only reads, changes nothing. A space keeps an owner: no
 // change leaves its list without an entry that owns. A change that takes
 // the space from anyone, or shows it to anyone new, is asked first
-// (AskError), and so is an end.
+// (AskError), and so are closing it and reopening it.
 //
-// A space's name is its folder and the path its history is read under, so
+// A space's name is its folder (dev/, a repository of its own; spaces/dev/
+// in a wiki kept whole) and the path its history is read under, so
 // it is taken for good (SpaceNameTaken; the one exception: Share… taking
-// back a name Make private ended, shareTakesBack): an ended space keeps its file,
-// with ended = yes, its list as it stood, closed (ListOf): its members read
-// its history and nobody changes anything in it, until an owner of it or
-// an admin restores it (RestoreSpaceOp). The file is written first and
+// back a name Make private ended, shareTakesBack): a closed space keeps its file,
+// with ended = yes, its list as it stood (ListOf) and everything in it, and
+// nobody opens it, until an owner of it or an admin reopens it
+// (RestoreSpaceOp). The file is written first and
 // the folder after, so a stop in between leaves a space without pages,
 // never pages without their space. To anyone who isn't in a space and
 // isn't an admin it is not there: every refusal about one reads as for a
 // space that isn't.
 //
 // The file itself, its lookups and the log are access/spacefile.go's; who an
-// entry takes in access/membership.go's; what is done to the folder when a space
-// ends spacefolders.go's and access/placefolders.go's. Ending and
-// restoring a space is spaceend.go's; a private space made, renamed and
+// entry takes in access/membership.go's; what Make private does to the folder it
+// leaves spacefolders.go's and access/placefolders.go's. Closing and
+// reopening a space is spaceend.go's; a private space made, renamed and
 // removed spaceprivate.go's; Make shared… spaceshare.go's; Make private
 // spacemakeprivate.go's.
 
@@ -359,8 +360,8 @@ func spaceHomeText(title string) string {
 // ends it: one of its owners (OwnedBy), or an admin, who manages every
 // space without being in it, through a connection only the spaces it
 // reaches (AdminAt). An ended space is managed by no one: its
-// list stays as it stood until it is restored (RestoreSpaceOp), and one
-// a change waiting ends is managed by no one from then on (UnderBoth).
+// list stays as it stood until it is reopened (RestoreSpaceOp), and one
+// a change waiting closes is managed by no one from then on (UnderBoth).
 func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := sps.spaceOf(name)
@@ -377,16 +378,20 @@ func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 // spaceToManage: the space name as its file says and its place, for user,
 // who manages it (ManagesSpace) and may write; to anyone else who isn't in
 // it there is no such space, and to one who is but doesn't manage it, or
-// changes nothing, the refusal says so: of an ended space, to its members
-// and an admin whose connection reaches it (AdminAt), that it has ended.
+// changes nothing, the refusal says so. A closed space is said to be closed
+// to who may reopen it (RestoresSpace), one Make private ended to its owner
+// and an admin whose connection reaches it (AdminAt); to its other members
+// it isn't there.
 func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, place.Place, error) {
 	p, _ := managedPlace(name)
 	if !sps.ManagesSpace(user, name) {
 		sp, there := sps.spaceOf(name)
 		switch s := sps.Settings(); {
 		case !there || s.Users[user.Name] == nil:
-		case sp.Ended && (sps.Sees(p, user) || sps.AdminAt(user, p)):
-			return people.Space{}, place.Place{}, pages.ErrOrElse(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
+		case sp.EndedPrivate && (sps.Sees(p, user) || sps.AdminAt(user, p)):
+			return people.Space{}, place.Place{}, madePrivateRefused(sp)
+		case sps.RestoresSpace(user, name):
+			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
 		case sps.Sees(p, user):
 			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
@@ -735,7 +740,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	return name, sps.writeNewSpace("", name, "", entries)
 }
 
-// spaceFolderHolds: the folder spaces/<name> lies there as a folder, as
+// spaceFolderHolds: the space's folder (SpaceFolder: spaces/<name>, or <name> alone) lies there as a folder, as
 // the store tells: holding something (FolderUse), or empty where a disk
 // keeps one, which takes the name (FolderLies, the store's Taken) and so
 // is one to take (docs/spec/users.md). Taken folds case, so an empty one
@@ -786,7 +791,7 @@ func (sps *Spaces) spacePathOtherCase(rel string) bool {
 	return false
 }
 
-// FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and
+// FolderFreeToTake: the space's folder (SpaceFolder: spaces/<name>, or <name> alone) lies there, exactly so, and
 // nothing but it and its history takes the name (nameFreeButFolder).
 func (sps *Spaces) FolderFreeToTake(name string) bool {
 	return sps.spaceFolderHolds(name) && sps.nameFreeButFolder(name) == nil

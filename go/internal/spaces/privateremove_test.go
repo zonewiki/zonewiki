@@ -316,11 +316,11 @@ func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := strings.TrimPrefix(filepath.Dir(dir), wk.Cfg.Data+"/") + "/"
-	if _, err := wk.EndSpaceOp(ph, access.AsUser("dana"), "dev", "", "", "", "", false); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
+	if err := wk.EndSpaceOp(ph, access.AsUser("dana"), "dev", ""); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
 		t.Errorf("an admin outside the space: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = people.RoleAdmin // in dev, to manage it
-	if _, err := wk.EndSpaceOp(ph, access.AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
+	if err := wk.EndSpaceOp(ph, access.AsUser("alice"), "dev", ""); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
 		t.Errorf("a member: %v", err)
 	}
 }

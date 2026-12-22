@@ -52,7 +52,7 @@ func TestRescanOnSettingsTaken(t *testing.T) {
 	}
 }
 
-// A space ended (its file gone, the settings reloaded): its store is no
+// A space closed (its file gone, the settings reloaded): its store is no
 // key from then on, its folder left as it is.
 func TestRescanAfterSpaceEnded(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")

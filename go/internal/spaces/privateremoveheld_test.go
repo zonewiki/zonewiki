@@ -30,10 +30,8 @@ func TestRemovingAPrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	}
 }
 
-// Ending a space (its pages deleted), ending one with no pages by moving
-// it into another (the loft into the shed: no page's move asks for the
-// lock there, only EndSpaceOp) and Make private of one with no pages (the
-// loft) refuse another wiki's page lock, even with the yes to their
+// Closing a space, one with no pages too (the loft), and Make private of
+// that one refuse another wiki's page lock, even with the yes to their
 // question: both spaces stay as they were, nothing is written (not the
 // private space's file, no commit), and Make private is refused by its
 // own check, before it writes the private space's file.
@@ -42,16 +40,16 @@ func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
 	wk, other := makePrivateWiki(t), makePrivateWiki(t)
 	spacesWriteSpace(t, wk, "loft", "title = The loft\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
-	endYes := spacesEndSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
-	moveYes := spacesEndSpaceYes(wk, alice, "loft", SpacePagesMove, "shed", "old-loft")
+	endYes := spacesEndSpaceYes(wk, alice, "shed")
+	loftYes := spacesEndSpaceYes(wk, alice, "loft")
 	privateYes := wk.MakePrivateYes(alice, "loft")
 	head := storetest.HeadSHA(t, wk.Store, "shed")
 	theirs := sharedtest.HoldPages(t, other)
-	if _, err := wk.EndSpaceOp(theirs, alice, "shed", SpacePagesDelete, "", "", endYes, false); err == nil {
+	if err := wk.EndSpaceOp(theirs, alice, "shed", endYes); err == nil {
 		t.Error("ended under another wiki's lock")
 	}
-	if _, err := wk.EndSpaceOp(theirs, alice, "loft", SpacePagesMove, "shed", "old-loft", moveYes, false); err == nil {
-		t.Error("ended the loft into the shed under another wiki's lock")
+	if err := wk.EndSpaceOp(theirs, alice, "loft", loftYes); err == nil {
+		t.Error("ended the loft, which holds no pages, under another wiki's lock")
 	}
 	if err := wk.MakePrivateOp(theirs, alice, "loft", privateYes); err == nil || !strings.HasPrefix(err.Error(), "MakePrivateOp: ") {
 		t.Errorf("made private under another wiki's lock, or not refused by MakePrivateOp's own check: %v", err)

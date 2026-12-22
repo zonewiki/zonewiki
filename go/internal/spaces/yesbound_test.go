@@ -37,12 +37,12 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 		wk := yesBoundSpaces(t, lists)
 		alice := access.AsUser("alice")
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			yes := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
+			yes := spacesEndSpaceYes(wk, alice, "shed")
 			var ask *shared.AskError
-			if _, err := wk.EndSpaceOp(ph, alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
+			if err := wk.EndSpaceOp(ph, alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 				t.Errorf("lists %v: the shed's yes for the barn: %v", lists, err)
 			}
-			if _, err := wk.EndSpaceOp(ph, alice, "shed", "", "", "", yes, false); err != nil || !mustSpace(t, wk, "shed").Ended {
+			if err := wk.EndSpaceOp(ph, alice, "shed", yes); err != nil || !mustSpace(t, wk, "shed").Ended {
 				t.Errorf("lists %v: the shed's own yes: %v", lists, err)
 			}
 		})
@@ -56,7 +56,7 @@ func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 	wk := yesBoundSpaces(t, true)
 	alice := access.AsUser("alice")
 	for _, name := range []string{"shed", "barn"} {
-		if _, err := spacesEndIt(t, wk, alice, name, "", "", ""); err != nil {
+		if err := spacesEndIt(t, wk, alice, name); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,15 +108,15 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 }
 
 // spacesEndSpaceYes: the yes to the end of the space name as user asks
-// for it, not in sharing mode (the Digest of EndSpaceOp's question); ""
+// for it (the Digest of EndSpaceOp's question); ""
 // where the end is refused. The wiki's tests, which can't plan an end,
 // take the yes from EndSpaceOp's question (endIt).
-func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name, pages, to, folderText string) string {
-	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
+func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name string) string {
+	end, err := wk.planClose(user, name)
 	if err != nil {
 		return ""
 	}
-	return wk.endAsked(end, to).Digest()
+	return wk.endAsked(end).Digest()
 }
 
 // spacesRestoreSpaceYes: the yes to restoring the space name as user asks

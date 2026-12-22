@@ -57,7 +57,7 @@ type spacesView struct {
 	Spaces         []spaceRow           // the spaces the user is in, but the archived ones
 	Archived       []spaceRow           // the archived spaces the user is in: Archived
 	Others         []spaceRow           // an admin's: every other space there is, but the ended ones
-	Ended          []spaceRow           // the ended spaces the user is in, an admin's every one: Ended
+	Ended          []spaceRow           // the closed spaces the user may reopen, an admin's every one (EndedSpaces): Closed
 	Listed         []spaces.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
 	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
@@ -75,10 +75,6 @@ type spacesView struct {
 	NewOnlyMe                     bool // Only me was chosen
 }
 
-// target: a space an ended space's pages can go to: its name, which the
-// form sends, and its title and name, which it shows (SpaceLabel).
-type target struct{ Name, Label string }
-
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	spaces.SpaceShown
@@ -87,7 +83,6 @@ type spaceRow struct {
 	Counted     bool                 // more people than namedMost: said by their number
 	Changes     []spaces.SpaceChange // the changes to its list, newest first (Manage…)
 	SeesChanges bool                 // who it is shown to is in it or manages it: Manage… lists Changes
-	EndTargets  []target             // where its pages may go when it ends: the other spaces the user writes in
 	MakePrivate bool                 // Manage… offers Make private (OffersMakePrivate), never in sharing mode
 }
 
@@ -141,7 +136,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	case "unarchived":
 		return "Unarchived " + sp.Title + ": its members write in it again as their roles say."
 	case "restored":
-		return "Restored the space " + sp.Title + ". Its pages are in its Deleted Pages, to restore from there."
+		return "Reopened " + sp.Title + ": its members see it again."
 	}
 	return ""
 }
@@ -149,7 +144,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 // spacesDoneSaid: what a change that names no space did (spacesDone).
 var spacesDoneSaid = map[string]string{
 	"left":            "You left the space. Its owners can put you back.",
-	"ended":           "Removed the space. Its name stays taken.",
+	"ended":           "Closed the space. It is kept under Closed, to reopen from there.",
 	"private-removed": "Removed the private space: its pages are a folder of Private again.",
 }
 
@@ -197,20 +192,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	}
 	changes, l := sv.wk.Spaces.SpacesChanges(user, names...), sv.wk.Store.Layout()
 	v.Spaces = spaceRows(l, mine, changes)
-	// Where an ended space's pages may go: the made spaces the user writes
-	// in, then the main space where they write in it; never the space
-	// itself.
-	var targets []target
-	for _, sp := range mine {
-		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Access.Writes(p, user) {
-			targets = append(targets, target{sp.Name, sv.wk.Access.SpaceLabel(p)})
-		}
-	}
-	if main := place.Everyone(); sv.wk.Access.Sees(main, user) && sv.wk.Access.Writes(main, user) {
-		targets = append(targets, target{place.MainSpaceName, "the main space"})
-	}
 	for i := range v.Spaces {
-		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
 		v.Spaces[i].MakePrivate = !rq.Sharing && sv.wk.Spaces.OffersMakePrivate(user, v.Spaces[i].Name)
 	}
 	v.Others, v.Ended = spaceRows(l, others, changes), spaceRows(l, ended, changes)
@@ -517,27 +499,28 @@ func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/spaces?done=left", http.StatusSeeOther)
 }
 
-// spaceEndRoute: POST /spaces/{space}/end: the space ends, its pages
-// deleted or moved as the form says (EndSpaceOp), asked first; confirmed
-// is what the question was about. Under the page lock
-// (writesPages).
+// spaceEndRoute: POST /spaces/{space}/end: Close…, the space closed with
+// everything in it kept (EndSpaceOp), asked first; confirmed is the yes to
+// that question (its Digest). Under the page lock (writesPages).
 func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, pageFate, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
-	_, err := sv.wk.Spaces.EndSpaceOp(ph, userOf(r), name, pageFate, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
-	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
-		err = nil // done, but not all of it committed: it shows in Uncommitted
-	}
+	name := r.PathValue("space")
+	sv.spaceStepped(w, r, name, "end", "/spaces?done=ended", sv.wk.Spaces.EndSpaceOp(ph, userOf(r), name, r.PostFormValue("confirmed")))
+}
+
+// spaceStepped: the answer to a step of the space name (its route's last
+// word) that asked first or was made (err): its question's form, which
+// sends the yes (confirmed), a refusal, or the page then.
+func (sv *Server) spaceStepped(w http.ResponseWriter, r *http.Request, name, step, then string, err error) {
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
-			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pageFate, "to": to,
-				"folder": folder, "confirmed": ask.Digest()}}
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/" + step, Fields: map[string]string{"confirmed": ask.Digest()}}
 		})
 		return
 	}
-	http.Redirect(w, r, "/spaces?done=ended", http.StatusSeeOther)
+	http.Redirect(w, r, then, http.StatusSeeOther)
 }
 
 // spaceMakePrivateRoute: POST /spaces/{space}/make-private: the made
@@ -556,30 +539,17 @@ func (sv *Server) spaceMakePrivateRoute(ph shared.PagesHeld, w http.ResponseWrit
 	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
-	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
-			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/make-private",
-				Fields: map[string]string{"confirmed": ask.Digest()}}
-		})
-		return
-	}
-	http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(name), http.StatusSeeOther)
+	sv.spaceStepped(w, r, name, "make-private", "/spaces?done=private-made&private="+url.QueryEscape(name), err)
 }
 
-// spaceRestoreRoute: POST /spaces/{space}/restore: the ended space comes
-// back (RestoreSpaceOp), asked first with who will see it again;
-// confirmed is the yes to that question (its Digest).
+// spaceRestoreRoute: POST /spaces/{space}/restore: Reopen…, the closed
+// space open again (RestoreSpaceOp), asked first with who will see it
+// again; confirmed is the yes to that question (its Digest).
 func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
 	name := r.PathValue("space")
-	if err := sv.wk.Spaces.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
-			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/restore",
-				Fields: map[string]string{"confirmed": ask.Digest()}}
-		})
-		return
-	}
-	http.Redirect(w, r, "/spaces?done=restored&space="+url.QueryEscape(name), http.StatusSeeOther)
+	sv.spaceStepped(w, r, name, "restore", "/spaces?done=restored&space="+url.QueryEscape(name),
+		sv.wk.Spaces.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")))
 }

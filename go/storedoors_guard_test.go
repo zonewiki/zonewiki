@@ -107,7 +107,7 @@ var storeNotForDoors = []string{
 	// cut one itself would land a change in part.
 	"Sequence", "SequenceLanded", "SequencePart", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",
 	// A move's own check's refusal of a name in no store (pages'
-	// HistoryAcrossRefused), in the store's words.
+	// historyAcrossRefused), in the store's words.
 	"MsgSequenceNoStore",
 	// A space's move to another key (WriteSpaceIntent): a door that wrote
 	// or staged its intent itself would hold a space's writes back, or let

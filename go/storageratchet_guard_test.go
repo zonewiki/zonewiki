@@ -448,6 +448,7 @@ var storageReadsToday = map[string]int{
 	"internal/shared/placelanding.go landFileWrites":          2, // LandFiles' writes landed (LandWrites, or LandSequence across stores), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/pages/pageopsimport.go ImportOp":                1,
 	"internal/pages/pageopsimport.go importBody":              1, // the converter's folder, not the wiki's
+	"internal/spaces/spaceend.go unfinishedRefused":           1, // .zone/sequences listed (store.OpenSequences) for a move or deletion of the space left open: Zonewiki's own state, no store's file
 	"internal/tasks/taskfilesmend.go openSequenceRels":        1, // .zone/sequences listed (store.OpenSequences) for the files the start's mend leaves alone: Zonewiki's own state, no store's file
 	"internal/tasks/taskrecords.go SaveArchiveDocs":           1,
 	"internal/tasks/taskrecords.go archiveDocs":               1,

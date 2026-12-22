@@ -126,7 +126,8 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 // where there is no file or it can't be read; a user in their own, as its owner; no one in no one's,
 // whose list is empty. A task's files
 // have no list: who sees the task is in them as in the task's place
-// (listedAs), so an ended space's members read them alone. Everything
+// (listedAs), so nobody sees a closed space's, but the half
+// Make private ended to its owner. Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
 // SpacePlaces, SpacesFor, HasPrivate, LacksPrivate, TaskSpaces,
@@ -233,9 +234,9 @@ func (ac *Access) writesGuide(p place.Place, user Asker) bool {
 // ended space while it is ended.
 func (ac *Access) OwnedBy(p place.Place, user Asker) bool { return ac.Member(p, user).Owns() }
 
-// Closed: p is an ended space, kept for its members to read and changed
-// by no one (ListOf): out of every list of an asker's spaces (SpacePlaces)
-// but Ended on Spaces (EndedPlaces), until it is restored.
+// Closed: p is an ended space, which no one is in (MembershipIn) and no
+// one changes: out of every list of an asker's spaces (SpacePlaces) but
+// Closed on Spaces (EndedPlaces), until it is reopened.
 func (ac *Access) Closed(p place.Place) bool { return ac.Settings().ClosedIn(p) }
 
 // archivedTo: user is in p, an archived space, where they read alone:
@@ -245,26 +246,43 @@ func (ac *Access) archivedTo(p place.Place, user Asker) bool {
 	return ok && list.Archived() && ac.Member(p, user).In()
 }
 
-// closedTo: user is in p, an ended space, where they read alone: what a
-// write there is refused with says so (WriteRefused), and Writes says no.
+// closedTo: p is an ended space user is told of as closed: one they may
+// reopen (mayReopen), or the one Make private ended, to its owner, who
+// still reads it. What a write there is refused with says so
+// (WriteRefused); to anyone else, a member of it too, it isn't there.
 func (ac *Access) closedTo(p place.Place, user Asker) bool {
 	list, ok := ac.SettingsUnder(user).MembersIn(p)
-	return ok && list.Closed() && ac.Member(p, user).In()
+	return ok && list.Closed() && (ac.Member(p, user).In() || ac.reopenable(p) && ac.mayReopen(p, user))
+}
+
+// reopenable: p is a made space that can be reopened once closed: not one
+// Make private ended, nor one deleted for good (Space, which knows none).
+func (ac *Access) reopenable(p place.Place) bool {
+	sp, there := ac.Space(p.Name)
+	return p.Kind == place.OfSpace && there && !sp.EndedPrivate
+}
+
+// mayReopen: user is one who reopens the closed space p (MayRestore): who
+// changes anything at all (ChangesNothing: no viewer, no connection that
+// only reads), as an owner of it as its list stands (RestoredBy) or an
+// admin, who manages every space without being in it (AdminAt).
+func (ac *Access) mayReopen(p place.Place, user Asker) bool {
+	return !ac.ChangesNothing(user) && (ac.AdminAt(user, p) || ac.RestoredBy(p, user))
 }
 
 // madePrivate: p is a made space Make private ended (Space.EndedPrivate),
-// which is never restored: a refused write there offers no restore
+// which is never reopened: a refused write there offers no reopening
 // (WriteRefused).
 func (ac *Access) madePrivate(p place.Place) bool {
 	sp, there := ac.Space(p.Name)
 	return p.Kind == place.OfSpace && there && sp.EndedPrivate
 }
 
-// RestoredBy: user may bring back p, an ended space, as its owners may:
+// RestoredBy: user may reopen p, a closed space, as its owners may:
 // one its list as it stands takes in as an owner (AsEndedOwner), whoever
 // an owning group takes in now, a connection only where it reaches the
-// space. An admin restores any (RestoresSpace); who changes nothing
-// restores none (the caller asks ChangesNothing).
+// space. An admin reopens any (RestoresSpace); who changes nothing
+// reopens none (the caller asks ChangesNothing).
 func (ac *Access) RestoredBy(p place.Place, user Asker) bool {
 	return ac.Member(p, user) == people.AsEndedOwner
 }
@@ -274,8 +292,8 @@ func (ac *Access) RestoredBy(p place.Place, user Asker) bool {
 // themselves, those of them it lets write and its owners (as PlacePeople
 // gives a place's): for what a change to a list does before it is
 // written (whom it takes the space from, whom it shows it to, whom it
-// lowers to read or raises to write: RoleChanges) and whom restoring an
-// ended space shows it to.
+// lowers to read or raises to write: RoleChanges) and whom reopening a
+// closed space shows it to.
 func (ac *Access) ListPeople(name string, entries []people.SpaceEntry) people.PeopleOf {
 	return ac.Settings().People().Listed(people.ListOf(people.Space{Name: name, Entries: entries}))
 }
@@ -344,16 +362,18 @@ func (ac *Access) inSpace(user Asker, group string) bool {
 // name: for what lists them or their folders. The lists' lookups name the
 // spaces to ask about (SpacesNaming: those naming the user, one of their
 // groups, everyone or admins), and member says which of them are this
-// asker's: no space is walked. An ended space is none of them (closed):
-// it is listed under Ended on Spaces alone (EndedPlaces).
+// asker's: no space is walked. A closed space is none of them: it is
+// listed under Closed on Spaces alone (EndedPlaces).
 func (ac *Access) SpacePlaces(user Asker) []place.Place { return ac.spacePlaces(user, false) }
 
-// EndedPlaces: the ended spaces' places user is in, to read alone, A–Z by
-// the name: Ended on Spaces.
+// EndedPlaces: the ended spaces' places user is told of (closedTo: who may
+// reopen it, and the owner of one Make private ended) of those whose list
+// could name them, A–Z by the name: Closed on Spaces. Not places they see
+// (Sees) but for the last.
 func (ac *Access) EndedPlaces(user Asker) []place.Place { return ac.spacePlaces(user, true) }
 
-// spacePlaces: the made spaces' places user is in that are ended (closed)
-// or not, A–Z by the name (SpacePlaces, EndedPlaces).
+// spacePlaces: the made spaces' places user is in, or the ended ones they
+// are told of (closed), A–Z by the name (SpacePlaces, EndedPlaces).
 func (ac *Access) spacePlaces(user Asker, closed bool) []place.Place {
 	return ac.spacePlacesIn(ac.Settings(), user, closed)
 }
@@ -363,7 +383,8 @@ func (ac *Access) spacePlaces(user Asker, closed bool) []place.Place {
 func (ac *Access) spacePlacesIn(s *people.Settings, user Asker, closed bool) []place.Place {
 	var out []place.Place
 	for _, name := range s.Spaces().SpacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
-		if p := SpacePlace(name); s.ClosedIn(p) == closed && ac.Member(p, user).In() {
+		p := SpacePlace(name)
+		if in := s.ClosedIn(p); in == closed && (in && ac.closedTo(p, user) || !in && ac.Member(p, user).In()) {
 			out = append(out, p)
 		}
 	}
@@ -646,14 +667,14 @@ type WritersOf struct {
 }
 
 // WritersSaid: for each space user is in (the main space by "main", a made
-// one by its name, an ended one too: its tasks stay whose its roles say)
+// one by its name; not a closed one, whose tasks nobody sees)
 // where some of its people read alone, who writes there
 // (WritersOf): who its tasks can be given to (WritesIn), for the browser's
 // menus and its rule of whose a task is (TasksCore.assigneeGone). A space
 // where all who see it write is left out.
 func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	s := ac.Settings()
-	places := append(ac.SpacePlaces(user), ac.EndedPlaces(user)...)
+	places := ac.SpacePlaces(user)
 	if ac.Sees(place.Everyone(), user) {
 		places = append(places, place.Everyone())
 	}
@@ -730,7 +751,8 @@ func (ac *Access) StraySpaces() ([]string, error) {
 		if strings.HasPrefix(e.name, ".") || !l.InSpaceFolder(folder) {
 			continue
 		}
-		if !e.folder || len(ac.PlaceSeers(ac.PlaceIn(folder))) == 0 {
+		sp, there := ac.Space(e.name)
+		if !e.folder || !(there && sp.Ended) && len(ac.PlaceSeers(ac.PlaceIn(folder))) == 0 {
 			stray = append(stray, folder)
 		}
 	}

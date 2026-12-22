@@ -120,23 +120,26 @@ func TestASignupNameIsTakenWhileItsSeenMarksCantBeLookedAt(t *testing.T) {
 	}
 }
 
-// An ended space is no space to a user of the wiki who wasn't in it: frank
-// is told none is there, as for a name no space has, not that it ended;
-// bob, a member, and dana, an admin, are told it ended. Its owner owns it
-// no longer, so marks it listed no more.
+// A closed space is no space to a user of the wiki who may not reopen it:
+// frank, never in it, and bob, a member, are told none is there, as for a
+// name no space has, not that it is closed; alice, its owner, and dana, an
+// admin, are told it is. Its owner owns it no longer, so marks it listed no
+// more.
 func TestAnEndedSpaceIsNotFoundForWhoWasntInIt(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	if !wk.OwnsSpace(alice, "garden") {
 		t.Fatal("alice doesn't own the garden")
 	}
-	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+	if err := spacesEndIt(t, wk, alice, "garden"); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.SpaceTitleOp(access.AsUser("frank"), "garden", "Mine"); !errors.Is(err, refusal.ErrNotFound) {
-		t.Errorf("frank, not in it: %v", err)
+	for _, who := range []string{"frank", "bob"} {
+		if err := wk.SpaceTitleOp(access.AsUser(who), "garden", "Mine"); !errors.Is(err, refusal.ErrNotFound) {
+			t.Errorf("%s: %v", who, err)
+		}
 	}
-	for _, who := range []string{"bob", "dana", "alice"} {
+	for _, who := range []string{"dana", "alice"} {
 		if err := wk.SpaceTitleOp(access.AsUser(who), "garden", "Mine"); !spacesRefusedWith(err, refusal.RefusedReadOnly) {
 			t.Errorf("%s: %v", who, err)
 		}

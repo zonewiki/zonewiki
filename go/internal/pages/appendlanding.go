@@ -98,7 +98,7 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
 	switch {
 	case pagefiles.WrittenAnyway(err):
-		return anchor, kept, keptPage, madeKeepingOld(err, old)
+		return anchor, kept, keptPage, err
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)

@@ -1,4 +1,4 @@
-// What is done to a place's folder (docs/spec/users.md, A space ended):
+// What is done to a place's folder (docs/spec/users.md, A space closed):
 // what no page shows removed after its pages moved into another place's
 // folder or deleted when the place ends (that move and that deletion are
 // spaces' spacefolders.go's), whether they may move, and whether it has a
@@ -264,8 +264,8 @@ func placeUnseen(under string, err error) []string {
 
 // UploadsKept: the uploads folder (_assets/) of the place's folder from
 // holds a file (a link too), or can't be read all through, so it may:
-// what End leaves closed with the space and Restore brings back
-// (RemovePlaceFolder).
+// what a removal that keeps uploads leaves (RemovePlaceFolder). Asked by
+// tests alone since Close removes nothing.
 func (ac *Access) UploadsKept(from string) bool {
 	return len(ac.uploads(from, true)) > 0
 }
@@ -309,10 +309,8 @@ func (ac *Access) uploads(from string, links bool) []string {
 // RemovePlaceFolder deletes what is left of a place's folder (pages,
 // files), in one commit with the message given; its task folder
 // (_tasks/) stays where it is, untouched: the place's lists close with it
-// and come back with it (an ended space restored), and nothing of them is
-// lost to a removal. So do its uploads (_assets/) where keepUploads: an
-// End's, which Restore brings back; Make private's end, never restored,
-// deletes them. All or none (placeRemoval): what the store couldn't list
+// and nothing of them is lost to a removal. So do its uploads (_assets/)
+// where keepUploads; Make private's end, never reopened, deletes them. All or none (placeRemoval): what the store couldn't list
 // all of, and an entry changed since it was listed, refuse it with
 // nothing deleted; a removal left uncommitted is WrittenAnyway. A folder
 // that isn't there has nothing to delete.

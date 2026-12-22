@@ -30,8 +30,8 @@ func (ac *Access) OwnerHolds(owner Owner) (OwnerHeld, error) {
 // there), nil if they may: they see the tasks kept there and write there
 // (MayWriteTasksAt). Asked before any name or id is looked at, so who
 // isn't in the place is told the same whatever they name, and learns
-// nothing of the lists and tasks it has. Who is in an ended space, whose
-// lists nobody sees, is told it has ended, and who names a private space
+// nothing of the lists and tasks it has. Who may reopen a closed
+// space, whose lists nobody sees, is told it is closed, and who names a private space
 // of theirs that isn't there (removed or never made, told alike) that it
 // isn't (MayWriteTasksAt refuses both).
 func (ac *Access) MayPutAt(user Asker, owner Owner) error {

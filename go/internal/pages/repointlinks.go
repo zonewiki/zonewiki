@@ -411,7 +411,7 @@ func leafErrors(errs []error) []error {
 // still at its old name (oldCopiesKept). Not a failure: the routes go on
 // as after a move (it is logged), the MCP tools say so (partly). What it
 // says names no file: which it is, and why, is for Zonewiki's log alone
-// (ErrLogDetail); only an old copy's place, the move's own old name the
+// (Unwrap); only an old copy's place, the move's own old name the
 // mover gave (oldAt), is said. As an error it says only that links were left (left),
 // that links re-pointed in a place its reader sees aren't committed yet
 // (uncommitted: landTheirs), that an old copy was kept, as it changed
@@ -462,60 +462,8 @@ func OldCopy(err error) (at string, pending bool) {
 	return "", false
 }
 
-// OldCopiesKept: whether the move err answered, across stores, kept an
-// old copy at its old name for good (left: it changed meanwhile, or a
-// write beside the new failed, notWhole: the latter, so the old copy may
-// be the only one of a file), until the next start (pending), or
-// kept as far as can be told (unknown), with links left or with its own
-// commit failed (madeKeepingOld) alike: what goes on to remove the old
-// place (a space's end) stops there.
-func OldCopiesKept(err error) (left, notWhole, pending, unknown bool) {
-	var l *LinksLeft
-	if m := (*madeKeptOld)(nil); errors.As(err, &m) {
-		l = m.old
-	} else if !errors.As(err, &l) {
-		return false, false, false, false
-	}
-	return l.oldLeft, l.oldNotWhole, l.oldPending, l.oldUnknown
-}
-
-// madeKeptOld: a move made but not committed (made: WrittenAnyway) that
-// kept an old copy too (old: oldCopiesKept). To every door it is made,
-// as made says and unwraps; only OldCopiesKept finds old, so no door
-// takes it for links left alone (Partly).
-type madeKeptOld struct {
-	made error
-	old  *LinksLeft
-}
-
-// Error: what made says, the move made and not committed.
-func (e *madeKeptOld) Error() string { return e.made.Error() }
-
-// Unwrap: made, for pagefiles.WrittenAnyway and errors.Is.
-func (e *madeKeptOld) Unwrap() error { return e.made }
-
-// madeKeepingOld: made, a move made but not committed, carrying old,
-// the old copies it kept (oldCopiesKept; nil: none, made as it is).
-func madeKeepingOld(made, old error) error {
-	var l *LinksLeft
-	if !errors.As(old, &l) {
-		return made
-	}
-	return &madeKeptOld{made: made, old: l}
-}
-
-// Unwrap: what kept a link from being re-pointed, for errors.As and the log
-// (ErrLogDetail).
+// Unwrap: what kept a link from being re-pointed, for errors.As and the log.
 func (e *LinksLeft) Unwrap() error { return e.err }
-
-// ErrLogDetail: err as the log says it: links left with what failed and
-// where, anything else as it says itself.
-func ErrLogDetail(err error) string {
-	if l := (*LinksLeft)(nil); errors.As(err, &l) {
-		return l.Error() + ": " + l.err.Error()
-	}
-	return err.Error()
-}
 
 // Partly: err without the links a move left (said in note; each failure
 // is logged where it is found: linkErrors, landTheirs); the error it

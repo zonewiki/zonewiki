@@ -40,7 +40,7 @@ func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 	}
 }
 
-// A tag on a task of an ended space is no tag in use to its members
+// A tag on a task of a closed space is no tag in use to its members
 // (SeesTasksAt): a member's rename of their own #foo to #zebra, which only
 // a closed task carries, isn't told that #zebra is in use, as someone
 // outside the space isn't, and leaves the closed task as it was.

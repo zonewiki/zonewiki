@@ -390,9 +390,9 @@ EXEMPT = {
     "POST /groups", "POST /groups/{group}/people", "POST /groups/{group}/rename", "POST /groups/{group}/leave",
     "POST /groups/{group}/remove",  # ends a group and moves or deletes its pages: asked as who doesn't manage it (test_groups_own.py)
     "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
-    # A space's file: made, its list and title, left, ended; asked as owner, member, outsider, admin outside,
-    # viewer who owns and visitor (test_spaces_own.py), the end's pages as who may move them; an ended one
-    # restored, asked as the same (test_spaces_ended.py, its twins there as who wasn't in it); archived and
+    # A space's file: made, its list and title, left, closed; asked as owner, member, outsider, admin outside,
+    # viewer who owns and visitor (test_spaces_own.py); a closed one reopened, asked as the same
+    # (test_spaces_closed.py, its twins there as who may not reopen it); archived and
     # unarchived, asked as its owner, a member, who is outside it and an admin outside (test_spaces_archived.py)
     "POST /spaces", "POST /spaces/{space}/members", "POST /spaces/{space}/title", "POST /spaces/{space}/leave",
     "POST /spaces/{space}/archive",
@@ -692,17 +692,17 @@ class ListedSpacePlace(SpacePlace):
 
 
 class EndedSpacePlace(SpacePlace):
-    """The same space ended: its file says ended = yes, its member list as
+    """The same space closed: its file says ended = yes, its member list as
     it stood (alice owns it, the group crew, carol's, writes in it). Its
-    pages lie there still, as pages put into its folder by hand would: bob
-    and dana, an admin, are as outside it as before, and alice and carol,
-    who read it, change nothing of it through any door (closed). It keeps
-    a task in its list beds, with a file of the task's: a task's files are
-    the task's place's, ended with it."""
+    pages lie there still: bob, and carol, who wrote in it, are as outside
+    it as anyone; alice, who may reopen it, and dana, an admin, open nothing
+    of it either and change nothing through any door (closed), told that it
+    is closed. It keeps a task in its list beds, with a file of the task's:
+    a task's files are the task's place's, closed with it."""
 
     name = "ended"
-    outsiders = ("bob", "dana")
-    closed = ("alice", "carol")     # its members, who read it and change nothing
+    outsiders = ("bob", "carol")
+    closed = ("alice", "dana")     # who may reopen it, and change nothing
     task = "e0ded000-0000-4000-8000-000000000001"
     writes = GroupsPlace.writes + [
         ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"x"), "photo.png"),
@@ -760,6 +760,8 @@ class ArchivedSpacePlace(EndedSpacePlace):
     dana, an admin, are as outside it as before."""
 
     name = "archived"
+    outsiders = ("bob", "dana")
+    closed = ("alice", "carol")     # its members, who read it and change nothing
 
     def wiki(self, git_wiki_dir, monkeypatch):
         wiki = super().wiki(git_wiki_dir, monkeypatch)
@@ -1202,16 +1204,19 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
     assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="crew/notes").startswith('No page "crew/notes"')
 
 
-def test_the_ended_space_is_its_members_to_read(client, git_wiki_dir, monkeypatch):
-    """The ended space's probes ask something: its members read its pages
-    (as alice reads its diary), and who was outside it doesn't; its lists
-    closed with it, so no one, its members neither, reads its list's task
-    or the task's file (the past of its task files: Go's
+def test_the_closed_space_is_no_ones_to_read(client, git_wiki_dir, monkeypatch):
+    """The closed space's pages, its page's upload, its list's task and the
+    task's file are there and open to no one, its owner, its members and an
+    admin neither (the past of its task files: Go's
     TestASpacesListsCloseWithItsEndAndComeBackWithRestore)."""
-    ENDED_PLACE.wiki(git_wiki_dir, monkeypatch)
-    for who, sees in (("alice", True), ("carol", True), ("bob", False), ("dana", False)):
+    wiki = ENDED_PLACE.wiki(git_wiki_dir, monkeypatch)
+    assert (wiki / f"{G.DIARY}.md").exists()
+    for who in ENDED_PLACE.closed + ENDED_PLACE.outsiders:
         sign_in(client, ENDED_PLACE, who)
-        assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
+        for path in (f"/page/{G.DIARY}", f"/history/{G.DIARY}", "/spaces/dev/_assets/photo.png"):
+            assert client.get(path, headers=HOST).status_code == 404, (who, path)
+        assert G.SECRET not in client.get("/api/search", query_string={"q": G.SECRET}, headers=HOST).data.decode(), who
+        assert G.SECRET not in ask(client, ENDED_PLACE, who, "read_page", slug=G.DIARY), who
         assert client.get(f"/_tasks/files/{ENDED_PLACE.task}/_assets/photo.png", headers=HOST).status_code == 404, who
         assert ENDED_PLACE.task not in client.get("/api/tasks?list=dev/beds", headers=HOST).data.decode(), who
 
@@ -1240,7 +1245,7 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
     assert resp.status_code == 403 and "you read it alone" in resp.data.decode()
     file = (wiki / ".zone/spaces/dev").read_text()
     for path, data in (("/spaces/dev/members", {"members": "rita:owns", "confirmed": "rita:owns"}), ("/spaces/dev/title", {"title": "Rita's"}),
-                       ("/spaces/dev/end", {"pages": "delete"})):
+                       ("/spaces/dev/end", {"confirmed": "x"})):
         assert client.post(path, data=data, headers=HOST).status_code in (403, 404), path
     assert (wiki / ".zone/spaces/dev").read_text() == file
     assert "you read it alone" in ask(client, READER_PLACE, "rita", "append_to_page", slug=G.DIARY, content="Rita")
@@ -1594,12 +1599,12 @@ def test_no_ones_name_is_refused_as_its_twins(client, wiki, place, who, method, 
         difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
 
 
-# ── Who reads a place alone: an ended space's members, a space's readers ─────
+# ── Who changes nothing of a place: who may reopen a closed one, a space's readers ─
 
 def closed_to(table, *names, who_is="closed"):
     """Runs a test for every probe in a table (writes, mcp_writes) of every
-    place, as each of those who_is names: who read it alone (closed: an
-    ended space's members, a space's readers), or who write in it through
+    place, as each of those who_is names: who change nothing of it (closed:
+    who may reopen a closed space, a space's readers), or who write in it through
     another entry besides (writes_too): "ended-alice-POST /edit/dev/diary 3"."""
     cases = []
     for place in PLACES:

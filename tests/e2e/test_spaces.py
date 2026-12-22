@@ -174,24 +174,33 @@ def test_leave_a_space(bob, wiki, page):
     expect(row(bob, "garden")).to_have_count(0)
 
 
-def test_remove_a_space_and_its_pages(bob, wiki):
-    """Remove… asks what becomes of its pages; Delete them, then Yes: the
-    space leaves the list for Ended, and its pages leave the wiki."""
+def test_close_a_space_and_reopen_it(bob, wiki):
+    """Close… asks first, naming who loses sight of it; Yes takes the space
+    to Closed, its title and Reopen… alone, its pages open to nobody and
+    kept. Reopen… asks who will see it again, and it is there as it was."""
     make_garden(bob)
     wiki.write(layout.space("garden", "beds"), "# Beds\n")
+    beds = "/page/" + layout.space("garden", "beds")
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
-    r.get_by_label("Delete them").check()
-    r.get_by_role("button", name="Remove…").click()
+    r.get_by_role("button", name="Close…").click()
     ask = bob.locator(".space-ask")
-    expect(ask).to_contain_text("Remove The garden and delete its 2 pages?")
+    expect(ask).to_contain_text("Close The garden? Everything in it is kept")
+    expect(ask).to_contain_text("Who loses sight of it: alice, bob.")
     ask.get_by_role("button", name="Yes, do it").click()
-    expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
+    expect(bob.locator(".users-done")).to_have_text("Closed the space. It is kept under Closed, to reopen from there.")
     expect(row(bob, "garden")).to_have_count(1)
-    expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
-    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))
-    assert (wiki.root / layout.space("garden", ".git")).is_dir()   # its repository stays, closed
+    closed = bob.locator('.spaces-ended li[data-space="garden"]')
+    expect(closed.locator(".group-name")).to_have_text("👥 The garden (garden)")
+    assert (wiki.root / layout.space("garden", "beds.md")).exists() and bob.request.get(beds).status == 404
+    closed.get_by_role("button", name="Reopen…").click()
+    expect(ask).to_contain_text("Reopen The garden? alice, bob will see it again, with everything in it.")
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_have_text("Reopened The garden: its members see it again.")
+    expect(closed).to_have_count(0)
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
+    assert bob.request.get(beds).status == 200
 
 
 def test_archive_a_space_and_unarchive_it(bob, wiki):
@@ -220,30 +229,6 @@ def test_archive_a_space_and_unarchive_it(bob, wiki):
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
     bob.goto("/page/" + layout.space("garden", "beds"))
     expect(bob.locator(".page-reads")).to_have_count(0)
-
-
-def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
-    """Remove… with Move them to: the main space and a folder there; the
-    question says where they go, and Yes moves them, the space ended."""
-    make_garden(bob)
-    wiki.write(layout.space("garden", "beds"), "# Beds\n")
-    bob.goto("/spaces")
-    r = row(bob, "garden")
-    r.locator(".space-manage summary").click()
-    r.get_by_label("Move them to").check()
-    r.locator('select[name="to"]').select_option("main")
-    r.get_by_label("The folder they go into").fill("old-garden")
-    r.get_by_role("button", name="Remove…").click()
-    ask = bob.locator(".space-ask")
-    expect(ask).to_contain_text("Remove The garden and move its 2 pages to main/old-garden/ in")
-    assert (wiki.root / layout.space("garden", "beds.md")).exists()
-    ask.get_by_role("button", name="Yes, do it").click()
-    expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
-    expect(row(bob, "garden")).to_have_count(1)
-    expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
-    assert all((wiki.root / layout.page(layout.MAIN, f"old-garden/{name}.md")).exists() for name in ("beds", "index"))
-    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))
-    assert (wiki.root / layout.space("garden", ".git")).is_dir()
 
 
 def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeypatch):
@@ -496,7 +481,7 @@ def test_make_private_moves_a_space_of_one_into_private(bob, wiki):
     """A space bob alone is in offers Make private… under Manage…, inside
     the dialog; asked first, it moves its pages into his Private as a
     private space of its name and title, listed under Only you, and the
-    made space is under Ended."""
+    made space is under Closed."""
     bob.goto("/spaces")
     bob.get_by_label("The space's name").fill("shed")
     bob.get_by_label("Its title").fill("The shed")

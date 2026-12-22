@@ -7,10 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/shared/sharedtest"
 )
 
 // What lies at the name of the folder Make private or a move would go
@@ -19,7 +17,6 @@ import (
 func TestAFolderTheStoreCantSeeIntoIsInTheWay(t *testing.T) {
 	spacesOnDiskOnly(t, "a file and a link where a folder would be")
 	wk := testSpaces(t, nil)
-	ph := sharedtest.HoldPages(t, wk)
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, wk, "bare", "title = Bare\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
@@ -46,8 +43,5 @@ func TestAFolderTheStoreCantSeeIntoIsInTheWay(t *testing.T) {
 	}
 	if _, _, _, err := wk.makePrivateAgain(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a link on the way: %v, want refused", err)
-	}
-	if _, err := wk.moveFolderInto(ph, alice, layouttest.Space("bare"), layouttest.Private("alice", "bare"), nil, nil, "Move", "Out", "Left", "moving"); err == nil {
-		t.Error("a move through a link on the way went ahead")
 	}
 }

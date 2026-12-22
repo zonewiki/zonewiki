@@ -1,7 +1,8 @@
-// Ending a space and restoring it (docs/spec/users.md, Making and managing
-// a space): EndSpaceOp, planned (planSpaceEnd) and asked first (endAsk),
-// its pages deleted or moved and its lists closed with it, and
-// RestoreSpaceOp, which brings an ended space back. Moved out of
+// Closing a shared space and reopening it (docs/spec/spaces.md, A space
+// closed): EndSpaceOp and RestoreSpaceOp, each planned and asked first.
+// Close writes ended = yes into the space's file and touches nothing else,
+// Reopen takes it out again. Also what Make private asks and does of the
+// made space it leaves empty (planSpaceEnd, endSpace). Moved out of
 // spaceops.go, whose comment says what holds for every space operation.
 
 package spaces
@@ -12,9 +13,9 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -25,168 +26,93 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
-// The answers to what becomes of an ended space's pages.
-const (
-	SpacePagesDelete = "delete"
-	SpacePagesMove   = "move"
-)
-
-// spaceEnd: an end of a space as it was asked for: what becomes of its
-// pages (paths, the files of its pages), and where they go when they move
-// (folder, in the place to, called toTitle).
+// spaceEnd: an end of a space, checked: a Close (planClose) or the end of
+// the half Make private leaves (planSpaceEnd).
 type spaceEnd struct {
 	name, from string
-	paths      []string
-	holds      bool
-	others     []string // what else its folder holds (FolderHolds)
-	pages      string
-	to         place.Place
-	toTitle    string
-	folder     string
-	// plain: the links the move writes as their words, by the page's slug
-	// (MoveAskPlain): what its question lists.
-	plain map[string][]string
-	space people.Space
-	place place.Place
-	// alone: the asker is the one person in it, and makePrivate: Make
-	// private is offered to them (endAlone, not in sharing mode): what the
-	// question adds says so.
-	alone, makePrivate bool
-	// held: what its task folder holds, its lists closing with it; named
-	// to who is in it, counted to an admin who isn't (namesLists).
+	space      people.Space
+	place      place.Place
+	// paths: the files of its pages, for Make private's half alone, which
+	// deletes them.
+	paths []string
+	// held: what its task folder holds, which nobody sees while it is
+	// closed; named to who is in it, counted to an admin who isn't
+	// (namesLists).
 	held       access.OwnerHeld
 	namesLists bool
-	// files: its uploads stay closed with it (UploadsKept), which its
-	// question says.
-	files bool
 }
 
-// EndSpaceOp ends the space name for user, who manages it (not the main
-// space): its pages are deleted (pages "delete": they stay in git) or moved
-// to the folder folderText (which must be said) of the space to, one
-// user writes in (pages "move"; the main space is main), with the links
-// on that space's pages re-pointed and the files they show (on the pages
-// of every other space a link to them keeps the old name), in a commit
-// that says nothing of the space they came from nor of the folder; a
-// space with nothing in it needs neither. An admin who isn't in it ends it
-// only by deleting its pages. Its task lists and its tasks in no list
-// close with it: their files stay in its folder's _tasks/, which no
-// delete or move takes, nobody
-// sees them while it is ended (SeesTasksAt), and Restore brings them back
-// as they were; a task folder that can't be read refuses the end, naming
-// the file. Asked first (AskError), an end of a space with nothing in
-// it too, unless confirmed is the yes to that question (endAsked: of the
-// space, the pages, the lists and the people it named too). Then its name leaves every connection's limit, and
-// its file is kept with ended = yes: the name stays taken, and the space
-// is closed, read by its members as its list stands. Returns the folder its pages are in now ("" when none moved).
-// sharing: the browser is in sharing mode, where the question to one alone
-// in the space names no Make private, which isn't offered there.
-// The space's file is locked from the plan,
-// whose lists and tasks are counted under the task lock, to ended
-// written, so the yes is checked against what closes as counted; the
-// task lock isn't held on to ended (spaceTasks).
-func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
+// EndSpaceOp closes the space name for user, who manages it (Close…; not
+// the main space): its file is kept with ended = yes and nothing else is
+// touched, its pages, files, history, lists, tasks, watches, title and
+// member list staying as they are. Nobody opens it from then on, its
+// members neither (MembershipIn), its name stays taken, and RestoreSpaceOp
+// brings it back as it lay. Its name leaves every connection's limit first,
+// which a reopening doesn't undo: a connection given only this space then
+// reaches no space, never all. Refused while a move into or out of it is
+// left unfinished (unfinishedRefused), and where what its task folder holds
+// can't be told (spaceTasks). Asked first (AskError) unless confirmed is
+// the yes to that question (endAsked). The space's file is locked from the
+// plan, whose lists and tasks are counted under the task lock, to ended
+// written, so the yes is checked against what closes as counted; the task
+// lock isn't held on to ended (spaceTasks).
+func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
 	if err := sps.CheckHeld(ph, "EndSpaceOp"); err != nil {
-		return "", err
+		return err
 	}
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
-		return "", err // no lock taken for a space that isn't there to manage
+		return err // no lock taken for a space that isn't there to manage
 	}
 	path, unlock, err := sps.LockSpaceFile(name)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer sps.TakeSpacesNow() // once the lock is let go
 	defer unlock()
-	end, err := sps.planSpaceEnd(user, name, pages, to, folderText)
+	end, err := sps.planClose(user, name)
+	if err == nil {
+		err = sps.unfinishedRefused(end.space)
+	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	end.makePrivate = end.makePrivate && !sharing // sharing mode offers none
-	if asked := sps.endAsked(end, to); confirmed != asked.Digest() {
-		return "", asked
+	if asked := sps.endAsked(end); confirmed != asked.Digest() {
+		return asked
 	}
-	return sps.endSpace(ph, user, end, func(edit people.SpaceEdit) error { return sps.EditHeldSpaceFile(path, user.Name, name, edit) })
+	return sps.endSpace(name, func(edit people.SpaceEdit) error { return sps.EditHeldSpaceFile(path, user.Name, name, edit) })
 }
 
-// endSpace makes the end of the space end.name said yes to (EndSpaceOp):
-// its pages deleted or moved, its name out of every connection's limit,
-// then ended written to its file by markEnded (from edit).
-func (sps *Spaces) endSpace(ph shared.PagesHeld, user access.Asker, end spaceEnd, markEnded func(edit people.SpaceEdit) error) (string, error) {
-	name := end.name
-	var err, uncommitted error
-	switch end.pages {
-	case SpacePagesDelete:
-		uncommitted, err = sps.deletePlaceFolder(ph, user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(name)), true)
-	case SpacePagesMove:
-		uncommitted, err = sps.moveFolderInto(ph, user, end.from, end.folder, end.paths, end.plain, commitwords.SpacePagesMovedIn.Say(),
-			commitwords.SpacePagesMovedOut.Say(sps.spaceSaid(name)), commitwords.SpaceLeftRemoved.Say(sps.spaceSaid(name)), "removing the space "+name)
-	}
-	if err != nil {
-		return "", err
-	}
-	// Its name leaves every connection's limit before the space is ended:
-	// a connection given only this space then reaches no space, never all.
+// endSpace ends the space name: its name out of every connection's limit,
+// then ended written to its file by markEnded (from edit). In that order,
+// so a stop between leaves a connection reaching less, never more.
+func (sps *Spaces) endSpace(name string, markEnded func(edit people.SpaceEdit) error) error {
 	if err := sps.RegroupGrants([]string{name}, ""); err != nil {
-		return end.folder, pagefiles.WriteFailed("The space isn't ended: the connections given only some spaces can't be changed", err)
+		return pagefiles.WriteFailed("The space isn't closed: the connections given only some spaces can't be changed", err)
 	}
-	if err := markEnded(func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
+	return markEnded(func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
 		f.Set("", "ended", "yes")
 		line.Ended = true
-	}); err != nil {
-		return end.folder, err
-	}
-	if end.pages != SpacePagesMove {
-		return "", uncommitted
-	}
-	return end.folder, uncommitted
+	})
 }
 
-// EndSpaceChoice: what a yes to an end is a yes to, as its form sends it
-// back (confirmed): what becomes of the pages, where they go, and for a
-// space with nothing in it (pages "") that it holds nothing: a yes to one
-// is none to another, and never the empty text a form without a yes sends.
-func EndSpaceChoice(pages, to, folder string) string {
-	switch pages {
-	case "":
-		return "empty"
-	case SpacePagesMove:
-		return pages + " " + to + " " + folder
-	}
-	return pages
+// endAsked: Close's question (endAsk) with what its yes is to besides its
+// words: the space's name and who loses sight of it, by name, so a yes is
+// none to another space of the same title and holds no longer once its
+// people are other.
+func (sps *Spaces) endAsked(end spaceEnd) *shared.AskError {
+	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nseers %q\n", end.name, sps.PlaceSeers(end.place))}
 }
 
-// endAsked: the end's question (endAsk), with what its yes is to besides
-// its words: as its facts the space's name, the choice (EndSpaceChoice), the pages it
-// deletes or moves, the people its question is of (who loses them, or
-// who sees them where they go) and the links the move writes as their
-// words, as its Digest: a yes to it is none to another space of the same
-// title, and holds no longer once another page or such a link is there or
-// another person would read them.
-func (sps *Spaces) endAsked(end spaceEnd, to string) *shared.AskError {
-	who := end.place
-	if end.pages == SpacePagesMove {
-		who = end.to
-	}
-	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q\n",
-		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, sps.PlaceSeers(who)) + sps.PlainLinksFacts(end.plain)}
-}
-
-// planSpaceEnd: the end of the space name as user asked for it, checked:
+// planClose: the end of the space name as user asked for it, checked:
 // they manage it, it is no main space, nothing no store keeps lies at its
-// folder (PlaceLeftRefused), which FolderHolds sees as nothing, what its
-// task folder holds is known (spaceTasks), and its pages go where they may; pages to delete
-// are all listed (folderListed), else none is: the question would count
-// what the listing could read and the delete go past the rest, an edit
-// not yet committed among them; and pages deleted or moved leave nothing
-// else in the folder that the history doesn't keep (endUnkeptRefused), which
-// either loses with the folder.
-func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText string) (spaceEnd, error) {
+// folder (PlaceLeftRefused), whose lists the question would leave out, and
+// what its task folder holds is known (spaceTasks).
+func (sps *Spaces) planClose(user access.Asker, name string) (spaceEnd, error) {
 	sp, p, err := sps.spaceToManage(user, name)
 	if err != nil {
 		return spaceEnd{}, err
@@ -201,38 +127,62 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	if err := sps.PlaceLeftRefused(from); err != nil {
 		return spaceEnd{}, err
 	}
-	held, err := sps.spaceTasks(sp, sps.Sees(p, user))
+	in := sps.Sees(p, user)
+	held, err := sps.spaceTasks(sp, in)
 	if err != nil {
 		return spaceEnd{}, err
 	}
-	end := spaceEnd{name: name, from: from, space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
-	end.alone, end.makePrivate = sps.endAlone(user, name, p)
-	end.paths, end.holds, end.others = sps.FolderHolds(end.from)
-	end.files = sps.UploadsKept(end.from)
-	switch {
-	case !end.holds:
-		end.pages = ""
-	case pages == SpacePagesDelete:
-		end.pages = pages
-		if !sps.folderListed(end.from, func(string) {}) {
-			return spaceEnd{}, refusal.Refuse(pagespkg.MsgFolderDeleteUnread, end.from)
-		}
-		if err := sps.endUnkeptRefused(user, end.from, end.others); err != nil {
-			return spaceEnd{}, err
-		}
-	case pages == SpacePagesMove:
-		end.pages = pages
-		if err := sps.endUnkeptRefused(user, end.from, end.others); err != nil {
-			return spaceEnd{}, err
-		}
-		return end, sps.endTarget(user, &end, to, folderText)
-	default:
-		return spaceEnd{}, refusal.Refuse(msgSpaceEndHow)
-	}
-	return end, nil
+	return spaceEnd{name: name, from: from, space: sp, place: p, held: held, namesLists: in}, nil
 }
 
-// endUnkeptRefused: the refusal of an end of a space, or Make private,
+// planSpaceEnd: planClose for the half Make private leaves, whose pages
+// are deleted with it: all listed (folderListed), else none is, as the
+// delete would go past the rest, an edit not yet committed among them; and
+// nothing else is in the folder that the history doesn't keep
+// (endUnkeptRefused), which would be lost with it.
+func (sps *Spaces) planSpaceEnd(user access.Asker, name string) (spaceEnd, error) {
+	end, err := sps.planClose(user, name)
+	if err != nil {
+		return spaceEnd{}, err
+	}
+	paths, holds, others := sps.FolderHolds(end.from)
+	if !holds {
+		return end, nil
+	}
+	if !sps.folderListed(end.from, func(string) {}) {
+		return spaceEnd{}, refusal.Refuse(pagespkg.MsgFolderDeleteUnread, end.from)
+	}
+	end.paths = paths
+	return end, sps.endUnkeptRefused(user, end.from, others)
+}
+
+// unfinishedRefused: the refusal of closing or reopening the space sp
+// while a sequence left open (OpenSequences) names it: a Share… or Make
+// private before its stage "renamed", which may still write the space's
+// file; its deletion for good, at any stage; a move of pages with a part in
+// its store. From "renamed" on a move writes no space's file any more, and
+// one may stay open for every later start (finishSpaceMove: links left), so
+// it holds nothing back here. A sequence that can't be read may name any
+// space, so it refuses too. Asked under the file's lock, which no move
+// writes its intent beside (LockSpaceFile).
+func (sps *Spaces) unfinishedRefused(sp people.Space) error {
+	open, err := sps.OpenSequences()
+	if err != nil {
+		oplog.Logf("whether a move of the space %s is left unfinished can't be told: %v", sp.Name, err)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, sp.Title)
+	}
+	names := func(o store.OpenSequence) bool {
+		early := o.Stage == store.SpaceStageStart || o.Stage == store.SpaceStageFiles
+		return o.Unreadable || o.Erase == sp.Name || early && slices.Contains(o.Rename, sp.Name) ||
+			slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == sp.Name })
+	}
+	if slices.ContainsFunc(open, names) {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, sp.Title)
+	}
+	return nil
+}
+
+// endUnkeptRefused: the refusal of Make private
 // whose delete or move of its pages would lose what else its folder holds
 // (others: FolderHolds), which their questions don't count, the folder
 // being removed after them (RemovePlaceFolder): nil where git keeps each
@@ -319,13 +269,13 @@ func (sps *Spaces) unkeptIn(folder string, others []string) ([]string, error) {
 }
 
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),
-// its lists and its tasks in no list, which close with it and come back
-// with Restore as its lists do, read strictly under the task lock: a task
+// its lists and its tasks in no list, which nobody sees while it is closed
+// and Reopen shows again, read strictly under the task lock: a task
 // file that can't be read refuses, naming the file to who names the
 // space's lists (sees: in it), to anyone else (an admin outside it) only
-// its task folder. The lock is let go after the count (an end's move of
-// pages takes it again), so a task or list written before ended closes
-// with the space uncounted, and Restore's question counts it (EndSpaceOp).
+// its task folder. The lock is let go after the count, so a task or list
+// written before ended closes with the space uncounted, and Reopen's
+// question counts it (EndSpaceOp).
 func (sps *Spaces) spaceTasks(sp people.Space, sees bool) (access.OwnerHeld, error) {
 	owner := taskmodel.SpaceOwner(sp.Name)
 	sps.TaskFiles.Lock()
@@ -344,56 +294,8 @@ func (sps *Spaces) spaceTasks(sp people.Space, sees bool) (access.OwnerHeld, err
 	return held, nil
 }
 
-// endTarget: where the pages of the ended space go, into end: the folder
-// folderText of the space to, which user sees and writes in and which is
-// another than the one ending; refused for an admin who isn't in the space
-// ending, for a space user doesn't write in, said as for one that isn't
-// there, and without a folder: none is made up from the space's name,
-// which the people of the space they go to, who may never have been in
-// it, would read; and where the uploads its pages show can't go along or
-// a page can't be read for the links the move writes as their words
-// (spacePlain, into end.plain), before the end's question lists them.
-func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText string) error {
-	if !sps.Sees(end.place, user) {
-		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndOutside)
-	}
-	tp, ok := managedPlace(to)
-	tsp, there := sps.spaceOf(to)
-	if !ok || !there || tsp.Ended || to == end.name || !sps.Sees(tp, user) || !sps.Writes(tp, user) {
-		return refusal.Refuse(msgSpaceEndNoTarget, to)
-	}
-	folder := strings.TrimSpace(strings.Trim(strings.ToLower(strings.TrimSpace(folderText)), "/"))
-	if folder == "" {
-		return refusal.Refuse(msgSpaceEndNoFolder)
-	}
-	base, kept := sps.Layout().Folder(tp)
-	if !kept {
-		return refusal.Refuse(msgSpaceEndNoTarget, to)
-	}
-	folder = path.Join(base, folder)
-	if sps.PlaceIn(folder) != tp {
-		return refusal.Refuse(msgSpaceEndNoTarget, to)
-	}
-	if err := sps.FolderMoveRefused(user, end.from, folder); err != nil {
-		return err
-	}
-	if err := sps.HistoryAcrossRefused(end.from, folder); err != nil {
-		return err // asked before the question, as a folder's move asks it
-	}
-	moved, err := sps.folderMoves(end.from, folder)
-	if err != nil {
-		return err
-	}
-	_, plain, err := sps.spacePlain(user, moved)
-	if err != nil {
-		return err
-	}
-	end.to, end.toTitle, end.folder, end.plain = tp, tsp.Title, folder, plain
-	return nil
-}
-
 // spacePlain: MoveAskPlain of moved, a space's pages leaving its folder,
-// for Share…, Make private and End. A page that can't be read, the one
+// for Share… and Make private. A page that can't be read, the one
 // error of it that is no refusal, is logged and refused as a listing that
 // isn't whole (folderMoves), without its name.
 func (sps *Spaces) spacePlain(user access.Asker, moved map[string]string) (*shared.AskError, map[string][]string, error) {
@@ -410,58 +312,24 @@ func (sps *Spaces) spacePlain(user access.Asker, moved map[string]string) (*shar
 	return nil, nil, refusal.Refuse(pagespkg.MsgFolderMoveUnread, folder)
 }
 
-// endAsk: what an end asks first: what becomes of the pages, and who
-// loses them (endQuestion); to one alone in the space, that its pages'
-// past stays, and its files where it keeps some (endAlone).
+// endAsk: what Close asks first: that everything is kept and nobody opens
+// it, who loses sight of it, Archive… as the way to keep it readable (not of
+// one archived already), and its lists, which nobody sees until then.
 func (sps *Spaces) endAsk(end spaceEnd) said {
-	ask := sps.endQuestion(end)
-	switch {
-	case end.pages == "" && !end.files:
-		return ask
-	case end.makePrivate && end.files:
-		return msgSpaceEndAloneFilesMakePrivate.With(ask)
-	case end.alone && end.files:
-		return msgSpaceEndAloneFiles.With(ask)
-	case end.makePrivate:
-		return msgSpaceEndAloneMakePrivate.With(ask)
-	case end.alone:
-		return msgSpaceEndAlone.With(ask)
+	who := peopleSaid(sps.PlaceSeers(end.place))
+	ask := msgSpaceEndAsk.With(end.space.Title, who)
+	if end.space.Archived {
+		ask = msgSpaceEndArchivedAsk.With(end.space.Title, who)
+	}
+	if end.held.Any() {
+		ask = msgSpaceEndLists.With(ask, listsSaid(end.held, end.namesLists))
 	}
 	return ask
 }
 
-// endQuestion: End's question without what endAsk adds for one alone in
-// the space, which follows from the people it names.
-func (sps *Spaces) endQuestion(end spaceEnd) said {
-	var ask said
-	switch {
-	case end.pages == SpacePagesDelete:
-		ask = msgSpaceEndDeleteAsk.With(end.space.Title, pagesSaid(len(end.paths)), peopleSaid(sps.PlaceSeers(end.place)))
-	case end.pages == SpacePagesMove:
-		ask = msgSpaceEndMoveAsk.With(end.space.Title, pagesSaid(len(end.paths)), end.folder, end.toTitle, sps.WhoSees(end.to))
-		ask = sps.PlainLinksSaid(ask, tasksyntax.NameList(end.toTitle), len(end.paths), end.plain)
-	case end.files:
-		ask = msgSpaceEndFilesAsk.With(end.space.Title)
-	case end.held.Any():
-		ask = msgSpaceEndNoPagesAsk.With(end.space.Title)
-	default:
-		return msgSpaceEndEmptyAsk.With(end.space.Title)
-	}
-	if end.files && end.pages != "" {
-		ask = msgSpaceEndFilesStay.With(ask)
-	}
-	if !end.held.Any() {
-		return ask
-	}
-	if end.held.OneLoose() {
-		return msgSpaceEndTaskCloses.With(ask, listsSaid(end.held, end.namesLists))
-	}
-	return msgSpaceEndListsClose.With(ask, listsSaid(end.held, end.namesLists))
-}
-
 // listsSaid: the task lists held, named (names) or counted, and the
-// tasks in no list counted, with their open tasks counted, as End's,
-// Restore's and a private space's Remove's questions say them.
+// tasks in no list counted, with their open tasks counted, as Close's,
+// Reopen's and a private space's Remove's questions say them.
 func listsSaid(held access.OwnerHeld, names bool) said {
 	open := history.Counted(held.Open, "open task", "open tasks")
 	loose := msgTasksInNoList.With(history.Counted(held.Loose, "task", "tasks"))
@@ -478,20 +346,7 @@ func listsSaid(held access.OwnerHeld, names bool) said {
 	return msgTaskListsNamed.With(hashNames(held.Lists), open)
 }
 
-// endAlone: what End's question adds where user is the one person in the
-// space name (at p): the space is kept, and an admin may restore it with
-// members added, who would read its pages' past; Make private, named where
-// it would ask (MakePrivateYes; not in sharing mode, EndSpaceOp),
-// takes them along for good: whether
-// user is alone in it, and whether Make private is offered to them.
-func (sps *Spaces) endAlone(user access.Asker, name string, p place.Place) (alone, makePrivate bool) {
-	if seers := sps.PlaceSeers(p); len(seers) != 1 || seers[0] != user.Name {
-		return false, false
-	}
-	return true, sps.MakePrivateYes(user, name) != ""
-}
-
-// RestoresSpace: user brings back the ended space name: an owner of it as
+// RestoresSpace: user reopens the closed space name: an owner of it as
 // its list stands (RestoredBy: a group's people as they are now), or an
 // admin, who manages every space without being in it; never who changes
 // nothing (a viewer who owns it, a connection that only reads), and no one
@@ -502,7 +357,7 @@ func (sps *Spaces) RestoresSpace(user access.Asker, name string) bool {
 	return ok && there && sp.Ended && !sp.EndedPrivate && sps.MayRestore(user, p)
 }
 
-// madePrivateRefused: the refusal of restoring or changing the space sp
+// madePrivateRefused: the refusal of reopening or changing the space sp
 // where Make private ended it (EndedPrivate), nil where it didn't.
 func madePrivateRefused(sp people.Space) error {
 	if !sp.EndedPrivate {
@@ -511,28 +366,21 @@ func madePrivateRefused(sp people.Space) error {
 	return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedPrivate, sp.Title)
 }
 
-// RestoreSpaceOp brings back the ended space name for user, who restores
-// it (RestoresSpace): ended goes from its file, which takes it up at once,
-// and its members, as its list stood, see it listed and write in it again.
-// It shows the space to people again, so it is asked first (AskError):
-// who will see it, and that it brings back no page (its Deleted Pages
-// restore them) and no connection's limit its end took its name out of;
-// confirmed is the yes to that question (its Digest), checked under
-// the file's lock. To who isn't in it and isn't an admin whose connection
-// reaches it (AdminAt) there is no such space; a member who doesn't restore it is told why.
+// RestoreSpaceOp reopens the closed space name for user, who may
+// (RestoresSpace): ended goes from its file, which takes it up at once, and
+// everything is there again as it lay, its members in it as its list
+// stands. It shows the space to people again, so it is asked first
+// (AskError); confirmed is the yes to that question (its Digest), checked
+// under the file's lock. To anyone else there is no such space, a member of
+// it too; only one Make private ended says so, to its owner and to an admin
+// whose connection reaches it (AdminAt).
 func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) error {
 	if !sps.RestoresSpace(user, name) {
 		p, _ := managedPlace(name)
-		sp, there := sps.spaceOf(name)
-		switch {
-		case there && sp.EndedPrivate && sps.Settings().Users[user.Name] != nil && (sps.Sees(p, user) || sps.AdminAt(user, p)):
+		if sp, there := sps.spaceOf(name); there && sp.EndedPrivate && sps.Settings().Users[user.Name] != nil && (sps.Sees(p, user) || sps.AdminAt(user, p)) {
 			return madePrivateRefused(sp)
-		case !there || !sp.Ended || sps.Settings().Users[user.Name] == nil || !sps.Sees(p, user):
-			return refusal.ErrNotFound
-		case sps.RestoredBy(p, user):
-			return refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 		}
-		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceRestoreOwners, sp.Title)
+		return refusal.ErrNotFound
 	}
 	var refused error
 	err := sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
@@ -544,16 +392,22 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) err
 	return pagespkg.ErrOrElse(refused, err)
 }
 
-// restoreRefused: why the restore of the space as its file has it (was),
-// said yes to with confirmed, is refused or asked first (restoreAsk); nil
-// where it goes ahead, or where it isn't ended (restored meanwhile:
-// nothing to do).
+// restoreRefused: why reopening the space as its file has it (was), said
+// yes to with confirmed, is refused (one deleted for good or made private
+// meanwhile, a move left unfinished) or asked first (restoreAsk); nil where
+// it goes ahead, or where it isn't closed (reopened meanwhile: nothing to
+// do).
 func (sps *Spaces) restoreRefused(user access.Asker, was people.Space, confirmed string) error {
-	if was.EndedPrivate {
+	switch {
+	case was.Erased:
+		return refusal.ErrNotFound
+	case was.EndedPrivate:
 		return madePrivateRefused(was)
-	}
-	if !was.Ended {
+	case !was.Ended:
 		return nil
+	}
+	if err := sps.unfinishedRefused(was); err != nil {
+		return err
 	}
 	ask, err := sps.restoreAsk(user, was)
 	switch {
@@ -565,38 +419,39 @@ func (sps *Spaces) restoreRefused(user access.Asker, was people.Space, confirmed
 	return nil
 }
 
-// restoreAsk: what restoring the ended space sp asks first, of user: whom
-// it shows the space to again (its list's people, more than eight by
-// their number) and its lists coming back as they were (spaceTasks: one
-// that can't be read refuses, naming it), named to who is in it, counted
-// to an admin who isn't, and its files where it keeps some (UploadsKept),
-// with the space's name and the list as its facts: its Digest is the yes
-// to it, so a yes is none to another space of the same title and holds
-// no longer once the list, its people, its lists or its files are other.
-// One that was archived comes back archived, and its
-// question says so.
+// restoreAsk: what reopening the closed space sp asks first, of user: whom
+// it shows the space to again (its list's people, more than eight by their
+// number), archived where it was, and its lists coming back (spaceTasks:
+// one that can't be read refuses, naming it), named to an owner, counted to
+// an admin who is none. One that holds no page may have been ended by a
+// version that deleted them, so its question says where they are. The
+// space's name and list are its facts: its Digest is the yes to it, so a
+// yes is none to another space of the same title and holds no longer once
+// the list, its people or its lists are other.
 func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskError, error) {
-	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In()))
+	who := peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In())
+	ask := msgSpaceRestoreAsk.With(sp.Title, who)
 	if sp.Archived {
-		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In()))
+		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, who)
 	}
 	p, _ := managedPlace(sp.Name)
 	folder, ok := sps.Layout().Folder(p)
-	if !ok { // no folder of the space's: no files of the wiki's top said as its
+	if !ok { // no folder of the space's: nothing of the wiki's top said as its
 		return nil, refusal.Refuse(msgSpaceNoFolder, sp.Name)
 	}
-	held, err := sps.spaceTasks(sp, sps.Sees(p, user))
+	names := sps.RestoredBy(p, user)
+	held, err := sps.spaceTasks(sp, names)
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case held.OneLoose():
-		ask = msgSpaceRestoreTask.With(ask, listsSaid(held, sps.Sees(p, user)))
+		ask = msgSpaceRestoreTask.With(ask, listsSaid(held, names))
 	case held.Any():
-		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, sps.Sees(p, user)))
+		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, names))
 	}
-	if sps.UploadsKept(folder) {
-		ask = msgSpaceRestoreFiles.With(ask)
+	if paths, _, _ := sps.FolderHolds(folder); len(paths) == 0 {
+		ask = msgSpaceRestoreNoPages.With(ask)
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
 }

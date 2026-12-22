@@ -131,8 +131,6 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 			gitLogged(r, key, n, sv.wk.Store.Now().Sub(start), err)
 		}
 		gitEnded(w, out, n, err)
-	case access.CloneClosed:
-		gitRefused(w, pack, ans.Why.String())
 	default:
 		gitNotThere(w)
 	}

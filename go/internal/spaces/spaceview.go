@@ -71,8 +71,9 @@ func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 // admin; nil for anyone else.
 func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
 
-// EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
-// rq's user: those they are in (EndedPlaces), to an admin every one their
+// EndedSpaces: the closed spaces, as Closed on the Spaces page shows them
+// to rq's user: those they may reopen as an owner, and the one Make private
+// ended to its owner (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
 func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
 	user := rq.User

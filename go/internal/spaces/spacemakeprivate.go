@@ -168,7 +168,7 @@ func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
 // Make private that stopped (makePrivateAgain) asks its own question,
 // saying what is there already, so the first one's yes doesn't answer it.
 // logs: a refusal for unkept files names them in the log (not for
-// MakePrivateYes, which End's question asks each time).
+// MakePrivateYes, an offer).
 func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (makePrivate, error) {
 	sp, p, err := sps.spaceToManage(user, name)
 	from, to, foldersErr := sps.makePrivateFolders(user, name, p)
@@ -702,19 +702,18 @@ func (sps *Spaces) endEmptyMadePrivate(ph shared.PagesHeld, user access.Asker, m
 	if unkept := sps.makePrivateUnkept(user, mk, others, true); unkept != nil {
 		return unkeptStopped(unkept, stop), nil
 	}
-	end, err := sps.planSpaceEnd(user, mk.space.Name, SpacePagesDelete, "", "")
+	end, err := sps.planSpaceEnd(user, mk.space.Name)
 	if err != nil {
 		return nil, err
 	}
 	if end.held.Any() {
 		return madePrivateLeft(mk, end.held, stop), nil
 	}
-	swept, err := sps.deletePlaceFolder(ph, user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(mk.space.Name)), false)
+	swept, err := sps.deletePlaceFolder(ph, user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(sps.spaceSaid(mk.space.Name)))
 	if err != nil {
 		return nil, err
 	}
-	end.pages = "" // deleted above
-	_, err = sps.endSpace(ph, user, end, func(edit people.SpaceEdit) error {
+	err = sps.endSpace(end.name, func(edit people.SpaceEdit) error {
 		return sps.EditHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 			edit(f, was, line)
 			f.Set("", "ended", people.EndedPrivate) // never restored: its past stays user's (EndedPrivate)

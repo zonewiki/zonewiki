@@ -110,8 +110,8 @@ func TestLayoutRulesRefuseUploadsInNoStore(t *testing.T) {
 
 // The task store keeps its files where the layout says (Folder): under
 // SpaceStores dev's in dev/_tasks, so its tasks' folder is judged by who
-// sees its tasks (inPlaceTasks, SeesTasksAt): an ended space's member
-// reads none of it, never by the place alone.
+// sees its tasks (inPlaceTasks, SeesTasksAt): never by the place
+// alone; a closed space's owner reads none of it, nor its page.
 func TestLayoutRulesTaskFolderIsTheLayouts(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
@@ -133,8 +133,8 @@ func TestLayoutRulesTaskFolderIsTheLayouts(t *testing.T) {
 		if got := ac.CanSeePath(AsUser("alice"), "dev/_tasks/tasks.json"); got == ended {
 			t.Errorf("ended %v: alice sees dev's task file: %v", ended, got)
 		}
-		if !ac.CanSeePath(AsUser("alice"), "dev/x.md") {
-			t.Errorf("ended %v: alice doesn't see dev's page", ended)
+		if got := ac.CanSeePath(AsUser("alice"), "dev/x.md"); got == ended {
+			t.Errorf("ended %v: alice sees dev's page: %v", ended, got)
 		}
 	}
 }

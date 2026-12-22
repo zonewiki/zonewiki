@@ -23,20 +23,6 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 	}
 }
 
-// Who writes in a space comes for every space whose tasks the user sees,
-// an ended one's too: there AssigneeGone still asks its roles, and the
-// browser takes a space it isn't told of as one where all write.
-func TestWhoWritesIsSaidOfAnEndedSpaceToo(t *testing.T) {
-	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = alice:reads, bob:writes, frank:owns\nended = yes\n")
-	if !cn.AssigneeGone(&access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {
-		t.Fatal("alice's task of the ended x is hers, though she reads x alone")
-	}
-	if _, ok := cn.WritersSaid(access.AsUser("bob"))["x"]; !ok {
-		t.Error("bob isn't told who writes in the ended x: his browser counts alice's task as hers")
-	}
-}
-
 // A task of a space is given to who writes there: one who reads it alone
 // is refused, and a task given to them counts as no one's; a list's view
 // says who writes in its space (WritersSaid), as its readers still see it.

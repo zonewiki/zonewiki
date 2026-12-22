@@ -161,20 +161,14 @@ const (
 	MsgSpaceNameTaken said.Message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
 )
 
-// What a change in an ended space is refused with (WriteRefused), and
-// bringing one back (RestoreSpaceOp), of one Make private ended in words
+// What a change in a closed space is refused with (WriteRefused), and
+// reopening one (RestoreSpaceOp), of one Make private ended in words
 // that say nothing of the private space of its name, an admin being told
 // them too; what one who reads a space alone is told when they try to
 // change it (WriteRefused).
 const (
 	MsgSpaceReadsOnly    said.Message = "You can read %s but not change it: you read it alone. Ask one of its owners."
 	msgSpaceArchived     said.Message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
-	MsgSpaceEndedClosed  said.Message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
-	MsgSpaceEndedPrivate said.Message = "%s has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
-)
-
-// What a clone of a space's history is told where the judge closes it
-// (clonesStore), to one who is in the space: it ended.
-const (
-	msgCloneEnded said.Message = "this space is ended: its history can't be cloned"
+	MsgSpaceEndedClosed  said.Message = "%s is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces."
+	MsgSpaceEndedPrivate said.Message = "%s was made private: it can't be reopened here, and nothing in it changes."
 )

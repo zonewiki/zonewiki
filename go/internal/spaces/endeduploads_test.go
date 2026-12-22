@@ -17,9 +17,9 @@ func spacesEndedUploadsPut(t *testing.T, wk *spacesTestWiki) {
 }
 
 // An ended space's uploads are served to no one: its owner and its member
-// still read its pages, and UploadPath answers as for a name no file has
+// read nothing of it, and UploadPath answers as for a name no file has
 // (the web and MCP tests ask as an admin too), and a page of it that
-// shows one would take no copy of it along (planUploads). Restore brings them back.
+// shows one would take no copy of it along (planUploads). Reopen brings them back.
 func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
@@ -33,13 +33,13 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
 		t.Fatalf("a page moving with a live space's file: %q %v", spacesCopiesSaid(plan), err)
 	}
-	if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+	if err := spacesEndIt(t, wk, access.AsUser("alice"), "garden"); err != nil {
 		t.Fatal(err)
 	}
 	spacesPutTestFile(t, wk, layouttest.Space("garden", "x.md"), "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
-		if !wk.Sees(garden, access.AsUser(u)) {
-			t.Errorf("%s, in the ended space, doesn't read it", u)
+		if wk.Sees(garden, access.AsUser(u)) {
+			t.Errorf("%s reads the closed space", u)
 		}
 	}
 	if path, ok := wk.UploadPath(garden, "a.png"); ok {

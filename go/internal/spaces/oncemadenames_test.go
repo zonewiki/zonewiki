@@ -203,9 +203,9 @@ func TestAStoppedMakePrivateHandedOnOrEndedHidesTheListNames(t *testing.T) {
 		},
 		"ended": func(wk *spacesTestWiki) (err error) {
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				_, err = wk.EndSpaceOp(ph, alice, "shed", "", "", "", "", false)
+				err = wk.EndSpaceOp(ph, alice, "shed", "")
 				if ask, ok := errors.AsType[*shared.AskError](err); ok {
-					_, err = wk.EndSpaceOp(ph, alice, "shed", "", "", "", ask.Digest(), false)
+					err = wk.EndSpaceOp(ph, alice, "shed", ask.Digest())
 				}
 			})
 			return err

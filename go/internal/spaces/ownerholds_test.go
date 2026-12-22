@@ -55,7 +55,7 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 		for rel, text := range c.files {
 			spacesPutTestFile(t, wk, rel, text)
 		}
-		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := spacesEndIt(t, wk, access.AsUser("alice"), "garden"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		for rel := range c.files {
@@ -124,7 +124,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 			mustDo(t, os.Remove(at))
 		}
 		mustDo(t, os.Symlink(outside, at))
-		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
+		err := spacesEndIt(t, wk, access.AsUser("alice"), "garden")
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: %v", c.name, err)
@@ -152,9 +152,9 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 		name, tasks, said, counted, back string
 		list                             bool
 	}{
-		{"no list", oneTaskJSON, "Its 1 task in no list (1 open task) closes with it: no one sees it", "Its 1 task in no list (1 open task) closes", "Its 1 task in no list (1 open task) comes back as it was.", false},
-		{"beside a list", oneTaskJSON, "Its task lists #chores and 1 task in no list (2 open tasks) close", "Its task lists (1 task list and 1 task in no list, 2 open tasks) close", "Its task lists #chores and 1 task in no list (2 open tasks) come back", true},
-		{"cut-off move", gone, "Its 1 task in no list (1 open task) closes", "Its 1 task in no list (1 open task) closes", "Its 1 task in no list (1 open task) comes back", false},
+		{"no list", oneTaskJSON, "Nobody sees its 1 task in no list (1 open task) until", "Nobody sees its 1 task in no list (1 open task) until", "Its 1 task in no list (1 open task) comes back as it was.", false},
+		{"beside a list", oneTaskJSON, "Nobody sees its task lists #chores and 1 task in no list (2 open tasks) until", "Nobody sees its task lists (1 task list and 1 task in no list, 2 open tasks) until", "Its task lists #chores and 1 task in no list (2 open tasks) come back", true},
+		{"cut-off move", gone, "Nobody sees its 1 task in no list (1 open task) until", "Nobody sees its 1 task in no list (1 open task) until", "Its 1 task in no list (1 open task) comes back", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
@@ -176,13 +176,13 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
 				var err error
 				wk.WithPagesLocked(func(ph shared.PagesHeld) {
-					_, err = wk.EndSpaceOp(ph, access.AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
+					err = wk.EndSpaceOp(ph, access.AsUser(who), "garden", "")
 				})
 				if !strings.Contains(fmt.Sprint(err), want) {
 					t.Errorf("%s is asked %v", who, err)
 				}
 			}
-			if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+			if err := spacesEndIt(t, wk, alice, "garden"); err != nil {
 				t.Fatal(err)
 			}
 			if got, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, layouttest.TasksFile(layouttest.Space("garden")))); string(got) != c.tasks {
@@ -212,7 +212,7 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), oneTaskJSON)
-	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+	if err := spacesEndIt(t, wk, alice, "garden"); err != nil {
 		t.Fatal(err)
 	}
 	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), "{not json")

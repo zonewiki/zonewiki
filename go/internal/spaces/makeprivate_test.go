@@ -421,7 +421,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			t.Errorf("%s restores it", who)
 		}
 		for _, yes := range []string{"", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")} {
-			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
+			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
 				t.Errorf("%s restores it: %v", who, err)
 			}
 		}
@@ -432,7 +432,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 			"archive": wk.SpaceArchiveOp(u, "shed", true),
 		}
 		for what, err := range changes {
-			if err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
+			if err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
 				t.Errorf("%s changes its %s: %v", who, what, err)
 			}
 		}
@@ -447,7 +447,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 
 // A write to a space Make private ended is refused with words that don't
 // offer a restore, which can never be done (WriteRefused); a space ended
-// the ordinary way keeps "Restore the space first".
+// the ordinary way says "Reopen it first".
 func TestAWriteToASpaceMadePrivateOffersNoRestore(t *testing.T) {
 	wk := makePrivateWiki(t)
 	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
@@ -460,67 +460,6 @@ func TestAWriteToASpaceMadePrivateOffersNoRestore(t *testing.T) {
 	}
 }
 
-// End's question to one alone in a made space says that an admin's later
-// restore, with members added, shows them its pages' past, and names Make
-// private only where it is offered: not with a folder shed in her Private
-// already, nor in sharing mode, where a yes to it still holds. Where
-// someone else is in it too, it says neither.
-func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
-	alice := access.AsUser("alice")
-	none := func(*testing.T, *spacesTestWiki) {}
-	for _, c := range []struct {
-		name    string
-		put     func(t *testing.T, wk *spacesTestWiki)
-		want    string
-		sharing bool
-	}{
-		{"offered", none, strings.TrimPrefix(string(msgSpaceEndAloneMakePrivate), "%s "), false},
-		{"not offered", func(t *testing.T, wk *spacesTestWiki) {
-			spacesWriteTestPage(t, wk, layouttest.Private("alice", "shed", "x.md"))
-		}, strings.TrimPrefix(string(msgSpaceEndAlone), "%s "), false},
-		{"sharing", none, strings.TrimPrefix(string(msgSpaceEndAlone), "%s "), true},
-		{"not alone", func(t *testing.T, wk *spacesTestWiki) {
-			spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:writes\n")
-		}, "", false},
-	} {
-		wk := makePrivateWiki(t)
-		c.put(t, wk)
-		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
-			var ask *shared.AskError
-			var err error
-			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				_, err = wk.EndSpaceOp(ph, alice, "shed", pages, place.MainSpaceFile, "old-shed", "", c.sharing)
-			})
-			if !errors.As(err, &ask) {
-				t.Fatalf("%s %s: %v", c.name, pages, err)
-			}
-			text := ask.Text()
-			if c.want != "" && !strings.HasSuffix(text, " "+c.want) {
-				t.Errorf("%s %s: %q, want it ending %q", c.name, pages, text, c.want)
-			}
-			if c.want == "" && (strings.Contains(text, "restore") || strings.Contains(text, "Make private")) {
-				t.Errorf("%s %s: %q", c.name, pages, text)
-			}
-			if c.name == "not offered" && strings.Contains(text, "Make private") {
-				t.Errorf("%s %s names Make private: %q", c.name, pages, text)
-			}
-		}
-		if c.sharing {
-			var ask *shared.AskError
-			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				if _, err := wk.EndSpaceOp(ph, alice, "shed", SpacePagesDelete, "", "", "", true); !errors.As(err, &ask) {
-					t.Fatalf("not asked in sharing mode: %v", err)
-				}
-			})
-			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				if _, err := wk.EndSpaceOp(ph, alice, "shed", SpacePagesDelete, "", "", ask.Digest(), true); err != nil {
-					t.Errorf("a yes in sharing mode: %v", err)
-				}
-			})
-		}
-	}
-}
-
 // Restore checks ended = private under the file's lock too: a file that
 // says so once the space was read as restorable refuses it.
 func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
@@ -530,7 +469,7 @@ func TestRestoreRefusesASpaceMadePrivateMeanwhile(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "closed it for good") || strings.Contains(err.Error(), "private") {
+	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
 		t.Errorf("restored: %v", err)
 	}
 }

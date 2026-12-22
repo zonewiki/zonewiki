@@ -116,18 +116,6 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 	return moves, changed, linkErr
 }
 
-// MoveFolderSaid: MoveFolder of folder to newFolder (first as there)
-// whose landing says moved; where the two lie in different stores it
-// lands as a sequence, the part that gains the pages saying moved and
-// the one that takes them away away, each of which names only its own
-// store's names (a space's end: SpacePagesMovedIn, SpacePagesMovedOut).
-func (pg *Pages) MoveFolderSaid(ph shared.PagesHeld, user access.Asker, folder, newFolder, moved, away, yes string, first func() error) ([][2]string, []string, error) {
-	if err := pg.CheckHeld(ph, "MoveFolderSaid"); err != nil {
-		return nil, nil, err
-	}
-	return pg.moveFolder(ph, user, folder, newFolder, moved, yes, first, pg.movedAcrossSaid(folder, newFolder, away, moved))
-}
-
 // folderPages: the pages in folder and below, A–Z, each with its file, as
 // the store lists them (Pages.Names under folder), and the listing's
 // error: a storage.Skipped where it went past an entry it couldn't read

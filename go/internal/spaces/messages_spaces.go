@@ -124,10 +124,9 @@ const (
 // its is there to read (planMakePrivate, planSpaceEnd, restoreAsk).
 const msgSpaceNoFolder message = "The space %s has no folder in this wiki, so this can't be done to it: ask an admin."
 
-// Ending a space (EndSpaceOp).
+// Closing a space (EndSpaceOp).
 const (
-	msgSpaceMainEnds message = "The main space can't be removed."
-	msgSpaceEndHow   message = "Say what becomes of its pages: move them to another space you write in, or delete them."
+	msgSpaceMainEnds message = "The main space can't be closed."
 	// What else a space's folder holds that the wiki's history doesn't keep as it is,
 	// which an end or Make private would lose (endUnkeptRefused): to an
 	// admin, who is to move them on the server, and to anyone else, who
@@ -137,32 +136,14 @@ const (
 	msgSpaceEndUnkeptAdmin    message = "Nothing was changed: %s/ holds files that aren't pages and aren't kept in the history, which this would delete. The server's log names them: move or remove them on the server, then try again."
 	msgMakePrivateUnkept      message = "Its pages are in %s, but %s/ holds files that aren't pages and aren't kept in the history, so the space isn't removed. Ask an admin to move or remove them on the server (its log names them); then Make private again finishes it."
 	msgMakePrivateUnkeptAdmin message = "Its pages are in %s, but %s/ holds files that aren't pages and aren't kept in the history, so the space isn't removed. The server's log names them: move or remove them on the server, and Make private again finishes it."
-	msgSpaceEndOutside        message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
-	msgSpaceEndNoTarget       message = "You don't write in a space called %s: choose one of yours."
-	msgSpaceEndEmptyAsk       message = "Remove %s? It holds nothing. Its name stays taken."
-	// A space with task lists and no pages, and one whose uploads stay
-	// closed with it (UploadsKept), with or without lists (endQuestion).
-	msgSpaceEndNoPagesAsk message = "Remove %s? It holds no pages. Its name stays taken."
-	msgSpaceEndFilesAsk   message = "Remove %s? It holds no pages; its files stay closed with it: no one opens them while it is removed, and Restore brings them back. Its name stays taken."
-	msgSpaceEndDeleteAsk  message = "Remove %s and delete its %s? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
-	msgSpaceEndMoveAsk    message = "Remove %s and move its %s to %s/ in %s, where %s them and the folder's name? Its name stays taken."
-	msgSpaceEndNoFolder   message = "Say the folder its pages go into. Who is in the space they go to sees its name."
-	// The question (%s) of a delete or move where its uploads stay closed
-	// with it (UploadsKept): a moved page's files go along as copies.
-	msgSpaceEndFilesStay message = "%s Its files stay closed with it: no one opens them while it is removed, and Restore brings them back."
-	// The question (%s) as one alone in the space is asked it (endAsk): the
-	// space is kept, so its pages' past is too.
-	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
-	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
-	// The same where its uploads stay closed with it too (UploadsKept):
-	// Make private takes them along with its pages.
-	msgSpaceEndAloneFiles            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
-	msgSpaceEndAloneFilesMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages and files along."
-	// The question (%s) with the task lists that close with the space
-	// (listsSaid).
-	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."
-	// The same of one task in no list alone (OneLoose).
-	msgSpaceEndTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and Restore brings it back as it was."
+	// Close's question: who loses sight of it, its lists, and Archive… for
+	// who would keep it readable (not of one archived already).
+	msgSpaceEndAsk         message = "Close %s? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it. Who loses sight of it: %s. To keep it readable for its members, archive it instead."
+	msgSpaceEndArchivedAsk message = "Close %s? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it. Who loses sight of it: %s."
+	msgSpaceEndLists       message = "%s Nobody sees its %s until it is reopened."
+	// A move into or out of the space, or its deletion, left open: neither
+	// closed nor reopened (unfinishedRefused).
+	msgSpaceUnfinished message = "%s can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
@@ -191,14 +172,13 @@ const (
 const (
 	msgSpaceEndedClosed                = access.MsgSpaceEndedClosed
 	msgSpaceEndedPrivate               = access.MsgSpaceEndedPrivate
-	msgSpaceRestoreOwners      message = "Only the owners of %s, and an admin, restore it."
-	msgSpaceRestoreAsk         message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
-	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
-	// The question (%s) with the task lists that come back (listsSaid).
-	msgSpaceRestoreLists message = "%s Its %s come back as they were."
-	msgSpaceRestoreTask  message = "%s Its %s comes back as it was."
-	// The question (%s) of one whose uploads come back (UploadsKept).
-	msgSpaceRestoreFiles message = "%s Its files come back with it."
+	msgSpaceRestoreAsk         message = "Reopen %s? %s will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections."
+	msgSpaceRestoreArchivedAsk message = "Reopen %s? %s will see it again, with everything in it, archived as before: nothing in it changes until its owners unarchive it. Assistants limited to it before don't get it back: change their connections."
+	// Its lists and tasks, one task alone apart; one without pages, which
+	// a version that deleted them on ending may have left so.
+	msgSpaceRestoreLists   message = "%s Its %s come back as they were."
+	msgSpaceRestoreTask    message = "%s Its %s comes back as it was."
+	msgSpaceRestoreNoPages message = "%s It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its Deleted Pages, to restore from there."
 )
 
 // A private space made, renamed and removed (spaceprivate.go:
@@ -270,17 +250,6 @@ const (
 const (
 	msgOnePage    message = "1 page"
 	msgPagesCount message = "%d pages"
-)
-
-// Moving a place's folder into another place (moveFolderInto).
-const (
-	msgShareFolderExists        message = "There is a folder %q in the wiki already: give the pages' folder another name."
-	msgShareFolderLeft          message = "The pages moved, but nothing else of %s was deleted"
-	msgSpaceEndCopyLeft         message = "The pages moved, except the old copy at %s, kept as it changed meanwhile, so the space was not ended: check it and remove it, then end the space again.%s"
-	msgSpaceEndCopyNotWhole     message = "The pages moved, except the old copy at %s, kept as a write beside the new copy failed, so the old one may be the only copy of a file and the space was not ended: check that the new copy has everything, its uploads too, before you remove the old one, or ask an admin, then end the space again.%s"
-	msgSpaceEndCopyPending      message = "The pages moved, but their old copies at %s are taken away at Zonewiki's next start, so the space was not ended: end it again after that start.%s"
-	msgSpaceEndCopyUnknown      message = "The pages moved, but whether their old copies at %s are taken away can't be told, so the space was not ended: end it again after Zonewiki's next start.%s"
-	msgSpaceEndCopyNotCommitted message = " The pages in %s are written but not committed yet: Uncommitted lists them."
 )
 
 // Changing who is in a group (GroupPeopleOp).

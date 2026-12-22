@@ -253,7 +253,7 @@ WRITES = [
     ("POST /spaces/{space}/listed", "POST", "/spaces/carols/listed", {"data": {"listed": "yes"}}),
     ("POST /spaces/{space}/archive", "POST", "/spaces/carols/archive", {"data": {"archived": "yes"}}),
     ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
-    ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"pages": "delete"}}),
+    ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/{space}/restore", "POST", "/spaces/carols/restore", {}),
     ("POST /spaces/{space}/make-private", "POST", "/spaces/carols/make-private", {"data": {"confirmed": "x"}}),
     # A private space: a viewer makes none (Only me), so has none to title or remove.

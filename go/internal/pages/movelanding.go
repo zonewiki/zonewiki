@@ -62,8 +62,7 @@ import (
 // where user sees it), and an old name a move across stores left
 // (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
-// the other places then left as they were, an old copy kept then
-// still told to OldCopiesKept (madeKeepingOld).
+// the other places then left as they were.
 func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
@@ -96,7 +95,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, pg.linkErrors(user, errs), madeKeepingOld(err, old)
+			return mine, pg.linkErrors(user, errs), err
 		}
 		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
@@ -201,7 +200,7 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // one that gains the new (in newKey's) gainMessage: each names a name of
 // its own store alone. oldOK, newOK: the store keeps the name at all (a
 // name in no store is never in one store with another, though its key
-// "" is SQLite's one store's: HistoryAcrossRefused refuses it).
+// "" is SQLite's one store's: historyAcrossRefused refuses it).
 // On git's SpaceStores a store is a space, so no commit in one space's
 // history names a rel of another. SQLite keeps every space in its one
 // store (as format 1-3's OneStore): a move between spaces lands as one

@@ -226,7 +226,7 @@ func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	})
 }
 
-// A space ended while a request holds the change back is managed by no
+// A space closed while a request holds the change back is managed by no
 // one from then on: an admin who isn't in it renames it no more.
 func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 	t.Parallel()
@@ -261,7 +261,7 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 		}, access.MsgReadOnly.With()},
 		"ended": {func(t *testing.T, wk *spacesTestWiki, _ string) {
 			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
-		}, msgSpaceEndedClosed.With("recipes")},
+		}, access.MsgSpaceReadsOnly.With("recipes")}, // not that it is closed: only who may reopen it is told
 		"removed": {func(t *testing.T, wk *spacesTestWiki, _ string) {
 			spacesWriteSpace(t, wk, "recipes", "members = alice:owns\n")
 		}, access.MsgSpaceReadsOnly.With("recipes")},

@@ -304,7 +304,7 @@ func TestNoteAcrossAppendInOneStoreAsks(t *testing.T) {
 }
 
 // An append into another store in a wiki that keeps no history is
-// refused by its check (HistoryAcrossRefused, so Append to page's dialog
+// refused by its check (historyAcrossRefused, so Append to page's dialog
 // says it), RefusedConflict, before the move's question is put; within
 // one place it still goes ahead.
 func TestNoteAcrossAppendWithoutHistoryRefusedByCheck(t *testing.T) {

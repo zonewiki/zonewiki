@@ -328,7 +328,7 @@ func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, 
 // move there, refused as CheckTarget refuses a move of it (the checks of
 // a target's name left to appendAsked, the page being there): the copies
 // of the uploads it shows can't be planned (UploadsRefused), or a store
-// without history at either end (HistoryAcrossRefused). The plan of those
+// without history at either end (historyAcrossRefused). The plan of those
 // copies, which the move's question names (appendAsked asks it, with the
 // links the section writes plain, as checkReaders asks a move's).
 func (pg *Pages) appendUploads(slug, target string) (UploadPlan, error) {
@@ -336,7 +336,7 @@ func (pg *Pages) appendUploads(slug, target string) (UploadPlan, error) {
 	if err != nil {
 		return UploadPlan{}, err
 	}
-	return plan, pg.HistoryAcrossRefused(slug, target)
+	return plan, pg.historyAcrossRefused(slug, target)
 }
 
 // hasSection: whether text has a heading outside code whose anchor is

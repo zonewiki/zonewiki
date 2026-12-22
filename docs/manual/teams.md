@@ -242,25 +242,20 @@ If you are in a space only through a group, `everyone` or `admins`, leave that i
 - It moves from the **Spaces** menu to **Archived** on **Settings › Spaces**, and isn't listed.
 - Its owners can still change its members and title, and **Unarchive** it, which gives everyone their role back.
 
-### Removing a space
+### Closing a space
 
-**Remove…** under **Manage…** ends a space.
+**Close…** under **Manage…** puts a space away: everything in it is kept, but nobody can open it, its members and owners included.
+To keep it readable for its members, [archive it](#archiving-a-space) instead.
 
-1. Choose what becomes of its pages: **Delete them**, or move them to a folder in another space you write in.
-2. Zonewiki asks once more, saying who loses the pages, or who sees them where they go, and naming the task lists and open tasks that close with the space.
-   If you move the pages, it also lists their links that become plain text or lead to no page there, because not everyone in that space sees the pages they lead to.
-
+Zonewiki asks first, naming who loses sight of the space, and its task lists and open tasks.
 After that:
 
-- Links to the moved pages in the space they go to follow them; links elsewhere keep the old address.
-- The space's task lists and uploaded files stay closed with it: nobody sees them, not even its members.
-- Its members find it under **Ended** on **Settings › Spaces**, with its **Changes** and **Deleted Pages**; nothing in it changes any more.
+- Its pages, files, task lists and history are as they were, and open to nobody.
+- Its owners and the admins find it under **Closed** on **Settings › Spaces**; to everyone else it isn't there.
 - Its name stays taken.
-- An owner or an admin can bring it back ([Restoring a space](#restoring-a-space)).
+- An owner or an admin can [reopen it](#reopening-a-space).
 
-If you are the only one in the space, keep in mind that an admin can restore it later and add members, who then read its pages' past.
-To take its pages along for good instead, [make the space private](#making-a-space-private).
-The full rules: [A space ended](../spec/spaces.md#a-space-ended).
+The full rules: [A space closed](../spec/spaces.md#a-space-closed).
 
 ### Making a space private
 
@@ -273,17 +268,17 @@ Links to it on your own private pages follow; on pages others read they keep the
 In the private space nobody else is assigned to or follows those tasks.
 
 > [!WARNING]
-> A space made private can't be restored, not even by an admin.
-> Under **Ended** it says **closed for good by its owner: it can't be restored**.
+> A space made private can't be reopened, not even by an admin.
+> Under **Closed** it says **made private: it can't be reopened here**.
 
 The full rules: [Making a space private](../spec/spaces.md#making-a-space-private).
 
-### Restoring a space
+### Reopening a space
 
-An owner of a removed space, or an admin, finds **Restore the space…** on its row under **Ended**.
-Zonewiki asks first, naming who will see it again; then it is back as it was, with its members, lists and files.
-Its pages don't come back by themselves: restore the ones you want from its **Deleted Pages**.
-An assistant connection that had the space before doesn't get it back: change the connection.
+An owner of a closed space, or an admin, finds **Reopen…** beside it under **Closed**.
+Zonewiki asks first, naming who will see it again; then it is there as it was, with its members, pages, lists and files.
+If an older version of Zonewiki deleted its pages when the space ended, restore the ones you want from its **Deleted Pages**.
+An assistant connection limited to the space before doesn't get it back: change the connection.
 
 ### The main space
 

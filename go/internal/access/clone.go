@@ -9,7 +9,6 @@ import (
 	"io"
 	"slices"
 	"zonewiki/internal/place"
-	"zonewiki/internal/said"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -22,19 +21,13 @@ const (
 	// CloneNotThere: there is no such store for the asker; the door answers
 	// as for a path that is no route, so it tells nothing.
 	CloneNotThere CloneVerdict = iota
-	// CloneClosed: the asker is in the space, but its history isn't cloned
-	// now; the door tells them why (CloneAnswer.Why).
-	CloneClosed
 	// Clones: the asker reads the store's whole history.
 	Clones
 )
 
-// CloneAnswer: the judge's answer, and for CloneClosed the words the
-// asker is told (said only to who is in the space, so they tell nothing
-// new), said through the catalog as every refusal is; none otherwise.
+// CloneAnswer: the judge's answer.
 type CloneAnswer struct {
 	Verdict CloneVerdict
-	Why     said.Said
 }
 
 // clonesStore: may user clone the history of the store key, all its
@@ -60,9 +53,8 @@ type CloneAnswer struct {
 //     or absent (design 6e-probe, check F3);
 //  3. key is not in the store's own table of repositories (Repositories;
 //     an empty table or a refused one holds none): not there;
-//  4. user doesn't see the place's tasks (SeesTasksAt): an ended space is
-//     closed, in words that say so (said only to who is in it); anything
-//     else that stops here is not there;
+//  4. user doesn't see the place's tasks (SeesTasksAt): not there, the
+//     space Make private ended too, whose owner still finds it;
 //  5. else Clones.
 //
 // It fails closed: whatever can't be read is not there. A private space
@@ -79,9 +71,6 @@ func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 		return CloneAnswer{}
 	}
 	if !ac.SeesTasksAt(user, p) {
-		if s.ClosedIn(p) {
-			return CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded.With()}
-		}
 		return CloneAnswer{}
 	}
 	return CloneAnswer{Verdict: Clones}

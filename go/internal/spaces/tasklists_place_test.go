@@ -10,7 +10,7 @@ import (
 
 // Ending a space whose lists were deleted leaves none of its tasks outside
 // it: they are in its general, which closes with it, seen by no one, its
-// members neither, until Restore brings it back, the task in it.
+// members neither, until Reopen brings it back, the task in it.
 func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
@@ -35,7 +35,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 			t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 		}
 	})
-	if _, err := spacesEndIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err != nil {
+	if err := spacesEndIt(t, wk, alice, "dev"); err != nil {
 		t.Fatalf("not ended: %v", err)
 	}
 	for _, who := range []string{"frank", "bob", "alice"} {

@@ -219,21 +219,17 @@ func TestGitDoorNotThereTwins(t *testing.T) {
 	gitDoorSame(t, "clone off", d.do("GET", gitDoorRefs("dev"), "alice-token", nil, ""), want)
 }
 
-// A space its member clones no more (ended) answers the refusal in
-// git's words, on either request each in its own form: the
-// advertisement's, and the ERR pkt alone of a pack's answer.
-func TestGitDoorClosedErr(t *testing.T) {
+// A closed space's clone is answered as one of a space that isn't there, to
+// its owner too, on either request.
+func TestGitDoorClosedIsNotThere(t *testing.T) {
 	d := gitDoorWiki(t)
-	why := "this space is ended: its history can't be cloned"
-	for kind, w := range map[string]*httptest.ResponseRecorder{gitRefsType: d.do("GET", gitDoorRefs("garden"), "alice-token", nil, ""),
-		gitPackType: d.do("POST", "/git/garden/git-upload-pack", "alice-token", gitDoorPackType, "0000")} {
-		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != kind || w.Body.String() != gitDoorRefusedAs(t, kind, why) ||
-			w.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("ended: %d %v %q", w.Code, w.Header(), w.Body)
-		}
+	want := d.do("GET", gitDoorRefs("nothere"), "alice-token", nil, "")
+	for _, token := range []string{"alice-token", "bob-token"} {
+		gitDoorSame(t, "closed, refs, "+token, d.do("GET", gitDoorRefs("garden"), token, nil, ""), want)
+		gitDoorSame(t, "closed, pack, "+token, d.do("POST", "/git/garden/git-upload-pack", token, gitDoorPackType, "0000"), want)
 	}
-	if w := d.do("GET", gitDoorRefs("garden"), "bob-token", nil, ""); w.Code != http.StatusNotFound {
-		t.Errorf("ended, to one not in it: %d %q", w.Code, w.Body)
+	if want.Code != http.StatusNotFound {
+		t.Errorf("no space of the name: %d", want.Code)
 	}
 }
 
@@ -394,11 +390,10 @@ func TestGitDoorFlushes(t *testing.T) {
 
 // Through a real git over HTTP: alice clones dev, and the clone holds its
 // branch, and so do alice's read token and vera's, a viewer's (the gates
-// let a read-only asker's POST of a pack through); an ended space's
-// clone fails with git's "remote error" and the words, and so does a
-// clone with --shallow-exclude, which the pack's refusal tells (git
-// prints an ERR pkt there too); bob's clone of dev fails as a space that
-// isn't there.
+// let a read-only asker's POST of a pack through); a clone with
+// --shallow-exclude fails with git's "remote error" and the words the
+// pack's refusal tells (git prints an ERR pkt there); a closed space's
+// clone, and bob's of dev, fail as a space that isn't there.
 func TestGitDoorRealClone(t *testing.T) {
 	d := gitDoorWiki(t)
 	srv := httptest.NewServer(d.h)
@@ -425,8 +420,8 @@ func TestGitDoorRealClone(t *testing.T) {
 			t.Errorf("the clone of dev with %s: %v %s", token, err, out)
 		}
 	}
-	if out, err := clone("alice-token", "garden"); err == nil || !strings.Contains(out, "remote error: this space is ended: its history can't be cloned") {
-		t.Errorf("the ended space: %v %s", err, out)
+	if out, err := clone("alice-token", "garden"); err == nil || !strings.Contains(out, "not found") {
+		t.Errorf("the closed space: %v %s", err, out)
 	}
 	if out, err := clone("alice-token", "dev", "--shallow-exclude=main"); err == nil || !strings.Contains(out, "remote error: "+store.MsgCloneNotServed.With().String()) {
 		t.Errorf("a clone with --shallow-exclude: %v %s", err, out)

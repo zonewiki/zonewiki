@@ -178,7 +178,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | GET    | `/spaces`             | Your spaces, the main one first; the listed spaces you aren't in, by name, title and owners; the form that makes one, Manage… and Leave…; for an admin every space, the folders at the wiki's top that are no space (Making and managing a space in `docs/spec/users.md`); 404 for a disabled user and to who is no user (`noGroupsHere`) |
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled. With `for=me` (Only me) a private space of yours (name, title; members not read), its name checked against your own private spaces alone and not throttled; 404 in sharing mode |
 | POST   | `/spaces/private/{space}/title`, `/remove` | Your private space's title; taking it away, its pages left a folder of Private and its task lists closed (asked first, `confirmed` the yes; under the page lock); 404 for a name you have none of, another user's too, and in sharing mode (Private spaces in `docs/spec/spaces.md`) |
-| POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first), bringing an ended one back (asked first) |
+| POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, closing it (asked first), reopening a closed one (asked first) |
 | POST   | `/spaces/{space}/listed` | Marks it listed (`listed=yes`) or not, by its owners alone, while `listed-spaces` isn't `no` (A listed space in `docs/spec/users.md`) |
 | POST   | `/spaces/{space}/ask` | Ask to join: tells the owners of a space listed to the asker who asks, then back to Spaces (`?asked=`); else not found, as for no such space (A listed space in `docs/spec/users.md`) |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 for a disabled user and to who is no user (`noGroupsHere`) |
@@ -194,7 +194,7 @@ For an admin `/groups` also lists every other group, what each includes, the for
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.
 To anyone else such a link says nothing, not even that there is such a group (`groupsDone`).
 
-`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`); `POST /spaces/<space>/restore` takes `confirmed`, the yes to its question. `POST /spaces/<space>/archive` takes `archived=yes`, or `no` to unarchive it (A space archived in `docs/spec/users.md`).
+`POST /spaces/<space>/end` (Close…) and `POST /spaces/<space>/restore` (Reopen…) take `confirmed`, the yes to their question (A space closed in `docs/spec/users.md`). `POST /spaces/<space>/archive` takes `archived=yes`, or `no` to unarchive it (A space archived in `docs/spec/users.md`).
 
 ### Signing in and accounts
 

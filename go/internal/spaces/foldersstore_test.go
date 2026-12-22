@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -91,29 +90,6 @@ func TestAFolderOfUploadsAloneIsInTheWayByLayout(t *testing.T) {
 		spacesByHand(t, wk, folder+"/x.md", text)
 		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("under OneStore, with a page: %v, want refused as there", err)
-		}
-	})
-}
-
-// A place's folder never moves into a folder holding a page, here one of
-// alice's private space barn. The folder's name is judged without a file
-// (PageNamed), so the check is reached on SQLite too, where no page has a
-// file on disk.
-func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
-	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
-		spacesWriteSpace(t, wk, "~alice/barn", "title = Barn\n")
-		wk.PageStore() // the pages opened, as a request before opens them
-		text := "# Old\n"
-		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "barn", "old/x.md"), &text)
-		var err error
-		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Private("alice", "barn", "old"), []string{layouttest.Space("shed", "plan.md")}, nil, "Move", "Out", "Left", "moving")
-		})
-		if !spacesRefusedWith(err, refusal.RefusedExists) {
-			t.Errorf("into a folder of pages: %v, want refused as there", err)
-		}
-		if !spacesThere(t, wk, layouttest.Space("shed", "plan.md")) {
-			t.Error("a page moved")
 		}
 	})
 }

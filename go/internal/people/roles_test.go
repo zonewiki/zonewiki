@@ -81,7 +81,7 @@ func TestWhatAMembershipLets(t *testing.T) {
 	}{
 		{NotIn, false, false, false},
 		{AsReader, true, false, false},
-		{AsEndedOwner, true, false, false},
+		{AsEndedOwner, false, false, false},
 		{AsMember, true, false, true},
 		{AsOwner, true, true, true},
 		{asArchivedOwner, true, true, false},
@@ -121,8 +121,8 @@ func TestMembershipIn(t *testing.T) {
 		{spaceOf("ops"), "carol", NotIn},    // in the group ops, which the list doesn't name
 		{spaceOf("open"), "eve", AsReader},  // a made space's everyone: every user
 		{spaceOf("open"), "_visitor", NotIn},
-		{spaceOf("old"), "bob", AsEndedOwner}, // ended: its owner may restore it, and reads
-		{spaceOf("old"), "eve", AsReader},
+		{spaceOf("old"), "bob", AsEndedOwner}, // closed: its owner may reopen it, and is not in it
+		{spaceOf("old"), "eve", NotIn},        // who read in it is as anyone outside it
 		{spaceOf("old"), "alice", NotIn},
 		{spaceOf("arch"), "bob", asArchivedOwner}, // archived: its owner manages it, writes nothing
 		{spaceOf("arch"), "eve", AsReader},

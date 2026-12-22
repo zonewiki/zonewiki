@@ -103,6 +103,7 @@ import (
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
 		"internal/content/changes.go UndoOffers":              1, // no Undo at all, before a commit is looked at: the commits are of many places
+		"internal/access/membership.go mayReopen":             1, // who reopens a closed space, asked beside it (MayRestore, closedTo): no write at the place, which Writes refuses to all
 		"internal/web/importsweb.go Server.importForm":        1, // Import pages' form, on which the place is chosen
 		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
@@ -127,7 +128,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 }
 
 // Why a write is refused is said in one function, WriteRefused: the
-// place's reason (an ended space, the wiki's guide, a space read alone),
+// place's reason (a closed space, the wiki's guide, a space read alone),
 // the account's (a visitor, a viewer) or the connection's (it only reads).
 // A door words none of them itself, so a refusal can't say one thing at
 // one door and another at the next. The list holds the doors that word a
@@ -161,6 +162,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go writesGuide":             1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
 		"internal/people/membership.go Membership.Writes":       2, // the question itself
+		"internal/people/membership.go Membership.In":           1, // a closed space's owner, in it as no one is
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/people/membership.go MembershipAs":            3, // a role's way of being in a place, one for each of the three roles
 		"internal/people/membership.go MemberList.MembershipIn": 5, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
@@ -211,7 +213,8 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
 		"internal/access/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
 		"internal/web/views.go Server.moduleLinks":              1, // MenuSpaces: the Spaces menu
-		"internal/spaces/spaceend.go restoreAsk":                1, // Restore's question: it comes back archived
+		"internal/spaces/spaceend.go restoreAsk":                1, // Reopen's question: it comes back archived
+		"internal/spaces/spaceend.go endAsk":                    1, // Close's question: offers no Archive of one archived already
 		"internal/spaces/spaceask.go listedTo":                  1, // a read: not listed (Listed spaces, Ask to join) while archived
 	}
 	s := readSource(t)
@@ -1170,7 +1173,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsimport.go checkImportFolder":       1, // after nameRefusal and CanWrite of the same folder
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
-		"internal/spaces/spacefolders.go moveFolderInto":          1, // after NameFor of the same folder
 		"internal/spaces/spacemakeprivate.go folderInTheWay":      1, // the asker's own private space's folder, its name made from theirs
 		"internal/spaces/spacemakeprivate.go makePrivateAgain":    1, // the asker's own private space's folder, its name made from theirs
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite

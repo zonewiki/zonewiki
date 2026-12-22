@@ -199,8 +199,8 @@ func TestGitDoorGzipBroken(t *testing.T) {
 }
 
 // A refusal of a pack's request is the ERR pkt alone, as the answer's
-// first line: the ended space's words, and a request asking what isn't
-// served (deepen-not, git's --shallow-exclude) told so.
+// first line: a request asking what isn't served (deepen-not, git's
+// --shallow-exclude) is told so.
 func TestGitDoorPackRefusedErr(t *testing.T) {
 	d := gitDoorWiki(t)
 	_, tip := gitLimitsWant(t, d, "dev")
@@ -213,7 +213,6 @@ func TestGitDoorPackRefusedErr(t *testing.T) {
 	}
 	notServed := gitLimitsPkt("want "+tip+" ofs-delta shallow deepen-not\n") + gitLimitsPkt("deepen-not refs/heads/main\n") + "0000"
 	for what, c := range map[string]struct{ w, want string }{
-		"ended":      {d.do("POST", "/git/garden/git-upload-pack", "alice-token", gitDoorPackType, "0000").Body.String(), "this space is ended: its history can't be cloned"},
 		"deepen-not": {d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, notServed).Body.String(), store.MsgCloneNotServed.With().String()},
 	} {
 		if c.w != refused(c.want) {

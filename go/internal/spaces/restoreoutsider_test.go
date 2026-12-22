@@ -52,7 +52,7 @@ func TestRestoreCountsTheListsToAnAdminOutside(t *testing.T) {
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		spacesNewTestTask(ph, t, wk, "bob", "Rake the leaves", false, "list", "garden/chores")
 	})
-	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+	if err := spacesEndIt(t, wk, alice, "garden"); err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(wk.RestoreSpaceOp(alice, "garden", "")); !strings.Contains(got, "#chores") {

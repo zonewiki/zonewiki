@@ -47,12 +47,12 @@ func TestOnSQLiteAMoveToNoSpaceIsRefusedFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range [][2]string{{"main/a", "spaces/a"}, {"spaces/a", "main/a"}} {
-		err := cn.HistoryAcrossRefused(m[0], m[1])
+		err := cn.historyAcrossRefused(m[0], m[1])
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%s to %s: %v, want a refusal", m[0], m[1], err)
 		}
 	}
-	if err := cn.HistoryAcrossRefused("main/a", "dev/a"); err != nil {
+	if err := cn.historyAcrossRefused("main/a", "dev/a"); err != nil {
 		t.Errorf("main/a to dev/a: %v, want none", err)
 	}
 }

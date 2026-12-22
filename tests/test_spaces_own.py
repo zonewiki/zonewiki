@@ -335,68 +335,36 @@ def test_the_question_says_who_no_longer_writes_and_who_now_does(client, wiki):
     assert say.no_longer_writes_space("bob, carol, dana", "The garden") in text and "vera" not in text
 
 
-def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
-    """Remove asks first, then deletes its pages (in git still), keeps its
-    file as ended: listed under Ended alone, its name taken
-    (tests/test_spaces_ended.py has the rest)."""
+def test_a_space_closed_keeps_its_pages_and_its_name(client, wiki):
+    """Close asks first, then marks the space's file ended and touches
+    nothing else: listed under Closed alone, its name taken
+    (tests/test_spaces_closed.py has the rest)."""
     garden(client, wiki)
-    resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    resp = client.post("/spaces/garden/end", headers=HOST)
     text = body(resp)
-    assert resp.status_code == 200 and "Remove The garden and delete its 1 page?" in text and "alice, bob" in text
-    assert (wiki / layout.space("garden", "index.md")).exists()
+    assert resp.status_code == 200 and "Close The garden?" in text and "alice, bob" in text
+    assert "ended" not in space_file(wiki, "garden")
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
-    resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
+    resp = client.post("/spaces/garden/end", data={"confirmed": confirmed}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
-    assert not any((wiki / layout.space("garden")).rglob("*.md")) and "ended = yes" in space_file(wiki, "garden")
+    assert (wiki / layout.space("garden", "index.md")).exists() and "ended = yes" in space_file(wiki, "garden")
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
-    assert page(client).count('data-space="garden"') == 1 and '<h2 id="ended-spaces">' in page(client)
+    assert page(client).count('data-space="garden"') == 1 and '<h2 id="closed-spaces">' in page(client)
     assert make(client, "garden").status_code == 409
 
 
-def test_a_space_whose_lists_cant_be_read_isnt_removed(client, wiki):
-    """Remove reads the space's lists strictly: a lists.json that can't be
-    read refuses it, naming the file, and nothing is deleted (it used to
-    read as "no lists", and the folder went with every list in it)."""
+def test_a_space_whose_lists_cant_be_read_isnt_closed(client, wiki):
+    """Close reads the space's lists strictly, to name them in its question:
+    a lists.json that can't be read refuses it, naming the file."""
     garden(client, wiki)
     registry, stray = wiki / layout.lists_file(layout.space("garden")), wiki / layout.list_dir(layout.space("garden"), "seeds") / "tasks.json"
     stray.parent.mkdir(parents=True)
     stray.write_text('[{"id": "t1", "title": "Sow", "created_at": "2026-01-01T00:00:00Z"}]')
     registry.write_text("{not json")
-    resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    resp = client.post("/spaces/garden/end", headers=HOST)
     assert resp.status_code == 409 and layout.lists_file(layout.space("garden")) in body(resp), body(resp)[:500]
     assert registry.exists() and stray.exists() and (wiki / layout.space("garden", "index.md")).exists()
     assert "ended = yes" not in space_file(wiki, "garden")
-
-
-def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
-    garden(client, wiki)
-    sign_in(client, "dana")
-    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "main", "folder": "beds"}, headers=HOST)
-    assert resp.status_code == 403 and "only by deleting" in body(resp)
-    sign_in(client, "alice")
-    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "dev", "folder": ""}, headers=HOST)
-    assert resp.status_code == 400 and "You don't write in a space called dev" in body(resp)
-    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
-    assert 'name="folder" autocomplete' in row and 'value="garden"' not in row     # no folder made up from its name
-    assert "sees the folder's name" in row
-    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "main", "folder": ""}, headers=HOST)
-    assert resp.status_code == 400 and "Say the folder its pages go into" in body(resp)
-    data = {"pages": "move", "to": "main", "folder": "beds"}
-    resp = client.post("/spaces/garden/end", data=data, headers=HOST)
-    assert "move its 1 page to main/beds/ in Wiki" in body(resp)
-    confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
-    assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
-    assert (wiki / layout.page(layout.MAIN, "beds/index.md")).exists() and not any((wiki / layout.space("garden")).rglob("*.md"))
-
-
-def test_an_ended_spaces_pages_are_offered_only_where_its_owner_writes(client, wiki):
-    """alice, outside the main space, isn't offered it as where garden's
-    pages go: with no other space of hers, Remove offers only to delete."""
-    garden(client, wiki)
-    write_space(wiki, "main", "members = bob:writes, admins:owns\n")
-    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
-    assert 'action="/spaces/garden/end"' in row and 'value="delete"' in row
-    assert 'value="main"' not in row and "main space" not in row and 'value="move"' not in row, row
 
 
 def test_no_outsider_learns_a_spaces_name(client, wiki):
@@ -408,15 +376,12 @@ def test_no_outsider_learns_a_spaces_name(client, wiki):
         assert "garden" not in page(client, f"/spaces?done={done}&space=garden").lower()
     for path in ("/spaces/garden/title", "/spaces/garden/members", "/spaces/garden/leave", "/spaces/garden/end",
                  "/spaces/nothere/title", "/spaces/nothere/members"):
-        resp = client.post(path, data={"title": "x", "members": "carol:owns", "pages": "delete"}, headers=HOST)
+        resp = client.post(path, data={"title": "x", "members": "carol:owns"}, headers=HOST)
         assert resp.status_code == 404 and "garden" not in body(resp).lower(), path
     assert client.get("/groups/garden", headers=HOST).status_code == 404
     resp = client.get("/groups/garden?made", headers=HOST)                       # what Make the space leads to
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=made&space=garden"
     assert "garden" not in page(client, resp.headers["Location"]).lower()
-    # A space carol is in, but can't move pages to, names no other.
-    resp = client.post("/spaces/dev/end", data={"pages": "move", "to": "garden"}, headers=HOST)
-    assert "garden" not in body(resp).lower().replace('value="garden"', "") or resp.status_code in (403, 404)
 
 
 def test_its_pages_name_it_by_its_title(client, wiki):
@@ -434,8 +399,8 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     """Titles are no one's: carol makes a space with the garden's title and
     puts alice in it. Wherever a space is offered by its title (the space
     switcher, its tooltip, search's Where, a new page's and a new list's
-    For, Move to space…, Remove's targets), its name stands beside it, so the two
-    are told apart."""
+    For, Move to space…), its name stands beside it, so the two are told
+    apart."""
     garden(client, wiki)
     sign_in(client, "carol")
     assert make(client, "garden-x", "alice", "The garden").status_code == 303
@@ -454,8 +419,6 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert say.members_see("The garden (garden)") in text and say.members_see("The garden (garden-x)") in text
     text = page(client, "/tasks")
     assert say.members_see("The garden (garden-x)") in text
-    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
-    assert '<option value="garden-x">The garden (garden-x)</option>' in row                             # Remove's targets
     text = body(client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST))
     for name in ("garden", "garden-x"):
         assert re.search(rf'value="space:{name}"[^>]*> <span>The space <strong>The garden \({name}\)</strong>', text), name  # a connection's What may it see?

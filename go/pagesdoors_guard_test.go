@@ -63,9 +63,8 @@ var pagesNotForDoors = []string{
 	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
 	// A draft a user left, as its file holds it, which the format re-keys (6c4b).
 	"LeftDraft",
-	// An error's detail for the log, the first of two errors, the old
-	// copies a move across stores kept.
-	"ErrLogDetail", "ErrOrElse", "OldCopiesKept",
+	// The first of two errors.
+	"ErrOrElse",
 	// The bases an edit's merge keeps, their count and size.
 	"BaseBytes", "BaseCount",
 	// A space's store renamed whole by Share… or Make private (its keys
@@ -96,7 +95,7 @@ var pagesForLayers = map[string][]string{
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage", "StoreRename"},
-	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "OldCopiesKept", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
+	"internal/spaces": {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
 		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
 	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref", "LeftDraft"},
 	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},

@@ -102,7 +102,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "assignee demoted to reader", reader: "bob", wiki: demote("bob")},
 		{name: "assignee disabled", reader: "bob", wiki: disable("bob")},
 		{name: "assignee removed", reader: "bob", wiki: remove("bob")},
-		{name: "assignee's space ended", reader: "bob", wiki: ended, told: true}, // AssigneeGone asks no CanSeeTask
+		{name: "assignee's space ended", reader: "bob", wiki: ended}, // closed: nobody hears of its tasks
 		{name: "assignee's space's file removed", reader: "bob", wiki: gone},
 		{name: "assignee's list moved to y", reader: "bob", task: toY},
 		{name: "assignee back to writer", reader: "bob", wiki: back("bob"), told: true},

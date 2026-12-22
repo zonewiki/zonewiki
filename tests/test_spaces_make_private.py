@@ -184,7 +184,7 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
     bob finds nothing of its pages' past by any door: Deleted Pages,
     History, Changes, search, and his assistant's restore_page,
     undo_changes and history."""
-    from tests.test_spaces_ended import ask, ended_row
+    from tests.test_spaces_closed import ask, ended_row
     shed(wiki)
     (wiki / layout.uploads(layout.space("shed"))).mkdir()
     (wiki / layout.uploads(layout.space("shed"), "seedling.png")).write_bytes(b"\x89PNG\r\n\x1a\nseedling")
@@ -219,11 +219,10 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
         page = body(client.get("/spaces", headers=HOST))
         row = ended_row(page, "shed")
         assert row and 'action="/spaces/shed/restore"' not in row, who
-        assert "closed for good by its owner: it can't be restored" in row and "private" not in row.lower(), (who, row)
-        assert "restores it, but not one closed for good;" in page, who
+        assert "made private: it can't be reopened here" in row and "alice" not in row, (who, row)
         resp = client.post("/spaces/shed/restore", headers=HOST)
         assert resp.status_code in (403, 409) and say.space_made_private(TITLE) in body(resp), (who, body(resp)[:300])
-        assert "private" not in say.space_made_private(TITLE) and 'name="confirmed"' not in body(resp), who
+        assert 'name="confirmed"' not in body(resp), who
         bob_finds_nothing()
     sign_in(client, "dana")
     resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
@@ -232,9 +231,8 @@ def test_a_space_made_private_is_never_restored_and_its_past_stays_hers(client, 
 
 
 def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
-    """A write in the shed alice made private is refused saying its owner
-    closed it for good and it can't be restored, never "Restore the space
-    first"."""
+    """A write in the shed alice made private is refused saying it was
+    made private and can't be reopened, never to reopen it first."""
     shed(wiki)
     sign_in(client, "alice")
     yes = re.search(r'name="confirmed" value="([0-9a-f]+)"', body(make_private(client)))[1]
@@ -243,25 +241,4 @@ def test_a_write_to_a_space_made_private_offers_no_restore(client, wiki):
     resp = client.post(f"/edit/{layout.space("shed", "beds")}", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
     text = body(resp)
     assert resp.status_code == 403 and say.space_made_private(TITLE) in text, text[:300]
-    assert "Restore the space first" not in text
-
-
-def test_remove_asked_by_one_alone_says_a_restore_shows_the_past(client, wiki):
-    """Remove of the shed, alice alone in it, asks saying that an admin's
-    later restore with members added shows them its pages' past, and names
-    Make private, offered to her, but not in sharing mode, which offers
-    none; with bob in it too, it says neither."""
-    shed(wiki)
-    sign_in(client, "alice")
-    text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
-    assert f"Remove {TITLE} and delete its 2 pages?" in text and say.END_ALONE_MAKE_PRIVATE in text, text[:600]
-    client.set_cookie("zone-sharing", "1")  # sharing mode offers no Make private: the question names none
-    text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
-    assert say.END_ALONE in text and "Make private" not in text, text[:600]
-    client.delete_cookie("zone-sharing")
-    (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = alice:owns, bob:writes\n")
-
-    def asked_without():
-        text = body(client.post("/spaces/shed/end", data={"pages": "delete"}, headers=HOST))
-        return f"Remove {TITLE} and delete its 2 pages?" in text and "alice, bob" in text and "pages' past" not in text
-    assert until(asked_without)
+    assert "Reopen it first" not in text

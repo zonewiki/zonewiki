@@ -85,7 +85,7 @@ func (ac *Access) KeepsUnsaved(user Asker) bool {
 // MayWriteTasksAt, which a visitor never passes. The wiki's guide's place,
 // which every user reads, is written by its list's admins and no one else,
 // whatever a look at which pages it pulls in says at the moment; an ended
-// space by no one, its members reading it alone (closedTo). A door that
+// space by no one (closedTo). A door that
 // writes where the asker is in no place yet (a space being made, an admin
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
@@ -201,35 +201,30 @@ func (ac *Access) ChangesNothing(user Asker) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool { return !u.ReadOnly && !ac.IsViewer(ac.SettingsUnder(u), u.Name) })
 }
 
-// MayRestore: user may bring back p, an ended space (RestoreSpaceOp):
-// who changes anything at all (ChangesNothing: no viewer, no connection
-// that only reads), as an owner of it as its list stands (RestoredBy) or
-// an admin, who manages every space without being in it (AdminAt: one
-// their connection reaches, and an ended space's name is in no limit).
-// Restoring writes
-// no page, so this, not Writes, which says no to who is in a closed place,
-// is what it asks with the place.
+// MayRestore: user may reopen p, a closed space (RestoreSpaceOp): one of
+// those who do (mayReopen: a narrowed connection only where it reaches the
+// space), of a space that can be (reopenable).
+// Reopening writes no page, so this, not Writes, which says no at a closed
+// place, is what it asks with the place.
 func (ac *Access) MayRestore(user Asker, p place.Place) bool {
-	return ac.Closed(p) && ac.UnderBoth(user, func(u Asker) bool {
-		return !ac.ChangesNothing(u) && (ac.AdminAt(u, p) || ac.RestoredBy(p, u))
-	})
+	return ac.Closed(p) && ac.reopenable(p) && ac.UnderBoth(user, func(u Asker) bool { return ac.mayReopen(p, u) })
 }
 
 // WriteRefused: why user may not write at p (Writes), the one answer
-// every refusal of a write gives, of one of three: the place's (an ended
-// space is restored first, its owners or an admin restore it on Spaces,
-// but one Make private ended is closed for good, madePrivate;
+// every refusal of a write gives, of one of three: the place's (a closed
+// space is reopened first, said to who may, its owners or an admin, on
+// Spaces, but one Make private ended never is, madePrivate;
 // an archived one is unarchived first, which its owners do on Spaces;
 // the wiki's guide is its admins' to write; elsewhere they read there
 // alone), the account's (a visitor signs in first, a viewer changes
 // nothing) or the connection's (it was let only read). Asked of who sees
-// p; with no place (Place{}) by a door that refuses before it knows one,
+// p, or may reopen it (closedTo); with no place (Place{}) by a door that refuses before it knows one,
 // which then says the account's or the connection's. A task's files, to
 // who sees the task, say what the task's place says (listedAs). Said
 // under the settings that refuse it (UnderBoth): a change waiting, where
 // it alone does and still takes them in at p; one that takes them off it
 // says what the settings in effect do (they read it alone until the swap),
-// not that the space has ended.
+// not that the space is closed.
 func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	user = ac.refusedAs(user, p)
 	p = ac.listedAs(p, user)
@@ -254,11 +249,12 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 
 // refusedAs: user as WriteRefused says why they may not write at p, under
 // the settings that refuse it (UnderBoth): those of a change waiting,
-// where it alone does and still takes them in at p, else those in effect.
+// where it alone does and still takes them in at p or closes a space they
+// may reopen (closedTo), else those in effect.
 func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	ac.UnderBoth(user, func(u Asker) bool {
 		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) && (p == place.Place{} || ac.Writes(p, u))
-		if !writes && (p == place.Place{} || ac.Member(p, u).In()) {
+		if !writes && (p == place.Place{} || ac.Member(p, u).In() || ac.closedTo(p, u)) {
 			user = u
 		}
 		return writes
@@ -601,7 +597,8 @@ func (ac *Access) MayWriteTasks(user Asker) error {
 
 // CapRefused: why user writes nothing at p whether or not they are in it
 // to write, nil if that isn't so: a visitor, who the account's role or the
-// connection caps (ChangesNothing), and who is in p, an ended space. Asked
+// connection caps (ChangesNothing), and who may reopen p, a closed space
+// (closedTo). Asked
 // with WriteRefused's words by the doors that write for the asker where
 // they aren't in the place to write, each then asking the place its own
 // way: an admin managing a space they aren't in (ManagesSpace), a member
@@ -1206,7 +1203,7 @@ var errSpacesUnread = errors.New("the spaces' files couldn't be listed")
 
 // seenByName: the folders of the places user sees as the settings name
 // them, whether a page is there or not: the main space, the made spaces,
-// ended ones too, and their own. The error where the spaces' files, or
+// the one Make private ended too, and their own. The error where the spaces' files, or
 // those of user's private spaces, couldn't be listed (PrivateUnread):
 // never only the places the rest of the settings tell of.
 func (ac *Access) seenByName(user Asker) ([]string, error) {

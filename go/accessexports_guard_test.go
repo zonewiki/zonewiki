@@ -194,8 +194,8 @@ var accessForDoors = []string{
 	// A clone of a space's history (step 9): the door to /git/ asks once
 	// per request, the judge and the store's run in one call, and answers
 	// by its verdict, the words of a closed one in git's ERR line.
-	"Access.Clone", "CloneAnswer", "CloneAnswer.Verdict", "CloneAnswer.Why",
-	"CloneVerdict", "CloneNotThere", "CloneClosed", "Clones",
+	"Access.Clone", "CloneAnswer", "CloneAnswer.Verdict",
+	"CloneVerdict", "CloneNotThere", "Clones",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki

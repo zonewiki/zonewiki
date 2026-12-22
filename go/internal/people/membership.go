@@ -29,8 +29,8 @@ type Membership int
 
 const (
 	NotIn        Membership = iota // the zero value: not in the place, which is then no place of theirs
-	AsReader                       // in it to read alone: as one its list takes in to read (reads), and in an ended space whoever its list takes in
-	AsEndedOwner                   // in an ended space to read alone, as one its list takes in as an owner: who may restore it (RestoredBy), and owns nothing while it is ended
+	AsReader                       // in it to read alone: as one its list takes in to read (reads), and in the space Make private ended its owner
+	AsEndedOwner                   // not in it: a closed space, which nobody opens, by one its list takes in as an owner: who may reopen it (RestoredBy) and sees nothing of it until then
 	AsMember                       // in it: what is kept there is theirs to see (and to write, where they write at all)
 	AsOwner                        // in it as an owner: who says who is in it
 
@@ -40,15 +40,16 @@ const (
 	asArchivedOwner
 )
 
-// In: the asker is in the place, as whatever.
-func (m Membership) In() bool { return m != NotIn }
+// In: the asker is in the place, as whatever; a closed space's owner isn't
+// (AsEndedOwner).
+func (m Membership) In() bool { return m != NotIn && m != AsEndedOwner }
 
 // Owns: the asker is in the place as an owner, an archived space's too,
 // who says who is in it and writes nothing there (writes).
 func (m Membership) Owns() bool { return m == AsOwner || m == asArchivedOwner }
 
 // Writes: the asker is in the place to write there, as a member or an
-// owner: not to read alone (AsReader, AsEndedOwner), nor as an archived
+// owner: not to read alone (AsReader), nor as an archived
 // space's owner (asArchivedOwner).
 func (m Membership) Writes() bool { return m == AsMember || m == AsOwner }
 
@@ -95,7 +96,8 @@ type MemberList struct {
 	entries []MemberEntry
 	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval, nor anyone without one
 	main    bool                 // the main space's list: no one is in it whose account is disabled or waits for approval; its everyone takes in who has none too
-	closed  bool                 // an ended space's: who it takes in reads alone (AsReader), and no one writes or owns there
+	closed  bool                 // an ended space's: no one is in it (MembershipIn)
+	half    bool                 // one Make private ended: closed for good, its owner still reads it
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []MemberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
@@ -150,8 +152,9 @@ func fixedList(entries ...MemberEntry) MemberList {
 // ListOf: a space's member list, as its file says it (spacefile.go): the
 // entries that were read, each as the kind it names, with the lookups;
 // none for a file that can't be read, so the space is no one's. A made
-// space that is ended keeps its list as it stood, closed: who it takes in
-// reads what the space keeps (its history, its Deleted Pages) and changes
+// space that is ended keeps its list as it stood, closed: no one is in it, and its
+// owners alone may reopen it; of one Make private ended its owner still
+// reads (MembershipIn) what it keeps (its history, its Deleted Pages) and changes
 // nothing there. A made space that is archived keeps its list too, every
 // entry read alone, its owners still managing it (MembershipIn); a file
 // that can't be read is no one's, archived or not.
@@ -160,7 +163,7 @@ func fixedList(entries ...MemberEntry) MemberList {
 // space's every user of the wiki.
 func ListOf(sp Space) MemberList {
 	main := sp.Name == place.MainSpaceFile
-	l := MemberList{made: !main, main: main, closed: sp.Ended && !main, archived: sp.Archived && !main,
+	l := MemberList{made: !main, main: main, closed: sp.Ended && !main, half: sp.EndedPrivate, archived: sp.Archived && !main,
 		users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
 	every := everyUser
 	if main {
@@ -358,19 +361,24 @@ func PeopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // settings s (RoleIn): what member answers once the asker's limits are
 // read, and for a user asked as themselves all it answers (UserIn).
 // readsOnly: to read alone at most (a connection without the main space,
-// at the wiki's guide). A closed list (an ended space's) takes in whom
-// its roles do, to read alone, its owners as who may restore it; an
-// archived space's to read alone too, its owners as who manage it.
+// at the wiki's guide). A closed list (an ended space's) takes in no one,
+// its owners told apart as who may reopen it (AsEndedOwner, not In); one
+// Make private ended its owner, to read alone: on SQLite the private
+// space's past lies there. An archived space's to read alone too, its owners as who manage it.
 func (l MemberList) MembershipIn(s *Settings, name string, readsOnly bool) Membership {
 	role := l.RoleIn(s, name)
 	if readsOnly {
 		role = min(role, SpaceReads)
 	}
 	switch m := MembershipAs(role); {
+	case l.half && m.Owns():
+		return AsReader
+	case l.half:
+		return NotIn
 	case l.closed && m.Owns():
 		return AsEndedOwner
-	case l.closed && m.In():
-		return AsReader
+	case l.closed:
+		return NotIn
 	case l.archived && m.Owns():
 		return asArchivedOwner
 	case l.archived && m.In():
@@ -397,8 +405,8 @@ func (s *Settings) ClosedIn(p place.Place) bool {
 
 // TasksClosed: under the settings s nobody sees or writes the tasks and
 // lists kept at p, nor does a start file them, nor is any of its uploads
-// served or written (UploadPath): p is an ended space (its
-// lists close with it, and Restore brings them back), or a space whose
+// served or written (UploadPath): p is an ended space (nobody
+// sees its lists until it is reopened), or a space whose
 // file can't be read, so whether it is ended isn't known.
 func (s *Settings) TasksClosed(p place.Place) bool {
 	if p.Kind != place.OfSpace || s == nil {

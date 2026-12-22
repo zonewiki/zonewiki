@@ -135,7 +135,7 @@ type Space struct {
 	// managing it (ListOf, the one place it is acted on but Manage and
 	// Spaces); a listed space's name, title and owners are shown to every
 	// user (ListedSpaces); an
-	// ended space is closed, its list read by its members alone (ListOf),
+	// ended space is closed, no one in it until it is reopened (MembershipIn),
 	// its file keeping its name taken.
 	// Of a private space's file its ended alone is read (ReadPrivateSpace).
 	Archived, Listed, Ended bool

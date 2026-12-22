@@ -307,7 +307,7 @@ func naiveEndedSpaces(wk *spacesTestWiki, user access.Asker) []SpaceShown {
 	var out []SpaceShown
 	pages := wk.spacePages(nil)
 	for _, name := range wk.SpaceNames() {
-		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended && sp.In {
+		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended && (sp.In || sp.Restores) {
 			out = append(out, sp)
 		}
 	}
@@ -475,15 +475,15 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},
 		{"a space ended", nil, func(t *testing.T, wk *spacesTestWiki) {
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
-				if _, err := wk.EndSpaceOp(ph, access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
+				yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2")
+				if err := wk.EndSpaceOp(ph, access.AsUser("root"), "s2", yes); err != nil {
 					t.Fatal(err)
 				}
 			})
 		}, func(wk *spacesTestWiki) bool {
-			// Closed: its people still read it, as its list stood, and no one writes there.
+			// Closed: no one is in it.
 			p := access.SpacePlace("s2")
-			return wk.Closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a access.Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
+			return wk.Closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a access.Asker) bool { return wk.Sees(p, a) || wk.Writes(p, a) || wk.OwnedBy(p, a) })
 		}},
 		{"the settings file reloaded", nil, func(t *testing.T, wk *spacesTestWiki) {
 			b, err := spacesReadFile(t, wk, wk.ConfigPath())

@@ -97,7 +97,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /spaces/private/{space}/title":  spacedDoorsSpace("/spaces/private/", "/title", url.Values{"title": {"Sneaked"}}),
 	"POST /spaces/{space}/archive":        spacedDoorsSpace("/spaces/", "/archive", url.Values{}),
 	"POST /spaces/{space}/ask":            spacedDoorsSpace("/spaces/", "/ask", url.Values{}),
-	"POST /spaces/{space}/end":            spacedDoorsSpace("/spaces/", "/end", url.Values{"pages": {"delete"}}),
+	"POST /spaces/{space}/end":            spacedDoorsSpace("/spaces/", "/end", url.Values{"confirmed": {"1"}}),
 	"POST /spaces/{space}/leave":          spacedDoorsSpace("/spaces/", "/leave", url.Values{}),
 	"POST /spaces/{space}/listed":         spacedDoorsSpace("/spaces/", "/listed", url.Values{"listed": {"1"}}),
 	"POST /spaces/{space}/make-private":   spacedDoorsSpace("/spaces/", "/make-private", url.Values{}),

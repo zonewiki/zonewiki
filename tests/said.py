@@ -192,32 +192,18 @@ def now_writes_space(who, space):
 SAVE_TO_CHANGE = "Save again to make the change."  # msgSpaceAskChange
 
 
-# ── An ended space ─────────────────────────────────────────────────────
+# ── A closed space ─────────────────────────────────────────────────────
 
 def space_ended(title):
-    """What a change in an ended space is refused with (msgSpaceEndedClosed)."""
-    return f"{title} has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
+    """What a change in a closed space is refused with (msgSpaceEndedClosed)."""
+    return f"{title} is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces."
 
 
 def space_made_private(title):
     """What a change in a space Make private ended is refused with
     (msgSpaceEndedPrivate): no restore offered, as none can be done, and no
     word of a private space of its name."""
-    return f"{title} has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
-
-END_ALONE = ("You alone are in it, but an admin can restore it later and add members, "
-             "who then read its pages' past.")  # msgSpaceEndAlone
-END_ALONE_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
-                          "who then read its pages' past: to take its pages along for good, "
-                          "choose Make private instead.")  # msgSpaceEndAloneMakePrivate
-END_ALONE_FILES = ("You alone are in it, but an admin can restore it later and add members, "
-                   "who then read its pages' past and open its files.")  # msgSpaceEndAloneFiles
-END_ALONE_FILES_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
-                                "who then read its pages' past and open its files: to close it for good instead, "
-                                "choose Make private, which takes its pages and files along."
-                                )  # msgSpaceEndAloneFilesMakePrivate
-END_FILES_STAY = ("Its files stay closed with it: no one opens them while it is removed, "
-                  "and Restore brings them back.")  # msgSpaceEndFilesStay, after a delete's or move's question
+    return f"{title} was made private: it can't be reopened here, and nothing in it changes."
 
 
 def make_private_not_alone(title, user):
@@ -233,32 +219,31 @@ def make_private_space_there(name, title):
     return f"You have a private space {name} already, and {title} would become one of that name: remove that one under Only you, and rename or move its folder in your Private, first."
 
 
+def close_asks(title, who):
+    """What Close… asks first (msgSpaceEndAsk, peopleSaid)."""
+    return (f"Close {title}? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin "
+            f"reopens it. Who loses sight of it: {who}. To keep it readable for its members, archive it instead.")
+
+
 def restore_asks(title, who):
-    """What Restore the space asks first (msgSpaceRestoreAsk, peopleSaid)."""
-    return (f"Restore {title}? {who} will see it again and write in it as before. Its pages stay in its Deleted Pages, "
-            "to restore from there, and connections given only some spaces don't get it back.")
+    """What Reopen… asks first (msgSpaceRestoreAsk, peopleSaid)."""
+    return (f"Reopen {title}? {who} will see it again, with everything in it. "
+            "Assistants limited to it before don't get it back: change their connections.")
 
 
-def end_files_stay(title):
-    """What End asks of a space that holds files and no page
-    (msgSpaceEndFilesAsk)."""
-    return (f"Remove {title}? It holds no pages; its files stay closed with it: no one opens them while it is removed, "
-            "and Restore brings them back. Its name stays taken.")
-
-
-RESTORE_FILES_BACK = "Its files come back with it."  # msgSpaceRestoreFiles
+REOPEN_NO_PAGES = ("It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its "
+                   "Deleted Pages, to restore from there.")  # msgSpaceRestoreNoPages
 
 
 def end_lists_close(lists, open_tasks):
-    """What End's question adds for a space with task lists
-    (msgSpaceEndListsClose, msgTaskListsNamed): lists as "#a, #b",
-    open_tasks as "1 open task"."""
-    return (f"Its task lists {lists} ({open_tasks}) close with it: no one sees them while it is removed, "
-            "and Restore brings them back as they were.")
+    """What Close's question adds for a space with task lists
+    (msgSpaceEndLists, msgTaskListsNamed): lists as "#a, #b", open_tasks as
+    "1 open task"."""
+    return f"Nobody sees its task lists {lists} ({open_tasks}) until it is reopened."
 
 
 def restore_lists_back(lists, open_tasks):
-    """What Restore's question adds for a space with task lists
+    """What Reopen's question adds for a space with task lists
     (msgSpaceRestoreLists, msgTaskListsNamed)."""
     return f"Its task lists {lists} ({open_tasks}) come back as they were."
 
