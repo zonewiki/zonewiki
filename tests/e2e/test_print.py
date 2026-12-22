@@ -69,7 +69,11 @@ def test_print_is_light_on_a_dark_screen(new_page, wiki):
     assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(255, 255, 255)"
     ink = page.evaluate("getComputedStyle(document.body).color")
     assert ink != dark and ink == "rgb(29, 31, 28)"
-    # Code is highlighted for paper too (the light theme's keyword colour).
+    # Code is highlighted for paper too (the light theme, and the light keyword colour).
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-keyword')").strip() == "#a3303f"
+    # and nothing casts a shadow on it.
+    assert page.evaluate("""['--shadow', '--sheet-shadow', '--float-shadow', '--btn-primary-shadow']
+        .map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim())""") == ["none"] * 4
     light_sheet = page.evaluate("""[...document.querySelectorAll('link[rel=stylesheet]')]
         .filter(l => l.href.includes('highlight')).map(l => [l.href.includes('dark'), matchMedia(l.media).matches])""")
     assert sorted(light_sheet) == [[False, True], [True, False]]

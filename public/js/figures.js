@@ -133,14 +133,49 @@ function defuseDiagram(el) {
     .forEach(n => DIAGRAM_ATTRS.forEach(a => n.removeAttribute(a)));
 }
 
+// Mermaid's colours on a dark screen: the sheet's own (style.css, Variables),
+// read there. Mermaid computes with them, so each is one opaque #hex. What a
+// diagram numbers (pie slices, branches, a mind map's arms) takes the signs'
+// light colours in turn, with the dark ink on them.
+function darkColours() {
+  const css = getComputedStyle(document.documentElement);
+  const v = name => css.getPropertyValue(name).trim();
+  const [sheet, node, group, text, muted, ink] =
+    ['--surface', '--btn-bg', '--code-bg', '--fg', '--muted', '--btn-primary-fg'].map(v);
+  const turns = ['--accent', '--callout-note', '--callout-warning', '--callout-important', '--due', '--diff-add-text'].map(v);
+  const colours = {
+    darkMode: true, background: sheet, textColor: text, lineColor: muted, titleColor: text,
+    primaryColor: node, primaryTextColor: text, primaryBorderColor: v('--accent'), mainBkg: node, nodeBorder: v('--accent'),
+    secondaryColor: group, secondaryTextColor: text, secondaryBorderColor: muted,
+    tertiaryColor: group, tertiaryTextColor: text, tertiaryBorderColor: muted,
+    clusterBkg: group, clusterBorder: muted, edgeLabelBackground: sheet,
+    noteBkgColor: group, noteTextColor: text, noteBorderColor: v('--callout-warning'),
+    errorBkgColor: group, errorTextColor: v('--error-text'),
+    sectionBkgColor: group, altSectionBkgColor: sheet, sectionBkgColor2: group, gridColor: muted, todayLineColor: v('--overdue'),
+    taskBkgColor: v('--callout-note'), taskBorderColor: v('--callout-note'), activeTaskBkgColor: v('--accent'), activeTaskBorderColor: v('--accent'),
+    doneTaskBkgColor: muted, doneTaskBorderColor: muted, critBkgColor: v('--overdue'), critBorderColor: v('--overdue'),
+    taskTextColor: ink, taskTextLightColor: ink, taskTextDarkColor: ink, taskTextOutsideColor: text,
+    scaleLabelColor: ink, pieSectionTextColor: ink, pieTitleTextColor: text, pieLegendTextColor: text,
+    pieStrokeColor: sheet, pieOuterStrokeColor: sheet, pieOpacity: '1',
+    commitLabelColor: text, commitLabelBackground: group, tagLabelColor: ink, tagLabelBackground: v('--accent'), tagLabelBorder: v('--accent'),
+  };
+  for (let i = 0; i < 12; i++) {
+    const turn = turns[i % turns.length];
+    Object.assign(colours, { [`pie${i + 1}`]: turn, [`cScale${i}`]: turn, [`cScaleLabel${i}`]: ink });
+    if (i < 8) Object.assign(colours, { [`git${i}`]: turn, [`gitBranchLabel${i}`]: ink });
+  }
+  return colours;
+}
+
 async function renderDiagrams(root, anchor) {
   const codes = [...root.querySelectorAll('pre > code.language-mermaid')];
   if (!codes.length) return;
   try { await loadScript(MERMAID); } catch (_) { return; }
-  const theme = !forPaper && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
+  const dark = !forPaper && matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = dark ? 'base' : 'default';   // base: the one that takes colours
   // strict: no scripts or click handlers from a diagram's text.
   window.mermaid.initialize({
-    startOnLoad: false, securityLevel: 'strict', theme, suppressErrorRendering: true, dompurifyConfig: DIAGRAM_PURIFY,
+    startOnLoad: false, securityLevel: 'strict', theme, themeVariables: dark ? darkColours() : {}, suppressErrorRendering: true, dompurifyConfig: DIAGRAM_PURIFY,
     secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'dompurifyConfig'],
   });
   for (const code of codes) {

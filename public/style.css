@@ -85,6 +85,13 @@
   --callout-warning:    #8a5a00;   /* ochre */
   --callout-caution:    var(--link-missing);   /* brick */
   --callout-tint:       8%;   /* how much of it is in a callout's ground */
+  --code-keyword:       #a3303f;   /* highlighted code, on --code-bg */
+  --code-name:          #6a4a94;
+  --code-value:         #245a8c;
+  --code-string:        #2a6140;
+  --code-builtin:       #7f4a08;
+  --code-tag:           var(--accent);
+  --code-comment:       var(--muted);
   --diff-add-text:      #2e7048;
   --diff-add-bg:        #edf5ef;
   --diff-del-text:      var(--link-missing);
@@ -177,6 +184,11 @@
     --callout-note:       #a9cdf2;
     --callout-important:  #d9b8ea;
     --callout-warning:    #f0c674;
+    --code-keyword:       #ff9f9f;
+    --code-name:          #d9b8ea;
+    --code-value:         #a9cdf2;
+    --code-string:        #c5e29a;
+    --code-builtin:       #f0c674;
     --diff-add-text:      #a5dfae;
     --diff-add-bg:        rgba(140, 224, 160, .12);
     --sharing-text:       #ffcf7a;
@@ -197,6 +209,7 @@ button, input, select, textarea { font-family: inherit; }
    may be see-through. */
 option { background: var(--surface); color: var(--fg); }
 ::placeholder { color: var(--muted); opacity: 1; }
+:focus-visible { outline-color: var(--accent); }   /* the browser's own ring, where no rule draws one */
 
 /* ── Base ──────────────────────────────────────────────────────────────────── */
 
@@ -1103,6 +1116,19 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 /* The highlight.js theme pads `pre code.hljs` by 1em, on top of the pre's
    own padding. */
 .page-content pre code.hljs { padding: 0; }
+/* Its colours are Zonewiki's (Variables), over both of the vendored themes':
+   the same selectors, later. */
+.hljs { color: var(--fg); background: none; }
+.hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_ { color: var(--code-keyword); }
+.hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_ { color: var(--code-name); }
+.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable, .hljs-section { color: var(--code-value); }
+.hljs-meta .hljs-string, .hljs-regexp, .hljs-string { color: var(--code-string); }
+.hljs-built_in, .hljs-symbol, .hljs-bullet { color: var(--code-builtin); }
+.hljs-name, .hljs-quote, .hljs-selector-pseudo, .hljs-selector-tag { color: var(--code-tag); }
+.hljs-code, .hljs-comment, .hljs-formula { color: var(--code-comment); }
+.hljs-subst, .hljs-emphasis, .hljs-strong { color: var(--fg); }
+.hljs-addition { color: var(--diff-add-text); background-color: var(--diff-add-bg); }
+.hljs-deletion { color: var(--diff-del-text); background-color: var(--diff-del-bg); }
 
 /* Math (KaTeX) and diagrams (Mermaid), js/figures.js: display math and a
    diagram centred, scrolling sideways when wider than the text. */

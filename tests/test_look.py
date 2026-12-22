@@ -230,6 +230,19 @@ def test_text_on_the_accent_has_the_ink_made_for_it(look_rules):
     assert set(FILLED_WITHOUT_TEXT) - bare == set(), "changed since: take it off the list"
 
 
+def test_what_the_diagrams_read_is_plain_hex(look_rules):
+    """Mermaid computes with its colours, so js/figures.js may read only #hex."""
+    script = (PUBLIC / "js/figures.js").read_text(encoding="utf-8")
+    body = script[script.index("function darkColours()"):script.index("async function renderDiagrams(")]
+    read = set(re.findall(r"'(--[\w-]+)'", body))
+    dark = look_colours(look_rules, dark=True)
+
+    def plain(value):
+        inner = re.fullmatch(r"var\((--[\w-]+)\)", value)
+        return plain(dark[inner[1]]) if inner else bool(re.fullmatch(r"#[0-9a-f]{6}", value))
+    assert read and {name for name in read if not plain(dark[name])} == set()
+
+
 # ── Opacities ────────────────────────────────────────────────────────────────
 
 def test_every_opacity_is_on_the_list(look_rules):
@@ -287,7 +300,7 @@ NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
 
 # Not measured: --border as a field's frame, which should have 3:1. It is
 # Gernot's own value (.16, decided 2026-12-22) and gives 1.3 in light and 1.5
-# in dark; the nearest that passes is .54 in light and .42 in dark.
+# in dark; the nearest that passes is .54 in light and .41 in dark.
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
@@ -325,6 +338,10 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
         for share in (18, 28):   # the Sharing chip, and under the pointer
             chip = laid_on(colour(f"color-mix(in srgb, var(--sharing) {share}%, transparent)"), base)
             pair(f"--sharing-text on its chip at {share}% on {under}", colour("--sharing-text"), chip)
+    for text in (*(t for t in names if t.startswith("--code-") and t != "--code-bg"), "--fg"):
+        pair(f"{text} in code", colour(text), colour("--code-bg"))
+    for text, ground in NOTICES[2:]:
+        pair(f"{text} in code", colour(text), laid_on(colour(ground), colour("--code-bg")))
     # A task's card, plain, tinted by its deadline, selected.
     card = colour(card_ground(look_rules, dark))
     for tint, share in ((None, 0), *CARD_TINTS):

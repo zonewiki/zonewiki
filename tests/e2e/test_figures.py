@@ -181,3 +181,19 @@ def test_a_diagram_makes_no_form(page, wiki):
     expect(svg.locator("form, input, button, iframe, [action], [formaction], [srcdoc]")).to_have_count(0)
     expect(page.locator("#go, #go2, #tasks-app, [name='n']")).to_have_count(0)
     assert (wiki.root / "main/victim.md").exists()
+
+
+def test_a_diagram_on_a_dark_screen_has_the_sheets_colours(new_page, wiki):
+    wiki.write("main/chart", "# Chart\n\n```mermaid\ngraph LR\n  A[Seeds] --> B[Bed]\n```\n")
+    page = new_page(color_scheme="dark")
+    page.goto("/page/main/chart")
+    node = page.locator(".mermaid-diagram .node rect").first
+    expect(node).to_be_visible()
+    drawn = node.evaluate("e => [getComputedStyle(e).fill, getComputedStyle(e).stroke]")
+    named = page.evaluate("""['--btn-bg', '--accent'].map(name => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.color = `var(${name})`;
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return colour; })""")
+    assert drawn == named
