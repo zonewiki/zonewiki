@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
@@ -303,9 +304,10 @@ type shownUpload struct {
 func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
+	added := map[shownUpload]bool{}
 	add := func(u shownUpload) {
-		if !slices.Contains(files, u) {
-			files = append(files, u)
+		if !added[u] {
+			files, added[u] = append(files, u), true
 		}
 	}
 	there := pg.spacedUploadThere(slug, from, host)
@@ -402,8 +404,8 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 		}
 	}
 	refs = append(refs, wordsUploadRefs(masked, host, read)...)
-	markInHTML(masked, refs)
 	slices.SortStableFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
+	markInHTML(masked, refs)
 	end := 0
 	return slices.DeleteFunc(refs, func(r UploadRef) bool {
 		if r.start < end {
@@ -419,8 +421,11 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 // names, what follows the name (Keep) as it is written, or escaped where
 // the value as written reads as another name ("A&amp;B.png").
 func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, bool) {
+	if l.unshown || l.overlong() {
+		return UploadRef{}, false
+	}
 	r, ok := ParseUploadRef(l.link, host)
-	if !ok || l.unshown {
+	if !ok {
 		return UploadRef{}, false
 	}
 	if l.html {
@@ -435,71 +440,81 @@ func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, b
 }
 
 // wordsUploadRefs: the uploads whose addresses are written out in masked
-// (wordsAddress) outside what was read as a link's (read: spans).
+// (wordsAddress) outside what was read as a link's (read: spans), in order.
 func wordsUploadRefs(masked, host string, read [][2]int) []UploadRef {
-	slices.SortFunc(read, func(a, b [2]int) int { return a[0] - b[0] })
-	var refs []UploadRef
+	var words [][]int
 	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
-		next, reach := 0, 0 // read's spans before next start before m's end; reach: how far they go
-		for _, m := range re.FindAllStringIndex(masked, -1) {
-			for ; next < len(read) && read[next][0] < m[1]; next++ {
-				reach = max(reach, read[next][1])
-			}
-			if m[0] < reach {
-				continue
-			}
-			end, ok := wordsAddress(masked, m[0], m[1])
-			if !ok {
-				continue
-			}
-			if r, ok := ParseUploadRef(masked[m[0]:end], host); ok {
-				r.start, r.end = m[0], end
-				refs = append(refs, r)
-			}
+		words = append(words, re.FindAllStringIndex(masked, -1)...)
+	}
+	slices.SortStableFunc(words, func(a, b []int) int { return a[0] - b[0] })
+	links, finds := newTextSpans(read), &textFinds{masked, map[string]*nextByte{}}
+	var refs []UploadRef
+	at := 0 // the end of the address read last
+	for _, m := range words {
+		if m[0] < at || links.overlap(m[0], m[1]) {
+			continue
+		}
+		end, ok := wordsAddress(finds, m[0], m[1])
+		if !ok {
+			continue
+		}
+		if r, ok := ParseUploadRef(masked[m[0]:end], host); ok {
+			r.start, r.end, at = m[0], end, end
+			refs = append(refs, r)
 		}
 	}
 	return refs
 }
 
-// wordsAddress: where the address at start in masked ends, its first word
+// wordsAddress: where the address at start in the text ends, its first word
 // at end, written out where no link stands: after a "<" or a quote only
 // up to what closes it on its line, spaces and all; else, at a line's
 // start, after a space or a "(", its first word. ok false: it names
 // nothing (what opens it isn't closed before another link, a space
 // follows the "<", it goes on into a folder or a parenthesis, or it is
 // part of another address: "?to=", "[::1]", "#").
-func wordsAddress(masked string, start, end int) (int, bool) {
+func wordsAddress(finds *textFinds, start, end int) (int, bool) {
+	masked := finds.s
 	before := strings.TrimRight(masked[:start], " \t\r\n")
 	if strings.HasSuffix(before, "<") {
-		return closedAddress(masked, start, ">", len(before) == start)
+		return closedAddress(finds, start, end, ">", len(before) == start)
 	}
 	if start == 0 || len(before) < start || masked[start-1] == '(' {
 		return end, end == len(masked) || masked[end] != '/' && masked[end] != '('
 	}
 	q := masked[start-1 : start]
-	return closedAddress(masked, start, q, q == `"` || q == "'")
+	return closedAddress(finds, start, end, q, q == `"` || q == "'")
 }
 
-// closedAddress: the end of the address at start in masked, before closer
-// on its line; ok false where opened is, or another link opens before it.
-func closedAddress(masked string, start int, closer string, opened bool) (int, bool) {
+// closedAddress: the end of the address at start in the text, its first
+// word at word, before closer on its line; ok false where opened is,
+// another link opens before it, or it goes on into a folder.
+func closedAddress(finds *textFinds, start, word int, closer string, opened bool) (int, bool) {
 	if !opened {
 		return 0, false
 	}
-	line, _, _ := strings.Cut(masked[start:], "\n")
-	address, _, closed := strings.Cut(line, closer)
-	return start + len(strings.TrimRight(address, " \t")), closed && !strings.Contains(address, "](")
+	end := finds.find(closer, start)
+	if end == len(finds.s) || finds.find("\n", start) < end || finds.find("](", start)+2 <= end {
+		return 0, false
+	}
+	if i := strings.IndexAny(finds.s[min(word, end):end], "/?#"); i >= 0 && finds.s[word+i] == '/' &&
+		!strings.ContainsAny(finds.s[start:word], "?#") {
+		return 0, false
+	}
+	return start + len(strings.TrimRight(finds.s[start:end], " \t")), true
 }
 
-// markInHTML: refs (in masked) that are in raw HTML marked so (HTML): in
-// the value of any attribute of a tag (render.AttrValues: a link
-// attribute the render reads, data-src, title and the rest), Srcset too
-// in a srcset's; a srcset= written outside a tag is text, and marks none.
+// markInHTML: refs (in masked, sorted) that are in raw HTML marked so
+// (HTML): in the value of any attribute of a tag (render.AttrValues: a
+// link attribute the render reads, data-src, title and the rest), Srcset
+// too in a srcset's; a srcset= written outside a tag is text, and marks
+// none.
 func markInHTML(masked string, refs []UploadRef) {
 	for _, v := range render.AttrValues([]byte(masked)) {
-		for i, r := range refs {
-			if v.Start <= r.start && r.end <= v.End {
-				refs[i].HTML, refs[i].Srcset = true, r.Srcset || v.Srcset
+		i := sort.Search(len(refs), func(i int) bool { return refs[i].start >= v.Start })
+		for ; i < len(refs) && refs[i].start < v.End; i++ {
+			if refs[i].end <= v.End {
+				refs[i].HTML, refs[i].Srcset = true, refs[i].Srcset || v.Srcset
 			}
 		}
 	}
@@ -675,9 +690,9 @@ func walkUploads(text, host string, there func(target string) bool, abs func(Upl
 func WalkFormatUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool)) (string, bool) {
 	refs := func(masked string) []UploadRef {
 		linked := formatUploadRefs(masked, host, there)
-		refs := slices.Clone(linked)
+		refs, spans := slices.Clone(linked), refSpans(linked)
 		for _, w := range UploadRefs(quoteEntitiesRead(masked), host, there) {
-			if !slices.ContainsFunc(linked, func(r UploadRef) bool { return w.start < r.end && r.start < w.end }) {
+			if !spans.overlap(w.start, w.end) {
 				w.Unlinked = true
 				refs = append(refs, w)
 			}
@@ -690,6 +705,15 @@ func WalkFormatUploads(text, host string, there func(target string) bool, abs fu
 		return text, false
 	}
 	return out, true
+}
+
+// refSpans: where refs are.
+func refSpans(refs []UploadRef) textSpans {
+	spans := make([][2]int, len(refs))
+	for i, r := range refs {
+		spans[i] = [2]int{r.start, r.end}
+	}
+	return newTextSpans(spans)
 }
 
 // quoteEntityRE: a quote written as an HTML character reference, which

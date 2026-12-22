@@ -45,7 +45,19 @@ type relUploadRef struct {
 // the text around it can't tell where exists says its file is there).
 func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
 	refs, _ := mdRefs(masked, exists, nil)
-	return sortedRefs(append(refs, attrRefs(masked, false)...))
+	refs = slices.DeleteFunc(append(refs, attrRefs(masked, false)...), relUploadRef.overlong)
+	return sortedRefs(refs)
+}
+
+// maxUploadLink: the most bytes of a link's path that is still read as an
+// upload's: no file system's path is longer. Links that nest each hold
+// all that follows them, which is never read through for every one.
+const maxUploadLink = 4096
+
+// overlong: whether the link's path, what is before a ?query or a
+// #fragment, is longer than any file's (maxUploadLink).
+func (r relUploadRef) overlong() bool {
+	return len(r.link) > maxUploadLink && !strings.ContainsAny(r.link[:maxUploadLink], "?#")
 }
 
 // formatLinkRefs: the format's own reading of the links (design-6c,
@@ -73,51 +85,35 @@ func sortedRefs(refs []relUploadRef) []relUploadRef {
 // name whole (spacedTargets); with opens (the format) only where a link
 // opens too. dead: the first words of those that aren't closed so
 // ("[d](/uploads/dev/My Deck.pdf)", which the page shows no link for),
-// which name nothing; a task box's words ("- [x]: … done") are none.
+// which name nothing; a "]:" that is none of a definition's and a task
+// box's ("- [x]: … done") are words as any other.
 func mdRefs(masked string, exists func(target string) bool, opens *formatOpeners) (refs []relUploadRef, dead [][2]int) {
-	spaced := spacedTargets(masked, exists)
+	spaced, w := spacedTargets(masked, exists), newMdWalk(masked)
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
 		}
+		inline := masked[i+1] == '('
 		t, whole := spaced[i]
-		if opens != nil && !opens.link(masked, i, whole) {
-			continue
+		start, end, ok := w.destination(i + 2)
+		closed := whole || !inline || w.linkCloses(i, end, ok)
+		if opens != nil && (!closed || !opens.opens(w, i)) {
+			continue // words, which end no link before them
 		}
 		if whole {
-			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
-			continue
+			start, end, ok = t[0], t[1], true
+		} else if !inline {
+			closed = w.defCloses(end)
 		}
-		start, end, ok := mdDestination(masked, i+2)
-		if !ok {
-			continue
-		}
-		if closed, words := destinationCloses(masked, i, end); closed {
+		switch {
+		case !ok:
+		case closed:
 			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
-		} else if !words {
+		case inline || w.refDefLabel(i) && !w.taskBox(i):
 			dead = append(dead, [2]int{start, end})
 		}
 	}
 	return refs, dead
-}
-
-// destinationCloses: whether the destination ending at end after the "]("
-// or "]:" at i in s is closed as its link's or its definition's; words:
-// not closed, the "]:" is none of a definition's, so what follows it is
-// words as any other.
-func destinationCloses(s string, i, end int) (closed, words bool) {
-	if s[i+1] == '(' {
-		return linkCloses(s, i), false
-	}
-	return defEnds(s, end), !refDefLabel(s, i) || taskBox(s, i)
-}
-
-// taskBox: whether the "]" at i in s, a definition's label's end
-// (refDefLabel), closes a list item's ticked box ("- [x]").
-func taskBox(s string, i int) bool {
-	line := strings.TrimLeft(s[strings.LastIndexByte(s[:i], '\n')+1:i], " >")
-	n := listMarker(line)
-	return n > 0 && strings.EqualFold(strings.TrimLeft(line[n:], " "), "[x")
 }
 
 // attrRefs: the links in masked's raw HTML, their values decoded: those
@@ -215,27 +211,21 @@ func asciiAlnum(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
-// link: whether the "](" or "]:" at i in s is of a link: its end there
-// (linkCloses; spaced: its target was read whole, to its ")") and its
-// start (opens, asked only of a closed one: words end no link before them).
-func (o *formatOpeners) link(s string, i int, spaced bool) bool {
-	return (spaced || linkCloses(s, i)) && o.opens(s, i)
-}
-
-// opens: whether the "](" or "]:" at i in s (code masked; asked in order)
+// opens: whether the "](" or "]:" at i in w (code masked; asked in order)
 // opens a destination the render takes: a "](" whose "]" closes a link's
 // or image's text, from the nearest "[" before it on its paragraph not
 // matched by a "]" (neither escaped by an odd run of backslashes: \[a](x)
 // and [b\](x) are words), not a footnote's "[^" nor a wikilink's "[[";
 // a "]:" ending a reference definition's label (refDefLabel).
-func (o *formatOpeners) opens(s string, i int) bool {
+func (o *formatOpeners) opens(w *mdWalk, i int) bool {
+	s := w.s
 	if escapedAt(s, i) {
 		return false
 	}
 	if s[i+1] == ':' {
-		return refDefLabel(s, i)
+		return w.refDefLabel(i)
 	}
-	j := linkOpener(s, i)
+	j := w.opener(i)
 	if j < 0 || j < o.inactive || s[j+1] == '^' || s[j+1] == '[' && s[i-1] == ']' {
 		return false // a footnote's [^1], a wikilink's [[x]]
 	}
@@ -246,64 +236,9 @@ func (o *formatOpeners) opens(s string, i int) bool {
 	return true
 }
 
-// refDefLabel: whether the "]" at i in s ends a reference definition's
-// label: "[" at its line's start, after up to 3 spaces (and a quote's
-// ">"s or a list item's marker, each with up to 3 spaces after it: a
-// definition in a list item is one too, the render having no task boxes),
-// the label not blank, no "[" or "]" in it unescaped, not a footnote's
-// ("[^").
-func refDefLabel(s string, i int) bool {
-	line := s[strings.LastIndexByte(s[:i], '\n')+1 : i]
-	for {
-		t := strings.TrimLeft(line, " ")
-		if len(line)-len(t) > 3 {
-			return false
-		}
-		line = t
-		if strings.HasPrefix(line, ">") {
-			line = line[1:]
-		} else if n := listMarker(line); n > 0 {
-			line = line[n:]
-		} else {
-			break
-		}
-	}
-	if !strings.HasPrefix(line, "[") || strings.HasPrefix(line, "[^") || strings.TrimSpace(line[1:]) == "" {
-		return false
-	}
-	for k := 1; k < len(line); k++ {
-		if (line[k] == '[' || line[k] == ']') && !escapedAt(line, k) {
-			return false
-		}
-	}
-	return true
-}
-
 // blankLineRE: a line with nothing in it (a quote's ">" aside), which ends
 // a paragraph and so any link begun in it.
 var blankLineRE = regexp.MustCompile(`\n[ \t\r>]*\n`)
-
-// linkCloses: whether the link whose "](" is at i in s ends as goldmark's
-// parseLink reads one: a ")" after its destination and a title, either
-// of them there or not, in the same paragraph. True for a "]:", whose
-// end defEnds judges.
-func linkCloses(s string, i int) bool {
-	if s[i+1] == ':' {
-		return true
-	}
-	p := i + 2
-	if _, end, ok := mdDestination(s, p); ok {
-		p = end
-		if p < len(s) && s[p] == '>' {
-			p++ // an angle destination's; a plain one takes a ">" along
-		}
-	}
-	p = skipMdSpace(s, p)
-	if p < len(s) && strings.IndexByte("\"'(", s[p]) >= 0 {
-		p = skipMdSpace(s, linkTitleEnd(s, p))
-	}
-	return p < len(s) && s[p] == ')' && !blankLineRE.MatchString(s[i:p])
-}
 
 // linkTitleEnd: past the title that opens at p in s with a quote or a
 // "(", which a "(" in it ends unread; len(s) where nothing closes it.
@@ -360,44 +295,9 @@ func listMarker(line string) int {
 	return 0
 }
 
-// linkOpener: where the "[" is that the "]" at i closes (as opens reads
-// it), searched back to the paragraph's start; -1: none.
-func linkOpener(s string, i int) int {
-	depth := 0
-	for j := i - 1; j >= 0; j-- {
-		switch c := s[j]; {
-		case c == '\n' && strings.TrimLeft(s[strings.LastIndexByte(s[:j], '\n')+1:j], " \t") == "":
-			return -1 // a blank line before j's line: another paragraph
-		case (c == ']' || c == '[') && escapedAt(s, j):
-		case c == ']':
-			depth++
-		case c == '[' && depth > 0:
-			depth--
-		case c == '[':
-			return j
-		}
-	}
-	return -1
-}
-
 // escapedAt: whether the byte at i in s follows an odd run of backslashes.
 func escapedAt(s string, i int) bool {
 	return (i-len(strings.TrimRight(s[:i], `\`)))%2 == 1
-}
-
-// mdDestination: the destination that follows p (just past a "](" or a
-// "]:") as goldmark's parseLinkDestination reads it, escapes kept, as the
-// render resolves it: past spaces and line ends (and a quote's ">" on the
-// next line), the text in "<…>" on one line, else a run up to a space or
-// a ")" that closes none opened in it, a backslash before ASCII
-// punctuation taking that character along. ok false: none there.
-func mdDestination(s string, p int) (start, end int, ok bool) {
-	p = skipMdSpace(s, p)
-	if p < len(s) && s[p] == '<' {
-		return angleDestination(s, p)
-	}
-	end = bareDestinationEnd(s, p)
-	return p, end, end > p
 }
 
 // skipMdSpace: past the spaces and line ends from p in s, and a quote's
@@ -412,41 +312,6 @@ func skipMdSpace(s string, p int) int {
 		}
 	}
 	return p
-}
-
-// angleDestination: the destination in "<…>" at p, on its line; ok
-// false where no ">" closes it there, or it is empty.
-func angleDestination(s string, p int) (start, end int, ok bool) {
-	for i := p + 1; i < len(s) && s[i] != '\n'; i++ {
-		switch {
-		case s[i] == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
-			i++
-		case s[i] == '>':
-			return p + 1, i, i > p+1
-		}
-	}
-	return 0, 0, false
-}
-
-// bareDestinationEnd: where the destination without "<" from p ends.
-func bareDestinationEnd(s string, p int) int {
-	opened, i := 0, p
-loop:
-	for ; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
-			i++
-		case c == '(':
-			opened++
-		case c == ')':
-			if opened--; opened < 0 {
-				break loop
-			}
-		case mdSpace(c):
-			break loop
-		}
-	}
-	return min(i, len(s))
 }
 
 // mdSpace: what goldmark takes for a space (util.IsSpace).

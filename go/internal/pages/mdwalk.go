@@ -1,0 +1,292 @@
+// One reading of a page's text (code masked) for all that ask about its
+// markdown links (mdRefs): what each "](" and "]:" needs of the text
+// around it is looked up here, read once, so that a walk costs in
+// proportion to the text however its links nest or its lines run.
+
+package pages
+
+import (
+	"cmp"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// mdWalk: the text s and what was read of it. Asked of the "](" and "]:"
+// in the order they come (line, opener); the rest in any order.
+type mdWalk struct {
+	s       string
+	bare    []int32      // by position: where a destination without "<" from there ends (bareEnds)
+	line    mdLine       // the line asked of last
+	angle   nextByte     // the next ">" not escaped, or line end
+	tails   map[int]int  // linkTail by where it begins
+	defs    map[int]bool // defEnds by the destination's end
+	open    []int        // the "["s not closed before read, in their paragraph
+	read    int          // how far open is read
+	written bool         // whether read's line holds more than blanks before it
+	blank   [2]int       // the blank line found last (blankLineIn), and from where it was searched
+}
+
+func newMdWalk(s string) *mdWalk {
+	return &mdWalk{s: s, bare: bareEnds(s), line: mdLine{end: -1}, tails: map[int]int{}, defs: map[int]bool{}, blank: [2]int{-1, 0}}
+}
+
+// bareEnds: for each position in s where the destination without "<"
+// from there ends: at a space, or at a ")" that closes none opened in it,
+// a backslash before ASCII punctuation taking that character along. Read
+// from the end: past a "(" it goes on where what follows its ")" ends.
+func bareEnds(s string) []int32 {
+	ends := make([]int32, len(s)+1)
+	ends[len(s)] = int32(len(s))
+	slashes := len(s) + 1 // where the backslashes before i begin
+	for i := len(s) - 1; i >= 0; i-- {
+		if i <= slashes {
+			slashes = len(strings.TrimRight(s[:i], `\`))
+		}
+		escaped := (i-slashes)%2 == 1
+		switch c := s[i]; {
+		case mdSpace(c) || c == ')' && !escaped:
+			ends[i] = int32(i)
+		case c == '\\' && i+1 < len(s) && mdPunct(s[i+1]) && !escaped:
+			ends[i] = ends[i+2]
+		case c == '(' && !escaped:
+			ends[i] = ends[i+1]
+			if closer := int(ends[i+1]); closer < len(s) && s[closer] == ')' {
+				ends[i] = ends[closer+1]
+			}
+		default:
+			ends[i] = ends[i+1]
+		}
+	}
+	return ends
+}
+
+// nextByte: the next of some bytes from a position, kept from one asking
+// to the next: positions asked in order read a text once.
+type nextByte struct{ from, at int }
+
+// next: the first position from p that find (given where to begin) finds;
+// kept where p is between the last asked and what was found for it.
+func (n *nextByte) next(p int, find func(p int) int) int {
+	if n.at == 0 || p < n.from || p > n.at {
+		n.from, n.at = p, find(p)
+	}
+	return n.at
+}
+
+// destination: the destination that follows p (just past a "](" or a
+// "]:") as goldmark's parseLinkDestination reads it, escapes kept, as the
+// render resolves it: past spaces and line ends (and a quote's ">" on the
+// next line), the text in "<…>" on one line, else a run up to a space or
+// a ")" that closes none opened in it (bareEnds). ok false: none there.
+func (w *mdWalk) destination(p int) (start, end int, ok bool) {
+	p = skipMdSpace(w.s, p)
+	if p == len(w.s) || w.s[p] != '<' {
+		end = int(w.bare[p])
+		return p, end, end > p
+	}
+	end = w.angle.next(p+1, func(i int) int {
+		for i < len(w.s) && w.s[i] != '\n' && (w.s[i] != '>' || escapedAt(w.s, i)) {
+			i++
+		}
+		return i
+	})
+	if end == len(w.s) || w.s[end] != '>' {
+		return 0, 0, false
+	}
+	return p + 1, end, end > p+1
+}
+
+// linkCloses: whether the link whose "](" is at i ends as goldmark's
+// parseLink reads one: a ")" after its destination (which ends at end;
+// ok: there is one) and a title, either of them there or not, in the same
+// paragraph.
+func (w *mdWalk) linkCloses(i, end int, ok bool) bool {
+	p := i + 2
+	if ok {
+		p = end
+	}
+	tail, read := w.tails[p]
+	if !read {
+		tail = linkTail(w.s, p)
+		w.tails[p] = tail
+	}
+	return tail < len(w.s) && w.s[tail] == ')' && !w.blankLineIn(i, tail)
+}
+
+// linkTail: where what follows a link's destination ending at p ends, its
+// ")" expected there: past an angle destination's ">" (a plain one takes a
+// ">" along) and a title.
+func linkTail(s string, p int) int {
+	if p < len(s) && s[p] == '>' {
+		p++
+	}
+	p = skipMdSpace(s, p)
+	if p < len(s) && strings.IndexByte("\"'(", s[p]) >= 0 {
+		p = skipMdSpace(s, linkTitleEnd(s, p))
+	}
+	return p
+}
+
+// blankLineIn: whether s[from:to] holds a line with nothing in it (a
+// quote's ">" aside: blankLineRE), which ends a paragraph and so any link
+// begun in it. from asked in order.
+func (w *mdWalk) blankLineIn(from, to int) bool {
+	if w.blank[0] < from && w.blank[0] < len(w.s) {
+		w.blank = [2]int{len(w.s), len(w.s) + 1}
+		if m := blankLineRE.FindStringIndex(w.s[from:]); m != nil {
+			w.blank = [2]int{from + m[0], from + m[1]}
+		}
+	}
+	return w.blank[1] <= to
+}
+
+// defCloses: defEnds of the destination ending at end.
+func (w *mdWalk) defCloses(end int) bool {
+	closes, read := w.defs[end]
+	if !read {
+		closes = defEnds(w.s, end)
+		w.defs[end] = closes
+	}
+	return closes
+}
+
+// mdLine: a line of a text as refDefLabel and taskBox read it: its end;
+// label, the "[" a reference definition's label would begin at (-1:
+// none); text, the first byte of that label not blank; bracket, the first
+// "[" or "]" in it not escaped (the line's end: none); box, the "]" of a
+// list item's ticked box (-1: none).
+type mdLine struct{ end, label, text, bracket, box int }
+
+// readMdLine: the line of s that starts at start.
+func readMdLine(s string, start int) mdLine {
+	l := mdLine{end: len(s), label: -1, box: -1}
+	if n := strings.IndexByte(s[start:], '\n'); n >= 0 {
+		l.end = start + n
+	}
+	box := strings.TrimLeft(s[start:l.end], " >")
+	if n := listMarker(box); n > 0 {
+		box = strings.TrimLeft(box[n:], " ")
+		if strings.HasPrefix(box, "[x") || strings.HasPrefix(box, "[X") {
+			l.box = l.end - len(box) + len("[x")
+		}
+	}
+	line := s[start:l.end]
+	for {
+		t := strings.TrimLeft(line, " ")
+		if len(line)-len(t) > 3 {
+			return l
+		}
+		line = t
+		if strings.HasPrefix(line, ">") {
+			line = line[1:]
+		} else if n := listMarker(line); n > 0 {
+			line = line[n:]
+		} else {
+			break
+		}
+	}
+	if !strings.HasPrefix(line, "[") || strings.HasPrefix(line, "[^") {
+		return l
+	}
+	l.label = l.end - len(line)
+	l.text = l.end - len(strings.TrimSpace(line[1:]+"]")) + 1
+	for l.bracket = l.label + 1; l.bracket < l.end; l.bracket++ {
+		if c := s[l.bracket]; (c == '[' || c == ']') && !escapedAt(s, l.bracket) {
+			break
+		}
+	}
+	return l
+}
+
+// lineOf: the line i is on.
+func (w *mdWalk) lineOf(i int) mdLine {
+	for i > w.line.end {
+		w.line = readMdLine(w.s, w.line.end+1)
+	}
+	return w.line
+}
+
+// taskBox: whether the "]" at i, a definition's label's end
+// (refDefLabel), closes a list item's ticked box ("- [x]").
+func (w *mdWalk) taskBox(i int) bool { return w.lineOf(i).box == i }
+
+// refDefLabel: whether the "]" at i ends a reference definition's
+// label: "[" at its line's start, after up to 3 spaces (and a quote's
+// ">"s or a list item's marker, each with up to 3 spaces after it: a
+// definition in a list item is one too, the render having no task boxes),
+// the label not blank, no "[" or "]" in it unescaped, not a footnote's
+// ("[^").
+func (w *mdWalk) refDefLabel(i int) bool {
+	l := w.lineOf(i)
+	return l.label >= 0 && l.text < i && i <= l.bracket
+}
+
+// opener: where the "[" is that the "]" at i closes (as opens reads it)
+// in its paragraph; -1: none.
+func (w *mdWalk) opener(i int) int {
+	for ; w.read < i; w.read++ {
+		switch c := w.s[w.read]; {
+		case c == '\n':
+			if !w.written {
+				w.open = w.open[:0] // a blank line: another paragraph
+			}
+			w.written = false
+			continue
+		case c == ' ' || c == '\t':
+			continue
+		case (c == '[' || c == ']') && escapedAt(w.s, w.read):
+		case c == '[':
+			w.open = append(w.open, w.read)
+		case c == ']' && len(w.open) > 0:
+			w.open = w.open[:len(w.open)-1]
+		}
+		w.written = true
+	}
+	if len(w.open) == 0 {
+		return -1
+	}
+	return w.open[len(w.open)-1]
+}
+
+// textFinds: where in s each of some texts comes next (nextByte).
+type textFinds struct {
+	s    string
+	next map[string]*nextByte
+}
+
+// find: the start of the next what from p; the text's end: none.
+func (f *textFinds) find(what string, p int) int {
+	if f.next[what] == nil {
+		f.next[what] = &nextByte{}
+	}
+	return f.next[what].next(p, func(p int) int {
+		if i := strings.Index(f.s[p:], what); i >= 0 {
+			return p + i
+		}
+		return len(f.s)
+	})
+}
+
+// textSpans: parts of a text (start, end), sorted by their start, and how
+// far those up to each go.
+type textSpans struct {
+	spans [][2]int
+	reach []int
+}
+
+func newTextSpans(spans [][2]int) textSpans {
+	slices.SortFunc(spans, func(a, b [2]int) int { return cmp.Compare(a[0], b[0]) })
+	reach, far := make([]int, len(spans)), 0
+	for i, s := range spans {
+		far = max(far, s[1])
+		reach[i] = far
+	}
+	return textSpans{spans, reach}
+}
+
+// overlap: whether one of them has a byte of start to end.
+func (t textSpans) overlap(start, end int) bool {
+	n := sort.Search(len(t.spans), func(i int) bool { return t.spans[i][0] >= end })
+	return n > 0 && t.reach[n-1] > start
+}

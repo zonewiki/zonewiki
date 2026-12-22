@@ -272,16 +272,16 @@ var urlRE = regexp.MustCompile(`^(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~#=]{1,2
 func LinkifiedURLs(text string) [][2]int {
 	var out [][2]int
 	for i := 0; i < len(text); i++ {
+		line := text[i:]
+		if !strings.HasPrefix(line, "http:") && !strings.HasPrefix(line, "https:") && !strings.HasPrefix(line, "ftp:") {
+			continue
+		}
 		if i > 0 && (asciiLetter(text[i-1]) || text[i-1] >= '0' && text[i-1] <= '9') ||
 			(i-1-len(strings.TrimRight(text[:max(i-1, 0)], `\`)))%2 == 1 {
 			continue // after a letter, a digit or an escaped byte: in a text run
 		}
-		line := text[i:]
 		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
 			line = line[:nl]
-		}
-		if !strings.HasPrefix(line, "http:") && !strings.HasPrefix(line, "https:") && !strings.HasPrefix(line, "ftp:") {
-			continue
 		}
 		if m := urlRE.FindStringIndex(line); m != nil {
 			end := linkifyEnd(line, m[1])
