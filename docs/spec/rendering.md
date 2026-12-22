@@ -928,7 +928,7 @@ They share code by `import`, not through `window`:
 | Module | Does |
 |---|---|
 | `js/forms.js` | Imported first: a submit only from a form where Zonewiki puts one (`submitAllowed`: not from a closed `<dialog>`, nor from a form in rendered text, `[data-rendered]`, but Zonewiki's own task lists'; A click submits only a form Zonewiki put there in `docs/spec/security.md`) |
-| `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, … |
+| `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, `pageOfHref`, `askJson`, … |
 | `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup; the server's are the `icon_…` and `sign_…` templates of `partials/icons.html` |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |

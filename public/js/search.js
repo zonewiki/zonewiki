@@ -1,4 +1,4 @@
-import { closeOnBackdropClick, hashTarget, localizeDates } from './util.js';
+import { askJson, closeOnBackdropClick, hashTarget, localizeDates, pageOfHref, pagePreviewPath } from './util.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sharingOn } from './actions.js';
@@ -131,9 +131,8 @@ async function showModalPreview(item) {
   if (href === modalPreviewFor) return;
   modalPreviewFor = href;
   if (!href) { modalPreview.replaceChildren(); return; }
-  const url = new URL(href, location.origin);
-  const m = url.pathname.match(/^\/page\/(.+)$/);
-  if (!m || m[1].startsWith('_')) {
+  const page = pageOfHref(href);
+  if (!page) {
     // A task, the tasks, a built-in page: the result card says enough.
     const card = document.createElement('div');
     card.className = 'search-preview-card';
@@ -141,18 +140,15 @@ async function showModalPreview(item) {
     modalPreview.replaceChildren(card);
     return;
   }
-  const slug = decodeURIComponent(m[1]);
+  const { slug, hash, url } = page;
   let data = modalPreviewCache.get(slug);
   if (!data) {
-    try {
-      const res = await fetch(`/api/page-preview/${encodeURI(slug)}`);
-      if (!res.ok) throw new Error(res.status);
-      data = await res.json();
-      modalPreviewCache.set(slug, data);
-    } catch (_) {
+    data = await askJson(pagePreviewPath(slug));
+    if (!data) {
       if (modalPreviewFor === href) modalPreview.replaceChildren();
       return;
     }
+    modalPreviewCache.set(slug, data);
   }
   if (modalPreviewFor !== href) return;   // the highlight moved on meanwhile
   const title = document.createElement('h2');
@@ -165,7 +161,7 @@ async function showModalPreview(item) {
   localizeDates(body);
   modalPreview.replaceChildren(title, body);
   const marks = markTerms(body, url.searchParams.getAll('hl').filter(Boolean));
-  const anchor = url.hash && body.querySelector(`[data-pid="${CSS.escape(decodeURIComponent(url.hash.slice(1)))}"]`);
+  const anchor = hash && body.querySelector(`[data-pid="${CSS.escape(hash)}"]`);
   const target = anchor || marks[0];
   modalPreview.scrollTop = target
     ? target.getBoundingClientRect().top - modalPreview.getBoundingClientRect().top + modalPreview.scrollTop - 12

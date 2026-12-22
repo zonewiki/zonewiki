@@ -243,3 +243,33 @@ export function putTask(id, body) {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
 }
+
+// ── A link to a page, and short answers about it ──────────────────────────────
+
+// pageOfHref: the page of this wiki a link leads to, as { slug, hash, url }
+// (slug and hash decoded, hash without its "#"), or null: another site, a
+// built-in page (/page/_…), an address that isn't a page's or can't be read.
+export function pageOfHref(href) {
+  try {
+    const url = new URL(href, location.origin);
+    const m = url.origin === location.origin && url.pathname.match(/^\/page\/(.+)$/);
+    if (!m || m[1].startsWith('_')) return null;
+    return { slug: decodeURIComponent(m[1]), hash: decodeURIComponent(url.hash.slice(1)), url };
+  } catch (_) { return null; }
+}
+
+// pagePreviewPath: where a page's preview is asked for.
+export function pagePreviewPath(slug) {
+  return `/api/page-preview/${encodeURI(slug)}`;
+}
+
+// askJson: the JSON a GET answers with, or null for everything else: an
+// error, the sign-in page a redirect led to, no network, a signal aborted.
+// For what is shown only when there is a good answer and never says why not.
+export async function askJson(path, signal) {
+  try {
+    const res = await fetch(path, { cache: 'no-store', signal });
+    const json = (res.headers.get('Content-Type') || '').startsWith('application/json');
+    return res.ok && !res.redirected && json ? await res.json() : null;
+  } catch (_) { return null; }
+}
