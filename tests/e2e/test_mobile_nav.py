@@ -86,11 +86,11 @@ def test_phone_tab_bar_spans_the_bottom_edge(new_page, wiki):
     # The actions say what they make.
     expect(bar.locator(".action-new-note")).to_have_attribute("aria-label", "New note")
     expect(bar.locator(".action-task")).to_have_attribute("aria-label", "New task")
-    # The breadcrumb's switcher shrinks to the logo: the bar has the rest.
+    # The breadcrumb has the logo alone and the sidebar isn't there: the bar has the rest.
     expect(phone.locator(".breadcrumb .module-link[data-module=wiki] svg")).to_be_visible()
-    expect(phone.locator(".breadcrumb .module-link[data-module=tasks]")).to_be_hidden()
-    for label in phone.locator(".breadcrumb .module-label").all():
-        expect(label).to_be_hidden()
+    expect(phone.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_count(0)
+    expect(phone.locator(".breadcrumb .module-label")).to_have_count(0)
+    expect(phone.locator(".sidebar")).to_be_hidden()
 
 
 def test_phone_tab_bar_marks_and_opens_modules(new_page, wiki):

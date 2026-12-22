@@ -104,7 +104,7 @@ Files you upload to a private page are private too.
 ### A space's pages
 
 A folder `<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
-Each space you are in has a line in the sidebar (`g g`) that opens its home page; with several, one line says **Spaces** and opens a menu.
+The space you are in has a line in the sidebar (`g g`) that opens its home page; with several, one line says **Spaces** and opens a menu of them.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
 - A space's pages say, after two people, the space's title and who sees them above their title, such as **Dev team: anna and bo see this page.** With more than three people it says how many (**Dev team: 8 people see this page.**); hold the pointer over it for their names.

@@ -49,7 +49,7 @@ def tabs(text):
 
 
 def crumbs(text):
-    """The breadcrumb's words after the module switcher."""
+    """The breadcrumb's words after the logo."""
     return re.findall(r'class="breadcrumb-sep">›</span><(?:span|a [^>]*)>([^<]+)<', text)
 
 

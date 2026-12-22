@@ -76,7 +76,7 @@ class TestWithUsers:
         assert resp.status_code == 200 and "<h1>Connect an assistant</h1>" in body
         assert "as you, <strong>bob</strong>" in body and "<code>http://localhost:5000/mcp</code>" in body
         assert "You have no token" in body and "Revoke" not in body and not TOKEN.search(body)
-        assert 'class="breadcrumb"' in body   # the module switcher, as on every view
+        assert 'class="breadcrumb"' in body   # the top row, as on every view
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
 
     def test_a_user_makes_their_token(self, bob, wiki_dir):

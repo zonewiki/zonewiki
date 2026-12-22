@@ -1275,7 +1275,7 @@ class TestApiPagesList:
         assert "_daily" not in slugs   # daily notes were removed
 
     def test_built_in_pages_are_marked(self, client, wiki_dir):
-        # Tasks and Notes are modules (the module switcher links to them), so
+        # Tasks and Notes are modules (the sidebar links to them), so
         # only Changes and Deleted Pages are pinned (`special`, git only); all
         # four are `builtin`, which the empty-query list and "Unlinked only" leave out.
         write_page(wiki_dir, "main/aaa", "# AAA\n")

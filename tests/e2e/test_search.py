@@ -178,7 +178,7 @@ def test_empty_query_lists_recently_edited_first_and_remembers_sort(page, wiki):
 
 
 def test_empty_query_pins_deleted_pages_and_leaves_out_modules(page, wiki):
-    # Tasks and Notes are modules, in the module switcher: the empty-query
+    # Tasks and Notes are modules, in the sidebar: the empty-query
     # list leaves them out, typing finds them. Changes and Deleted Pages stay pinned.
     seed(wiki)
     page.goto("/page/main/index")

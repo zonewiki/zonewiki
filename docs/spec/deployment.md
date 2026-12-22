@@ -834,7 +834,7 @@ Next to it the build is shown: the commit it was built from plus that commit's d
 | `zonewiki version`, `--version` | Both, as the start-up line (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22 UTC)`) |
 
 The date is always in UTC, which it names: run.sh, CI and a binary built from a checkout write it so.
-The corner shows the full build on hover (`.zone-build` in `layout.html`); it shows only from 1400px wide (1600px beside a sheet wider than 48rem), where the margin beside the sheet has room, and not in the editor.
+The corner shows the full build on hover (`.zone-build` in `layout.html`); it shows only from 1640px wide (1840px beside a sheet wider than 48rem), where the margin beside the sheet has room, and not in the editor.
 
 The image has no `.git`, so `run.sh` computes the build string and passes it as the `ZONE_BUILD` build arg
 (the `Containerfile` sets it as an env var in its last layer, so a new commit only rebuilds that layer).

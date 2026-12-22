@@ -98,6 +98,21 @@ def test_the_strip_names_what_its_icons_are(page, wiki):
         assert box_of(line.locator(".sidebar-label, .module-label"))["width"] > 20, name
 
 
+def test_forced_colours_show_the_current_module_and_the_focus(page, wiki):
+    """Grounds are the system's there: outlines tell them, two that differ."""
+    page.set_viewport_size({"width": 800, "height": 700})
+    page.goto("/notes")
+    page.emulate_media(forced_colors="active")
+    outline = lambda module: page.locator(f".sidebar .module-link[data-module={module}]").evaluate(
+        "el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth]; }")
+    assert (outline("notes"), outline("tasks")[0]) == (["solid", "2px"], "none")
+    page.keyboard.press("Tab")        # the keyboard is in use, so focus shows
+    page.locator(".sidebar .module-link[data-module=notes]").focus()
+    assert outline("notes") == ["double", "5px"]
+    page.locator(".sidebar .module-link[data-module=tasks]").focus()
+    assert (outline("notes"), outline("tasks")) == (["solid", "2px"], ["double", "5px"])
+
+
 def test_a_long_title_is_cut_in_its_line(page, wiki):
     page.goto("/page/main/index")
     label = page.locator(".sidebar .module-link[data-module=wiki] .module-label")

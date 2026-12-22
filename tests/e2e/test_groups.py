@@ -329,12 +329,14 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     # Tab closes it and goes on to the page, which the menu stands before.
     wiki.write(layout.space("ops", "sub/deep"), "# Deep\n")
     page.goto(f"/page/{layout.space("ops", "sub/deep")}")
+    badge = page.locator("#uncommitted-badge")      # the page's first link, once it is there
+    expect(badge).to_be_visible()
     pill.click()
     expect(menu.get_by_role("menuitem").first).to_be_focused()
     menu.get_by_role("menuitem").last.focus()
     page.keyboard.press("Tab")
     expect(menu).to_be_hidden()
-    expect(page.locator("main :focus")).to_have_count(1)
+    expect(badge).to_be_focused()
     page.goto("/page/main/index")
     pill.click()
     menu.get_by_role("menuitem", name="ops").click()

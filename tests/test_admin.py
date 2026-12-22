@@ -56,7 +56,7 @@ class TestWhoSeesIt:
         body = admin.get("/admin/users", headers=HOST).data.decode()
         assert "<h1>Users</h1>" in body and "bob" in body and "carol" in body
         assert '<a href="/admin/users" aria-current="page">Users</a>' in body
-        assert 'class="breadcrumb"' in body   # the module switcher, as on every view
+        assert 'class="breadcrumb"' in body   # the top row, as on every view
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
         assert 'href="/admin"' in admin.get("/page/main/index", headers=HOST).data.decode()
         resp = admin.get("/admin", headers=HOST)

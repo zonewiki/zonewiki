@@ -103,7 +103,8 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 }
 
 // Each view asks for the module links once, in page: a reading of every
-// space's members and the tasks' counts.
+// space's members and the tasks' counts. The test reads the source, where
+// one call is written; it would not see a view that runs page twice.
 func TestAViewAsksForItsModuleLinksOnce(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

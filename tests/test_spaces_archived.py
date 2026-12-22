@@ -54,6 +54,7 @@ def test_its_owner_archives_it_and_unarchive_gives_the_roles_back(client, wiki):
     as it was all along."""
     with_beds(client, wiki)
     members = re.search(r"members = .*", space_file(wiki, "garden"))[0]
+    assert 'href="/groups/garden"' in page(client, "/page/main/index")
     resp = archived(client, wiki)
     assert resp.status_code == 303 and "done=archived" in resp.headers["Location"], body(resp)[:300]
     assert until(lambda: "archived = yes" in space_file(wiki, "garden"))
@@ -63,7 +64,7 @@ def test_its_owner_archives_it_and_unarchive_gives_the_roles_back(client, wiki):
     sign_in(client, "bob")
     text = page(client)
     assert archived_row(text) and "Unarchive" not in archived_row(text) and text.count('data-space="garden"') == 1
-    assert 'href="/groups/garden"' not in page(client, "/")     # out of the Spaces menu
+    assert 'href="/groups/garden"' not in page(client, "/page/main/index")     # out of the Spaces menu
     shown = page(client, f"/page/{BEDS}")
     assert "tomatoes" in shown and '<p class="page-reads">The garden is archived' in shown
     assert BEDS in body(client.get("/api/search", query_string={"q": "tomatoes"}, headers=HOST))
