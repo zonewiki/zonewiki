@@ -144,7 +144,7 @@ func spaceMoveGuardRefusedUnwritten(t *testing.T, wk *spacesTestWiki) {
 // A plain file where a space's folder would be is never read as no
 // folder: Share… and Make private refuse it and write nothing, so the
 // pages behind it can't be left at the old key, unlisted. The listing of
-// the pages refuses it first; spaceMoveFolderThere, asked under the
+// the pages refuses it first; SpaceHeld, asked under the
 // move's locks for one put there since, is asked itself too.
 func TestSpaceMoveFolderNotAFolderRefused(t *testing.T) {
 	wk := spaceMoveWiki(t)
@@ -158,7 +158,7 @@ func TestSpaceMoveFolderNotAFolderRefused(t *testing.T) {
 		if err := os.WriteFile(p, []byte("not a folder\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := wk.spaceMoveFolderThere(storage.StoreKey(key)); err == nil || there {
+		if there, err := wk.SpaceHeld(storage.StoreKey(key)); err == nil || there {
 			t.Errorf("a plain file at %s: %v, %v; want an error", key, there, err)
 		}
 	}
