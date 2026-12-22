@@ -87,6 +87,7 @@ const (
 	msgFolderAlreadyCalled  message = "The folder is already called %s"
 	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
+	msgFolderNoName         message = "Nothing was moved: give the name of the folder the pages are to go to"
 	msgFolderOnlyHome       message = "Nothing was moved: %s holds no page but its home"
 	msgNoFolder             message = "No folder %q"
 	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
@@ -97,8 +98,8 @@ const (
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
 	// msgSpaceEmptied: all of a private space's pages moved
 	// (EmptiedSpaceSaid); msgSpaceEmptiedHome: but its untouched home.
-	msgSpaceEmptied     message = "The private space the pages came from is still there: Remove… under Settings › Spaces closes it when you no longer need it."
-	msgSpaceEmptiedHome message = "The private space the pages came from is still there, and its home page, still as Zonewiki wrote it, stayed in it: Remove… under Settings › Spaces closes it when you no longer need it."
+	msgSpaceEmptied     message = "The private space the pages came from is still there, with its task lists, its history and any file no page shows: Remove… under Settings › Spaces closes it when you no longer need it."
+	msgSpaceEmptiedHome message = "The private space the pages came from is still there, with its home page as Zonewiki wrote it, its task lists, its history and any file no page shows: Remove… under Settings › Spaces closes it when you no longer need it."
 )
 
 // A moving page's uploads taken along (planUploads, MoveWithLinks).

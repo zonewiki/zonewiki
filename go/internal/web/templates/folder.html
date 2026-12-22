@@ -12,7 +12,7 @@
   </div>
 </header>
 {{- with .OldCopy}}<p class="page-reads old-copy" role="status">{{.}}</p>{{end}}
-{{- with .Emptied}}<p class="page-reads old-copy" role="status">{{.}}</p>{{end}}
+{{- with .Emptied}}<p class="page-reads old-copy" role="status" data-said="said">{{.}}</p>{{end}}
 {{- with .Move}}
 {{- /* Move folder…: its pages to a path in a space the asker writes in
     (POST /move-folder/<path>), links to them following, as the assistant's

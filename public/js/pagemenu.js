@@ -267,6 +267,13 @@ function openDialog(dialog) {
   field?.focus();
   field?.select?.();
 }
+// A line said once after a move (templates/folder.html): the parameter that
+// brought it leaves the address, so a reload or a copied link says it no more.
+for (const line of document.querySelectorAll('[data-said]')) {
+  const url = new URL(location.href);
+  url.searchParams.delete(line.dataset.said);
+  history.replaceState(null, '', url);
+}
 for (const dialog of document.querySelectorAll('dialog[data-params]')) {
   dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
   closeOnBackdropClick(dialog);

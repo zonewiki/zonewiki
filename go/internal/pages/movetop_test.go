@@ -8,12 +8,15 @@ package pages
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -23,32 +26,41 @@ import (
 
 const moveTopFrom = "~/alice/journal"
 
-// moveTopOnStores: run on the wiki of pages with a page x in main, dev
-// and alice's home, kept in a repository a space on git, and in the
-// SQLite store where the build has it: alice in dev, bob in main alone,
-// journal a private space of alice's. Not parallel: store.OpenerInUse()
-// is the process's.
-func moveTopOnStores(t *testing.T, pages map[string]string, run func(t *testing.T, pg *Pages)) {
+// moveTopOnEveryStore: run on git, a repository a space, and on the
+// SQLite store where the build has it (the subtest "sqlite", which
+// ./run.sh asks of the OnEveryStore tests alone). wiki makes the wiki of
+// pages with a page x in main, dev and alice's home: alice in dev, bob in
+// main alone, journal a private space of alice's. Not parallel:
+// store.OpenerInUse() is the process's.
+func moveTopOnEveryStore(t *testing.T, run func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages)) {
 	t.Helper()
-	with := func() map[string]string {
-		all := map[string]string{"main/x": "# X\n", "dev/x": "# X\n", "~/alice/home/x": "# X\n"}
-		for slug, text := range pages {
-			all[slug] = text
-		}
-		return all
-	}
-	t.Run("git", func(t *testing.T) { run(t, movedLinksSaidWiki(t, with())) })
+	t.Run("git", func(t *testing.T) { run(t, moveTopOnGit) })
 	t.Run("sqlite", func(t *testing.T) {
-		x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
-		pg := testPages(t, nil)
-		pg.Cfg.Caps = store.OpenerInUse().Caps
-		withGroups(t, pg, nil, "alice:dev", "bob")
-		writeSpace(t, pg, "~alice/journal", "title = Journal\n")
-		for slug, text := range with() {
-			storeByHand(t, pg, slug+".md", &text)
-		}
-		run(t, pg)
+		run(t, func(t *testing.T, pages map[string]string) *Pages {
+			x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
+			pg := testPages(t, nil)
+			pg.Cfg.Caps = store.OpenerInUse().Caps
+			withGroups(t, pg, nil, "alice:dev", "bob")
+			writeSpace(t, pg, "~alice/journal", "title = Journal\n")
+			for slug, text := range moveTopPages(pages) {
+				storeByHand(t, pg, slug+".md", &text)
+			}
+			return pg
+		})
 	})
+}
+
+// moveTopOnGit: moveTopOnEveryStore's wiki on git.
+func moveTopOnGit(t *testing.T, pages map[string]string) *Pages {
+	t.Helper()
+	return movedLinksSaidWiki(t, moveTopPages(pages))
+}
+
+// moveTopPages: pages, and a page x in main, dev and alice's home.
+func moveTopPages(pages map[string]string) map[string]string {
+	all := map[string]string{"main/x": "# X\n", "dev/x": "# X\n", "~/alice/home/x": "# X\n"}
+	maps.Copy(all, pages)
+	return all
 }
 
 // moveTopMove: alice's move of her journal's folder to to, asked and said
@@ -76,10 +88,11 @@ func moveTopHolds(t *testing.T, pg *Pages, want map[string]bool) {
 
 // Every page of alice's private space goes, into a folder of dev or into
 // its top, asked first with who will see them, nothing moved before.
-func TestMoveTopTakesEveryPageOfOnesOwnPrivateSpace(t *testing.T) {
-	for to, landed := range map[string]string{"dev/journal": "dev/journal/", "dev": "dev/"} {
-		t.Run(strings.ReplaceAll(to, "/", "-"), func(t *testing.T) {
-			moveTopOnStores(t, map[string]string{moveTopFrom + "/a": "# A\n", moveTopFrom + "/trips/b": "# B\n"}, func(t *testing.T, pg *Pages) {
+func TestMoveTopTakesEveryPageOfOnesOwnPrivateSpaceOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		for to, landed := range map[string]string{"dev/journal": "dev/journal/", "dev": "dev/"} {
+			t.Run(strings.ReplaceAll(to, "/", "-"), func(t *testing.T) {
+				pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n", moveTopFrom + "/trips/b": "# B\n"})
 				_, err := pg.CheckFolderMove(access.AsUser("alice"), moveTopFrom, to, "")
 				var ask *shared.AskError
 				if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "2 pages") || !strings.Contains(ask.Text(), "@dev") {
@@ -94,28 +107,29 @@ func TestMoveTopTakesEveryPageOfOnesOwnPrivateSpace(t *testing.T) {
 					t.Error("the emptied space is gone")
 				}
 			})
-		})
-	}
+		}
+	})
 }
 
 // The space's home stays where it is as Zonewiki wrote it, under
 // today's title or an earlier one, and is in no target's way; one its
 // user changed goes along, and is refused where the target has one.
-func TestMoveTopLeavesTheHomeZonewikiWrote(t *testing.T) {
-	written, changed := access.PrivateSpaceHomeText("Journal"), access.PrivateSpaceHomeText("Journal")+"- [[a]]\n"
-	for name, c := range map[string]struct {
-		home, to string
-		stays    bool
-		inTheWay string // the page the refusal names; "" where the move goes
-	}{
-		"as written":                 {written, "dev/journal", true, ""},
-		"as written, to a top":       {written, "dev", true, ""},
-		"written with another title": {access.PrivateSpaceHomeText("My old title"), "dev", true, ""},
-		"changed":                    {changed, "dev/journal", false, ""},
-		"changed, to a top":          {changed, "dev", false, "dev/index"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			moveTopOnStores(t, map[string]string{moveTopFrom + "/index": c.home, moveTopFrom + "/a": "# A\n", "dev/index": "# Dev\n"}, func(t *testing.T, pg *Pages) {
+func TestMoveTopLeavesTheHomeZonewikiWroteOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		written, changed := access.PrivateSpaceHomeText("Journal"), access.PrivateSpaceHomeText("Journal")+"- [[a]]\n"
+		for name, c := range map[string]struct {
+			home, to string
+			stays    bool
+			inTheWay string // the page the refusal names; "" where the move goes
+		}{
+			"as written":                 {written, "dev/journal", true, ""},
+			"as written, to a top":       {written, "dev", true, ""},
+			"written with another title": {access.PrivateSpaceHomeText("My old title"), "dev", true, ""},
+			"changed":                    {changed, "dev/journal", false, ""},
+			"changed, to a top":          {changed, "dev", false, "dev/index"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				pg := wiki(t, map[string]string{moveTopFrom + "/index": c.home, moveTopFrom + "/a": "# A\n", "dev/index": "# Dev\n"})
 				moved, err := moveTopMove(t, pg, c.to)
 				if c.inTheWay != "" {
 					if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists || !strings.Contains(err.Error(), c.inTheWay) {
@@ -132,14 +146,15 @@ func TestMoveTopLeavesTheHomeZonewikiWrote(t *testing.T) {
 				}
 				moveTopHolds(t, pg, map[string]bool{moveTopFrom + "/index": c.stays, moveTopFrom + "/a": false, c.to + "/a": true})
 			})
-		})
-	}
+		}
+	})
 }
 
 // A private space with no page but the home Zonewiki wrote has nothing
 // to move, and says so by its title.
-func TestMoveTopRefusesASpaceOfItsHomeAlone(t *testing.T) {
-	moveTopOnStores(t, map[string]string{moveTopFrom + "/index": access.PrivateSpaceHomeText("Journal")}, func(t *testing.T, pg *Pages) {
+func TestMoveTopRefusesASpaceOfItsHomeAloneOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		pg := wiki(t, map[string]string{moveTopFrom + "/index": access.PrivateSpaceHomeText("Journal")})
 		_, err := pg.CheckFolderMove(access.AsUser("alice"), moveTopFrom, "dev/journal", "")
 		if want := "Nothing was moved: Journal holds no page but its home"; err == nil || err.Error() != want {
 			t.Errorf("the move: %v, want %q", err, want)
@@ -149,10 +164,11 @@ func TestMoveTopRefusesASpaceOfItsHomeAlone(t *testing.T) {
 
 // A guide in it goes where alice may write a guide, dev when she owns
 // it; where she only writes, the whole move is refused.
-func TestMoveTopTakesAGuideWhereItsMoverWritesGuides(t *testing.T) {
-	for role, goes := range map[string]bool{"owns": true, "writes": false} {
-		t.Run(role, func(t *testing.T) {
-			moveTopOnStores(t, map[string]string{moveTopFrom + "/AGENTS": "# Guide\n", moveTopFrom + "/a": "# A\n"}, func(t *testing.T, pg *Pages) {
+func TestMoveTopTakesAGuideWhereItsMoverWritesGuidesOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		for role, goes := range map[string]bool{"owns": true, "writes": false} {
+			t.Run(role, func(t *testing.T) {
+				pg := wiki(t, map[string]string{moveTopFrom + "/AGENTS": "# Guide\n", moveTopFrom + "/a": "# A\n"})
 				writeSpace(t, pg, "dev", "members = alice:"+role+", bob:owns\n")
 				_, err := moveTopMove(t, pg, "dev")
 				if (err == nil) != goes {
@@ -160,14 +176,15 @@ func TestMoveTopTakesAGuideWhereItsMoverWritesGuides(t *testing.T) {
 				}
 				moveTopHolds(t, pg, map[string]bool{"dev/AGENTS": goes, "dev/a": goes, moveTopFrom + "/a": !goes})
 			})
-		})
-	}
+		}
+	})
 }
 
 // What no page shows stays in the space, its user's alone: an upload and
 // the space's task lists.
-func TestMoveTopLeavesFilesNoPageShowsAndTheLists(t *testing.T) {
-	moveTopOnStores(t, map[string]string{moveTopFrom + "/a": "# A\n"}, func(t *testing.T, pg *Pages) {
+func TestMoveTopLeavesFilesNoPageShowsAndTheListsOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n"})
 		for _, rel := range []string{"_assets/kept.png", "_tasks/lists.json"} {
 			putFile(t, pg, moveTopFrom+"/"+rel, []byte("{}"))
 		}
@@ -188,7 +205,7 @@ func TestMoveTopLeavesFilesNoPageShowsAndTheLists(t *testing.T) {
 // A move stopped between the two stores (git) is finished by the next
 // start: the pages gone from the space, its untouched home still there.
 func TestMoveTopStoppedBetweenTheStoresIsFinished(t *testing.T) {
-	pg := movedLinksSaidWiki(t, map[string]string{"main/x": "# X\n", "dev/x": "# X\n", "~/alice/home/x": "# X\n",
+	pg := moveTopOnGit(t, map[string]string{
 		moveTopFrom + "/index": access.PrivateSpaceHomeText("Journal"), moveTopFrom + "/a": "# A\n"})
 	pg.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepPart {
@@ -211,8 +228,9 @@ func TestMoveTopStoppedBetweenTheStoresIsFinished(t *testing.T) {
 // whether it is there or not: a made space's, the personal space's, a
 // user's, another user's private space's, a closed one's, and one's own
 // to a connection without one's Private.
-func TestMoveTopRefusesEveryOtherSpacesFolder(t *testing.T) {
-	moveTopOnStores(t, map[string]string{moveTopFrom + "/a": "# A\n"}, func(t *testing.T, pg *Pages) {
+func TestMoveTopRefusesEveryOtherSpacesFolderOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n"})
 		refused := func(who access.Asker, folder string) {
 			t.Helper()
 			_, err := pg.CheckFolderMove(who, folder, "main/out", "")
@@ -230,4 +248,91 @@ func TestMoveTopRefusesEveryOtherSpacesFolder(t *testing.T) {
 		writeSpace(t, pg, "~alice/journal", "title = Journal\nended = yes\n")
 		refused(alice, moveTopFrom)
 	})
+}
+
+// A home that can't be read refuses the move, nothing moved: whether it
+// is the one Zonewiki wrote, which stays, can't be told.
+func TestMoveTopRefusesAHomeItCantRead(t *testing.T) {
+	storeOnDiskOnly(t, "a file without permission")
+	pg := moveTopOnGit(t, map[string]string{moveTopFrom + "/index": access.PrivateSpaceHomeText("Journal"), moveTopFrom + "/a": "# A\n"})
+	if err := os.Chmod(filepath.Join(pg.Cfg.Data, filepath.FromSlash(moveTopFrom), "index.md"), 0); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := pg.movingPages(t.Context(), access.AsUser("alice"), moveTopFrom)
+	if want := MsgFolderMoveUnread.With(moveTopFrom).String(); err == nil || err.Error() != want || pages != nil {
+		t.Errorf("the pages that go: %v, %v; want refused: %q", pages, err, want)
+	}
+	if _, err := moveTopMove(t, pg, "dev"); err == nil {
+		t.Error("the move goes ahead")
+	}
+	moveTopHolds(t, pg, map[string]bool{moveTopFrom + "/a": true, "dev/a": false})
+}
+
+// Where whether the home stayed can't be told, it is said to have stayed.
+func TestEmptiedSpaceSaysTheHomeStayedWhereItCantTell(t *testing.T) {
+	storeOnDiskOnly(t, "a folder without permission")
+	pg := moveTopOnGit(t, map[string]string{moveTopFrom + "/a": "# A\n"})
+	alice, folder := access.AsUser("alice"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(moveTopFrom))
+	if got := pg.EmptiedSpace(alice, moveTopFrom, nil); got != "space" {
+		t.Errorf("without a home: %q, want space", got)
+	}
+	if err := os.Chmod(folder, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(folder, 0o777) }()
+	if got := pg.EmptiedSpace(alice, moveTopFrom, nil); got != "home" {
+		t.Errorf("in a folder that can't be looked into: %q, want home", got)
+	}
+}
+
+// Only a private space's home stays: another folder's index goes with it,
+// whatever it says.
+func TestMoveFolderTakesAnIndexWithAPrivateHomesText(t *testing.T) {
+	pg := moveTopOnGit(t, map[string]string{moveTopFrom + "/trips/index": access.PrivateSpaceHomeText("Trips"), moveTopFrom + "/trips/a": "# A\n"})
+	pages, err := pg.movingPages(t.Context(), access.AsUser("alice"), moveTopFrom+"/trips")
+	if err != nil || len(pages) != 2 {
+		t.Errorf("the pages that go: %v, %v; want the index and a", pages, err)
+	}
+}
+
+// Text not in git yet, of a page in the space or of one of dev that links
+// there, is committed first; where that can't be (a stopped git's
+// index.lock), the move is refused with nothing written.
+func TestMoveTopRefusesWhereADraftCantBeCommittedFirst(t *testing.T) {
+	storeOnDiskOnly(t, "a stopped git's index.lock")
+	for _, locked := range []string{moveTopFrom, "dev"} {
+		t.Run(strings.ReplaceAll(locked, "/", "-"), func(t *testing.T) {
+			pg := moveTopOnGit(t, map[string]string{moveTopFrom + "/a": "# A\n"})
+			clock(t, pg, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
+			was := map[string]string{moveTopFrom + "/a": "# A\n\ntyped\n", "dev/x": "# X\n\n[[/~/alice/journal/a]] bob's\n"}
+			x1LandDraft(t, pg, moveTopFrom+"/a.md", "alice", was[moveTopFrom+"/a"])
+			x1LandDraft(t, pg, "dev/x.md", "bob", was["dev/x"])
+			lock := filepath.Join(pg.Cfg.Data, filepath.FromSlash(locked), ".git", "index.lock")
+			if err := os.WriteFile(lock, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := moveTopMove(t, pg, "dev/journal"); err == nil || pagefiles.WrittenAnyway(err) {
+				t.Errorf("the move: %v, want refused", err)
+			}
+			if err := os.Remove(lock); err != nil {
+				t.Fatal(err)
+			}
+			for slug, text := range was {
+				if got := storePage(pg, slug+".md"); got != text {
+					t.Errorf("%s holds %q, want %q", slug, got, text)
+				}
+			}
+			moveTopHolds(t, pg, map[string]bool{"dev/journal/a": false})
+		})
+	}
+}
+
+// No folder's name given is refused saying that one is wanted.
+func TestMoveFolderToNoNameAsksForOne(t *testing.T) {
+	pg := moveTopOnGit(t, map[string]string{"main/f/a": "# A\n", moveTopFrom + "/a": "# A\n"})
+	for _, folder := range []string{"main/f", moveTopFrom} {
+		if _, err := pg.CheckFolderMove(access.AsUser("alice"), folder, "", ""); err == nil || err.Error() != "Nothing was moved: give the name of the folder the pages are to go to" {
+			t.Errorf("%s to no folder: %v", folder, err)
+		}
+	}
 }

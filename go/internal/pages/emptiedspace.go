@@ -1,5 +1,6 @@
 // What a move of all of a private space's pages tells its user of the
-// space they left (the web's folder view and MCP's rename_page both say it).
+// space they left (the web's folder view and MCP's rename_page both say it,
+// to that user alone: the pages' new readers aren't told where they came from).
 package pages
 
 import (

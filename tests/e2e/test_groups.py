@@ -121,6 +121,31 @@ def test_move_folder_asks_first_into_another_space(alice, wiki):
     assert "[[cooking/bread]]" in (wiki.root / layout.space("dev", "cooking/soup.md")).read_text()
 
 
+def test_move_all_of_a_private_space_says_once_that_it_stays(alice, wiki):
+    """Move folder… on a private space's top begins with her personal space
+    chosen; its pages moved, she is told that the space is still there, and
+    what brought the line has left the address."""
+    alice.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
+    journal = layout.private("alice", "journal")
+    wiki.write(f"{journal}/day", "# Day\n")
+    alice.goto(f"/folder/{journal}")
+    alice.get_by_role("button", name="Move folder…").click()
+    dialog = alice.locator("#folder-move-dialog")
+    expect(dialog.locator("#folder-move-space")).to_have_value(layout.own("alice"))
+    expect(dialog.locator("#folder-move-path")).to_have_value("journal")
+    dialog.locator("#folder-move-space").select_option(layout.space("dev"))
+    dialog.locator("#folder-move-path").fill("")
+    dialog.get_by_role("button", name="Move").click()
+    expect(dialog.locator(".rename-ask")).to_contain_text("carol")
+    expect(dialog.locator("#folder-move-space")).to_have_value(layout.space("dev"))
+    dialog.get_by_role("button", name="Yes, move it").click()
+    alice.wait_for_url(f"**/folder/{layout.space("dev")}")
+    expect(alice.locator("[data-said]")).to_contain_text("is still there")
+    alice.reload()
+    expect(alice.locator("[data-said]")).to_have_count(0)
+    assert (wiki.root / layout.space("dev", "day.md")).exists()
+
+
 def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
     """Move to wiki into a group's folder comes back filled in, with the
     question, and the second click is the yes."""

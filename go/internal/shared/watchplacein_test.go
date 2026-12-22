@@ -1,7 +1,10 @@
 package shared
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
@@ -37,5 +40,28 @@ func TestAFoldersWatchIsMovedByItsPlaceNotByAPageInIt(t *testing.T) {
 	}
 	if w := cn.WatchesOf("alice").Watch; len(w) != 1 || w["main/plans/"] == 0 {
 		t.Errorf("alice's watches after the move: %v, want main/plans/", w)
+	}
+}
+
+// A watch of a whole private space stays on it when its user moves all of
+// its pages out, as the space stays: moved into dev's top it would be a
+// watch of all of dev. The watches of its pages and of the folders in it
+// follow.
+func TestAWatchOfAPrivateSpaceStaysWhenItsPagesMove(t *testing.T) {
+	for to, want := range map[string]string{"dev": "dev/a dev/trips/ ~/alice/journal/", "dev/j": "dev/j/a dev/j/trips/ ~/alice/journal/"} {
+		cn := testShared(t, map[string]string{"~/alice/journal/a": "# A\n", "~/alice/journal/trips/b": "# B\n"})
+		withGroups(t, cn, nil, "alice:dev")
+		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+		cn.ChangeWatches("alice", func(w *Watched) bool {
+			w.Watch = map[string]int64{"~/alice/journal/": 1, "~/alice/journal/a": 1, "~/alice/journal/trips/": 1}
+			return true
+		})
+		moves := map[string]string{"~/alice/journal/a": to + "/a", "~/alice/journal/trips/b": to + "/trips/b"}
+		if !cn.WatchesMoved(access.AsUser("alice"), moves, "~/alice/journal", to, false) {
+			t.Fatal("the watches couldn't be moved")
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(cn.WatchesOf("alice").Watch)), " "); got != want {
+			t.Errorf("alice's watches after the move to %s: %s, want %s", to, got, want)
+		}
 	}
 }

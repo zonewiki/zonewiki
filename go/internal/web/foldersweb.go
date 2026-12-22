@@ -5,6 +5,7 @@
 package web
 
 import (
+	"crypto/hmac"
 	"errors"
 	"html/template"
 	"net/http"
@@ -36,7 +37,7 @@ type folderView struct {
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
 	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
-	Emptied        string      // after a move of all of a private space: that it is still there (pages.EmptiedSpaceSaid); "" else
+	Emptied        string      // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
 }
 
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
@@ -77,7 +78,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
-	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query()), Emptied: pages.EmptiedSpaceSaid(r.URL.Query().Get("emptied"))}
+	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query()), Emptied: sv.moveSaid(rq, folder, r.URL.Query().Get("said"))}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
 	}
@@ -167,8 +168,8 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // with (moveFolderRoute), its values in the query; its refusal or question
 // is put again from it (CheckFolderMove, as renameAsk does a page's), the
 // dialog open with the space it lies in chosen; an empty one too (no folder
-// given: the operation's refusal). Without to, the folder's own space and
-// path; of a private space's own folder, which can't move into itself, the
+// given: the operation's refusal). Without to, or with one in no space
+// offered, the folder's own space and path; of a private space's own folder, which can't move into itself, the
 // space's name in the personal space, which no one new sees.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
 	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceIn(folder))
@@ -188,15 +189,17 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 		return m
 	}
 	to := tos[0]
-	m.Space, m.Path = "", to
-	for _, t := range targets { // the longest folder it lies in, or a space's top (no path): a space's, else the main one
+	offered := false              // else the dialog keeps what it opens with, never no space chosen (a browser sends the first)
+	for _, t := range m.Targets { // the longest folder it lies in, or a space's top (no path)
 		if rest, in := strings.CutPrefix(to+"/", t.Folder+"/"); in && t.Folder != "" {
-			m.Space, m.Path = t.Folder, strings.TrimSuffix(rest, "/")
+			m.Space, m.Path, offered = t.Folder, strings.TrimSuffix(rest, "/"), true
 		}
 	}
 	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
+		if offered { // a yes is to what the form holds
+			m.Ask, m.Confirm = a.Text(), a.Confirm(to)
+		}
 	} else if pe, ok := refusal.RefusalOf(err); ok {
 		m.Error = pe.Text()
 	}
@@ -259,18 +262,43 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		}
 		return
 	}
-	http.Redirect(w, r, folderURL(to)+withEmptied(oldCopy, sv.wk.Pages.EmptiedSpace(userOf(r), folder, moves)), http.StatusFound)
+	http.Redirect(w, r, folderURL(to)+withSaid(oldCopy, sv.moveSaidCode(userOf(r), to, sv.wk.Pages.EmptiedSpace(userOf(r), folder, moves))), http.StatusFound)
 }
 
-// withEmptied: the query a folder's move goes on with (oldCopyQuery's or
-// ""), kind added: what pages.EmptiedSpace says of the space it left, a
-// code the folder view says in fixed words (pages.EmptiedSpaceSaid).
-func withEmptied(query, kind string) string {
+// moveSaidCode: the code a move of all of a private space's pages goes on
+// to the folder to with, where kind (pages.EmptiedSpace) is said to user,
+// its mover, alone (moveSaid): signed for them and to, so that the address,
+// passed on, says nothing of where the pages came from. "" for no kind.
+func (sv *Server) moveSaidCode(user access.Asker, to, kind string) string {
+	if kind == "" {
+		return ""
+	}
+	return sv.sign("emptied:" + kind + ":" + user.Name + ":" + to)[:16]
+}
+
+// moveSaid: what code (?said=) says on folder's view, in fixed words
+// (pages.EmptiedSpaceSaid): only to the mover it was made for
+// (moveSaidCode), and never in sharing mode; "" for any other.
+func (sv *Server) moveSaid(rq *shared.Req, folder, code string) string {
+	if rq.Sharing {
+		return ""
+	}
+	for _, kind := range []string{"space", "home"} {
+		if hmac.Equal([]byte(code), []byte(sv.moveSaidCode(rq.Who(), folder, kind))) {
+			return pages.EmptiedSpaceSaid(kind)
+		}
+	}
+	return ""
+}
+
+// withSaid: the query a folder's move goes on with (oldCopyQuery's or
+// ""), code added (moveSaidCode's or "").
+func withSaid(query, code string) string {
 	switch {
-	case kind == "":
+	case code == "":
 		return query
 	case query == "":
-		return "?emptied=" + kind
+		return "?said=" + code
 	}
-	return query + "&emptied=" + kind
+	return query + "&said=" + code
 }

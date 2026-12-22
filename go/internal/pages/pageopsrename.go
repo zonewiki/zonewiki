@@ -125,11 +125,15 @@ func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newS
 // the files of the pages in it that go (movingPages). A space's own folder
 // or one above it isn't moved, but for user's own private space's
 // (SpaceTop): Move folder… doesn't offer it, and rename_page is refused it
-// here. Then CheckFolderPages.
+// here. No folder to go to is refused as wanting one. Then
+// CheckFolderPages.
 func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	if pg.SpaceTop(user, folder) {
 		return nil, refusal.Refuse(msgFolderSpaceTop, folder)
+	}
+	if newFolder == "" {
+		return nil, refusal.Refuse(msgFolderNoName)
 	}
 	return pg.CheckFolderPages(user, folder, newFolder, yes)
 }

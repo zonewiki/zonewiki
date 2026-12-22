@@ -131,7 +131,7 @@ Its dialog and route are in The folder view in `docs/spec/navigation.md`.
 
 ### Moving all of a private space's pages
 
-**Move folder…** on the top of a private space of your own (`~/<you>/journal`), or an assistant's `rename_page` of that folder, moves all of its pages at once: into a folder of another space, or into its top with no folder given (the main space takes a folder).
+**Move folder…** on the top of a private space of your own (`~/<you>/journal`), or an assistant's `rename_page` of that folder, moves all of its pages at once: into a folder of another space, or into its top with no folder given (in the browser the main space wants a folder's name).
 It is the same move, asked once for all the pages with who will see them; it is offered for an open private space alone, to its user, and to a connection given your Private (`SpaceTop`, `OwnPrivateTop`).
 **The space stays**, open and empty, with its name and title: the move takes its pages, not the space.
 
@@ -145,7 +145,8 @@ It is the same move, asked once for all the pages with who will see them; it is 
 | Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
 
 One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
-Once moved, both doors say that the space is still there, that its untouched home stayed where it did, and that **Remove…** under **Settings › Spaces** closes the space (`EmptiedSpaceSaid`): `rename_page` in its answer, the browser a line above the folder the pages went to, from a code of a fixed list in the address (`?emptied=space|home`), never words of it.
+Once moved, both doors say that the space is still there, what stayed in it, its untouched home among it, and that **Remove…** under **Settings › Spaces** closes the space (`EmptiedSpaceSaid`): `rename_page` in its answer, the browser a line above the folder the pages went to.
+It is said to the mover alone, never in sharing mode: the pages' new readers aren't told where they came from, nor by the address (`moveSaidCode`, The folder view in `docs/spec/navigation.md`).
 
 ### Managing a space
 

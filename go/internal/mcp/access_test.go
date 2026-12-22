@@ -488,7 +488,7 @@ func TestRenamePageMovesAPrivateSpaceWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Moved folder ~/alice/journal/ to dev/: 1 page.", "is still there", "its home page, still as Zonewiki wrote it, stayed in it"} {
+	for _, want := range []string{"Moved folder ~/alice/journal/ to dev/: 1 page.", "is still there", "with its home page as Zonewiki wrote it, its task lists"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the answer lacks %q:\n%s", want, out)
 		}

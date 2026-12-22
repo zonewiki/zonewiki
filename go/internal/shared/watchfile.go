@@ -443,7 +443,9 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, em
 // does a folder's watch follow from or to a name the mover couldn't have
 // named to watch (WatchesFolder): an assistant's connection given less
 // carries none to a folder it doesn't reach, nor away from one (spaces/
-// itself, moved with its one group's pages). all: the folder is a place's
+// itself, moved with its one group's pages); nor the watch of mover's own
+// private space whole (OwnPrivateTop), which stays, as the space does: at
+// another space's top it would be a watch of all of that. all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
 // the wiki): every watch in it follows. A user's key follows only where
 // they see the new name; where they don't, it is dropped, with what they
@@ -520,7 +522,7 @@ func (sh *Shared) watchMoveTo(mover access.Asker, moves map[string]string, folde
 			return "", false
 		}
 		n := newFolder + key[len(folder):]
-		if !all && (!held[key] || !sh.WatchesFolder(mover, strings.TrimSuffix(key, "/")) || !sh.WatchesFolder(mover, strings.TrimSuffix(n, "/"))) {
+		if !all && (!held[key] || key == folder+"/" && sh.OwnPrivateTop(mover, folder) || !sh.WatchesFolder(mover, strings.TrimSuffix(key, "/")) || !sh.WatchesFolder(mover, strings.TrimSuffix(n, "/"))) {
 			return "", false
 		}
 		return n, true
