@@ -357,7 +357,7 @@ var storageReadsToday = map[string]int{
 	"commands.go userCommand.remove":                          1,
 	"commands.go userCommand.shareSettings":                   1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
 	"eval.go evalConfig":                                      3, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
-	"eval.go evalSample":                                      5, // --sample's folder copied, no wiki, and its copy made one as --init does (InitFolder)
+	"eval.go evalSample":                                      6, // --sample's folder asked for a .zone and copied, no wiki, and its copy made one as --init does (InitFolder)
 	"eval.go loadFloors":                                      1,
 	"eval.go loadQuestions":                                   1,
 	"eval.go newQueries":                                      2,

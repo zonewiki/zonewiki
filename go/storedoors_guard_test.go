@@ -80,6 +80,8 @@ var storeNotForDoors = []string{
 	// the format's alone (storeForMain, storeForReformatTests), and
 	// those its stage wrote (SettingsAt, storeForMain).
 	"SettingsIn", "SettingsAt",
+	// A folder that is no wiki yet asked for a .zone (storeForMain: eval --sample).
+	"HasStateDir",
 	// A stopped wiki's folder checked with no Store (its owner, its file
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
@@ -148,12 +150,14 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat).
+// eval --sample asks a folder that is no wiki yet whether it holds a .zone
+// (HasStateDir).
 // Not SettingsLock: adopt's switch builds the space's file's write on
 // the lock it took (wk.Store.LockSettings) where it took it, so main
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat"}
+	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the

@@ -96,6 +96,16 @@ type Config struct {
 // StateDirIn: Zonewiki's folder in the wiki data.
 func StateDirIn(data string) string { return filepath.Join(data, people.StateDirName) }
 
+// HasStateDir: something of the name of Zonewiki's folder lies in dir, a
+// link too, wherever it leads; err where it can't be told.
+func HasStateDir(dir string) (bool, error) {
+	_, err := os.Lstat(StateDirIn(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // StatePath: a file in Zonewiki's folder of the wiki (StateDirIn).
 func (st *Store) StatePath(parts ...string) string {
 	return filepath.Join(append([]string{StateDirIn(st.Cfg.Data)}, parts...)...)
