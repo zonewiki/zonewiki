@@ -197,7 +197,8 @@ func TestStoreRekeyedSharePointsMembers(t *testing.T) {
 // An upload's address follows its renamed space in every form it is
 // served under, each kept: /uploads/ and the older /spaces/…/_assets/,
 // with the wiki's own address before it, a name with spaces, a query, in
-// raw HTML; another space's, another site's and code stay.
+// raw HTML; another space's, another site's and code stay. One written
+// with spaces in the file's name follows too, encoded as the wiki writes one.
 func TestStoreRekeyedUploadAddressesInEveryForm(t *testing.T) {
 	pg := storeRekeyedPages(t, []storage.StoreKey{"main"}, map[string]string{"main/x": "# X\n"})
 	withGroups(t, pg, nil, "alice")
@@ -215,6 +216,11 @@ func TestStoreRekeyedUploadAddressesInEveryForm(t *testing.T) {
 	}
 	if got := pg.rekeyedPageText(alice, shared+theirs, "main/x", devMadePrivate); got != private+theirs {
 		t.Errorf("after Make private:\n%s\nwant\n%s", got, private+theirs)
+	}
+	spaced := "[d](/spaces/~alice/dev/_assets/My Deck.pdf) ![e](/spaces/~alice/dev/_assets/My%20Old Deck (1).pdf) \\[w](/spaces/~alice/dev/_assets/My Deck.pdf)\n"
+	want := "[d](/spaces/dev/_assets/My%20Deck.pdf) ![e](/spaces/dev/_assets/My%20Old%20Deck%20%281%29.pdf) \\[w](/spaces/~alice/dev/_assets/My Deck.pdf)\n"
+	if got := pg.rekeyedPageText(alice, spaced, "main/x", devShared); got != want {
+		t.Errorf("spaced names after Share…:\n%s\nwant\n%s", got, want)
 	}
 }
 
