@@ -11,6 +11,8 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // namingWiki: a new wiki's folder with its settings file alone, naming
@@ -99,6 +101,95 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 		}
 		head = now
 		wk = namingNext(t, wk)
+	}
+}
+
+// namingUncommitted: what git says is uncommitted in the store key.
+func namingUncommitted(t *testing.T, wk *Wiki, key string) string {
+	t.Helper()
+	r := storetest.GitIn(t, wk.Store, key, "status", "--porcelain", "--untracked-files=all")
+	if r.Code != 0 {
+		t.Fatalf("git status in %s: %s", key, r.Stderr)
+	}
+	return r.Stdout
+}
+
+// The start after a naming finds the wiki named, and commits nothing: not
+// in main, nor in alice's own space.
+func TestNamingIsFoundDoneByTheNextStart(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, true)
+	if kind := namingStart(wk); kind != store.NameNow {
+		t.Fatalf("the first start: %v", kind)
+	}
+	namingNamed(t, wk)
+	heads := map[string]string{}
+	for _, key := range []string{"main", "~/alice/home"} {
+		heads[key] = storetest.HeadSHA(t, wk.Store, key)
+	}
+	list := fileText(t, namingMain(wk))
+	for _, start := range []string{"the next start", "the one after"} {
+		wk = namingNext(t, wk)
+		if kind := namingStart(wk); kind != store.Named {
+			t.Errorf("%s: %v, want the wiki named", start, kind)
+		}
+		namingNamed(t, wk)
+		if got := fileText(t, namingMain(wk)); got != list {
+			t.Errorf("%s: the main space's file %q, was %q", start, got, list)
+		}
+		for key, head := range heads {
+			if now, left := storetest.HeadSHA(t, wk.Store, key), namingUncommitted(t, wk, key); now != head || left != "" {
+				t.Errorf("%s: %s at %s, was %s; uncommitted %q", start, key, now, head, left)
+			}
+		}
+	}
+}
+
+// A shared task in no list, put in by hand, that a start of a wiki
+// without users files in general is there still, and shared, once a start
+// with the first user names the wiki; neither leaves anything uncommitted.
+func TestNamingKeepsAStrayFiledBeforeInGeneral(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, false)
+	namingStart(wk)
+	wk = namingNext(t, wk)
+	open := filepath.Join(wk.Store.Cfg.Data, "main", "_tasks", "tasks.json")
+	if err := os.MkdirAll(filepath.Dir(open), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	text, err := taskmodel.Encode([]*access.Task{{ID: "loose1", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(open, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	filed := func(when string) {
+		t.Helper()
+		if path := wk.Tasks.TaskFiles.OpenPath(taskmodel.SharedOwner()); path != open {
+			t.Fatalf("the shared open tasks are in %s, the test's in %s", path, open)
+		}
+		tasks, _, err := wk.Tasks.TaskFiles.OwnerTasksStrict(taskmodel.SharedOwner())
+		if err != nil || len(tasks) != 1 || tasks[0].ID != "loose1" || tasks[0].List != tasksyntax.GeneralListName || tasks[0].Owner != taskmodel.SharedOwner() {
+			t.Errorf("%s: %+v, %v; want loose1 in %s, shared", when, tasks, err, tasksyntax.GeneralListName)
+		}
+		if left := namingUncommitted(t, wk, "main"); left != "" {
+			t.Errorf("%s: uncommitted in main: %q", when, left)
+		}
+	}
+	if kind := namingStart(wk); kind != store.NotNamed {
+		t.Fatalf("the start without users: %v", kind)
+	}
+	filed("the start without users")
+	wk.Settle()
+	wk = namingOpen(t, wk.Store.Cfg.Data, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	if kind := namingStart(wk); kind != store.NameNow {
+		t.Fatalf("the start with the first users: %v", kind)
+	}
+	namingNamed(t, wk)
+	filed("the naming")
+	if l, ok := wk.Tasks.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() {
+		t.Errorf("general, as bob sees it: %+v, there %v; want it shared", l, ok)
 	}
 }
 

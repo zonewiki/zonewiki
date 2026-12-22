@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -34,6 +35,35 @@ func TestOnSQLiteAStartFilesATaskWithoutAList(t *testing.T) {
 	}
 	if _, err := os.Stat(cn.TasksCheckedPath()); err != nil {
 		t.Errorf("the start's mark: %v", err)
+	}
+}
+
+// Its twin on git: a shared task without a list committed by hand goes to
+// general at the start, in a commit of its own by Zonewiki, nothing left
+// uncommitted.
+func TestOnGitAStartFilesATaskWithoutAList(t *testing.T) {
+	storeOnDiskOnly(t, "a commit made by hand")
+	cn := importOpContent(t)
+	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), &access.Task{ID: "loose1", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"})
+	r6TasksGit(t, cn, "main", "add", "-A")
+	r6TasksGit(t, cn, "main", "commit", "-q", "-m", "By hand")
+	if err := os.Remove(cn.TasksCheckedPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	hand := storetest.HeadSHA(t, cn.Store, "main")
+	cn.SetUpTasks()
+	all, _, err := cn.TaskFiles.OwnerTasksStrict(taskmodel.SharedOwner())
+	if err != nil || len(all) != 1 || all[0].ID != "loose1" || all[0].List != tasksyntax.GeneralListName {
+		t.Errorf("after the start: %+v, %v; want loose1 in %s", all, err, tasksyntax.GeneralListName)
+	}
+	if left := r6TasksLeftIn(t, cn, "main"); len(left) != 0 {
+		t.Errorf("left uncommitted: %v", left)
+	}
+	if by := pastContentGitIn(t, cn, "log", "-1", "--format=%an"); strings.TrimSpace(by) != "Zonewiki" || storetest.HeadSHA(t, cn.Store, "main") == hand {
+		t.Errorf("the last commit is by %q, want one by Zonewiki after the hand's", by)
+	}
+	if !cn.TasksChecked() {
+		t.Error("the start's mark isn't taken")
 	}
 }
 
