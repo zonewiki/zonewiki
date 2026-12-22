@@ -74,6 +74,10 @@ type formatJournal struct {
 	// with the renames, for the list of the repositories Zonewiki made
 	// (switchedRepos), which the next run writes the same.
 	Shas map[string]string `json:"shas,omitempty"`
+	// Sums: each staged entry of .zone by its name there, the sum of what
+	// it holds (stateSums), listed with the renames: what checkSwitched
+	// tells it by from anything else at its place.
+	Sums map[string]string `json:"sums,omitempty"`
 	// Unnamed: the wiki has no user, so its format file will say
 	// "4 unnamed" (switchTombstone).
 	Unnamed bool `json:"unnamed,omitempty"`

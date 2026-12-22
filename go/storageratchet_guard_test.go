@@ -343,11 +343,13 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.bindFirstShas":                  2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
 	"formatstage.go formatRun.stagedFiles":                    1, // the stage's files walked, to check them against the old head's
 	"formatstage.go formatRun.findLinksOut":                   2, // the links among the staged files looked for, their space's folder resolved
+	"formatstill.go entrySum":                                 2, // a staged entry of .zone walked and read for its sum, before the switch and at its place after it
 	"formatstill.go formatRun.seeZone":                        1, // each .zone file's time looked at, whether a Zonewiki still writes there
 	"format.go formatRun.checkSpaceFiles":                     1, // .zone/spaces a link that leads nowhere told from none
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
 	"formatswitch.go formatRun.abortMain":                     2, // --abort: the other store's wiki refused first (OtherStoreError), then whether a stage is there to remove
+	"formatswitch.go formatRun.checkSwitched":                 1, // whether a space's folder has a repository at all, where git fails in it (history.HasGitDir)
 	"formatswitch.go formatRun.checkStagedState":              2, // the staged state walked and each file read, to parse it before the switch
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed

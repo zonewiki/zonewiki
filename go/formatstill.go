@@ -6,14 +6,19 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // formatSeen: a file of .zone as a look at it found it: its size and
@@ -144,6 +149,60 @@ func (r *formatRun) looseEntries(renames []formatRename) []string {
 		}
 	}
 	return loose
+}
+
+// stateSums: the sum of each entry of .zone that renames take from the
+// stage, by its name there: as staged, or, put, as it is at its place. Not
+// the list of the repositories, which the switch writes anew once they are
+// in place (store.ListRepos).
+func (r *formatRun) stateSums(renames []formatRename, put bool) (map[string]string, error) {
+	from := zoneRel(store.FormatStageDirName, "state") + "/"
+	sums := map[string]string{}
+	for _, rn := range renames {
+		name, ok := strings.CutPrefix(rn.From, from)
+		if !ok || name == store.ReposListName {
+			continue
+		}
+		at := rn.From
+		if put {
+			at = rn.To
+		}
+		sum, err := entrySum(filepath.Join(r.data, filepath.FromSlash(at)))
+		if err != nil {
+			return nil, err
+		}
+		sums[name] = sum
+	}
+	return sums, nil
+}
+
+// entrySum: one sum of the file or folder p: every path below it with its
+// kind and a file's bytes, but lock files and temp files, which a look or a
+// write cut off may leave. An error where any of it can't be read.
+func entrySum(p string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(p, func(at string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if temp, _ := path.Match(atomicfile.TempGlob, d.Name()); at != p && !d.IsDir() && (temp || path.Ext(d.Name()) == ".lock") {
+			return nil
+		}
+		rel, err := filepath.Rel(p, at)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%q %v\n", filepath.ToSlash(rel), d.Type())
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := os.ReadFile(at)
+		if err == nil {
+			fmt.Fprintf(h, "%d %x\n", len(b), sha256.Sum256(b))
+		}
+		return err
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
 }
 
 // formatArchivesEntry: rn puts an entry of the root or of .zone into the

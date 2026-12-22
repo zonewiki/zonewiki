@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
@@ -165,6 +167,9 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	if err == nil {
 		j.Renames, err = r.switchRenames()
 		j.Loose, j.Shas = r.looseEntries(j.Renames), staged.firstShas
+	}
+	if err == nil {
+		j.Sums, err = r.stateSums(j.Renames, false)
 	}
 	if err == nil {
 		err = r.writing(func() error { return r.writeJournalStep(&j, store.FormatJournalStage) })
@@ -368,7 +373,7 @@ func (r *formatRun) switchSteps(j *formatJournal) error {
 		if err := r.switchPoint("repos list", zoneRel(store.ReposListName)); err != nil {
 			return err
 		}
-		if err := r.checkSwitched(switchedRepos(*j)); err != nil {
+		if err := r.checkSwitched(j); err != nil {
 			return err
 		}
 		if err := store.ListRepos(r.data, true, switchedRepos(*j)...); err != nil {
@@ -378,21 +383,39 @@ func (r *formatRun) switchSteps(j *formatJournal) error {
 	return r.switchEnd(j)
 }
 
-// checkSwitched: each repository of made is in place, its head the first
-// commit the stage gave it, once every rename is done: a rename whose
-// source is gone reads as done where its target is there, which is another
-// folder where the stage lost the repository. Its git is let finish, a
-// signal or not (formatSystem's).
-func (r *formatRun) checkSwitched(made []store.RepoMade) error {
-	for _, m := range made {
+// checkSwitched: what the stage made is in place once every rename is
+// done: each space's repository, its head the first commit the stage gave
+// it, and each entry of .zone, holding what was staged (Sums). A rename
+// whose source is gone reads as done where its target is there, which is
+// something else where the stage lost the source. A git that fails in a
+// repository that is there tells nothing of it: the words say to mend that
+// and run again. Its git is let finish, a signal or not (formatSystem's).
+func (r *formatRun) checkSwitched(j *formatJournal) error {
+	const wayBack = "the stage lost it, or something else took its place. Restore the snapshot taken before the format; without one, the wiki as it was is in %s"
+	const untold = "whether %s is what the format staged can't be told (%v): mend what it names, then run zonewiki format again"
+	for _, m := range switchedRepos(*j) {
 		dir := filepath.Join(r.data, filepath.FromSlash(m.Key))
 		res := r.sys.git(dir, "rev-parse", "--verify", "HEAD")
 		head := strings.TrimSpace(res.Stdout)
 		if res.Code == 0 && head != "" && head == m.Sha {
 			continue
 		}
-		return fmt.Errorf("%s isn't the repository the format made for that space (git says %q, not its first commit %q): the stage lost it, or another folder took its place. Restore the snapshot taken before the format; without one, the wiki as it was is in %s",
+		if there, err := history.HasGitDir(dir); err != nil {
+			return fmt.Errorf(untold, dir, "its git folder can't be looked at") // not err's words, which name a way out that starts a new history
+		} else if there && res.Code != 0 {
+			return fmt.Errorf(untold, dir, strings.TrimSpace(res.Stderr))
+		}
+		return fmt.Errorf("%s isn't the repository the format made for that space (git says %q, not its first commit %q): "+wayBack,
 			dir, strings.TrimSpace(head+" "+res.Stderr), m.Sha, zoneRel(formatArchiveDir))
+	}
+	sums, err := r.stateSums(j.Renames, true)
+	if err != nil {
+		return fmt.Errorf(untold, r.zonePath("."), err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(sums)) {
+		if sums[name] != j.Sums[name] {
+			return fmt.Errorf("%s isn't what the format staged for it: "+wayBack, r.zonePath(name), zoneRel(formatArchiveDir))
+		}
 	}
 	return nil
 }

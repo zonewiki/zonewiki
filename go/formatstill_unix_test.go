@@ -944,3 +944,131 @@ func TestFormatNeverAdvisesRemovingANestedRepository(t *testing.T) {
 		}
 	}
 }
+
+// An entry of the staged .zone lost in the switch, at any of its points,
+// with a kill there or without, while something else is made at its place:
+// the run and the next one stop, exit 5, naming it, never "formatted" with
+// other settings or files than the format's.
+func TestFormatLostStagedStateNeverFormatted(t *testing.T) {
+	template, _ := formatSwitchWiki(t, false)
+	const last = "repos list"
+	var steps []string
+	_, getenv := formatSwitchCopy(t, template)
+	if code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		if (len(steps) > 0 && steps[len(steps)-1] != last || step == "tombstone") && !strings.HasSuffix(step, " made)") {
+			steps = append(steps, step)
+		}
+		return nil
+	}); code != 0 || steps[len(steps)-1] != last {
+		t.Fatalf("exit %d, %v: %s", code, steps, errs)
+	}
+	for _, c := range []struct{ name, file string }{{"config", "config"}, {"usage", "usage/counts.json"}} {
+		for _, step := range steps {
+			for _, kill := range []bool{false, true} {
+				dir, getenv := formatSwitchCopy(t, template)
+				live, staged := filepath.Join(dir, ".zone", c.name), filepath.Join(dir, ".zone", store.FormatStageDirName, "state", c.name)
+				lost := false
+				other := func() { // something else at its place, once the old one is moved away
+					if _, err := os.Lstat(live); lost && errors.Is(err, fs.ErrNotExist) {
+						formatFrameWrite(t, dir, ".zone/"+c.file, "{\"other\": 1}\n")
+					}
+				}
+				code, _, errs := formatStageRun(t, getenv, func(at string) error {
+					if at == step {
+						if _, err := os.Lstat(staged); errors.Is(err, fs.ErrNotExist) { // put in place already
+							if err := os.RemoveAll(live); err != nil {
+								t.Fatal(err)
+							}
+						}
+						if err := os.RemoveAll(staged); err != nil {
+							t.Fatal(err)
+						}
+						lost = true
+					}
+					other()
+					if kill && at == step {
+						return errors.New("cut off")
+					}
+					return nil
+				})
+				for run := range 2 {
+					if code != formatExitSwitch {
+						t.Errorf("%s lost at %q, kill %v, run %d: exit %d: %s", c.name, step, kill, run, code, errs)
+						break
+					}
+					code, _, errs = formatStageRun(t, getenv, func(string) error { other(); return nil })
+				}
+				if code == formatExitSwitch && !strings.Contains(errs, live+" isn't what the format staged") {
+					t.Errorf("%s lost at %q, kill %v: the words: %s", c.name, step, kill, errs)
+				}
+			}
+		}
+	}
+}
+
+// A run that takes the switch on after the list of the repositories was
+// written, and after a command left a lock file in a folder of .zone, still
+// finds the staged .zone in place.
+func TestFormatResumeAfterTheReposList(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".zone/"+store.ReposListName, "# none\n")
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("about")); code != formatExitSwitch {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	formatFrameWrite(t, dir, ".zone/usage/counts.json.lock", "")
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	formatSwitchFormatted(t, dir)
+}
+
+// A run as another user than the folder's never takes a switch on: it is
+// refused before anything moves or git runs; the folder's own user's
+// finishes it.
+func TestFormatResumeRefusesAnotherUsersFolder(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("giving a folder away and back takes root")
+	}
+	dir, getenv := formatSwitchWiki(t, false)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename a.md")); code != formatExitSwitch {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	before := formatStageSnapshot(t, dir)
+	if err := os.Lchown(dir, 54321, -1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Lchown(dir, 0, -1) })
+	if code, _, errs := formatStageRun(t, getenv, nil); code != formatExitRefused || !strings.Contains(errs, "refused: owner: ") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	if err := os.Lchown(dir, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Errorf("the folder's own user's run: exit %d: %s", code, errs)
+	}
+	formatSwitchFormatted(t, dir)
+}
+
+// git failing in a space's repository that is there says nothing of the
+// repository: the stop says what git says and to run again, not that the
+// stage lost it nor to restore the snapshot; the next run ends the switch.
+func TestFormatGitFailingAfterTheRenamesSaysSo(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("repos list")); code != formatExitSwitch {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	code, _, errs := formatFrameRun(t, getenv, func(sys *formatSystem) {
+		sys.git = func(string, ...string) store.GitResult {
+			return store.GitResult{Code: 128, Stderr: "fatal: detected dubious ownership"}
+		}
+	})
+	if code != formatExitSwitch || !strings.Contains(errs, "dubious ownership") || !strings.Contains(errs, "mend what it names") || strings.Contains(errs, "lost it") || strings.Contains(errs, "estore the snapshot") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Errorf("the next run: exit %d: %s", code, errs)
+	}
+	formatSwitchFormatted(t, dir)
+}

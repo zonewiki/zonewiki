@@ -276,11 +276,11 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	if len(r.refused) == 0 { // before anything is changed; a Zonewiki that takes the lock was refused as running
 		fmt.Fprintf(r.stderr, "zonewiki format: stop the Zonewiki that serves %s first, if one still does: Zonewiki 0.8 and older take no lock, so the format can't see one\n", r.data)
 	}
-	if r.resuming {
+	if err := store.FolderOwnerError(r.data); err != nil { // a switch taken on too: it asks git, and what it writes has to be the wiki's user's
+		r.refuse("owner", "%v", err)
 		return false
 	}
-	if err := store.FolderOwnerError(r.data); err != nil {
-		r.refuse("owner", "%v", err)
+	if r.resuming {
 		return false
 	}
 	if lockErr == nil && !r.dryRun { // a guard's write cut off: no file of the wiki's, never committed or staged
