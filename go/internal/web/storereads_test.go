@@ -176,3 +176,36 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 		t.Errorf("%d %q", w.Code, w.Body.String())
 	}
 }
+
+// A folder whose pages couldn't all be listed is no folder that isn't:
+// its view is an error, not a 404. One in a place the asker doesn't see
+// answers 404 still, as one that isn't.
+func TestAFolderViewThatCantBeListedIsAnError(t *testing.T) {
+	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "~/alice/home/shut/x": "# X\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	shut := filepath.Join(wk.Store.Cfg.Data, "~", "alice", "home", "shut")
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+	sv := web(wk)
+	for _, c := range []struct {
+		user, folder string
+		code         int
+	}{
+		{"alice", "~/alice/home/shut", http.StatusInternalServerError},
+		{"alice", "main/none", http.StatusNotFound},
+		{"bob", "~/alice/home/shut", http.StatusNotFound},
+		{"bob", "~/alice/home/none", http.StatusNotFound},
+	} {
+		r := withUser(httptest.NewRequest("GET", "/folder/"+c.folder, nil), c.user)
+		r.SetPathValue("path", c.folder)
+		w := httptest.NewRecorder()
+		sv.folderPage(w, r)
+		if w.Code != c.code || strings.Contains(w.Body.String(), "shut") {
+			t.Errorf("%s, %s: %d %.200s; want %d", c.user, c.folder, w.Code, w.Body.String(), c.code)
+		}
+	}
+}

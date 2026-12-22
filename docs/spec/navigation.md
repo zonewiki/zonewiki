@@ -142,6 +142,7 @@ Who sees what is the page list's rule, read from the same list the search modal 
 each page through `HiddenPage` (a page of a space the asker isn't in, the wiki's guide to who isn't in the main space, and in sharing mode a page not for sharing), and only the pages of the space whose folder holds the folder.
 A subfolder is shown only for a page the asker finds in it, and its count counts only those, so no folder's name comes from a hidden page's path.
 A folder the asker finds nothing in, a hidden one or one that isn't, answers 404, byte for byte alike.
+Where a folder of the space it lies in couldn't be read, it answers an error (500) instead, only to who sees that space.
 A visitor of a public wiki reaches it (visitorRoutes) and finds the main space's pages alone.
 `ListFolder` gives the whole subtree's pages on request (`FolderAsk.Deep`); the view shows one level.
 
