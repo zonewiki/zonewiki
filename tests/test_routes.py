@@ -3077,15 +3077,15 @@ class TestVersion:
     def test_a_repository_with_files_is_no_wiki_yet(self, tmp_path):
         # A .git doesn't make a folder a wiki: a project's checkout or a
         # home folder kept in git has one, and a wiki commits into no
-        # repository but its spaces' own. Refused untouched, adopt and
-        # format named; --init refuses it too, moving nothing.
+        # repository but its spaces' own. Refused untouched, adopt named and
+        # no upgrade of an older wiki; --init refuses it too, moving nothing.
         wiki = Path(os.path.realpath(tmp_path))
         subprocess.run(["git", "init", "-q", str(wiki)], check=True)
         (wiki / "a.md").write_text("# Note\n", encoding="utf-8")
         r = self._start(wiki, home=tmp_path)
         assert r.returncode != 0
         assert f"{wiki} has a git repository at its root and isn't a wiki yet" in r.stderr
-        assert "zonewiki space adopt" in r.stderr and "zonewiki format" in r.stderr
+        assert "zonewiki space adopt" in r.stderr and "there is no upgrade" in r.stderr
         assert sorted(p.name for p in wiki.iterdir()) == [".git", "a.md"]
         r = self._start(wiki, tmp_path, "--init")
         assert r.returncode != 0
@@ -3095,11 +3095,11 @@ class TestVersion:
     def test_an_empty_repository_is_no_wiki(self, tmp_path):
         # Format 4 keeps each space in a repository of its own, none at
         # the root: an empty repository there is refused as any other,
-        # adopt and format named, the folder left as it was.
+        # adopt named and no upgrade, the folder left as it was.
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
         r = self._start(tmp_path, home=tmp_path)
         assert r.returncode != 0
-        assert "zonewiki space adopt" in r.stderr and "zonewiki format" in r.stderr
+        assert "zonewiki space adopt" in r.stderr and "there is no upgrade" in r.stderr
         assert not (tmp_path / "main").exists()
 
     def test_settings_written_before_the_first_start_need_no_init(self, tmp_path):
