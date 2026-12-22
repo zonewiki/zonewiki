@@ -199,15 +199,18 @@ func (s *Store) grepRead(r gitrepo.Result, in storage.Scope) ([]storage.GrepHit,
 		}
 	}
 	var hits []storage.GrepHit
-	for _, row := range strings.Split(strings.ToValidUTF8(r.Stdout, "\uFFFD"), "\n") {
-		parts := strings.SplitN(row, "\x00", 3)
-		if len(parts) != 3 {
-			continue
-		}
-		n, err := strconv.Atoi(parts[1])
-		slug, ok := strings.CutSuffix(filepath.ToSlash(parts[0]), ".md")
+	// Each hit is its file's name, a NUL, the number, a NUL, the line and a
+	// line end: read in that order, as a name may hold a line end itself
+	// ("x\nnotes/b.md" is no page's, never read as notes/b's hit).
+	for rest := strings.ToValidUTF8(r.Stdout, "\uFFFD"); rest != ""; {
+		var name, number, line string
+		name, rest, _ = strings.Cut(rest, "\x00")
+		number, rest, _ = strings.Cut(rest, "\x00")
+		line, rest, _ = strings.Cut(rest, "\n")
+		n, err := strconv.Atoi(number)
+		slug, ok := strings.CutSuffix(filepath.ToSlash(name), ".md")
 		if err == nil && ok && s.rules.PageOK(slug) && in.Covers(slug) {
-			hits = append(hits, storage.GrepHit{Slug: slug, Number: n, Line: parts[2]})
+			hits = append(hits, storage.GrepHit{Slug: slug, Number: n, Line: line})
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b storage.GrepHit) int {

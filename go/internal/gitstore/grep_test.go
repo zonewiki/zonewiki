@@ -141,3 +141,14 @@ func TestGitstoreGrepWithoutGitIsAnError(t *testing.T) {
 		t.Errorf("%v, %v; want a GrepError", hits, err)
 	}
 }
+
+// A file whose name holds a line end and then a page's ("x\nnotes/b.md")
+// is no page: its lines are never read as hits of that page.
+func TestGitstoreGrepReadsNoHitOfANameWithALineEnd(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/x\nmain/notes/b.md": "find me\n", "main/notes/b.md": "other\n", "main/z.md": "find me\nfind it\n"})
+	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.Under("main")})
+	if err != nil || fmt.Sprint(hits) != "[{main/z 1 find me} {main/z 2 find it}]" {
+		t.Errorf("%v, %v; want main/z's hits alone", hits, err)
+	}
+}
