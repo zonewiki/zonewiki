@@ -1504,14 +1504,15 @@ So nothing of it is used as it is:
    The host's keys (`HostKeys` in `go/internal/people/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
    The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`), and so are the spaces' files (`readSpaceFiles`).
-6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, the format file first (a folder of space repositories without it is refused), the top's `.git` last, and `.zone-import/` is removed after that.
+6. **Move into place**: a list of the names about to be moved is written into `.zone-import/` (`moving.json`, on disk before the first), then the wiki's entries are renamed up into `ZONE_DATA`, the format file first (a folder of space repositories without it is refused), the top's `.git` last.
+   `.zone-import/` is emptied after that but for its list, and leaves its place with it by one rename into `.zone/` (`import-moved`, removed at once; a stop there leaves it, and it is nothing's).
    All of `.zone/` is written in the stage before, `.zone/repos` (A repository per space, above) after the settings and the spaces' files it is judged by, and is moved in before any space's folder: so no space's pages are in place without the file that says it is closed, and a stop between leaves `.zone-import/`, on which no Zonewiki starts.
 
 A failure before step 6 has moved anything leaves `ZONE_DATA` empty again, but for what somebody wrote there meanwhile: the import refuses to move in beside that, naming it, and the next one says that the folder isn't empty.
 `.zone-import/` is there from the first step to the last, so a folder that holds it holds an import that didn't finish (killed, or out of room while moving):
-Zonewiki doesn't start there (`UnfinishedImport`), and the next import empties the folder and starts over, where all it holds beside `.zone-import/` is the cut-off import's (`notMovedIn`): nothing, or what it moved in, once all of its `.zone/` is in place.
-Anything else is somebody's and stays: the import refuses, as into any folder that isn't empty (`TestImportStartingOverKeepsWhatSomebodyWrote`).
-A page written into the folder after the move began can't be told from the import's, and goes with it.
+Zonewiki doesn't start there (`UnfinishedImport`), and the next import empties the folder and starts over, from wherever the move or an earlier starting over stopped, where all it holds beside `.zone-import/` is the cut-off import's (`notMovedIn`): a name on the list that `.zone-import/` no longer holds (`TestImportStartsOverFromEveryStopOfItsMove`).
+Anything else is somebody's and stays: a name not on the list, one `.zone-import/` still holds, and everything where there is no list or it can't be read. The import refuses, as into any folder that isn't empty (`TestImportStartingOverKeepsWhatSomebodyWrote`).
+What was written after the move began at a name already moved, or into a folder moved in, can't be told from the import's, and goes with it.
 
 The import leaves `.zone/imported`, a line with its date and version.
 It makes the folder a wiki for the next start though it may have no format file (an archive of a wiki from before it): A new wiki, above.

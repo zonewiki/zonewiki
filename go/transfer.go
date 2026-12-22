@@ -864,35 +864,11 @@ func (r *importRun) makeStage(wk *wiki.Wiki) error {
 	}
 	if unfinished {
 		fmt.Fprintf(r.stderr, "zonewiki import: an import didn't finish in %s: starting over.\n", wk.Store.Cfg.Data)
-		// The stage last, and .zone/imported, by which notMovedIn knows the
-		// rest, after what the import moved in later.
-		slices.Reverse(others)
-		for _, name := range append(others, store.ImportDirName) {
-			if err := os.RemoveAll(filepath.Join(wk.Store.Cfg.Data, name)); err != nil {
-				return err
-			}
+		if err := startOver(wk.Store.Cfg.Data, others); err != nil {
+			return err
 		}
 	}
 	return os.Mkdir(r.stage, 0o700)
-}
-
-// notMovedIn: those of others, what lies in the wiki's folder beside the
-// stage, that aren't told to be the import's that left the stage: all of
-// them unless its move was cut off with its .zone moved in whole (the
-// stage's is empty, and .zone/imported in place), as before that it moved
-// no page; else those the stage still holds under the name, which lay in
-// the move's way. What was written there after the move began, at another
-// name, can't be told from the import's.
-func notMovedIn(stage string, others []string) []string {
-	made := filepath.Join(stage, wikiarchive.Top)
-	left, err := os.ReadDir(filepath.Join(made, people.StateDirName))
-	if err != nil || len(left) > 0 || !slices.Contains(others, people.StateDirName+"/"+store.ImportedName) {
-		return others
-	}
-	return slices.DeleteFunc(slices.Clone(others), func(name string) bool {
-		_, err := os.Lstat(filepath.Join(made, filepath.FromSlash(name)))
-		return errors.Is(err, fs.ErrNotExist)
-	})
 }
 
 // giveUp: what a failure leaves. Until the wiki is moved into place, the
@@ -1235,8 +1211,9 @@ func (r *importRun) checkFormat() error {
 // settings command run beside the import waits, and then finds the
 // imported file, not the one it read. A failure before the first rename
 // takes the stage away (giveUp), so what somebody wrote beside it is never
-// taken for the import's; one after it keeps the stage, on which no
-// Zonewiki starts and from which the next import starts over (notMovedIn).
+// taken for the import's; one after it, and a stop, keeps the stage, on
+// which no Zonewiki starts, with the list of what is moved, by which the
+// next import starts over (notMovedIn).
 func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	h, err := wk.Store.LockSettings()
 	if err != nil {
@@ -1249,31 +1226,17 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 		return fmt.Errorf("something wrote into %s during the import (%s). Move that away, or set ZONE_DATA to a new folder, "+
 			"then run the import again.", wk.Store.Cfg.Data, shownNames(others))
 	}
-	moved, err := os.ReadDir(r.wiki)
+	names, err := r.toMove()
 	if err != nil {
 		return err
 	}
-	r.moving = true
-	for _, name := range moveOrder(moved) {
-		from, to := filepath.Join(r.wiki, name), filepath.Join(wk.Store.Cfg.Data, name)
-		if name == people.StateDirName { // there already, the lock's file in it: its entries moved in
-			es, err := os.ReadDir(from)
-			if err != nil {
-				return fmt.Errorf("%v. Run the import again.", err)
-			}
-			for _, e := range es {
-				if err := os.Rename(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
-					return fmt.Errorf("%v. Run the import again.", err)
-				}
-			}
-			continue
-		}
-		if err := os.Rename(from, to); err != nil {
+	if err := r.beginMove(wk.Store.Cfg.Data, names); err != nil {
+		return err
+	}
+	for _, step := range r.moveSteps(wk.Store.Cfg.Data, names) {
+		if err := step(); err != nil {
 			return fmt.Errorf("%v. Run the import again.", err)
 		}
-	}
-	if err := os.RemoveAll(r.stage); err != nil {
-		return fmt.Errorf("%v. Run the import again.", err)
 	}
 	return nil
 }

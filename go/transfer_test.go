@@ -81,10 +81,11 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 }
 
 // A folder an import was cut off in while it moved the wiki into place
-// (its .zone all moved, dev/ not yet) is emptied, what the import left
-// beside its stage too, and a new stage made.
+// (its .zone and main/ moved, dev/ not yet) is emptied, what its list says
+// it left beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
 	wk := importFolder(t, store.ImportDirName+"/wiki/.zone/", store.ImportDirName+"/wiki/dev/", ".zone/"+store.ImportedName, "main/", "main/page.md", "main/.git/")
+	transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{store.ImportDirName + "/" + moveListName: `[".zone/imported", "dev", "main"]`})
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {
@@ -115,10 +116,14 @@ func TestImportStartingOverKeepsWhatSomebodyWrote(t *testing.T) {
 		"killed before the move":        {[]string{stage + "/wiki/.zone/", stage + "/wiki/.zone/config", "precious/notes.md"}, "(it holds precious)"},
 		"a wiki copied in":              {[]string{stage + "/archive/", ".zone/" + store.ImportedName, "main/page.md"}, "(it holds .zone/imported, main)"},
 		"killed while .zone was moved":  {[]string{stage + "/wiki/.zone/", stage + "/wiki/.zone/imported", ".zone/config"}, "(it holds .zone/config)"},
+		"a name not on the list":        {[]string{stage + "/wiki/dev/", ".zone/imported", "main/page.md", "notes.md"}, "(it holds notes.md)"},
 		"a folder the move had to make": {[]string{stage + "/wiki/.zone/", stage + "/wiki/dev/", ".zone/imported", "main/page.md", "dev/notes.md"}, "(it holds dev)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := importFolder(t, tc.holds...)
+			if strings.Contains(name, "move had to") || strings.Contains(name, "the list") {
+				transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{stage + "/" + moveListName: `[".zone/imported", "dev", "main"]`})
+			}
 			r := &importRun{stderr: &bytes.Buffer{}}
 			if err := r.makeStage(wk); err == nil || !strings.Contains(err.Error(), " isn't empty "+tc.says) {
 				t.Errorf("makeStage: %v, want refused, saying %q", err, tc.says)

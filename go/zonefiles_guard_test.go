@@ -290,7 +290,7 @@ var zoneFileElsewhere = map[string]struct {
 	"transfer.go exportRun.addSettings":                   {2, zoneTransfer},
 	"transfercut.go dropClonedState":                      {1, zoneTransfer},
 	"transfer.go exportRun.makeTmp":                       {1, zoneTransfer},
-	"transfer.go notMovedIn":                              {1, zoneTransfer},
+	"transfermove.go importRun.moveSteps":                 {1, zoneTransfer},
 	"transfer.go importRun.readSettings":                  {1, zoneTransfer},
 	"transfer.go importRun.writeState":                    {3, zoneTransfer},
 	"transferstate.go exportSpaceFiles":                   {4, zoneTransfer},

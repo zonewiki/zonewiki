@@ -558,8 +558,11 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.destination":                       1,
 	"transfer.go exportRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go exportRun.writeArchive":                      1,
-	"transfer.go notMovedIn":                                  2, // what an import cut off in its move left in its stage, held against what lies beside it
-	"transfer.go importRun.moveIntoPlace":                     3, // and the settings lock, and the stage's .zone listed to move its entries in
+	"transfer.go importRun.moveIntoPlace":                     1, // the settings lock
+	"transfermove.go importRun.toMove":                        2, // the stage listed, and its .zone, whose entries are moved one by one
+	"transfermove.go importRun.beginMove":                     2, // the list of what is moved, written into the stage and synced
+	"transfermove.go emptyStage":                              1, // the stage listed, to be emptied but for its list
+	"transfermove.go notMovedIn":                              2, // the list an import cut off in its move left in its stage, and what the stage still holds
 	"transfer.go importRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go writtenBeside":                               2, // the folder and its .zone listed under the settings lock, for what a command wrote during the import
 	"transfer.go importRun.readSettings":                      1,

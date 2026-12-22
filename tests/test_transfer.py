@@ -714,7 +714,8 @@ class TestUnfinishedImport:
     def test_the_next_import_starts_over(self, source, out):
         archive = export(source, out)
         dest = out / "wiki"
-        (dest / ".zone-import" / "wiki" / ".zone").mkdir(parents=True)   # its .zone moved in, entry by entry
+        (dest / ".zone-import" / "wiki" / ".zone").mkdir(parents=True)
+        (dest / ".zone-import" / "moving.json").write_text('[".zone/imported", "garden", "half.md"]')   # what it moves in
         (dest / ".zone").mkdir()
         (dest / ".zone" / "imported").write_text("Imported by Zonewiki.\n")
         (dest / "half.md").write_text("# Moved in before the import was killed\n")
