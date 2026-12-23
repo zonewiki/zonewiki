@@ -713,36 +713,169 @@ def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, the
     assert task(alice, "First")["description"] == "As it was"
 
 
+def comments_of(page, title="First"):
+    return [c["text"] for c in task(page, title).get("comments") or []]
+
+
+def in_dialog(page, *comments):
+    """First with these comments, its dialog open: the dialog, what a button
+    of its comments does, its foot's Save, the comment field."""
+    made = new(page, "First")
+    for text in comments:
+        page.request.post(f"/api/tasks/{made['id']}/comments", data={"text": text})
+    page.goto("/tasks?view=open&group=none")
+    modal = open_edit(page, "First")
+    box = modal.locator("#task-edit-comments")
+    return (modal, lambda name: box.get_by_role("button", name=name, exact=True).click(),
+            modal.locator(".task-edit-actions").get_by_role("button", name="Save"), task_comment(modal))
+
+
+def upload_ends(page, held):
+    with page.expect_response("**/api/upload"):
+        held[0].continue_()
+    settle(page)
+
+
 @pytest.mark.parametrize("added", [False, True])
 @pytest.mark.task_dialog
-def test_a_cancelled_comments_file_stays_out_of_the_next_comment(alice, added):
-    """Its field cancelled while a file uploads, another comment begun there:
-    the link isn't put in that one. Added before, the first is saved with its
-    link all the same, and the second stays to be added."""
-    new(alice, "First")
-    alice.goto("/tasks?view=open&group=none")
-    modal = open_edit(alice, "First")
+def test_a_cancelled_comment_is_dropped_with_its_file(alice, added):
+    """Also one whose Add waits for the file: nothing of it is saved, and the
+    link isn't put in the next comment, which stays to be added."""
+    modal, press, _, field = in_dialog(alice)
     held = start_upload(alice, modal, "comment")
-    comments, field = modal.locator("#task-edit-comments"), task_comment(modal)
     if added:
-        comments.get_by_role("button", name="Add", exact=True).click()
-    modal.locator("#task-edit-comment-cancel").click()
-    comments.get_by_role("button", name="Write a comment…").click()
+        press("Add")
+    press("Cancel")
+    expect(alice.get_by_text("“one.txt” wasn’t attached: you cancelled the comment.")).to_be_visible()
+    press("Write a comment…")
     field.set_text("Another")
-    with alice.expect_response("**/api/upload"):
-        held[0].continue_()
-    said = lambda: [c["text"] for c in task(alice, "First").get("comments") or []]
-    if added:
-        wait_until(alice, said)
-    else:
-        expect(alice.get_by_text("“one.txt” wasn’t attached: you cancelled the comment.")).to_be_visible()
-    settle(alice)
+    upload_ends(alice, held)
     field.expect_text("Another")
-    first = said()
-    assert len(first) == added and all(re.fullmatch(r"See \[one\.txt\]\(/_tasks/files/[^)]+/one\.txt\)", t) for t in first), first
-    comments.get_by_role("button", name="Add", exact=True).click()
+    assert comments_of(alice) == []
+    press("Add")
     expect(field.locator).to_be_hidden()
-    assert sorted(said()) == sorted([*first, "Another"])
+    assert comments_of(alice) == ["Another"]
+
+
+@pytest.mark.task_dialog
+def test_a_save_waiting_for_a_comment_goes_on_as_that_is_cancelled(alice):
+    """At once, without the comment, whether its upload ever ends or not."""
+    modal, press, save, _ = in_dialog(alice)
+    modal.locator("#task-edit-title").fill("Renamed")
+    held = start_upload(alice, modal, "comment")
+    save.click()
+    press("Cancel")
+    expect(modal).to_be_hidden()
+    wait_until(alice, lambda: card(alice, "Renamed").count() == 1, settled=False)
+    upload_ends(alice, held)
+    assert comments_of(alice, "Renamed") == []
+
+
+@pytest.mark.task_dialog
+def test_edit_waiting_for_a_comment_ends_as_that_is_cancelled(alice):
+    """The older comment doesn't take the field from what is typed next."""
+    modal, press, _, field = in_dialog(alice, "Older")
+    held = start_upload(alice, modal, "comment")
+    press("Edit comment")
+    press("Cancel")
+    press("Write a comment…")
+    field.set_text("Another")
+    upload_ends(alice, held)
+    field.expect_text("Another")
+    assert comments_of(alice) == ["Older"]
+
+
+@pytest.mark.parametrize("by", ["Cancel", "dialog closed", "dialog closed, saved at the same time"])
+@pytest.mark.task_dialog
+def test_an_edit_waiting_for_its_file_overwrites_no_newer_one(alice, by):
+    """The same comment edited again and saved before the file is there."""
+    modal, press, _, field = in_dialog(alice, "Grey")
+    press("Edit comment")
+    field.set_text("Older ")
+    held = held_route(alice, "**/api/upload")
+    drop_upload(alice, field.locator, "one.txt")
+    wait_until(alice, lambda: held, settled=False)
+    press("Save")
+    if by == "Cancel":
+        press("Cancel")
+    else:
+        modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+        expect(modal).to_be_hidden()
+        open_edit(alice, "First")
+    press("Edit comment")
+    field.set_text("Newer text")
+    if "same time" in by:
+        out = held_route(alice, "**/api/tasks/*/comments/*")
+        press("Save")
+        wait_until(alice, lambda: out, settled=False)
+        with alice.expect_response("**/api/upload"):
+            held[0].continue_()
+        alice.wait_for_timeout(300)               # the older one waits for it: nothing to see
+        assert len(out) == 1
+        out[0].continue_()
+        alice.unroute("**/api/tasks/*/comments/*")
+        expect(field.locator).to_be_hidden()
+    else:
+        press("Save")
+        expect(field.locator).to_be_hidden()
+        upload_ends(alice, held)
+    if by != "Cancel":
+        expect(alice.get_by_text("Comment not saved: it was changed meanwhile.")).to_be_visible()
+    settle(alice)
+    assert comments_of(alice) == ["Newer text"]
+
+
+@pytest.mark.task_dialog
+def test_an_edit_waiting_for_its_file_is_saved_after_the_dialog(alice):
+    """Nobody changed the comment meanwhile."""
+    modal, press, _, field = in_dialog(alice, "Grey")
+    press("Edit comment")
+    field.set_text("Older ")
+    held = held_route(alice, "**/api/upload")
+    drop_upload(alice, field.locator, "one.txt")
+    wait_until(alice, lambda: held, settled=False)
+    press("Save")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    held[0].continue_()
+    wait_until(alice, lambda: comments_of(alice) != ["Grey"])
+    [text] = comments_of(alice)
+    assert text.startswith("Older [one.txt](/_tasks/files/"), text
+
+
+@pytest.mark.parametrize("then", ["typed", "added with a file", "reopened"])
+@pytest.mark.task_dialog
+def test_a_comment_begun_while_save_waits_for_a_file_is_saved_too(alice, then):
+    """The file is the description's. In the dialog closed and opened again
+    the old Save touches nothing."""
+    modal, press, save, field = in_dialog(alice)
+    held = start_upload(alice, modal, "description")
+    save.click()
+    if then == "reopened":
+        modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+        expect(modal).to_be_hidden()
+        open_edit(alice, "First")
+    press("Write a comment…")
+    field.set_text("Another ")
+    if then == "added with a file":
+        drop_upload(alice, field.locator, "two.txt")
+        wait_until(alice, lambda: len(held) == 2, settled=False)
+        press("Add")
+        with alice.expect_response("**/api/upload"):
+            held[0].continue_()
+        alice.wait_for_timeout(300)               # Save waits on for this one's file: nothing to see
+        expect(field.locator).to_be_visible()
+        held[1].continue_()
+    else:
+        upload_ends(alice, held)
+    if then == "reopened":
+        expect(modal).to_be_visible()
+        field.expect_text("Another ")
+        assert comments_of(alice) == [] and not task(alice, "First").get("description")
+        return
+    expect(modal).to_be_hidden()
+    wait_until(alice, lambda: "one.txt" in (task(alice, "First").get("description") or ""))
+    [text] = comments_of(alice)
+    assert text == "Another" if then == "typed" else text.startswith("Another [two.txt](/_tasks/files/"), text
 
 
 @pytest.mark.parametrize("field, by", [("description", "Save"), ("comment", "Save"), ("comment", "Add")])

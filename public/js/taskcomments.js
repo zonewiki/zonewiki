@@ -88,19 +88,10 @@ const commentBox = document.getElementById('task-edit-comment-box' + app.sfx);
 const commentOpenBtn = document.getElementById('task-edit-comment-open' + app.sfx);
 const commentAddBtn = document.getElementById('task-edit-comment-add' + app.sfx);
 const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
-// The one comment the field is on, from its opening until it is put away or
-// saved, and the form's opening it is in: what is uploaded for it goes into no
-// other's text. Told by identity.
-let writing = null;
-const CANCELLED = 'you cancelled the comment';
-const commentUploads = {
-  ...app.formUploads, opening: () => app.opening() && writing,
-  ended: mine => mine?.form === app.opening() ? CANCELLED : app.whyEnded(mine?.form),
-};
 // The field, as the markdown surface (js/surface-markdown.js) has it: the
 // page editor's markdown helpers, lists go on, [[ completes pages, a pasted
 // URL asks for its name, a pasted or dropped file is uploaded.
-const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), ...commentUploads });
+const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), ...app.formUploads });
 st.commentsTaskId = null;
 let drawnComments = '';   // what renderComments drew last
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
@@ -177,7 +168,6 @@ function closeCommentBox() {
 function emptyCommentBox() {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
   Object.assign(app.lastOpening(), { editingCid: null, commentWas: '', commentSent: null });
-  writing = { form: app.lastOpening() };
   commentSurface.setText('');
   commentBox.hidden = true;
   commentList.before(commentBox);
@@ -186,15 +176,13 @@ function emptyCommentBox() {
   app.syncPanel();
 }
 // Cancel and Esc. Not while a comment is being saved: refused, its text
-// would be nowhere. In the panel one whose Add waits for a file is dropped,
-// and nothing waits for the file; in the dialog it is saved all the same.
+// would be nowhere. One whose Add waits for a file is dropped with it, and who
+// waits for that save is let go at once, before another comment is begun.
 function putAway() {
-  const { commenting, host } = app.lastOpening();
-  if (commenting) return;
-  if (host.keeps) {
-    commentWait = null;
-    skipCommentUploads(name => `“${name}” wasn’t attached: ${CANCELLED}.`);
-  }
+  const opening = app.lastOpening();
+  if (opening.commenting) return;
+  if (commentWait?.opening === opening) commentWait.dropped = true;
+  skipCommentUploads(name => `“${name}” wasn’t attached: you cancelled the comment.`);
   closeCommentBox();
   commentOpenBtn.focus();
 }
@@ -237,16 +225,16 @@ async function commentWrite(taskId, method, text, cid) {
 // when the server refused or gave no answer, null when more was typed
 // meanwhile: the field stays, with its text. False too when the dialog was closed
 // meanwhile: it may be open on another task by now, whose field and Save
-// this one's end leaves alone.
+// this one's end leaves alone. 'dropped' when the field's Cancel ended it.
 // A file still uploading into the field: the save waits for its link
 // (commentWait), and goes on if the dialog is closed meanwhile, with the
-// text as it was when Add was pressed (linksFor). A second Add or Save
-// meanwhile saves at once, without the files still uploading. Discard in the
-// panel drops such a comment with the rest, the field's Cancel there it alone.
+// text as it was when Add was pressed (linksFor); Discard in the panel drops
+// it. A second Add or Save meanwhile saves at once, without the files still
+// uploading (pressed: no for a Save that asks again by itself, which waits).
 // One pressed while the request is out waits for its end, then saves what was
 // typed on.
 let commentWait = null;
-async function saveComment() {
+async function saveComment(pressed = true) {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
   const opening = app.opening();
@@ -254,17 +242,17 @@ async function saveComment() {
     const ok = await commentWait.done;
     return ok === null && app.opening() === opening ? saveComment() : ok;
   }
-  const mine = writing;
-  if (commentWait?.mine === mine) { commentSurface.skipUploads(); return commentWait.done; }
-  const typed = commentSurface.getText(), cid = app.lastOpening().editingCid;
-  const wait = { mine, done: null };
+  if (commentWait?.opening === opening) {
+    if (pressed) commentSurface.skipUploads();
+    return commentWait.done;
+  }
+  const typed = commentSurface.getText(), { editingCid, commentWas, commentSent } = app.lastOpening();
+  const wait = { opening, done: null, dropped: false };
   commentWait = wait;
   const keeps = !!opening?.host.keeps;
   wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(linked => {
-    if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, cid, linked);
-    if (keeps && commentWait !== wait) return true;   // put away: nothing to save
-    // Put away (Esc) while it waited, another perhaps begun: saved all the same.
-    if (writing !== mine) return writeClosed(taskId, cid, linked).then(() => true);
+    if (wait.dropped) return 'dropped';
+    if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, linked, { cid: editingCid, known: [commentWas, commentSent] });
     return writeComment(taskId, opening);
   }).finally(() => { if (commentWait === wait) commentWait = null; });
   return wait.done;
@@ -308,12 +296,27 @@ function settleComment(text, take) {
 // The dialog closed or opened again while the comment waited for its
 // files: saved all the same, as Add was pressed; the field (another
 // opening's by now) is left alone. False: this opening is over; a refusal
-// is told by its notice only.
-async function writeClosed(taskId, cid, linked) {
-  const text = linked.trim(), comment = editedComment(taskId, cid);
-  if (text && comment?.text !== text) {
-    await (comment ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text));
+// is told by its notice only. An edit (cid) only of the text it began from
+// (known, with the one an edit without an answer had sent): the comment may
+// have been edited again since, and that be on its way.
+async function writeClosed(taskId, linked, { cid, known }) {
+  const text = linked.trim();
+  if (!text) return false;
+  let now;
+  if (cid) {
+    let task, why;
+    do {
+      if (app.lastOpening().commenting) await commentWait?.done;
+      ({ task, why } = await app.loadFor(taskId));
+    } while (app.lastOpening().commenting);
+    now = task?.comments?.find(c => c.id === cid)?.text.trim();
+    if (now === text || why === 'signed out') return false;
+    if (!task || now !== undefined && !known.includes(now)) {
+      showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
+      return false;
+    }
   }
+  await (now === undefined ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid));
   return false;
 }
 async function writeComment(taskId, opening) {
@@ -386,7 +389,10 @@ commentList.addEventListener('click', async e => {
   if (!li || !st.commentsTaskId) return;
   const taskId = st.commentsTaskId, cid = li.dataset.comment;
   // What the field holds is saved before it is used for another comment.
-  if (!(await addComment()) || st.commentsTaskId !== taskId) return;
+  const ok = await addComment();
+  if (!ok || st.commentsTaskId !== taskId) return;
+  // Cancelled while it waited: another one may be begun by now.
+  if (ok === 'dropped' && btn.dataset.commentAction === 'edit') return;
   const task = st.tasks.find(t => t.id === taskId);
   const comment = task?.comments?.find(c => c.id === cid);
   if (!comment) return;

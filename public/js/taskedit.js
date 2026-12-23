@@ -327,12 +327,19 @@ async function saveOpening() {
   // A file still uploading: Save waits, the form open, so the text it
   // saves has the file's link, not its placeholder. A second Save meanwhile
   // saves at once without the files still uploading (a notice names them);
-  // Cancel or Discard meanwhile, or another opening, ends this one (in the
-  // dialog a comment whose save began is saved all the same).
+  // Cancel or Discard meanwhile, or another opening, ends this one (a
+  // comment whose save began in the dialog is saved all the same).
   if (mine.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return false; }
   if (app.outsideStops()) return false;
-  let yes = false;
-  try { yes = await waitedFor(mine) && await upToDate(mine) && await sendOpening(mine); } finally {
+  let yes = false, again = false;
+  try {
+    // The dialog closes with the save: a comment begun meanwhile is saved first.
+    do {
+      yes = await waitedFor(mine, again) && await upToDate(mine);
+      again = yes && !mine.host.keeps && app.commentTyped();
+    } while (again);
+    yes &&= await sendOpening(mine);
+  } finally {
     mine.saving = false;
     saveEnded(mine, yes);
   }
@@ -340,12 +347,12 @@ async function saveOpening() {
 }
 // A comment still in its field, saved with the task (after its files), the
 // description's files and a box ticked in it; whether mine is still the one
-// shown then.
-async function waitedFor(mine) {
+// shown then. again: not asked by a press.
+async function waitedFor(mine, again) {
   mine.waits = true;
   app.syncPanel();
   try {
-    if (!await app.saveComment()) return false;
+    if (!await app.saveComment(!again)) return false;
     await app.uploadsDone();
     if (await mine.tick === false) return false;
   } finally { mine.waits = false; }
