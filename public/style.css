@@ -49,6 +49,7 @@
   --surface:      #ffffff;   /* the sheet on the paper, the editor, modals and menus */
   --field:        #ffffff;   /* a field's and a quiet button's ground, see-through in dark */
   --shadow:       0 1px 3px rgba(60, 54, 34, .1);
+  --backdrop:     rgba(0, 0, 0, .35);   /* over the page, under what is opened on it; dark too */
   --sheet-shadow: 0 1px 2px rgba(60, 54, 34, .08), 0 18px 44px rgba(60, 54, 34, .12);
   --btn-primary-shadow: 0 4px 14px rgba(47, 107, 88, .22);
   /* What floats over the page: menus, dialogs, toasts. In dark a light edge
@@ -573,7 +574,7 @@ main {
      menus (999) and what they cover. */
   .sidebar.over { z-index: 950; width: var(--nav-full); box-shadow: var(--float-shadow); }
   .sidebar-backdrop:not([hidden]) {
-    display: block; position: fixed; z-index: 940; inset: var(--notice-h) 0 0 var(--nav-w); background: rgba(0, 0, 0, .35);
+    display: block; position: fixed; z-index: 940; inset: var(--notice-h) 0 0 var(--nav-w); background: var(--backdrop);
   }
   .sidebar-places { display: flex; flex-direction: column; gap: 2px; margin-top: .75rem; }
   :is(.sidebar-heading, .nav-spaces) { display: none; }
@@ -779,7 +780,7 @@ main {
   #page-menu .toc-item { display: none; }
 }
 @media screen and (max-width: 640px) {
-  .toc-backdrop:not([hidden]) { background: rgba(0, 0, 0, .35); }
+  .toc-backdrop:not([hidden]) { background: var(--backdrop); }
   .page-grid > .rail.open {
     inset: auto 0 0; width: auto; max-width: none; max-height: 75dvh;
     border-radius: var(--radius-l) var(--radius-l) 0 0;
@@ -1768,7 +1769,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   flex-direction: column;
 }
 .search-modal::backdrop, .modal::backdrop, .shortcuts-modal::backdrop {
-  background: rgba(0,0,0,.35);
+  background: var(--backdrop);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
@@ -3880,7 +3881,7 @@ main > .sheet > h2.changes-day {
     display: flex; padding: 1px; border-radius: 50%; background: var(--nav-bg); pointer-events: none;
   }
   .action-lock svg { width: .7rem; height: .7rem; }
-  .module-menu-backdrop { background: rgba(0, 0, 0, .35); }
+  .module-menu-backdrop { background: var(--backdrop); }
   /* Keep the end of the page and the toasts clear of the bar. */
   body:has(.action-buttons) main { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
   body:has(.action-buttons) .raw-toast { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }

@@ -1279,7 +1279,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-notes-mode .btn:first-child { border-radius: var(--radius-m) 0 0 var(--radius-m); }
 .task-notes-mode .btn:last-child { border-radius: 0 var(--radius-m) var(--radius-m) 0; margin-left: -1px; }
 .task-notes-mode .btn[aria-pressed="true"] { color: var(--fg); background: var(--picked); }
-.task-edit-form .format-bar[hidden], .task-edit-form textarea[hidden] { display: none; }
+.task-edit-form .format-bar[hidden] { display: none; }
 .task-notes-empty { color: var(--muted); font-style: italic; }
 .task-notes-preview:focus { outline: none; }
 /* The preview's checkboxes are the card's, not the modal's field boxes. */
@@ -1484,7 +1484,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   }
   .task-edit-actions { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
   /* The ⋯ menu becomes a bottom sheet (inline top/left from JS are overridden) */
-  .task-menu-backdrop, .page-menu-backdrop { background: rgba(0, 0, 0, .35); }
+  .task-menu-backdrop, .page-menu-backdrop { background: var(--backdrop); }
   .task-menu, .page-menu {
     top: auto !important; left: 0 !important; right: 0; bottom: 0;
     max-width: none; border-radius: var(--radius-l) var(--radius-l) 0 0;
