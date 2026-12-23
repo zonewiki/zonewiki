@@ -23,6 +23,7 @@ const panel = app.appEl?.closest('.tasks-beside')?.querySelector('.task-panel');
 if (!panel) return { follow() {}, syncPanel() {}, holdKeys() {}, showInPanel: () => false };
 
 const menuBtn = panel.querySelector('.task-panel-menu');
+const tagsInput = document.getElementById('task-edit-tags' + app.sfx);
 const stateEl = document.getElementById('task-edit-state' + app.sfx);
 let on = false;          // it shows the form (no while a task is being filled in)
 let seenTimer = 0;
@@ -68,6 +69,10 @@ function holdKeys() {
   if (panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
 }
 
+// How much of the panel its foot covers, so that what gets the focus is
+// scrolled clear of it (tasks.css): it grows with what changed outside.
+function measureFoot() { panel.style.setProperty('--foot', `${app.cancelBtn.parentNode.offsetHeight}px`); }
+
 // Its foot: Save and Discard once something isn't saved, Won't do before.
 // Called for what changes the form without an event, too. What had the focus
 // may be hidden by now, or off (a button of the foot, a field drawn as words).
@@ -82,11 +87,13 @@ function syncPanel() {
   // A request is out: what it saves can't be taken back from here.
   app.cancelBtn.disabled = state === 'out';
   menuBtn.disabled = !st.tasks.some(t => t.id === task?.id);   // it left the list: no row, no menu
+  tagsInput.placeholder = on && !reads && !tagsInput.parentNode.querySelector('.tag-chip') ? 'Add a tag' : '';
+  measureFoot();
   const el = document.activeElement;
   if (el.disabled || !el.getClientRects().length) holdKeys();
 }
-// Its ⋯: the row's own menu, whatever is typed here.
-menuBtn.addEventListener('click', () => app.openTaskMenu(app.opening().task.id, menuBtn));
+// Its ⋯: the menu of its task alone, whatever is selected or typed here.
+menuBtn.addEventListener('click', () => app.openTaskMenu(app.opening().task.id, menuBtn, null, true));
 app.form.addEventListener('input', syncPanel);
 app.form.addEventListener('change', syncPanel);
 app.cancelBtn.addEventListener('click', () => { if (on) discard(); });
@@ -196,6 +203,7 @@ new ResizeObserver(() => {
     (typedIn ? document.activeElement : panel).scrollIntoView({ block: 'nearest' });
   }
   width = panel.offsetWidth;
+  measureFoot();
   if (displayed() === room) return;
   room = !room;
   if (room) follow(); else on = false;

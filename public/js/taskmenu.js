@@ -27,13 +27,14 @@ function closeTaskMenu() {
 
 // `at` ({x, y}, a right-click): the menu opens there instead of at the
 // anchor (the ⋯ button). On a card of a multi-selection the menu acts on
-// every selected task (runSelectionAction), as the selection bar does.
-function openTaskMenu(id, anchor, at) {
+// every selected task (runSelectionAction), as the selection bar does;
+// `alone` (the panel's ⋯, js/taskpanel.js): on this one whatever is selected.
+function openTaskMenu(id, anchor, at, alone) {
   closeTaskMenu();
   // Assign…: as the dialog's Assignee field, there only in a team with
   // someone else to give a task to (CanAssign in go/internal/web/tasksembed.go).
   const canAssign = !!document.getElementById('task-edit-assignee-field' + app.sfx);
-  if (app.inSelection(id)) {
+  if (!alone && app.inSelection(id)) {
     if (!app.selectionWrites()) return;   // one of them the user only reads: nothing to do to all
     const allDone = st.tasks.filter(t => st.selectedIds.has(t.id)).every(t => t.closed_at);
     const items = grouped([

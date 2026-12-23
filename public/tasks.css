@@ -1586,13 +1586,17 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
    and with the focus, always where nothing hovers; the description and a
    comment being written keep theirs. A frame stands .5rem out of the column,
    so all text starts at one edge. */
-.task-panel { --quiet: transparent; --out: calc(-.5rem - 1px); }
+.task-panel {
+  --quiet: transparent; --out: calc(-.5rem - 1px); --field-h: var(--control-h); --name-w: 6.75rem;
+  scroll-padding-bottom: calc(var(--foot, 0px) + 1.25rem);   /* clear of the foot (js/taskpanel.js) and its fade */
+}
+@media (pointer: coarse) { .task-panel { --field-h: 2.6rem; } }
 @media (hover: none) { .task-panel { --quiet: var(--field-border); } }
 /* The head: the title, and ⋯, the menu of the task's row. */
-.task-panel-menu { position: absolute; top: 1.5rem; right: 1.5rem; width: var(--control-h); padding-inline: 0; color: var(--muted); }
-.task-panel .task-field:has(> [name="title"]) { margin-right: calc(var(--control-h) + 1.25rem); }
-.task-panel [name="title"] {
-  min-height: var(--control-h); margin-inline: var(--out); padding: 0 .5rem; background: none; border-color: var(--quiet);
+.task-panel-menu { position: absolute; top: 1.5rem; right: 1.5rem; width: var(--field-h); min-height: var(--field-h); padding-inline: 0; color: var(--muted); }
+.task-panel .task-field:has(> [name="title"]) { margin-right: calc(var(--field-h) + 1.25rem); }
+.task-panel > .task-edit-form [name="title"] {
+  min-height: var(--field-h); margin-inline: var(--out); padding: 0 .5rem; background: none; border-color: var(--quiet);
   font-size: var(--text-xl); font-weight: 600; line-height: 1.25; text-overflow: ellipsis;
 }
 /* Then a line for each field, its name before it, and under them the
@@ -1607,24 +1611,25 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .task-panel .task-props > :is(.task-prop-list, .task-prop:has(> [name="start_date"])) { order: -1; }
 .task-panel .task-prop-group { flex: none; gap: .125rem .5rem; margin-inline: var(--out); }
 .task-panel .task-prop-group > .task-prop { margin-inline: 0; }
+.task-panel .task-prop-group > .task-prop-check { margin-left: clamp(0px, 100% - 9rem, var(--name-w) + .625rem); }   /* under the values */
 .task-panel .task-field:has(> .chip-input):not([hidden]) { display: flex; flex-direction: row; margin-top: -.625rem; }
 .task-panel :is(.task-prop, .task-field:has(> .chip-input)) {
-  align-items: center; gap: .625rem; min-height: var(--control-h); box-sizing: border-box; padding: 0 .5rem;
+  align-items: center; flex-wrap: wrap; gap: 0 .625rem; min-height: var(--field-h); box-sizing: border-box; padding: 0 .5rem;
   border: 1px solid var(--quiet); border-radius: var(--radius-m); background: none;
 }
 .task-panel :is(.task-props > .task-prop, .task-field:has(> .chip-input)) { margin-inline: var(--out); }
 .task-panel :is(.task-prop:not(.task-prop-interval) > .task-prop-label, .task-field:has(> .chip-input) > label) {
-  flex: none; width: 6.75rem; font-size: var(--text-s); font-weight: 400;
+  flex: none; width: var(--name-w); font-size: var(--text-s); font-weight: 400;
 }
-.task-panel .task-field > .chip-input { flex: 1; min-height: 0; padding: .2rem 0; border: 0; background: none; }
+.task-panel .task-field > .chip-input { flex: 1 1 8rem; min-height: 0; padding: .2rem 0; border: 0; background: none; }
 .task-panel .chip-input > input { padding-inline: 0; }
 .task-panel .task-prop select { margin-left: -.25rem; }   /* the room a browser gives its text */
-/* "Add a tag" where there is none, only here. */
-.task-field [name="tags"]::placeholder { color: transparent; }
-.task-panel .task-edit-form:not(.task-reads) .chip-input:not(:has(> .tag-chip)) > [name="tags"]::placeholder { color: var(--muted); }
 .task-panel .chip-input > .tag-chip { max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
 .task-panel :is([name="title"]:focus, .task-field:has(> .chip-input):focus-within) { outline: 2px solid var(--link); outline-offset: -1px; }
 .task-panel .task-edit-form:not(.task-reads) :is([name="title"]:not(:focus), .task-prop, .task-field:has(> .chip-input)):hover { border-color: var(--field-border); }
+.task-panel .btn:disabled { opacity: .45; cursor: default; color: var(--fg); border-color: var(--border); }
+/* Only read, with no one who follows it: no room for that line. */
+.task-panel .task-reads .task-edit-follow:has(> span:empty) { display: none; }
 /* Text to read has a page's size, under a small heading. */
 .task-panel :is(.task-notes-head, .task-comments) > label { font-size: var(--text-s); font-weight: 600; color: var(--fg); }
 .task-panel :is(.task-notes-preview, .task-notes-field textarea, .task-comment-body) { font-size: var(--text-m); line-height: 1.55; }

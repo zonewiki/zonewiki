@@ -57,7 +57,8 @@ FILLED_WITHOUT_TEXT = {
 NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new"}
 
 # Variables no stylesheet defines: what sets them.
-SET_FROM_JS = {"--toc-top": "js/chrome.js", "--toc-right": "js/chrome.js", "--edit-bar-shift": "js/editor.js"}
+SET_FROM_JS = {"--toc-top": "js/chrome.js", "--toc-right": "js/chrome.js", "--edit-bar-shift": "js/editor.js",
+               "--foot": "js/taskpanel.js"}
 
 # Every opacity under 1 (outside @keyframes): (selector, value) and why. Text
 # takes --muted instead; what a later piece of the redesign changes names it.
@@ -88,6 +89,7 @@ OPACITIES = {
     (".tasks-datepicker .dp-disabled", ".3"): DISABLED,
     (".tasks-datepicker .dp-quick-btn:disabled", ".3"): DISABLED,
     (".tasks-selbar .btn:disabled", ".45"): DISABLED,
+    (".task-panel .btn:disabled", ".45"): DISABLED,
     (".task-item.task-completing", ".45"): FADES,
     (".task-field input:disabled, .task-field select:disabled", ".4"): DISABLED,
     (".task-prop :disabled", ".45"): DISABLED,
