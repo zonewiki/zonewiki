@@ -24,6 +24,13 @@ export function closeOnBackdropClick(dialog) {
   });
 }
 
+// A dialog is open over the page: the page's keys and the task list's are off.
+export const dialogOver = () => !!document.querySelector('dialog[open]');
+// That, the slides, a date picker, a menu or a page's contents opened as one:
+// something lies over the page and has the keys.
+export const covered = () => dialogOver() || !!document.querySelector('.presentation-overlay, .tasks-datepicker, .rail.open')
+  || [...document.querySelectorAll('[role="menu"]')].some(el => el.getClientRects().length);
+
 // The first key of a two-key shortcut (g or c, shortcuts.js) while it waits
 // for the second, else null. The tasks' keydown runs before the page's (tasks.js
 // is imported first), so it leaves that second key alone: the t of c t isn't

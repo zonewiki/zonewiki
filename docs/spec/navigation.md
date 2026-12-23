@@ -804,7 +804,8 @@ Existing `YYYY-MM-DD_daily.md` files are ordinary pages.
 ## Keyboard Shortcuts
 
 Defined in the `keydown` listener in `js/shortcuts.js`.
-Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `select`, or `[contenteditable]`.
+Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `select`, or `[contenteditable]`, and while a dialog is open (`dialogOver` in `js/util.js`; the task list's keys too).
+No dialog takes a key of its own from there.
 
 | Shortcut | Context | Action |
 |----------|---------|--------|

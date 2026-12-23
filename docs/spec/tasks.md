@@ -1063,15 +1063,16 @@ There is one way to another task, `leaveFor` in `js/taskedit.js` (`chooseTask` i
 | Asks | Asks nothing, and the panel stays on its text |
 |---|---|
 | a click or tap on another row, a right-click, its description or comment sign, a double-click, Edit…, Tell…; `j`/`k`, `↑`/`↓`; a task from a section's count | several selected, selection mode, `Ctrl+A`, `Esc`, the filter, a tab, Closed, folding, Won't do or a tick on a row, a drag |
-| New (also `n`, `c t`, Discuss…) | choosing the panel's own task, which also forgets what waited for a save |
+| New (also `n`, `c t`) | choosing the panel's own task, which also forgets what waited for a save |
 
-- **Stay** (`Esc` too): nothing has happened, and the focus is where it was.
+- **Stay** (`Esc` too): nothing has happened, and the focus is where it was: a mouse press on a row had taken the caret from the panel's field, which gets it back (not by touch, where the keyboard would come up).
 - **Discard** is the foot's, then the panel goes to the task chosen.
-- **Save** is the foot's in all: the question closes, the act waits, and what a Save says or asks shows as it does there. An end that keeps the text (no title, a refusal, no answer, a change from outside still to be answered) forgets the act; what was typed on meanwhile is asked about.
+- **Save** is the foot's in all: the question closes, the act waits, and what a Save says or asks shows as it does there. An end that keeps the text (no title, a refusal, no answer, a change from outside still to be answered) forgets the act; what was typed on meanwhile is asked about. With nothing unsaved any more (the same change came from outside), it goes to the task chosen at once.
 - A task only read by now offers Discard and Stay.
 
 With a mouse the click asks, not the press, which may become a drag.
-The focus starts on Stay; for 400 ms presses and keys answer nothing, and a key held down never does, so neither a double-click nor what was being typed does.
+The focus starts on Stay; for 400 ms presses and keys answer nothing, and a key held down never does, so neither a double-click nor what was being typed does; the second click of a double-click on an answer does nothing to the row under it.
+What waits for a save is dropped at its end if you did something else since: selected other tasks, typed in a field outside the panel, opened a dialog or a menu (`movedOn`).
 A row gone by the time its act runs (filtered, closed, moved) is left alone.
 
 #### A task changed while the panel shows it
@@ -2644,7 +2645,7 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | **a** | With someone to assign to: assign the selected tasks (Assigning tasks in `docs/spec/users.md`) |
 | **Shift+F10** / menu key | The selected task's ⋯ menu (on several selected tasks, the selection's) |
 | **Ctrl+Shift+↑/↓** (or **Ctrl+Shift+J/K**) | Move the selected tasks within the manual order (in a sort, a notice says to press **o** until Manual; Sections) |
-| **Ctrl+Z** | Undo what was just done to a task, while its notice shows (not in the edit modal, the deadline dialog, a text area or a text field such as the filter, where Ctrl+Z undoes the typing) |
+| **Ctrl+Z** | Undo what was just done to a task, while its notice shows (not while a dialog is open, nor in a text area or a text field such as the filter, where Ctrl+Z undoes the typing) |
 | **o** | On every tab: the order, manual, by deadline, newest first (Sorting) |
 | **d** | On every tab: how it shows its tasks, in turn: one list, Plan, by person, by list, as far as the view offers them (The tabs and the Open tab's control) |
 | **Tab** / **Shift+Tab** | The next / previous tab (on the Tasks page, or on another page while a task is selected or the focus is in the list; Closed is not in the cycle) |

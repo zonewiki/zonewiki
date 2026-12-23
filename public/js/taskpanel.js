@@ -9,11 +9,13 @@
 // closes and its save is answered.
 import { html, putHtml } from './html.js';
 import { loadPeople, plainTitle } from './taskutil.js';
+import { covered } from './util.js';
 
 // j/k through ten tasks has seen none of them: this long in the panel has.
 const SEEN_AFTER = 1000;
 // A press or key this soon after the question came was meant for what it covers.
 const ASKED_WAIT = 400;
+const FIELD = 'input:not([type="checkbox"]), textarea, select';
 
 export function initTaskPanel(app) {
 const { st } = app;
@@ -98,8 +100,29 @@ function discard() {
 // what it asks or says shows there, and an end that keeps the text drops next.
 const leaveEl = document.getElementById('task-leave-modal' + app.sfx);
 let askedAt = 0, early = false;
+let asked = null;        // the opening it asks about
+// The panel's field the mouse press of this moment took the caret from, and the
+// one Stay gives it back to: a press comes before the click that asks.
+let pressedFrom = null, back = null;
+for (const type of ['mousedown', 'keydown']) {
+  document.addEventListener(type, e => {
+    const el = document.activeElement;
+    pressedFrom = e.type === 'mousedown' && st.lastPointerType !== 'touch' && panel.contains(el) && el.matches(FIELD) ? el : null;
+  }, true);
+}
+// Whether the user did something else since an act began to wait: other tasks
+// selected (a row the save took from view doesn't count), a field elsewhere
+// typed in, something opened over the page.
+function movedOn({ selected, selecting }) {
+  const el = document.activeElement;
+  const drawn = ids => String(app.visibleItems().map(row => row.dataset.id).filter(id => ids.includes(id)));
+  return covered() || !panel.contains(el) && el.matches(FIELD)
+    || st.selectMode !== selecting || drawn([...st.selectedIds]) !== drawn(selected);
+}
 function askToLeave() {
-  const { task, reads } = app.lastOpening();
+  asked = app.lastOpening();
+  back = pressedFrom;
+  const { task, reads } = asked;
   putHtml(document.getElementById('task-leave-text' + app.sfx), html`“${plainTitle(task.title)}” has changes that aren’t saved.`);
   leaveEl.querySelector('[data-leave="save"]').hidden = reads;   // only read by now: nothing can be saved
   askedAt = performance.now();
@@ -114,22 +137,39 @@ function notMeant(e) {
 leaveEl.addEventListener('mousedown', notMeant);
 leaveEl.addEventListener('keydown', notMeant);
 leaveEl.addEventListener('click', e => {
-  const answer = e.target.closest('[data-leave]')?.dataset.leave, mine = app.lastOpening(), { next } = mine;
+  const answer = e.target.closest('[data-leave]')?.dataset.leave, { next } = asked || {};
   if (!answer || early) return;
+  if (e.detail) swallowDouble();
+  if (answer !== 'stay') back = null;
   leaveEl.close();   // which gives the focus back
-  if (answer === 'save') app.form.requestSubmit();
+  const saves = answer === 'save' && app.unsaved();   // it may all be there by now
+  if (saves) app.form.requestSubmit();
   if (app.saveState()) return;
-  mine.next = null;
-  if (answer !== 'discard' || !next) return;
+  asked.next = null;
+  if (answer === 'stay' || saves || !next) return;
   holdKeys();
-  discard();
+  if (answer === 'discard') discard();
   next.act();
 });
+// The rest of a double click on an answer isn't for the row under it: until
+// the next press of its own.
+function swallowDouble() {
+  const over = new AbortController();
+  for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+    document.addEventListener(type, e => {
+      if (e.detail < 2) { over.abort(); return; }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, { capture: true, signal: over.signal });
+  }
+}
 // After Esc, too; a focus left on its button would take the list's keys.
 leaveEl.addEventListener('close', () => {
   if (leaveEl.open) return;
-  if (!app.saveState()) app.lastOpening().next = null;
+  if (!app.saveState()) asked.next = null;
   if (leaveEl.contains(document.activeElement)) document.activeElement.blur();
+  back?.focus({ preventScroll: true });
+  back = null;
 });
 
 // The task shown counts as seen once it stood here a while, in a tab
@@ -203,5 +243,5 @@ loadPeople().then(() => {
   follow();
 });
 
-return { follow, syncPanel, holdKeys, showInPanel, askToLeave };
+return { follow, syncPanel, holdKeys, showInPanel, askToLeave, movedOn };
 }

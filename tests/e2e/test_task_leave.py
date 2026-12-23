@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TABLET, box_of, make_list, settle, wait_until
-from editor_driver import task_comment
+from editor_driver import task_comment, task_notes
 from test_task_inbox import held_route, start_upload
 from test_task_panel import (REFUSED, SELECT, answers, asked, held_save, lines, new, not_asked, outside, panel,
                              panel_has_keys, pick, reloads, row, saved, says, shows, stored, tasks, unsaved)  # noqa: F401 (tasks: a fixture)
@@ -392,6 +392,7 @@ def test_a_row_gone_by_then_is_left_alone(page, tasks):  # noqa: F811
     answers(page, "Two", "Save")
     page.locator("#task-filter-search").fill("Three")
     expect(page.locator(".task-item")).to_have_count(1)
+    page.evaluate("document.activeElement.blur()")
     go()
     says(page, SELECT)
     expect(page.locator("#task-edit-modal")).to_be_hidden()
@@ -453,5 +454,171 @@ def test_a_tap_asks(new_page, wiki):
     expect(row(page, "Two")).to_have_class(CHOSEN)
     row(page, "One").locator(".task-title").tap()
     answers(page, "Two", "Save")
+    shows(page, "One")
+    expect(row(page, "One")).to_have_class(CHOSEN)
+
+
+def saving(page, act):
+    """Two being saved, act held for its end; what lets the save go."""
+    title = types(page)
+    go = held_save(page, lambda r: r.continue_())
+    title.press("Control+s")
+    title.press("Escape")
+    ACTS[act](page)
+    return go
+
+
+@pytest.mark.parametrize("act, since", [("right-click", "filter"), ("n", "filter"), ("n", "tag dialog"),
+                                        ("click", "Ctrl+click"), ("click", "Escape"), ("click", "a menu")])
+def test_what_waited_is_dropped_once_something_else_was_done(page, tasks, act, since):  # noqa: F811
+    """No menu, dialog or task takes what is typed elsewhere by then, or the
+    rows chosen since."""
+    go = saving(page, act)
+    state(page).to_have_text(re.compile("^Saving, then"))
+    if since == "filter":
+        page.keyboard.press("/")
+        page.keyboard.type("T")
+    elif since == "tag dialog":
+        page.keyboard.press("t")
+        expect(page.locator("#bulk-tag-input")).to_be_focused()
+    elif since == "Ctrl+click":
+        pick(page, "Three", modifiers=["Control"])
+    elif since == "a menu":
+        row(page, "One").locator(".task-menu-btn").click()
+        expect(page.locator(".task-menu")).to_be_visible()
+    else:
+        page.keyboard.press("Escape")
+    go()
+    state(page).to_have_text("")
+    settle(page)
+    expect(page.locator("#task-edit-modal")).to_be_hidden()
+    expect(row(page, "One").and_(page.locator(".task-selected"))).to_have_count(0)
+    if since == "filter":
+        page.keyboard.type("wo")
+        expect(page.locator("#task-filter-search")).to_have_value("Two")
+        expect(page.locator(".task-menu")).to_have_count(0)
+    elif since == "tag dialog":
+        page.keyboard.type("oak")
+        expect(page.locator("#bulk-tag-input")).to_have_value("oak")
+    elif since == "Ctrl+click":
+        says(page, "2 tasks selected")
+    elif since == "Escape":
+        says(page, SELECT)
+
+
+def test_a_save_that_takes_its_own_row_from_view_still_goes_on(page, wiki):
+    """The selection went with the row, not by the user."""
+    for title in ("One", "Two"):
+        new(page, title)
+    page.goto("/tasks")
+    page.locator("#task-filter-search").fill("o")
+    expect(page.locator(".task-item")).to_have_count(2)
+    go = saving(page, "click")
+    go()
+    expect(row(page, "Mine")).to_have_count(0)
+    shows(page, "One")
+
+
+@pytest.mark.parametrize("by", ["Stay", "Escape"])
+@pytest.mark.parametrize("field", ["title", "description"])
+def test_stay_gives_the_caret_back(page, tasks, field, by):  # noqa: F811
+    """The press on the row had taken it: what is typed on is text, not the
+    list's keys."""
+    pick(page, "Two")
+    if field == "description":
+        panel(page).get_by_role("button", name="Edit", exact=True).click()
+    text = panel(page).locator("#task-edit-title") if field == "title" else task_notes(page).locator
+    text.fill("Mine and")
+    for _ in " and":
+        page.keyboard.press("ArrowLeft")
+    pick(page, "One")
+    if by == "Stay":
+        answers(page, "Two", "Stay")
+    else:
+        asked(page, "Two")
+        page.wait_for_timeout(450)
+        page.keyboard.press("Escape")
+        not_asked(page)
+    expect(text).to_be_focused()
+    page.keyboard.type("if")
+    expect(text).to_have_value("Mineif and")
+    now = stored(page, tasks[1]["id"])
+    assert not now.get("importance") and not now.get("start_date")
+    text.press("Escape")                          # left by the keyboard, it stays left
+    page.keyboard.press("j")
+    answers(page, "Two", "Stay")
+    expect(text).not_to_be_focused()
+
+
+@pytest.mark.parametrize("answer", ["Save", "Discard", "Stay"])
+def test_a_double_click_on_an_answer_is_one_click(page, wiki, answer):
+    """Its second click would land on the row under the question."""
+    for i in range(1, 15):
+        new(page, f"T{i}")
+    page.goto("/tasks?view=open&group=none")
+    pick(page, "T3")
+    panel(page).locator("#task-edit-title").fill("Mine")
+    pick(page, "T5")
+    question = asked(page, "T3")
+    page.wait_for_timeout(450)
+    box = box_of(question.get_by_role("button", name=answer))
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    assert any(b["x"] < x < b["x"] + b["width"] and b["y"] < y < b["y"] + b["height"]
+               for b in (box_of(r) for r in page.locator(".task-item").all())), "no row under the button"
+    go = held_save(page, lambda r: r.continue_())
+    page.mouse.dblclick(x, y)
+    not_asked(page)
+    if answer == "Save":
+        state(page).to_have_text("Saving, then “T5”…")
+        go()
+    if answer == "Stay":
+        shows(page, "Mine")
+        expect(row(page, "T3")).to_have_class(CHOSEN)
+        page.unroute("**/api/tasks/*")
+        pick(page, "T5")                          # the next press is a press again
+        answers(page, "T3", "Discard")
+    shows(page, "T5")
+    expect(row(page, "T5")).to_have_class(CHOSEN)
+    expect(panel(page).locator("#task-edit-title")).not_to_be_focused()
+    pick(page, "T9")
+    shows(page, "T9")
+
+
+def test_the_pages_keys_are_off_under_the_question(page, tasks):  # noqa: F811
+    types(page)
+    pick(page, "One")
+    asked(page, "Two")
+    page.wait_for_timeout(450)
+    for key in ("c", "t", "c", "n", "g", "t", "?"):
+        page.keyboard.press(key)
+    asked(page, "Two")
+    expect(page.locator("dialog[open]")).to_have_count(1)
+    answers(page, "Two", "Discard")
+    shows(page, "One")
+    expect(page.locator("#task-edit-modal")).to_be_hidden()
+
+
+def test_the_foot_forgets_the_row_with_the_panels_own_chosen(page, tasks):  # noqa: F811
+    go = saving(page, "click")
+    state(page).to_have_text("Saving, then “One”…")
+    pick(page, "Two")
+    state(page).to_have_text("Saving…")
+    go()
+    saved(page)
+    shows(page, "Mine")
+
+
+@pytest.mark.parametrize("answer", ["Save", "Discard"])
+def test_nothing_unsaved_any_more_goes_on(page, tasks, answer):  # noqa: F811
+    """Someone else gave it the same title while the question was open."""
+    types(page)
+    page.keyboard.press("Escape")
+    expect(page.locator(".task-selected")).to_have_count(0)
+    pick(page, "One")
+    asked(page, "Two")
+    outside(page, tasks[1], title="Mine")
+    reloads(page)
+    says(page, SELECT)
+    answers(page, "Two", answer)
     shows(page, "One")
     expect(row(page, "One")).to_have_class(CHOSEN)

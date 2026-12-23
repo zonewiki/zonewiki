@@ -791,14 +791,16 @@ def test_the_keys_stay_in_the_panel_as_its_button_goes(page, tasks, how):
 
 
 def test_the_panel_takes_no_focus_from_elsewhere(page, tasks):
-    """The filter typed in as a save ends and the panel goes on to another
-    task keeps its caret."""
+    """The filter typed in as a save ends and the panel goes on to the task
+    selected keeps its caret."""
     pick(page, "Two")
     title = panel(page).locator("#task-edit-title")
     title.fill("Two, typed")
     go = held_save(page, lambda r: r.continue_())
     title.press("Control+s")
-    pick(page, "One")
+    pick(page, "One", modifiers=["Control"])
+    pick(page, "Two", modifiers=["Control"])
+    title.press("Escape")
     find = page.locator("#task-filter-search")
     page.keyboard.press("/")
     page.keyboard.type("O")

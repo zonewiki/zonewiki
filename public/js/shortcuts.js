@@ -1,4 +1,4 @@
-import { closeOnBackdropClick, keyPrefix } from './util.js';
+import { closeOnBackdropClick, dialogOver, keyPrefix } from './util.js';
 import { tasksLinkHref, openDefaultTask, openNewNote, toggleSharing } from './actions.js';
 import { openSearchModal } from './search.js';
 import { editorSurface, togglePreview } from './editor.js';
@@ -79,8 +79,8 @@ document.addEventListener('keydown', e => {
     return;
   }
 
-  // Bare key shortcuts — skip when focus is in an input/textarea/select
-  if (e.target.matches('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) {
+  // Bare key shortcuts — skip under a dialog and when focus is in an input/textarea/select
+  if (dialogOver() || e.target.matches('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) {
     resetPrefix();
     return;
   }

@@ -1,4 +1,4 @@
-import { setPreference } from './util.js';
+import { covered, setPreference } from './util.js';
 
 // ── The sidebar's button ─────────────────────────────────────────────────────
 // It collapses the sidebar to a strip of icons and opens it again (also b).
@@ -18,10 +18,6 @@ const backdrop = document.querySelector('.sidebar-backdrop');
 const fits = () => getComputedStyle(root).getPropertyValue('--nav-fits').trim() === 'yes';
 const isOver = () => sidebar.classList.contains('over');
 const shows = el => el.getClientRects().length > 0;
-// Something lies over the sidebar: a dialog, the slides, a date picker, a
-// menu, one opened from it too, a page's contents. The keys are that one's.
-const covered = () => !!document.querySelector('dialog[open], .presentation-overlay, .tasks-datepicker, .rail.open')
-  || [...document.querySelectorAll('[role="menu"]')].some(shows);
 
 function setOver(on) {
   sidebar.classList.toggle('over', on);

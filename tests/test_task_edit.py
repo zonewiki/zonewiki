@@ -33,7 +33,7 @@ const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = 
   refused() { shown = true; log.push('refused'); } };
 const ask = (...what) => { asked.push(what); return new Promise(done => { answer = done; }); };
 const nothing = () => {};
-const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] }, dialogHost: host,
+const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], selectedIds: new Set() }, dialogHost: host,
   form: { classList: { toggle: nothing }, addEventListener(type, f) { this[type] = f; } },
   addBtn: el('add'), wontDoBtn: el('wontdo'), listEl: { querySelector: () => null },
   fillFields(task, opts) { fields = { title: task?.title ?? opts?.title ?? '', description: '' }; },
@@ -45,7 +45,7 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
   takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), loadFor: async id => { reloads++; return loads() ? { task: app.st.tasks.find(t => t.id === id) || null } : { task: null, why: 'no answer' }; },
   saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
-  askToLeave() { questions++; }, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
+  askToLeave() { questions++; }, movedOn: () => false, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads', 'markSeen', 'fitNotes',
   'focusFields', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
 const settle = () => new Promise(r => setTimeout(r, 0));

@@ -55,7 +55,7 @@ const newOpening = host => ({
   saving: false,      // a Save is out
   commenting: false,  // a comment is
   tick: null,         // a box ticked in the description drawn: settled once the text has it (js/tasknotes.js)
-  next: null,         // what would leave the form ({ act, id }): done once all is saved (leaveFor)
+  next: null,         // what would leave the form ({ act, id, and the selection then }): done once all is saved (leaveFor)
   sent: null,         // the fields a save without an answer had sent: they may arrive yet
   // The task changed from outside meanwhile (js/taskmerge.js):
   outside: {},        // the fields typed in and changed there too, with their value there
@@ -121,21 +121,22 @@ function saveState() {
 // (askToLeave in js/taskpanel.js: save, discard or stay).
 function leaveFor(act, id) {
   if (!unsaved() || opened.task.id === id) {
-    opened.next = null;
+    if (opened.next) { opened.next = null; app.syncPanel(); }
     act();
     return;
   }
-  opened.next = { act, id };
+  opened.next = { act, id, selected: [...st.selectedIds], selecting: st.selectMode };
   if (under(opened)) app.syncPanel(); else app.askToLeave();
 }
 // The end of a save, or of a comment's: what waited goes on when all was taken
-// (typed on meanwhile, it is asked about), else it is forgotten and the text stays.
+// (typed on meanwhile, it is asked about) and the user did nothing else since
+// (app.movedOn); else it is forgotten, and what was typed stays.
 function saveEnded(mine, yes) {
   const { next } = mine;
   mine.next = null;
   if (opened !== mine) return;
   app.syncPanel();
-  if (yes && next) {
+  if (yes && next && !app.movedOn(next)) {
     if (!unsaved()) app.holdKeys();   // the next key isn't the next task's text
     leaveFor(next.act, next.id);
   }
