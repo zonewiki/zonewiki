@@ -31,7 +31,7 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// Main: the main space's folder (place.SpaceStores.MainFolder()).
+// Main: the main space's folder (place.MainFolder()).
 const Main = place.MainSpaceName
 
 // assetsDir: a place's uploads' folder (place has it only inside Uploads).
@@ -56,14 +56,14 @@ func join(parts ...string) string {
 // Own: a personal space's folder, or a path in it: Own("alice", "diary") is
 // ~/alice/home/diary.
 func Own(user string, rest ...string) string {
-	return join(append([]string{place.SpaceStores.UserFolder(user)}, rest...)...)
+	return join(append([]string{place.UserFolder(user)}, rest...)...)
 }
 
 // Private: a user's private space's folder, or a path in it:
 // Private("alice", "journal", "x") is ~/alice/journal/x. A name that is no
 // private space's store (home, "", one with a "/") is a test's mistake.
 func Private(user, name string, rest ...string) string {
-	folder, ok := place.SpaceStores.PrivateSpaceFolder(user, name)
+	folder, ok := place.PrivateSpaceFolder(user, name)
 	if !ok || name == "" {
 		panic("layouttest: no private space's folder: " + user + ", " + name)
 	}
@@ -75,7 +75,7 @@ func Private(user, name string, rest ...string) string {
 // Addressed("~alice/journal") ~/alice/journal, Addressed("dev") dev. An
 // address of no space's store (main, "~alice/home") is a test's mistake.
 func Addressed(name string) string {
-	folder, ok := place.SpaceStores.AddressedFolder(name)
+	folder, ok := place.AddressedFolder(name)
 	if !ok {
 		panic("layouttest: no space's address: " + name)
 	}
@@ -85,7 +85,7 @@ func Addressed(name string) string {
 // Space: a made space's folder, or a path in it: Space("dev", "plans") is
 // dev/plans.
 func Space(name string, rest ...string) string {
-	return join(append([]string{place.SpaceStores.SpaceFolder(name)}, rest...)...)
+	return join(append([]string{place.SpaceFolder(name)}, rest...)...)
 }
 
 // Uploads: a place's uploads' folder, or one of them (name).

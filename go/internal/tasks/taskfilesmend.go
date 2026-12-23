@@ -39,9 +39,8 @@ import (
 // hand, or a snapshot's) keeps no files: nothing is looked at, and it may
 // go (logged).
 func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
-	l := tk.Layout()
-	from, named := l.TaskFilesFolder(t.Owner, t.ID)
-	dest, _ := l.TaskFilesFolder(to, t.ID)
+	from, named := place.TaskFilesFolder(t.Owner, t.ID)
+	dest, _ := place.TaskFilesFolder(to, t.ID)
 	if !named {
 		oplog.Logf("the task %q has an id no folder is named: it keeps no files to go with it", t.ID)
 		return nil // nothing is looked at or moved: carryTaskFiles skips it too
@@ -251,13 +250,12 @@ func (tk *Tasks) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 // main space's folder; ok false for any other (a task deleted for good,
 // an uploader's record gone or not to be read): it stays.
 func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
-	l := tk.Layout()
 	if t != nil && t.ID == id {
-		return l.TaskFilesFolder(t.Owner, id)
+		return place.TaskFilesFolder(t.Owner, id)
 	}
-	shared, named := l.TaskFilesFolder(taskmodel.SharedOwner(), id)
+	shared, named := place.TaskFilesFolder(taskmodel.SharedOwner(), id)
 	if by, _ := tk.UnsavedBy(id); by != "" && named && here == shared {
-		return l.TaskFilesFolder(taskmodel.UserOwner(by), id)
+		return place.TaskFilesFolder(taskmodel.UserOwner(by), id)
 	}
 	return "", false
 }
@@ -284,7 +282,7 @@ type taskFilesMend struct {
 func (m *taskFilesMend) add(h *taskFilesAt) {
 	var stays []string
 	for _, e := range h.entries {
-		name, ok := m.layout.UploadIn(e.Rel, pagefiles.UploadFolderPart)
+		name, ok := place.UploadIn(e.Rel, pagefiles.UploadFolderPart)
 		if e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) || !m.addOne(e, h.to+strings.TrimPrefix(e.Rel, h.here)) {
 			stays = append(stays, e.Rel)
 		}
@@ -355,7 +353,7 @@ func (m *taskFilesMend) sameStore(from, at string) bool {
 // folder's name (TaskFilesFolder; a snapshot's "_note1") takes up none:
 // nothing is looked at, and its task is put back without files.
 func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
-	mine, named := tk.Layout().TaskFilesFolder(owner, id)
+	mine, named := place.TaskFilesFolder(owner, id)
 	if !named {
 		return false // no folder is its: it takes none up (and KeptFolder gives it no files)
 	}

@@ -130,7 +130,7 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.Spaces.ReloadSettings()
-	dev, _ := wk.Access.PlaceAt(place.SpaceStores.SpaceFolder("dev"))
+	dev, _ := wk.Access.PlaceAt(place.SpaceFolder("dev"))
 	if !wk.Settings().MemberOf("alice", "dev") || wk.Access.Sees(dev, alice) {
 		t.Error("alice, in the new group dev, is in the space dev by its name alone")
 	}

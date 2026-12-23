@@ -372,7 +372,7 @@ func takeStores(wk *wiki.Wiki) error {
 	if len(noOnes) > 0 {
 		removed := ""
 		if slices.ContainsFunc(noOnes, func(key string) bool {
-			owner, _ := wk.Store.Layout().FolderOwner(key)
+			owner, _ := place.FolderOwner(key)
 			user, mine := owner.User()
 			return mine && s.Users[user] == nil
 		}) {
@@ -1203,7 +1203,7 @@ func (r *importRun) writeState() error {
 	}
 	globs := reformat.OldUploadGlobs()
 	if r.perSpace() { // the start opens only the repositories on its list
-		globs = place.SpaceStores.UploadFolderGlobs()
+		globs = place.UploadFolderGlobs()
 		if err := store.ListImported(r.wiki, r.found.Repos); err != nil {
 			return err
 		}
@@ -1513,7 +1513,7 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 func countPages(dir string, perSpace bool) int {
 	placed := reformat.OldUserMarkPlaced
 	if perSpace {
-		placed = place.SpaceStores.UserMarkPlaced
+		placed = place.UserMarkPlaced
 	}
 	n := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {

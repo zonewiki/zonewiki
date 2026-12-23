@@ -354,7 +354,7 @@ func Fatal(err error) {
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.
 func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
-	home := wk.Store.Layout().Home(place.Everyone())
+	home := place.Everyone().Home()
 	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, home, "# Home\n\n"); err != nil {
 		oplog.Logf("the wiki's home page %s.md: %v", home, err)
 	}

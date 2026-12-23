@@ -103,7 +103,7 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 // as a store at the top refuses it (refusedRels).
 func contractLandBelowTop(t *testing.T, make StoreMaker) {
 	ctx := context.Background()
-	st := make(t, Rules().Below(place.SpaceStores.MainFolder()), storage.Hooks{}, map[string]string{"lost+found/a.md": "# A\n"})
+	st := make(t, Rules().Below(place.MainFolder()), storage.Hooks{}, map[string]string{"lost+found/a.md": "# A\n"})
 	if tk, ok := st.(taker); ok {
 		if got, err := tk.Taken(ctx, "lost+found/a.md"); err != nil || !got {
 			t.Errorf("Taken(lost+found/a.md): %v, %v", got, err)
@@ -565,7 +565,7 @@ func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failin
 // takenWiki: Taken's wiki: a space's folder in another case, a user's
 // holding only an upload, a page in main, a name with a letter that
 // folds outside ASCII (k, the Kelvin sign's fold).
-var takenWiki = map[string]string{place.SpaceStores.SpaceFolder("Dev") + "/p.md": "x", alice + "/_assets/x.png": "x", "main/Notes.md": "x", place.SpaceStores.SpaceFolder("kelvin") + "/q.md": "x"}
+var takenWiki = map[string]string{place.SpaceFolder("Dev") + "/p.md": "x", alice + "/_assets/x.png": "x", "main/Notes.md": "x", place.SpaceFolder("kelvin") + "/q.md": "x"}
 
 // contractTaken: a name in any case, a file or a folder holding anything;
 // a name that isn't clean an error, never false.
@@ -573,8 +573,8 @@ func contractTaken(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	t.Parallel()
 	ctx := context.Background()
 	st := make(t, Rules(), storage.Hooks{}, maps.Clone(takenWiki)).(taker)
-	sp := place.SpaceStores.SpaceFolder
-	for _, rel := range []string{sp("dev"), strings.ToUpper(sp("dev")), sp("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "main/notes.md", sp("Kelvin"), place.SpaceStores.MainFolder()} {
+	sp := place.SpaceFolder
+	for _, rel := range []string{sp("dev"), strings.ToUpper(sp("dev")), sp("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "main/notes.md", sp("Kelvin"), place.MainFolder()} {
 		if taken, err := st.Taken(ctx, rel); err != nil || !taken {
 			t.Errorf("%q: %v, %v; want taken", rel, taken, err)
 		}

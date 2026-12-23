@@ -59,7 +59,7 @@ func reformatUploadsOpens(pl *Plan, href string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	folder, ok := place.SpaceStores.AddressedFolder(at.Space)
+	folder, ok := place.AddressedFolder(at.Space)
 	if at.Main {
 		folder, ok = place.MainSpaceName, true
 	}

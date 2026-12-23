@@ -452,7 +452,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 // (NamesKeptDir of the layout l, the store's), or a list
 // (listChangeHidden).
 func MayNameHidden(l place.StoreLayout, msg string) bool {
-	return l.NamesKeptDir(msg) || strings.Contains(msg, "#")
+	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
 // CommitSplit: a commit's files, those its reader sees and those they

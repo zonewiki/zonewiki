@@ -39,7 +39,7 @@ var examplesLine = "- [[" + place.IndexOf(examplesFolder) + "|A tour of Zonewiki
 
 // homePage: the wiki's home as its layout keeps it (index, or main/index
 // with a repository per space).
-func (wk *Wiki) homePage() string { return wk.Store.Layout().Home(place.Everyone()) }
+func (wk *Wiki) homePage() string { return place.Everyone().Home() }
 
 // ExamplesIndex: the index of the example pages, beside the wiki's home
 // (homePage), which the home page's line (examplesLine) links and

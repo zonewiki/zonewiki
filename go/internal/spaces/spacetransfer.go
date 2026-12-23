@@ -203,7 +203,7 @@ func privateSpacesUser(folder string) (string, bool) {
 // what the store key's space is ("main", "dev", "~alice/journal"); "" for
 // a user's personal space, which has none, and for no store's key.
 func SpaceFileOf(key string) string {
-	owner, ok := place.SpaceStores.FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	user, _ := owner.User()
 	name, private := owner.Space()
 	made, isMade := owner.Group()

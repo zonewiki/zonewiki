@@ -114,7 +114,7 @@ func homeUser(l place.StoreLayout, key storage.StoreKey) (user string, ok bool) 
 		return "", false
 	}
 	user, _, _ = strings.Cut(private, "/")
-	home, ok := l.PrivateSpaceFolder(user, "")
+	home, ok := place.PrivateSpaceFolder(user, "")
 	return user, ok && home == string(key)
 }
 

@@ -56,7 +56,7 @@ import (
 //     files are, OwnerFolder, and asks an owner itself: Owner.Shared),
 //     the templates and the browser's code;
 //   - a place's folder, or a path, taken apart as text
-//     (strings.HasPrefix(l.LinkedFolder(p), …)), or asked which folder of them all
+//     (strings.HasPrefix(p.LinkedFolder(), …)), or asked which folder of them all
 //     it is in to tell a group's from a user's (NotYours and NotYoursFolder
 //     choose their words by InSpaceFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,

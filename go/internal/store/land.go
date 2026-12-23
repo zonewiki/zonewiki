@@ -364,7 +364,7 @@ func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error)
 }
 
 // landedRels: the rels a writes, moves from or commits: the files its
-// message may name as its own (place.StoreLayout.OwnWords).
+// message may name as its own (place.OwnWords).
 func landedRels(a storage.Landing) []string {
 	rels := slices.Clone(a.Also)
 	for _, w := range a.Writes {
@@ -385,7 +385,7 @@ func landedRels(a storage.Landing) []string {
 // user's private space or folder), trailers too (the Source trailer
 // among them), and each URL holding an address of one, replaced as the
 // read side shows it to who sees key's store alone
-// (place.StoreLayout.HideOtherStores), the log naming the places, not
+// (place.HideOtherStores), the log naming the places, not
 // the words; so a summary that names another space's page lands as "a
 // private page", with nothing after it on its line (a page's name may
 // hold anything; but for a word inside the name of one of files, the
@@ -405,12 +405,11 @@ func (st *Store) otherStoresNamed(message string, key router.Key, files []string
 		return message, nil
 	}
 	st.repos.Lock()
-	layout := st.repos.layout
 	st.repos.Unlock()
 	s := st.Settings()
 	unjudged := registryError(s)
 	names := func(k string) bool { return unjudged != nil || s.Names(k) }
-	landed, hidden := layout.HideOtherStores(message, string(key), files, names)
+	landed, hidden := place.HideOtherStores(message, string(key), files, names)
 	if len(hidden) > 0 && unjudged != nil {
 		// Not the message: it may name the very paths it can't judge.
 		return "", fmt.Errorf("a commit in the store %q: %w, so whether its message names another's path can't be told: nothing written", key, unjudged)
@@ -423,16 +422,16 @@ func (st *Store) otherStoresNamed(message string, key router.Key, files []string
 
 // otherStoresRefused: the error where the wiki refuses message, landing
 // in the store key, for naming a rel of another store
-// (place.StoreLayout.OtherStoresWords): a wiki a test split
+// (place.OtherStoresWords): a wiki a test split
 // (namesRefused) into more than one store; nil anywhere else.
 func (st *Store) otherStoresRefused(message string, key router.Key) error {
 	st.repos.Lock()
-	layout, several, refused := st.repos.layout, len(st.repos.keys) > 1, st.repos.namesRefused
+	several, refused := len(st.repos.keys) > 1, st.repos.namesRefused
 	st.repos.Unlock()
 	if !several || !refused {
 		return nil
 	}
-	words := layout.OtherStoresWords(message, string(key))
+	words := place.OtherStoresWords(message, string(key))
 	if len(words) == 0 {
 		return nil
 	}

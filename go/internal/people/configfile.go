@@ -261,7 +261,7 @@ func (s *Settings) Spaces() *spaceBook { return s.spaces }
 // for any other key, and where s or its spaces' files are not there. What
 // a commit message's word is judged by, at the read side (access's
 // storeOrSpace, userFolderPlace) and the write side (store's land,
-// place.StoreLayout.HideOtherStores) alike.
+// place.HideOtherStores) alike.
 func (s *Settings) Names(key string) bool {
 	if s == nil {
 		return false

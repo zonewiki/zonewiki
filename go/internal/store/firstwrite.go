@@ -343,7 +343,7 @@ func landingRels(sl storage.Landing) []string {
 func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 	f := storeFolder{key: string(key), dir: dir}
 	parent := path.Dir(f.key)
-	if folder, ok := place.SpaceStores.PrivateStoresFolder(path.Base(parent)); ok && folder == parent {
+	if folder, ok := place.PrivateStoresFolder(path.Base(parent)); ok && folder == parent {
 		f.user, f.name = path.Base(parent), path.Base(f.key)
 	}
 	return f

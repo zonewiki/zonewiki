@@ -28,7 +28,7 @@ func TestAttributesStayWholeWhenAWriteFails(t *testing.T) {
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 			t.Fatal(err)
 		}
-		NoDeltaForUploadsIn(dir, place.SpaceStores.UploadFolderGlobs(), "main", false)
+		NoDeltaForUploadsIn(dir, place.UploadFolderGlobs(), "main", false)
 		// Under -cover the test binary writes its counts as it ends.
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &before); err != nil {
 			t.Fatal(err)

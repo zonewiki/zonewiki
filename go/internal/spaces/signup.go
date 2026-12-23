@@ -192,7 +192,7 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 	if sps.wasRemoved(name) || sps.leftStateFiles(name) || sps.namedInTasks(name) {
 		return true
 	}
-	folder, ok := sps.Layout().PrivateStoresFolder(name)
+	folder, ok := place.PrivateStoresFolder(name)
 	if !ok || sps.FolderLies(folder) { // !ok: no user's name, so none to give
 		return true
 	}

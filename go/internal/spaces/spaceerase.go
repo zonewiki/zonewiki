@@ -59,7 +59,7 @@ func (sps *Spaces) deletingOf(file string) (c closing, ok bool) {
 	if !private || strings.Contains(user, "/") {
 		return sps.closingOf(file)
 	}
-	_, ok = sps.Layout().PrivateSpaceFolder(user, "")
+	_, ok = place.PrivateSpaceFolder(user, "")
 	return closing{user: user}, ok && user != ""
 }
 
@@ -413,7 +413,7 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error 
 func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error {
 	key := string(si.Key)
 	if owner := si.Erase.Owner; owner != "" {
-		if home, _ := sps.Layout().PrivateSpaceFolder(owner, ""); key == home {
+		if home, _ := place.PrivateSpaceFolder(owner, ""); key == home {
 			return nil
 		}
 		return sps.RemoveHeldSpaceFile(h, PrivateSpaceFile(owner, key[strings.LastIndex(key, "/")+1:]))

@@ -88,7 +88,7 @@ type SpaceErased struct {
 // format, kind, id and user are checked: check).
 func (f spaceIntentFile) checkErase() error {
 	key, e := f.Key, f.Erase
-	owner, _ := place.SpaceStores.FolderOwner(string(key))
+	owner, _ := place.FolderOwner(string(key))
 	user, _ := owner.User()
 	switch {
 	case !repoKeyOK(string(key)) || key == mainStore:

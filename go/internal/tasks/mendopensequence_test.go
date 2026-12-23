@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -53,7 +54,7 @@ func mendOpenDeleted(t *testing.T, part int, after func(cn *Tasks) error) (*Task
 
 // mendOpenNote: where garden keeps the file of the task id (partContent's).
 func mendOpenNote(cn *Tasks, id string) string {
-	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(cn.Layout().OwnerFolder(taskmodel.SpaceOwner("garden")), id))), "note.txt")
+	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("garden")), id))), "note.txt")
 }
 
 // mendOpenLog: what f writes in Zonewiki's log. It swaps os.Stderr, the

@@ -38,7 +38,7 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err != nil {
 		return nil, err
 	}
-	globs := g.st.Layout().UploadFolderGlobs()
+	globs := place.UploadFolderGlobs()
 	for _, r := range rs {
 		history.NoDeltaForUploadsIn(r.dir(), globs, place.StoreFolder(string(r.key)), g.st.Cfg.Sync)
 	}

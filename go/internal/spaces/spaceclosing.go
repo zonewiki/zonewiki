@@ -34,7 +34,7 @@ func (sps *Spaces) closingOf(file string) (c closing, ok bool) {
 		return closing{name: file}, ok
 	}
 	user, name, _ := strings.Cut(of, "/")
-	_, ok = sps.Layout().PrivateSpaceFolder(user, name)
+	_, ok = place.PrivateSpaceFolder(user, name)
 	return closing{user, name}, ok && user != "" && place.MakeablePrivateSpaceName(name)
 }
 
@@ -63,7 +63,7 @@ func (c closing) owner() access.Owner {
 
 // key: the space's store key, as an open sequence names it.
 func (c closing) key(l place.StoreLayout) string {
-	if key, ok := l.PrivateSpaceFolder(c.user, c.name); ok && c.user != "" {
+	if key, ok := place.PrivateSpaceFolder(c.user, c.name); ok && c.user != "" {
 		return key
 	}
 	return c.name

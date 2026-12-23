@@ -145,7 +145,7 @@ func adoptNames(names []string, all int) string {
 // with none, whoever its member list takes in once it has entries.
 func (r *adoptRun) adoptReaders() string {
 	if r.kind != adopt.KindMade {
-		if owner, ok := place.SpaceStores.FolderOwner(r.key); ok {
+		if owner, ok := place.FolderOwner(r.key); ok {
 			if user, ok := owner.User(); ok {
 				return "its user " + user + " alone"
 			}

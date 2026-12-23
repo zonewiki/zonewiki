@@ -15,7 +15,7 @@ func startHomeMade(t *testing.T, wk *Wiki) bool {
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(wk.Store.Layout().Home(place.Everyone()))+".md")
+	file := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(place.Everyone().Home())+".md")
 	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}

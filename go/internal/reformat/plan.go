@@ -283,7 +283,7 @@ func (pl *Plan) moved(rel string) (key, folder, rest string, ok bool) {
 // spaces, a private space home). Not what stops a reserved name: groups
 // and home have keys; table refuses those not renamed.
 func (pl *Plan) key(p place.Place) (string, bool) {
-	return place.SpaceStores.Folder(pl.renamed(p))
+	return pl.renamed(p).Folder()
 }
 
 // renamed: p with the new name the run gives it, else as it is (an

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -28,10 +29,10 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
-	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(st.Layout().OwnerFolder(taskmodel.SharedOwner()), "t1"), "a.png")))
+	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), "t1"), "a.png")))
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, _, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
-	to := layouttest.TaskUpload(st.Layout().OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png")
+	to := layouttest.TaskUpload(place.OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png")
 	// Across two stores on git a copy and the old file's removal, in
 	// SQLite's one store a move.
 	carried := err == nil && len(writes) == 2 && writes[0].Rel == to && writes[1].Rel == storeRel(cn, from)

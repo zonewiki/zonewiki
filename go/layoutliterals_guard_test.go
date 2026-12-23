@@ -81,7 +81,7 @@ func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
 	slices.Sort(found)
 	if len(found) > 0 {
 		t.Errorf("a path under spaces/ is a string literal outside package place and package access:\n%s\n"+
-			"Spell it with the wiki's layout (Store.Layout()): l.SpaceFolder(name), l.UserFolder(name), l.PrivateSpaceFolder(user, space), l.PrivateStoresFolder(user) or l.MainFolder(); "+
+			"Spell it with package place: place.SpaceFolder(name), place.UserFolder(name), place.PrivateSpaceFolder(user, space), place.PrivateStoresFolder(user) or place.MainFolder(); "+
 			"place.SpacesDir for the first name of an upload's older address; "+
 			"or, where the literal is no path of the wiki's pages, list its file and value in layoutLiteralExceptions with why.", strings.Join(found, "\n"))
 	}

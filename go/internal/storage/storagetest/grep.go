@@ -22,20 +22,20 @@ import (
 // spaces, in a main page named as a space's folder, in a binary page, and
 // in what is no page.
 var grepWiki = map[string]string{
-	"main/index.md":        "# Home\nfind me\n",
-	"main/a.md":            "find me\n",
-	"main/a-b.md":          "find me\n",
-	"main/dev.md":          "find me in main\n",
-	"main/bin.md":          "find me\x00\n",
-	"main/notes/a.md":      "find me\nfind you\n",
-	"main/notes/deep/b.md": "fiind me\n",
-	"main/notes-x/c.md":    "no\nfind me",
-	place.SpaceStores.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
-	alice + "/e.md":         "find me\n",
-	alice + "/_assets/u.md": "find me\n",
-	"main/_x/page.md":       "find me\n",
-	"main/notes/a.txt":      "find me\n",
-	".git/HEAD.md":          "find me\n",
+	"main/index.md":                    "# Home\nfind me\n",
+	"main/a.md":                        "find me\n",
+	"main/a-b.md":                      "find me\n",
+	"main/dev.md":                      "find me in main\n",
+	"main/bin.md":                      "find me\x00\n",
+	"main/notes/a.md":                  "find me\nfind you\n",
+	"main/notes/deep/b.md":             "fiind me\n",
+	"main/notes-x/c.md":                "no\nfind me",
+	place.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
+	alice + "/e.md":                    "find me\n",
+	alice + "/_assets/u.md":            "find me\n",
+	"main/_x/page.md":                  "find me\n",
+	"main/notes/a.txt":                 "find me\n",
+	".git/HEAD.md":                     "find me\n",
 }
 
 // grepContractStore: a store of grepWiki its Maker made, as a Grepper.
@@ -103,7 +103,7 @@ func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) 
 		`In("main/notes/~x")`:             storage.In("main/notes/~x"),
 		`In("main").But("main/_x/page")`:  storage.In("main").But("main/_x/page"),
 		`Under("main/notes").But(deep)`:   storage.Under("main/notes").But("main/notes/deep"),
-		`Whole().But("dev")`:              storage.Whole().But(place.SpaceStores.SpaceFolder("dev")),
+		`Whole().But("dev")`:              storage.Whole().But(place.SpaceFolder("dev")),
 		`In("main").And(Under(n).But(d))`: storage.In("main").And(storage.Under("main/notes").But("main/notes/deep")),
 	} {
 		for _, pattern := range []string{"find", "("} {
@@ -119,7 +119,7 @@ func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) 
 // page and what is no page left out.
 func grepContractOrder(t *testing.T, ctx context.Context, g storage.Grepper) {
 	hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find (me|you)", In: storage.Whole()})
-	want := fmt.Sprint([]string{place.SpaceStores.SpaceFolder("dev") + "/d:2:find me", "main/a:1:find me", "main/a-b:1:find me", "main/dev:1:find me in main", "main/index:2:find me",
+	want := fmt.Sprint([]string{place.SpaceFolder("dev") + "/d:2:find me", "main/a:1:find me", "main/a-b:1:find me", "main/dev:1:find me in main", "main/index:2:find me",
 		"main/notes-x/c:2:find me", "main/notes/a:1:find me", "main/notes/a:2:find you", alice + "/e:1:find me"})
 	if got := fmt.Sprint(grepContractSlugs(hits)); err != nil || got != want {
 		t.Errorf("%s, %v; want %s", got, err, want)
@@ -130,7 +130,7 @@ func grepContractOrder(t *testing.T, ctx context.Context, g storage.Grepper) {
 // are in main/), a page left out of an In part not read, though a folder of
 // its name is (an unseen main page "dev" and a seen space).
 func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
-	dev := place.SpaceStores.SpaceFolder("dev")
+	dev := place.SpaceFolder("dev")
 	for name, c := range map[string]struct {
 		scope storage.Scope
 		hits  []string
@@ -154,7 +154,7 @@ func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 // grepContractDialect: what extended regexes, PCRE and RE2 read alike,
 // each pattern with the hits it gives in dev and main/notes.
 func grepContractDialect(t *testing.T, ctx context.Context, g storage.Grepper) {
-	dev := place.SpaceStores.SpaceFolder("dev")
+	dev := place.SpaceFolder("dev")
 	in := storage.Under(dev).And(storage.Under("main/notes"))
 	for _, c := range []struct {
 		pattern string

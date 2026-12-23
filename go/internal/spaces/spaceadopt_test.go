@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -81,7 +82,7 @@ func TestAdoptSpaceChecks(t *testing.T) {
 			spacesWriteSpace(t, wk, "barn", "members = frank:owns\nended = yes\n")
 		}},
 		{name: "made, a watch", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
-			nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+wk.Layout().SpaceFolder("barn")+`/plan":1}}`)
+			nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+place.SpaceFolder("barn")+`/plan":1}}`)
 		}},
 		{name: "made, a connection", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
 			nameTakenWrite(t, wk.GrantsPath(), "{not json")
@@ -396,7 +397,7 @@ func TestAdoptChecksListingFileThere(t *testing.T) {
 	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
 	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
 	adoptPut(t, wk, ".zone/spaces/~zed/journal", "title = Days\n")
-	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+wk.Layout().SpaceFolder("barn")+`/plan":1}}`)
+	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+place.SpaceFolder("barn")+`/plan":1}}`)
 	for key, given := range map[string][]people.SpaceEntry{"barn": gone, "~/zed/journal": nil} {
 		if r := wk.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) > 0 {
 			t.Errorf("%s, its file there: %v", key, r)
@@ -412,7 +413,7 @@ func TestAdoptChecksListingFileThere(t *testing.T) {
 	if r := bare.AdoptSpaceChecks("barn", "", nil, AdoptListing); len(r) == 0 {
 		t.Error("barn, no file: a list of entries without an owner passed")
 	}
-	nameTakenWrite(t, bare.WatchPath("bob"), `{"watch":{"`+bare.Layout().SpaceFolder("barn")+`/plan":1}}`)
+	nameTakenWrite(t, bare.WatchPath("bob"), `{"watch":{"`+place.SpaceFolder("barn")+`/plan":1}}`)
 	if r := bare.AdoptSpaceChecks("barn", "", entries(t, bare, "alice:owns"), AdoptListing); len(r) == 0 {
 		t.Error("barn, no file: a watch naming it passed")
 	}

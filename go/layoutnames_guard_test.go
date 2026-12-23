@@ -57,7 +57,7 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 		{"if l == place.SpaceStores { return }", false},
 		{"if place.SpaceStores != l { return }", false},
 		{"switch l { case place.SpaceStores: }", false},
-		{"return l.UserFolder(name)", false},
+		{"return place.UserFolder(name)", false},
 	} {
 		src := "package x\n\nfunc g() {\n" + c.body + "\n}\n"
 		found := layoutNamesFound("internal/web/x.go", src, map[layoutFunc]bool{})
@@ -92,16 +92,7 @@ var layoutTodayFolders = []string{"internal/storage/storagetest/", "internal/lay
 // elsewhere today's layout on disk.
 var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/pagepaths.go", "Access.SpaceStoreRules"}: "adopt runs on format 4 alone, where a space is a store of its own: the rules its folder's paths are judged by are SpaceStores'",
-	{"internal/adopt/name.go", "KeyKind"}:                      "adopt runs on format 4 alone (design-8 4.1): a key's owner read as one store per space reads it (FolderOwner)",
-	{"adoptreport.go", "adoptRun.adoptReaders"}:                "adopt runs on format 4 alone (design-8 4.1): a private or personal space's user read from its key as KeyKind reads it (FolderOwner)",
-	{"internal/access/place.go", "SpaceStoresPlaceOf"}:         "the layout's reading itself, free of an Access, for PlaceOf and the format's readers check",
-	{"internal/reformat/plan.go", "Plan.key"}:                  "the format's plan: a space's store's key in the new layout",
-	{"internal/reformat/state.go", "usersPrefix"}:              "the format's rewrite: a noshare folder of or holding the users' read under the old layout (oldlayout.go), written under the new",
 	{"internal/reformat/uploads.go", "linkRewrite.upload"}:     "the format's rewrite: an upload link of a page's own space written relative under the new layout",
-	{"transfer.go", "countPages"}:                              "an import's tree as the archive's layout keeps it on disk (design-R7, R7h's list)",
-	{"internal/spaces/spacetransfer.go", "SpaceFileOf"}:        "the file of an archive's repository, which only a wiki kept per space has",
-	{"transferstate.go", "spaceFiles.reposKnown"}:              "an archive's repositories in users' and spaces' folders, which only a wiki kept per space has (no wiki's Store yet)",
-	{"transfer.go", "importRun.writeState"}:                    "an import's repositories given the uploads' globs of the archive's layout, read from its list (no wiki's Store yet)",
 	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}: "the tests' split of a wiki among stores (store.Store.SplitStores)",
 }
 
@@ -228,14 +219,15 @@ func layoutNamesHasPrefix(s string, prefixes []string) bool {
 // A private space's folder is the layout's (PrivateSpaceFolder), never a
 // user's folder joined to a name: under SpaceStores the personal space's
 // folder is ~/alice/home, and a private space ~/alice/journal lies beside
-// it, not in it (design-R7, F6). A join is UserFolder(…) (a layout's, or
-// any function so named) followed, anywhere in a chain of +, by a string
-// starting "/" with a name after it in the literal or in what is added
-// next; or handed to path.Join or filepath.Join with more after it, or to
-// fmt.Sprintf with a "/" and more after a verb (userFolderJoins). A prefix
-// alone, UserFolder(…) + "/" as the last operand, is no join. Package place,
-// which spells the folders, and the fixtures that build today's folders
-// (layoutTodayFolders) are not read; nor are tests.
+// it, not in it (design-R7, F6). A join is UserFolder(…) (package
+// place's, or any function so named) followed, anywhere in a chain of +,
+// by a string starting "/" with a name after it in the literal or in what
+// is added next; or handed to path.Join or filepath.Join with more after
+// it, or to fmt.Sprintf with a "/" and more after a verb
+// (userFolderJoins). A prefix alone, UserFolder(…) + "/" as the last
+// operand, is no join. Package place, which spells the folders, and the
+// fixtures that build today's folders (layoutTodayFolders) are not read;
+// nor are tests.
 func TestNoUserFolderIsJoinedToAName(t *testing.T) {
 	read := 0
 	for _, file := range layoutNamesFiles(t) {
@@ -258,24 +250,24 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 		expr    string
 		refused bool
 	}{
-		{`l.UserFolder(user) + "/" + space`, true},
-		{`l.UserFolder(user) + "/journal"`, true},
-		{`place.SpaceStores.UserFolder(u) + "/" + s + "/index"`, true},
-		{`(l.UserFolder(user) + "/") + space`, true},
-		{`"x" + l.UserFolder(u) + "/" + s`, true},
-		{`path.Join(l.UserFolder(u), s)`, true},
-		{`filepath.Join(data, l.UserFolder(u), s)`, true},
-		{`fmt.Sprintf("%s/%s", l.UserFolder(u), s)`, true},
-		{`fmt.Sprintf("%s/journal", l.UserFolder(u))`, true},
-		{`strings.ToLower(l.UserFolder(u)+"/"+s) + ".md"`, true},
-		{`"x" + path.Join(l.UserFolder(u), s)`, true},
-		{`"x" + fmt.Sprintf("%s/%s", l.UserFolder(u), s)`, true},
-		{`filepath.Join(data, l.UserFolder(u))`, false},
-		{`fmt.Sprintf("%s/", l.UserFolder(u))`, false},
-		{`strings.CutPrefix(p, l.UserFolder(user)+"/")`, false},
-		{`"in " + l.UserFolder(user) + "/"`, false},
-		{`l.PrivateSpaceFolder(user, space)`, false},
-		{`l.SpaceFolder(name) + "/" + rest`, false},
+		{`place.UserFolder(user) + "/" + space`, true},
+		{`place.UserFolder(user) + "/journal"`, true},
+		{`place.UserFolder(u) + "/" + s + "/index"`, true},
+		{`(place.UserFolder(user) + "/") + space`, true},
+		{`"x" + place.UserFolder(u) + "/" + s`, true},
+		{`path.Join(place.UserFolder(u), s)`, true},
+		{`filepath.Join(data, place.UserFolder(u), s)`, true},
+		{`fmt.Sprintf("%s/%s", place.UserFolder(u), s)`, true},
+		{`fmt.Sprintf("%s/journal", place.UserFolder(u))`, true},
+		{`strings.ToLower(place.UserFolder(u)+"/"+s) + ".md"`, true},
+		{`"x" + path.Join(place.UserFolder(u), s)`, true},
+		{`"x" + fmt.Sprintf("%s/%s", place.UserFolder(u), s)`, true},
+		{`filepath.Join(data, place.UserFolder(u))`, false},
+		{`fmt.Sprintf("%s/", place.UserFolder(u))`, false},
+		{`strings.CutPrefix(p, place.UserFolder(user)+"/")`, false},
+		{`"in " + place.UserFolder(user) + "/"`, false},
+		{`place.PrivateSpaceFolder(user, space)`, false},
+		{`place.SpaceFolder(name) + "/" + rest`, false},
 	} {
 		src := "package x\n\nvar v = " + c.expr + "\n"
 		if found := userFolderJoins("internal/web/x.go", src); (len(found) > 0) != c.refused {
@@ -299,7 +291,7 @@ func userFolderJoins(file, src string) []string {
 	}
 	var found []string
 	refuse := func(n ast.Node) {
-		found = append(found, fset.Position(n.Pos()).String()+": a user's folder joined to a name: ask the layout's PrivateSpaceFolder (or PrivateStoresFolder)")
+		found = append(found, fset.Position(n.Pos()).String()+": a user's folder joined to a name: ask place.PrivateSpaceFolder (or PrivateStoresFolder)")
 	}
 	var visit func(n ast.Node) bool
 	visit = func(n ast.Node) bool {

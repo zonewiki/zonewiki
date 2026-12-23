@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -46,7 +47,7 @@ func (nw *News) Tellables(user access.Asker, slug string) (names []string, group
 		return nil, nil
 	}
 	for _, g := range nw.SpacesFor(user) {
-		p, _ := nw.PlaceAt(nw.Layout().SpaceFolder(g))
+		p, _ := nw.PlaceAt(place.SpaceFolder(g))
 		if who := nw.SeersAmong(s, p, names); len(who) > 0 {
 			groups = append(groups, TellGroup{g, who})
 		}

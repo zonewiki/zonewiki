@@ -62,7 +62,7 @@ type AdoptRefusal struct{ Word, Text string }
 // a taker's; at AdoptListing with the space's file there, the file names
 // the members, and the entries and the user aren't asked (adoptKindRows).
 func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, at AdoptResume) []AdoptRefusal {
-	owner, ok := sps.Layout().FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
 		return []AdoptRefusal{{Word: "name", Text: fmt.Sprintf("%q is no space's folder adopt takes", key)}}
 	}
@@ -201,7 +201,7 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entrie
 // left as it is, no error: left says of it, for the caller to say
 // (adoptFileLeft); "" where the file is written or there is none.
 func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string, entries []people.SpaceEntry) (left string, err error) {
-	owner, ok := sps.Layout().FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
 		return "", fmt.Errorf("%q is no space's folder adopt takes", key)
 	}
@@ -366,7 +366,7 @@ func (k placeKept) Error() string {
 // is adopt's to take, its history with it, never --existing-folder's
 // (check S4).
 func (sps *Spaces) folderHoldsOthersGit(name string) bool {
-	folder := sps.Layout().SpaceFolder(name)
+	folder := place.SpaceFolder(name)
 	if there, err := sps.StoreRepoThere(folder); err == nil && !there {
 		return false
 	}

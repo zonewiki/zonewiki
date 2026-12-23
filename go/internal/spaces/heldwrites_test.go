@@ -63,7 +63,7 @@ func writeSettings(t *testing.T, wk *spacesTestWiki, path, text string) {
 func TestAWriteIsRefusedAtOnceByAChange(t *testing.T) {
 	t.Parallel()
 	bob := access.AsUser("bob")
-	page := place.SpaceStores.SpaceFolder("recipes") + "/soup"
+	page := place.SpaceFolder("recipes") + "/soup"
 	recipes := access.SpacePlace("recipes")
 	for name, change := range map[string]func(*testing.T, *spacesTestWiki, string){
 		"lowered to read": func(t *testing.T, wk *spacesTestWiki, _ string) {

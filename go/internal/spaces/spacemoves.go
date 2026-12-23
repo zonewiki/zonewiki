@@ -71,9 +71,9 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 	}
 	var folders []string
 	for _, p := range append(sps.SpacePlaces(user), sps.PrivatePlaces(user)...) {
-		folders = append(folders, l.LinkedFolder(p))
+		folders = append(folders, p.LinkedFolder())
 	}
-	top := l.MainFolder() + "/" + rest // the main space's
+	top := place.MainFolder() + "/" + rest // the main space's
 	var out []ShareTarget
 	for _, t := range append(access.Prefixed(folders, rest), top) {
 		to := sps.PlaceOf(t)
@@ -94,7 +94,7 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 // false for no one's, which has no folder, and for a slug that is the
 // folder itself or outside it.
 func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bool) {
-	f, kept := l.Folder(from)
+	f, kept := from.Folder()
 	if !kept {
 		return "", false
 	}

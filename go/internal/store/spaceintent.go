@@ -248,7 +248,7 @@ func (st *Store) goingSpaces(was map[place.Place]string) map[place.Place]string 
 		st.goingSaid.Answered(sequencesFolder, "")
 	}
 	for _, si := range open {
-		if p, ok := st.Layout().SpaceAt(string(si.Key)); ok {
+		if p, ok := place.SpaceAt(string(si.Key)); ok {
 			going[p] = si.ID
 		}
 	}

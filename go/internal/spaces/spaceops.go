@@ -124,7 +124,7 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if there, _ := sps.SpaceFileThere(name); there {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	folder := sps.Layout().SpaceFolder(name)
+	folder := place.SpaceFolder(name)
 	if sps.FolderLies(folder) || sps.FolderHasHistory(folder) {
 		return true
 	}
@@ -158,7 +158,7 @@ func (sps *Spaces) grantsName(name string) bool {
 // name would tell a stranger's news. content's WatchesUnder reads every
 // file from disk; one that can't be read names every name.
 func (sps *Spaces) watchesName(name string) bool {
-	return sps.WatchesUnder(sps.Layout().SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#")
+	return sps.WatchesUnder(place.SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#")
 }
 
 // CheckSpaceEntries: why the entries can't be a space's member list, nil
@@ -808,9 +808,9 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	}
 	switch {
 	case folderExists && sps.folderHoldsOthersGit(name):
-		return "", refusal.Refuse(msgSpaceFolderHoldsGit, sps.Layout().SpaceFolder(name), name)
+		return "", refusal.Refuse(msgSpaceFolderHoldsGit, place.SpaceFolder(name), name)
 	case folderExists && !sps.spaceFolderHolds(name):
-		return "", refusal.Refuse(msgSpaceNoFolderToTake, sps.Layout().SpaceFolder(name))
+		return "", refusal.Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
 	case folderExists && !sps.FolderFreeToTake(name):
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	case !folderExists && sps.SpaceNameTaken(name):
@@ -832,7 +832,7 @@ func (sps *Spaces) spaceFolderHolds(name string) bool {
 	if !sps.TakesFolders() {
 		return false
 	}
-	rel := sps.Layout().SpaceFolder(name)
+	rel := place.SpaceFolder(name)
 	held, notFolder, err := sps.FolderUse(rel)
 	if err != nil || notFolder {
 		return false

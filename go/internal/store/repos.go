@@ -296,9 +296,8 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 // asks the store gets its error.
 func (st *Store) KeptWhole() bool { return openStore != nil }
 
-// Layout: the wiki's layout of paths (repos.layout), which StoreOf
-// reads too: place.SpaceStores, but where a test set another
-// (SplitStores).
+// Layout: the wiki's layout of paths (repos.layout): place.SpaceStores,
+// but where a test set another (SplitStores).
 func (st *Store) Layout() place.StoreLayout {
 	st.repos.Lock()
 	defer st.repos.Unlock()

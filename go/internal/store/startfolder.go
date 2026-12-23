@@ -353,7 +353,7 @@ func (st *Store) logNoOnes(noOnes []string) error {
 	if err != nil {
 		return fmt.Errorf("%s can't be listed, to see what in it is no store's: %v", st.Cfg.Data, err)
 	}
-	users, _ := place.SpaceStores.UsersFolder()
+	users, _ := place.UsersFolder()
 	for _, e := range es {
 		name := e.Name()
 		if name == people.StateDirName || name == OldFormatFileName || name == users ||

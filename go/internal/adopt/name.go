@@ -40,7 +40,7 @@ func KeyKind(key string) (string, error) {
 	case slices.Contains(place.ReservedSpaceNames, key):
 		return refuse("%s is a name no made space may have where each space is a repository of its own", key)
 	}
-	owner, ok := place.SpaceStores.FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	if !ok { // storeKey took it, so not reached: refused, never the zero owner's made space
 		return refuse("%q is no space's folder as Zonewiki names one", key)
 	}

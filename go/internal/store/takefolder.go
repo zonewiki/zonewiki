@@ -161,7 +161,7 @@ func splitWikiErrorIn(data string) error {
 // file named as a store (a stray file) are not looked at. An error, with the entry, where one can't be looked at: never read
 // as none.
 func storeRepoIn(data, except string) (string, error) {
-	users, _ := place.SpaceStores.UsersFolder()
+	users, _ := place.UsersFolder()
 	if _, err := os.Lstat(filepath.Join(data, filepath.FromSlash(users))); !errors.Is(err, fs.ErrNotExist) {
 		return users, err
 	}
@@ -502,7 +502,7 @@ func keptListed(at scanStart, s *Settings, failed error) scanRead {
 // keyFolder: the store key as storeFolders lists its folder (a folder):
 // at the wiki's top, or a user's in ~/<user>/.
 func keyFolder(key storage.StoreKey) storeFolder {
-	users, _ := place.SpaceStores.UsersFolder()
+	users, _ := place.UsersFolder()
 	rest, ok := strings.CutPrefix(string(key), users+"/")
 	if !ok {
 		return storeFolder{key: string(key), dir: true}
@@ -574,13 +574,13 @@ func storeFolders(data string) ([]storeFolder, error) {
 		return nil, err
 	}
 	found := storeFoldersIn(top, "", "")
-	usersFolder, _ := place.SpaceStores.UsersFolder()
+	usersFolder, _ := place.UsersFolder()
 	users, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(usersFolder)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	for _, u := range users {
-		folder, ok := place.SpaceStores.PrivateStoresFolder(u.Name())
+		folder, ok := place.PrivateStoresFolder(u.Name())
 		switch {
 		case !ok || !place.UserNameRE.MatchString(u.Name()):
 			if low := strings.ToLower(u.Name()); low != u.Name() && place.UserNameRE.MatchString(low) {
@@ -589,7 +589,7 @@ func storeFolders(data string) ([]storeFolder, error) {
 			}
 			continue
 		case !u.IsDir():
-			found = append(found, storeFolder{key: place.SpaceStores.UserFolder(u.Name()), user: u.Name(), userNoFolder: true})
+			found = append(found, storeFolder{key: place.UserFolder(u.Name()), user: u.Name(), userNoFolder: true})
 			continue
 		}
 		entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(folder)))
@@ -719,7 +719,7 @@ func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage
 	}
 	keys := []storage.StoreKey{storage.StoreKey(f.key)}
 	for _, name := range s.Spaces().PrivateKeptNames(f.user) {
-		if k, ok := place.SpaceStores.PrivateSpaceFolder(f.user, name); ok {
+		if k, ok := place.PrivateSpaceFolder(f.user, name); ok {
 			keys = append(keys, storage.StoreKey(k))
 		}
 	}
@@ -745,7 +745,7 @@ func storeListed(s *Settings, f storeFolder) (bool, error) {
 		return f.key == place.MainSpaceName || book.Space(f.key) != nil, nil
 	case s.Users[f.user] == nil:
 		return false, nil
-	case f.key == place.SpaceStores.UserFolder(f.user), book.PrivateKept(f.user, f.name) != nil:
+	case f.key == place.UserFolder(f.user), book.PrivateKept(f.user, f.name) != nil:
 		return true, nil
 	}
 	if _, unread := book.PrivateUnread(f.user, path.Join(f.name, "x")); unread {

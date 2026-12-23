@@ -174,7 +174,7 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 		if p.Kind == place.OfGuide {
 			p = place.Everyone() // the guide lies in the main space's folder
 		}
-		want, has := place.SpaceStores.Folder(p)
+		want, has := p.Folder()
 		if ok != has {
 			t.Errorf("%s: laid out %v, PlaceOf %+v has a folder %v", old, ok, p, has)
 			continue

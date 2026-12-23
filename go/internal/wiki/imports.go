@@ -257,7 +257,7 @@ const ImportForPrivate = "private:"
 // it, never the zip's folder instead.
 func (wk *Wiki) importFolderNamed(typed, zip string) (string, error) {
 	if typed = strings.TrimSpace(typed); typed != "" {
-		if folder := wk.Store.Layout().Slug(typed); folder != "" {
+		if folder := place.Slug(typed); folder != "" {
 			return folder, nil
 		}
 		return "", pages.NameUnusable(wk.Store.Layout(), typed)
@@ -282,7 +282,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) (string,
 	space, isPrivateSpace := strings.CutPrefix(who, ImportForPrivate)
 	switch {
 	case who == "":
-		if own := wk.Store.Layout().MainFolder(); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := place.MainFolder(); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	case who == "private":
@@ -301,7 +301,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) (string,
 			folder = own + "/" + folder
 		}
 	case isGroup:
-		if own := wk.Store.Layout().SpaceFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := place.SpaceFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	}

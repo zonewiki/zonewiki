@@ -1529,18 +1529,18 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("everyone's", "main/notes/")
 	task("everyone's", taskmodel.SharedOwner())
 	for _, user := range []string{"alice", "bob"} {
-		pages(user+"'s", place.SpaceStores.UserFolder(user)+"/")
+		pages(user+"'s", place.UserFolder(user)+"/")
 		task(user+"'s", taskmodel.UserOwner(user))
 	}
 	for _, group := range []string{"dev", "ops", "product"} {
-		pages(group+"'s", place.SpaceStores.SpaceFolder(group)+"/")
+		pages(group+"'s", place.SpaceFolder(group)+"/")
 		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
 	// No one's: a group nobody is in, a user there isn't, spaces/ (the
 	// old folder of the spaces, in no store now).
-	pages("no one's", place.SpaceStores.SpaceFolder("nobody")+"/")
+	pages("no one's", place.SpaceFolder("nobody")+"/")
 	task("no one's", taskmodel.SpaceOwner("nobody"))
-	pages("no one's", place.SpaceStores.UserFolder("ghost")+"/")
+	pages("no one's", place.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
 	pages("no one's", place.SpacesFolder()+"/")
 	// Everyone's: private/ and groups/ in the main space's folder, where
@@ -1549,7 +1549,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	pages("everyone's", "main/groups/dev/")
 	// Under the visitor's name: its folder is no user's, nor its tasks'
 	// place (OwnerPlace: no store keeps the visitor's).
-	pages("no one's", place.SpaceStores.UserFolder(store.Visitor)+"/")
+	pages("no one's", place.UserFolder(store.Visitor)+"/")
 	task("the visitor's", taskmodel.UserOwner(store.Visitor))
 	pages("everyone's", "main/"+place.TaskFilesDir+"/t1/") // a task's files: no doc is there, and were one, it is as its path says
 

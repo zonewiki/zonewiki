@@ -73,7 +73,7 @@ func (sps *Spaces) spacesOf(rq *shared.Req) []SpaceShown {
 		}
 	}
 	for _, p := range places {
-		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -102,7 +102,7 @@ func (sps *Spaces) endedSpaces(rq *shared.Req) []SpaceShown {
 	places := sps.EndedPlaces(user)
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
 	for _, p := range places {
-		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
+		if sp, ok := sps.spaceShown(user, path.Base(p.LinkedFolder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -243,12 +243,11 @@ func (c pageCounts) said(name string) said {
 // listed has no count, and takes no other's away.
 func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 	out := map[string]int{}
-	l := sps.Layout()
 	files, unlisted, err := rq.PagesApart(sps.Content.Shared)
-	spaces := l.SpaceFolder("") // what a made space's folder starts with: "spaces/", nothing
+	spaces := place.SpaceFolder("") // what a made space's folder starts with: "spaces/", nothing
 	for _, p := range files {
 		switch {
-		case l.InSpaceFolder(p.Slug) && !l.InUserFolder(p.Slug):
+		case place.InSpaceFolder(p.Slug) && !place.InUserFolder(p.Slug):
 			name, _, _ := strings.Cut(strings.TrimPrefix(p.Slug, spaces), "/")
 			out[name]++
 		case sps.PlaceOf(p.Slug).Shared():
@@ -256,9 +255,9 @@ func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 		}
 	}
 	return pageCounts{out, func(name string) bool {
-		folder := l.SpaceFolder(name)
+		folder := place.SpaceFolder(name)
 		if name == place.MainSpaceFile {
-			folder = l.MainFolder()
+			folder = place.MainFolder()
 		}
 		return err != nil || unlisted.Failed(folder)
 	}}

@@ -18,7 +18,7 @@ import (
 func TestNoDeltaForUploadsPerSpaceRepo(t *testing.T) {
 	t.Parallel()
 	inside := "_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"
-	spaces := place.SpaceStores.UploadFolderGlobs()
+	spaces := place.UploadFolderGlobs()
 	top := []string{"_assets", "spaces/*/_assets", "spaces/~/*/*/_assets"}
 	for _, c := range []struct {
 		globs []string
@@ -61,7 +61,7 @@ func TestNoDeltaForUploadsIsReadByGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		NoDeltaForUploadsIn(repo.Dir, place.SpaceStores.UploadFolderGlobs(), "main", false)
+		NoDeltaForUploadsIn(repo.Dir, place.UploadFolderGlobs(), "main", false)
 	}
 	b, err := os.ReadFile(path)
 	if want := "*.psd binary\n_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"; err != nil || string(b) != want {

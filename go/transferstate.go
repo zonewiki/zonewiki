@@ -382,7 +382,7 @@ func (f spaceFiles) reposKnown(repos, users []string) error {
 			"Correct the file in the wiki, then export again", strings.Join(f.refused, "; "))
 	}
 	for _, folder := range repos {
-		owner, _ := place.SpaceStores.FolderOwner(folder)
+		owner, _ := place.FolderOwner(folder)
 		user, mine := owner.User()
 		space, made := owner.Group()
 		file := spaces.SpaceFileOf(folder)

@@ -336,10 +336,10 @@ var TaskMarkDelay = 3 * time.Second
 // layout l: in the shared tasks' folder (main/_tasks) or in a _tasks
 // folder in a user's folder or a made space's (dev/_tasks).
 func taskFilesTouched(l place.StoreLayout, changed []string) bool {
-	shared := path.Join(l.MainFolder(), taskfiles.DirName)
+	shared := path.Join(place.MainFolder(), taskfiles.DirName)
 	for _, f := range changed {
 		if f == shared || strings.HasPrefix(f, shared+"/") ||
-			(l.InUserFolder(f) || l.InSpaceFolder(f)) && strings.Contains(f, "/"+taskfiles.DirName+"/") {
+			(place.InUserFolder(f) || place.InSpaceFolder(f)) && strings.Contains(f, "/"+taskfiles.DirName+"/") {
 			return true
 		}
 	}

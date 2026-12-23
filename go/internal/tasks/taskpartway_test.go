@@ -55,7 +55,7 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	all := cn.TaskFiles.EveryLocked()
 	cn.TaskFiles.Unlock()
 	for _, x := range all {
-		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(cn.Layout().OwnerFolder(x.Owner), x.ID))))
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(x.Owner), x.ID))))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +130,7 @@ func lookAtTasks(t *testing.T, cn *Tasks) taskDisk {
 		return nil
 	})
 	for _, o := range cn.TaskFiles.EveryOwner() {
-		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(cn.Layout().OwnerFolder(o)), place.TaskFilesDir))
+		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.OwnerFolder(o)), place.TaskFilesDir))
 		for _, e := range entries {
 			d.files[e.Name()] = append(d.files[e.Name()], o)
 		}

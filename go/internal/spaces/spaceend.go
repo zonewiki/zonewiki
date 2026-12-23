@@ -115,7 +115,7 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 	if err != nil {
 		return spaceEnd{}, err
 	}
-	from, ok := sps.Layout().Folder(sps.closingPlace(c))
+	from, ok := sps.closingPlace(c).Folder()
 	if !ok { // no folder of the space's: never the wiki's top read as one
 		return spaceEnd{}, refusal.Refuse(msgSpaceNoFolder, c.name)
 	}
@@ -373,7 +373,7 @@ func (sps *Spaces) restoreAsk(user access.Asker, c closing, sp people.Space) (*s
 		}
 		names = sps.RestoredBy(sps.closingPlace(c), user)
 	}
-	folder, ok := sps.Layout().Folder(sps.closingPlace(c))
+	folder, ok := sps.closingPlace(c).Folder()
 	if !ok { // no folder of the space's: nothing of the wiki's top said as its
 		return nil, refusal.Refuse(msgSpaceNoFolder, sp.Name)
 	}

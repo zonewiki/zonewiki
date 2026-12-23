@@ -132,7 +132,7 @@ func (st *Store) ListedRepos() ([]RepoMade, error) {
 	}
 	for user := range s.Users {
 		for _, name := range book.PrivateKeptNames(user) {
-			if key, ok := place.SpaceStores.PrivateSpaceFolder(user, name); ok && list[key] == (RepoMade{}) {
+			if key, ok := place.PrivateSpaceFolder(user, name); ok && list[key] == (RepoMade{}) {
 				list[key] = RepoMade{Key: key}
 			}
 		}

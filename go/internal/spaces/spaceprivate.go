@@ -140,7 +140,7 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *set
 	if people.SpaceTitleBad(title) {
 		return refusal.Refuse(msgSpaceTitleBad)
 	}
-	key, keyed := sps.Layout().PrivateSpaceFolder(user, name)
+	key, keyed := place.PrivateSpaceFolder(user, name)
 	var cut error
 	read := func(path string) people.Space { return people.ReadPrivateSpace(path, user, name) }
 	err := put(PrivateSpaceFile(user, name), read, func(f *settingsfile.File, was people.Space) {

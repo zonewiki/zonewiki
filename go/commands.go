@@ -766,7 +766,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	}
 	l := wk.Store.Layout()
 	var dirs []string
-	if home := l.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
+	if home := place.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
 		dirs = append(dirs, home)
 	}
 	beside, err := userSpacesBeside(l, func(under string) ([]string, error) {
@@ -788,14 +788,14 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 // folder they are in: ~/alice/journal beside ~/alice/home, each as
 // PrivateSpaceFolder names it, A-Z.
 func userSpacesBeside(l place.StoreLayout, folders func(under string) ([]string, error), name string) ([]string, error) {
-	top, ok := l.PrivateStoresFolder(name)
+	top, ok := place.PrivateStoresFolder(name)
 	if !ok {
 		return nil, nil
 	}
 	held, err := folders(top)
 	var out []string
 	for _, f := range held {
-		if pf, ok := l.PrivateSpaceFolder(name, path.Base(f)); ok && pf == f {
+		if pf, ok := place.PrivateSpaceFolder(name, path.Base(f)); ok && pf == f {
 			out = append(out, f)
 		}
 	}
@@ -1051,7 +1051,7 @@ func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error
 	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedExists && !existing {
 		if n, nerr := spaces.SpaceNameOf(name); nerr == nil && wk.Spaces.FolderFreeToTake(n) {
 			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
-				"give it one with zonewiki space add %s --existing-folder +ENTRY…", wk.Store.Layout().SpaceFolder(n), n)
+				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
 		}
 	}
 	if err != nil {
