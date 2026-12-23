@@ -2666,6 +2666,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.FlushUsageSoon":            true,
 	"internal/web Store.GitSetup":                  true,
 	"internal/web Store.InFlight":                  true,
+	"internal/web Store.LastLook":                  true, // a stamp, set by tests alone: whether the next request looks at the settings file again; no access
 	"internal/web Store.LatestSettings":            true,
 	"internal/web Store.Layout":                    true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given
 	"internal/web Store.LoadUsage":                 true,

@@ -76,7 +76,7 @@ func newHeldBackWiki(t *testing.T) *heldBackWiki {
 // look at the settings comes between, which would take dev for closed.
 func (d *heldBackWiki) heldBack(text string) {
 	d.t.Helper()
-	d.wk.Spaces.LastLook = time.Now().Add(time.Hour)
+	d.wk.Store.LastLook = time.Now().Add(time.Hour)
 	dir := d.wk.Store.StatePath("sequences", "00000000000000aa")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		d.t.Fatal(err)
