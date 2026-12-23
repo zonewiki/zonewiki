@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -12,27 +13,36 @@ import (
 // editor's page names and another space's folder. Bob, who is in it, is
 // answered an error where the answer would miss dev's pages unsaid; a page
 // says so in place of its backlinks, and main's folder is his all the same.
-func TestPagesOpenPastAnUnlistedSpace(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"main/m": "# M\n\n[[n]]\n", "main/n": "# Linking\n\n[[m]] [[tasks: list=mine]]\n"})
-	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
-	a, b := "# A\n", "# B\n"
-	wikitest.LandTexts(t, wk, "bob", "Add dev's pages", map[string]*string{"dev/a.md": &a, "dev/b.md": &b})
-	wikitest.Unlisted(t, wk, "dev", "dev/b")
+// Which lists there are rests on dev's lists, not its pages: a name no
+// list has is an error for bob while those can't be read.
+func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
+	unlisted := func(shut func(wk *wiki.Wiki)) *wiki.Wiki {
+		wk := wikitest.New(t, map[string]string{"main/m": "# M\n\n[[n]]\n", "main/n": "# Linking\n\n[[m]] [[tasks: list=mine]]\n"})
+		wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
+		a, b, lists := "# A\n", "# B\n", `{"lists": [{"name": "team"}]}`+"\n"
+		wikitest.LandTexts(t, wk, "bob", "Add dev's pages", map[string]*string{"dev/a.md": &a, "dev/b.md": &b, "dev/_tasks/lists.json": &lists})
+		shut(wk)
+		return wk
+	}
+	pages := unlisted(func(wk *wiki.Wiki) { wikitest.Unlisted(t, wk, "dev", "dev/b") })
+	lists := unlisted(func(wk *wiki.Wiki) { wikitest.TasksUnread(t, wk, "dev", "lists.json") })
 	for _, c := range []struct {
+		wk          *wiki.Wiki
 		who, target string
 		code        int
 		has         string
 	}{
-		{"alice", "/page/main/m", http.StatusOK, "Linking"},
-		{"alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
-		{"alice", "/api/pages", http.StatusOK, `"main/n"`},
-		{"alice", "/folder/main", http.StatusOK, "Linking"},
-		{"bob", "/page/main/m", http.StatusOK, linksUnreadLine},
-		{"bob", "/tasks?list=shared", http.StatusInternalServerError, ""},
-		{"bob", "/api/pages", http.StatusInternalServerError, ""},
-		{"bob", "/folder/main", http.StatusOK, "Linking"},
+		{pages, "alice", "/page/main/m", http.StatusOK, "Linking"},
+		{pages, "alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
+		{pages, "alice", "/api/pages", http.StatusOK, `"main/n"`},
+		{pages, "alice", "/folder/main", http.StatusOK, "Linking"},
+		{pages, "bob", "/page/main/m", http.StatusOK, linksUnreadLine},
+		{lists, "alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
+		{lists, "bob", "/tasks?list=shared", http.StatusInternalServerError, ""},
+		{pages, "bob", "/api/pages", http.StatusInternalServerError, ""},
+		{pages, "bob", "/folder/main", http.StatusOK, "Linking"},
 	} {
-		w := team15aGet(t, wk, c.who, c.target)
+		w := team15aGet(t, c.wk, c.who, c.target)
 		if w.Code != c.code || !strings.Contains(w.Body.String(), c.has) || strings.Contains(w.Body.String(), "dev/") {
 			t.Errorf("%s, %s: %d %.300s; want %d with %q", c.who, c.target, w.Code, w.Body.String(), c.code, c.has)
 		}
