@@ -19,6 +19,7 @@ Every route Zonewiki registers is either probed here or listed as exempt
 place. tests/test_narrowed.py asks the tools' probes once more, as the
 place's own user through a connection that wasn't given it."""
 
+import copy
 import difflib
 import json
 import re
@@ -1442,8 +1443,14 @@ class PlaceWiki(AskedWiki):
 def ask_place(place, who, table, tmp_path, probe_one):
     """Asks every probe of a place's table as who (ask_all), of a wiki with
     the place in it."""
-    web, note = table in ("reads", "writes"), any("{bobs}" in str(probe) for probe in getattr(place, table))
-    ask_all(probes_of(place, who, table), lambda client, path, patch: PlaceWiki(
+    ask_probes(place, who, probes_of(place, who, table), tmp_path, probe_one)
+
+
+def ask_probes(place, who, probes, tmp_path, probe_one):
+    """ask_place, of some probes: routes' (method, path, request) or tools'
+    (tool, arguments)."""
+    web, note = all(len(probe) == 3 for _, probe in probes), any("{bobs}" in str(probe) for _, probe in probes)
+    ask_all(probes, lambda client, path, patch: PlaceWiki(
         place, who, client, start_with(place, client, path, patch), web, note), tmp_path, probe_one)
 
 
@@ -1541,13 +1548,20 @@ def test_an_outsiders_upload_is_one_that_isnt(client, wiki, place, there, nones)
 NO_ONES_PLACES = (GHOSTS_PLACE, X_Y_PLACE, LOST_PLACE)
 
 
-def as_twins(table, *names):
-    """Every probe of a table of no one's places, as each one it asks the
-    twins as (alike)."""
-    return pytest.mark.parametrize(("place", "who") + names, [
-        pytest.param(place, who, *probe[-len(names):], id=f"{place.name}-{who}-{' '.join(map(str, probe[-len(names):-1]))} {i}")
-        for place in NO_ONES_PLACES for i, probe in enumerate(getattr(place, table)) if place.aimed_here(probe)
-        for who in place.alike])
+AS_TWINS = pytest.mark.parametrize(("place", "who"), [pytest.param(place, who, id=f"{place.name}-{who}")
+                                                     for place in NO_ONES_PLACES for who in place.alike])
+
+
+def twin_probes(place, who, table):
+    """The probes of a table that name no one's place, which have a twin
+    (aimed_here), but, of the writes, those from a note of the asker's own:
+    a note made anew is named anew (the reads hold that door)."""
+    return [(name, probe) for name, probe in probes_of(place, who, table)
+            if place.aimed_here(probe) and not (table.endswith("writes") and "{bobs}" in str(probe))]
+
+
+def same_as_twin(mine, twin):
+    assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
 
 
 def _twin_answers(client, place, wiki, method, path, kwargs):
@@ -1559,43 +1573,43 @@ def _twin_answers(client, place, wiki, method, path, kwargs):
     return one(place.fill(path, wiki), kwargs), tuple(place.as_mine(part, wiki) if isinstance(part, str) else part for part in twin)
 
 
-@as_twins("reads", "method", "path", "kwargs")
-def test_no_ones_folder_reads_as_its_twin(client, wiki, place, who, method, path, kwargs):
-    sign_in(client, place, who)
-    mine, twin = _twin_answers(client, place, wiki, method, path, kwargs)
-    assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+@AS_TWINS
+def test_no_ones_folder_reads_as_its_twin(place, who, tmp_path):
+    def reads_as_twin(at, method, path, kwargs):
+        same_as_twin(*_twin_answers(at.as_signed_in(), place, at.wiki, method, path, kwargs))
+    ask_probes(place, who, twin_probes(place, who, "reads"), tmp_path, reads_as_twin)
 
 
-@as_twins("writes", "method", "path", "kwargs")
-def test_no_ones_folder_refuses_a_write_as_its_twin(client, wiki, place, who, method, path, kwargs):
-    if "{bobs}" in path:     # a note made anew is named anew: the reads above hold that door
-        pytest.skip("a probe from a note of the asker's own")
-    sign_in(client, place, who)
-    before = place.kept(wiki)
-    if who == "dana" and path == "/spaces/private/ghost/delete":
-        # By design no twin's answer: an admin, who knows who the users are, may delete a home of
-        # none of them (test_spaces_deleted.py): asked first, by the name alone, nothing deleted.
-        resp = client.open(path, method=method, headers=HOST, **kwargs)
-        text = resp.data.decode()
-        assert resp.status_code == 200 and "Delete the home of ghost for good?" in text
-        assert place.secret not in text and "diary" not in text and place.kept(wiki) == before
-        return
-    if path in ("/api/tasks/restore", "/api/tasks/import"):
-        # Its task's id, put back or brought in, as one no task has: no one's
-        # folder holds no owner's tasks, whose ids alone are taken (as the
-        # twin's is, which a write is told by design: ids are the wiki's).
-        made = lambda part: re.sub(r'"created_at":"[^"]*"', '"created_at":…', part)     # the second it is made in
-        mine = tuple(made(part) if isinstance(part, str) else part
-                     for part in _answer(client, client.open(path, method=method, headers=HOST, **kwargs)))
-        free = json.loads(json.dumps(kwargs).replace(NO_ONES_TASK[:8], FREE_TASK[:8]))
-        twin = tuple(made(part).replace(FREE_TASK[:8], NO_ONES_TASK[:8]) if isinstance(part, str) else part
-                     for part in _answer(client, client.open(path, method=method, headers=HOST, **free)))
-    else:
-        mine, twin = _twin_answers(client, place, wiki, method, path, kwargs)
-    assert place.kept(wiki) == before
-    # A file the twin's write put elsewhere is there when this one's lands: its name made anew (photo-2.png).
-    mine = tuple(re.sub(r"(\w)-2(\.\w+)", r"\1\2", part) if isinstance(part, str) else part for part in mine)
-    assert mine == twin, "\n".join(difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+@AS_TWINS
+def test_no_ones_folder_refuses_a_write_as_its_twin(place, who, tmp_path):
+    def refuses_as_twin(at, method, path, kwargs):
+        client, wiki = at.as_signed_in(), at.wiki
+        if who == "dana" and path == "/spaces/private/ghost/delete":
+            # By design no twin's answer: an admin, who knows who the users are, may delete a home of
+            # none of them (test_spaces_deleted.py): asked first, by the name alone, nothing deleted.
+            resp = client.open(path, method=method, headers=HOST, **kwargs)
+            text = resp.data.decode()
+            assert resp.status_code == 200 and "Delete the home of ghost for good?" in text
+            assert place.secret not in text and "diary" not in text
+            at.check_unchanged(text)
+            return
+        if path in ("/api/tasks/restore", "/api/tasks/import"):
+            # Its task's id, put back or brought in, as one no task has: no one's
+            # folder holds no owner's tasks, whose ids alone are taken (as the
+            # twin's is, which a write is told by design: ids are the wiki's).
+            made = lambda part: re.sub(r'"created_at":"[^"]*"', '"created_at":…', part)     # the second it is made in
+            mine = tuple(made(part) if isinstance(part, str) else part
+                         for part in _answer(client, client.open(path, method=method, headers=HOST, **kwargs)))
+            free = json.loads(json.dumps(kwargs).replace(NO_ONES_TASK[:8], FREE_TASK[:8]))
+            twin = tuple(made(part).replace(FREE_TASK[:8], NO_ONES_TASK[:8]) if isinstance(part, str) else part
+                         for part in _answer(client, client.open(path, method=method, headers=HOST, **free)))
+        else:
+            mine, twin = _twin_answers(client, place, wiki, method, path, kwargs)
+        at.check_unchanged(str(mine))
+        # A file the twin's write put elsewhere is there when this one's lands: its name made anew (photo-2.png).
+        mine = tuple(re.sub(r"(\w)-2(\.\w+)", r"\1\2", part) if isinstance(part, str) else part for part in mine)
+        same_as_twin(mine, twin)
+    ask_probes(place, who, twin_probes(place, who, "writes"), tmp_path, refuses_as_twin)
 
 
 # The wiki's task views and counts that name no folder nor task (/tasks,
@@ -1629,26 +1643,30 @@ def test_no_ones_tasks_are_in_no_view_nor_count(client, wiki, place, who, method
     assert mine == without, "\n".join(difflib.unified_diff(str(without).split("\\n"), str(mine).split("\\n"), "without", "mine", n=1, lineterm=""))
 
 
-@as_twins("mcp_reads", "tool", "args")
-def test_no_ones_folder_reads_as_its_twin_to_an_assistant(client, wiki, place, who, tool, args):
-    fill = lambda a: {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
-    twin_fill = lambda a: {k: place.twin_fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
-    twin = place.as_mine(ask(client, place, who, tool, **twin_fill(place.twin_of(args))), wiki)
-    assert ask(client, place, who, tool, **fill(args)) == twin
+def _twin_told(at, tool, args):
+    """What a tool answers at's asker to the probe, and to its twin as this place's."""
+    place, wiki = at.place, at.wiki
+    twin = {k: place.twin_fill(v, wiki) if isinstance(v, str) else v for k, v in place.twin_of(args).items()}
+    twin = place.as_mine(ask(at.client, place, at.who, tool, **twin), wiki)
+    return at.ask(tool, args), twin
 
 
-@as_twins("mcp_writes", "tool", "args")
-def test_no_ones_folder_refuses_a_change_as_its_twin_to_an_assistant(client, wiki, place, who, tool, args):
-    if "{bobs}" in args.values():     # a note made anew is named anew: the reads above hold that door
-        pytest.skip("a probe from a note of the asker's own")
-    fill = lambda a: {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in a.items()}
-    before = place.kept(wiki)
-    twin = place.as_mine(ask(client, place, who, tool, **{k: place.twin_fill(v, wiki) if isinstance(v, str) else v
-                                                         for k, v in place.twin_of(args).items()}), wiki)
-    # A file the twin's write put in the main space ("../" taken out of its
-    # name) is there when this one's lands: its name made anew (photo-2.png).
-    assert re.sub(r"(\w)-2(\.\w+)", r"\1\2", ask(client, place, who, tool, **fill(args))) == twin
-    assert place.kept(wiki) == before
+@AS_TWINS
+def test_no_ones_folder_reads_as_its_twin_to_an_assistant(place, who, tmp_path):
+    def reads_as_twin(at, tool, args):
+        same_as_twin(*_twin_told(at, tool, args))
+    ask_probes(place, who, twin_probes(place, who, "mcp_reads"), tmp_path, reads_as_twin)
+
+
+@AS_TWINS
+def test_no_ones_folder_refuses_a_change_as_its_twin_to_an_assistant(place, who, tmp_path):
+    def refuses_as_twin(at, tool, args):
+        mine, twin = _twin_told(at, tool, args)
+        # A file the twin's write put in the main space ("../" taken out of its
+        # name) is there when this one's lands: its name made anew (photo-2.png).
+        same_as_twin(re.sub(r"(\w)-2(\.\w+)", r"\1\2", mine), twin)
+        at.check_unchanged(mine)
+    ask_probes(place, who, twin_probes(place, who, "mcp_writes"), tmp_path, refuses_as_twin)
 
 
 # The routes EXEMPT above that take a space's or a group's name, named as
@@ -1674,25 +1692,27 @@ NO_ONES_NAMED = [
 ]
 
 
-@pytest.mark.parametrize(("place", "who", "method", "path", "kwargs"), [
-    pytest.param(place, who, method, path, kwargs, id=f"{place.name}-{who}-{method} {path}")
-    for place in NO_ONES_PLACES for method, path, kwargs in NO_ONES_NAMED for who in ("alice",) + place.alike])
-def test_no_ones_name_is_refused_as_its_twins(client, wiki, place, who, method, path, kwargs):
+@pytest.mark.parametrize(("place", "who"), [pytest.param(place, who, id=f"{place.name}-{who}")
+                                             for place in NO_ONES_PLACES for who in ("alice",) + place.alike])
+def test_no_ones_name_is_refused_as_its_twins(place, who, tmp_path):
     name = lambda text, n: text.replace("{name}", n).replace("{bare}", n.lstrip("~"))
-    sign_in(client, place, who)
-    files = lambda: (place.kept(wiki), sorted(p.name for p in (wiki / ".zone/spaces").rglob("[!.]*")))
-    twin = _answer(client, client.open(name(path, place.named_twin), method=method, headers=HOST,
-                                       data={k: name(v, place.named_twin) for k, v in kwargs.get("data", {}).items()}))
-    before = files()    # after the twin's, which may make a space of its name
-    resp = client.open(name(path, place.address), method=method, headers=HOST,
-                       data={k: name(v, place.address) for k, v in kwargs.get("data", {}).items()})
-    assert files() == before
-    mine = _answer(client, resp)
-    assert place.secret not in str(mine)
-    if method == "GET" or path == "/spaces":    # the wiki's own counts; a name no space can have, refused as such
-        return
-    assert mine == tuple(place.as_mine(part, wiki, place.named_twin) if isinstance(part, str) else part for part in twin), "\n".join(
-        difflib.unified_diff(str(twin).split("\\n"), str(mine).split("\\n"), "twin", "mine", n=1, lineterm=""))
+
+    def refused_as_twin(at, method, path, kwargs):
+        client, wiki = at.as_signed_in(), at.wiki
+        files = lambda: (place.kept(wiki), sorted(p.name for p in (wiki / ".zone/spaces").rglob("[!.]*")))
+        twin = _answer(client, client.open(name(path, place.named_twin), method=method, headers=HOST,
+                                           data={k: name(v, place.named_twin) for k, v in kwargs.get("data", {}).items()}))
+        before = files()    # after the twin's, which may make a space of its name
+        resp = client.open(name(path, place.address), method=method, headers=HOST,
+                           data={k: name(v, place.address) for k, v in kwargs.get("data", {}).items()})
+        assert files() == before
+        mine = _answer(client, resp)
+        assert place.secret not in str(mine)
+        if method == "GET" or path == "/spaces":    # the wiki's own counts; a name no space can have, refused as such
+            return
+        same_as_twin(mine, tuple(place.as_mine(part, wiki, place.named_twin) if isinstance(part, str) else part for part in twin))
+    probes = [(f"{place.name}-{who}-{method} {path}", (method, path, kwargs)) for method, path, kwargs in NO_ONES_NAMED]
+    ask_probes(place, who, probes, tmp_path, refused_as_twin)
 
 
 # ── Who changes nothing of a place: who may reopen a closed one, a space's readers ─
@@ -1796,18 +1816,13 @@ def present(text, sha):
     return text
 
 
-def twins(table, *names):
-    """Every probe of a table of the main space's places that names
-    something there, as each of its outsiders."""
-    cases = []
-    for place in (MAIN_NARROWED, MAIN_OFF):
-        for i, probe in enumerate(getattr(place, table)):
-            what = probe[-len(names):]
-            if absent(what) == what:
-                continue
-            for who in place.outsiders:
-                cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(map(str, what[:-1]))} {i}"))
-    return pytest.mark.parametrize(("place", "who") + names, cases)
+ABSENTS = pytest.mark.parametrize(("place", "who"), [pytest.param(place, who, id=f"{place.name}-{who}")
+                                                    for place in (MAIN_NARROWED, MAIN_OFF) for who in place.outsiders])
+
+
+def named_there(place, who, table):
+    """The probes of a table of the main space's place that name something there."""
+    return [(name, probe) for name, probe in probes_of(place, who, table) if absent(probe) != probe]
 
 
 def _answer(client, resp):
@@ -1820,6 +1835,7 @@ def _answer(client, resp):
     that can name what is there or tell that it is (ANSWER_HEADERS)."""
     text = lambda r: re.sub(r'("exported_at":\s*")[^"]*"', r'\1…"',
                             re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace")))
+    assert resp.status_code != 429, "refused by a limit, not as who asks"
     location, then = resp.headers.get("Location", ""), ""
     if 300 <= resp.status_code < 400 and location.startswith("/"):
         then = text(client.get(location, headers=HOST))
@@ -1840,35 +1856,30 @@ def _answer(client, resp):
 ANSWER_HEADERS = ("Content-Type", "Content-Disposition", "ETag", "Last-Modified", "Cache-Control")
 
 
-@twins("writes", "method", "path", "kwargs")
-def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, who, method, path, kwargs):
-    sign_in(client, place, who)
-    if "{bobs}" in path:
-        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
-    before, sha = place.kept(wiki), place.sha(wiki)
-    other = client.open(absent(place.fill(path, wiki), sha), method=method, headers=HOST,
-                        **{k: absent(v() if callable(v) else v, sha) for k, v in kwargs.items()})
-    # Followed now: an upload's report goes with the user's next upload.
-    status, location, body, then, *headers = _answer(client, other)
-    resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
-                       **{k: v() if callable(v) else v for k, v in kwargs.items()})
-    assert place.kept(wiki) == before
-    answer = _answer(client, resp)
-    assert place.kept(wiki) == before
-    assert answer == (status, present(location, sha), present(body, sha), present(then, sha), *(present(h, sha) for h in headers))
+@ABSENTS
+def test_an_outsiders_write_says_nothing_of_what_is_there(place, who, tmp_path):
+    def says_nothing(at, method, path, kwargs):
+        client, sha, path = at.as_signed_in(), at.fills["{sha}"], at.fill(path)
+        other = client.open(absent(path, sha), method=method, headers=HOST,
+                            **{k: absent(v() if callable(v) else v, sha) for k, v in kwargs.items()})
+        # Followed now: an upload's report goes with the user's next upload.
+        status, location, body, then, *headers = _answer(client, other)
+        resp = client.open(path, method=method, headers=HOST, **{k: v() if callable(v) else v for k, v in kwargs.items()})
+        at.check_unchanged(resp.status)
+        answer = _answer(client, resp)
+        at.check_unchanged(resp.status)
+        assert answer == (status, present(location, sha), present(body, sha), present(then, sha), *(present(h, sha) for h in headers))
+    ask_probes(place, who, named_there(place, who, "writes"), tmp_path, says_nothing)
 
 
-@twins("mcp_writes", "tool", "args")
-def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(client, wiki, place, who, tool, args):
-    if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
-        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
-    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, sha = place.kept(wiki), place.sha(wiki)
-    other = ask(client, place, who, tool, **absent(args, sha))
-    text = ask(client, place, who, tool, **args)
-    assert place.kept(wiki) == before
-    assert text == present(other, sha)
+@ABSENTS
+def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(place, who, tmp_path):
+    def told_nothing(at, tool, args):
+        sha, args = at.fills["{sha}"], {k: at.fill(v) for k, v in args.items()}
+        other, text = at.ask(tool, absent(args, sha)), at.ask(tool, args)
+        at.check_unchanged(text)
+        assert text == present(other, sha)
+    ask_probes(place, who, named_there(place, who, "mcp_writes"), tmp_path, told_nothing)
 
 
 # ── A list's address in a space one isn't in ─────────────────────────────────
@@ -1913,8 +1924,38 @@ def addressed(value, ref):
     return value
 
 
+def is_no_list(at, there, not_there, *probe):
+    """The answer to a probe of ADDRESSED or ADDRESSED_TOOLS aimed at the
+    list there is the one to it aimed at each of not_there, and changes
+    nothing of the place; it, as text."""
+    client = at.as_signed_in()
+
+    def answer_to(ref):
+        if len(probe) == 2:
+            return (at.ask(probe[0], addressed(probe[1], ref)),)
+        method, path, kwargs = probe
+        return _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
+    answer = answer_to(there)
+    for ref, (said, means) in not_there:
+        assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in answer_to(ref)), ref
+    at.check_unchanged(str(answer))
+    return str(answer)
+
+
+def ask_addressed(place, who, make, table, tmp_path, probe_one):
+    """Asks every probe of ADDRESSED or ADDRESSED_TOOLS as who, of a wiki
+    with place in it and its list (make: the fixture's)."""
+    web = table is ADDRESSED
+    ask_all([(f"{who}-{' '.join(probe[:-1])} {i}", probe) for i, probe in enumerate(table)],
+            lambda client, path, patch: PlaceWiki(place, who, client, make(client, path, patch), web), tmp_path, probe_one)
+
+
 @pytest.fixture()
 def space_list(client, git_wiki_dir, monkeypatch):
+    return make_space_list(client, git_wiki_dir, monkeypatch)
+
+
+def make_space_list(client, git_wiki_dir, monkeypatch):
     """The made space dev (SpacePlace) with alice's list sprint, a task in it."""
     wiki = SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     sign_in(client, SPACE_PLACE, "alice")
@@ -1923,28 +1964,12 @@ def space_list(client, git_wiki_dir, monkeypatch):
     return wiki
 
 
+@pytest.mark.parametrize("table", [ADDRESSED, ADDRESSED_TOOLS], ids=["routes", "tools"])
 @pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
-@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]} {i}") for i, p in enumerate(ADDRESSED)])
-def test_an_address_in_a_space_one_isnt_in_is_no_list(client, space_list, who, method, path, kwargs):
-    sign_in(client, SPACE_PLACE, who)
-    before = SPACE_PLACE.kept(space_list)
-    answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "dev/sprint")))
-    for ref, (said, means) in NOT_THERE:
-        other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
-        assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in other), ref
-    assert "Ship the sprint" not in str(answer)
-    assert SPACE_PLACE.kept(space_list) == before
-
-
-@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
-@pytest.mark.parametrize("tool,args", ADDRESSED_TOOLS, ids=[t for t, _ in ADDRESSED_TOOLS])
-def test_an_address_in_a_space_one_isnt_in_is_no_list_to_an_assistant(client, space_list, who, tool, args):
-    before = SPACE_PLACE.kept(space_list)
-    text = ask(client, SPACE_PLACE, who, tool, **addressed(args, "dev/sprint"))
-    for ref, (said, means) in NOT_THERE:
-        assert text == ask(client, SPACE_PLACE, who, tool, **addressed(args, ref)).replace(said, means), ref
-    assert "Ship the sprint" not in text
-    assert SPACE_PLACE.kept(space_list) == before
+def test_an_address_in_a_space_one_isnt_in_is_no_list(who, table, tmp_path):
+    def no_list(at, *probe):
+        assert "Ship the sprint" not in is_no_list(at, "dev/sprint", NOT_THERE, *probe)
+    ask_addressed(SPACE_PLACE, who, make_space_list, table, tmp_path, no_list)
 
 
 @pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
@@ -1980,6 +2005,10 @@ JOURNAL_LIST_TASK = "a11ce000-0000-4000-8000-0000000000a2"
 
 @pytest.fixture()
 def journal_list(client, git_wiki_dir, monkeypatch):
+    return make_journal_list(client, git_wiki_dir, monkeypatch)
+
+
+def make_journal_list(client, git_wiki_dir, monkeypatch):
     """alice's private space journal (PrivateSpacePlace) with a list todo of
     its own, a task in it, put there by hand (no door makes one yet); carol
     an admin, and alice's connection not given Private."""
@@ -1988,7 +2017,7 @@ def journal_list(client, git_wiki_dir, monkeypatch):
     (wiki / JOURNAL / "_tasks/lists/todo").mkdir(parents=True)
     task = {**P.private_task(JOURNAL_LIST_TASK, "Journal's todo"), "list": "todo"}
     (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").write_text(json.dumps([task], indent=2) + "\n")
-    git(wiki / JOURNAL, "add", "-A")
+    git(wiki / JOURNAL, "add", "_tasks")      # not the draft, which stays uncommitted
     git(wiki / JOURNAL, "commit", "-q", "-m", "Her journal's list")
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
@@ -2000,31 +2029,17 @@ def journal_list(client, git_wiki_dir, monkeypatch):
     return wiki
 
 
-@pytest.mark.parametrize("who", ["bob", "carol"])
-@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]} {i}") for i, p in enumerate(ADDRESSED)])
-def test_a_private_spaces_list_is_no_list_to_another(client, journal_list, who, method, path, kwargs):
-    client.post("/logout", headers=HOST)
-    password = {"bob": "bob-pw", "carol": "carol-pw"}[who]
-    assert client.post("/login", data={"username": who, "password": password}, headers=HOST).status_code == 302
-    before = PRIVATE_SPACE_PLACE.kept(journal_list)
-    answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "private/journal/todo")))
-    for ref, (said, means) in PRIVATE_NOT_THERE:
-        other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
-        assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in other), ref
-    assert SECRET not in str(answer) and JOURNAL_LIST_TASK not in str(answer)
-    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before
+@pytest.mark.parametrize(("who", "table"), [
+    *(pytest.param(who, ADDRESSED, id=f"{who}-routes") for who in ("bob", "carol")),
+    *(pytest.param(who, ADDRESSED_TOOLS, id=f"{who}-tools") for who in ("bob", "alice-np"))])
+def test_a_private_spaces_list_is_no_list_to_another(who, table, tmp_path):
+    place = copy.copy(PRIVATE_SPACE_PLACE)
+    place.users = {**place.users, "carol": ("carol-pw", ""), "alice-np": (None, "alice-noprivate")}
 
-
-@pytest.mark.parametrize("who", ["bob", "alice-np"])
-@pytest.mark.parametrize("tool,args", ADDRESSED_TOOLS, ids=[t for t, _ in ADDRESSED_TOOLS])
-def test_a_private_spaces_list_is_no_list_to_anothers_assistant(client, journal_list, who, tool, args):
-    place = type("P", (), {"users": {**PRIVATE_SPACE_PLACE.users, "alice-np": (None, "alice-noprivate")}})
-    before = PRIVATE_SPACE_PLACE.kept(journal_list)
-    text = ask(client, place, who, tool, **addressed(args, "private/journal/todo"))
-    for ref, (said, means) in PRIVATE_NOT_THERE:
-        assert text == ask(client, place, who, tool, **addressed(args, ref)).replace(said, means), ref
-    assert SECRET not in text and JOURNAL_LIST_TASK not in text
-    assert PRIVATE_SPACE_PLACE.kept(journal_list) == before
+    def no_list(at, *probe):
+        answer = is_no_list(at, "private/journal/todo", PRIVATE_NOT_THERE, *probe)
+        assert SECRET not in answer and JOURNAL_LIST_TASK not in answer
+    ask_addressed(place, who, make_journal_list, table, tmp_path, no_list)
 
 
 # ── A list made in a private space ───────────────────────────────────────────
