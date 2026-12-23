@@ -10,7 +10,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -43,7 +42,7 @@ func lastChangeTableSplitAt(t *testing.T, pages map[string]string, at map[string
 			t.Fatal(err)
 		}
 	}
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	pg.SplitStores([]storage.StoreKey{"main", "dev"})
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)

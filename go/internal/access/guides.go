@@ -75,7 +75,7 @@ func (ac *Access) keepGuidePulls() {
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
 func (ac *Access) ForgetGuideReadings(paths []string) {
-	root := guideRootOf(ac.Layout(), ac.WikiRoot())
+	root := guideRootOf(ac.WikiRoot())
 	ac.GuidePulls.Lock()
 	wikiReading := ac.GuidePulls.reading
 	ac.GuidePulls.Unlock()
@@ -145,9 +145,6 @@ type GuideReading struct {
 	unlisted   error
 	failedIn   map[place.Place]bool
 	unlistedIn []string
-	// layout: the one the reading was read under, whose folders
-	// unlistedIn names.
-	layout place.StoreLayout
 	// missed: what the guides' listing left out and why, and why it was
 	// made part by part (keepListing, keep), for the log; "" where the
 	// whole wiki was listed.
@@ -213,8 +210,8 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	// Its pulls are of the main space's folder alone; PlaceOf would ask
 	// this reading (WikiGuidePulls).
 	main := func(string) place.Place { return place.Everyone() }
-	l, wiki, r := ac.Layout(), ac.WikiRoot(), guideReader{ac: ac, placeOf: main}
-	root := guideRootOf(l, wiki)
+	wiki, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: main}
+	root := guideRootOf(wiki)
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return Deref(text), text != nil
@@ -222,7 +219,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return r.text(wiki, file)
 	}
 	tops := map[string]bool{}
-	atTop := func(slug string) bool { return guideAtTop(l, slug) }
+	atTop := func(slug string) bool { return guideAtTop(slug) }
 	r.keep(ac.wikiPages().Names(context.Background(), storage.In(place.MainFolder()), func(slug string) bool {
 		if atTop(slug) {
 			tops[filepath.Join(wiki, filepath.FromSlash(slug)+".md")] = true
@@ -238,7 +235,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	// so a pull climbing out of it is none, the rel then the wiki's again.
 	pulls := func(_, target string) bool {
 		rel, inside := pagefiles.RelInside(root, target)
-		return inside && guidePullable(l, place.MainFolder()+"/"+filepath.ToSlash(rel))
+		return inside && guidePullable(place.MainFolder()+"/"+filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
 	return r.reading(tops, steps, pulls)
@@ -246,18 +243,18 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 
 // guideRootOf: the folder of the wiki's guide (absolute, wiki resolved):
 // the main space's, wiki/main. A store's folder is no link.
-func guideRootOf(l place.StoreLayout, wiki string) string {
+func guideRootOf(wiki string) string {
 	return filepath.Join(wiki, filepath.FromSlash(place.MainFolder()))
 }
 
 // GuideAtTopNow: the page slug is one of the wiki's guide's own files at
 // the top of the main space's folder (main/wiki-guide: guideAtTop).
-func (ac *Access) GuideAtTopNow(slug string) bool { return guideAtTop(ac.Layout(), slug) }
+func (ac *Access) GuideAtTopNow(slug string) bool { return guideAtTop(slug) }
 
 // guideAtTop: the page slug (its path from the wiki, without .md) is one
 // of the wiki's guide's own files (GuideAtTop) at the top of the main
 // space's folder: "main/wiki-guide", as spelled.
-func guideAtTop(l place.StoreLayout, slug string) bool {
+func guideAtTop(slug string) bool {
 	name, ok := strings.CutPrefix(slug, place.MainFolder()+"/")
 	return ok && !strings.Contains(name, "/") && GuideAtTop(name+".md")
 }
@@ -267,7 +264,7 @@ func guideAtTop(l place.StoreLayout, slug string) bool {
 // store (place.SpacedStore, as PlaceOf reads it) whose rel inside it is
 // pullableIn. By its names alone, as the guide's reading (WikiGuidePulls)
 // can't ask PlaceOf.
-func guidePullable(l place.StoreLayout, rel string) bool {
+func guidePullable(rel string) bool {
 	key, inner, ok := place.SpacedStore(rel)
 	return ok && key == place.MainFolder() && pullableIn(inner)
 }
@@ -287,7 +284,7 @@ type guideReader struct {
 // reading: the reading of starts, the steps they pull in at and pulls,
 // with what r couldn't read: both readings and their tests build it here.
 func (r *guideReader) reading(starts map[string]bool, steps map[string]int, pulls func(from, target string) bool) GuideReading {
-	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout(), r.missed}
+	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.missed}
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in
@@ -528,7 +525,7 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 		return nil
 	}
 	wiki, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
-	root := guideRootOf(ac.Layout(), wiki)
+	root := guideRootOf(wiki)
 	read := false
 	for file := range over {
 		rel, ok := pagefiles.RelInside(wiki, file)

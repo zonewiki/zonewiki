@@ -34,7 +34,7 @@ func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.S
 			t.Fatal(err)
 		}
 	}
-	w.Content.SplitStores(place.SpaceStores, keys)
+	w.Content.SplitStores(keys)
 	w.Content.GuidePulls.Lock()
 	w.Content.GuidePulls.Slugs = nil
 	w.Content.GuidePulls.Unlock()
@@ -93,7 +93,7 @@ func TestSpacedShareTargetsKeepThePathInEachFolder(t *testing.T) {
 	if !got["main/notes"] || !got["~/alice/home/notes"] || got["notes"] || len(got) != 2 {
 		t.Errorf("targets %v, want main/notes and ~/alice/home/notes", got)
 	}
-	if rest, ok := pathInPlace(w.Layout(), access.SpacePlace("dev"), "dev/a/../notes"); ok && rest != "a/../notes" {
+	if rest, ok := pathInPlace(access.SpacePlace("dev"), "dev/a/../notes"); ok && rest != "a/../notes" {
 		t.Errorf("an unclean slug: %q, cleaned", rest)
 	}
 }

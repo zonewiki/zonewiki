@@ -199,7 +199,7 @@ func TestMendMovesNeitherEndAnOpenSequenceNames(t *testing.T) {
 		open map[string]bool
 		goes bool
 	}{"neither": {nil, true}, "the file": {map[string]bool{from: true}, false}, "the name it takes": {map[string]bool{to: true}, false}} {
-		m := taskFilesMend{files: cn.FileStore(), layout: cn.Layout(), storeOf: cn.StoreOf, open: c.open, taken: map[string]bool{}}
+		m := taskFilesMend{files: cn.FileStore(), storeOf: cn.StoreOf, open: c.open, taken: map[string]bool{}}
 		if went := m.addOne(storage.Entry{Rel: from}, to); went != c.goes || (len(m.writes) == 1) != c.goes {
 			t.Errorf("%s open: goes %v, writes %+v; want %v", name, went, m.writes, c.goes)
 		}

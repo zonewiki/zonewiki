@@ -37,8 +37,8 @@ import (
 // decoded ("%2E%2E"), an encoded "/"; a page not in p's folder, no one's
 // and a task's place. The file's name comes from the walk, never from a
 // string compared with pageRel.
-func ResolveUploadIn(l place.StoreLayout, p place.Place, pageRel, href string) (name string, ok bool) {
-	inside, ok := pageInPlace(l, p, pageRel)
+func ResolveUploadIn(p place.Place, pageRel, href string) (name string, ok bool) {
+	inside, ok := pageInPlace(p, pageRel)
 	if !ok {
 		return "", false
 	}
@@ -98,8 +98,8 @@ func uploadLinkParts(href string) ([]string, bool) {
 // percent-encoded as UploadURL encodes it: what ResolveUpload reads back
 // as name. ok false where ResolveUpload would refuse it: a name no upload
 // can have, a page not in p's folder, no one's place or a task's.
-func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (string, bool) {
-	inside, ok := pageInPlace(l, p, pageRel)
+func UploadHref(p place.Place, pageRel, name string) (string, bool) {
+	inside, ok := pageInPlace(p, pageRel)
 	if !ok || !uploadLinkName(name) {
 		return "", false
 	}
@@ -111,7 +111,7 @@ func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (strin
 // everyone's and the guide's); ok false where pageRel is no page's clean
 // path, isn't in that folder, as spelled (MAIN/x is in none), or p has no
 // folder (no one's; a task's, where no page is).
-func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, bool) {
+func pageInPlace(p place.Place, pageRel string) ([]string, bool) {
 	dirs, clean := pageDirs(pageRel)
 	top, kept := p.Folder()
 	if !clean || !kept || !strings.HasPrefix(pageRel, top+"/") {

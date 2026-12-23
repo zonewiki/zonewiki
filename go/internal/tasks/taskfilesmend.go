@@ -128,7 +128,7 @@ func (tk *Tasks) MendTaskFiles() {
 		oplog.Logf("the tasks' files outside their spaces' folders stay there: which changes across spaces are still open can't be read: %v", err)
 		return
 	}
-	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, open: open, taken: map[string]bool{}}
+	m := taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, open: open, taken: map[string]bool{}}
 	for _, h := range tk.taskFilesHomes(tk.taskFilesFound()) {
 		m.add(h)
 	}
@@ -263,8 +263,7 @@ func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 // taskFilesMend: MendTaskFiles' landing as it is planned: its writes and
 // expects, and the rels its moves take (taken).
 type taskFilesMend struct {
-	files  storage.Files
-	layout place.StoreLayout
+	files storage.Files
 	// storeOf: the store a rel is kept in (store.Store.StoreOf)
 	storeOf func(rel string) (storage.StoreKey, string, bool)
 	writes  []storage.Write

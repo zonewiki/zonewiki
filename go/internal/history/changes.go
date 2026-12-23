@@ -451,7 +451,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 // HideNames takes out: a user's or a group's folder, or a task's file
 // (NamesKeptDir of the layout l, the store's), or a list
 // (listChangeHidden).
-func MayNameHidden(l place.StoreLayout, msg string) bool {
+func MayNameHidden(msg string) bool {
 	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")
 }
 

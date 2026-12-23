@@ -123,7 +123,7 @@ func (pg *Pages) pendingIn(ph shared.PagesHeld, user access.Asker, part string, 
 	}
 	var unknown []string
 	if part != place.MainFolder() {
-		in := placesScope(pg.Layout())
+		in := placesScope()
 		if part != "" {
 			in = storage.Under(part)
 		}
@@ -271,7 +271,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 // placesScope: the folders of the places others' files may lie in
 // uncommitted (CommitOthersDrafts) under the layout l: all but the main
 // space's folder.
-func placesScope(l place.StoreLayout) storage.Scope {
+func placesScope() storage.Scope {
 	return storage.Whole().But(place.MainFolder())
 }
 

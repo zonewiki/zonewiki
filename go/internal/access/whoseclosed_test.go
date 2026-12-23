@@ -82,7 +82,7 @@ func TestTaskFilesOfAnOwnerOffTheLayoutKeptNowhereOnSQLiteToo(t *testing.T) {
 		t.Errorf("kept in %q while the task store keeps alice's files elsewhere", folder)
 	}
 	for _, owner := range []Owner{taskmodel.UserOwner(store.Visitor), taskmodel.PrivateSpaceOwner("alice", "home"), {}} {
-		if folder, ok := taskFilesKept(ac.Layout(), owner, claimed); ok || folder != "" {
+		if folder, ok := taskFilesKept(owner, claimed); ok || folder != "" {
 			t.Errorf("the files of %q, whom no store keeps, are kept in %q", owner, folder)
 		}
 	}

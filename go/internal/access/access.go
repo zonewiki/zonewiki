@@ -362,7 +362,7 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // (othersFollow), only who writes p's guides. One place's guide that
 // can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
-	l, file := ac.Layout(), slug+".md" // as spelled: no rel is cleaned
+	file := slug + ".md" // as spelled: no rel is cleaned
 	ac.GuidePulls.Lock()
 	ac.keepGuidePulls()
 	wikiFailed := ac.GuidePulls.reading.unreadAny()
@@ -372,7 +372,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(place.MainFolder()+"/"+GuideSlug), user):
+	case wikiFailed && mayBeMains(file, p) && !ac.writesGuide(ac.PlaceOf(place.MainFolder()+"/"+GuideSlug), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false
@@ -450,7 +450,7 @@ func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesRead
 // itself (EveryPart): one that fails leaves its own places unread, no
 // other's. Every place is where the parts can't be told.
 func (ac *Access) spaceGuidesReading() GuideReading {
-	l, root, r := ac.Layout(), ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
+	root, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
 	textOf := func(file string) (string, bool) { return r.text(root, file) }
 	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
 	// top (not one straight in spaces/ itself either: no one's), where an
@@ -458,7 +458,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	// spaces/ of no user or space) steers no one.
 	var starts []string
 	guide := func(slug string) bool {
-		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && !guideAtTop(l, slug) &&
+		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && !guideAtTop(slug) &&
 			othersFollow(ac.PlaceOf(slug))
 	}
 	list := func(in storage.Scope) error {
@@ -1183,7 +1183,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // (keepListing).
 func (ac *Access) EveryPart() ([]string, error) {
 	if ac.KeptWhole() {
-		return settingsParts(ac.Layout(), ac.Settings())
+		return settingsParts(ac.Settings())
 	}
 	repos, err := ac.Repositories()
 	var out []string
@@ -1197,7 +1197,7 @@ func (ac *Access) EveryPart() ([]string, error) {
 // settingsParts: EveryPart's folders under l as the settings s name them, a page
 // there or not: the main space's, each made space's and each user's
 // personal space's, and their private spaces' (PrivateFiles).
-func settingsParts(l place.StoreLayout, s *people.Settings) ([]string, error) {
+func settingsParts(s *people.Settings) ([]string, error) {
 	unread, all := s.Spaces().MadeUnread()
 	if all {
 		return nil, errSpacesUnread
@@ -1335,8 +1335,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	l := ac.Layout()
-	return ac.hideStoreWords(user, l, v, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, v, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1430,11 +1429,10 @@ func replaceNames(msg string, names map[string]string) string {
 // source's length cut it off (history.SourceMax). seen: the commit's files
 // user sees, read whole as in its message (HideCommitNames, ownFiles).
 func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string, seen ...string) string {
-	l := ac.Layout()
 	if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
 		return place.HiddenAs(source)
 	}
-	return ac.hideStoreWords(user, l, v, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, v, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 
 // hideStoreWords: msg with each name user may not see in the commit v
@@ -1456,7 +1454,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 // a store's. own: words of msg known to be user's to see, one of another
 // store inside it hidden to its own end alone
 // (place.OwnWords).
-func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
+func (ac *Access) hideStoreWords(user Asker, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, ac.KeptWhole()
 	for _, k := range ac.HistoryKeys() {
 		stores[k], known = true, known || k != ""

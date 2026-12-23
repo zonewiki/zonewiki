@@ -69,18 +69,17 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 // else from no space (notesOf).
 func TestNotes6b2cFromTheirTask(t *testing.T) {
 	t.Parallel()
-	l := place.SpaceStores
 	dev, mine := &access.Task{Owner: taskmodel.SpaceOwner("dev"), Description: "d", Comments: []taskmodel.Comment{{Text: "c1"}, {Text: "c2"}}},
 		&access.Task{Owner: taskmodel.UserOwner("alice"), Comments: []taskmodel.Comment{{Text: "c3"}}}
 	devFrom, mineFrom := place.FromOwner(dev.Owner), place.FromOwner(mine.Owner)
 	tasks := []*access.Task{dev, mine}
-	if got, want := taskTexts(l, tasks, false), []noteText{{"d", devFrom}}; !slices.Equal(got, want) {
+	if got, want := taskTexts(tasks, false), []noteText{{"d", devFrom}}; !slices.Equal(got, want) {
 		t.Errorf("notes: %v; want %v", got, want)
 	}
-	if got, want := taskTexts(l, tasks, true), []noteText{{"c1", devFrom}, {"c2", devFrom}, {"c3", mineFrom}}; !slices.Equal(got, want) {
+	if got, want := taskTexts(tasks, true), []noteText{{"c1", devFrom}, {"c2", devFrom}, {"c3", mineFrom}}; !slices.Equal(got, want) {
 		t.Errorf("comments: %v; want %v", got, want)
 	}
-	if got, want := notesOf(l, []string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere()}, {"b", devFrom}}; !slices.Equal(got, want) {
+	if got, want := notesOf([]string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere()}, {"b", devFrom}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 }

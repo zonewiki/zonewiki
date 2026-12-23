@@ -13,7 +13,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -46,7 +45,7 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 	if err := os.WriteFile(sub, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	pg.SplitStores(place.SpaceStores, keys)
+	pg.SplitStores(keys)
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)

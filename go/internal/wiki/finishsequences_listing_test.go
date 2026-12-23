@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -20,7 +19,7 @@ func TestFinishSequencesListingFailedStopsTheStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wk.Store.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	wk.Store.SplitStores([]storage.StoreKey{"main", "dev"})
 	top := wk.Store.StatePath("sequences")
 	if err := os.MkdirAll(filepath.Dir(top), 0o700); err != nil {
 		t.Fatal(err)

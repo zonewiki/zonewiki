@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -70,11 +69,11 @@ func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 	}
 	folders := func(under string) ([]string, error) { return listed[under], nil }
 	want := []string{"~/alice/journal", "~/alice/notes"}
-	if got, err := userSpacesBeside(place.SpaceStores, folders, "alice"); err != nil || !slices.Equal(got, want) {
+	if got, err := userSpacesBeside(folders, "alice"); err != nil || !slices.Equal(got, want) {
 		t.Errorf("%v, %v; want %v", got, err, want)
 	}
 	failed := errors.New("unlisted")
-	if _, err := userSpacesBeside(place.SpaceStores, func(string) ([]string, error) { return nil, failed }, "alice"); err != failed {
+	if _, err := userSpacesBeside(func(string) ([]string, error) { return nil, failed }, "alice"); err != failed {
 		t.Errorf("a failed listing: %v, want it handed on", err)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -41,7 +40,7 @@ func spacesNameGateWiki(t *testing.T) (*spacesTestWiki, *probetest.Probe) {
 	}) {
 		keys = append(keys, storage.StoreKey(k))
 	}
-	wk.Content.SplitStores(place.SpaceStores, keys)
+	wk.Content.SplitStores(keys)
 	wk.Store.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)

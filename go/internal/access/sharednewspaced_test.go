@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -23,7 +22,7 @@ func TestSharedNewOfferSpacedNamesInMain(t *testing.T) {
 	for _, dir := range []string{"main", "dev", "~/alice/home"} { // each store's folder there
 		mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)), 0o777))
 	}
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	ac.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	if target, group := ac.SharedNewOffer(alice, "main/ideas", "group:dev"); target != "dev/ideas" || group != "dev" {
 		t.Errorf("offered %q for %q", target, group)
 	}

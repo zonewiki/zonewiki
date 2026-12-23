@@ -26,7 +26,7 @@ func renameLinksSplit(t *testing.T, cn *Pages) *Pages {
 			t.Fatal(err)
 		}
 	}
-	cn.SplitStores(place.SpaceStores, keys)
+	cn.SplitStores(keys)
 	return cn
 }
 
@@ -168,19 +168,17 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 // another space", also where either's store can't be told.
 func TestLinkToSaidByStore(t *testing.T) {
 	t.Parallel()
-	ss := place.SpaceStores
 	for _, c := range []struct {
-		l          place.StoreLayout
 		on, target string
 		want       string
 	}{
-		{ss, "dev/notes", "dev/real", "Link to dev/real on"},
-		{ss, "dev/notes", "ops/real", "Link to a page of another space on"},
-		{ss, "~/alice/home/n", "~/alice/journal/j", "Link to a page of another space on"},
-		{ss, "dev/notes", "real", "Link to a page of another space on"},
+		{"dev/notes", "dev/real", "Link to dev/real on"},
+		{"dev/notes", "ops/real", "Link to a page of another space on"},
+		{"~/alice/home/n", "~/alice/journal/j", "Link to a page of another space on"},
+		{"dev/notes", "real", "Link to a page of another space on"},
 	} {
-		if got := linkToSaid(c.l, c.on, c.target); got != c.want {
-			t.Errorf("%v %s → %s: %q, want %q", c.l, c.on, c.target, got, c.want)
+		if got := linkToSaid(c.on, c.target); got != c.want {
+			t.Errorf("%s → %s: %q, want %q", c.on, c.target, got, c.want)
 		}
 	}
 }

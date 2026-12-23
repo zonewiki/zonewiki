@@ -23,7 +23,7 @@ func TestGitNewPathsStorePerSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !newPathsInMainSpace(st, "main/x.md") {
-		t.Fatalf("layout %v: main/x.md isn't in main's space", st.Layout())
+		t.Fatalf("main/x.md isn't in main's space")
 	}
 	for _, c := range []struct {
 		rel, key, inner string

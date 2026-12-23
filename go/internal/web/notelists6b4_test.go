@@ -33,30 +33,28 @@ func TestNoteLists6b4(t *testing.T) {
 	// A shared list's From (main), the Inbox's (alice's home) and no list's
 	// (no space) differ, so a wrong owner fails.
 	if s, h, n := place.FromOwner(taskmodel.SharedOwner()), place.FromOwner(taskmodel.UserOwner("alice")), place.FromNowhere(); s == h || s == n || h == n {
-		t.Fatalf("SpaceStores Froms not told apart: %v %v %v", s, h, n)
+		t.Fatalf("the Froms not told apart: %v %v %v", s, h, n)
 	}
-	l := place.SpaceStores
-	got, ok := sv.noteLists(alice, l, make([]*access.Task, 5), rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
+	got, ok := sv.noteLists(alice, make([]*access.Task, 5), rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
 	if !ok || len(got) != 5 || got[4] != nil {
-		t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
+		t.Fatalf("noteLists: %v, %v", got, ok)
 	}
 	for i, want := range []place.From{place.FromOwner(taskmodel.SharedOwner()), place.FromOwner(taskmodel.UserOwner("alice")), place.FromNowhere(), place.FromNowhere()} {
 		if got[i] == nil || *got[i] != want {
-			t.Errorf("%v, noteLists[%d] = %v; want %v", l, i, got[i], want)
+			t.Errorf("noteLists[%d] = %v; want %v", i, got[i], want)
 		}
 	}
 	// A space's general not made yet is where a new task goes (no task
 	// given), never an existing one, as Save reads it.
-	if got, ok := sv.noteLists(alice, l, []*access.Task{nil, task}, rawJSON6b2c(t, []any{"dev/general", "dev/general"})); !ok || len(got) != 2 ||
+	if got, ok := sv.noteLists(alice, []*access.Task{nil, task}, rawJSON6b2c(t, []any{"dev/general", "dev/general"})); !ok || len(got) != 2 ||
 		got[0] == nil || *got[0] != place.FromOwner(taskmodel.SpaceOwner("dev")) || got[1] == nil || *got[1] != place.FromNowhere() {
 		t.Errorf("general not made, new and existing: %v, %v", got, ok)
 	}
-	l = wk.Store.Layout()
-	if got, ok := sv.noteLists(alice, l, make([]*access.Task, 2), nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
+	if got, ok := sv.noteLists(alice, make([]*access.Task, 2), nil); !ok || !slices.Equal(got, []*place.From{nil, nil}) {
 		t.Errorf("no lists: %v, %v", got, ok)
 	}
 	for _, bad := range []any{[]string{""}, "x", []int{1, 2}} {
-		if got, ok := sv.noteLists(alice, l, make([]*access.Task, 2), rawJSON6b2c(t, bad)); ok {
+		if got, ok := sv.noteLists(alice, make([]*access.Task, 2), rawJSON6b2c(t, bad)); ok {
 			t.Errorf("noteLists(%v): %v, ok", bad, got)
 		}
 	}
@@ -64,7 +62,7 @@ func TestNoteLists6b4(t *testing.T) {
 	dev := place.FromOwner(taskmodel.SpaceOwner("dev"))
 	none := place.FromNowhere()
 	tasks := []*access.Task{task, task, nil}
-	if got, want := notesOf(place.SpaceStores, []string{"a", "b", "c"}, tasks, []*place.From{&dev, nil, &none}),
+	if got, want := notesOf([]string{"a", "b", "c"}, tasks, []*place.From{&dev, nil, &none}),
 		[]noteText{{"a", dev}, {"b", place.FromOwner(task.Owner)}, {"c", none}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
@@ -107,7 +105,7 @@ func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
 		t.Errorf("a bare preview:\n%s", got)
 	}
 	// What apiPreview renders from with no ?page=, under SpaceStores.
-	f := renderFrom(place.SpaceStores, RenderOpts{})
+	f := renderFrom(RenderOpts{})
 	if f != place.FromNowhere() {
 		t.Errorf("renderFrom(SpaceStores, no page) = %+v", f)
 	}

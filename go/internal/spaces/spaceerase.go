@@ -134,7 +134,7 @@ func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 		k := sps.SettingsUnder(u).Spaces().PrivateKept(c.user, c.name)
 		return k != nil && k.Broken == ""
 	}
-	key := c.key(sps.Layout())
+	key := c.key()
 	_, listed, err := sps.RepoFirstCommit(storage.StoreKey(key))
 	if err != nil {
 		oplog.Logf("whether the space %s is there to delete for good can't be told: %v", c.logged(), err)
@@ -166,7 +166,7 @@ func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, t
 		return "", err
 	}
 	var refused error // under the locks, in words
-	si, err := sps.eraseLocked(c.key(sps.Layout()), sps.packWait, func() (si store.SpaceIntent, err error) {
+	si, err := sps.eraseLocked(c.key(), sps.packWait, func() (si store.SpaceIntent, err error) {
 		if _, refused = sps.deleteRefused(user, c, typed, confirmed); refused == nil {
 			si, refused = sps.eraseIntent(user, c, title)
 		}
@@ -221,7 +221,7 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	if err := sps.unfinishedRefused(c, title); err != nil {
 		return "", err
 	}
-	newest, err := sps.newestIn(c.key(sps.Layout()))
+	newest, err := sps.newestIn(c.key())
 	if err != nil {
 		oplog.Logf("the space %s isn't deleted for good: its newest version can't be told: %v", c.logged(), err)
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
@@ -343,7 +343,7 @@ func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (stor
 // tombstone), a removed user is in the settings file again or that can't be
 // told (userThere), or the store can't delete the space.
 func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
-	key := c.key(sps.Layout())
+	key := c.key()
 	if err := sps.adoptCutOffAt(key); err != nil {
 		return store.SpaceIntent{}, err
 	}

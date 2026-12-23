@@ -675,7 +675,7 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 		// whose files lie in two stores is refused whole
 		// (ErrAcrossStores, nothing written), never landed in the
 		// other store with words of the first's.
-		message := repointedSaid(pg.Layout(), places[p].rel, to)
+		message := repointedSaid(places[p].rel, to)
 		w, unread, err := pg.LandPlace(ph, &places[p].TheirPlace, t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
@@ -709,7 +709,7 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // where bytes are kept: never the store's StoreOf, whose one SQLite
 // store holds every space. (The move's own commit there is one for both
 // spaces: movedAcross.)
-func repointedSaid(l place.StoreLayout, rel, to string) string {
+func repointedSaid(rel, to string) string {
 	key, _, ok := place.StoreOf(rel)
 	toKey, _, toOK := place.StoreOf(strings.TrimSuffix(to, "/") + "/.")
 	if ok && toOK && key == toKey {

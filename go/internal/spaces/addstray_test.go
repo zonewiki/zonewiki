@@ -7,7 +7,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
 
@@ -15,9 +14,6 @@ import (
 // its page store opened.
 func addStrayWiki(t *testing.T, wk *spacesTestWiki) *spacesTestWiki {
 	t.Helper()
-	if wk.Layout() != place.SpaceStores {
-		t.Fatalf("the test wiki's layout is %v, not a store per space", wk.Layout())
-	}
 	wk.PageStore()
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	return wk

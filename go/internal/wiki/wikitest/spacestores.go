@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -31,5 +30,5 @@ func OnSpaceStores(t testing.TB, wk *wiki.Wiki, keys ...string) {
 		}
 		stores[i] = storage.StoreKey(k)
 	}
-	wk.Store.SplitStores(place.SpaceStores, stores)
+	wk.Store.SplitStores(stores)
 }

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -22,7 +21,7 @@ func TestArchiveStoresStartWithoutGit(t *testing.T) {
 		t.Skip("the wiki kept in another store: the stores split on disk")
 	}
 	cn := testTasks(t, map[string]string{"main/a": "# A\n", "~/alice/home/b": "# B\n"})
-	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/home"})
+	cn.SplitStores([]storage.StoreKey{"main", "~/alice/home"})
 	if cn.Cfg.Caps.History {
 		t.Fatal("the fixture keeps a history: this is the start without git")
 	}

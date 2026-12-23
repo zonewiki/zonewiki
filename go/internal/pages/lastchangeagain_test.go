@@ -91,7 +91,7 @@ func lastAgainUnopened(t *testing.T, pg *Pages) func() {
 	if err := os.Rename(dir, dir+"-away"); err != nil {
 		t.Fatal(err)
 	}
-	pg.SplitStores(pg.Layout(), pg.HistoryKeys()) // the pages opened again
+	pg.SplitStores(pg.HistoryKeys()) // the pages opened again
 	if _, err := pg.HistoryIn("dev"); err == nil {
 		t.Fatal("dev's history is opened without a repository")
 	}

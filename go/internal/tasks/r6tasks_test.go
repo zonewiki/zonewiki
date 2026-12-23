@@ -13,7 +13,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -53,7 +52,7 @@ func TestR6TasksUncheckedPerStore(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(tk.Cfg.Data, "ops"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "ops"})
+	tk.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
 	if got := tk.tasksUnchecked(); !got["ops"] || got["main"] || got["dev"] {
 		t.Errorf("ops without its repository: unchecked %v; want ops alone", got)
 	}

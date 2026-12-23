@@ -169,7 +169,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 	// Only in a message that names a user's or a group's folder, a
 	// task's file or a list does HideNames look at the files: of any
 	// other the files outside aren't asked about.
-	if history.MayNameHidden(past.Ac.Layout(), e.Msg) {
+	if history.MayNameHidden(e.Msg) {
 		for _, c := range e.Outside {
 			if !past.At(c.Path, string(e.Sha.ID)) {
 				hidden = append(hidden, c.Path)

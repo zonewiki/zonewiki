@@ -2,7 +2,6 @@ package shared
 
 import (
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -16,9 +15,6 @@ func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
 	cn.PageStore()
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
-	}
-	if l := cn.Layout(); l != place.SpaceStores {
-		t.Fatalf("layout %v, want the new paths", l)
 	}
 	writersLand(t, cn, "alice", "main/_assets/a.png", "png", false)
 	e := storage.Entry{Rel: "main/_assets/a.png", Size: 3}

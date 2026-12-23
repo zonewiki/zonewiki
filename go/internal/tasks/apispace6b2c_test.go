@@ -5,7 +5,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -18,7 +17,7 @@ import (
 func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	cn.SplitStores([]storage.StoreKey{"main", "dev"})
 	for o, want := range map[taskmodel.Owner]string{
 		taskmodel.SpaceOwner("dev"):  `"space":"dev"`,
 		taskmodel.SharedOwner():      `"space":"main"`,

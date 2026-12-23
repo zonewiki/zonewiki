@@ -157,13 +157,12 @@ func (ac *Access) taskOwnerOnLayout(owner Owner) (Owner, bool) {
 // folder, whose task files the file rule takes), and while whose a task's
 // files are can't be told (taskFilesOwner).
 func (ac *Access) KeptFolder(p place.Place) (string, bool) {
-	l := ac.Layout()
 	if p.Kind == place.OfTask {
 		if !place.TaskFolderRE.MatchString(p.Name) {
 			return "", false
 		}
 		owner, ok := ac.taskFilesOwner(p.Name)
-		folder, kept := taskFilesKept(l, owner, p.Name)
+		folder, kept := taskFilesKept(owner, p.Name)
 		return folder, ok && kept
 	}
 	return p.Uploads()
@@ -174,7 +173,7 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 // name, and for an owner no store keeps (OwnerFolder's NoOwnersFolder: the
 // visitor's, a private space home's), which keeps none: never
 // spaces/~/_tasks/files/<id>.
-func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
+func taskFilesKept(owner Owner, id string) (string, bool) {
 	folder, named := place.TaskFilesFolder(owner, id)
 	if place.OwnerFolder(owner) == place.NoOwnersFolder {
 		return "", false
@@ -425,9 +424,9 @@ func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
 // place (Main/notes.md, which a volume that folds reads as main's). So it
 // fails closed by itself, never only because PlaceOf reads such a file as
 // no one's.
-func mayBeMains(l place.StoreLayout, file string, p place.Place) bool {
+func mayBeMains(file string, p place.Place) bool {
 	_, _, ok := place.SpacedStore(file)
-	return !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
+	return !ok || p.Kind == place.OfNoOne || guidePullable(file)
 }
 
 // SpacesKept: the spaces the settings s keep, whatever lies on disk: the

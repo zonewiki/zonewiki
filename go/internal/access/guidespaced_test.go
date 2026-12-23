@@ -39,7 +39,7 @@ func guideSpacedAccess(t *testing.T) *Access {
 		mustDo(t, os.WriteFile(p, []byte(text), 0o666))
 	}
 	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "~", "alice", "home"), 0o777)) // each store's folder there
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	ac.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	ac.GuidePulls.Lock()
 	ac.GuidePulls.Slugs = nil // read anew of these files
 	ac.GuidePulls.Unlock()

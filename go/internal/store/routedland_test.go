@@ -299,14 +299,10 @@ func TestRoutedLandingInAStoreThatWontOpen(t *testing.T) {
 	}
 }
 
-// The wiki's layout (Layout) is the one StoreOf reads; each store's
-// folder is the same to the router (its Prefix) and to its repository
+// Each store's folder is the same to the router (its Prefix) and to its repository
 // (place.StoreFolder).
-func TestRoutedLayoutAndFoldersAreOne(t *testing.T) {
+func TestRoutedFoldersAreOne(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	if got := st.Layout(); got != place.SpaceStores {
-		t.Errorf("a split wiki: Layout %v, want SpaceStores", got)
-	}
 	st.pageStore.Lock()
 	r := st.pageStore.router
 	st.pageStore.Unlock()

@@ -26,7 +26,7 @@ func TestNameRefused(t *testing.T) {
 		{"~/alice/home/~x", tilde("~/alice/home/~x")},
 		{"~/alice/home/~", tilde("~/alice/home/~")}, // "~" placed only first
 	} {
-		why, ok := NameRefusedIn(place.SpaceStores, c.slug)
+		why, ok := NameRefusedIn(c.slug)
 		if got := why.String(); !ok || got != c.want {
 			t.Errorf("NameRefused(%q) = %q, %v, want %q", c.slug, got, ok, c.want)
 		}
@@ -35,7 +35,7 @@ func TestNameRefused(t *testing.T) {
 		t.Error("the refusals don't name what they refuse")
 	}
 	for _, slug := range []string{"notes/a", "~/alice/home/x", "console", "a/com10", "lpt"} {
-		if why, ok := NameRefusedIn(place.SpaceStores, slug); ok {
+		if why, ok := NameRefusedIn(slug); ok {
 			t.Errorf("NameRefused(%q) refused: %q", slug, why.String())
 		}
 	}
@@ -57,7 +57,7 @@ func TestUnsafeRefusal(t *testing.T) {
 		{"aux", false, msgPageNameDevice.With("aux").String()},
 		{"a:b", true, msgPageNameColon.With("a:b").String()},
 	} {
-		err := UnsafeRefusal(place.SpaceStores, c.name, c.quoted)
+		err := UnsafeRefusal(c.name, c.quoted)
 		r, ok := refusal.RefusalOf(err)
 		if !ok || r.Kind != refusal.RefusedInvalid {
 			t.Errorf("UnsafeRefusal(%q) = %v, not a refusal of a bad request", c.name, err)

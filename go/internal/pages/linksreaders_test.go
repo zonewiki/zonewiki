@@ -21,7 +21,7 @@ func linksReadersWiki(t *testing.T) *Pages {
 			t.Fatal(err)
 		}
 	}
-	cn.SplitStores(place.SpaceStores, keys)
+	cn.SplitStores(keys)
 	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
 	return cn
 }
@@ -51,17 +51,17 @@ func TestLinksReadersMoveRebasesByWhoSees(t *testing.T) {
 		{ss, "[[x]] [y](x.md) [z](n/x.md)", "main/p", "dev/p", "[[/main/x]] [y](/page/main/x) [z](/page/main/n/x)"},
 	} {
 		if got, _ := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
-			t.Errorf("%s → %s (%v):\n got %q\nwant %q", c.from, c.to, c.cn.Layout(), got, c.want)
+			t.Errorf("%s → %s:\n got %q\nwant %q", c.from, c.to, got, c.want)
 		}
 	}
 }
 
-// linksReadersFrom: FromPage of rel under l, failing where no one's.
-func linksReadersFrom(t *testing.T, l place.StoreLayout, rel string) place.From {
+// linksReadersFrom: FromPage of rel, failing where no one's.
+func linksReadersFrom(t *testing.T, rel string) place.From {
 	t.Helper()
 	f, ok := place.FromPage(rel)
 	if !ok {
-		t.Fatalf("FromPage(%v, %q): no one's", l, rel)
+		t.Fatalf("FromPage(%q): no one's", rel)
 	}
 	return f
 }
@@ -74,27 +74,25 @@ func linksReadersFrom(t *testing.T, l place.StoreLayout, rel string) place.From 
 // from where the page is now, and one moved no deeper.
 func TestLinksReadersKeptRefused(t *testing.T) {
 	t.Parallel()
-	ss := place.SpaceStores
 	for _, c := range []struct {
-		l                     place.StoreLayout
 		source, newSource, in string
 		want                  string
 		ok                    bool
 	}{
-		{ss, "dev/notes/p", "dev/a/b/p", "../../x.md", "../../../x.md", true},
-		{ss, "dev/notes/p", "dev/a/b/p", "../../x.md?v=1", "../../../x.md?v=1", true},
-		{ss, "dev/notes/p", "dev/a/b/p", "../../x.md#s", "../../../x.md#s", true},
-		{ss, "dev/notes/p", "dev/a/b/p", "./../../x", ".././../../x", true},
-		{ss, "dev/notes/p", "dev/a/b/p", `..\..\x`, "", false},
-		{ss, "dev/notes/p", "ops/a/b/c/p", "../../x.md", "../../../../x.md", true},
-		{ss, "dev/notes/p", "dev/a/b/p", "/page/x", "", false},
-		{ss, "dev/notes/p", "dev/a/b/p", "../x.md", "", false},
-		{ss, "dev/notes/p", "ops/p", "../../x.md", "", false},
-		{ss, "dev/a/b/p", "dev/notes/p", "../../../x.md", "", false},
+		{"dev/notes/p", "dev/a/b/p", "../../x.md", "../../../x.md", true},
+		{"dev/notes/p", "dev/a/b/p", "../../x.md?v=1", "../../../x.md?v=1", true},
+		{"dev/notes/p", "dev/a/b/p", "../../x.md#s", "../../../x.md#s", true},
+		{"dev/notes/p", "dev/a/b/p", "./../../x", ".././../../x", true},
+		{"dev/notes/p", "dev/a/b/p", `..\..\x`, "", false},
+		{"dev/notes/p", "ops/a/b/c/p", "../../x.md", "../../../../x.md", true},
+		{"dev/notes/p", "dev/a/b/p", "/page/x", "", false},
+		{"dev/notes/p", "dev/a/b/p", "../x.md", "", false},
+		{"dev/notes/p", "ops/p", "../../x.md", "", false},
+		{"dev/a/b/p", "dev/notes/p", "../../../x.md", "", false},
 	} {
-		from, to := linksReadersFrom(t, c.l, c.source), linksReadersFrom(t, c.l, c.newSource)
+		from, to := linksReadersFrom(t, c.source), linksReadersFrom(t, c.newSource)
 		if got, ok := keptRefused(from, to, c.source, c.newSource, c.in); got != c.want || ok != c.ok {
-			t.Errorf("%v %s → %s, %q: %q %v; want %q %v", c.l, c.source, c.newSource, c.in, got, ok, c.want, c.ok)
+			t.Errorf("%s → %s, %q: %q %v; want %q %v", c.source, c.newSource, c.in, got, ok, c.want, c.ok)
 		}
 	}
 }
@@ -105,24 +103,22 @@ func TestLinksReadersKeptRefused(t *testing.T) {
 // as written); false where it names the same from both, or nothing.
 func TestLinksReadersRebasedRel(t *testing.T) {
 	t.Parallel()
-	ss := place.SpaceStores
 	moves := map[string]string{"dev/plan": "dev/new", "plan": "new"}
 	for _, c := range []struct {
-		l              place.StoreLayout
 		from, to, page string
 		want           string
 		ok             bool
 	}{
-		{ss, "dev/p", "ops/p", "plan", "dev/new", true},
-		{ss, "dev/p", "ops/p", "Meeting Notes", "dev/Meeting Notes", true},
-		{ss, "dev/p", "ops/p", "Odd?Name", "dev/Odd?Name", true},
-		{ss, "dev/p", "ops/p", "/main/x", "", false},
-		{ss, "dev/p", "dev/a/q", "idea", "", false},
-		{ss, "dev/p", "ops/p", "/x", "", false},
+		{"dev/p", "ops/p", "plan", "dev/new", true},
+		{"dev/p", "ops/p", "Meeting Notes", "dev/Meeting Notes", true},
+		{"dev/p", "ops/p", "Odd?Name", "dev/Odd?Name", true},
+		{"dev/p", "ops/p", "/main/x", "", false},
+		{"dev/p", "dev/a/q", "idea", "", false},
+		{"dev/p", "ops/p", "/x", "", false},
 	} {
-		got, ok := rebasedRel(linksReadersFrom(t, c.l, c.from), linksReadersFrom(t, c.l, c.to), c.page, moves)
+		got, ok := rebasedRel(linksReadersFrom(t, c.from), linksReadersFrom(t, c.to), c.page, moves)
 		if got != c.want || ok != c.ok {
-			t.Errorf("%v %s → %s, %q: %q %v; want %q %v", c.l, c.from, c.to, c.page, got, ok, c.want, c.ok)
+			t.Errorf("%s → %s, %q: %q %v; want %q %v", c.from, c.to, c.page, got, ok, c.want, c.ok)
 		}
 	}
 }

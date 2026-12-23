@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -28,7 +27,7 @@ func r5SplitPages(t *testing.T) *Pages {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	pg := testPages(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n", "dev/b": "# B\n", "dev/d": "# D\n"})
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	pg.SplitStores([]storage.StoreKey{"main", "dev"})
 	storetest.GitOn(t, pg.Store)
 	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
 		t.Fatalf("HistoryKeys: %q", keys)

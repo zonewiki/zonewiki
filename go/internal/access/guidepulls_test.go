@@ -332,7 +332,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 // asks each place's folder.
 func TestGuideReadingKeepsWhatTheListingMissedOnSpaceStores(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", ""))
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
+	ac.SplitStores([]storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
 	r.keep(&storage.Skipped{Entries: []string{"~/Bob: denied"}, Folders: []string{"~/Bob"}}, func(string) bool { return false })
 	g := guideReadingOf(r)

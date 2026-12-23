@@ -213,7 +213,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 			done = "Approved " + name + ": they can sign in now."
 		}
 	} else if place.UserNameRE.MatchString(name) {
-		done = removedSaid(r.URL.Query().Get("done"), name, privateStoresNamed(sv.wk.Store.Layout(), name))
+		done = removedSaid(r.URL.Query().Get("done"), name, privateStoresNamed(name))
 	}
 	sv.showUsers(w, r, http.StatusOK, done, "")
 }
@@ -241,7 +241,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned, l := sv.wk.Tasks.AssignedOpen(), sv.wk.Store.Layout()
+	assigned := sv.wk.Tasks.AssignedOpen()
 	private, err := sv.privateFolders(r)
 	v.PrivateUnread = err != nil
 	v.UsersFolder, _ = place.UsersFolder()
@@ -250,7 +250,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: private[place.UserFolder(name)], PrivateFolder: privateStoresNamed(l, name)}
+			Me: name == me.Name, Private: private[place.UserFolder(name)], PrivateFolder: privateStoresNamed(name)}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -570,7 +570,7 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 // privateStoresNamed: the folder all of the user name's private spaces'
 // folders lie in under l (PrivateStoresFolder), else their personal
 // space's: what a removal names, never a private space's own name.
-func privateStoresNamed(l place.StoreLayout, name string) string {
+func privateStoresNamed(name string) string {
 	if f, ok := place.PrivateStoresFolder(name); ok {
 		return f
 	}

@@ -37,7 +37,7 @@ func TestResolveUploadResolves(t *testing.T) {
 		{uploadLinksJournal, "~/alice/journal/x.md", "_assets/a.png", "a.png", ""},
 		{uploadLinksJournal, "~/alice/journal/2026/x.md", "../_assets/%25.png", "%.png", ""},
 	} {
-		name, ok := ResolveUploadIn(place.SpaceStores, c.p, c.pageRel, c.href)
+		name, ok := ResolveUploadIn(c.p, c.pageRel, c.href)
 		if !ok || name != c.name {
 			t.Errorf("ResolveUpload(%v, %q, %q) = %q, %v; want %q", c.p, c.pageRel, c.href, name, ok, c.name)
 		}
@@ -45,7 +45,7 @@ func TestResolveUploadResolves(t *testing.T) {
 		if want == "" {
 			want = c.href
 		}
-		if href, ok := UploadHref(place.SpaceStores, c.p, c.pageRel, c.name); !ok || href != want {
+		if href, ok := UploadHref(c.p, c.pageRel, c.name); !ok || href != want {
 			t.Errorf("UploadHref(%v, %q, %q) = %q, %v; want %q", c.p, c.pageRel, c.name, href, ok, want)
 		}
 	}
@@ -118,7 +118,7 @@ func TestResolveUploadRefuses(t *testing.T) {
 		{"absolute page path", place.Everyone(), "/x.md", "_assets/a.png"},
 		{"empty page path", place.Everyone(), "", "_assets/a.png"},
 	} {
-		if name, ok := ResolveUploadIn(place.SpaceStores, c.p, c.pageRel, c.href); ok || name != "" {
+		if name, ok := ResolveUploadIn(c.p, c.pageRel, c.href); ok || name != "" {
 			t.Errorf("%s: ResolveUpload(%v, %q, %q) = %q, %v; want refused", c.why, c.p, c.pageRel, c.href, name, ok)
 		}
 	}
@@ -140,7 +140,7 @@ func TestUploadHrefRefuses(t *testing.T) {
 		{place.PlaceOfTask("t1"), "_tasks/files/t1/x.md", "a.png"},
 		{place.Everyone(), "dev/x.md", "a.png"},
 	} {
-		if href, ok := UploadHref(place.SpaceStores, c.p, c.pageRel, c.name); ok || href != "" {
+		if href, ok := UploadHref(c.p, c.pageRel, c.name); ok || href != "" {
 			t.Errorf("UploadHref(%v, %q, %q) = %q, %v; want refused", c.p, c.pageRel, c.name, href, ok)
 		}
 	}
@@ -180,7 +180,7 @@ func FuzzResolveUpload(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, i uint8, href string) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
-		name, ok := ResolveUploadIn(place.SpaceStores, pg.p, pg.pageRel, href)
+		name, ok := ResolveUploadIn(pg.p, pg.pageRel, href)
 		if !ok {
 			if name != "" {
 				t.Fatalf("refused with a name %q", name)
@@ -191,7 +191,7 @@ func FuzzResolveUpload(f *testing.F) {
 		if up.WikiGuide() {
 			up = place.Everyone()
 		}
-		rel := UploadRel(place.SpaceStores, up, name)
+		rel := UploadRel(up, name)
 		if !uploadLinkName(name) || strings.Contains(name, "/") || rel == "" {
 			t.Fatalf("ResolveUpload(%v, %q, %q) = %q: no upload's name", pg.p, pg.pageRel, href, name)
 		}
@@ -204,11 +204,11 @@ func FuzzResolveUpload(f *testing.F) {
 		if err != nil || path.Join(path.Dir(pg.pageRel), plain) != rel {
 			t.Fatalf("ResolveUpload(%v, %q, %q) = %q, not %q", pg.p, pg.pageRel, href, name, rel)
 		}
-		back, ok := UploadHref(place.SpaceStores, pg.p, pg.pageRel, name)
+		back, ok := UploadHref(pg.p, pg.pageRel, name)
 		if !ok {
 			t.Fatalf("UploadHref(%v, %q, %q) refused", pg.p, pg.pageRel, name)
 		}
-		if again, ok := ResolveUploadIn(place.SpaceStores, pg.p, pg.pageRel, back); !ok || again != name {
+		if again, ok := ResolveUploadIn(pg.p, pg.pageRel, back); !ok || again != name {
 			t.Fatalf("UploadHref %q reads back as %q, %v; want %q", back, again, ok, name)
 		}
 	})
@@ -225,7 +225,7 @@ func FuzzUploadHref(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, i uint8, name string) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
-		href, ok := UploadHref(place.SpaceStores, pg.p, pg.pageRel, name)
+		href, ok := UploadHref(pg.p, pg.pageRel, name)
 		_, keeps := pg.p.Uploads()
 		linkable := keeps && pg.p != place.PlaceOfTask("t1") || pg.p.WikiGuide()
 		if want := linkable && uploadLinkName(name); ok != want {
@@ -234,7 +234,7 @@ func FuzzUploadHref(f *testing.F) {
 		if !ok {
 			return
 		}
-		if again, ok := ResolveUploadIn(place.SpaceStores, pg.p, pg.pageRel, href); !ok || again != name {
+		if again, ok := ResolveUploadIn(pg.p, pg.pageRel, href); !ok || again != name {
 			t.Fatalf("UploadHref %q reads back as %q, %v; want %q", href, again, ok, name)
 		}
 	})

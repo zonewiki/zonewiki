@@ -38,7 +38,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 	ctx := context.Background()
 	st := openStoreSQLite(t)
 	if !newPathsInMainSpace(st, "main/x.md") {
-		t.Fatalf("layout %v: main/x.md in no space, want the new paths", st.Layout())
+		t.Fatalf("main/x.md in no space, want the new paths")
 	}
 	if keys, err := st.storeKeys(); err != nil || !slices.Equal(keys, []storage.StoreKey{""}) {
 		t.Fatalf("keys %q, %v; want the one store \"\"", keys, err)
@@ -98,7 +98,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := old.TakeFolder(old.Cfg); err == nil {
-		t.Errorf("a SQLite wiki in format %d (the old paths) taken: layout %v", ReposFormat-1, old.Layout())
+		t.Errorf("a SQLite wiki in format %d (the old paths) taken", ReposFormat-1)
 	}
 	if _, err := old.storeKeys(); err == nil {
 		t.Error("the refused folder's table answers: want every read refused")
@@ -111,7 +111,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 func TestSQLiteVersionStoreIsRoot(t *testing.T) {
 	st := openStoreSQLite(t)
 	if !newPathsInMainSpace(st, "main/x.md") {
-		t.Fatalf("layout %v: main/x.md isn't in main's space", st.Layout())
+		t.Fatalf("main/x.md isn't in main's space")
 	}
 	var told []Commit
 	st.Committed = func(c Commit) { told = append(told, c) }
@@ -184,7 +184,7 @@ func TestSQLiteStartFolderNewWiki(t *testing.T) {
 		t.Error("main/ made on a SQLite wiki")
 	}
 	if !newPathsInMainSpace(st, "main/x.md") {
-		t.Errorf("layout %v after the start, want the new paths", st.Layout())
+		t.Errorf("main/x.md in no space after the start, want the new paths")
 	}
 	if keys, err := st.storeKeys(); err != nil || len(keys) != 1 || keys[0] != "" {
 		t.Errorf("keys %q, %v; want the one store \"\"", keys, err)

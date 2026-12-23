@@ -219,25 +219,24 @@ func TestWithLine(t *testing.T) {
 func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 	isRefusal := func(err error) bool { _, ok := refusal.RefusalOf(err); return ok }
 	for _, c := range []struct {
-		l                   place.StoreLayout
 		folder, home, index string
 		page, line          string
 	}{
-		{place.SpaceStores, "dev/v", "dev/index", "dev/v/index", "v/a", "v/index"},
-		{place.SpaceStores, "dev/v", "main/index", "dev/v/index", "v/a", "/dev/v/index"},
+		{"dev/v", "dev/index", "dev/v/index", "v/a", "v/index"},
+		{"dev/v", "main/index", "dev/v/index", "v/a", "/dev/v/index"},
 	} {
-		into, err := importFrom(c.l, c.folder)
+		into, err := importFrom(c.folder)
 		if got := place.LinkFor(into, "", c.folder+"/a"); err != nil || got != c.page {
-			t.Errorf("%v %s: a page's link %q, %v; want %q", c.l, c.folder, got, err, c.page)
+			t.Errorf("%s: a page's link %q, %v; want %q", c.folder, got, err, c.page)
 		}
-		if got, err := importLink(c.l, c.home, c.index); err != nil || got != c.line {
-			t.Errorf("%v %s: the home's link %q, %v; want %q", c.l, c.home, got, err, c.line)
+		if got, err := importLink(c.home, c.index); err != nil || got != c.line {
+			t.Errorf("%s: the home's link %q, %v; want %q", c.home, got, err, c.line)
 		}
 	}
-	if _, err := importFrom(place.SpaceStores, "v"); !isRefusal(err) {
+	if _, err := importFrom("v"); !isRefusal(err) {
 		t.Errorf("a folder in no space: %v, want a refusal", err)
 	}
-	if _, err := importLink(place.SpaceStores, "index", "dev/v/index"); !isRefusal(err) {
+	if _, err := importLink("index", "dev/v/index"); !isRefusal(err) {
 		t.Errorf("a home page in no space: %v, want a refusal", err)
 	}
 }

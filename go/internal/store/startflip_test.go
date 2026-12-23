@@ -273,11 +273,6 @@ func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Errorf("%s: the next start's folder taken: %v", what, err)
 	}
-	if st.Layout() != place.SpaceStores { // else asked once its stores are read
-		if err := st.WikiFolderError(); err != nil {
-			t.Errorf("%s: the next start's git check: %v", what, err)
-		}
-	}
 	if err := st.StartFolderError(); err != nil {
 		t.Errorf("%s: the next start's checks: %v", what, err)
 	}
@@ -337,8 +332,8 @@ func startNewWikiCompletes(t *testing.T, st *Store) {
 	if err := st.StartFolder(st.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	if st.Layout() != place.SpaceStores || !slices.Contains(takeFolderKeys(st), "main") {
-		t.Errorf("layout %v, keys %v; want SpaceStores with main", st.Layout(), takeFolderKeys(st))
+	if !slices.Contains(takeFolderKeys(st), "main") {
+		t.Errorf("keys %v; want main among them", takeFolderKeys(st))
 	}
 	if git, err := history.HasGitDir(filepath.Join(st.Cfg.Data, "main")); st.Cfg.Caps.History && (!git || err != nil) {
 		t.Errorf("main/.git: %v, %v", git, err)

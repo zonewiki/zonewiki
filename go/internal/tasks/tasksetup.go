@@ -335,7 +335,7 @@ var TaskMarkDelay = 3 * time.Second
 // taskFilesTouched: a task file is among the changed paths under the
 // layout l: in the shared tasks' folder (main/_tasks) or in a _tasks
 // folder in a user's folder or a made space's (dev/_tasks).
-func taskFilesTouched(l place.StoreLayout, changed []string) bool {
+func taskFilesTouched(changed []string) bool {
 	shared := path.Join(place.MainFolder(), taskfiles.DirName)
 	for _, f := range changed {
 		if f == shared || strings.HasPrefix(f, shared+"/") ||
@@ -355,7 +355,7 @@ func taskFilesTouched(l place.StoreLayout, changed []string) bool {
 // reads them. A Zonewiki that stops before that
 // reads them all once at its next start.
 func (tk *Tasks) NoteTaskCommit(changed []string, v storage.VersionAt) {
-	if !taskFilesTouched(tk.Layout(), changed) {
+	if !taskFilesTouched(changed) {
 		return
 	}
 	tk.tasksSetUp.Lock()

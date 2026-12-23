@@ -63,7 +63,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 		// in: the folder the folder view's New page here makes it in.
 		rq := sv.newReq(r)
 		sv.page(w, rq, http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who,
-			Folders: wikiFolders{sv.wk.Store.Layout(), rq.User.Name},
+			Folders: wikiFolders{rq.User.Name},
 			In:      sv.newPageFolder(rq, r.URL.Query().Get("in"))})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
@@ -137,13 +137,13 @@ func (sv *Server) nameUnusablePage(w http.ResponseWriter, typed string) {
 		badRequestPage(w)
 		return
 	}
-	http.Error(w, pages.NameUnusable(sv.wk.Store.Layout(), typed).Error(), http.StatusBadRequest)
+	http.Error(w, pages.NameUnusable(typed).Error(), http.StatusBadRequest)
 }
 
 // badPageName: 400 for a slug SafePath refuses, with the reason where it
 // is a name a person may have typed (NameRefusedIn under the store's layout).
 func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
-	why, _ := pagefiles.NameRefusedIn(sv.wk.Store.Layout(), slug)
+	why, _ := pagefiles.NameRefusedIn(slug)
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
@@ -152,7 +152,7 @@ func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
 // first): it depends on the name alone, so every door says it alike.
 // False: go ahead.
 func (sv *Server) refuseUnsafeName(w http.ResponseWriter, slug string) bool {
-	_, refused := pagefiles.NameRefusedIn(sv.wk.Store.Layout(), slug)
+	_, refused := pagefiles.NameRefusedIn(slug)
 	if refused {
 		sv.badPageName(w, slug)
 	}
@@ -801,7 +801,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	out, l := M{}, sv.wk.Store.Layout()
+	out := M{}
 	for _, key := range []string{"notes", "comments"} {
 		var texts []string
 		if !data.Null(key) {
@@ -818,12 +818,12 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 		}
 		var lists []*place.From
 		if key == "notes" {
-			if lists, ok = sv.noteLists(rq, l, tasks, data["note_lists"]); !ok {
+			if lists, ok = sv.noteLists(rq, tasks, data["note_lists"]); !ok {
 				badRequestPage(w)
 				return
 			}
 		}
-		out[key] = sv.renderNotes(rq, notesOf(l, texts, tasks, lists), key == "comments")
+		out[key] = sv.renderNotes(rq, notesOf(texts, tasks, lists), key == "comments")
 		if key == "notes" {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
@@ -864,7 +864,7 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 // reads it, a new task's general not made yet too) under the layout l,
 // from no space where it names no list they see; nil for null. False
 // where refs is not such a list.
-func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, tasks []*access.Task, refs json.RawMessage) ([]*place.From, bool) {
+func (sv *Server) noteLists(rq *shared.Req, tasks []*access.Task, refs json.RawMessage) ([]*place.From, bool) {
 	out := make([]*place.From, len(tasks))
 	if jsonobj.IsNull(refs) {
 		return out, true
@@ -890,7 +890,7 @@ func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, tasks []*access
 // gives (lists, noteLists; nil or none: not given), else from the owner's
 // space of its task under the layout l (place.FromOwner), from no space
 // where it has none (nil).
-func notesOf(l place.StoreLayout, texts []string, tasks []*access.Task, lists []*place.From) []noteText {
+func notesOf(texts []string, tasks []*access.Task, lists []*place.From) []noteText {
 	out := make([]noteText, len(texts))
 	for i, text := range texts {
 		out[i] = noteText{text, place.FromNowhere()}

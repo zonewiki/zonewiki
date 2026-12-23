@@ -61,7 +61,7 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 		{dev, "[[???]]", `<span class="wikilink-refused">???</span>`},
 		{place.FromNowhere(), "[[x]]", `<span class="wikilink-refused">x</span>`},
 		{place.FromNowhere(), "[[/dev/x]]", `<a href="/page/dev/x" class="wikilink">/dev/x</a>`},
-		{renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"}), "[[x]]", `<span class="wikilink-refused">x</span>`},
+		{renderFrom(RenderOpts{Rel: "spaces/x.md"}), "[[x]]", `<span class="wikilink-refused">x</span>`},
 	}
 	for _, c := range cases {
 		got := sv.markdown(nil, render.EscapeWikilinkPipes(c.in), &render.Env{Wikilink: sv.wikilinker(rq, slugs, c.f, "")}, true)
@@ -103,7 +103,7 @@ func TestRenderLinksRenderFrom(t *testing.T) {
 		{RenderOpts{Folder: "spaces"}, place.From{}},
 	}
 	for _, c := range cases {
-		if got := renderFrom(place.SpaceStores, c.o); got != c.want {
+		if got := renderFrom(c.o); got != c.want {
 			t.Errorf("renderFrom(SpaceStores, %+v) = %+v; want %+v", c.o, got, c.want)
 		}
 	}
@@ -125,7 +125,7 @@ func TestRenderLinksUnderSpaceStores(t *testing.T) {
 	if strings.Contains(got, "main/x") || strings.Contains(got, "main/y") {
 		t.Errorf("from dev/notes/p: a refused href rendered:\n%s", got)
 	}
-	nobody := renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"})
+	nobody := renderFrom(RenderOpts{Rel: "spaces/x.md"})
 	if got := sv.renderMdFrom(rq, "[[x]] [in](z.md)\n", RenderOpts{}, nobody); !strings.Contains(got, "wikilink-refused") || strings.Contains(got, "z.md") {
 		t.Errorf("a page no one's: %s", got)
 	}

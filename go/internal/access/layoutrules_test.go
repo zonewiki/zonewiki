@@ -134,7 +134,7 @@ func TestLayoutRulesAnotherSpacesTaskFilesInDevAreNoOnes(t *testing.T) {
 func layoutRulesEveryStore(t *testing.T, ac *Access) {
 	t.Helper()
 	if storetest.KeptWhole() {
-		ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+		ac.SplitStores([]storage.StoreKey{""})
 		return
 	}
 	keys := []storage.StoreKey{"main", "~/alice/journal", "dev", "ops", "design", "product", "old"}
@@ -146,5 +146,5 @@ func layoutRulesEveryStore(t *testing.T, ac *Access) {
 			t.Fatal(err)
 		}
 	}
-	ac.SplitStores(place.SpaceStores, keys)
+	ac.SplitStores(keys)
 }

@@ -515,7 +515,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	}
 	in := roles[mine:] // the made spaces'
 	var where []string
-	mainAt := notYoursWordsOf(tl.wk.Store.Layout()).main
+	mainAt := notYoursWordsOf().main
 	if mine > 0 {
 		where = append(where, namesSaid(roles[:mine])+" only this user")
 	}

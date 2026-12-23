@@ -61,11 +61,11 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) (targets []Share
 
 // shareTargets: ShareTargets, once, under the settings s.
 func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug string) []ShareTarget {
-	l, from := sps.Layout(), sps.PlaceOf(slug)
+	from := sps.PlaceOf(slug)
 	if s.Users[user.Name] == nil || sps.IsProtected(slug) || sps.IsQuicknote(slug) || !sps.CanWrite(user, slug) {
 		return nil
 	}
-	rest, in := pathInPlace(l, from, slug)
+	rest, in := pathInPlace(from, slug)
 	if !in {
 		return nil
 	}
@@ -93,7 +93,7 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 // pathInPlace: slug's path inside its place from's folder under l; ok
 // false for no one's, which has no folder, and for a slug that is the
 // folder itself or outside it.
-func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bool) {
+func pathInPlace(from place.Place, slug string) (string, bool) {
 	f, kept := from.Folder()
 	if !kept {
 		return "", false

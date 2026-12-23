@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -24,7 +23,7 @@ func historyByRelAccess(t *testing.T) (ac *Access, devHead string) {
 	}
 	ac = testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
 	withUsers(t, ac, "alice", "bob")
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	ac.SplitStores([]storage.StoreKey{"main", "dev"})
 	storetest.GitOn(t, ac.Store)
 	ac.HistoryKeys() // the pages opened: a landing asks them
 	text := "# B\nmore\n"

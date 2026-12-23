@@ -127,18 +127,17 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 }
 
 // SplitStores: the wiki kept from now on in the stores keys (each a
-// repository at its folder), a rel's told by layout: a test's wiki on
-// sibling folders (Data/main, Data/dev under place.SpaceStores), until a
-// wiki is kept so from its start. The pages are opened again at the
+// repository at its folder): a test's wiki on sibling folders (Data/main,
+// Data/dev), until a wiki is kept so from its start. The pages are opened again at the
 // next call (OpenPages), the router before closed; a repository not
 // there yet is made by GitSetup. A message naming another store's rel
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
-func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
-	st.setLayout(layout, keys, true, false, nil)
+func (st *Store) SplitStores(keys []storage.StoreKey) {
+	st.setStores(keys, true, false, nil)
 }
 
-// setLayout: the wiki kept from now on in the stores keys under layout,
+// setStores: the wiki kept from now on in the stores keys,
 // none of them unopenable, a message naming another store's rel refused
 // or not (namesRefused), its keys read from the wiki's folders or not
 // (found), every read and write refused with why where
@@ -147,13 +146,13 @@ func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) 
 // between opens them on the table before; the router before is closed
 // first, so that pages held from before keep its keys and say they are
 // closed, never read the new table's. New, SplitStores and TakeFolder alone call it.
-func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused, found bool, refused error) {
+func (st *Store) setStores(keys []storage.StoreKey, namesRefused, found bool, refused error) {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.dropPagesLocked()
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	st.repos.layout, st.repos.namesRefused = layout, namesRefused
+	st.repos.namesRefused = namesRefused
 	st.repos.unopenable, st.repos.refused, st.repos.found = nil, refused, found
 	st.putKeysLocked(slices.Clone(keys))
 }
@@ -206,8 +205,8 @@ func (st *Store) tableErr() error {
 	return st.repos.refused
 }
 
-// repoAt: the repository the wiki rel is kept in, under the wiki's
-// layout (StoreOf), and the rel inside it; false where it is no one's:
+// repoAt: the repository the wiki rel is kept in, told by StoreOf,
+// and the rel inside it; false where it is no one's:
 // in no store, or in one not among the wiki's (storeKeys), for which no
 // repository is made, or where the table refuses (tableErr): its callers
 // write nothing then, and Draft says the writer can't be told.
@@ -263,13 +262,13 @@ func (st *Store) Repositories() ([]Repository, error) {
 	return out, nil
 }
 
-// StoreOf: the store a wiki rel is kept in under the wiki's layout
-// (repos.layout), and the rel inside it; false where it is no one's:
+// StoreOf: the store a wiki rel is kept in and the rel inside it;
+// false where it is no one's:
 // place.StoreOf (a store per space's folder, git's), or, where the
 // build's store keeps a wiki whole (KeptWhole: SQLite), place.KeptWholeOf
-// (the same paths, every rel in the one store ""). The path layout and
-// the stores are apart: Layout says the paths, StoreOf the store. The
-// repositories (repoAt) and the router (newRouter) are both told it
+// (the same paths, every rel in the one store ""). The paths and the
+// stores are apart: the paths are the same either way, StoreOf says the
+// store. The repositories (repoAt) and the router (newRouter) are both told it
 // here, never each their own; so is every caller outside the store that
 // asks which store holds a rel (a move across stores, a commit's words),
 // never place.StoreOf, whose keys a wiki kept whole doesn't have.
@@ -295,14 +294,6 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 // would have it. That the stores can be read it doesn't say: what then
 // asks the store gets its error.
 func (st *Store) KeptWhole() bool { return openStore != nil }
-
-// Layout: the wiki's layout of paths (repos.layout): place.SpaceStores,
-// but where a test set another (SplitStores).
-func (st *Store) Layout() place.StoreLayout {
-	st.repos.Lock()
-	defer st.repos.Unlock()
-	return st.repos.layout
-}
 
 // storeKeys: the wiki's stores, a copy: those a test set or the scan
 // found (repos.keys), never "" (the wiki's top, which no store's

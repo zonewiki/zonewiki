@@ -551,8 +551,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if why, ok := tl.wk.Pages.NoOnesFolder(slug); ok {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
-	l := tl.wk.Store.Layout()
-	w := notYoursWordsOf(l)
+	w := notYoursWordsOf()
 	q := strconv.Quote(slug)
 	if place.MainHolds(slug) && !tl.wk.Access.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
@@ -593,7 +592,7 @@ type notYoursWords struct {
 
 // notYoursWordsOf: NotYours' words under l: the main space's folder, the
 // made spaces' at the wiki's top and the users' in ~/.
-func notYoursWordsOf(l place.StoreLayout) notYoursWords {
+func notYoursWordsOf() notYoursWords {
 	users, _, _ := strings.Cut(place.UserFolder(""), "/") // the first name of every user's folder
 	return notYoursWords{main: place.MainFolder() + "/", spaces: "the wiki's top", users: users + "/"}
 }

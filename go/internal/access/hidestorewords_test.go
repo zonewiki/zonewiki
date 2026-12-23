@@ -129,7 +129,7 @@ func TestHidePrivateNamesNestedPathsShownToTheirReader(t *testing.T) {
 // too.
 func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	ac.SplitStores(place.SpaceStores, nil)
+	ac.SplitStores(nil)
 	if keys := ac.HistoryKeys(); slices.Contains(keys, "dev") {
 		t.Fatalf("the stores are listed: %q", keys)
 	}
@@ -253,7 +253,7 @@ func TestHideSourceNamesWikiAddressesInURLs(t *testing.T) {
 // of 4b2, M1).
 func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	ac.SplitStores(place.SpaceStores, nil)
+	ac.SplitStores(nil)
 	for _, src := range []string{"https://h/dev/plan", "https://h/~/alice/journal/x", "https://en.wikipedia.org/wiki/Foo"} {
 		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got == src || strings.Contains(got, "/wiki/") || strings.Contains(got, "plan") || strings.Contains(got, "journal") {
 			t.Errorf("%q: %q", src, got)
@@ -392,7 +392,7 @@ func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
 func TestHiddenAsOneRule(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	writeSpace(t, ac, "ops", "title = Ops\n") // listed, no store
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"})
+	ac.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"})
 	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
 	mainOnly := Less{NoPrivate: true, Spaces: &[]string{place.MainSpaceName}}.Asker("alice")
 	names := func(k string) bool { return ac.Settings().Names(k) }
@@ -435,7 +435,7 @@ func TestHiddenAsOneRule(t *testing.T) {
 // doesn't (a connection narrowed to dev).
 func TestHideURLIntoMainWithoutStore(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"dev", "~/alice/home", "~/alice/journal"})
+	ac.SplitStores([]storage.StoreKey{"dev", "~/alice/home", "~/alice/journal"})
 	msg := "Edit dev/plan\n\nSource: https://h/main/x"
 	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
 		t.Errorf("main's reader: %q", got)

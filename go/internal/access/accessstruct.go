@@ -154,7 +154,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Root:         func() string { return ac.Cfg.Data },
 		Storage:      func() storage.Files { return ac.wikiPages().Files() },
 		Folder:       func(owner Owner) string { return place.OwnerFolder(owner) },
-		FolderOwner:  func(folder string) (Owner, bool) { return taskFolderOwner(ac.Layout())(folder) },
+		FolderOwner:  func(folder string) (Owner, bool) { return taskFolderOwner()(folder) },
 		Users:        func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
 		Private:      ac.HasPrivate,
 		NoTasks:      func(user Asker) bool { return user.Name == store.Visitor }, // Asker "" is Zonewiki itself and passes on purpose; doors hand only accounts or the visitor

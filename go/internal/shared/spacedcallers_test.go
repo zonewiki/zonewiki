@@ -24,7 +24,7 @@ func spacedCallersShared(t *testing.T, files ...string) *Shared {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	sh.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	sh.SplitStores([]storage.StoreKey{"main", "dev"})
 	for _, f := range files {
 		abs := filepath.Join(sh.Cfg.Data, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
@@ -79,7 +79,7 @@ func TestSpacedCallersClosedPrivateOwners(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sh.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/home", "~/alice/old", "~/alice/bare"})
+	sh.SplitStores([]storage.StoreKey{"main", "~/alice/home", "~/alice/old", "~/alice/bare"})
 	every := sh.TaskFiles.EveryOwner()
 	got := sh.closedPrivateOwners(every)
 	if want := []taskmodel.Owner{taskmodel.PrivateSpaceOwner("alice", "old")}; !slices.Equal(got, want) {

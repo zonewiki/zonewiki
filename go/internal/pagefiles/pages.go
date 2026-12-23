@@ -64,7 +64,7 @@ func PagePart(name string) bool {
 // bare "Bad Request". It speaks only of the name asked for: a "~" where
 // the layout l's UserMarkPlaced has none (~alice/x) says where a personal
 // space's pages are, not whether there is such a user.
-func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
+func NameRefusedIn(slug string) (why said.Said, ok bool) {
 	parts := strings.Split(slug, "/")
 	for i, part := range parts {
 		switch {
@@ -84,8 +84,8 @@ func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
 // a person may have typed, else that it is in a folder of Zonewiki's own
 // or a hidden one (msgPageHiddenFolder; quoted: with the name as Go
 // quotes it, msgPageHiddenFolderQuoted); a "~" judged under the layout l.
-func UnsafeRefusal(l place.StoreLayout, name string, quoted bool) error {
-	switch why, ok := NameRefusedIn(l, name); {
+func UnsafeRefusal(name string, quoted bool) error {
+	switch why, ok := NameRefusedIn(name); {
 	case ok:
 		return refusal.RefuseSaid(refusal.RefusedInvalid, why)
 	case quoted:
@@ -222,7 +222,7 @@ type PageFile struct{ Path, Slug string }
 // WalkPagesFolder: whether WalkPages goes into the folder at p (rel, its
 // path in the wiki; name, its own) under the layout l: filepath.SkipDir
 // where it doesn't, a "~" where l keeps no users' folders marked.
-func WalkPagesFolder(l place.StoreLayout, p, rel, name, under string, marked func(rel string)) error {
+func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
 	switch {
 	case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):
 		return filepath.SkipDir
@@ -240,7 +240,7 @@ func WalkPagesFolder(l place.StoreLayout, p, rel, name, under string, marked fun
 // WalkPagesFile: the file at p (rel, its path in the wiki; name, its own)
 // handed to page or marked as WalkPages does under the layout l;
 // filepath.SkipAll where page ends the walk.
-func WalkPagesFile(l place.StoreLayout, p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
+func WalkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
 	slug, ok := strings.CutSuffix(rel, ".md")
 	switch {
 	case !ok || !PagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):

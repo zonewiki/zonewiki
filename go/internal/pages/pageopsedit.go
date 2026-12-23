@@ -160,7 +160,7 @@ func (pg *Pages) nameRefusal(user access.Asker, named access.Naming, probe, name
 	case access.NameKept:
 		return nil
 	case access.NameRefused:
-		return pagefiles.UnsafeRefusal(pg.Layout(), name, quoted)
+		return pagefiles.UnsafeRefusal(name, quoted)
 	case access.NameUnseen:
 		return unseen
 	case access.NameUnjudged:
@@ -206,7 +206,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 	if err := pg.pathUnjudged(user, probe, name); err != nil {
 		return err
 	}
-	return pagefiles.UnsafeRefusal(pg.Layout(), name, quoted)
+	return pagefiles.UnsafeRefusal(name, quoted)
 }
 
 // pathUnjudged: where SafePath gave slug no file, the store's error for a
@@ -738,7 +738,7 @@ func maskedTop(text string) (string, []string) { return mdtext.MaskTopLinks(mdte
 // text (pointedText). Where it leaves none but masked one to slug (from
 // the top), the refusal says so, not that there is no link.
 func (pg *Pages) pointUnmaskedOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, mask func(text string) (string, []string)) error {
-	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
+	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(on, target), "", func(old string) (string, error) {
 		text := pg.pointedText(old, on, slug, target, mask)
 		switch {
 		case text != old:
@@ -776,7 +776,7 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 // nothing. A question of spaces, not of where bytes are kept: never the
 // store's StoreOf, whose one SQLite store holds every space (there a
 // move's own commit is one for both: movedAcross).
-func linkToSaid(l place.StoreLayout, on, target string) string {
+func linkToSaid(on, target string) string {
 	key, _, ok := place.StoreOf(on)
 	toKey, _, toOK := place.StoreOf(target)
 	if ok && toOK && key == toKey {

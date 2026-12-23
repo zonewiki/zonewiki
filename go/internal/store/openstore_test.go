@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -401,7 +400,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	}
 	set(t, &openStore, nil)
 	git := newStore(map[string]string{"main/a": "# A\n"})
-	git.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
+	git.SplitStores([]storage.StoreKey{"main"})
 	git.OpenPages(rules)
 	git.ClosePages()
 	if _, err := storage.Exists(context.Background(), git.OpenPages(rules), "main/a"); err != nil {

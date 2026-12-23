@@ -72,7 +72,7 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 	if v.Report == nil {
 		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
 		v.PrivateSpaces = sv.wk.Access.PrivateSpaces(rq.User)
-		v.Folders = wikiFolders{sv.wk.Store.Layout(), rq.User.Name}
+		v.Folders = wikiFolders{rq.User.Name}
 	}
 	max := sv.wk.Store.Settings().UploadLimit()
 	v.MaxUpload, v.MaxUploadBytes = store.FormatSize(max), max

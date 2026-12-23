@@ -2,7 +2,6 @@ package history
 
 import (
 	"testing"
-	"zonewiki/internal/place"
 )
 
 // TestMayNameHiddenLayout: a message may name a hidden path where it holds
@@ -18,7 +17,7 @@ func TestMayNameHiddenLayout(t *testing.T) {
 		{"Edit the plan", false},
 		{"Change list #shop", true},
 	} {
-		if got := MayNameHidden(place.SpaceStores, c.msg); got != c.want {
+		if got := MayNameHidden(c.msg); got != c.want {
 			t.Errorf("MayNameHidden(%q) = %v, want %v", c.msg, got, c.want)
 		}
 	}

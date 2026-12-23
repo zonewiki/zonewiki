@@ -23,7 +23,7 @@ func TestSpacedCallersUploadRel(t *testing.T) {
 		{task, ""}, // a task place has no upload rel: its files' rel is their owner's
 		{place.Place{}, ""},
 	} {
-		if got := UploadRel(place.SpaceStores, c.p, "a.png"); got != c.want {
+		if got := UploadRel(c.p, "a.png"); got != c.want {
 			t.Errorf("UploadRel(%v) = %q, want %q", c.p, got, c.want)
 		}
 	}
@@ -61,18 +61,18 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 		{alice, "~/Alice/home/a", "_assets/x.png", false},
 		{alice, "~/alice/Home/a", "_assets/x.png", false},
 	} {
-		name, ok := ResolveUploadIn(place.SpaceStores, c.p, c.pageRel, c.href)
+		name, ok := ResolveUploadIn(c.p, c.pageRel, c.href)
 		if ok != c.ok || ok && name != "x.png" {
 			t.Errorf("SpaceStores: ResolveUploadIn(%v, %q, %q) = %q, %v; want ok %v", c.p, c.pageRel, c.href, name, ok, c.ok)
 		}
 		if c.href != "_assets/x.png" {
 			continue // a link written from the page's folder: its own, below
 		}
-		if href, ok := UploadHref(place.SpaceStores, c.p, c.pageRel, "x.png"); ok != c.ok || ok && href != "_assets/x.png" {
+		if href, ok := UploadHref(c.p, c.pageRel, "x.png"); ok != c.ok || ok && href != "_assets/x.png" {
 			t.Errorf("SpaceStores: UploadHref(%v, %q) = %q, %v; want ok %v", c.p, c.pageRel, href, ok, c.ok)
 		}
 	}
-	if got := PageUploadURLIn(place.SpaceStores, dev, "dev/sub/a", "x.png"); got != "../_assets/x.png" {
+	if got := PageUploadURLIn(dev, "dev/sub/a", "x.png"); got != "../_assets/x.png" {
 		t.Errorf("SpaceStores: PageUploadURLIn = %q", got)
 	}
 }
@@ -87,7 +87,7 @@ func TestSpacedCallersNameRefused(t *testing.T) {
 		{"main/~x", true},
 		{"~alice/x", true},
 	} {
-		if _, got := NameRefusedIn(place.SpaceStores, c.slug); got != c.refused {
+		if _, got := NameRefusedIn(c.slug); got != c.refused {
 			t.Errorf("NameRefusedIn(%q) refused %v, want %v", c.slug, got, c.refused)
 		}
 	}
@@ -111,7 +111,7 @@ func TestSpacedCallersWalkPages(t *testing.T) {
 		{"dev/notes", true},
 	} {
 		var marks []string
-		err := WalkPagesFolder(place.SpaceStores, dir, c.rel, path.Base(c.rel), "", func(rel string) { marks = append(marks, rel) })
+		err := WalkPagesFolder(dir, c.rel, path.Base(c.rel), "", func(rel string) { marks = append(marks, rel) })
 		if walked := err == nil; walked != c.want || walked == (len(marks) > 0) {
 			t.Errorf("%s: walked %v (%v), marked %v; want walked %v", c.rel, walked, err, marks, c.want)
 		}
@@ -120,7 +120,7 @@ func TestSpacedCallersWalkPages(t *testing.T) {
 	page := func(p PageFile) bool { pages = append(pages, p.Slug); return true }
 	mark := func(rel string) { marks = append(marks, rel) }
 	for _, rel := range []string{"~/alice/home/x.md", "spaces/~/alice/x.md"} {
-		if err := WalkPagesFile(place.SpaceStores, filepath.Join(dir, "x.md"), rel, "x.md", "", page, mark); err != nil {
+		if err := WalkPagesFile(filepath.Join(dir, "x.md"), rel, "x.md", "", page, mark); err != nil {
 			t.Fatal(err)
 		}
 	}

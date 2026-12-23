@@ -62,7 +62,7 @@ func (c closing) owner() access.Owner {
 }
 
 // key: the space's store key, as an open sequence names it.
-func (c closing) key(l place.StoreLayout) string {
+func (c closing) key() string {
 	if key, ok := place.PrivateSpaceFolder(c.user, c.name); ok && c.user != "" {
 		return key
 	}

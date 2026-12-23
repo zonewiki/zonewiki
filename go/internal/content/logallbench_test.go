@@ -9,7 +9,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -32,7 +31,7 @@ func logAllBenchContent(b *testing.B, n int) *Content {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	cn := testContent(b, pages)
-	cn.SplitStores(place.SpaceStores, keys)
+	cn.SplitStores(keys)
 	storetest.GitOn(b, cn.Store)
 	if keys := cn.HistoryKeys(); len(keys) != n { // the pages opened: a landing asks them
 		b.Fatalf("HistoryKeys: %q", keys)

@@ -764,12 +764,11 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if note := wk.Tasks.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
-	l := wk.Store.Layout()
 	var dirs []string
 	if home := place.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
 		dirs = append(dirs, home)
 	}
-	beside, err := userSpacesBeside(l, func(under string) ([]string, error) {
+	beside, err := userSpacesBeside(func(under string) ([]string, error) {
 		return wk.Access.PageStore().Folders(context.Background(), under)
 	}, c.name)
 	if err != nil {
@@ -787,7 +786,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 // and hold a page or a file, as folders (the store's Folders) lists the
 // folder they are in: ~/alice/journal beside ~/alice/home, each as
 // PrivateSpaceFolder names it, A-Z.
-func userSpacesBeside(l place.StoreLayout, folders func(under string) ([]string, error), name string) ([]string, error) {
+func userSpacesBeside(folders func(under string) ([]string, error), name string) ([]string, error) {
 	top, ok := place.PrivateStoresFolder(name)
 	if !ok {
 		return nil, nil

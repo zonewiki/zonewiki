@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -33,7 +32,7 @@ func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	}
 	st = startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	st.repos.namesRefused = false // as a start leaves it: another store's name is replaced
 	main, dev = st.repoOf("main"), st.repoOf("dev")
 	for _, r := range []*repo{main, dev} {

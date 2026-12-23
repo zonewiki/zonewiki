@@ -7,13 +7,10 @@ import (
 	"testing"
 )
 
-// The wiki's folder is set on the store (Store.Cfg) by TakeFolder alone,
-// and the layout of its stores (the table's repos.layout) by setLayout
-// alone, which TakeFolder and the tests' SplitStores call (design-6e 11):
-// a setter of its own would leave the layout of the folder before, and
-// its table, with the new folder. Every assignment and address taken of
-// a Store's Cfg (or of a field in it) is read, and every assignment of a
-// field layout of a field repos, outside the tests.
+// The wiki's folder is set on the store (Store.Cfg) by TakeFolder alone
+// (design-6e 11): a setter of its own would leave the table of the folder
+// before with the new folder. Every assignment and address taken of a
+// Store's Cfg (or of a field in it) is read, outside the tests.
 func TestCfgSetOnlyByTakeFolder(t *testing.T) {
 	s := readTypedSource(t)
 	seen := 0
@@ -36,14 +33,6 @@ func TestCfgSetOnlyByTakeFolder(t *testing.T) {
 			}
 		}
 	}
-	layoutOf := func(e ast.Expr) bool {
-		sel, ok := e.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "layout" {
-			return false
-		}
-		repos, ok := sel.X.(*ast.SelectorExpr)
-		return ok && repos.Sel.Name == "repos" && takeFolderOnStore(s.info, repos)
-	}
 	found := s.outside(nil, func(n ast.Node) bool {
 		var lhs []ast.Expr
 		switch x := n.(type) {
@@ -57,20 +46,20 @@ func TestCfgSetOnlyByTakeFolder(t *testing.T) {
 			}
 		}
 		for _, e := range lhs {
-			if cfgOf(e) || layoutOf(e) {
+			if cfgOf(e) {
 				seen++
 				return true
 			}
 		}
 		return false
 	})
-	allowed := map[string]bool{"internal/store/takefolder.go Store.TakeFolder": true, "internal/store/repos.go Store.setLayout": true}
+	allowed := map[string]bool{"internal/store/takefolder.go Store.TakeFolder": true}
 	for where, at := range found {
 		if !allowed[where] {
-			t.Errorf("%s sets the store's folder or layout (%v): only TakeFolder sets Cfg, and setLayout the layout", where, at)
+			t.Errorf("%s sets the store's folder (%v): only TakeFolder sets Cfg", where, at)
 		}
 	}
-	if seen < 2 {
+	if seen < 1 {
 		t.Fatalf("%d setters found: the guard would pass whatever the source says", seen)
 	}
 }

@@ -53,16 +53,16 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	err := st.folderRefusal()
 	switch {
 	case err != nil:
-		st.setLayout(place.SpaceStores, nil, false, false, err)
+		st.setStores(nil, false, false, err)
 		if st.Importing && IsOlderFormat(err) {
 			return nil
 		}
 	case openStore != nil:
 		// A store that keeps a wiki whole: its one store "" (StoreOf), no
 		// scan, as no folder is a store.
-		st.setLayout(place.SpaceStores, []storage.StoreKey{""}, false, false, nil)
+		st.setStores([]storage.StoreKey{""}, false, false, nil)
 	default:
-		st.setLayout(place.SpaceStores, nil, false, true, errNotScanned)
+		st.setStores(nil, false, true, errNotScanned)
 	}
 	return err
 }

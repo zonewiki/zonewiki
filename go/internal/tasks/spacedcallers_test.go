@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -22,7 +21,7 @@ func spacedCallersTasks(t *testing.T, files ...string) *Tasks {
 		t.Skip("the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "~/alice/home/c": "# C\n"})
-	tk.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	tk.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	for _, f := range files {
 		abs := filepath.Join(tk.Cfg.Data, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
@@ -53,7 +52,7 @@ func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 		{"Main/_tasks/tasks.json", false},
 		{"main/x.md", false},
 	} {
-		if got := taskFilesTouched(place.SpaceStores, []string{c.path}); got != c.want {
+		if got := taskFilesTouched([]string{c.path}); got != c.want {
 			t.Errorf("taskFilesTouched(%q) = %v, want %v", c.path, got, c.want)
 		}
 	}
@@ -93,14 +92,14 @@ func TestSpacedCallersMayCarryTaskFiles(t *testing.T) {
 
 func TestSpacedCallersMendAdd(t *testing.T) {
 	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "Main/_tasks/files/t1/_assets/b.png")
-	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
+	m := taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, taken: map[string]bool{}}
 	m.add(&taskFilesAt{id: "t1", here: "main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
 		{Rel: "main/_tasks/files/t1/_assets/a.png", Kind: storage.KindTask},
 	}})
 	if len(m.writes) != 0 {
 		t.Errorf("main's upload of t1: %+v; want it to stay: no move crosses stores", m.writes)
 	}
-	m = taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
+	m = taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, taken: map[string]bool{}}
 	m.add(&taskFilesAt{id: "t1", here: "Main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
 		{Rel: "Main/_tasks/files/t1/_assets/b.png", Kind: storage.KindTask},
 	}})

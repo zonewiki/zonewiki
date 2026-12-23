@@ -7,7 +7,6 @@ import (
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -126,8 +125,8 @@ func TestPlaceOnDiskWhereThePagesCantBeOpenedIsTaken(t *testing.T) {
 	ac := listingsSpacedAccess(t)
 	listingsSpacedWrite(t, ac, store.FormatFileName, "4\n")
 	mustDo(t, ac.TakeFolder(ac.Cfg))
-	if keys := ac.HistoryKeys(); len(keys) != 1 || keys[0] != "" || ac.Layout() != place.SpaceStores {
-		t.Fatalf("not the wiki it means to ask: keys %q, layout %v", keys, ac.Layout())
+	if keys := ac.HistoryKeys(); len(keys) != 1 || keys[0] != "" {
+		t.Fatalf("not the wiki it means to ask: keys %q", keys)
 	}
 	if marks, err := ac.HistoryMarks(); err == nil {
 		t.Errorf("the stores' marks are told: %v", marks)
@@ -149,7 +148,7 @@ func TestPlaceOnDiskIsNotAskedOnSQLite(t *testing.T) {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	ac := spacesWiki(t)
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+	ac.SplitStores([]storage.StoreKey{""})
 	for _, folder := range []string{"stray", "~/gone"} {
 		mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder)), 0o755))
 		placeOnDiskCheck(t, ac, folder, false, false, false, false)

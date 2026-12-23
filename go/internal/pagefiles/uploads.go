@@ -29,7 +29,7 @@ const UnsavedKept = 30 * 24 * time.Hour
 // top whichever space keeps them (keptRel says where), under SpaceStores
 // none (its files' one rel is their owner's, KeptFolder); "" for no
 // one's, which keeps none.
-func UploadRel(l place.StoreLayout, p place.Place, file string) string {
+func UploadRel(p place.Place, file string) string {
 	folder, ok := p.Uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
@@ -63,8 +63,8 @@ func UploadURL(p place.Place, file string) string {
 // folder read as files shows it too; else UploadURL's address (no page, a
 // task's file, a page UploadHref can't write a link from). Built from p
 // and the name alone, so it names no other place's file.
-func PageUploadURLIn(l place.StoreLayout, p place.Place, page, file string) string {
-	if href, ok := UploadHref(l, p, strings.Trim(page, "/"), file); ok {
+func PageUploadURLIn(p place.Place, page, file string) string {
+	if href, ok := UploadHref(p, strings.Trim(page, "/"), file); ok {
 		return href
 	}
 	return UploadURL(p, file)

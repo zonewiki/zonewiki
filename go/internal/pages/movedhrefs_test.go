@@ -22,7 +22,7 @@ import (
 // of cn moving from oldSlug to newSlug.
 func movedHrefsText(t *testing.T, cn *Pages, oldSlug, newSlug, text string) string {
 	t.Helper()
-	return takenTextOf(t, cn, UploadPlan{layout: cn.Layout()}, oldSlug, newSlug, text)
+	return takenTextOf(t, cn, UploadPlan{}, oldSlug, newSlug, text)
 }
 
 // Within a space, every form of relative link to an upload is written
@@ -197,7 +197,7 @@ func TestTwoOverlappingUploadLinksRefuseTheMove(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	from, to := layouttest.Space("dev", "x"), layouttest.Space("dev", "d/x")
-	_, err := TakenText(UploadPlan{layout: cn.Layout()}, from, to, cn.PlaceOf(from), cn.PlaceOf(to), true, "<a href=_assets/a.png?](_assets/b.png)>a</a>\n")
+	_, err := TakenText(UploadPlan{}, from, to, cn.PlaceOf(from), cn.PlaceOf(to), true, "<a href=_assets/a.png?](_assets/b.png)>a</a>\n")
 	if err == nil || !strings.Contains(err.Error(), "overlap") {
 		t.Errorf("moved: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestAMovedUploadLinkThatCantBeWrittenAsItWasIsShortenedOrRefused(t *testing
 	if !ok {
 		t.Fatal("no key")
 	}
-	if h, ok := movedUploadHref(cn.Layout(), map[string]string{key: ".hidden"}, to, cn.PlaceOf("main/x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
+	if h, ok := movedUploadHref(map[string]string{key: ".hidden"}, to, cn.PlaceOf("main/x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
 		t.Errorf("a copy no link names written as %q", h)
 	}
 }

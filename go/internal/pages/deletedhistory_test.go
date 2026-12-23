@@ -6,7 +6,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -89,7 +88,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	deletedB6Gone(t, cn, "main/v1/_assets/a.bin", "binary")
 	h, _ := deletedB6History(cn, "main/top.md")
 	read := func() map[string]string {
-		_, rs, err := deletedRemovals(context.Background(), place.SpaceStores, h, storage.Whole(), "")
+		_, rs, err := deletedRemovals(context.Background(), h, storage.Whole(), "")
 		if err != nil {
 			t.Fatal(err)
 		}

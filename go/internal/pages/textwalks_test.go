@@ -26,7 +26,7 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 	}
 	var edits []edit
 	there := plan.takes(oldSlug, from)
-	if !takesUploads(plan.layout, from, to) && plan.there != nil {
+	if !takesUploads(from, to) && plan.there != nil {
 		there = plan.there(oldSlug, from)
 	}
 	for _, r := range uploadRefs(masked, plan.host, there) {
@@ -39,11 +39,11 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 		}
 	}
 	for _, r := range relativeUploadRefs(masked, there.exists) {
-		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(from, oldSlug, r.link)
 		if !ok {
 			continue
 		}
-		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
+		href, ok := movedUploadHref(plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
 		if ok && href == r.link {
 			continue
 		}

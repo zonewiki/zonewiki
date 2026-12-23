@@ -46,7 +46,6 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
-	layout place.StoreLayout // the wiki's, the pages' rels read under it
 	// there: SpacedUploadLinks's exists for a page moving where it takes
 	// no copies (uploadLooks.there), whose relative links TakenText still
 	// writes as the file's address
@@ -78,7 +77,7 @@ type copyKey struct {
 // of one user, whose files their user alone sees wherever they stay: Place.SamePeople),
 // both keeping uploads (no one's keeps none: its files stay, seen by no
 // more people than before).
-func takesUploads(l place.StoreLayout, from, to place.Place) bool {
+func takesUploads(from, to place.Place) bool {
 	_, fromKeeps := from.Uploads()
 	_, toKeeps := to.Uploads()
 	return !from.SamePeople(to) && fromKeeps && toKeeps
@@ -224,7 +223,7 @@ func (pg *Pages) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), layout: pg.Layout()}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost()}
 	looks := uploadLooks{pg, map[place.Place]map[string]*uploadLook{}, map[place.Place]uploadNames{}}
 	plan.there = func(slug string, from place.Place) uploadsThere {
 		return looks.there(slug, from, plan.host)
@@ -232,7 +231,7 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
 		from, to := pg.PlaceOf(slug), pg.PlaceOf(moved[slug])
-		if !takesUploads(plan.layout, from, to) {
+		if !takesUploads(from, to) {
 			continue
 		}
 		text, err := pg.ReadPage(context.Background(), slug)
@@ -362,7 +361,7 @@ func (l uploadLooks) there(slug string, from place.Place, host string) uploadsTh
 			p, _ := l.pg.AddressedPlace(r.Folder)
 			return l.at(p, r.File) != nil
 		}
-		name, ok := pagefiles.ResolveUploadIn(l.pg.Layout(), from, slug, target)
+		name, ok := pagefiles.ResolveUploadIn(from, slug, target)
 		return ok && l.at(uploadsPlace(from), name) != nil
 	}, longer: longerNames(host, func(folder string) uploadNames {
 		p, _ := l.pg.AddressedPlace(folder)
@@ -402,7 +401,7 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string, t
 		}
 	}
 	for _, r := range relativeBeside(masked, refs, there.exists) {
-		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(from, slug, r.link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
 		}
@@ -708,7 +707,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 		}
 		rel, ok := pg.UploadPath(to, name)
 		if !ok {
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(pg.Layout(), to, name))
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(to, name))
 		}
 		c := uploadCopy{page: slug, Src: src.Rel, Rel: rel, to: to, size: src.Size}
 		if claimed[rel] {
@@ -747,7 +746,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 // (no text it would write names another file).
 func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, seen bool, text string) (string, error) {
 	there := plan.takes(oldSlug, from)
-	if !takesUploads(plan.layout, from, to) && plan.there != nil {
+	if !takesUploads(from, to) && plan.there != nil {
 		there = plan.there(oldSlug, from) // no copies: a link left is read whole where its file is
 	}
 	out, err := walkUploads(text, plan.host, there, func(r UploadRef) (string, bool) {
@@ -766,11 +765,11 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		}
 		return r.Site + u + r.Keep, true
 	}, func(r relUploadRef) (string, bool, error) {
-		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
+		name, ok := pagefiles.ResolveUploadIn(from, oldSlug, r.link)
 		if !ok {
 			return "", false, nil
 		}
-		href, ok := movedUploadHref(plan.layout, plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
+		href, ok := movedUploadHref(plan.names[oldSlug], newSlug, from, to, seen, name, r.link)
 		if ok && href == r.link {
 			return "", false, nil
 		}
@@ -936,7 +935,7 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
 			_, ok = taken[r.Folder+"/"+r.File]
 			return ok
 		}
-		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, target)
+		name, ok := pagefiles.ResolveUploadIn(from, oldSlug, target)
 		key, keyed := uploadKey(from, name)
 		_, in := taken[key]
 		return ok && keyed && in

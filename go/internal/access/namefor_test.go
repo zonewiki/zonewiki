@@ -33,7 +33,7 @@ func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 	for _, k := range probetest.Lay(t, ac.Cfg.Data, func(name, text string) { writeSpace(t, ac, name, text) }) {
 		keys = append(keys, storage.StoreKey(k))
 	}
-	ac.SplitStores(place.SpaceStores, keys)
+	ac.SplitStores(keys)
 	ac.Cfg.Caps.History = true
 	mustDo(t, ac.GitSetup())
 	pr := probetest.New(t)

@@ -7,9 +7,8 @@ import (
 	"testing"
 )
 
-// Place.AddressFolder and Place.Folder (its old form too, a layout's:
-// l.Folder(p), StoreLayout.Folder) answer ok false for no one's place, whose folder is
-// "": the main space's address, so a caller
+// Place.AddressFolder and Place.Folder answer ok false for no one's place,
+// whose folder is "": the main space's address, so a caller
 // that drops the ok (f, _ := p.AddressFolder(); f, _ := p.Folder()) reads no
 // one's as the main space again. No file but a test drops it: a caller that means "a user's
 // or a space's folder" asks LinkedFolder, one that may meet the main space
@@ -23,9 +22,9 @@ import (
 // the sqlitestore tag).
 func TestTheFoldersOkIsNeverDropped(t *testing.T) {
 	s := readTypedSource(t)
-	methods := []types.Object{s.member("Place", "AddressFolder"), s.member("Place", "Folder"), s.member("StoreLayout", "Folder")}
+	methods := []types.Object{s.member("Place", "AddressFolder"), s.member("Place", "Folder")}
 	if slices.Contains(methods, nil) {
-		t.Fatal("Place.AddressFolder, Place.Folder or StoreLayout.Folder wasn't found: the guard would pass whatever the source says")
+		t.Fatal("Place.AddressFolder or Place.Folder wasn't found: the guard would pass whatever the source says")
 	}
 	folderSel := func(e ast.Expr) (*ast.SelectorExpr, bool) {
 		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)

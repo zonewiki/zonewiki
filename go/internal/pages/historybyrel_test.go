@@ -10,7 +10,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -30,7 +29,7 @@ func historyByRelPages(t *testing.T) (pg *Pages, mainHead, devHead string) {
 	if err := os.WriteFile(filepath.Join(pg.Cfg.Data, "top.md"), []byte("# Top\n"), 0o666); err != nil { // in no store
 		t.Fatal(err)
 	}
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	pg.SplitStores([]storage.StoreKey{"main", "dev"})
 	storetest.GitOn(t, pg.Store)
 	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) { // the pages opened: a landing asks them
 		t.Fatalf("HistoryKeys: %q", keys)

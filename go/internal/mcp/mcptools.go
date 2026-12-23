@@ -280,7 +280,7 @@ func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]
 		return ""
 	}
 	key := rel[:len(rel)-len(inner)] + mdtext.ToSlug(inner)
-	if link := place.LinkFor(f, "", linkGuess(f.Layout(), key, all, byBase)); link != "" {
+	if link := place.LinkFor(f, "", linkGuess(key, all, byBase)); link != "" {
 		return " (maybe [[" + link + "]]?)"
 	}
 	return ""
@@ -295,7 +295,7 @@ func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]
 // measured by their names inside it (every rel starts with its space's
 // key, which alone would bring two names of a space close); a page of
 // another space is no close guess.
-func linkGuess(l place.StoreLayout, name string, all []string, byBase map[string][]string) string {
+func linkGuess(name string, all []string, byBase map[string][]string) string {
 	if same := byBase[path.Base(name)]; len(same) == 1 {
 		return same[0]
 	}

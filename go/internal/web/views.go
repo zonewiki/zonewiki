@@ -50,8 +50,7 @@ type M = map[string]any
 // wikiFolders: the folders /new and /import name to their reader, as the
 // wiki's layout keeps them.
 type wikiFolders struct {
-	layout place.StoreLayout
-	user   string // the reader's name
+	user string // the reader's name
 }
 
 // Space: the folder of the made space name.
@@ -1318,7 +1317,7 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 	if err != nil {
 		return nil
 	}
-	link := pasteLink(sv.wk.Store.Layout(), slug, mdtext.PageTitle(text, slug))
+	link := pasteLink(slug, mdtext.PageTitle(text, slug))
 	if link == "" {
 		return nil
 	}
@@ -1328,7 +1327,7 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 // pasteLink: the wikilink to the page slug, titled title, copied to be
 // pasted anywhere: written from no space (place.FromNowhere), so under
 // SpaceStores it names its space ("/dev/x"); "" where slug is no one's.
-func pasteLink(l place.StoreLayout, slug, title string) string {
+func pasteLink(slug, title string) string {
 	page := place.LinkFor(place.FromNowhere(), "", slug)
 	if page == "" {
 		return ""
@@ -1528,7 +1527,7 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, ask, confirm, refused string) {
 	newSlug := sv.typedSlug(name)
 	if newSlug == "" && strings.TrimSpace(name) != "" {
-		return name, "", "", pages.NameUnusable(sv.wk.Store.Layout(), name).Error() // a climb, "!!!": said, never slugged into another name
+		return name, "", "", pages.NameUnusable(name).Error() // a climb, "!!!": said, never slugged into another name
 	}
 	if newSlug == "" || newSlug == slug {
 		return name, "", "", ""

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -33,7 +32,7 @@ func grepStoresWiki(t *testing.T, files map[string]string) *Pages {
 			t.Fatal(err)
 		}
 	}
-	cn.SplitStores(place.SpaceStores, keys)
+	cn.SplitStores(keys)
 	withUsers(t, cn, "alice", "bob")
 	cn.Cfg.Caps.History = true
 	return cn

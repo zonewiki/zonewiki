@@ -93,9 +93,6 @@ func TestTakeFolderKeysFromFolders(t *testing.T) {
 			if err := takeFolderScan(t, st); err != nil {
 				t.Fatal(err)
 			}
-			if st.Layout() != place.SpaceStores {
-				t.Fatalf("layout %v", st.Layout())
-			}
 			keys := takeFolderKeys(st)
 			if got := slices.Contains(keys, c.key); got != c.want {
 				t.Errorf("%q a key: %v, want %v (keys %q)", c.key, got, c.want, keys)
@@ -393,7 +390,7 @@ func TestTakeFolderUnscannedRefuses(t *testing.T) {
 		t.Errorf("NoRepository(main) after the scan: %v, %v", none, err)
 	}
 	other := takeFolderStore(t, "four\n", true)
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	if err := st.TakeFolder(other.Cfg); err == nil {
 		t.Fatal("a format file that says four: taken")
 	}
@@ -482,9 +479,6 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 	whole := takeFolderStore(t, "4\n", false)
 	if err := whole.TakeFolder(whole.Cfg); err != nil || !slices.Equal(takeFolderKeys(whole), []storage.StoreKey{""}) {
 		t.Errorf("a build that keeps a wiki whole on format 4: %v, keys %q; want the one store \"\"", err, takeFolderKeys(whole))
-	}
-	if whole.Layout() != place.SpaceStores {
-		t.Errorf("a build that keeps a wiki whole on format 4: layout %v, want SpaceStores' paths", whole.Layout())
 	}
 	old := takeFolderStore(t, "3\n", false)
 	if err := old.TakeFolder(old.Cfg); err == nil {

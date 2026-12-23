@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -19,7 +18,7 @@ func TestFinishSequencesOneKeySpaceStores(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
+	wk.Store.SplitStores([]storage.StoreKey{"main"})
 	top := wk.Store.StatePath("sequences")
 	if err := os.MkdirAll(filepath.Dir(top), 0o700); err != nil {
 		t.Fatal(err)
@@ -42,7 +41,7 @@ func TestFinishSequencesOneKeySpaceStoresFinishes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
+	wk.Store.SplitStores([]storage.StoreKey{"main"})
 	open := filepath.Join(wk.Store.StatePath("sequences"), "1")
 	if err := os.MkdirAll(open, 0o700); err != nil {
 		t.Fatal(err)

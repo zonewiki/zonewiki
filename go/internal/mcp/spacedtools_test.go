@@ -218,7 +218,7 @@ type spacedToolsAnswer struct {
 // NotYours' words for where the spaces' and users' folders are) each put
 // as a placeholder, longest first, so that a refusal reads as the table has it, whatever the place.
 func spacedToolsSaid(text string, a spacedToolsAim) string {
-	w := notYoursWordsOf(place.SpaceStores)
+	w := notYoursWordsOf()
 	subs := map[string]string{a.At: "<version>", a.Head: "<version>", a.Head[:7]: "<version>", a.Rel: "<rel>", spacedToolsTask(a): "<task>",
 		strconv.Quote(a.Folder): `"<place>"`, strconv.Quote(a.Addr): `"<place>"`, w.main: "<main>/", w.spaces: "<folders>", w.users: "<folders>",
 		"~/bob/home/": "<bob>/"}

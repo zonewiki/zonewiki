@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"sort"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -47,8 +46,8 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 }
 
-// spacedRules: the wiki's name rules (rulesUnder).
-var spacedRules = rulesUnder(func() place.StoreLayout { return place.SpaceStores })
+// spacedRules: the wiki's name rules (nameRules).
+var spacedRules = nameRules()
 
 // The wiki's file rule (fileOK, the store's NameRules.File) takes a file
 // a page's name could be and an upload in each of the uploads' folders
@@ -62,7 +61,7 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 		"~/alice/notes/_assets/n.png", "main/_tasks/files/0b6e-4f/_assets/f.txt", "dev/_tasks/files/t1/_assets/g.txt",
 		"~/alice/home/_tasks/files/t1/_assets/h.txt", "~/alice/journal/_tasks/files/t1/_assets/j.txt",
 		"main/_assets/Scan 1 (final).JPEG"} {
-		if !fileOK(place.SpaceStores, rel) || !spacedRules.FileOK(rel) {
+		if !fileOK(rel) || !spacedRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}
 	}
@@ -148,7 +147,7 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		"Café/Über straße": "Café/Über straße", "日本/ページ": "日本/ページ", "a/b\u200b": "a/b\u200b", "a\nb": "", "a/..x": "a/..x", "a/..b/c": "",
 		"git~1": "", "a/GIT~1/b": "", "a/.git": "", "a/\u200c.git": "", "zone~2/x": "",
 	} {
-		got, ok := safeSlug(place.SpaceStores, slug)
+		got, ok := safeSlug(slug)
 		if got != want || ok != (want != "") {
 			t.Errorf("safeSlug(%q) = %q, %v; want %q", slug, got, ok, want)
 		}

@@ -31,7 +31,7 @@ func listingsSpacedAccess(t *testing.T) *Access {
 	for _, key := range listingsSpacedKeys {
 		listingsSpacedWrite(t, ac, string(key)+"/page.md", "# Page\n")
 	}
-	ac.SplitStores(place.SpaceStores, listingsSpacedKeys)
+	ac.SplitStores(listingsSpacedKeys)
 	return ac
 }
 
@@ -208,11 +208,11 @@ func TestListingsSpacedTaskOfDevKeptInDev(t *testing.T) {
 func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	const id = "0a1b2c3d-0000-4000-8000-00000000cccc"
 	for _, owner := range []Owner{taskmodel.UserOwner(store.Visitor), taskmodel.PrivateSpaceOwner("alice", "home"), {}} {
-		if folder, ok := taskFilesKept(place.SpaceStores, owner, id); ok || folder != "" {
+		if folder, ok := taskFilesKept(owner, id); ok || folder != "" {
 			t.Errorf("taskFilesKept(%q) = %q %v, want none", owner, folder, ok)
 		}
 	}
-	if folder, ok := taskFilesKept(place.SpaceStores, taskmodel.SpaceOwner("dev"), id); !ok || folder != "dev/_tasks/files/"+id+"/_assets" {
+	if folder, ok := taskFilesKept(taskmodel.SpaceOwner("dev"), id); !ok || folder != "dev/_tasks/files/"+id+"/_assets" {
 		t.Errorf("taskFilesKept(dev) = %q %v", folder, ok)
 	}
 }
@@ -246,7 +246,7 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 		mustDo(t, os.RemoveAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder))))
 		listingsSpacedWrite(t, ac, folder, "not a folder")
 	}
-	ac.SplitStores(place.SpaceStores, listingsSpacedKeys) // the router opened again
+	ac.SplitStores(listingsSpacedKeys) // the router opened again
 	if got, err := ac.foldersOnDisk(); err == nil {
 		t.Errorf("foldersOnDisk = %q, no error", got)
 	}

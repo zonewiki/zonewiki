@@ -98,9 +98,9 @@ func TestUnlistedKeepsAPartThatCameOrWentOnSQLiteToo(t *testing.T) {
 			if listed {
 				first, then = keys, less
 			}
-			ac.SplitStores(ac.Layout(), first)
-			change = func() { ac.SplitStores(ac.Layout(), then) }
-			t.Cleanup(func() { ac.SplitStores(ac.Layout(), keys) }) // for the fixture's last look
+			ac.SplitStores(first)
+			change = func() { ac.SplitStores(then) }
+			t.Cleanup(func() { ac.SplitStores(keys) }) // for the fixture's last look
 		} else if listed {
 			continue // a space's file isn't taken away under a listing in this fixture; the parts are compared alike
 		}

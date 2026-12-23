@@ -95,7 +95,7 @@ func mainByHand(t testing.TB) *Store {
 	if err := os.Mkdir(filepath.Join(st.Cfg.Data, string(mainStore)), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{mainStore})
+	st.SplitStores([]storage.StoreKey{mainStore})
 	return st
 }
 

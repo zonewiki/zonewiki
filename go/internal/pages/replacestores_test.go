@@ -194,7 +194,7 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "ops"})
+	pg.SplitStores([]storage.StoreKey{"main", "ops"})
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)

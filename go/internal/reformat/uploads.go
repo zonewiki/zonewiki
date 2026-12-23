@@ -66,7 +66,7 @@ func (r *linkRewrite) upload(u pages.UploadRef) (string, bool) {
 	p := r.pl.renamed(sp.Place)
 	out := u.Site + pagefiles.UploadAddressURL(p, u.File)
 	if key, _, _ := strings.Cut(newRel, "/"+oldUploadsName+"/"); key == r.newKey && r.newRel != "" {
-		out, ok = pagefiles.UploadHref(place.SpaceStores, p, r.newRel, u.File)
+		out, ok = pagefiles.UploadHref(p, r.newRel, u.File)
 	}
 	out += u.Keep
 	if ok && u.HTML {

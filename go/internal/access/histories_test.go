@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -60,7 +59,7 @@ func historiesSplitAway(t *testing.T, ac *Access) {
 	dev := filepath.Join(ac.Cfg.Data, "dev")
 	mustDo(t, os.Rename(dev, dev+"-away"))
 	mustDo(t, os.WriteFile(dev, []byte("no store"), 0o644))
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	ac.SplitStores([]storage.StoreKey{"main", "dev"})
 }
 
 // A file whose store can't be opened has a past (no proof of none); a

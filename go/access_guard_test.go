@@ -400,7 +400,7 @@ var readsBothSets = map[string]int{
 // that name, which holds what they held of the settings' people (the space
 // book's private spaces, member lists, who is in a group).
 var (
-	placePackage  = []string{"internal/place/doc.go", "internal/place/folders.go", "internal/place/links.go", "internal/place/names.go", "internal/place/place.go", "internal/place/redirects.go", "internal/place/storelayout.go", "internal/place/stores.go", "internal/place/uploadaddress.go"}
+	placePackage  = []string{"internal/place/doc.go", "internal/place/folders.go", "internal/place/links.go", "internal/place/names.go", "internal/place/place.go", "internal/place/redirects.go", "internal/place/stores.go", "internal/place/uploadaddress.go"}
 	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
 		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
 	accessFile     = []string{"internal/access/access.go"}
@@ -2770,7 +2770,6 @@ var layerMembersToday = map[string]bool{
 	". Store.FinishSequences":                      true, // the export's tests finish a stopped move as the start does: tests only, no access
 	". Store.OtherStoreError":                      true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.KeptWhole":                            true, // format, adopt and export are the git store's, and refuse where one store keeps the wiki whole: a yes or no of the build, no access
-	". Store.Layout":                               true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.Repositories":                         true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.NoRepository":                         true, // export refuses a store without its repository, by the store's own rule: a check, no access
 	". Store.StartKind":                            true,
@@ -2790,7 +2789,6 @@ var layerMembersToday = map[string]bool{
 	". Store.StatePath":                            true,
 	"internal/mcp Store.Cfg":                       true,
 	"internal/mcp Store.CountUsage":                true,
-	"internal/mcp Store.Layout":                    true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
 	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
 	"internal/mcp Store.Settings":                  true,
 	"internal/mcp Store.TakeFolder":                true, // its tests alone: a wiki whose stores aren't read yet, which answers no page (TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask); no access given
@@ -2805,7 +2803,6 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.FlushUsageSoon":            true,
 	"internal/web Store.GitSetup":                  true,
 	"internal/web Store.LastLook":                  true, // a stamp, set by tests alone: whether the next request looks at the settings file again; no access
-	"internal/web Store.Layout":                    true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given
 	"internal/web Store.LoadUsage":                 true,
 	"internal/web Store.LoadWiki":                  true,
 	"internal/web Store.NeedsEmail":                true,
@@ -2825,7 +2822,6 @@ var layerMembersToday = map[string]bool{
 	"internal/store/storetest Store.Cfg":           true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.GitSetup":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.KeptWhole":     true, // storetest.KeptWhole: which store the tests run on, a yes or no of the build; tests only, no access given
-	"internal/store/storetest Store.Layout":        true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.Repositories":  true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.Settings":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.ShareSettings": true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given

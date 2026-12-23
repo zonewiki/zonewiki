@@ -6,7 +6,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -19,9 +18,6 @@ func TestOnSQLiteAPageMovesFromMainToDev(t *testing.T) {
 	cn := writersOnSQLite(t)
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
-	}
-	if l := cn.Layout(); l != place.SpaceStores {
-		t.Fatalf("layout %v, want the new paths", l)
 	}
 	withGroups(t, cn, nil, "alice:dev")
 	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)

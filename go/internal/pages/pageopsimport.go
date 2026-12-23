@@ -97,7 +97,7 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 	if err != nil {
 		return mdimport.Options{}, err
 	}
-	into, err := importFrom(pg.Layout(), folder)
+	into, err := importFrom(folder)
 	if err != nil {
 		return mdimport.Options{}, err
 	}
@@ -131,7 +131,7 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 // importFrom: the From an import's pages and their index write their
 // links from under l: the space of the folder imported into
 // (place.FromSpace); refused where the folder is in no space's store.
-func importFrom(l place.StoreLayout, folder string) (place.From, error) {
+func importFrom(folder string) (place.From, error) {
 	key, _, ok := place.StoreOf(folder)
 	if !ok {
 		return place.From{}, refusal.Refuse(msgImportFolderNoSpace, folder)
@@ -142,7 +142,7 @@ func importFrom(l place.StoreLayout, folder string) (place.From, error) {
 // importLink: the page part of the home page's line (ImportLine) to the
 // import's index, written from the home page under l; refused where
 // either is no one's.
-func importLink(l place.StoreLayout, home, index string) (string, error) {
+func importLink(home, index string) (string, error) {
 	f, ok := place.FromPage(home)
 	if link := place.LinkFor(f, "", index); ok && link != "" {
 		return link, nil
@@ -257,7 +257,7 @@ func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string,
 	}
 	// Before importHome, which may commit a new home: a refused link
 	// leaves nothing behind.
-	link, err := importLink(pg.Layout(), to.home, plan.Index.Slug)
+	link, err := importLink(to.home, plan.Index.Slug)
 	if err != nil {
 		return 0, err
 	}

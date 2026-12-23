@@ -9,7 +9,6 @@ import (
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -18,7 +17,7 @@ import (
 func otherStoresNamedSplit(t *testing.T) (st *Store, main, dev *repo) {
 	t.Helper()
 	st, main, dev, _ = routedStore(t)
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }})
 	return st, main, dev
 }

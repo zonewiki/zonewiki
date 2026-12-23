@@ -7,7 +7,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -31,7 +30,7 @@ func watchProbeShared(t *testing.T) (*Shared, *probetest.Probe) {
 	for _, k := range probetest.Lay(t, sh.Cfg.Data, func(name, text string) { writeSpace(t, sh, name, text) }) {
 		keys = append(keys, storage.StoreKey(k))
 	}
-	sh.SplitStores(place.SpaceStores, keys)
+	sh.SplitStores(keys)
 	pr := probetest.New(t)
 	sh.Routed = pr.Routed
 	return sh, pr

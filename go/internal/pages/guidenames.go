@@ -29,9 +29,8 @@ import (
 // (guidesSkipped); none, and no error, for a folder not there.
 func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 	var first, files []string
-	l := pg.Layout()
 	err := pg.PageStore().Names(context.Background(), storage.In(folder), func(slug string) bool {
-		switch guideKind(l, folder, slug) {
+		switch guideKind(folder, slug) {
 		case 1:
 			first = append(first, slug)
 		case 2:
@@ -39,7 +38,7 @@ func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 		}
 		return true
 	})
-	if err != nil && guidesSkipped(l, folder, err) {
+	if err != nil && guidesSkipped(folder, err) {
 		return nil, err
 	}
 	slices.Sort(first)
@@ -50,7 +49,7 @@ func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 // guideKind: what the page slug in folder is of its guides (GuidesIn): 2
 // a folder's guide file, 1 the wiki's guide page in the main space's
 // folder under the layout l (the rest of access.GuideAtTop), 0 none.
-func guideKind(l place.StoreLayout, folder, slug string) int {
+func guideKind(folder, slug string) int {
 	name := path.Base(slug) + ".md"
 	switch {
 	case access.GuideFiles[strings.ToLower(name)]:
@@ -66,12 +65,12 @@ func guideKind(l place.StoreLayout, folder, slug string) int {
 // naming only pages, by their slugs, that can be none (guideKind); a
 // folder it couldn't go into, an entry it doesn't name, any other error
 // may hide one.
-func guidesSkipped(l place.StoreLayout, folder string, err error) bool {
+func guidesSkipped(folder string, err error) bool {
 	sk, ok := storage.SkippedOf(err)
 	if !ok || len(sk.Folders) > 0 || len(sk.Pages) != len(sk.Entries) {
 		return true
 	}
-	return slices.ContainsFunc(sk.Pages, func(slug string) bool { return guideKind(l, folder, slug) != 0 })
+	return slices.ContainsFunc(sk.Pages, func(slug string) bool { return guideKind(folder, slug) != 0 })
 }
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
@@ -85,14 +84,14 @@ func (pg *Pages) GuidedFolders(user access.Asker) (folders []string, unread bool
 	if err != nil {
 		return nil, false, err
 	}
-	seen, l := map[string]bool{}, pg.Layout()
+	seen := map[string]bool{}
 	for _, p := range pages {
 		slug := p.Slug
 		folder, name := "", slug
 		if i := strings.LastIndex(slug, "/"); i >= 0 {
 			folder, name = slug[:i], slug[i+1:]
 		}
-		if guideKind(l, folder, name) != 0 {
+		if guideKind(folder, name) != 0 {
 			seen[folder] = true
 		}
 	}

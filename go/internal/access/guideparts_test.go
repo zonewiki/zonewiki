@@ -282,8 +282,8 @@ func TestGuidePartsAPartComeMeanwhileLeavesAllUnread(t *testing.T) {
 	come := func() { writeSpace(t, ac, "late", "members = carol:owns\n") }
 	if !storetest.KeptWhole() {
 		keys := ac.HistoryKeys()
-		come = func() { ac.SplitStores(place.SpaceStores, keys) }
-		ac.SplitStores(place.SpaceStores, slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "zeta" }))
+		come = func() { ac.SplitStores(keys) }
+		ac.SplitStores(slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "zeta" }))
 	}
 	guidePartsUnlisted(t, ac, "dev")
 	r, listings := guideReader{ac: ac, placeOf: ac.PlaceOf}, 0

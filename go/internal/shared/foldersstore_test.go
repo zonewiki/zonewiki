@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -34,6 +33,6 @@ func foldersStoresSplit(t *testing.T, cn *Shared) {
 		storeByHand(t, cn, layouttest.Private("alice", "old", "a.md"), storeText("# A\n")) // the router lists a store below ~/alice by what its top holds
 		storeByHand(t, cn, layouttest.Private("alice", "bare", "a.md"), storeText("# A\n"))
 		storeByHand(t, cn, layouttest.Own("alice", "_tasks/tasks.json"), storeText("[]\n"))
-		cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/home", "~/alice/old", "~/alice/bare"})
+		cn.SplitStores([]storage.StoreKey{"main", "~/alice/home", "~/alice/old", "~/alice/bare"})
 	}
 }

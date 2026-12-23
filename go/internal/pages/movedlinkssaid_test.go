@@ -39,7 +39,7 @@ func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, pages)
-	pg.SplitStores(place.SpaceStores, movedLinksSaidStores)
+	pg.SplitStores(movedLinksSaidStores)
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -132,24 +132,22 @@ func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
 // store can't be told.
 func TestRepointedSaidByStore(t *testing.T) {
 	t.Parallel()
-	ss := place.SpaceStores
 	named, none := commitwords.LinksRepointed.Say, commitwords.MovedLinksPointed.Say()
 	for _, c := range []struct {
-		l       place.StoreLayout
 		rel, to string
 		want    string
 	}{
-		{ss, "dev/p.md", "dev/new", named("dev/new")},
-		{ss, "dev/p.md", "dev/recipes/", named("dev/recipes/")},
-		{ss, "~/alice/home/p.md", "~/alice/home/x", named("~/alice/home/x")},
-		{ss, "dev/p.md", "main/new", none},
-		{ss, "~/alice/home/p.md", "~/alice/journal/x", none},
-		{ss, "main/p.md", "dev/recipes/", none},
-		{ss, "", "dev/new", none},
-		{ss, "dev/p.md", "new", none},
+		{"dev/p.md", "dev/new", named("dev/new")},
+		{"dev/p.md", "dev/recipes/", named("dev/recipes/")},
+		{"~/alice/home/p.md", "~/alice/home/x", named("~/alice/home/x")},
+		{"dev/p.md", "main/new", none},
+		{"~/alice/home/p.md", "~/alice/journal/x", none},
+		{"main/p.md", "dev/recipes/", none},
+		{"", "dev/new", none},
+		{"dev/p.md", "new", none},
 	} {
-		if got := repointedSaid(c.l, c.rel, c.to); got != c.want {
-			t.Errorf("%v %s → %s: %q, want %q", c.l, c.rel, c.to, got, c.want)
+		if got := repointedSaid(c.rel, c.to); got != c.want {
+			t.Errorf("%s → %s: %q, want %q", c.rel, c.to, got, c.want)
 		}
 	}
 }

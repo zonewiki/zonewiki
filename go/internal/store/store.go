@@ -43,8 +43,8 @@ type Store struct {
 	Packing packing
 
 	// repos: the wiki's git repositories (repos.go), each made the first
-	// time it is asked for (repoOf), and how the wiki is split among them:
-	// layout (place.StoreOf's), and keys, those a start sets up and packs,
+	// time it is asked for (repoOf), and what they are:
+	// keys, those a start sets up and packs,
 	// and whether a message naming another store's
 	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed),
 	// why each key that can't be opened can't (unopenable: listed, its
@@ -61,7 +61,6 @@ type Store struct {
 	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex
-		layout       place.StoreLayout
 		keys         []storage.StoreKey
 		namesRefused bool
 		unopenable   map[storage.StoreKey]error
@@ -247,7 +246,7 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")
 	}
-	st.setLayout(place.SpaceStores, nil, false, false, errNotTaken)
+	st.setStores(nil, false, false, errNotTaken)
 	return st
 }
 

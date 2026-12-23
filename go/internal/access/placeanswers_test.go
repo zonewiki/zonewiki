@@ -122,7 +122,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	folder, _ := journal.Folder()
 	address, _ := journal.AddressFolder()
 	kept, _ := ac.KeptFolder(journal)
-	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(place.SpaceStores, journal, "a b.png"),
+	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(journal, "a b.png"),
 		pagefiles.UploadURL(journal, "a b.png"), kept, journal.User(), journal.Author(), journal.ListsOwner().String()}
 	want := []string{"~/alice/journal", "~/alice/journal/index", "~/alice/journal/_assets", "spaces/~alice/journal",
 		"~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
@@ -169,7 +169,7 @@ func answersOf(ac *Access, p place.Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p, AsUser("alice")),
 		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
-		uploadRel: pagefiles.UploadRel(place.SpaceStores, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
+		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}

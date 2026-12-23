@@ -43,7 +43,7 @@ func lastReplacedKnown(pg *Pages, slug string) bool {
 func lastReplacedAnew(t *testing.T, pg *Pages) {
 	t.Helper()
 	keys := pg.HistoryKeys()
-	pg.SplitStores(pg.Layout(), slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "dev" }))
+	pg.SplitStores(slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "dev" }))
 	dir := filepath.Join(pg.Cfg.Data, "dev")
 	if err := os.Rename(dir, filepath.Join(t.TempDir(), "old")); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func lastReplacedAnew(t *testing.T, pg *Pages) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pg.SplitStores(pg.Layout(), keys)
+	pg.SplitStores(keys)
 	storetest.GitOn(t, pg.Store, "dev")
 	pg.PageStore() // opened before the landing
 	r5SplitLand(t, pg, "alice", "dev/z.md", r5SplitText("# Z\n"))

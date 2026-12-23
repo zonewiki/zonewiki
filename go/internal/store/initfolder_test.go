@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 )
 
 // initFolderStore: a store of its own under --init on a folder holding
@@ -84,8 +83,8 @@ func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
 	if got := reposListOf(t, st)["main"]; got != (RepoMade{Key: "main", How: repoByStart, Sha: first}) {
 		t.Errorf("main listed %+v, want by start at %s: a store off .zone/repos is never opened", got, first)
 	}
-	if err := st.TakeFolder(st.Cfg); err != nil || st.Layout() != place.SpaceStores {
-		t.Errorf("taken: %v, layout %v", err, st.Layout())
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Errorf("taken: %v", err)
 	}
 }
 

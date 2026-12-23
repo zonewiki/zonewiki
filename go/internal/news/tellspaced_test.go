@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -25,7 +24,7 @@ func TestTellablesSpacedNameEachSpaceByItsStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wk.Store.SplitStores(place.SpaceStores, keys)
+	wk.Store.SplitStores(keys)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev", "carol")
 	names, groups := wk.Tellables(access.AsUser("alice"), "main/plan")
 	if !slices.Equal(names, []string{"bob", "carol"}) || len(groups) != 1 || groups[0].Name != "dev" || !slices.Equal(groups[0].Who, []string{"bob"}) {

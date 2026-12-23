@@ -381,7 +381,7 @@ func uploadKey(p place.Place, file string) (string, bool) {
 // nowhere, or to a file of to its readers see), as the address would name
 // a space they may not. What follows the file's name (a ?query, a
 // #fragment) is kept. ok false: none can be written.
-func movedUploadHref(l place.StoreLayout, copies map[string]string, newSlug string, from, to place.Place, seen bool, name, link string) (string, bool) {
+func movedUploadHref(copies map[string]string, newSlug string, from, to place.Place, seen bool, name, link string) (string, bool) {
 	keep := ""
 	if i := strings.IndexAny(link, "?#"); i >= 0 {
 		keep = link[i:]
@@ -393,10 +393,10 @@ func movedUploadHref(l place.StoreLayout, copies map[string]string, newSlug stri
 		}
 	}
 	if relative {
-		if n, ok := pagefiles.ResolveUploadIn(l, to, newSlug, link); ok && n == target {
+		if n, ok := pagefiles.ResolveUploadIn(to, newSlug, link); ok && n == target {
 			return link, true
 		}
-		if h, ok := pagefiles.UploadHref(l, to, newSlug, target); ok {
+		if h, ok := pagefiles.UploadHref(to, newSlug, target); ok {
 			return h + keep, true
 		}
 		if target != name {
@@ -439,8 +439,8 @@ func AttrHref(href string, srcset bool) (string, bool) {
 // an upload of source's place (ResolveUpload), which TakenText re-points
 // in the move's same pass, or one into an uploads' folder that resolves
 // to none, which stays as written (never rebased through the clamp).
-func uploadHrefLeft(l place.StoreLayout, from place.Place, source, href, target string) bool {
-	if _, ok := pagefiles.ResolveUploadIn(l, from, source, href); ok {
+func uploadHrefLeft(from place.Place, source, href, target string) bool {
+	if _, ok := pagefiles.ResolveUploadIn(from, source, href); ok {
 		return true
 	}
 	return target != "" && path.Base(path.Dir(target)) == "_assets"

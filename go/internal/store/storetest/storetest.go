@@ -46,24 +46,22 @@ func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 		st.Cfg.Caps.History = true
 		return
 	}
-	if st.Layout() == place.SpaceStores {
-		repos, err := st.Repositories()
-		if err != nil {
-			t.Fatal(err)
-		}
-		dirs := map[storage.StoreKey]string{}
-		for _, r := range repos {
-			dirs[r.Key] = r.Dir
-		}
-		for _, k := range also {
-			dirs[k] = filepath.Join(st.Cfg.Data, filepath.FromSlash(string(k)))
-		}
-		for k, dir := range dirs {
-			gitOnMakeRepo(t, st, k, dir)
-		}
-		if _, err := st.StartStores(st.Settings()); err != nil {
-			t.Fatal(err)
-		}
+	repos, err := st.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := map[storage.StoreKey]string{}
+	for _, r := range repos {
+		dirs[r.Key] = r.Dir
+	}
+	for _, k := range also {
+		dirs[k] = filepath.Join(st.Cfg.Data, filepath.FromSlash(string(k)))
+	}
+	for k, dir := range dirs {
+		gitOnMakeRepo(t, st, k, dir)
+	}
+	if _, err := st.StartStores(st.Settings()); err != nil {
+		t.Fatal(err)
 	}
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -358,7 +357,7 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", filepath.Join(st.Cfg.Data, "dev")).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+	st.SplitStores([]storage.StoreKey{""})
 	if err := st.GitSetup(); err == nil || !strings.Contains(err.Error(), "dev") {
 		t.Errorf("GitSetup: %v, want a refusal naming dev", err)
 	}

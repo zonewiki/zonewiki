@@ -11,7 +11,6 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -21,7 +20,7 @@ import (
 // name), the user mark escaped like the rest.
 func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 	sh := &pageShell{User: "alice", SpaceLabels: map[string]string{"dev": "Dev"}, MainLabel: "Everyone"}
-	folders := wikiFolders{place.SpaceStores, "alice"}
+	folders := wikiFolders{"alice"}
 	for _, c := range []struct {
 		name string
 		data viewData

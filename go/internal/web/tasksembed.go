@@ -960,9 +960,8 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	if len(tasks) > lazyTextsFrom {
 		return taskData(block)
 	}
-	l := sv.wk.Store.Layout()
 	block["word"], block["order"], block["tasks"] = word, sv.wk.Tasks.MineOrder(rq.Who()), sv.wk.Tasks.APITasks(tasks)
-	block["notes"], block["comments"] = sv.renderNotes(rq, taskTexts(l, tasks, false), false), sv.renderNotes(rq, taskTexts(l, tasks, true), true)
+	block["notes"], block["comments"] = sv.renderNotes(rq, taskTexts(tasks, false), false), sv.renderNotes(rq, taskTexts(tasks, true), true)
 	return taskData(block)
 }
 

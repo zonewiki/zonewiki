@@ -87,7 +87,7 @@ func TestReformatOldUploadOwnSpaceRelative(t *testing.T) {
 		href := strings.TrimSuffix(strings.TrimPrefix(got, "![x]("), ")")
 		newRel, _ := pl.Moved(c[0])
 		sp, _ := pl.spaceOf(c[0])
-		name, ok := pagefiles.ResolveUploadIn(place.SpaceStores, pl.renamed(sp.Place), newRel, href)
+		name, ok := pagefiles.ResolveUploadIn(pl.renamed(sp.Place), newRel, href)
 		oldFile := strings.TrimPrefix(c[1], "/")
 		oldFile = strings.Replace(oldFile, "spaces/~alice", "spaces/~/alice", 1)
 		wantRel, _ := pl.Moved(oldFile)
@@ -204,7 +204,7 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 		}
 		sp, _ := pl.spaceOf(c[0])
 		newRel, _ := pl.Moved(c[0])
-		name, ok := pagefiles.ResolveUploadIn(place.SpaceStores, pl.renamed(sp.Place), newRel, c[1])
+		name, ok := pagefiles.ResolveUploadIn(pl.renamed(sp.Place), newRel, c[1])
 		if ok != (c[2] != "") || name != c[2] {
 			t.Errorf("%s: %q opened %q before, %q (%v) after", c[0], c[1], c[2], name, ok)
 		}

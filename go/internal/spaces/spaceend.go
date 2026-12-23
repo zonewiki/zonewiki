@@ -145,7 +145,7 @@ func (sps *Spaces) unfinishedRefused(c closing, title string) error {
 		oplog.Logf("whether a change of the space %s is left unfinished can't be told: %v", c.file(), err)
 		return pagefiles.SequenceUnread(storage.ErrSequenceUnread)
 	}
-	key := c.key(sps.Layout())
+	key := c.key()
 	if erasing(open, key) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, title)
 	}
@@ -286,7 +286,7 @@ func (sps *Spaces) RestoreSpaceOp(ph shared.PagesHeld, user access.Asker, file, 
 	}
 	if !sps.reopens(user, c) {
 		if sp, there := sps.spaceOf(c.name); c.user == "" && there && sps.Settings().Users[user.Name] != nil && sps.toldForGood(user, sp) {
-			if open, err := sps.OpenSequences(); err == nil && erasing(open, c.key(sps.Layout())) {
+			if open, err := sps.OpenSequences(); err == nil && erasing(open, c.key()) {
 				return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, sp.Title)
 			}
 			return closedForGoodRefused(sp)

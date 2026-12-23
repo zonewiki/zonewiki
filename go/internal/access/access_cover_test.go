@@ -11,7 +11,6 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
 
@@ -83,7 +82,7 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 		"":                     false,
 		"/etc/passwd":          false,
 	} {
-		if got := guidePullable(place.SpaceStores, rel); got != want {
+		if got := guidePullable(rel); got != want {
 			t.Errorf("guidePullable(%q) = %v", rel, got)
 		}
 	}

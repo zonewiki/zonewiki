@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -16,11 +15,11 @@ import (
 func TestEachStoreHasItsHistoryOnSeveralStores(t *testing.T) {
 	st, _, _ := perRepoStore(t, true)
 	rules := storage.NameRules{Page: func(string) bool { return true }}
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+	st.SplitStores([]storage.StoreKey{""})
 	if keys := st.OpenPages(rules).Keys(); !slices.Equal(keys, []storage.StoreKey{""}) {
 		t.Fatalf("one store: %q", keys)
 	}
-	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	p := st.OpenPages(rules)
 	if keys := p.Keys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
 		t.Fatalf("SplitStores: the pages kept on %q", keys)

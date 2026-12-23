@@ -38,7 +38,7 @@ func cloneReadersAccess(t *testing.T) *Access {
 	writeSpace(t, ac, "garden", "members = alice:owns, bob:writes\nended = yes\n")
 	writeSpace(t, ac, "broken", "title = \"broken\n[\n")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	ac.SplitStores(place.SpaceStores, cloneReadersKeys)
+	ac.SplitStores(cloneReadersKeys)
 	for _, key := range cloneReadersKeys {
 		cloneReadersFiles(t, ac, key, "old.md", "_tasks/open.md", "_tasks/files/t1/scan.png")
 	}

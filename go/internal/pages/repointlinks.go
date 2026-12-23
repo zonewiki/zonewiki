@@ -829,7 +829,7 @@ func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, ne
 		out := place.HrefFor(to, newTarget, place.Abs)
 		return out, out != "", false
 	}
-	if uploadHrefLeft(pg.Layout(), pg.PlaceOf(source), source, href, target) {
+	if uploadHrefLeft(pg.PlaceOf(source), source, href, target) {
 		return "", false, false // an upload's: TakenText's, in the move's same pass
 	}
 	if !moved {

@@ -54,7 +54,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 	text, embeds := sv.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
 	text, refs := oracleMaskTaskRefs(text)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-	from := renderFrom(sv.wk.Store.Layout(), o) // where the wiki's own render resolves from: the page's space, or nowhere
+	from := renderFrom(o) // where the wiki's own render resolves from: the page's space, or nowhere
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Uploads: sv.uploadLinks(o.Rel),
 		Refuses: hrefRefuser(from)}

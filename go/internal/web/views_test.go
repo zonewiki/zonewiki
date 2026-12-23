@@ -331,17 +331,16 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 // page's space, so it leads there wherever it is pasted; none for a rel no space's.
 func TestPasteLinkIsWrittenFromNowhere(t *testing.T) {
 	for _, c := range []struct {
-		l    place.StoreLayout
 		slug string
 		want string
 	}{
-		{place.SpaceStores, "dev/notes/x", "[[/dev/notes/x|X]]"},
-		{place.SpaceStores, "~/alice/home/x", "[[/~/alice/home/x|X]]"},
-		{place.SpaceStores, "index", ""},
-		{place.SpaceStores, "dev/../x", ""},
+		{"dev/notes/x", "[[/dev/notes/x|X]]"},
+		{"~/alice/home/x", "[[/~/alice/home/x|X]]"},
+		{"index", ""},
+		{"dev/../x", ""},
 	} {
-		if got := pasteLink(c.l, c.slug, "X"); got != c.want {
-			t.Errorf("%v %q: %q, want %q", c.l, c.slug, got, c.want)
+		if got := pasteLink(c.slug, "X"); got != c.want {
+			t.Errorf("%q: %q, want %q", c.slug, got, c.want)
 		}
 	}
 }

@@ -40,7 +40,7 @@ func cloneSpacesAccess(t *testing.T) *Access {
 	writeSpace(t, ac, "garden", "members = alice:owns, bob:writes\nended = yes\n")
 	writeSpace(t, ac, "broken", "title = \"broken\n[\n")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "garden", "broken", "Dev",
+	ac.SplitStores([]storage.StoreKey{"main", "dev", "garden", "broken", "Dev",
 		"~/alice/home", "~/bob/home", "~/alice/journal", "~/ghost/home", "dev%2Fx", "dev.git"})
 	return ac
 }
@@ -244,13 +244,13 @@ func TestClonesStoreUnreadableSpaceFiles(t *testing.T) {
 // a place has: the table is the store's, not the places'.
 func TestClonesStoreUnreadableTableNotThere(t *testing.T) {
 	ac := cloneJudgeAccess(t)
-	ac.SplitStores(place.SpaceStores, nil)
+	ac.SplitStores(nil)
 	for _, key := range []storage.StoreKey{"", "main", "dev", "~/alice/home"} {
 		if got := ac.clonesStore(AsUser("alice"), key); !reflect.DeepEqual(got, cloneNo) {
 			t.Errorf("no table, %q: %+v", key, got)
 		}
 	}
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
+	ac.SplitStores([]storage.StoreKey{"main"})
 	if got := ac.clonesStore(AsUser("alice"), "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("dev not in the table: %+v", got)
 	}
@@ -290,7 +290,7 @@ func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
 	accessOnDiskOnly(t, "a clone is of a space's own repository (TestClonesStoreOtherOpenerNoOne)")
 	ac := spacesWiki(t)
 	ac.Settings().Clone = true
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/journal"})
+	ac.SplitStores([]storage.StoreKey{"main", "~/alice/journal"})
 	before := *ac.Settings()
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	if got := ac.clonesStore(Asker{Name: "alice", Under: &before}, "~/alice/journal"); !reflect.DeepEqual(got, cloneNo) {

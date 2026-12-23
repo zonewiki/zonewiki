@@ -192,7 +192,7 @@ type RenderOpts struct {
 // links resolved from where o says under the wiki's layout as it is now
 // (renderFrom).
 func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
-	return sv.renderMdFrom(rq, text, o, renderFrom(sv.wk.Store.Layout(), o))
+	return sv.renderMdFrom(rq, text, o, renderFrom(o))
 }
 
 // renderMdFrom: renderMd with the text's links resolved from from: its
@@ -224,7 +224,7 @@ func hrefRefuser(from place.From) func(href string) bool {
 // file (o.Rel, "dev/x.md"), else of its name (o.Page); else the space of
 // o.Folder, at its top; else FromNowhere. The zero From for a page or
 // folder no one's, which resolves nothing.
-func renderFrom(l place.StoreLayout, o RenderOpts) place.From {
+func renderFrom(o RenderOpts) place.From {
 	switch {
 	case o.Rel != "" || o.Page != "":
 		f, _ := place.FromPage(cmp.Or(o.Rel, o.Page))
@@ -247,9 +247,9 @@ func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
 	if rel == "" {
 		return nil
 	}
-	p, l := sv.wk.Access.PlaceOf(rel), sv.wk.Store.Layout()
+	p := sv.wk.Access.PlaceOf(rel)
 	return func(href string) (string, bool) {
-		name, ok := pagefiles.ResolveUploadIn(l, p, rel, href)
+		name, ok := pagefiles.ResolveUploadIn(p, rel, href)
 		if !ok {
 			return "", false
 		}
@@ -342,7 +342,7 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool)
 // taskTexts: the notes (comments: the comments) of tasks as renderNotes
 // takes them, in the tasks' order, each from its task's owner's space
 // under the layout l (place.FromOwner).
-func taskTexts(l place.StoreLayout, tasks []*access.Task, comments bool) []noteText {
+func taskTexts(tasks []*access.Task, comments bool) []noteText {
 	var out []noteText
 	for _, t := range tasks {
 		from := place.FromOwner(t.Owner)

@@ -88,7 +88,7 @@ func (sps *Spaces) dropSpaceGrants(key storage.StoreKey) error {
 // in effect or in the file, keeps everything (said in the log). Where that
 // can't be told nothing goes, and the error keeps the intent.
 func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreKey) error {
-	user, ok := homeUser(sps.Layout(), key)
+	user, ok := homeUser(key)
 	if !ok {
 		return nil
 	}
@@ -108,7 +108,7 @@ func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreK
 }
 
 // homeUser: whose home the space key is; false for any other space.
-func homeUser(l place.StoreLayout, key storage.StoreKey) (user string, ok bool) {
+func homeUser(key storage.StoreKey) (user string, ok bool) {
 	private, ok := strings.CutPrefix(string(key), place.UserMark+"/")
 	if !ok {
 		return "", false

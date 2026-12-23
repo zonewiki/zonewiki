@@ -48,7 +48,7 @@ func TestRebasedHrefEveryDestinationUnderSpaceStores(t *testing.T) {
 		{ss, text, "dev/notes/p", "~/alice/home/notes/p", "[i](</page/dev/plan>) [r]\n\n[r]: /page/dev/plan\n\n<a href=\"/page/dev/plan\">h</a>\n"},
 	} {
 		if got, _ := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
-			t.Errorf("%s → %s (%v):\n got %q\nwant %q", c.from, c.to, c.cn.Layout(), got, c.want)
+			t.Errorf("%s → %s:\n got %q\nwant %q", c.from, c.to, got, c.want)
 		}
 	}
 }

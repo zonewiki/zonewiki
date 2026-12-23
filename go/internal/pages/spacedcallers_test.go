@@ -25,17 +25,16 @@ import (
 
 func TestSpacedCallersGuideKind(t *testing.T) {
 	for _, c := range []struct {
-		l            place.StoreLayout
 		folder, slug string
 		want         int
 	}{
-		{place.SpaceStores, "main", "main/wiki-guide", 1},
-		{place.SpaceStores, "", "wiki-guide", 0}, // the top is no space's: no guide there
-		{place.SpaceStores, "dev", "dev/wiki-guide", 0},
-		{place.SpaceStores, "dev", "dev/AGENTS", 2},
+		{"main", "main/wiki-guide", 1},
+		{"", "wiki-guide", 0}, // the top is no space's: no guide there
+		{"dev", "dev/wiki-guide", 0},
+		{"dev", "dev/AGENTS", 2},
 	} {
-		if got := guideKind(c.l, c.folder, c.slug); got != c.want {
-			t.Errorf("guideKind(%v, %q, %q) = %d, want %d", c.l, c.folder, c.slug, got, c.want)
+		if got := guideKind(c.folder, c.slug); got != c.want {
+			t.Errorf("guideKind(%q, %q) = %d, want %d", c.folder, c.slug, got, c.want)
 		}
 	}
 }
@@ -50,7 +49,7 @@ func TestSpacedCallersDeletedPageName(t *testing.T) {
 		{"main/x", true},
 		{"main/~x", false},
 	} {
-		if got := deletedPageName(place.SpaceStores, c.slug); got != c.want {
+		if got := deletedPageName(c.slug); got != c.want {
 			t.Errorf("deletedPageName(%q) = %v, want %v", c.slug, got, c.want)
 		}
 	}
@@ -58,10 +57,10 @@ func TestSpacedCallersDeletedPageName(t *testing.T) {
 
 func TestSpacedCallersTakesUploads(t *testing.T) {
 	dev, task := place.Place{Kind: place.OfSpace, Name: "dev"}, place.PlaceOfTask("t1")
-	if !takesUploads(place.SpaceStores, place.Everyone(), dev) {
+	if !takesUploads(place.Everyone(), dev) {
 		t.Error("SpaceStores: a page from main to dev takes no uploads")
 	}
-	if takesUploads(place.SpaceStores, task, dev) {
+	if takesUploads(task, dev) {
 		t.Error("a task's place keeps uploads")
 	}
 }
@@ -75,7 +74,7 @@ func spacedCallersPages(t *testing.T, pages map[string]string, keys ...storage.S
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, pages)
-	pg.SplitStores(place.SpaceStores, keys)
+	pg.SplitStores(keys)
 	return pg
 }
 
@@ -111,7 +110,7 @@ func TestSpacedCallersLinkNewTarget(t *testing.T) {
 	for _, rel := range []string{"main/x.md", "dev/notes.md", "~/alice/home/index.md"} {
 		putFile(t, pg, rel, []byte("# Page\n"))
 	}
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	pg.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	if target, group, err := pg.LinkNewTarget(alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" || group != "dev" {
 		t.Errorf("SpaceStores: %q for %q, %v", target, group, err)
 	}
@@ -258,7 +257,7 @@ func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		writeTestPage(t, cn, "main/index.md")
 		writeTestPage(t, cn, path.Join(c.key, "index.md"))
-		cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", storage.StoreKey(c.key)})
+		cn.SplitStores([]storage.StoreKey{"main", storage.StoreKey(c.key)})
 		storetest.GitOn(t, cn.Store) // each store's repository, holding its first commit
 		var links []string
 		for _, rel := range strings.Fields(c.files) {
@@ -294,7 +293,7 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 		{pg, "~/alice/journal/" + stamp, ""},
 	} {
 		if got := c.pg.NoteDate(c.slug); got != c.day {
-			t.Errorf("%v: NoteDate(%q) = %q, want %q", c.pg.Layout() == place.SpaceStores, c.slug, got, c.day)
+			t.Errorf("NoteDate(%q) = %q, want %q", c.slug, got, c.day)
 		}
 	}
 	if got := pg.AppendHeading("~/alice/home/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
@@ -306,17 +305,16 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 // files are no others').
 func TestSpacedCallersPlacesScope(t *testing.T) {
 	for _, c := range []struct {
-		l    place.StoreLayout
 		rel  string
 		want bool
 	}{
-		{place.SpaceStores, "main/draft.md", false},
-		{place.SpaceStores, "main/notes/draft.md", false},
-		{place.SpaceStores, "dev/draft.md", true},
-		{place.SpaceStores, "~/alice/home/draft.md", true},
+		{"main/draft.md", false},
+		{"main/notes/draft.md", false},
+		{"dev/draft.md", true},
+		{"~/alice/home/draft.md", true},
 	} {
-		if got := placesScope(c.l).Covers(c.rel); got != c.want {
-			t.Errorf("placesScope(%v) covers %q: %v, want %v", c.l, c.rel, got, c.want)
+		if got := placesScope().Covers(c.rel); got != c.want {
+			t.Errorf("placesScope covers %q: %v, want %v", c.rel, got, c.want)
 		}
 	}
 }
@@ -339,7 +337,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 		t.Errorf("a folder's move names spaces/: %q", said)
 	}
 	for typed, users := range map[string]bool{"~alice/x": true, "~/Alice/x": true, "~/alice/home/!!!": false, "../x": false} {
-		if err := NameUnusable(place.SpaceStores, typed); strings.Contains(err.Error(), "~/alice/home/my-notes") != users {
+		if err := NameUnusable(typed); strings.Contains(err.Error(), "~/alice/home/my-notes") != users {
 			t.Errorf("%q: %v; where a user's pages are said: want %v", typed, err, users)
 		}
 	}

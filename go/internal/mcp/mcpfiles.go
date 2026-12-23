@@ -114,7 +114,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
-		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(tl.wk.Store.Layout(), owner, page, name), nil
+		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name), nil
 }
 
 // uploadData: the bytes upload_file was given, as text or as base64;
@@ -149,8 +149,8 @@ func (tl *Tools) uploadData(isBase64 bool, text, encoded string) ([]byte, error)
 // text, where the link is relative from page's file when owner keeps
 // page's uploads (PageUploadURLIn), else the file's address (a task's file: page is its
 // id, which no page's link is written for; no page).
-func UploadMarkdown(l place.StoreLayout, owner wiki.Place, page, name string) string {
-	link := "[" + name + "](" + pagefiles.PageUploadURLIn(l, owner, page, name) + ")"
+func UploadMarkdown(owner wiki.Place, page, name string) string {
+	link := "[" + name + "](" + pagefiles.PageUploadURLIn(owner, page, name) + ")"
 	if strings.HasPrefix(pagefiles.MediaType(name), "image/") {
 		link = "!" + link
 	}
@@ -232,7 +232,7 @@ func (tl *Tools) pageUploadFile(page, target string, user asker.Asker) (owner wi
 		rel += ".md" // its file, as the render resolves the page's links from
 	}
 	p := tl.wk.Access.PlaceOf(rel)
-	if name, ok = pagefiles.ResolveUploadIn(tl.wk.Store.Layout(), p, rel, strings.TrimSpace(target)); !ok {
+	if name, ok = pagefiles.ResolveUploadIn(p, rel, strings.TrimSpace(target)); !ok {
 		return wiki.Place{}, "", false
 	}
 	if p.WikiGuide() {
