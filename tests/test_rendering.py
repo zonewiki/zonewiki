@@ -132,6 +132,12 @@ def _breadcrumb(page: str) -> str:
     start = page.index('<div class="breadcrumb"')
     return page[start:page.index('<span class="breadcrumb-right">', start) if 'breadcrumb-right' in page else None]
 
+    def test_a_preview_has_a_tasks_dates_and_an_enabled_box(self, client):
+        result = main_preview(client, "- [x] done task <!--t:2026-01-15T10:00:00 d:2026-01-16T11:00:00-->")
+        assert "task-date-created" in result and "task-date-done" in result
+        checkbox = re.search(r'<input[^>]*task-list-item-checkbox[^>]*>', result).group(0)
+        assert "disabled" not in checkbox
+
 
 class TestBreadcrumb:
 

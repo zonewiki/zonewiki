@@ -58,6 +58,11 @@ class TestCRUD:
 
 
 class TestValidation:
+    def test_no_empty_title_and_no_odd_date(self, client):
+        assert client.post("/api/tasks", json={"title": ""}).status_code == 400
+        task = create_task(client, title="Task").get_json()
+        assert client.put(f"/api/tasks/{task['id']}", json={"due_date": "31-12-2025"}).status_code == 400
+
     def test_status_and_keep_are_true_or_false(self, client):
         """1, "yes" or null is no bool: refused, the task as it was."""
         task = create_task(client, title="Task").get_json()
@@ -144,6 +149,21 @@ class TestUndoRecurring:
         client.post("/api/tasks/batch-complete", json={"ids": [task["id"]], "completed": False})
         client.post("/api/tasks/batch-complete", json={"ids": [task["id"]], "completed": True})
         assert [t["id"] for t in client.get("/api/tasks").get_json()] == [nxt["id"]]
+
+    def test_a_batch_update_puts_the_series_day_back(self, client):
+        """The undo of "start on day" sends the date and the recurrence: the
+        series is on its last day of the month again."""
+        def next_after(task_id):
+            client.put(f"/api/tasks/{task_id}", json={"completed": True})
+            return next(t for t in client.get("/api/tasks").get_json() if t["spawned_from"] == task_id)
+        task = create_task(client, title="Rent", start_date="2099-01-31",
+                           rec_type="monthly", rec_interval=1).get_json()
+        spawned = next_after(task["id"])
+        for fields in ({"start_date": "2099-03-10"},
+                       {"start_date": "2099-02-28", "recurrence": spawned["recurrence"]}):
+            resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": spawned["id"], **fields}]})
+            assert resp.status_code < 300
+        assert next_after(spawned["id"])["start_date"] == "2099-03-31"
 
 
 # ---------- Reorder ----------
@@ -363,7 +383,8 @@ class TestClosedStorage:
 
     def test_complete_moves_task_to_completed_file(self, client):
         task = create_task(client, title="Finish me").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
+        resp = client.put(f"/api/tasks/{task['id']}", json={"completed": True})
+        assert resp.get_json()["closed_at"] is not None
         # Gone from active
         active = client.get("/api/tasks").get_json()
         assert all(t["id"] != task["id"] for t in active)
