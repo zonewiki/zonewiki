@@ -88,37 +88,6 @@ func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
 	}
 }
 
-// Append to page of alice's note to ops' page asks first: the dialog
-// comes back open with the move's question, the yes in a hidden field
-// and "Yes, append it", nothing written; sent with that yes it appends,
-// on to the section on ops' page.
-func TestNoteAcrossWebAppendAsksThenLandsOnSQLiteToo(t *testing.T) {
-	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
-	storetest.GitOn(t, d.wk.Store)
-	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
-	form := url.Values{"page": {target}, "heading": {"Idea"}}
-	w := d.do("alice", "POST", "/append/"+note, form)
-	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "append_page=") {
-		t.Fatalf("the append without a yes: %d %q, want back to the dialog", w.Code, w.Header().Get("Location"))
-	}
-	body := d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String()
-	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(body)
-	if m == nil || !strings.Contains(body, "Yes, append it") || !strings.Contains(html.UnescapeString(body), "New to it") {
-		t.Fatalf("the dialog doesn't put the question: %.600s", body)
-	}
-	if d.text("~alice", "2026-01-02_10-00-00_idea") == "" {
-		t.Fatal("the asked append took the note")
-	}
-	form.Set("confirmed", html.UnescapeString(m[1]))
-	w = d.do("alice", "POST", "/append/"+note, form)
-	if got, want := w.Header().Get("Location"), "/page/"+target+"#idea"; w.Code != http.StatusFound || got != want {
-		t.Fatalf("the append with its yes: %d %q, want %s", w.Code, got, want)
-	}
-	if d.text("~alice", "2026-01-02_10-00-00_idea") != "" {
-		t.Error("the note is still there")
-	}
-}
-
 // noteAcrossWebAppendYes: the yes Append to page's dialog puts when
 // alice appends the note (inner, in her personal space) to page under
 // heading, asked without one: its hidden confirmed field, unescaped.
@@ -208,23 +177,34 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgainOnSQLiteToo(t *testing.T) 
 
 // Append to page of a note linking into alice's home, to ops' page, puts
 // the links it writes plain in the dialog's question, as text (a tag in
-// a link's words shows as written); the yes writes them as their words.
+// a link's words shows as written), and who is new to it, over "Yes,
+// append it", the note still there; the yes writes them as their words
+// and takes the note.
 func TestNoteAcrossWebAppendListsPlainLinksOnSQLiteToo(t *testing.T) {
 	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
 	storetest.GitOn(t, d.wk.Store)
 	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
 	form := url.Values{"page": {target}, "heading": {"Idea"}}
 	w := d.do("alice", "POST", "/append/"+note, form)
+	if d.text("~alice", "2026-01-02_10-00-00_idea") == "" {
+		t.Fatal("the asked append took the note")
+	}
 	body := d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String()
 	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(body)
 	if m == nil || !strings.Contains(body, "become plain text or lead to no page: [[plan|&lt;i&gt;p&lt;/i&gt;]].") || strings.Contains(body, "<i>p</i>") {
 		t.Fatalf("the dialog doesn't list the link as text: %.900s", body)
 	}
+	if !strings.Contains(body, "Yes, append it") || !strings.Contains(html.UnescapeString(body), "New to it") {
+		t.Errorf("the dialog doesn't put the question: %.600s", body)
+	}
 	form.Set("confirmed", html.UnescapeString(m[1]))
-	if w = d.do("alice", "POST", "/append/"+note, form); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/page/"+target) {
+	if w = d.do("alice", "POST", "/append/"+note, form); w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+target+"#idea" {
 		t.Fatalf("the append with its yes: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	if got := d.text("ops", "x"); !strings.Contains(got, "## Idea") || strings.Contains(got, "[[") {
 		t.Errorf("ops/x reads %q", got)
+	}
+	if d.text("~alice", "2026-01-02_10-00-00_idea") != "" {
+		t.Error("the note is still there")
 	}
 }

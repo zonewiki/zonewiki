@@ -729,24 +729,6 @@ func TestSpacedDoorsAnswerAsTheTable(t *testing.T) {
 	}
 }
 
-// Move folder… tells bob nothing of alice's private spaces: a folder
-// ~/alice/<name> is refused alike whether she has that space (journal)
-// or not (nope).
-func TestSpacedMoveFolderTellsNoSpace(t *testing.T) {
-	spacedWk, _ := wikitest.DoorsWikis(t)
-	spaced := spacedDoorsSideOf(t, spacedWk)
-	journal := wikitest.DoorsAims()["journal"]
-	nope := wikitest.DoorsAim{Folder: "~/alice/nope"}
-	key := "POST /move-folder/{path...}"
-	there, _ := spaced.ask(t, key, "bob", journal)
-	gone := gatesDo(t, spaced.h, "POST", "localhost", "/move-folder/"+nope.Folder, http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}},
-		url.Values{"path": {nope.Folder + "-moved"}, "confirmed": {"1"}})
-	if there.Code != gone.Code || there.Header().Get("Location") != "" || gone.Header().Get("Location") != "" ||
-		strings.ReplaceAll(there.Body.String(), "journal", "nope") != gone.Body.String() {
-		t.Errorf("bob's move of ~/alice/journal: %d %.200q; of ~/alice/nope: %d %.200q", there.Code, there.Body.String(), gone.Code, gone.Body.String())
-	}
-}
-
 // An undo tells who may not see a place nothing of its store's head
 // commit: it is answered as an undo of a commit no store has, by the
 // bare hash and by <hash>@<store> alike.

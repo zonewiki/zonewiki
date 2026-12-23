@@ -237,34 +237,32 @@ func TestAMoveABrokenSpaceRefusesSaysSo(t *testing.T) {
 	}
 }
 
-// With dev's folder shut bob, who sees dev, reads that his Changes can't be
-// shown, and with its tasks' folder alone shut is given them; alice, who
-// doesn't see dev, is given hers as ever.
+// With the folder of dev's tasks alone shut bob, who sees dev, is given his
+// Changes, and alice, who doesn't see dev, hers as ever. With dev's own
+// folder shut he is refused them: content's
+// TestThePastPastABrokenSpaceOnSQLiteToo, in the words of
+// TestThePastOfABrokenSpaceIsRefusedInWords.
 func TestChangesWithASpacesFolderShut(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder no one can read")
-	for shut, bobs := range map[string]int{"dev": 500, "dev/_tasks": 200} {
-		t.Run(shut, func(t *testing.T) {
-			wk, do := brokenPastWeb(t)
-			dir := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(shut))
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			ask := func(user string) (int, string) {
-				w := do(user, "GET", "/changes", nil)
-				return w.Code, brokenPastAgo.ReplaceAllString(w.Body.String(), "ago")
-			}
-			_, before := ask("alice")
-			if err := os.Chmod(dir, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-			if code, now := ask("alice"); code != 200 || now != before {
-				t.Errorf("alice's: %d %s\nwant as before: %s", code, now, before)
-			}
-			if code, now := ask("bob"); code != bobs || code == 200 && !strings.Contains(now, "/dev/p") || code == 500 && strings.TrimSpace(now) != wiki.MsgPartUnread.With().String() {
-				t.Errorf("bob's: %d %.600s; want %d", code, now, bobs)
-			}
-		})
+	wk, do := brokenPastWeb(t)
+	dir := filepath.Join(wk.Store.Cfg.Data, "dev", "_tasks")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(user string) (int, string) {
+		w := do(user, "GET", "/changes", nil)
+		return w.Code, brokenPastAgo.ReplaceAllString(w.Body.String(), "ago")
+	}
+	_, before := ask("alice")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if code, now := ask("alice"); code != 200 || now != before {
+		t.Errorf("alice's: %d %s\nwant as before: %s", code, now, before)
+	}
+	if code, now := ask("bob"); code != 200 || !strings.Contains(now, "/dev/p") {
+		t.Errorf("bob's: %d %.600s; want his Changes", code, now)
 	}
 }
 
