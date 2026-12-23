@@ -1410,7 +1410,7 @@ def test_append_quicknote_to_page(page, wiki):
     expect(page).not_to_have_url(re.compile("append_page"))   # waits: page.url may be a moment behind the dialog
 
 
-@pytest.mark.parametrize("width", [390, 1100, 1600])
+@pytest.mark.parametrize("width", [320, 390, 1100, 1600])
 def test_uncommitted_list_layout(new_page, wiki, width):
     # Commit All sits in the header, ending where the list ends (it was a
     # bare button under the list, at the window's edge from 1320px), and on

@@ -10,7 +10,7 @@
 </header>
 {{- if .Files}}
 <table class="hist-table"><tbody>
-{{- range .Files}}<tr><td class="hist-date">{{.Mtime}}</td><td class="hist-rel">{{.Rel}}</td><td class="hist-msg">{{.Title}}{{if ne .Title .Filepath}}<br><span class="hist-filepath">{{.Filepath}}</span>{{end}}</td><td style="white-space:nowrap">
+{{- range .Files}}<tr><td class="hist-date">{{.Mtime}}</td><td class="hist-rel">{{.Rel}}</td><td class="hist-msg">{{.Title}}{{if ne .Title .Filepath}}<br><span class="hist-filepath">{{.Filepath}}</span>{{end}}</td><td class="hist-acts">
 {{- if .Slug}}<a href="{{url "diff-uncommitted" .Slug}}" class="btn">Diff</a> <a href="{{url "page" .Slug}}?from=uncommitted" class="btn">View</a> {{end -}}
 </td></tr>{{end -}}
 </tbody></table>
