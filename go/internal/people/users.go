@@ -378,8 +378,10 @@ const (
 
 // iterationsOfANew: the rounds a new hash gets: few in a binary go test
 // built (testing.Testing), whose setups hash thousands of passwords, or
-// hashIterations. The linker says which it is, so no code, setting or
-// environment makes a server hash with few.
+// hashIterations. The linker says which it is, when the binary is built: no
+// setting or environment variable is read for it.
+// TestOnlyATestHashesWithFewRounds holds who asks, not what else
+// HashPassword might do with the number.
 func iterationsOfANew(inTests bool) int {
 	if inTests {
 		return testIterations

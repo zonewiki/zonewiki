@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -29,6 +30,10 @@ var fewRoundsNames = map[string][]string{
 	"hashPassword":     {"HashPassword"},
 }
 
+// fewRoundsBuildFiles: what builds the program, or says with which flags.
+var fewRoundsBuildFiles = []string{"../run.sh", "../Containerfile*", "../compose*.yaml",
+	"../.forgejo/workflows/*.yml", "../.github/workflows/*.yml"}
+
 // TestOnlyATestHashesWithFewRounds: a new password's hash has few rounds in
 // a binary go test built and nowhere else. No variable holds the number, so
 // what could give a server few is code: this fails for code outside the
@@ -36,7 +41,8 @@ var fewRoundsNames = map[string][]string{
 // list it or imports testing under another name, for one of fewRoundsNames
 // in another declaration of people or with another answer than
 // testing.Testing's, and for naming the linker's variable behind that
-// answer in the code or the build.
+// answer in the code or the build (fewRoundsBuildFiles). Not held: rounds
+// HashPassword itself would take from elsewhere, such as the environment.
 func TestOnlyATestHashesWithFewRounds(t *testing.T) {
 	_, files := readEveryGoFile(t)
 	found := map[string]bool{}
@@ -50,7 +56,15 @@ func TestOnlyATestHashesWithFewRounds(t *testing.T) {
 			t.Errorf("%s asks testing.Testing no more: take it out of asksWhetherATest.", k)
 		}
 	}
-	for _, p := range append(slices.Sorted(maps.Keys(files)), "../run.sh", "../Containerfile") {
+	reads := slices.Sorted(maps.Keys(files))
+	for _, glob := range fewRoundsBuildFiles {
+		in, err := filepath.Glob(glob)
+		if err != nil || len(in) == 0 {
+			t.Fatalf("no build file %s (%v): the scan reads nothing there", glob, err)
+		}
+		reads = append(reads, in...)
+	}
+	for _, p := range reads {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
