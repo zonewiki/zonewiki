@@ -480,6 +480,7 @@ A test of what Zonewiki doesn't yet do on SQLite (the code above the store still
 Search and news run so today (`./run.sh test`'s sqlitestore run); access, content, spaces, web and mcp have their file (that run takes their `-run SQLite` tests), wiki is next.
 The tagged file may import the store, the storage interface and the SQLite store besides its own package (`sqliteTaggedTestMayImport`).
 Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, and the `sqlite` case of a `…OnEveryStore` test): their `writers_sqlite_test.go` sets `writersSQLiteOpen`, the opener `foldersOnStores` and `x4WrapStores` swap in for the test; `./run.sh test`'s sqlitestore run takes them by those names (the `sqlite` case alone, `-run 'OnEveryStore/^sqlite$'`, spaces' too). `TestEveryTestsSQLiteHookIsSet` (`go/sqliteopeners_guard_test.go`) fails where a test's SQLite hook (a package variable without a value named `…sqlite…` in any case, of a function type, a named type or a bool, its tests skipped while it is unset) is set in no top-level `func init` of a tagged test file of its folder, by its plain name and to something other than `nil`.
+`storetest` (`go/internal/store/storetest`) runs a single test on SQLite too (`TestSQLiteHeadSHAIsTheStoresOwn`, which sets the SQLite store as the opener for itself and puts back the one before); `./run.sh test`'s sqlitestore run vets the package and takes the test by `-run SQLite`.
 
 ### API (`tests/`)
 
