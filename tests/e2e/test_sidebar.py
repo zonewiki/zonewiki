@@ -3,6 +3,8 @@
 every width; the way past it with the keyboard; none before a login, on a
 phone or on paper; collapsed to the strip, and opened over the page."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -496,6 +498,128 @@ def test_beside_the_preview_it_opens_over_the_page(page, wiki):
     expect(_button(page)).to_have_attribute("aria-expanded", "true")
 
 
+def test_collapsed_it_closes_with_the_preview(page, wiki):
+    """Its strip is as wide before F2 as after, but there is room now."""
+    _sidebar_wiki(page, wiki)
+    page.request.post("/admin/wiki/editor", form={"editor": "markdown"})
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto("/page/main/garden")
+    page.keyboard.press("b")
+    expect(page.locator("html.nav-collapsed")).to_have_count(1)
+    page.goto("/edit/main/garden")
+    preview = page.locator(".preview-pane")
+    if preview.is_hidden():
+        page.keyboard.press("F2")
+    expect(preview).to_be_visible()
+    _opened_over(page)
+    page.wait_for_timeout(300)                      # past what opening it set off
+    page.keyboard.press("F2")
+    expect(preview).to_be_hidden()
+    _is_closed(page)
+
+
+def _tasks_page(page, width=800):
+    """The list garden with two tasks, the first selected; its title."""
+    make_list(page, "garden")
+    for title in ("Order seeds", "Dig the bed"):
+        page.request.post("/api/tasks", data={"title": title, "list": "garden", "start_date": "2020-01-01", "due_date": "2020-01-02"})
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto("/tasks?list=garden&view=open")
+    page.locator(".task-item .task-title").first.click()
+    expect(page.locator(".task-item.task-selected")).to_have_count(1)
+
+
+@pytest.mark.parametrize("over", [True, False])
+def test_enter_on_a_line_goes_there_with_a_task_selected(page, wiki, over):
+    _tasks_page(page)
+    if over:
+        _opened_over(page)
+    page.locator(".sidebar .module-link[data-module=notes]").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/notes")
+
+
+def test_the_tasks_keys_do_nothing_under_it(page, wiki):
+    _tasks_page(page)
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
+    _opened_over(page)
+    for key in ("Delete", "n"):
+        page.keyboard.press(key)
+        page.wait_for_timeout(300)
+        expect(page.locator("dialog[open], .task-undo-toast:visible")).to_have_count(0)
+    assert writes == []
+    page.keyboard.press("Tab")                      # the next line, not the next tab
+    expect(page.locator(".top-search")).to_be_focused()
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape")
+    page.keyboard.press("n")                        # theirs again
+    expect(page.locator("dialog[open]")).to_have_count(1)
+
+
+def test_a_date_picker_has_the_keys_while_it_is_open(page, wiki):
+    _tasks_page(page)
+    picker = page.locator(".tasks-datepicker")
+    page.locator(".task-item .task-clickable-date:visible").first.click()
+    expect(picker).to_be_visible()
+    page.keyboard.press("b")
+    page.wait_for_timeout(300)
+    _is_closed(page)
+    page.keyboard.press("Escape")
+    expect(picker).to_have_count(0)
+    page.keyboard.press("b")
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+
+
+def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
+    """Pills a little too many for the row: collapsed, the page is wider,
+    they all fit, and no end fades."""
+    for name in ("garden", "house"):
+        make_list(page, name, pin=True)
+    page.set_viewport_size({"width": 1024, "height": 700})
+    page.goto("/tasks")
+    row = page.locator(".tasks-places")
+    row.evaluate("""nav => {
+        const group = nav.querySelector('.tasks-places-group'), last = group.lastElementChild;
+        for (let w = 60; w < 1000 && group.scrollWidth < group.clientWidth + 6; w += 5) last.style.minWidth = `${w}px`;
+        window.dispatchEvent(new Event('resize')); }""")
+    expect(row).to_have_class(re.compile(r"\bmore-after\b"))
+    page.keyboard.press("b")
+    expect(page.locator("html.nav-collapsed")).to_have_count(1)
+    group = page.locator(".tasks-places-group")
+    assert group.evaluate("el => el.scrollWidth <= el.clientWidth")
+    expect(row).not_to_have_class(re.compile(r"\bmore-after\b"))
+
+
+def test_the_first_esc_closes_it_and_the_next_the_highlights(page, wiki):
+    wiki.write("main/garden", "# Garden\n\nBeans and more beans.\n")
+    page.set_viewport_size({"width": 800, "height": 700})
+    page.goto("/page/main/garden?hl=beans")
+    bar = page.locator(".search-hl-bar")
+    expect(bar).to_be_visible()
+    _opened_over(page)
+    page.keyboard.press("Escape")
+    _is_closed(page)
+    expect(bar).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(bar).to_be_hidden()
+
+
+def test_over_the_page_it_does_not_outlive_a_phones_width_or_the_page(page, wiki):
+    page.goto("/page/main/index")
+    page.set_viewport_size({"width": 800, "height": 700})
+    _opened_over(page)
+    page.set_viewport_size(PHONE)
+    expect(page.locator(".sidebar.over")).to_have_count(0)
+    page.set_viewport_size({"width": 800, "height": 700})
+    _is_closed(page)
+    # A browser may keep the page a link in it leads away from, and show it
+    # again as it was left (the tests' doesn't: only the event is played).
+    _opened_over(page)
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+    _is_closed(page)
+
+
 def test_b_does_nothing_where_it_is_not_the_sidebars(new_page, wiki):
     wiki.write("main/garden", "# Garden\n\nWords.\n\n## Beds\n\nMore.\n")
     page = new_page(viewport={"width": 1440, "height": 900})
@@ -505,11 +629,13 @@ def test_b_does_nothing_where_it_is_not_the_sidebars(new_page, wiki):
     slides = page.locator(".presentation-overlay")
     expect(slides).to_be_visible()
     page.keyboard.press("b")
+    expect(collapsed).to_have_count(0)
     page.keyboard.press("Escape")
     expect(slides).to_have_count(0)
     page.keyboard.press("?")
     expect(page.locator("#shortcuts-modal")).to_be_visible()
     page.keyboard.press("b")
+    expect(collapsed).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator("#shortcuts-modal")).to_be_hidden()
     page.keyboard.press("Control+p")               # typed

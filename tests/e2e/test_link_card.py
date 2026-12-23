@@ -200,7 +200,7 @@ def test_a_card_looks_like_what_it_shows(new_page, wiki, scheme):
 
 def pixel(page, box, x, y):
     """How light box is x, y from its corner: red, green and blue added up."""
-    at = box.bounding_box()
+    at = box_of(box)
     shot = page.screenshot(clip={"x": at["x"] + x, "y": at["y"] + y, "width": 1, "height": 1})
     return sum(page.evaluate("""async png => {
         const shown = new Image();

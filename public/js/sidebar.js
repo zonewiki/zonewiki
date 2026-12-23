@@ -18,9 +18,9 @@ const backdrop = document.querySelector('.sidebar-backdrop');
 const fits = () => getComputedStyle(root).getPropertyValue('--nav-fits').trim() === 'yes';
 const isOver = () => sidebar.classList.contains('over');
 const shows = el => el.getClientRects().length > 0;
-// Something lies over the sidebar: a dialog, the slides, a menu, one opened
-// from it too. The keys are that one's.
-const covered = () => !!document.querySelector('dialog[open], .presentation-overlay')
+// Something lies over the sidebar: a dialog, the slides, a date picker, a
+// menu, one opened from it too. The keys are that one's.
+const covered = () => !!document.querySelector('dialog[open], .presentation-overlay, .tasks-datepicker')
   || [...document.querySelectorAll('[role="menu"]')].some(shows);
 
 function setOver(on) {
@@ -69,9 +69,11 @@ if (button) {
   button.hidden = false;
   button.addEventListener('click', toggleSidebar);
   backdrop.addEventListener('click', () => setOver(false));
-  // The window's width and the editor's preview change both without a word.
+  // The window's width and the editor's preview change it without a word: a
+  // collapsed one is as wide beside the preview as without, so that too.
   const sizes = new ResizeObserver(update);
-  sizes.observe(sidebar);
-  sizes.observe(backdrop);
+  for (const el of [sidebar, backdrop, document.querySelector('.preview-pane')]) if (el) sizes.observe(el);
+  // A browser that keeps the page left by one of its links shows it again as it was.
+  window.addEventListener('pagehide', () => { if (isOver()) setOver(false); });
   update();
 }

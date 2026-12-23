@@ -334,9 +334,10 @@ What it does depends on whether there is room for the names beside the page, whi
 - **Remembered** in the cookie `zone-nav` (`navCookie`; The preference cookies in `docs/spec/security.md`): `1` while it is collapsed, cleared when it is opened.
   The server reads it and puts `nav-collapsed` on `<html>`, so the first paint is right.
 - **Over the page** it covers what is fixed there (the selection bar), with a backdrop (`.sidebar-backdrop`) that takes every click beside it; menus and dialogs open over it.
-  **Esc** closes it (the focus goes to the button), so do a click beside it, the focus going elsewhere, and a window wide enough.
+  **Esc** closes it (the focus goes to the button), so do a click beside it, the focus going elsewhere, a window wide enough, the preview closing, and leaving the page.
+  The Tasks page's keys do nothing under it; beside it, **Enter** on one of its lines goes there, with a task selected too.
   A menu opened from it isn't elsewhere: Esc closes the menu first, then the sidebar.
-- **b** does nothing while you type, in a presentation, or with a dialog or a menu open.
+- **b** does nothing while you type, in a presentation, or with a dialog, a menu or a date picker open.
 - Without scripts the button stays hidden and the sidebar goes by the window's width and the cookie; a page before a login has neither button nor class, a phone shows neither.
 
 ### The breadcrumb

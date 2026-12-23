@@ -8,6 +8,7 @@ import pytest
 from conftest import box_of, still
 from playwright.sync_api import expect
 
+from editor_driver import page_editor
 from test_visual_editor import visual_editor_default, visual_editor_open
 
 TEXT = """---
@@ -67,7 +68,7 @@ def test_a_pages_text_has_one_size_in_the_page_and_the_editors(new_page, wiki, w
     page.keyboard.press("F2")
     expect(page.locator("#editor-preview > p").first).to_be_visible()
     assert text_style(page, "#editor-preview > p", "fontSize") == [size]
-    assert text_style(page, "#editor-textarea", "fontSize") == [field]
+    assert page_editor(page).locator.evaluate(STYLE_JS, ["fontSize"]) == [field]
     visual_editor_default(page)
     visual_editor_open(page, "main/garden")
     for block in ("p", "li p", "blockquote p", ".markdown-alert p:last-child"):
