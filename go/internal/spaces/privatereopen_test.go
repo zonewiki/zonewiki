@@ -98,11 +98,11 @@ func TestAnAdminIsToldNothingOfAPrivateSpaceItCantReopen(t *testing.T) {
 	}
 	closeOpenWrite(t, wk, `{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "~/alice/journal", "direction": "erase", "erase": {"owner": "alice"}, "stage": "clean"}`)
 	err := wk.RestoreSpaceOp(ph, dana, "~alice/journal", "")
-	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "The private space journal of alice can't be closed, reopened or deleted now") {
+	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "The private space journal of alice is being deleted for good, ") {
 		t.Fatalf("dana beside its deletion: %v", err)
 	}
 	privateReopenTells(t, "the refusal", err.Error())
-	if err := wk.RestoreSpaceOp(ph, alice, "~alice/journal", ""); err == nil || !strings.HasPrefix(err.Error(), "Quillwort can't be closed") {
+	if err := wk.RestoreSpaceOp(ph, alice, "~alice/journal", ""); err == nil || !strings.HasPrefix(err.Error(), "Quillwort is being deleted for good, ") {
 		t.Errorf("alice beside its deletion: %v", err)
 	}
 }

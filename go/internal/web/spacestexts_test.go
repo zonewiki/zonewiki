@@ -6,14 +6,16 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // What Make a space says of its choices.
 const (
-	spaceTextOnlyMe = "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
-	spaceTextOthers = "You choose who is in it, now or later. Admins see that it exists."
-	spaceTextAlone  = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
+	spaceTextOnlyMe  = "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
+	spaceTextOthers  = "You choose who is in it, now or later. Admins see that it exists."
+	spaceTextRemoved = "Those of a removed user can only be deleted."
+	spaceTextAlone   = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
 )
 
 // spaceTextsPage: /spaces as user reads it, its escapes read.
@@ -136,18 +138,38 @@ func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
 }
 
 // A private space's file as the {space} or the {user} of another route of
-// Delete for good is no space; by its own route it is asked about.
+// Delete for good is no space; by its own route it is asked about. So is a
+// removed user's home.
 func TestDeleteForGoodTakesAPrivateSpaceByItsOwnRouteAlone(t *testing.T) {
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\nended = yes\n")
-	spaceTextsPage(t, d, "alice") // the file taken up
-	for target, want := range map[string]int{
+	mine := "# Mine\n"
+	wikitest.LandTexts(t, d.wk, "alice", "Create", map[string]*string{"~/alice/home/mine.md": &mine})
+	asks := func(user string, routes map[string]int) {
+		t.Helper()
+		for target, want := range routes {
+			if w := d.do(user, "POST", target, url.Values{}); w.Code != want {
+				t.Errorf("%s by %s: %d, want %d", target, user, w.Code, want)
+			}
+		}
+	}
+	if page := spaceTextsPage(t, d, "alice"); strings.Contains(page, spaceTextRemoved) { // the file taken up
+		t.Error("Closed speaks of a removed user where there is none")
+	}
+	asks("alice", map[string]int{
 		"/spaces/private/alice/journal/delete":   200,
 		"/spaces/~alice%2Fjournal/delete":        404,
 		"/spaces/private/alice%2Fjournal/delete": 404,
-	} {
-		if w := d.do("alice", "POST", target, url.Values{}); w.Code != want {
-			t.Errorf("%s: %d, want %d", target, w.Code, want)
-		}
+	})
+	users := d.wk.Store.Settings().Users
+	delete(users, "alice")
+	users["bob"].Role = people.RoleAdmin
+	if page := spaceTextsPage(t, d, "bob"); !strings.Contains(page, spaceTextRemoved) {
+		t.Error("Closed doesn't say what goes for a removed user's")
 	}
+	asks("bob", map[string]int{
+		"/spaces/private/alice/delete": 200,
+		"/spaces/~alice/delete":        404,
+		"/spaces/%7Ealice/delete":      404,
+	})
 }

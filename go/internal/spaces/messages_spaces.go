@@ -128,9 +128,9 @@ const (
 	// of it, in the SQLite store what other spaces' versions keep, the copy
 	// from before the change of format where it is there, a removed user's,
 	// and the word to type.
-	msgSpaceDeleteAsk     message = "Delete %s for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
+	msgSpaceDeleteAsk     message = "Delete %s for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it. Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too."
 	msgSpaceDeleteMade    message = "%s Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look."
-	msgSpaceDeleteShared  message = "%s The history of other spaces stays too: the older versions of pages moved from there into it, and a change made in both at once, which then says only \"Change files\"."
+	msgSpaceDeleteShared  message = "%s A change made at once in it and in another space stays in the other's history, but says only \"Change files\" from then on."
 	msgSpaceDeleteArchive message = "%s The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy."
 	msgSpaceDeleteRemoved message = "%s Until you delete it, a user added again under the name %s gets it back."
 	msgSpaceDeleteType    message = "%s Type %s to delete it."

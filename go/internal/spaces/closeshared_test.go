@@ -189,7 +189,7 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 				}
 				c.left(t, wk)
 				err := do(ask.Digest())
-				want := msgSpaceUnfinished.With("The garden").String()
+				want := msgSpaceDeleteWaits.With("The garden").String()
 				if c.name == "unreadable" || c.name == "unlistable" {
 					want = pagefiles.SequenceUnread(storage.ErrSequenceUnread).Error()
 				}
@@ -212,6 +212,7 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 	t.Parallel()
 	const (
 		nextStart = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+		waits     = "The garden is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start."
 		forAdmin  = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	)
 	part := func(key, state string) string {
@@ -222,7 +223,7 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 		text string
 		want string // "" not held
 	}{
-		"its deletion":     {`{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "garden", "direction": "erase", "erase": {}, "stage": "clean"}`, nextStart},
+		"its deletion":     {`{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "garden", "direction": "erase", "erase": {}, "stage": "clean"}`, waits},
 		"its part":         {part("garden", "left"), forAdmin},
 		"its pending part": {part("garden", "pending"), nextStart},
 		"another's part":   {part("dev", "left"), ""},

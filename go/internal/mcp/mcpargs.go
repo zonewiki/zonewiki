@@ -471,7 +471,8 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 // isn't in user's own folder, or in a made space's folder of a space they
 // aren't in, or of one in the main space where it isn't theirs (a
 // connection not given it, a user not in it): each names the spaces that
-// are theirs, and says nothing of whether the page exists; or of what no
+// are theirs, and says nothing of whether the page exists; one in user's
+// home says that it is going, where it is (HomeGoing); or of what no
 // one may write whoever asks (wiki.NoOnesFolder: the name of spaces/
 // itself, and under SpaceStores every rel no store keeps: Dev/x,
 // main/a/../x). Its folders are named as the layout keeps them
@@ -502,10 +503,11 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return q + ": " + w.spaces + " holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
-	if tl.wk.Access.HomeGoing(user) {
-		return q + ": " + w.users + " holds the users' private folders, and yours is being deleted for good"
+	going := tl.wk.Access.HomeGoing(user)
+	if home := tl.wk.Access.PrivateFolder(user) + "/"; going && strings.HasPrefix(rel, home) {
+		return q + ": " + home + " is your personal space, which is being deleted for good; your other private spaces stay"
 	}
-	if tl.wk.Access.LacksPrivate(user) {
+	if !going && tl.wk.Access.LacksPrivate(user) {
 		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"
 	}
 	if mine := tl.yourPrivate(user); len(mine) > 0 {

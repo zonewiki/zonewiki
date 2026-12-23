@@ -255,11 +255,14 @@ WRITES = [
     ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
     ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/{space}/restore", "POST", "/spaces/carols/restore", {}),
+    ("POST /spaces/{space}/delete", "POST", "/spaces/carols/delete", {"data": {"confirmed": "x", "typed": "carols"}}),
     # A private space: a viewer makes none (Only me), so has none to title or remove.
     ("POST /spaces", "POST", "/spaces", {"data": {"for": "me", "name": "carols"}}),
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/carols/title", {"data": {"title": "Carol's"}}),
     ("POST /spaces/private/{user}/{space}/end", "POST", "/spaces/private/carol/carols/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/private/{user}/{space}/restore", "POST", "/spaces/private/carol/carols/restore", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{user}/{space}/delete", "POST", "/spaces/private/carol/carols/delete", {"data": {"confirmed": "x", "typed": "carols"}}),
+    ("POST /spaces/private/{user}/delete", "POST", "/spaces/private/carol/delete", {"data": {"confirmed": "x", "typed": "carol"}}),
 ]
 
 # Writes that change nothing shared, or are someone else's to check.

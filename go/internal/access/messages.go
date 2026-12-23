@@ -27,7 +27,8 @@ const (
 		"what it made there it couldn't see again. Use a shared page or a shared list (a task without a list goes to the private Inbox)."
 	// MsgPrivateGoing: what a user is told there while their home's deletion
 	// for good is certain and not finished (HomeGoing).
-	MsgPrivateGoing said.Message = "Your private pages, notes and tasks are being deleted for good: nothing can be written there until that is done."
+	MsgPrivateGoing said.Message = "Your personal space, with its pages, notes and Inbox, is being deleted for good: " +
+		"nothing can be written there until that is done. Your other private spaces stay."
 )
 
 // Names in a row, more of them than are named (NamesOr): the names, how

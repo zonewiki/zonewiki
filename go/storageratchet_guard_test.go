@@ -473,6 +473,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceerase.go goingAgain":                1, // which spaces are going (.zone/sequences), once an intent is removed
 	"internal/spaces/spaceerase.go eraseRest":                 4,
 	"internal/spaces/spaceerase.go eraseWaits":                1,
+	"internal/spaces/spaceend.go RestoreSpaceOp":              1, // .zone/sequences listed (store.OpenSequences) for the space's own deletion left open: Zonewiki's own state, no store's file
 	"internal/spaces/spaceend.go unfinishedRefused":           1, // .zone/sequences listed (store.OpenSequences) for a move or deletion of the space left open: Zonewiki's own state, no store's file
 	"internal/tasks/taskfilesmend.go openSequenceRels":        1, // .zone/sequences listed (store.OpenSequences) for the files the start's mend leaves alone: Zonewiki's own state, no store's file
 	"internal/tasks/taskrecords.go SaveArchiveDocs":           1,
@@ -549,6 +550,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
+	"internal/spaces/spaceclosing.go RemovedPrivate":          1, // .zone/repos read (store.RepoFirstCommit), for whether a removed user's home can be told: Zonewiki's own state, no store's file
 	"internal/spaces/spaceclosing.go changeClosing":           1,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)

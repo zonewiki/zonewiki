@@ -117,7 +117,7 @@
 </table>
 <p class="users-help">Groups are made and managed on <a href="/groups">Groups</a>.</p>
 {{- with .Stray}}
-<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>{{$.UsersFolder}}/&lt;name&gt;/</code> is for the user of that name: add that user, or delete it under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a>, or move the folder on the host.</p>
+<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>{{$.UsersFolder}}/&lt;name&gt;/</code> is for the user of that name: add that user, or delete it under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a> where it is listed there, or move the folder on the host.</p>
 {{- end}}
 {{- with .Links}}
 <h2>Open links</h2>

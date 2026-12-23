@@ -112,12 +112,13 @@ def test_an_old_question_shows_the_new_one(client, closed):
     assert (closed / layout.space("garden")).exists()
 
 
-def test_an_admin_is_told_name_and_owner_alone(client, closed, monkeypatch, capfd):
+def test_an_admin_is_told_name_and_owner_alone(client, closed, monkeypatch):
     """alice's closed journal as an admin finds it, and once she is removed
     her journal and her home: no title, list or page of hers in the page's
-    source, a question, a refusal, an answer or the log."""
+    source, a question, a refusal, an answer or the server's log, from
+    where dana signs in."""
+    before = len(client.live.log.read_text())
     sign_in(client, "dana")
-    capfd.readouterr()
     seen = [page(client), body(client.post(JOURNAL, headers=HOST))]
     assert "Delete the private space journal of alice for good?" in seen[1]
     without_alice(client, monkeypatch)
@@ -134,8 +135,10 @@ def test_an_admin_is_told_name_and_owner_alone(client, closed, monkeypatch, capf
         done = body(client.post(route, data={"confirmed": confirmed_of(wrong), "typed": word}, headers=HOST))
         assert f"{name} is deleted for good." in done and f'action="{route}"' not in done
         seen += [text, wrong, done]
-    log = capfd.readouterr()
-    for text in (*seen, log.out + log.err):
+    log = client.live.log.read_text()[before:]
+    for line in ("dana deleted the space ~alice/journal for good", "dana deleted the space ~alice for good"):
+        assert line in log
+    for text in (*seen, log):
         assert not [s for s in SECRETS if s in text]
     assert not (closed / layout.private("alice", "home")).exists()
 

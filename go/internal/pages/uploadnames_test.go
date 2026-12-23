@@ -193,6 +193,11 @@ func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 				t.Errorf("%s: the copy %s holds %q", text, n, storeFile(t, cn, at))
 			}
 		}
+		for _, n := range uploadNamesFiles { // copied, not moved
+			if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))) {
+				t.Errorf("%s: %s is gone from dev", text, n)
+			}
+		}
 	}
 }
 

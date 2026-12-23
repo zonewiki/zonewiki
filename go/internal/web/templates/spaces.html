@@ -243,7 +243,7 @@
 {{- end}}
 {{- if or .Ended .EndedOwn .EndedOthers .Removed}}
 <h2 id="closed-spaces">Closed</h2>
-<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone. Deleted for good, one is erased with its whole history.</p>
+<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone. {{if .Removed}}Those of a removed user can only be deleted. {{end}}Deleted for good, one is erased with its whole history.</p>
 <ul class="groups-list spaces-list spaces-ended">
   {{- range .Ended}}{{template "ended" (dict "S" . "Deletes" (index $.Deletes .Name))}}{{end}}
   {{- range .EndedOwn}}

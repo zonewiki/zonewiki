@@ -62,7 +62,7 @@ func TestAnOpenIntentHoldsItsSpace(t *testing.T) {
 	wk, _ := openIntentWiki(t)
 	alice := access.AsUser("alice")
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.EndSpaceOp(ph, alice, "~alice/garden", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "touches it is left unfinished") {
+		if err := wk.EndSpaceOp(ph, alice, "~alice/garden", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "is being deleted for good, which can't be undone") {
 			t.Errorf("Close: %v", err)
 		}
 	})

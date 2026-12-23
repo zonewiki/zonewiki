@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -15,7 +14,7 @@ import (
 // task doors tell them that, not that their connection wasn't given it; a
 // connection that wasn't is still told so, and nobody else hears of it.
 func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
-	const going = "Your private pages, notes and tasks are being deleted for good: nothing can be written there until that is done."
+	const going = "Your personal space, with its pages, notes and Inbox, is being deleted for good: nothing can be written there until that is done. Your other private spaces stay."
 	wikitest.Set(t, &people.ReloadEvery, 0)
 	d := newHeldBackWiki(t)
 	d.heldBack(`{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "dana", "at": "", "key": "~/alice/home", "direction": "erase", "erase": {"owner": "alice"}, "stage": ""}`)
@@ -48,8 +47,5 @@ func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
 	}
 	if d.wk.Access.HomeGoing(access.AsUser("bob")) || !d.wk.Access.HomeGoing(alice) {
 		t.Error("whose home is going is mixed up")
-	}
-	if said := mcp.For(d.wk).NotYours("~/alice/home/x", alice); !strings.Contains(said, "yours is being deleted for good") {
-		t.Errorf("the assistant's words: %s", said)
 	}
 }

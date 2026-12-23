@@ -254,6 +254,8 @@ WRITES = [
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
     ("POST /spaces/private/{user}/{space}/end", "POST", "/spaces/private/alice/journal/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/private/{user}/{space}/restore", "POST", "/spaces/private/alice/journal/restore", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{user}/{space}/delete", "POST", "/spaces/private/alice/journal/delete", {"data": {"confirmed": "x", "typed": "journal"}}),
+    ("POST /spaces/private/{user}/delete", "POST", "/spaces/private/alice/delete", {"data": {"confirmed": "x", "typed": "alice"}}),
 ]
 
 
@@ -390,11 +392,12 @@ EXEMPT = {
     "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
     # A space's file: made, its list and title, left, closed; asked as owner, member, outsider, admin outside,
     # viewer who owns and visitor (test_spaces_own.py); a closed one reopened, asked as the same
-    # (test_spaces_closed.py, its twins there as who may not reopen it); archived and
+    # (test_spaces_closed.py, its twins there as who may not reopen it), or deleted for good
+    # (test_spaces_deleted.py); archived and
     # unarchived, asked as its owner, a member, who is outside it and an admin outside (test_spaces_archived.py)
     "POST /spaces", "POST /spaces/{space}/members", "POST /spaces/{space}/title", "POST /spaces/{space}/leave",
     "POST /spaces/{space}/archive",
-    "POST /spaces/{space}/end", "POST /spaces/{space}/restore",
+    "POST /spaces/{space}/end", "POST /spaces/{space}/restore", "POST /spaces/{space}/delete",
     "POST /spaces/{space}/listed",   # a space listed by its owners alone; refused as for no space to who isn't in it (test_spaces_listed.py)
     "POST /spaces/{space}/ask",   # tells a listed space's owners who asks; refused as for no space unless it is listed to the asker (test_spaces_ask.py)
     "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
@@ -1486,6 +1489,14 @@ def test_no_ones_folder_refuses_a_write_as_its_twin(client, wiki, place, who, me
         pytest.skip("a probe from a note of the asker's own")
     sign_in(client, place, who)
     before = place.kept(wiki)
+    if who == "dana" and path == "/spaces/private/ghost/delete":
+        # By design no twin's answer: an admin, who knows who the users are, may delete a home of
+        # none of them (test_spaces_deleted.py): asked first, by the name alone, nothing deleted.
+        resp = client.open(path, method=method, headers=HOST, **kwargs)
+        text = resp.data.decode()
+        assert resp.status_code == 200 and "Delete the home of ghost for good?" in text
+        assert place.secret not in text and "diary" not in text and place.kept(wiki) == before
+        return
     if path in ("/api/tasks/restore", "/api/tasks/import"):
         # Its task's id, put back or brought in, as one no task has: no one's
         # folder holds no owner's tasks, whose ids alone are taken (as the
@@ -1568,6 +1579,7 @@ NO_ONES_NAMED = [
     ("POST", "/spaces/{name}/archive", {}),
     ("POST", "/spaces/{name}/end", {"data": {"confirmed": "1"}}),
     ("POST", "/spaces/{name}/restore", {}),
+    ("POST", "/spaces/{name}/delete", {"data": {"confirmed": "1", "typed": "{name}"}}),
     ("POST", "/spaces/{name}/listed", {"data": {"listed": "1"}}),
     ("POST", "/spaces/{name}/ask", {}),
     ("POST", "/groups/{bare}/people", {"data": {"add": "bob"}}),

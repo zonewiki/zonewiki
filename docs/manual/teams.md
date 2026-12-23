@@ -274,6 +274,7 @@ This can't be undone, not even by an admin.
 
 The owner of a space can do this, and an admin.
 Backups, exports and clones made before still hold the space, and pages and tasks moved out of it stay where they are now.
+Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too.
 The name of a space with others stays taken; the name of a private space is free for you again.
 
 After a user is removed, an admin finds their private spaces and their home (their personal space) under **Closed** too, each by its name and whose it was, never what is in it.

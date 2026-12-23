@@ -1084,10 +1084,16 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
         (wiki / folder).mkdir(parents=True)
         (wiki / folder / "x.md").write_text("# X\n")
         make_space_repo(wiki, folder)
+    (wiki / layout.own("byhand")).mkdir(parents=True)     # put there by hand: no store of the wiki's
+    (wiki / layout.own("byhand", "x.md")).write_text("# X\n")
     sign_in(client, "dana")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
-    assert "<strong>Seen by no one:</strong> <code>~/gone</code>" in body and "is for the user of " \
-           "that name: add that user, or move the folder on the host.</p>" in body and layout.space("ghosts") not in body
+    assert "byhand" in body
+    assert "<strong>Seen by no one:</strong>" in body and "<code>~/gone</code>" in body and "is for the user of " \
+           'that name: add that user, or delete it under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a> ' \
+           "where it is listed there, or move the folder on the host.</p>" in body and layout.space("ghosts") not in body
+    spaces = client.get("/spaces", headers=HOST).get_data(as_text=True)
+    assert 'action="/spaces/private/gone/delete"' in spaces and "/byhand/" not in spaces
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in body and layout.own("gone") not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]

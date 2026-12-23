@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -97,9 +99,9 @@ func TestAUsersNameSpelledOtherwiseIsNoRemovedUser(t *testing.T) {
 // The question says what holds for its case, and nothing of the others.
 func TestTheQuestionBeforeADeletionOnEveryStore(t *testing.T) {
 	const (
-		all     = " for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
+		all     = " for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it. Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too."
 		made    = " Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look."
-		sqlites = ` The history of other spaces stays too: the older versions of pages moved from there into it, and a change made in both at once, which then says only "Change files".`
+		sqlites = ` A change made at once in it and in another space stays in the other's history, but says only "Change files" from then on.`
 		archive = " The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy."
 		removed = " Until you delete it, a user added again under the name alice gets it back."
 	)
@@ -139,6 +141,129 @@ func TestTheQuestionBeforeADeletionOnEveryStore(t *testing.T) {
 					t.Errorf("%+v is asked\n%v", c, err)
 				}
 			})
+		}
+	})
+}
+
+// What was moved into a space from another one keeps its older versions in
+// that one's history once the space is deleted, as the question says.
+func TestWhatWasMovedInKeepsItsPastWhereItCameFromOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, folder := deleteWiki(t, sqlite, "~alice/journal")
+		for _, name := range []string{"came.md", "_tasks/tasks.json"} {
+			first, last := "# First of "+name+"\n", "# Last of "+name+"\n"
+			spacesSQLiteLand(t, wk, "alice", "yard/"+name, &first)
+			parts := [][]storage.Write{{{Rel: folder + "/" + name, Text: &last}}, {{Rel: "yard/" + name}}}
+			if sqlite { // one version of both, as a move there
+				parts = [][]storage.Write{slices.Concat(parts...)}
+			}
+			for _, writes := range parts {
+				_, err := wk.LandWrites(t.Context(), store.Landing{User: "alice", Message: "Move", Writes: writes})
+				mustDo(t, err)
+			}
+		}
+		if _, err := deleteYes(t, wk, "alice", "~alice/journal", "journal"); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"came.md", "_tasks/tasks.json"} {
+			found, ask := false, storage.LogAsk{In: storage.Under("yard")}
+			mustDo(t, wk.HistoriesIn(ask, func(h storage.History) error {
+				var versions []storage.Version
+				err := h.Log(t.Context(), ask, func(c storage.Change) bool { versions = append(versions, c.ID); return true })
+				for _, v := range versions {
+					text, _ := h.TextAt(t.Context(), v, "yard/"+name)
+					found = found || text == "# First of "+name+"\n"
+				}
+				return err
+			}))
+			if !found {
+				t.Errorf("yard's history has no older version of %s", name)
+			}
+		}
+	})
+}
+
+// A deletion that waits says so to who asks for it again and to who would
+// reopen the space, as its first answer did; to anyone else there is no
+// such space.
+func TestADeletionThatWaitsIsToldAgainOnEveryStore(t *testing.T) {
+	const waits = " is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start."
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, c := range []struct {
+			name, file, typed string
+			gone, forGood     bool
+			told              map[string]string // what the space is called to whom
+		}{
+			{"made", "shed", "shed", false, false, map[string]string{"alice": "The shed", "dana": "The shed"}},
+			{"closed for good", "shed", "shed", false, true, map[string]string{"alice": "The shed", "dana": "The shed"}},
+			{"private", "~alice/journal", "journal", false, false, map[string]string{"alice": "Quillwort", "dana": "The private space journal of alice"}},
+			{"a removed user's", "~alice/journal", "journal", true, false, map[string]string{"dana": "The private space journal of alice"}},
+			{"a removed user's home", "~alice", "alice", true, false, map[string]string{"dana": "The home of alice"}},
+		} {
+			of := c.file
+			if of == "~alice" {
+				of = "~alice/journal"
+			}
+			wk, _ := deleteWiki(t, sqlite, of)
+			page := "# Mine\n"
+			spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+			if c.forGood {
+				spacesWriteSpace(t, wk, c.file, "title = The shed\nmembers = alice:owns\nended = private\n")
+			}
+			if c.gone {
+				delete(wk.Settings().Users, "alice")
+			}
+			wk.Steps = func(store.Step, store.Landing) error { return errDeleteStop }
+			if _, err := deleteYes(t, wk, "dana", c.file, c.typed); err == nil || err.Error() != c.told["dana"]+waits {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+			wk.Steps = nil
+			for _, user := range []string{"alice", "bob", "dana"} {
+				want, reopen := refusal.ErrNotFound.Error(), refusal.ErrNotFound.Error()
+				if title := c.told[user]; title != "" {
+					want = title + waits
+					if !c.gone {
+						reopen = want
+					}
+				}
+				wk.WithPagesLocked(func(ph shared.PagesHeld) {
+					if _, err := wk.DeleteSpaceOp(ph, access.AsUser(user), c.file, "", "", deleteSearch); err == nil || err.Error() != want {
+						t.Errorf("%s, Delete for good by %s: %v, want %s", c.name, user, err, want)
+					}
+					if err := wk.RestoreSpaceOp(ph, access.AsUser(user), c.file, ""); err == nil || err.Error() != reopen {
+						t.Errorf("%s, Reopen by %s: %v, want %s", c.name, user, err, reopen)
+					}
+				})
+			}
+		}
+	})
+}
+
+// With the list of the repositories unreadable no home shows, as whether
+// the wiki keeps one can't be told, and the error comes with the rows; a
+// removed user's private space shows as before.
+func TestARemovedUsersHomeThatCantBeToldIsAnErrorOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
+		page := "# Mine\n"
+		spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+		list := wk.StatePath(store.ReposListName)
+		mustDo(t, os.RemoveAll(list))
+		mustDo(t, os.Mkdir(list, 0o700))
+		dana := access.AsUser("dana")
+		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 {
+			t.Errorf("while alice is there: %v", rows)
+		}
+		delete(wk.Settings().Users, "alice")
+		rows, err := wk.RemovedPrivate(&shared.Req{User: dana})
+		if err == nil || !strings.Contains(err.Error(), store.ReposListName) || !slices.Equal(rows, []PrivateClosed{{"alice", "journal"}}) {
+			t.Errorf("%v, %v", rows, err)
+		}
+		if wk.DeletesSpace(dana, "~alice") {
+			t.Error("dana deletes a home that can't be told")
+		}
+		if rows, err := wk.RemovedPrivate(&shared.Req{User: access.AsUser("bob")}); err != nil || len(rows) > 0 {
+			t.Errorf("bob: %v, %v", rows, err)
 		}
 	})
 }

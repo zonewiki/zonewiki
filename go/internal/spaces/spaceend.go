@@ -126,8 +126,9 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 
 // unfinishedRefused: the refusal of closing, reopening or deleting the space c,
 // called title, while a sequence left open (OpenSequences) names it: its
-// deletion for good, at any stage; a change across spaces of any kind with
-// a part in its store. Only what the next start goes on with is said so:
+// deletion for good, at any stage, which is certain and said so, as its
+// first answer was (msgSpaceDeleteWaits); a change across spaces of any
+// kind with a part in its store. Only what the next start goes on with is said so:
 // one with a part left or in a state no start knows (Stuck) waits for an
 // admin; one that can't be read, an older version's move of a space too,
 // may name any space, so it refuses as every write is refused then
@@ -140,13 +141,16 @@ func (sps *Spaces) unfinishedRefused(c closing, title string) error {
 		return pagefiles.SequenceUnread(storage.ErrSequenceUnread)
 	}
 	key := c.key(sps.Layout())
+	if erasing(open, key) {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, title)
+	}
 	unread := false
 	open = slices.DeleteFunc(open, func(o store.OpenSequence) bool {
 		if o.Unreadable {
 			unread = true
 			oplog.Logf("the open sequence %s can't be read, so whether it is of the space %s can't be told", o.ID, c.file())
 		}
-		return o.Erase != key && !slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == key })
+		return !slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == key })
 	})
 	switch {
 	case slices.ContainsFunc(open, store.OpenSequence.Stuck):
@@ -157,6 +161,12 @@ func (sps *Spaces) unfinishedRefused(c closing, title string) error {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, title)
 	}
 	return nil
+}
+
+// erasing: among the open sequences open is the deletion for good of the
+// space at key.
+func erasing(open []store.OpenSequence, key string) bool {
+	return slices.ContainsFunc(open, func(o store.OpenSequence) bool { return o.Erase == key })
 }
 
 // spaceTasks: what the task folder of the space c, called title, holds
@@ -256,8 +266,8 @@ func closedForGoodRefused(sp people.Space) error {
 // shows the space to people again, so it is asked first (AskError);
 // confirmed is the yes to that question (its Digest), checked under the
 // file's lock. To anyone else there is no such space, a member of it too;
-// only one closed for good says so, to its owner and to an admin whose
-// connection reaches it (toldForGood). What an admin reopens for another
+// only one closed for good says so, or that its deletion waits, to its
+// owner and to an admin whose connection reaches it (toldForGood). What an admin reopens for another
 // user is in the server's log, by its name and owner alone. Under the page
 // lock, as it takes the task lock (spaceTasks) under the settings lock
 // (spaceerase.go says why).
@@ -271,6 +281,9 @@ func (sps *Spaces) RestoreSpaceOp(ph shared.PagesHeld, user access.Asker, file, 
 	}
 	if !sps.reopens(user, c) {
 		if sp, there := sps.spaceOf(c.name); c.user == "" && there && sps.Settings().Users[user.Name] != nil && sps.toldForGood(user, sp) {
+			if open, err := sps.OpenSequences(); err == nil && erasing(open, c.key(sps.Layout())) {
+				return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, sp.Title)
+			}
 			return closedForGoodRefused(sp)
 		}
 		return refusal.ErrNotFound

@@ -500,10 +500,11 @@ func closingFile(r *http.Request) string {
 
 // noPrivateHere answers 404 to a route of a private space ({user}) in
 // sharing mode, which shows nothing private, and in any mode to a made
-// space's route whose {space} is a private one's file ("~alice%2Fjournal"
-// comes decoded); true where it did.
+// space's route whose {space} is a private one's file or a home's
+// ("~alice%2Fjournal" comes decoded); true where it did.
 func (sv *Server) noPrivateHere(w http.ResponseWriter, r *http.Request) bool {
-	private := strings.Contains(r.PathValue("space"), "/") // no made space's name has one
+	space := r.PathValue("space") // no made space's name has a slash or begins with ~
+	private := strings.Contains(space, "/") || strings.HasPrefix(space, spaces.HomeFile(""))
 	if r.PathValue("user") != "" {
 		private = sv.newReq(r).Sharing
 	}
