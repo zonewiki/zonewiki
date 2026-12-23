@@ -32,7 +32,7 @@ import uuid
 import pytest
 
 from tests import layout, settings
-from tests.conftest import HOST
+from tests.conftest import HOST, make_space_repo, space_folders, write_page
 
 SIZES = {"small": (10, 5, 300, 1000), "team": (100, 40, 5000, 25000)}
 USERS, LISTS, OPEN, CLOSED = SIZES[os.environ.get("ZONE_BENCH_SIZE", "team")]
@@ -111,6 +111,18 @@ def task(rng, users, lists, closed=False, private=False):
     return t
 
 
+def commit_wiki(root, message):
+    """What was written to the wiki, committed: main/'s in main's repository,
+    and each other space's folder that has none made its own."""
+    for folder in space_folders(root):
+        if not (root / folder / ".git").exists():
+            make_space_repo(root, folder)
+    git = lambda *args: subprocess.run(["git", "-C", str(root / layout.MAIN), *args], check=True, capture_output=True,
+                                       env=settings.GIT_ENV)
+    git("add", "-A")
+    git("-c", "user.name=bench", "-c", "user.email=bench@example.org", "commit", "-q", "-m", message)
+
+
 @pytest.fixture()
 def team(git_wiki_dir, monkeypatch):
     """The generated wiki, committed, and its users."""
@@ -127,10 +139,8 @@ def team(git_wiki_dir, monkeypatch):
         {"lists": [{"name": n} for n in lists], "pinned": lists[:3]}), encoding="utf-8")
     for u in users:      # everyone's Inbox
         dump(root / layout.tasks_file(layout.own(u)), [task(rng, users, lists, private=True) for _ in range(10)])
-    (root / "plain.md").write_text("# Plain\n\nNo task list here.\n", encoding="utf-8")
-    git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-    git("add", "-A")
-    git("-c", "user.name=bench", "-c", "user.email=bench@example.org", "commit", "-q", "-m", "The bench's wiki")
+    write_page(root, layout.page(layout.MAIN, "plain"), "# Plain\n\nNo task list here.\n")
+    commit_wiki(root, "The bench's wiki")
     return root, users, lists
 
 
@@ -145,9 +155,15 @@ def timed(fn, n=7):
     return statistics.median(times), out
 
 
-def repo_mb(root):
-    out = subprocess.run(["du", "-sk", str(root / ".git")], check=True, capture_output=True, text=True).stdout
-    return int(out.split()[0]) / 1024
+def repo_mb(repos):
+    """The size of the spaces' repositories together."""
+    out = subprocess.run(["du", "-sk", *(str(repo / ".git") for repo in repos)], check=True, capture_output=True, text=True).stdout
+    return sum(int(line.split()[0]) for line in out.splitlines()) / 1024
+
+
+def repack(repos, *args):
+    for repo in repos:
+        subprocess.run(["git", "-C", str(repo), "repack", *args], check=True, capture_output=True)
 
 
 def report(got):
@@ -202,7 +218,7 @@ def test_reads_beside_writes(team, client):
                 failed.append((name, resp.status_code))
 
     def reader(c, n):
-        urls = [("a page without tasks", "/page/plain"), ("the due count", "/api/tasks/due-count?places=1"),
+        urls = [("a page without tasks", "/page/main/plain"), ("the due count", "/api/tasks/due-count?places=1"),
                 ("My tasks", "/api/tasks?list=mine")]
         i = n
         while time.monotonic() < stop:
@@ -235,14 +251,14 @@ def test_reads_beside_writes(team, client):
     report(got)
 
 
-def age(root, users, lists, commits):
-    """Gives the wiki's repository a history of `commits` changes to 40 files
-    of tasks (which its last commit removes: the wiki is as it was), in one
+def age(repo, users, lists, commits):
+    """Gives a space's repository a history of `commits` changes to 40 files
+    of tasks (which its last commit removes: the space is as it was), in one
     pack, and 55 small packs after it: more than Zonewiki leaves beside each
     other (packsMost in package gitrepo), so its next pack is followed by a
     join, which reads all of that history."""
     rng = random.Random(11)
-    git = lambda *args, **kw: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, **kw)
+    git = lambda *args, **kw: subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, **kw)
     ref = git("symbolic-ref", "HEAD", text=True).stdout.strip().encode()
     files = [[task(rng, users, lists) for _ in range(30)] for _ in range(40)]
     when = 1_780_000_000
@@ -259,7 +275,7 @@ def age(root, users, lists, commits):
         data = text.encode()
         return b"M 644 inline %s\ndata %d\n%s" % (path.encode(), len(data), data)
 
-    imp = subprocess.Popen(["git", "-C", str(root), "fast-import", "--quiet"], stdin=subprocess.PIPE)
+    imp = subprocess.Popen(["git", "-C", str(repo), "fast-import", "--quiet"], stdin=subprocess.PIPE)
     for c in range(commits):
         i = rng.randrange(len(files))
         rng.choice(files[i])["title"] = text(rng, 6)
@@ -270,12 +286,12 @@ def age(root, users, lists, commits):
     git("repack", "-a", "-d", "-q")
     for n in range(55):
         change = blob("_bench/tick", f"{n}\n") if n < 54 else b"D _bench"
-        imp = subprocess.Popen(["git", "-C", str(root), "-c", "fastimport.unpackLimit=0", "fast-import", "--quiet"],
+        imp = subprocess.Popen(["git", "-C", str(repo), "-c", "fastimport.unpackLimit=0", "fast-import", "--quiet"],
                                stdin=subprocess.PIPE)
         commit(imp.stdin, True, change)
         imp.stdin.close()
         assert imp.wait() == 0
-    assert git("status", "--porcelain", text=True).stdout == "", "the wiki's files are as they were"
+    assert git("status", "--porcelain", text=True).stdout == "", "the space's files are as they were"
 
 
 def test_a_write_beside_a_join(team, client):
@@ -287,9 +303,11 @@ def test_a_write_beside_a_join(team, client):
     commit starts Zonewiki's pack, the join follows, and each write beside it is
     timed."""
     root, users, lists = team
-    age(root, users, lists, AGED)
-    packs = lambda: len(list((root / ".git/objects/pack").glob("*.pack")))
-    before = packs()
+    main = root / layout.MAIN            # the shared tasks' repository
+    age(main, users, lists, AGED)
+    packs = lambda: set((main / ".git/objects/pack").glob("*.pack"))
+    aged = packs()
+    before = len(aged)
     assert client.post("/login", data={"username": users[0], "password": "pw"}, headers=HOST).status_code == 302
     shared = [t for t in client.get("/api/tasks?list=mine", headers=HOST).get_json() if not t.get("private")]
     beside, began, ended, writes = [], None, None, 0
@@ -300,7 +318,7 @@ def test_a_write_beside_a_join(team, client):
         resp = client.put(f"/api/tasks/{shared[writes % len(shared)]['id']}", json={"title": f"Changed {writes}"}, headers=HOST)
         ms = (time.perf_counter() - start) * 1000
         assert resp.status_code == 200
-        n = packs()
+        n = len(packs())
         if began is None and n > before:
             began = time.monotonic()         # Zonewiki's pack is there: the join is next
         elif began is not None:
@@ -308,8 +326,12 @@ def test_a_write_beside_a_join(team, client):
             if n < before:                   # the packs it stands for are gone
                 ended = time.monotonic()
                 break
-    assert ended is not None, f"no join after {writes} writes ({packs()} packs, {before} before)"
-    fsck = subprocess.run(["git", "-C", str(root), "fsck", "--full", "--strict"], capture_output=True, text=True)
+    assert ended is not None, f"no join after {writes} writes ({len(packs())} packs, {before} before)"
+    # They go one after the other: an fsck that lists one and doesn't find it a moment later fails.
+    while aged & packs() and time.monotonic() < stop:
+        time.sleep(0.05)
+    assert not aged & packs(), "the join left packs it stands for"
+    fsck = subprocess.run(["git", "-C", str(main), "fsck", "--full", "--strict"], capture_output=True, text=True)
     assert fsck.returncode == 0, fsck.stderr
     print(f"\n\nA write beside a join: a history of {AGED} commits, joined in {ended - began:.1f} s, "
           f"{len(beside)} writes meanwhile (median {statistics.median(beside):.0f} ms)\n")
@@ -324,7 +346,7 @@ def test_the_tasks_at_a_teams_size(team, client):
     get = lambda url: (lambda: client.get(url, headers=HOST))
     got = {}
 
-    ms, resp = timed(get("/page/plain"))
+    ms, resp = timed(get("/page/main/plain"))
     assert resp.status_code == 200
     got["a page without tasks (ms)"] = ms
     ms, resp = timed(get("/tasks?list=mine"))
@@ -342,10 +364,12 @@ def test_the_tasks_at_a_teams_size(team, client):
     mine = client.get("/api/tasks?list=mine", headers=HOST).get_json()
     shared = [t for t in mine if not t.get("private")]
     assert len(shared) > 10, "the bench's user has tasks assigned"
-    # The wiki as joined (Repo.Join) is what the growth is measured from.
-    join = ["git", "-C", str(root), "repack", "-a", "-d", "-l", "-q", "-f", "--window=50"]
-    subprocess.run(join, check=True, capture_output=True)
-    before = repo_mb(root)
+    # The wiki as joined (Repo.Join) is what the growth is measured from: the
+    # repositories the writes below reach, main's and the user's own space's.
+    repos = [root / layout.MAIN, root / layout.own(me)]
+    join = ["-a", "-d", "-l", "-q", "-f", "--window=50"]
+    repack(repos, *join)
+    before = repo_mb(repos)
     writes = 0
 
     ids = iter([t["id"] for t in shared])
@@ -378,15 +402,15 @@ def test_the_tasks_at_a_teams_size(team, client):
         return client.get("/search?q=invoice+budget", headers=HOST)
     got["a search after a write (ms)"], resp = timed(search, n=3)
     assert resp.status_code == 200
-    got["the repository per 100 writes (MB)"] = (repo_mb(root) - before) / writes * 100
+    got["the repository per 100 writes (MB)"] = (repo_mb(repos) - before) / writes * 100
     # Packed, as Zonewiki packs every 50 commits (Repo.Pack): the versions of a file as differences.
-    subprocess.run(["git", "-C", str(root), "repack", "-d", "-l", "-q"], check=True, capture_output=True)
-    got["the same, packed (MB)"] = (repo_mb(root) - before) / writes * 100
+    repack(repos, "-d", "-l", "-q")
+    got["the same, packed (MB)"] = (repo_mb(repos) - before) / writes * 100
     # Joined, as Zonewiki joins its packs after a few of them: the differences computed anew.
     start = time.perf_counter()
-    subprocess.run(join, check=True, capture_output=True)
+    repack(repos, *join)
     got["joining the packs (ms)"] = (time.perf_counter() - start) * 1000
-    got["the same, joined (MB)"] = (repo_mb(root) - before) / writes * 100
+    got["the same, joined (MB)"] = (repo_mb(repos) - before) / writes * 100
 
     # A batch: ten open tasks tagged at once, which reads no closed file
     # (after the repository's growth is measured: that is of single writes).
@@ -439,17 +463,13 @@ def paged(team, monkeypatch):
     page = lambda title, extra="": f"# {title}\n\n" + "\n\n".join(
         " ".join(rng.choice(vocabulary) for _ in range(60)).capitalize() + "." for _ in range(5)) + f"\n\n{extra}\n"
     for i in range(SHARED_PAGES):
-        path = root / f"area{i % 20:02d}/page{i:04d}.md"
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(page(f"Page {i}", "[[plain]]"), encoding="utf-8")
+        write_page(root, layout.page(layout.MAIN, f"area{i % 20:02d}/page{i:04d}"), page(f"Page {i}", "[[plain]]"))
     for g in groups:
-        (root / "spaces" / g).mkdir(parents=True)
+        (root / layout.space(g)).mkdir()
         for i in range(GROUP_PAGES):
             (root / layout.space(g, f"note{i:03d}.md")).write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
-    (root / "AGENTS.md").write_text("# Guide\n\n@area00/page0000.md\n", encoding="utf-8")
-    git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-    git("add", "-A")
-    git("-c", "user.name=bench", "-c", "user.email=bench@example.org", "commit", "-q", "-m", "The bench's pages")
+    write_page(root, layout.page(layout.MAIN, "AGENTS"), "# Guide\n\n@area00/page0000.md\n")
+    commit_wiki(root, "The bench's pages")
     return root, users, groups, in_groups
 
 
@@ -498,8 +518,8 @@ def test_pages_and_groups_at_a_teams_size(paged, client):
     assert search(me, "invoice+budget").status_code == 200
     got["the first search: the index made (ms)"] = (time.perf_counter() - start) * 1000
     # A group's word is found by who is in the group, and by nobody else.
-    assert any(r.get("slug", "").startswith(f"spaces/{mine}/") for r in search(me, f"word{mine}").get_json())
-    assert not [r for r in search(me, f"word{other}").get_json() if r.get("slug", "").startswith(f"spaces/{other}/")]
+    assert any(r.get("slug", "").startswith(f"{layout.space(mine)}/") for r in search(me, f"word{mine}").get_json())
+    assert not [r for r in search(me, f"word{other}").get_json() if r.get("slug", "").startswith(f"{layout.space(other)}/")]
     assert me.get(f"/page/{layout.space(other, 'note000')}", headers=HOST).status_code == 404
 
     get = lambda url: (lambda: me.get(url, headers=HOST))
@@ -547,7 +567,7 @@ def test_pages_and_groups_at_a_teams_size(paged, client):
         i = 0
         while time.monotonic() < stop:
             start = time.perf_counter()
-            resp = me.get(f"/page/area{i % 20:02d}/page{i % 20:04d}", headers=HOST)
+            resp = me.get(f"/page/main/area{i % 20:02d}/page{i % 20:04d}", headers=HOST)
             with lock:
                 views.append((time.perf_counter() - start) * 1000)
                 if resp.status_code != 200:
@@ -606,16 +626,12 @@ def test_a_large_group(team, monkeypatch, client):
     page = lambda title, extra="": f"# {title}\n\n" + "\n\n".join(
         "## Part\n\n" + " ".join(rng.choice(vocabulary) for _ in range(60)).capitalize() + "." for _ in range(5)) + f"\n\n{extra}\n"
     for i in range(SHARED_PAGES):
-        path = root / f"area{i % 20:02d}/page{i:04d}.md"
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(page(f"Page {i}"), encoding="utf-8")
+        write_page(root, layout.page(layout.MAIN, f"area{i % 20:02d}/page{i:04d}"), page(f"Page {i}"))
     for i in range(LARGE_GROUP):
         path = root / layout.space("big", f"f{i % 50:02d}", f"note{i:05d}.md")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page(f"big note {i}", "Only for big: wordbig."), encoding="utf-8")
-    git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-    git("add", "-A")
-    git("-c", "user.name=bench", "-c", "user.email=bench@example.org", "commit", "-q", "-m", "The bench's pages")
+    commit_wiki(root, "The bench's pages")
 
     def signed_in(user):
         c = GoClient.beside(client)
@@ -641,7 +657,7 @@ def test_a_large_group(team, monkeypatch, client):
         edited(n)
         took, resp = ms(member, f"zzedited{n}")
         times.append(took)
-        assert any(r.get("slug", "").startswith("spaces/big/") for r in resp.get_json()), "the edit isn't found"
+        assert any(r.get("slug", "").startswith(f"{layout.space('big')}/") for r in resp.get_json()), "the edit isn't found"
         assert not ms(out, f"zzedited{n}")[1].get_json(), "found by who is not in the group"
     got["a large group: a member's search after an edit there (ms)"] = statistics.median(times)
 
@@ -653,7 +669,7 @@ def test_a_large_group(team, monkeypatch, client):
     member = signed_in(users[1])
     took, resp = ms(member, "wordbig")
     got["a large group: a member's first after a start, nobody before (ms)"] = took
-    assert any(r.get("slug", "").startswith("spaces/big/") for r in resp.get_json())
+    assert any(r.get("slug", "").startswith(f"{layout.space('big')}/") for r in resp.get_json())
     idx = list((root / ".zone/index/spaces").rglob("*.idx"))
     assert idx, "no index file under .zone/index/spaces: has the folder moved?"
     got["a large group: its index files (MB)"] = sum(f.stat().st_size for f in idx) / 1e6
@@ -682,13 +698,13 @@ BUDGETS.update({
 
 @pytest.fixture()
 def long_history(git_wiki_dir):
-    """The wiki with a history of HISTORY commits, before its server starts
+    """The wiki with a history of HISTORY commits in main's repository, before its server starts
     (an existing wiki that has no commit-graph yet): pages in folders
     edited, made, deleted and renamed, and task-like files changed more
     often than pages.
     "projects/plan" is made first and edited throughout, "notes/draft"
     renamed twice on the way to "archive/final"."""
-    root = git_wiki_dir
+    main = git_wiki_dir / layout.MAIN
     rng = random.Random(17)
     folders = ["", "projects", "meetings", "howto", "customers", "projects/alpha"]
     pages = {f"{rng.choice(folders) or 'top'}/page{i}.md": text(rng, 40) for i in range(300)}
@@ -696,11 +712,12 @@ def long_history(git_wiki_dir):
     pages["notes/draft.md"] = "# Draft\n\n" + text(rng, 40)
     lists = [[text(rng, 6) for _ in range(30)] for _ in range(40)]
     fixed = {"projects/plan.md", "notes/draft.md"}
-    git = lambda *args, **kw: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, **kw)
+    git = lambda *args, **kw: subprocess.run(["git", "-C", str(main), *args], check=True, capture_output=True, **kw)
     ref = git("symbolic-ref", "HEAD", text=True).stdout.strip().encode()
     when = 1_700_000_000
+    named = lambda path: layout.page(layout.MAIN, path.removesuffix(".md"))      # as Zonewiki's messages name a page
     blob = lambda path, s: b"M 644 inline %s\ndata %d\n%s\n" % (path.encode(), len(s.encode()), s.encode())
-    imp = subprocess.Popen(["git", "-C", str(root), "fast-import", "--quiet"], stdin=subprocess.PIPE)
+    imp = subprocess.Popen(["git", "-C", str(main), "fast-import", "--quiet"], stdin=subprocess.PIPE)
 
     def commit(msg, *changes, first=False):
         nonlocal when
@@ -719,7 +736,7 @@ def long_history(git_wiki_dir):
             old, new = renames[c]
             pages[new] = pages.pop(old)
             fixed = (fixed - {old}) | {new}
-            commit(f"Rename {old[:-3]} to {new[:-3]}", b"D %s\n" % old.encode(), blob(new, pages[new]))
+            commit(f"Rename {named(old)} to {named(new)}", b"D %s\n" % old.encode(), blob(new, pages[new]))
             continue
         r = rng.random()
         if r < 0.55:
@@ -729,23 +746,23 @@ def long_history(git_wiki_dir):
         elif r < 0.93 or c % 300 == 0:
             p = "projects/plan.md" if c % 300 == 0 else rng.choice(list(pages))
             pages[p] += "\n\n" + text(rng, 12)
-            commit(f"Save {p}", blob(p, pages[p]))
+            commit(f"Save {named(p)}", blob(p, pages[p]))
         elif r < 0.97:
             made += 1
             p = f"{rng.choice(folders) or 'top'}/new{made}.md"
             pages[p] = text(rng, 40)
-            commit(f"Create {p}", blob(p, pages[p]))
+            commit(f"Create {named(p)}", blob(p, pages[p]))
         else:
             p = rng.choice(list(pages))
             if p in fixed:
                 continue
             del pages[p]
-            commit(f"Delete {p}", b"D %s\n" % p.encode())
+            commit(f"Delete {named(p)}", b"D %s\n" % p.encode())
     imp.stdin.close()
     assert imp.wait() == 0
     git("checkout", "-q", "-f", "HEAD")
     git("repack", "-a", "-d", "-q")
-    return root
+    return main
 
 
 def test_a_long_history(long_history, client):
@@ -754,17 +771,16 @@ def test_a_long_history(long_history, client):
     throughout, one renamed twice, a link to a page that never was (Zonewiki
     asks whether it was deleted), the deleted pages; and how long Zonewiki's
     start takes to write the commit-graph these ask, in the background."""
-    root = long_history
-    graph = root / ".git/objects/info/commit-graphs/commit-graph-chain"
+    graph = long_history / ".git/objects/info/commit-graphs/commit-graph-chain"
     start = time.monotonic()
     while not graph.exists() and time.monotonic() - start < 600:
         time.sleep(0.05)
     assert graph.exists(), "no commit-graph after the start"
     got = {"the commit-graph written at the start (s)": time.monotonic() - start}
     for name, path, must in [
-        ("a page's history, long history (ms)", "/history/projects/plan", b"projects/plan"),
-        ("a renamed page's history (ms)", "/history/archive/final", b"Renamed from"),
-        ("a page that isn't there (ms)", "/page/never/was-here", None),
+        ("a page's history, long history (ms)", "/history/main/projects/plan", b"projects/plan"),
+        ("a renamed page's history (ms)", "/history/main/archive/final", b"Renamed from"),
+        ("a page that isn't there (ms)", "/page/main/never/was-here", None),
     ]:
         ms, resp = timed(lambda: client.get(path, headers=HOST))
         assert resp.status_code in (200, 302), (path, resp.status_code)

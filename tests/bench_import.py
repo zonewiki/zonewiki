@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from tests import settings
+from tests import layout, settings
 from tests.conftest import HOST
 
 # Notes, folders, pictures and a picture's KB (random bytes, as a photo's
@@ -139,7 +139,7 @@ def ms(since):
 @pytest.fixture()
 def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"anna": ("pw", "")})
-    return git_wiki_dir
+    return git_wiki_dir / layout.MAIN      # the vault goes to the main space: its folder and repository
 
 
 def test_a_big_vault(wiki, client):
@@ -168,23 +168,23 @@ def test_a_big_vault(wiki, client):
     start = stamp()
     resp = client.post("/import/apply", data={"id": ids.pop()}, headers=HOST)
     got["Import (ms)"] = ms(start)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/page/big-vault/index", resp.get_data(as_text=True)[:3000]
+    assert resp.status_code == 303 and resp.headers["Location"] == "/page/main/big-vault/index", resp.get_data(as_text=True)[:3000]
     sha = git(wiki, "rev-parse", "HEAD").strip()
     assert git(wiki, "log", "-1", "--format=%s") == f"Import {NOTES} pages and {FILES} files from Big Vault\n"
     got["files in its commit"] = len(git(wiki, "show", "--name-only", "--format=", sha).split())
     got["the repository grew by (MB)"] = repo_mb(wiki) - before
 
     start = stamp()
-    resp = client.get("/page/big-vault/index", headers=HOST)
+    resp = client.get("/page/main/big-vault/index", headers=HOST)
     got["the folder's index, first view (ms)"] = ms(start)
     assert resp.status_code == 200
     start = stamp()
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
     got["the home page after it (ms)"] = ms(start)
     start = stamp()
     resp = client.get("/search?q=compost+harvest", headers=HOST)
     got["the first search after it (ms)"] = ms(start)
-    assert resp.status_code == 200 and "big-vault/" in resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "main/big-vault/" in resp.get_data(as_text=True)
     start = stamp()
     client.get("/search?q=invoice+budget", headers=HOST)
     got["a search after that (ms)"] = ms(start)
@@ -198,14 +198,14 @@ def test_a_big_vault(wiki, client):
     got["the server's memory, now (MB)"] = int(status.split("VmRSS:")[1].split()[0]) / 1024
 
     start = stamp()
-    resp = client.post("/changes/undo", data={"sha": [sha]}, headers=HOST)
+    resp = client.post("/changes/undo", data={"sha": [f"{sha}@{layout.MAIN}"]}, headers=HOST)
     got["Undo of the import (ms)"] = ms(start)
     assert resp.status_code == 303 and "undone" in resp.headers["Location"], resp.headers.get("Location")
     assert not (wiki / "big-vault").exists() or not any((wiki / "big-vault").rglob("*.md"))
 
     undo = git(wiki, "rev-parse", "HEAD").strip()
     start = stamp()
-    resp = client.post("/changes/undo", data={"sha": [undo]}, headers=HOST)
+    resp = client.post("/changes/undo", data={"sha": [f"{undo}@{layout.MAIN}"]}, headers=HOST)
     got["Undo of that undo: all back (ms)"] = ms(start)
     assert resp.status_code == 303 and "undone" in resp.headers["Location"], resp.headers.get("Location")
     assert len(list((wiki / "big-vault").rglob("*.md"))) == NOTES + 1
