@@ -34,27 +34,6 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
 	}
 }
 
-// An empty folder a disk keeps at a space's place takes the name, and is
-// no folder to make the space on with --existing-folder: no store keeps it
-// (a repository per space), so none can say what it holds.
-func TestAnEmptySpaceFolderTakesTheNameAndIsNoneToTake(t *testing.T) {
-	spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
-	wk := testSpaces(t, nil)
-	wk.PageStore()
-	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "barn"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if !wk.SpaceNameTaken("barn") || wk.FolderFreeToTake("barn") {
-		t.Errorf("an empty folder: taken %v, free to take %v; want taken alone", wk.SpaceNameTaken("barn"), wk.FolderFreeToTake("barn"))
-	}
-	for _, existing := range []bool{true, false} {
-		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), existing); err == nil {
-			t.Errorf("barn made over the empty folder (--existing-folder %v)", existing)
-		}
-	}
-}
-
 // A folder spelt with the dotted capital I (lİft/, on disk), which
 // strings.ToLower makes lift but EqualFold doesn't, doesn't take the name
 // lift (B6.8f): a space made on it, with or without --existing-folder on

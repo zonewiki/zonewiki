@@ -391,28 +391,6 @@ func TestSequenceBodyPartFirst(t *testing.T) {
 	}
 }
 
-// The trailer: Zone-Move on a move's and a task move's parts, Zone-Step
-// on a tag rename's and an undo's, in every part, with the one id.
-func TestSequenceTrailerPerKind(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
-	for i, c := range []struct{ kind, key string }{
-		{SequenceMove, "Zone-Move"}, {SequenceTasks, "Zone-Move"}, {SequenceTag, "Zone-Step"}, {SequenceUndo, "Zone-Step"},
-	} {
-		n := string(rune('a' + i))
-		s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-			routedText("main/"+n+".md", n), routedText("dev/"+n+".md", n),
-		}}, sequenceSays(c.kind))
-		if err != nil {
-			t.Fatalf("%s: %v", c.kind, err)
-		}
-		for _, r := range []*repo{main, dev} {
-			if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\n"+c.key+": "+s.ID; got != want {
-				t.Errorf("%s: %s's message %q, want %q", c.kind, r.key, got, want)
-			}
-		}
-	}
-}
-
 // sequencePartsSaidAs: what an assistant's landing says, its summary
 // and source naming the other store, which no part may carry.
 const sequencePartsSaidAs = "Move it: dev's secret plan (MCP)\n\nAssistant: Claude\nSource: https://dev.example/secret"

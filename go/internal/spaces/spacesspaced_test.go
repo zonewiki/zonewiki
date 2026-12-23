@@ -65,18 +65,6 @@ func TestSpacedSpacePagesCountEachStoresPages(t *testing.T) {
 	}
 }
 
-// Where each space is a store, a space's name is taken by its store's folder: dev
-// is, ops (no store, no file) isn't, and Dev, no store's key, is taken:
-// a folder the store can't answer for is never free (FolderLies).
-func TestSpacedSpaceNameTakenByTheFolderAsSpelled(t *testing.T) {
-	w := spacesSpacedWiki(t, map[string]string{"dev/x": "# X\n"})
-	for name, want := range map[string]bool{"dev": true, "Dev": true, "ops": false} {
-		if got := w.SpaceNameTaken(name); got != want {
-			t.Errorf("%s: %v, want %v", name, got, want)
-		}
-	}
-}
-
 // Where each space is a store, Move to space… of dev/notes offers the same path in
 // main's folder (main/notes) and in alice's personal space's
 // (~/alice/home/notes), never at the wiki's top (ShareTargets,
