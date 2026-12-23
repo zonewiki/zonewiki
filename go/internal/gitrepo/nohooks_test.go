@@ -167,7 +167,7 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		base[fmt.Sprintf("GIT_CONFIG_VALUE_%d", 9+i)] = "false"
 	}
 	n := 9 + len(hookEvents)
-	synced := map[string]string{"GIT_CONFIG_COUNT": fmt.Sprint(n + 1), fmt.Sprintf("GIT_CONFIG_KEY_%d", n): "core.fsync", fmt.Sprintf("GIT_CONFIG_VALUE_%d", n): "all"}
+	synced := map[string]string{"GIT_CONFIG_COUNT": fmt.Sprint(n + 1), fmt.Sprintf("GIT_CONFIG_KEY_%d", n): "core.fsync", fmt.Sprintf("GIT_CONFIG_VALUE_%d", n): "objects,derived-metadata,reference"}
 	for _, sync := range []bool{false, true} {
 		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
 		env, err := r.env(Call{Env: []string{"GIT_CONFIG_COUNT=0", "GIT_CONFIG_PARAMETERS='core.fsmonitor'='x'"}})

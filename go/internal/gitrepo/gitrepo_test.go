@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -60,13 +61,13 @@ func TestRun(t *testing.T) {
 }
 
 // A Repo that syncs (ZONE_SYNC) has git sync what it writes
-// (core.fsync=all), through git's environment: the repository's config
+// (syncPairs), through git's environment: the repository's config
 // is left as it was, and git's other settings stay. Without Sync git
 // keeps its default.
 func TestARepoThatSyncsHasGitSync(t *testing.T) {
 	r := repo(t)
 	call := Call{Timeout: time.Minute}
-	for sync, want := range map[bool]string{true: "all", false: ""} {
+	for sync, want := range map[bool]string{true: "objects,derived-metadata,reference", false: ""} {
 		r.Sync = sync
 		if res := r.Run(context.Background(), call, "config", "--get", "core.fsync"); strings.TrimSpace(res.Stdout) != want {
 			t.Errorf("Sync %v: core.fsync = %q, want %q", sync, res.Stdout, want)
@@ -77,6 +78,46 @@ func TestARepoThatSyncsHasGitSync(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(r.Dir, ".git", "config")); err != nil || strings.Contains(string(b), "fsync") {
 		t.Errorf(".git/config: %v, %q", err, b)
+	}
+}
+
+// A commit of a Repo that syncs syncs each new object and the branch, and
+// not the index: git's own count (its trace), one for each loose object the
+// commit made and one for the branch.
+func TestGitSyncsNoIndex(t *testing.T) {
+	r := repo(t)
+	call := Call{Timeout: time.Minute}
+	objects := func() int {
+		loose, err := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "[0-9a-f][0-9a-f]", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(loose)
+	}
+	commitFiles(t, r, call, 0, 1)
+	before := objects()
+	trace := filepath.Join(t.TempDir(), "trace")
+	r.Sync, r.Env = true, []string{"GIT_TRACE2_EVENT=" + trace}
+	commitFiles(t, r, call, 1, 2)
+	b, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	synced := 0
+	for line := range strings.Lines(string(b)) {
+		var e struct {
+			Event, Category, Name string
+			Count                 int
+		}
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Event == "counter" && e.Category == "fsync" && e.Name == "hardware-flush" {
+			synced += e.Count
+		}
+	}
+	if want := objects() - before + 1; synced != want || want != 5 { // two blobs, a tree, a commit, the branch
+		t.Errorf("git synced %d times, want %d (5)", synced, want)
 	}
 }
 

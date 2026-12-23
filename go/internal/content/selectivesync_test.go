@@ -75,7 +75,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 // With ZONE_SYNC on, a page saved and a task added are on disk before
 // they are said done: each file's bytes synced before its rename, its
 // folders up to its store's top after (Land; main's folder), and git syncs its own
-// (core.fsync=all, through git's environment, never .git/config). Off,
+// (core.fsync, through git's environment, never .git/config). Off,
 // a page and a task of one owner make no sync where the task's file is
 // there (a new one is written durably), and git keeps its default.
 func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
@@ -98,7 +98,7 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 		if !on && len(synced()) != 0 {
 			t.Errorf("ZONE_SYNC off: synced %q", synced())
 		}
-		want := map[bool]string{true: "all", false: ""}[on]
+		want := map[bool]string{true: "objects,derived-metadata,reference", false: ""}[on]
 		if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "config", "--get", "core.fsync").Stdout); got != want {
 			t.Errorf("ZONE_SYNC %v: git's core.fsync is %q, want %q", on, got, want)
 		}

@@ -40,8 +40,9 @@ func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 
 // A task write the store placed but took back only in part says "saved in
 // part" through the task API and an assistant's tool, one placed and not
-// committed "not committed to the history"; both say "not committed", and
-// neither names the folder on the server the store's own error names.
+// committed "not committed to the history", one committed whose sync failed
+// that it is committed; the first two say "not committed", the last doesn't,
+// and none names the folder on the server the store's own error names.
 func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 	for _, c := range []struct {
 		fail error
@@ -49,6 +50,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 	}{
 		{storage.ErrTakeBack, savedInPart},
 		{storage.ErrNotCommitted, savedNotCommitted},
+		{fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrCommitUnsynced), savedUnsynced},
 	} {
 		t.Run(c.said, func(t *testing.T) {
 			wk, kept := landingSaidWiki(t, c.fail)
@@ -62,7 +64,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 			}
 			_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
 				jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})
-			if err == nil || !strings.HasPrefix(err.Error(), c.said) || !strings.Contains(c.said, "not committed") {
+			if err == nil || !strings.HasPrefix(err.Error(), c.said) || strings.Contains(c.said, "not committed") != (c.said != savedUnsynced) {
 				t.Errorf("the tool: %v", err)
 			}
 			for _, said := range []string{w.Body.String(), fmt.Sprint(err)} {
@@ -147,6 +149,7 @@ func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 // was saved; what a change not made wraps stays its own.
 func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
 	notMade := pagefiles.WriteFailed("nothing was changed", storage.ErrNotCommitted)
+	unsynced := fmt.Errorf("commit: %w: %w", storage.ErrCommitUnsynced, errors.New("EIO"))
 	for _, c := range []struct {
 		err  error
 		said string
@@ -157,6 +160,10 @@ func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
 		{errors.Join(pagefiles.NotCommitted(errors.New("hook")), storage.ErrTakeBack), savedInPart},
 		{errors.Join(notMade, errors.New("disk full")), ""},
 		{notMade, ""},
+		{pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, unsynced)), savedUnsynced},                    // a Land's
+		{pagefiles.NotCommitted(unsynced), savedUnsynced},                                                                   // files on disk committed (CommitThere)
+		{errors.Join(pagefiles.NotCommitted(unsynced), fmt.Errorf("%w: hook", storage.ErrNotCommitted)), savedNotCommitted}, // the worse of two
+		{errors.Join(notMade, unsynced), savedInPart},
 	} {
 		if said, ok := landingSaid(c.err); said != c.said || ok != (c.said != "") {
 			t.Errorf("%v: %q %v, want %q", c.err, said, ok, c.said)

@@ -43,7 +43,16 @@ var (
 	// a later version takes. The caller keeps what rests on them (never
 	// undoing the write as if nothing was written) and tells its user the
 	// change is written but not committed.
+	// Beside ErrCommitUnsynced a version was made after all, but may not
+	// outlive a power cut.
 	ErrNotCommitted = errors.New("no version made")
+	// ErrCommitUnsynced: the version is made, its hook called and the
+	// drafts it took forgotten, but a sync after it failed (the git
+	// store's syncCommitted; also of a save again with nothing new), so a power cut may still take the version
+	// away, never the text. Land answers it with ErrNotCommitted, and no
+	// Landed.Version: what rests on a version for good doesn't rest on this
+	// one. The caller tells its user so, not that nothing was committed.
+	ErrCommitUnsynced = errors.New("the commit stands, but isn't surely on disk")
 	// ErrTakeBack: a write failed and so did the taking back of those
 	// placed before it (a store that places files one by one: the git
 	// store): what is left stays, as with ErrNotCommitted, which every

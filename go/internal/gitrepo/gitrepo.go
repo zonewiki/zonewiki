@@ -20,7 +20,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+	"zonewiki/internal/atomicfile"
 )
 
 // TimedOut: the exit code of a git that ran out of time or was stopped (as
@@ -162,8 +164,13 @@ func hookEventsOff() []configPair {
 	return pairs
 }
 
-// syncPairs: what a Repo that syncs adds to basePairs (core.fsync=all).
-var syncPairs = []configPair{{"core.fsync", "all"}}
+// syncPairs: what a Repo that syncs adds to basePairs: git syncs its objects
+// and packs, their indexes and its refs, each before its rename. Not the
+// index: git commit renames a second one, never synced, over the one it
+// would sync. Not "all,-index": git takes away what is disabled first, then
+// adds, so all wins. The names (the folders) git never syncs: whoever
+// commits or packs does.
+var syncPairs = []configPair{{"core.fsync", "objects,derived-metadata,reference"}}
 
 // configEnv: pairs as git's environment, GIT_CONFIG_COUNT their number and
 // each one's index its place in pairs.
@@ -423,6 +430,29 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 		return nil, res
 	}
 	return old, res
+}
+
+// SyncPacks: the packs' folder on disk, where r syncs (Sync), before what a
+// new pack stands for is removed (Prune, Drop): git syncs a pack, not the
+// folder it renames it into, and a power cut could keep the removal and
+// lose the pack's name. A failed Result where it can't be synced or looked
+// at: the caller removes nothing. Nothing to sync where it isn't there (a
+// .git file that names the repository elsewhere).
+func (r Repo) SyncPacks() Result {
+	if !r.Sync {
+		return Result{}
+	}
+	_, err := os.Lstat(r.packDir())
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return Result{}
+	}
+	if err == nil {
+		err = atomicfile.SyncDirs(r.packDir(), r.packDir())
+	}
+	if err != nil {
+		return Result{1, "", fmt.Sprintf("the packs' folder can't be synced, so nothing is removed: %v", err)}
+	}
+	return Result{}
 }
 
 // Drop removes packs that another pack stands for (Join's), each with the
@@ -696,8 +726,8 @@ type Repo struct {
 	// Env: what every call in this repository adds to git's environment,
 	// before a call's own (the wiki's timezone, TZ).
 	Env []string
-	// Sync: git syncs what it writes (core.fsync=all: objects, index,
-	// refs, packs) before it says it is done, as ZONE_SYNC asks
+	// Sync: git syncs what it writes (core.fsync: objects, packs, refs;
+	// syncPairs) before it says it is done, as ZONE_SYNC asks
 	// (Config.Sync). Through the environment (syncPairs), never the
 	// repository's config, which the user may share with their own git.
 	Sync bool

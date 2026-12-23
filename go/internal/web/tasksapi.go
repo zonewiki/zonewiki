@@ -86,6 +86,7 @@ func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 const (
 	savedInPart       = "Saved in part, not committed: check it (Zonewiki's log says what failed)."
 	savedNotCommitted = "Saved, but not committed to the history (Zonewiki's log says why)."
+	savedUnsynced     = "Saved and committed, but a power cut could still take it out of the history (Zonewiki's log says why)."
 )
 
 // landingSaid: what the task API and the MCP tools tell of a write, a
@@ -96,10 +97,12 @@ const (
 // any other error, a WriteError of a change not made among them, whatever
 // it wraps. Every branch of a joined error is read: a change not made
 // beside one placed and not committed is "in part", and "in part" wins
-// over "not committed". Fixed words: the store's or git's own text may name where
+// over "not committed". A commit made whose sync failed
+// (storage.ErrCommitUnsynced, beside the ErrNotCommitted Land adds) is said
+// as that, unless another branch is worse. Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
 func landingSaid(err error) (said string, ok bool) {
-	inPart, notCommitted, notMade := false, false, false
+	inPart, notCommitted, unsynced, notMade := false, false, false, false
 	var walk func(err error)
 	walk = func(err error) {
 		we, isWrite := err.(*pagefiles.WriteError)
@@ -111,7 +114,10 @@ func landingSaid(err error) (said string, ok bool) {
 			return // nothing of it saved: what it wraps is its own (WriteError.Said)
 		case err == storage.ErrTakeBack: // ==, not errors.Is: walk unwraps, and stops at a change not made
 			inPart = true
-		case err == storage.ErrNotCommitted, isWrite:
+		case madeUnsynced(err):
+			unsynced = true
+			return
+		case err == storage.ErrNotCommitted, isWrite && !errors.Is(err, storage.ErrCommitUnsynced):
 			notCommitted = true
 		}
 		switch u := err.(type) {
@@ -124,11 +130,30 @@ func landingSaid(err error) (said string, ok bool) {
 		}
 	}
 	walk(err)
+	return worstSaid(inPart, notCommitted, unsynced, notMade)
+}
+
+// madeUnsynced: err itself, not a branch of it, is a landing's whose
+// commit is made and only its sync failed: storage.ErrCommitUnsynced, or
+// what Land wraps it in beside storage.ErrNotCommitted.
+func madeUnsynced(err error) bool {
+	if err == storage.ErrCommitUnsynced {
+		return true
+	}
+	u, ok := err.(interface{ Unwrap() []error })
+	return ok && slices.Contains(u.Unwrap(), storage.ErrNotCommitted) && errors.Is(err, storage.ErrCommitUnsynced)
+}
+
+// worstSaid: landingSaid's words for what the branches of an error say, the
+// worst of them.
+func worstSaid(inPart, notCommitted, unsynced, notMade bool) (said string, ok bool) {
 	switch {
-	case inPart, notCommitted && notMade: // a change not made beside one placed: saved in part
+	case inPart, (notCommitted || unsynced) && notMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case notCommitted:
 		return savedNotCommitted, true
+	case unsynced:
+		return savedUnsynced, true
 	}
 	return "", false
 }

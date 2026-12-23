@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -254,7 +255,10 @@ func TestADeletionWhoseIntentMayStayIsToldSo(t *testing.T) {
 	was := atomicfile.SyncFile
 	t.Cleanup(func() { atomicfile.SyncFile = was })
 	written := false
+	var mu sync.Mutex
 	atomicfile.SyncFile = func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		if es, err := os.ReadDir(wk.StatePath("sequences")); err == nil && len(es) == 1 {
 			_, err := os.Stat(wk.StatePath("sequences", es[0].Name(), "intent.json"))
 			written = written || err == nil

@@ -62,10 +62,14 @@ func NothingChanged(err error) bool {
 }
 
 // NotCommitted: a write's own commit failed (GitCommit): the change is on
-// disk, in the Uncommitted list, but not in the history.
+// disk, in the Uncommitted list, but not in the history. Where the commit
+// is made and only its sync failed (storage.ErrCommitUnsynced) it says that.
 func NotCommitted(err error) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, storage.ErrCommitUnsynced) {
+		return &WriteError{msg: "the change is written and committed, but a power cut could still take it out of the history", err: err, written: true}
 	}
 	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
 }

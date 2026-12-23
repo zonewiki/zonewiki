@@ -1,0 +1,74 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"zonewiki/internal/atomicfile"
+)
+
+// syncNamesFailing: atomicfile.SyncFile swapped till the test ends for one
+// that fails where fails says so of the path, and syncs nothing.
+func syncNamesFailing(t *testing.T, fails func(path string) bool) {
+	var mu sync.Mutex
+	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if fails(f.Name()) {
+			return errors.New("the disk refuses")
+		}
+		return nil
+	})
+}
+
+// Where the packs' folder can't be synced, a pack removes no loose object
+// and a join no pack: a power cut could lose the new pack's name. Once it
+// can be, they go. With ZONE_SYNC off it isn't synced.
+func TestPacksUnsyncedRemoveNothing(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Cfg.Sync = true
+	r := st.repoOf("dev")
+	write := func(text string) {
+		t.Helper()
+		if _, err := firstWriteLand(t, st, "dev/p.md", text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	packs := func() []string {
+		return must(filepath.Glob(filepath.Join(r.dir(), ".git", "objects", "pack", "*.pack")))
+	}
+	broken := true
+	write("one\n")
+	syncNamesFailing(t, func(path string) bool { return broken && strings.HasSuffix(path, "/objects/pack") })
+	loose := r.looseObjects()
+	r.packNow(0)
+	if got := r.looseObjects(); loose == 0 || got != loose || len(packs()) != 1 {
+		t.Errorf("the packs' folder unsynced: %d loose objects of %d, packs %q", got, loose, packs())
+	}
+	broken = false
+	r.packNow(0)
+	if got := r.looseObjects(); got != 0 {
+		t.Errorf("synced: %d loose objects left", got)
+	}
+	write("two\n")
+	r.packNow(0)
+	before := packs()
+	broken = true
+	if res := st.JoinPacks(r.gitRepo()); len(before) != 2 || res.Code == 0 || !strings.Contains(res.Stderr, "can't be synced") {
+		t.Errorf("a join of %q, unsynced: %+v", before, res)
+	}
+	for _, p := range before {
+		if !slices.Contains(packs(), p) {
+			t.Errorf("%s dropped, the joined pack's name not on disk", p)
+		}
+	}
+	st.Cfg.Sync = false // broken still: not asked
+	write("three\n")    // else the join makes the pack it made before, and drops none
+	if res := st.JoinPacks(r.gitRepo()); res.Code != 0 || len(packs()) != 1 {
+		t.Errorf("a join with ZONE_SYNC off: %+v, packs %q", res, packs())
+	}
+}

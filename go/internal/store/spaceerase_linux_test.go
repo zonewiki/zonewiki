@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	gosync "sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
@@ -92,7 +93,10 @@ func TestSpaceIntentUnsyncedMayStay(t *testing.T) {
 		st, _ := spaceEraseWiki(t)
 		var dir string
 		written := false
+		var mu gosync.Mutex
 		set(t, &atomicfile.SyncFile, func(f *os.File) error {
+			mu.Lock()
+			defer mu.Unlock()
 			there, _ := filepath.Glob(st.StatePath(sequencesFolder, "*", "intent.json"))
 			if len(there) > 0 {
 				if dir = filepath.Dir(there[0]); c == "stays" {
@@ -239,7 +243,10 @@ func TestSpaceIntentTakenBackSyncsTheFolderItWentFrom(t *testing.T) {
 	sync, top := atomicfile.SyncFile, st.StatePath(sequencesFolder)
 	var failed string
 	var synced []string
+	var mu gosync.Mutex
 	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		if there, _ := filepath.Glob(filepath.Join(top, "*", "intent.json")); len(there) > 0 {
 			failed = filepath.Dir(there[0])
 			must(0, os.Chmod(top, 0o500))

@@ -1,5 +1,6 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it), and SyncFiles, files with theirs; the writes themselves are atomicfile.go.
+// in internal/store calls it), and SyncFiles, files with theirs;
+// the writes themselves are atomicfile.go.
 
 package atomicfile
 
@@ -18,7 +19,9 @@ import (
 // there (the path itself when it is a folder, a file's own folder, or the
 // folder above one the write removed) and every folder above that up to
 // top, each folder once: that covers the folders a write made and those it
-// removed. A link is no folder of the path's: the folder that holds it is
+// removed, and a folder above that another write made and hasn't synced yet
+// (an unchanged one costs next to nothing). They are found first, then
+// synced side by side (syncAll). A link is no folder of the path's: the folder that holds it is
 // synced, never what it points at, so nothing outside top is. A path not
 // under top is no write of the wiki's: an error, before anything is
 // synced. A filesystem that can't sync a folder (EINVAL, ENOTSUP) fails
@@ -36,6 +39,7 @@ func SyncDirs(top string, paths ...string) error {
 		rels = append(rels, rel)
 	}
 	done := map[string]bool{}
+	var dirs []string
 	for _, rel := range rels {
 		dir, err := deepestFolder(top, rel)
 		if err != nil {
@@ -43,27 +47,38 @@ func SyncDirs(top string, paths ...string) error {
 		}
 		for ; !done[dir]; dir = filepath.Dir(dir) {
 			done[dir] = true
-			if err := syncPath(dir); err != nil {
-				return err
-			}
+			dirs = append(dirs, dir)
 			if dir == top {
 				break
 			}
 		}
 	}
-	return nil
+	return syncAll(dirs)
 }
 
 // SyncFiles: the files at paths under top, written without a sync (Write),
 // on disk now, and the folders of each (SyncDirs). One that isn't there is
 // none; one that can't be opened or synced is an error, as in SyncDirs.
 func SyncFiles(top string, paths ...string) error {
-	for _, p := range paths {
-		if err := syncPath(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	errs := make([]error, len(paths))
+	sideBySide(len(paths), func(i int) {
+		if err := syncPath(paths[i]); !errors.Is(err, os.ErrNotExist) {
+			errs[i] = err
 		}
+	})
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 	return SyncDirs(top, paths...)
+}
+
+// syncAll: syncPath of each of paths, side by side (the disk takes many
+// syncs together): every one has ended when it returns, their errors
+// joined.
+func syncAll(paths []string) error {
+	errs := make([]error, len(paths))
+	sideBySide(len(paths), func(i int) { errs[i] = syncPath(paths[i]) })
+	return errors.Join(errs...)
 }
 
 // deepestFolder: the deepest folder on the way from top down to rel that

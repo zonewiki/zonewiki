@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/shared"
@@ -137,7 +138,10 @@ func TestDropSpacePlacesIsOnDisk(t *testing.T) {
 	var fails error
 	was := atomicfile.SyncFile
 	t.Cleanup(func() { atomicfile.SyncFile = was })
+	var mu sync.Mutex
 	atomicfile.SyncFile = func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		rel, _ := filepath.Rel(wk.Content.StatePath(), f.Name())
 		synced = append(synced, filepath.ToSlash(rel))
 		return fails

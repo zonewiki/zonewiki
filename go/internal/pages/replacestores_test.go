@@ -6,12 +6,13 @@ package pages
 // checked before the first lands (docs/spec/mcp.md, replace_in_pages).
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -242,4 +243,14 @@ func TestReplaceAcrossStoresRefusesAPageNamedTwice(t *testing.T) {
 		t.Errorf("told %v, want main/a named twice", err)
 	}
 	replaceStoresUnchanged(t, pg, before, "dev/b", "main/a")
+}
+
+// A second store whose commit is made but not surely on disk has no drafts
+// to commit: it is said committed, never kept as the asker's drafts.
+func TestReplaceAcrossStoresSecondUnsyncedKeepsNoDrafts(t *testing.T) {
+	err := replacedInPart([]storage.StoreKey{"dev"}, []storage.StoreKey{"main"},
+		pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrCommitUnsynced)))
+	if msg := err.Error(); !strings.Contains(msg, "in main the change is written and committed, but a power cut") || strings.Contains(msg, "your drafts") {
+		t.Errorf("told %q", msg)
+	}
 }

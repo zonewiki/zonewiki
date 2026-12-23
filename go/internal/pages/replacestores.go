@@ -152,7 +152,7 @@ func replacedInPart(done, left []storage.StoreKey, err error) error {
 	var we *pagefiles.WriteError
 	if errors.As(err, &we) && we.Written() {
 		msg += fmt.Sprintf("; in %s %s", left[0], we.Said())
-		if errors.Is(err, storage.ErrNotCommitted) {
+		if errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrCommitUnsynced) {
 			msg += ": those pages are kept as your drafts, committed under your name by the next save of them"
 		}
 		left = left[1:]

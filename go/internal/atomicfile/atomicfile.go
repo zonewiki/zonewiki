@@ -150,7 +150,8 @@ func syncDir(dir string) {
 // SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs,
 // WriteSynced's one, SyncDirs' and CreateFrom's); a test swaps it to see
 // them, in a test that doesn't run in parallel (t.Parallel), never in
-// Zonewiki's own code.
+// Zonewiki's own code. Called from many goroutines at once (sideBySide), in
+// no order: what a test puts here takes a lock.
 var SyncFile = func(f *os.File) error { return f.Sync() }
 
 // beforeRename: a test's failure between the temp file written and its

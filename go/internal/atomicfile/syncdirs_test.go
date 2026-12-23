@@ -6,23 +6,34 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 	"zonewiki/internal/modetest"
 )
 
 // syncDirsSeen swaps SyncFile for the test: what SyncDirs syncs, as
-// folders relative to top, each answered with answer(rel).
+// folders relative to top, each answered with answer(rel), one at a time.
+// In no order: they are synced side by side (syncDirsSame).
 func syncDirsSeen(t *testing.T, top string, answer func(rel string) error) *[]string {
+	var mu sync.Mutex
 	var seen []string
 	was := SyncFile
 	SyncFile = func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		rel, _ := filepath.Rel(top, f.Name())
 		seen = append(seen, filepath.ToSlash(rel))
 		return answer(rel)
 	}
 	t.Cleanup(func() { SyncFile = was })
 	return &seen
+}
+
+// syncDirsSame: seen is want, each once, in any order.
+func syncDirsSame(seen, want []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(seen)), slices.Sorted(slices.Values(want)))
 }
 
 // The deepest folder of each path that exists and every folder above it
@@ -43,7 +54,7 @@ func TestSyncDirsSyncsEachFolderUpToTheTopOnce(t *testing.T) {
 		filepath.Join(top, "x", "gone", "old.md"),     // x/gone removed
 	)
 	want := []string{"a/b/c", "a/b", "a", ".", "x"}
-	if err != nil || !slices.Equal(*seen, want) {
+	if err != nil || !syncDirsSame(*seen, want) {
 		t.Errorf("SyncDirs: %v, synced %q, want %q", err, *seen, want)
 	}
 }
@@ -70,6 +81,80 @@ func TestSyncDirsIgnoresOnlyAFolderThatCantSync(t *testing.T) {
 	})
 	if err := SyncDirs(top, p); !errors.Is(err, syscall.EIO) {
 		t.Errorf("an EIO at the top: SyncDirs said %v", err)
+	}
+}
+
+// The folders are synced side by side: a sync that waits for a second one
+// to begin ends.
+func TestSyncDirsSyncsSideBySide(t *testing.T) {
+	top := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(top, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	was := SyncFile
+	t.Cleanup(func() { SyncFile = was })
+	var mu sync.Mutex
+	begun, second := 0, make(chan struct{})
+	SyncFile = func(*os.File) error {
+		mu.Lock()
+		if begun++; begun == 2 {
+			close(second)
+		}
+		mu.Unlock()
+		select {
+		case <-second:
+			return nil
+		case <-time.After(10 * time.Second):
+			return errors.New("no second sync began beside it")
+		}
+	}
+	if err := SyncDirs(top, filepath.Join(top, "a", "b")); err != nil {
+		t.Error(err)
+	}
+}
+
+// Every sync has ended when SyncDirs and SyncFiles return, one
+// that failed at once beside it or not, and every error is told.
+func TestSyncsEndBeforeTheyReturnWithEveryError(t *testing.T) {
+	top := t.TempDir()
+	var files []string
+	for _, d := range []string{"a", "b", "c"} {
+		if err := os.Mkdir(filepath.Join(top, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, filepath.Join(top, d, "f.md"))
+		if err := os.WriteFile(files[len(files)-1], []byte(d), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := errors.New("the first"), errors.New("the second")
+	was := SyncFile
+	t.Cleanup(func() { SyncFile = was })
+	for name, run := range map[string]func() error{
+		"SyncDirs":  func() error { return SyncDirs(top, files...) },
+		"SyncFiles": func() error { return SyncFiles(top, files...) },
+	} {
+		var mu sync.Mutex
+		begun, ended := 0, 0
+		SyncFile = func(f *os.File) error {
+			mu.Lock()
+			begun++
+			mu.Unlock()
+			rel, _ := filepath.Rel(top, f.Name())
+			if rel[0] == 'c' {
+				time.Sleep(50 * time.Millisecond)
+			}
+			mu.Lock()
+			ended++
+			mu.Unlock()
+			return map[byte]error{'a': first, 'b': second}[rel[0]]
+		}
+		err := run()
+		mu.Lock()
+		if begun < 3 || ended != begun || !errors.Is(err, first) || !errors.Is(err, second) {
+			t.Errorf("%s: %d of %d syncs ended, %v", name, ended, begun, err)
+		}
+		mu.Unlock()
 	}
 }
 
@@ -118,11 +203,11 @@ func TestSyncDirsSyncsAFolderPathItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := syncDirsSeen(t, top, func(string) error { return nil })
-	if err := SyncDirs(top, filepath.Join(top, "a", "moved")); err != nil || !slices.Equal(*seen, []string{"a/moved", "a", "."}) {
+	if err := SyncDirs(top, filepath.Join(top, "a", "moved")); err != nil || !syncDirsSame(*seen, []string{"a/moved", "a", "."}) {
 		t.Errorf("a folder: %v, synced %q", err, *seen)
 	}
 	*seen = nil
-	if err := SyncDirs(top, top); err != nil || !slices.Equal(*seen, []string{"."}) {
+	if err := SyncDirs(top, top); err != nil || !syncDirsSame(*seen, []string{"."}) {
 		t.Errorf("the top: %v, synced %q", err, *seen)
 	}
 }
@@ -152,7 +237,7 @@ func TestSyncDirsSyncsALinksFolderNotItsTarget(t *testing.T) {
 		{filepath.Join(top, "near", "f.md"), []string{"."}},
 	} {
 		seen := syncDirsSeen(t, top, func(string) error { return nil })
-		if err := SyncDirs(top, c.path); err != nil || !slices.Equal(*seen, c.want) {
+		if err := SyncDirs(top, c.path); err != nil || !syncDirsSame(*seen, c.want) {
 			t.Errorf("%s: %v, synced %q, want %q", c.path, err, *seen, c.want)
 		}
 	}

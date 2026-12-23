@@ -74,12 +74,19 @@ func StageWritten(path string, write func(io.Writer) error, synced bool) (*Stage
 // stageAll: one(i) for each i below n, stagers at once.
 func stageAll(n int, one func(i int) (*Staged, error)) ([]*Staged, []error) {
 	staged, errs := make([]*Staged, n), make([]error, n)
+	sideBySide(n, func(i int) { staged[i], errs[i] = one(i) })
+	return staged, errs
+}
+
+// sideBySide: one(i) for each i below n, stagers at once; every one has
+// ended when it returns.
+func sideBySide(n int, one func(i int)) {
 	next := make(chan int)
 	var wg sync.WaitGroup
 	for range min(stagers, n) {
 		wg.Go(func() {
 			for i := range next {
-				staged[i], errs[i] = one(i)
+				one(i)
 			}
 		})
 	}
@@ -88,7 +95,6 @@ func stageAll(n int, one func(i int) (*Staged, error)) ([]*Staged, []error) {
 	}
 	close(next)
 	wg.Wait()
-	return staged, errs
 }
 
 // stage: r's bytes in a temp file beside the file Write writes for path

@@ -727,6 +727,7 @@ func (st *Store) PackingNow() bool {
 // superfluous are removed while no commit runs (CommitMu, the wiki's
 // one: a commit in any repository waits): removing them takes their
 // folders along, and a git add that is writing into one just then fails.
+// The pack's name is synced before (Repo.SyncPacks), else nothing is removed.
 // When the packs have become many or heavy (Repo.TimeToJoin) they are
 // made one, JoinPacks. A store that can't be opened is passed over.
 func (r *repo) packNow(atLeast int) {
@@ -746,6 +747,9 @@ func (r *repo) packNow(atLeast int) {
 		return
 	}
 	res := repo.Pack(context.Background(), history.PackTimeout)
+	if res.Code == 0 {
+		res = repo.SyncPacks()
+	}
 	if res.Code == 0 {
 		r.st.CommitMu.Lock()
 		res = repo.Prune(context.Background(), history.GitTimeout)
@@ -851,10 +855,13 @@ func pruneDue(path string, now time.Time) bool {
 // it; only the packs it stands for, and what is loose and packed now, are
 // removed while no commit runs, which reads no object: under CommitMu all
 // of it, every save of the wiki would wait for the join, as long as the
-// history makes it.
+// history makes it. The joined pack's name is synced first (Repo.SyncPacks).
 func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 	old, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
 	if r.Code != 0 || len(old) == 0 {
+		return r
+	}
+	if r := repo.SyncPacks(); r.Code != 0 {
 		return r
 	}
 	st.CommitMu.Lock()
