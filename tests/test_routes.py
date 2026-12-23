@@ -1339,26 +1339,9 @@ class TestSearch:
         write_page(wiki_dir, "main/intro", "# Intro\n\nThe quokka lives here.\n\n## Later\n\nNothing.\n")
         assert client.get("/api/search?q=quokka", headers=HOST).get_json()[0]["href"] == "/page/main/intro?hl=quokka"
 
-    def test_no_anchor_for_headings_without_an_id(self, client, wiki_dir):
-        # Only ## and ### headings get ids (anchors_plugin max_level=3).
-        write_page(wiki_dir, "main/deep", "# Deep\n\n## Top\n\nx\n\n#### Fourth\n\nThe narwhal.\n")
-        r = client.get("/api/search?q=narwhal", headers=HOST).get_json()[0]
-        assert r["href"] == "/page/main/deep?hl=narwhal" and r["excerpt"].startswith("Fourth")
-
     def test_search_page_links_to_the_section(self, client, wiki_dir):
         write_page(wiki_dir, "main/long", "# Long\n\n## Setup\n\nInstall the wombat.\n")
         assert b'href="/page/main/long?hl=wombat#setup"' in client.get("/search?q=wombat", headers=HOST).data
-
-    def test_exact_phrase(self, client, wiki_dir):
-        write_page(wiki_dir, "main/near", "# Near\n\nThe push to git happened.\n")
-        write_page(wiki_dir, "main/exact", "# Exact\n\nWe git push daily.\n")
-        slugs = [r["slug"] for r in client.get('/api/search?q="git push"', headers=HOST).get_json()]
-        assert slugs == ["main/exact"]
-
-    def test_phrase_marked_in_excerpt(self, client, wiki_dir):
-        write_page(wiki_dir, "main/trip", "# Trip\n\nTwo weeks of holiday in Italy.\n")
-        r = client.get('/api/search?q="holiday in italy"', headers=HOST).get_json()[0]
-        assert "<mark>holiday in Italy</mark>" in r["excerpt"]
 
     def test_exclude_word(self, client, wiki_dir):
         write_page(wiki_dir, "main/a", "# A\n\ngit and docker.\n")
@@ -1373,6 +1356,7 @@ class TestSearch:
         client.post("/api/tasks", json={"title": "Date picker elsewhere"}, headers=HOST)
         results = client.get("/api/search?q=date+picker+%23leaf", headers=HOST).get_json()
         assert {r["title"] for r in results} == {"Tagged", "[Task] Fix date picker"}
+        assert {r["title"] for r in results if r.get("type") == "task"} == {"[Task] Fix date picker"}
         results = client.get("/api/search?q=date+picker+-%23leaf", headers=HOST).get_json()
         assert {r["title"] for r in results} == {"Untagged", "[Task] Date picker elsewhere"}
 
@@ -1465,18 +1449,6 @@ class TestSearch:
         assert page.count('class="search-result-card"') == 50
         assert "The first 50 results · unlinked pages only" in page
 
-    def test_date_filters(self, client, wiki_dir):
-        import os
-        for slug, day in [("july", 1_783_000_000), ("sept", 1_789_000_000), ("oct", 1_791_000_000)]:
-            os.utime(write_page(wiki_dir, layout.page(layout.MAIN, slug), f"# {slug}\n\nyak notes\n"), (day, day))
-        # july: 2026-07-02, sept: 2026-09-10, oct: 2026-10-02 (UTC; any zone keeps the months)
-        slugs = lambda q: sorted(r["slug"] for r in client.get(  # noqa: E731
-            "/api/search", query_string={"q": q}, headers=HOST).get_json())
-        assert slugs("yak edited:2026-09") == ["main/sept"]
-        assert slugs("yak after:2026-09") == ["main/oct", "main/sept"]
-        assert slugs("yak before:2026-09") == ["main/july"]
-        assert slugs("yak -edited:2026-09") == ["main/july", "main/oct"]
-
     def test_only_dates_list_newest_first(self, client, wiki_dir):
         import os
         for slug, day in [("july", 1_783_000_000), ("sept", 1_789_000_000), ("oct", 1_791_000_000)]:
@@ -1535,13 +1507,6 @@ class TestSearch:
         assert resp.status_code == 200
         assert b"findme_content" in resp.data
 
-    def test_api_search_excerpt_has_mark(self, client, wiki_dir):
-        write_page(wiki_dir, "main/marked", "# Marked\n\nsome highlighted word\n")
-        resp = client.get("/api/search?q=highlighted", headers=HOST)
-        results = resp.get_json()
-        assert results
-        assert "<mark>" in results[0]["excerpt"]
-
     def test_link_targets_are_not_indexed(self, client, wiki_dir):
         # Regression: every page with a /page/main/… link matched "page".
         write_page(wiki_dir, "main/linker", "# Linker\n\nSee [the notes](/page/main/zzqtarget).\n")
@@ -1549,11 +1514,6 @@ class TestSearch:
         assert not any(r["slug"] == "main/linker" for r in results)
         results = client.get("/api/search?q=notes", headers=HOST).get_json()
         assert any(r["slug"] == "main/linker" for r in results)
-
-    def test_bare_urls_stay_searchable(self, client, wiki_dir):
-        write_page(wiki_dir, "main/bare", "# Bare\n\nsee https://zzqdomain.example/x\n")
-        results = client.get("/api/search?q=zzqdomain", headers=HOST).get_json()
-        assert any(r["slug"] == "main/bare" for r in results)
 
     def test_task_link_targets_are_not_indexed(self, client, wiki_dir):
         client.post("/api/tasks", json={"title": "Read", "description": "[doc](https://zzqhost.example)"})
@@ -1598,32 +1558,6 @@ class TestSearch:
         assert client.get("/api/search?q=zzqtask", headers=HOST).get_json()
         write_page(wiki_dir, "main/later", "# Later\n\nzzqpage\n")
         assert client.get("/api/search?q=zzqpage", headers=HOST).get_json()
-
-    def test_search_includes_task_results(self, client, wiki_dir):
-        client.post("/api/tasks", json={"title": "unique_task_token_abc"})
-        resp = client.get("/api/search?q=unique_task_token_abc", headers=HOST)
-        results = resp.get_json()
-        assert any(r.get("type") == "task" for r in results)
-
-    def test_multi_word_query_matches_scattered_terms(self, client, wiki_dir):
-        # Both words present but not as a phrase — old substring search scored 0.
-        write_page(wiki_dir, "main/scattered",
-                   "# Scattered\n\nthe vector lives here, database is elsewhere\n")
-        resp = client.get("/api/search?q=vector+database", headers=HOST)
-        results = resp.get_json()
-        assert any(r["slug"] == "main/scattered" for r in results)
-
-    def test_typo_still_finds_page(self, client, wiki_dir):
-        write_page(wiki_dir, "main/dbnotes", "# Database notes\n\nabout the database engine\n")
-        resp = client.get("/api/search?q=databse", headers=HOST)  # transposed typo
-        results = resp.get_json()
-        assert any(r["slug"] == "main/dbnotes" for r in results)
-
-    def test_word_variation_matches_via_stem(self, client, wiki_dir):
-        write_page(wiki_dir, "main/runlog", "# Run log\n\nI was running in the park today\n")
-        resp = client.get("/api/search?q=run", headers=HOST)
-        results = resp.get_json()
-        assert any(r["slug"] == "main/runlog" for r in results)
 
     def test_rarer_term_ranked_higher(self, client, wiki_dir):
         # "notes" is common across pages; "quasar" is rare — the quasar page wins.

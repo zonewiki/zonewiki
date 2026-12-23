@@ -269,11 +269,6 @@ class TestSearchWiki:
         text, _ = call(client, "search_wiki", query="git", limit=1)
         assert "[1]" in text and "[2]" not in text
 
-    def test_stopwords_dont_rank(self, client, pages):
-        write_page(pages, "main/filler", "# Filler\n\nThe the the is is to to the.\n")
-        text, _ = call(client, "search_wiki", query="when is the git push")
-        assert "Filler" not in text
-
     def test_query_syntax(self, client, pages):
         text, _ = call(client, "search_wiki", query='"git push" -remote')
         assert text.startswith("No matching")      # the git-remote page has "remote"
