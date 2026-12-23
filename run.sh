@@ -532,7 +532,7 @@ case "${1:-up}" in
          nodac="setpriv --bounding-set=-dac_override,-dac_read_search"
          gotest="$nodac go test $skip"
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
-           CGO_ENABLED=1 $gotest -race -cover -coverprofile="$prof" -timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&
+           $nodac ../scripts/racetests.sh "$prof" $skip && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $gotest ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && faults=$(../scripts/faultpointtests.sh) && go vet -tags faultpoints ${faults#* } && $gotest -tags faultpoints $faults &&
            echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/store/storetest ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki ./internal/wiki/wikitest ./internal/web && $gotest -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $gotest -tags sqlitestore -run SQLite . ./internal/store ./internal/store/storetest ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/wiki ./internal/web && $gotest -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
@@ -754,7 +754,7 @@ case "${1:-up}" in
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Measuring each package's own coverage (go test -race -cover) in the tools image, to raise go/owncoverage.txt…"
     in_image "$image" -- sh -c \
-      'cd go && prof=$(mktemp) && CGO_ENABLED=1 setpriv --bounding-set=-dac_override,-dac_read_search go test -race -cover -coverprofile="$prof" -timeout 180m ./... >&2 &&
+      'cd go && prof=$(mktemp) && setpriv --bounding-set=-dac_override,-dac_read_search ../scripts/racetests.sh "$prof" >&2 &&
        ../scripts/owncoverage.sh --write "$@" "$prof"' -- "${@:2}"
     ;;
   bench)

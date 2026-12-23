@@ -451,15 +451,15 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
-    assert "gofmt -l ." in run and "go vet ./..." in run and "$gotest -race -cover -coverprofile=\"$prof\" -timeout 180m ./..." in run and "--ignore=tests/e2e" in run
+    assert "gofmt -l ." in run and "go vet ./..." in run and "$nodac ../scripts/racetests.sh \"$prof\" $skip" in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
-    assert '-timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
+    assert '../scripts/racetests.sh "$prof" $skip && ../scripts/owncoverage.sh "$prof" &&' in run
     # Every Go test run (race, no-simd, faultpoints', sqlitestore's three) without
     # root's DAC capabilities, so the unreadable-file tests run rather than
     # skip; pytest keeps them.
     assert 'nodac="setpriv --bounding-set=-dac_override,-dac_read_search"' in run
     assert run.count("setpriv") == 1
-    assert run.count('gotest="$nodac go test $skip"') == 1 and run.count("$gotest ") == 6
+    assert run.count('gotest="$nodac go test $skip"') == 1 and run.count("$gotest ") == 5
     runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run not through $gotest: a heading's "==>"
     assert set(runs) == {"\"==>"}, runs
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
@@ -489,7 +489,8 @@ def _test_stubs(sandbox, tmp_path, go_files):
     """test's commands run for real on stub tools, over a go/ of go_files."""
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
-    shutil.copy(REPO / "scripts" / "faultpointtests.sh", repo / "scripts")
+    for name in ("faultpointtests.sh", "racetests.sh"):
+        shutil.copy(REPO / "scripts" / name, repo / "scripts")
     (repo / "go" / "a_guard_test.go").unlink()
     for name in ("owncoverage.sh", "released-modules.sh"):
         (repo / "scripts" / name).write_text("#!/bin/sh\nexit 0\n")
@@ -513,7 +514,10 @@ def test_test_leaves_the_guards_out_in_ci_alone(sandbox, tmp_path, ci):
     assert (GUARDS_LEFT_OUT in r.stderr) == ci, r.stderr
     calls = stub_log.read_text().splitlines()
     tests = [c for c in calls if c.startswith("go test ")]
-    assert len(tests) == 6, tests
+    assert len(tests) == 7, tests
+    # Every package under the race detector but mdimport, which has its own run.
+    race, plain = [c.split(" -cover ")[0].split()[-1] + c.split(" -timeout 180m")[1] for c in tests if " -cover " in c]
+    assert race == "-race . ./internal/x" and plain.endswith(" ./internal/mdimport") and "-race" not in plain
     assert len([c for c in tests if c.endswith(" -tags faultpoints -run=^(TestCut)$ ./internal/x")]) == 1, tests
     # Every Go run, those with tags too, by the guards' whole names.
     assert [c for c in tests if c.startswith("go test -skip=^(TestA|TestB)$ -")
@@ -521,6 +525,13 @@ def test_test_leaves_the_guards_out_in_ci_alone(sandbox, tmp_path, ci):
     assert ci or not any("-skip" in c for c in tests), tests
     (pytest_run,) = [c for c in calls if c.startswith("pytest ")]
     assert ("-m not guard" in pytest_run) == ci, pytest_run
+
+
+@pytest.mark.parametrize("fails", [" -race ", " ./internal/mdimport "])
+def test_test_fails_where_the_race_run_or_mdimports_does(sandbox, tmp_path, fails):
+    repo, env, stub_log = _test_stubs(sandbox, tmp_path, {})
+    r = subprocess.run(["./run.sh", "test"], cwd=repo, env={**env, "GO_FAILS": fails}, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and stub_log.read_text().count(" -cover ") == 2, r.stderr
 
 
 def test_test_in_ci_stops_where_it_finds_no_guard(sandbox, tmp_path):
@@ -589,9 +600,8 @@ def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):
     repo, env, log = sandbox
     r = subprocess.run(["./run.sh", "owncoverage", "--lower"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
-    assert 'go test -race -cover -coverprofile="$prof" -timeout 180m ./... >&2 &&' in run
-    assert "setpriv --bounding-set=-dac_override,-dac_read_search go test -race" in run
+    (run,) = [l for l in log.read_text().split("\nrun ") if "owncoverage.sh" in l]
+    assert 'setpriv --bounding-set=-dac_override,-dac_read_search ../scripts/racetests.sh "$prof" >&2 &&' in run
     assert '../scripts/owncoverage.sh --write "$@" "$prof"' in run and run.rstrip().endswith("-- --lower")
 
 
@@ -767,6 +777,8 @@ exec env "${envs[@]}" PATH="$STUBS:$PATH" "$@"
 
 STUB_GO = """#!/bin/sh
 echo "go $*" >> "$STUB_LOG"
+[ "$1" != list ] || printf '%s\\n' . zonewiki/internal/mdimport ./internal/x
+for a; do case $a in -coverprofile=*) echo "mode: atomic" > "${a#*=}" ;; esac; done
 case " $* " in *"$GO_FAILS"*) exit 1 ;; esac
 exit 0
 """
