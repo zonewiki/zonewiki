@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
@@ -20,12 +21,16 @@ import (
 // DoorsAim: a place of the doors' probe: Rel its
 // page (DoorsPage), Folder its folder (its upload _assets/x.png), Addr
 // its upload address's space (/uploads/<Addr>/x.png), Word the word only
-// its files hold, Task the id of the task in its Inbox, titled with its
-// word ("" for a place without one), Draft its page left uncommitted
+// its files hold, Task the id of the open task in its list general, titled with its
+// word ("" for a place without one; beside it one closed this year
+// and one closed in DoorsClosedYear), Draft its page left uncommitted
 // (DoorsDraft in its folder; "" for a no one's place).
 type DoorsAim struct {
 	Rel, Folder, Addr, Word, Task, Draft string
 }
+
+// DoorsClosedYear: the past year each place has a task closed in.
+const DoorsClosedYear = "2025"
 
 // DoorsDraft: the name of each place's page left uncommitted.
 const DoorsDraft = "draftling"
@@ -79,7 +84,8 @@ func DoorsAims() map[string]DoorsAim {
 // ~/alice/home and ~/alice/journal, and bare as wk but without the files
 // of no one's places, both with git: in each the page DoorsPage and the
 // upload _assets/x.png of every place of DoorsAims, holding its word, and
-// its task (DoorsAim.Task), tagged with its word, and its list general,
+// its list general with its task (DoorsAim.Task), tagged with its word,
+// and two closed ones,
 // committed, and its draft (DoorsAim.Draft) not (no one's put there after, by hand: no store keeps them); alice in the
 // group dev with her private space journal, bob in none. What a door
 // answers of a no one's place is held to bare's answer, which can't tell
@@ -129,7 +135,9 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 			}
 			if a.Task != "" {
 				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "tasks.json"))),
-					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","tags":["`+a.Word+`"],"created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
+					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","list":"general","tags":["`+a.Word+`"],"created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
+				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "closed.json"))),
+					`[`+doorsClosed("c"+a.Task[1:], a.Word, time.Now().Format("2006"))+`,`+doorsClosed("b"+a.Task[1:], a.Word, DoorsClosedYear)+`]`)
 			}
 		}
 		if byHand {
@@ -142,6 +150,12 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 		}
 	}
 	return wk
+}
+
+// doorsClosed: the task id of the list general, titled with word, closed
+// on the first day of year.
+func doorsClosed(id, word, year string) string {
+	return `{"id":"` + id + `","title":"Z ` + word + `","list":"general","created_by":"alice","done":true,"closed_at":"` + year + `-01-01T00:00:00"}`
 }
 
 // doorsDrafts: each place's draft (DoorsAim.Draft) in wk, holding its word.

@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	_ "embed"
 	"fmt"
 	"maps"
@@ -889,6 +890,42 @@ func TestSpacedListKeysTellNoList(t *testing.T) {
 	}
 	if now := wikitest.DoorsFiles(t, spacedWk); !maps.Equal(files, now) {
 		t.Errorf("bob's asks changed the files")
+	}
+}
+
+// spacedDoorsExportHead: what of an export says when it was made and what
+// was asked, not what it holds.
+var spacedDoorsExportHead = regexp.MustCompile(`"exported_at":"[^"]*","list":"[^"]*"`)
+
+// The web's reads of one list tell its tasks, open and closed, to alice,
+// who may see it, and nothing to bob: he is answered as for a list of a
+// space that isn't there. So the table's rows of these doors (a word of
+// the place in bob's answer fails there) have something to tell. A list
+// named by its store's key (#key) alice reads at dev alone: her own
+// spaces' keys name no list to her either.
+func TestSpacedListReadsTellTheirReaderAlone(t *testing.T) {
+	wk, _ := wikitest.DoorsWikis(t)
+	side, aims := spacedDoorsSideOf(t, wk), wikitest.DoorsAims()
+	gone := wikitest.DoorsAim{Rel: "main/nosuch", Folder: "nosuch", Addr: "nosuch", Word: "nosuchword"}
+	for key, tells := range map[string]string{
+		"GET /api/tasks": "", "GET /api/tasks#key": "", "GET /api/tasks/closed": "", "GET /api/tasks/export": "", // "": the place's word
+		"GET /api/tasks/closed-years": wikitest.DoorsClosedYear, "GET /api/tasks/closed-count": `"count":1`,
+	} {
+		said := func(who string, a wikitest.DoorsAim) (int, string) {
+			w, _ := side.ask(t, key, who, a)
+			return w.Code, spacedDoorsExportHead.ReplaceAllString(w.Body.String(), "")
+		}
+		noCode, none := said("bob", gone)
+		for _, at := range []string{"dev", "home", "journal"} {
+			want := cmp.Or(tells, aims[at].Word)
+			code, body := said("alice", aims[at])
+			if (at == "dev" || key != "GET /api/tasks#key") && (code != http.StatusOK || !strings.Contains(body, want)) {
+				t.Errorf("%s by alice at %s: %d %.300s, want %q in it", key, at, code, body, want)
+			}
+			if code, body = said("bob", aims[at]); code != noCode || body != none {
+				t.Errorf("%s by bob at %s: %d %.300s, of no list: %d %.300s", key, at, code, body, noCode, none)
+			}
+		}
 	}
 }
 
