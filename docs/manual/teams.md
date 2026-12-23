@@ -179,8 +179,8 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
 
 **Settings › Spaces** lists your private spaces under **Only you**, each with **Manage…** to change its title or **Close…** it.
 Close asks first, then keeps everything in the space but shows it to nobody, you included.
-It is listed under **Closed** on the same page: **Reopen…** brings it back as it was, to you alone.
-An admin sees the name of a closed private space and that it is yours, never what is in it, and can reopen it for you.
+It is listed under **Closed** on the same page: **Reopen…** brings it back as it was, to you alone, and **Delete for good…** [erases it](#deleting-a-space-for-good).
+An admin sees the name of a closed private space and that it is yours, never what is in it, and can reopen it for you or delete it for good.
 The full rules: [Private spaces](../spec/spaces.md#what-a-private-space-is).
 
 #### Sharing something private
@@ -251,7 +251,7 @@ After that:
 - Its pages, files, task lists and history are as they were, and open to nobody.
 - Its owners and the admins find it under **Closed** on **Settings › Spaces**; to everyone else it isn't there.
 - Its name stays taken.
-- An owner or an admin can [reopen it](#reopening-a-space).
+- An owner or an admin can [reopen it](#reopening-a-space) or [delete it for good](#deleting-a-space-for-good).
 
 The full rules: [A space closed](../spec/spaces.md#a-space-closed).
 
@@ -261,7 +261,25 @@ An owner of a closed space, or an admin, finds **Reopen…** beside it under **C
 Zonewiki asks first, naming who will see it again; then it is there as it was, with its members, pages, lists and files.
 If an older version of Zonewiki deleted its pages when the space ended, restore the ones you want from its **Deleted Pages**.
 An assistant connection limited to the space before doesn't get it back: change the connection.
-A space marked **closed for good** can't be reopened by anyone.
+A space marked **closed for good** can't be reopened by anyone, only deleted.
+
+### Deleting a space for good
+
+A closed space can be erased, with its pages, files, tasks and their whole history.
+This can't be undone, not even by an admin.
+
+1. [Close the space](#closing-a-space) if it is still open.
+2. On **Settings › Spaces**, under **Closed**, click **Delete for good…** beside it.
+3. Read what goes and what stays, type the space's name and click **Delete for good**.
+
+The owner of a space can do this, and an admin.
+Backups, exports and clones made before still hold the space, and pages and tasks moved out of it stay where they are now.
+The name of a space with others stays taken; the name of a private space is free for you again.
+
+After a user is removed, an admin finds their private spaces and their home (their personal space) under **Closed** too, each by its name and whose it was, never what is in it.
+Until they are deleted, a user added again under the same name gets them back.
+
+The full rules: [A space deleted for good](../spec/spaces.md#a-space-deleted-for-good).
 
 ### The main space
 
@@ -457,6 +475,7 @@ Where the wiki sends mail, users with a confirmed address can get a link themsel
 
 **Remove…** asks first, then removes the account.
 Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back.
+An admin can [delete them for good](#deleting-a-space-for-good).
 Their open invite or reset link goes too.
 
 Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.

@@ -42,9 +42,12 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.writesPages(sv.spaceRestoreRoute))
+	mux.HandleFunc("POST /spaces/{space}/delete", sv.writesPages(sv.spaceDeleteRoute))
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
 	mux.HandleFunc("POST /spaces/private/{user}/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/private/{user}/{space}/restore", sv.writesPages(sv.spaceRestoreRoute))
+	mux.HandleFunc("POST /spaces/private/{user}/{space}/delete", sv.writesPages(sv.spaceDeleteRoute))
+	mux.HandleFunc("POST /spaces/private/{user}/delete", sv.writesPages(sv.spaceDeleteRoute))
 }
 
 // spacesView: /spaces (spaces.html).
@@ -66,9 +69,11 @@ type spacesView struct {
 	User         string
 	EndedOwn     []wiki.Space
 	EndedOthers  []spaces.PrivateClosed
-	Names        spaces.MemberNames // what a member list's field completes (js/rolepick.js)
-	NoSpace      []string           // an admin's: folders in spaces/ that are no space
-	TakesFolders bool               // space add --existing-folder can take one of them (else space adopt, or moved away)
+	Removed      []spaces.PrivateClosed // an admin's: removed users' private spaces and homes (RemovedPrivate)
+	Deletes      map[string]bool        // the closed ones the user may delete for good, by their files' names (DeletesSpace)
+	Names        spaces.MemberNames     // what a member list's field completes (js/rolepick.js)
+	NoSpace      []string               // an admin's: folders in spaces/ that are no space
+	TakesFolders bool                   // space add --existing-folder can take one of them (else space adopt, or moved away)
 	Done, Error  string
 	Ask          *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
@@ -99,6 +104,7 @@ type privateRow struct {
 type spaceAsk struct {
 	Text, Action string
 	Fields       map[string]string
+	Typed        bool // Delete for good: a word is typed too
 }
 
 // spacesRoute: GET /spaces. 404 for who is no user that can sign in (a
@@ -181,6 +187,9 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
 	v.User = user.Name
 	v.EndedOwn, v.EndedOthers = sv.wk.Spaces.ClosedPrivate(rq)
+	removed, err := sv.wk.Spaces.RemovedPrivate(rq)
+	logUnlisted("the Spaces page", err)
+	v.Removed = removed
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
@@ -205,7 +214,29 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes), spaceRows(others, changes), spaceRows(ended, changes)
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
+	v.Deletes = sv.closedDeletes(rq, v)
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+}
+
+// closedDeletes: which of the closed spaces v shows rq's user deletes for
+// good (DeletesSpace), by their files' names; none in sharing mode.
+func (sv *Server) closedDeletes(rq *shared.Req, v *spacesView) map[string]bool {
+	out := map[string]bool{}
+	if rq.Sharing {
+		return out
+	}
+	for _, sp := range v.Ended {
+		out[sp.Name] = sv.wk.Spaces.DeletesSpace(rq.User, sp.Name)
+	}
+	for _, sp := range v.EndedOwn {
+		file := spaces.PrivateSpaceFile(rq.User.Name, sp.Name)
+		out[file] = sv.wk.Spaces.DeletesSpace(rq.User, file)
+	}
+	for _, sp := range v.EndedOthers {
+		file := spaces.PrivateSpaceFile(sp.User, sp.Name)
+		out[file] = sv.wk.Spaces.DeletesSpace(rq.User, file)
+	}
+	return out
 }
 
 // privateShown: what Spaces shows of the asker's private spaces: whether
@@ -515,4 +546,48 @@ func (sv *Server) spaceRestoreRoute(ph shared.PagesHeld, w http.ResponseWriter, 
 		then = "/spaces?done=private-restored-for"
 	}
 	sv.spaceStepped(w, r, then, sv.wk.Spaces.RestoreSpaceOp(ph, userOf(r), closingFile(r), r.PostFormValue("confirmed")))
+}
+
+// spaceDeleteRoute: POST /spaces/{space}/delete, of a private space
+// /spaces/private/{user}/{space}/delete and of a removed user's home
+// /spaces/private/{user}/delete: Delete for good…, a closed space, or a
+// removed user's, erased (DeleteSpaceOp), asked first; confirmed is the yes
+// to that question (its Digest), typed the word it asks for. The question
+// comes again, as it is now, beside why nothing was deleted: another word
+// was typed, or the yes was to another question. 404 in sharing mode. The
+// page after is this answer, as no link could name the space. Under the
+// page lock (writesPages).
+func (sv *Server) spaceDeleteRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) || sv.noPrivateHere(w, r) {
+		return
+	}
+	file := closingFile(r)
+	if r.PathValue("space") == "" {
+		file = spaces.HomeFile(r.PathValue("user"))
+	}
+	if sv.newReq(r).Sharing {
+		http.NotFound(w, r)
+		return
+	}
+	step := func(typed, confirmed string) (string, error) {
+		return sv.wk.Spaces.DeleteSpaceOp(ph, userOf(r), file, typed, confirmed, sv.wk.Search.DropSpace)
+	}
+	confirmed := r.PostFormValue("confirmed")
+	done, err := step(r.PostFormValue("typed"), confirmed)
+	status, refused, ask := http.StatusOK, "", (*shared.AskError)(nil)
+	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedInvalid { // another word typed
+		status, refused = refusalStatus(ref.Kind), err.Error()
+		_, err = step("", "")
+	}
+	switch {
+	case err == nil:
+		sv.showSpaces(w, r, status, done, "", nil)
+		return
+	case !errors.As(err, &ask):
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	case refused == "" && confirmed != "":
+		refused = "Nothing was deleted: something has changed since you were asked. This is the question as it is now."
+	}
+	sv.showSpaces(w, r, status, "", refused, &spaceAsk{Text: ask.Text(), Action: r.URL.EscapedPath(), Fields: map[string]string{"confirmed": ask.Digest()}, Typed: true})
 }

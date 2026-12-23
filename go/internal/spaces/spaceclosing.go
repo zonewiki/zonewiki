@@ -5,6 +5,8 @@
 package spaces
 
 import (
+	"cmp"
+	"path"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -152,8 +154,9 @@ func (sps *Spaces) changeClosing(user access.Asker, c closing, edit func(f *sett
 	return pages.ErrOrElse(refused, err)
 }
 
-// PrivateClosed: another user's closed private space as an admin is shown
-// it: whose it is and its name, and nothing else, as it has no field for it.
+// PrivateClosed: another user's closed private space, or any of a removed
+// user's (Name "" their home), as an admin is shown it: whose it is and its
+// name, and nothing else, as it has no field for it.
 type PrivateClosed struct{ User, Name string }
 
 // ClosedPrivate: the closed private spaces Closed on Spaces shows rq's
@@ -185,4 +188,32 @@ func (sps *Spaces) ClosedPrivate(rq *shared.Req) (own []people.Space, others []P
 		}
 	}
 	return own, others
+}
+
+// RemovedPrivate: the private spaces, closed or not, and the homes (Name "")
+// of users the settings no longer have, as Closed on Spaces shows them to
+// rq's user, an admin who may delete them for good (deletes); by user, the
+// home first; none to anyone else and in sharing mode. A home is known by
+// its folder: none is told where the folders can't be listed (err).
+func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err error) {
+	if rq.Sharing || !sps.AdminWrites(rq.User) {
+		return nil, nil
+	}
+	s := sps.Settings()
+	folders, err := sps.StrayPrivate()
+	for _, folder := range folders {
+		rows = append(rows, PrivateClosed{User: path.Base(folder)})
+	}
+	for _, owner := range s.Spaces().PrivateOwners() {
+		for _, name := range s.Spaces().PrivateKeptNames(owner) {
+			rows = append(rows, PrivateClosed{User: owner, Name: name})
+		}
+	}
+	rows = slices.DeleteFunc(rows, func(p PrivateClosed) bool {
+		return s.Users[p.User] != nil || !sps.deletes(rq.User, closing{p.User, p.Name})
+	})
+	slices.SortFunc(rows, func(a, b PrivateClosed) int {
+		return cmp.Or(strings.Compare(a.User, b.User), strings.Compare(a.Name, b.Name))
+	})
+	return rows, err
 }

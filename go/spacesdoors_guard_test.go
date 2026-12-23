@@ -21,7 +21,7 @@ var spacesForDoors = []string{
 	"SetGroups", "SetIncludes", "SetOwners", "SetUserDisabled", "SetUserRole", "SettingsOf", "SignupWho",
 	"SpaceEntriesText", "SpaceNameOf",
 	// The file a private space's Close and Reopen name it by (EndSpaceOp).
-	"PrivateSpaceFile",
+	"HomeFile", "PrivateSpaceFile",
 	// A link's name, check and address (the commands and the links' page).
 	"LinkFor", "LinkHolds", "LinkURL",
 	// A transfer's spaces' files (transferstate.go), and the type of what

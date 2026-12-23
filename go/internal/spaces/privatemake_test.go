@@ -137,7 +137,7 @@ func TestAPrivateSpaceClosedIsReadByNobodyUntilItIsReopened(t *testing.T) {
 		t.Errorf("its title: %q, %v", wk.PrivateSpaceTitle(alice, "papers"), err)
 	}
 	ask := (*shared.AskError)(nil)
-	if err := wk.EndSpaceOp(ph, alice, "~alice/papers", ""); !errors.As(err, &ask) || ask.Text() != "Close your private space Papers? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed. An admin sees its name and that it is yours, never what is in it, and can reopen it for you." {
+	if err := wk.EndSpaceOp(ph, alice, "~alice/papers", ""); !errors.As(err, &ask) || ask.Text() != "Close your private space Papers? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed, or delete it for good there. An admin sees its name and that it is yours, never what is in it, and can reopen it for you or delete it for good." {
 		t.Fatalf("not asked: %v", err)
 	}
 	draft := layouttest.Private("alice", "papers", "draft")

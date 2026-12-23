@@ -101,6 +101,16 @@ func TestSpaceCommand(t *testing.T) {
 	if _, out, _ := run("list"); !strings.Contains(out, `  stray (St\u202eray\x1b[2J): alice:owns`) {
 		t.Errorf("a title written before, listed: %q", out)
 	}
+	// A closed space says so in place of its list; one deleted for good
+	// isn't listed.
+	for name, text := range map[string]string{"stray": "title = Stray\nmembers = alice:owns\nended = yes\n", "gone": "ended = erased\nlists = attic\n"} {
+		if err := os.WriteFile(filepath.Join(dir, ".zone", "spaces", name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, out, _ := run("list"); !strings.Contains(out, "  stray (Stray): closed\n") || strings.Contains(out, "gone") || strings.Contains(out, "attic") {
+		t.Errorf("a closed space and a deleted one, listed: %q", out)
+	}
 	if code, _, _ := run("archive", "garden"); code != 2 {
 		t.Error("archive is no command yet")
 	}

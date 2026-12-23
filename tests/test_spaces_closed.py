@@ -69,9 +69,9 @@ def test_spaces_lists_it_under_closed(client, wiki):
         sign_in(client, who)
         text = page(client)
         row = ended_row(text)
-        assert plain(row).endswith("👥 The garden (garden) Reopen…") and "href=" not in row and "bob" not in row, (who, plain(row))
+        assert plain(row).endswith("👥 The garden (garden) Reopen… Delete for good…") and "href=" not in row and "bob" not in row, (who, plain(row))
         assert text.count('data-space="garden"') == 1, who
-        assert re.findall(r'action="/spaces/garden/(\w+)"', text) == ["restore"], who     # no Manage…, no Leave…
+        assert re.findall(r'action="/spaces/garden/(\w+)"', text) == ["restore", "delete"], who     # no Manage…, no Leave…
     for who in ("bob", "carol"):
         sign_in(client, who)
         assert "garden" not in page(client).lower(), who

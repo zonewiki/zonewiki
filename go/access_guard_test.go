@@ -1268,7 +1268,7 @@ var peopleWikiOnly = map[string][]string{
 	"Membership":     {"In", "Owns", "Writes"},
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
-	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateFiles",
+	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateOwners", "PrivateFiles",
 		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName", "WithGoing", "Going"},
 }
 

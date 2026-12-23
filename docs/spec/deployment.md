@@ -1270,10 +1270,10 @@ A named wiki whose settings name no user doesn't start (`StartKind`), and a relo
 
 ### A git remote
 
-Optional: `./run.sh config set git-remote git@github.com:user/wiki.git`.
-At start and when it changes, `setGitRemote()` adds or updates `origin` to that URL, so `git push` works from the terminal.
+The setting `git-remote` does nothing: each space is a repository of its own (A repository per space, above), and there is no repository of the wiki to hold a remote.
+It is still read, so a settings file that has it starts; the log says "this wiki keeps a repository per space: git-remote is ignored" at each start and when it changes (`pointRemote`).
+To push a space elsewhere, give its repository a remote with git, as the user Zonewiki runs as: `git -C main remote add origin URL` in the wiki folder, then `git -C main push origin HEAD`, and so for each space.
 Zonewiki doesn't push by itself (Backups, below).
-In format 4 there is no wiki repository to hold a remote: the setting is read and ignored, said once in the log at each start and change, and a remote of a space's repository is the host's to set with git.
 
 ### Backups
 
@@ -1529,8 +1529,8 @@ since it runs inside the commit, and the request that made it, when its turn com
 
 Every git Zonewiki runs has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false`, `log.showSignature=false` and `hook.<event>.enabled=false` for every hook event of git 2.56 in the same environment (git 2.54, which has config-based hooks but no such key, is refused at the start), so nothing a repository's config or its `hooks/` folder names runs: no hook (a `post-commit` that pushes, a `pre-commit`, hooks `git init` copied from the host's `init.templateDir`, a config-based `hook.<name>.command` in any config git reads), no fsmonitor command and no `gpg.program` (No hook, fsmonitor or signing of a repository's runs in `docs/spec/security.md`).
 The settings are a table (`basePairs` in `go/internal/gitrepo`, with `syncPairs` after them for `ZONE_SYNC`'s `core.fsync=all`); `GIT_CONFIG_COUNT` is its length and each key's index its place, and they come after a caller's `Repo.Env` and `Call.Env`, which can't drop or replace one; a `GIT_CONFIG_PARAMETERS` of theirs is left out, and a call's `-c` or `--config-env` naming a key of the table is refused.
-Zonewiki never pushes: `git-remote` only names `origin` (A git remote, below).
-A host whose hook pushed every commit off-site pushes from a scheduled job instead, as the wiki folder's owner, in each repository the wiki keeps (today the folder's one), e.g. a cron line `*/15 * * * * git -C /srv/wiki push --quiet origin HEAD`; without it the off-site copy stops at the upgrade.
+Zonewiki never pushes, and `git-remote` does nothing (A git remote, below).
+A host whose hook pushed every commit off-site pushes from a scheduled job instead, as the wiki folder's owner, in each repository the wiki keeps (one a space), e.g. a cron line for each, `*/15 * * * * git -C /srv/wiki/main push --quiet origin HEAD`; without it the off-site copy stops at the upgrade.
 
 Every git call names the wiki's own repository (`GIT_DIR=<folder>/.git`, `GIT_WORK_TREE=<folder>`, the folder made absolute: `Repo.env` in `go/internal/gitrepo`), whatever environment Zonewiki was started with.
 Git then looks for no repository: a `.git` it can't read (a garbage `HEAD`, an empty folder) is its "not a git repository", where looking from the folder up it took a repository around the wiki's folder for the wiki's, and reads came from it and commits and `user.name` went to it.

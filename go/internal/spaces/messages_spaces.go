@@ -125,9 +125,13 @@ const (
 const (
 	msgHomeOf message = "The home of %s"
 	// Its question: what goes and stays, a made space's name and what is kept
-	// of it, a removed user's, and the word to type.
+	// of it, in the SQLite store what other spaces' versions keep, the copy
+	// from before the change of format where it is there, a removed user's,
+	// and the word to type.
 	msgSpaceDeleteAsk     message = "Delete %s for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
 	msgSpaceDeleteMade    message = "%s Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look."
+	msgSpaceDeleteShared  message = "%s The history of other spaces stays too: the older versions of pages moved from there into it, and a change made in both at once, which then says only \"Change files\"."
+	msgSpaceDeleteArchive message = "%s The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy."
 	msgSpaceDeleteRemoved message = "%s Until you delete it, a user added again under the name %s gets it back."
 	msgSpaceDeleteType    message = "%s Type %s to delete it."
 	msgSpaceDeleteTyped   message = "Nothing was deleted: to delete %s for good, type %s."
@@ -174,11 +178,11 @@ const (
 	msgPrivateSpaceHave  message = "You have a private space %s."
 	// One of the name they closed, and something at its place that no space
 	// keeps (privateKeyClaimed).
-	msgPrivateSpaceClosed message = "You closed a private space %s. Reopen it under Closed, or choose another name."
+	msgPrivateSpaceClosed message = "You closed a private space %s. Reopen it or delete it for good under Closed, or choose another name."
 	msgPrivatePlaceTaken  message = "The name %s is taken: something lies at %s that belongs to no space. Choose another name, or ask whoever runs this wiki to look at it."
 	// Closing one, and reopening it: asked of its user, or of an admin,
 	// who is told its name and whose it is, nothing else.
-	msgPrivateSpaceEndAsk        message = "Close your private space %s? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed. An admin sees its name and that it is yours, never what is in it, and can reopen it for you."
+	msgPrivateSpaceEndAsk        message = "Close your private space %s? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed, or delete it for good there. An admin sees its name and that it is yours, never what is in it, and can reopen it for you or delete it for good."
 	msgPrivateSpaceRestoreAsk    message = "Reopen your private space %s? Only you will see it, with everything in it as it was."
 	msgPrivateSpaceRestoreForAsk message = "Reopen the private space %s of %s? Only %s will see it."
 	msgPrivateSpaceOf            message = "The private space %s of %s"

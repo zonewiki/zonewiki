@@ -122,7 +122,7 @@ func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
 	if code := userMain(wk, []string{"remove", "alice"}, getenv, strings.NewReader(""), &out, &errs); code != 0 || errs.Len() != 0 {
 		t.Fatalf("remove alice: %d, %q", code, errs.String())
 	}
-	if want := "Their files stay in the wiki, seen by no one: ~/alice/home/, ~/alice/journal/. Move or delete them there.\n"; !strings.HasSuffix(out.String(), want) {
+	if want := "Their files stay in the wiki, seen by no one: ~/alice/home/, ~/alice/journal/. An admin deletes them with Delete for good… under Closed on Spaces; added again, alice has them back.\n"; !strings.HasSuffix(out.String(), want) {
 		t.Errorf("remove alice said %q, want it to end %q", out.String(), want)
 	}
 }

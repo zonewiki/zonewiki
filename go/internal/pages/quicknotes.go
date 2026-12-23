@@ -120,7 +120,7 @@ func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at 
 		// Asked before the store is of the name (design 6e-probe).
 		if !pg.CanWrite(user, slug) {
 			if pg.LacksPrivate(user) {
-				return "", "", refusal.Refuse(msgNoPrivate)
+				return "", "", pg.PrivateRefused(user)
 			}
 			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}

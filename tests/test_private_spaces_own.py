@@ -103,7 +103,7 @@ def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client,
     again = client.post("/spaces/private/alice/journal/end", headers=HOST)
     assert "Diary" in body(again) and again.status_code == 403
     taken = make(client, "journal")
-    assert taken.status_code == 409 and "You closed a private space journal. Reopen it under Closed, or choose another name." in body(taken)
+    assert taken.status_code == 409 and "You closed a private space journal. Reopen it or delete it for good under Closed, or choose another name." in body(taken)
     done = step(client, "alice", "restore", "Reopen your private space Diary? Only you will see it, with everything in it as it was.")
     assert "Reopened the private space Diary. Only you see it." in body(client.get(done.headers["Location"], headers=HOST))
     assert "Wrote it down." in body(client.get(f"/page/{day}", headers=HOST))

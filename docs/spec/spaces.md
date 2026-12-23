@@ -222,7 +222,8 @@ Its owners and an admin see its title and name under Closed and reopen it, and a
 Its files are served to no one: a file in its uploads is answered, in the browser and to an assistant's `read_file`, as a file that isn't there, a page's list of files leaves it out, and a page's move takes no copy of it (`UploadPath` asks `TasksClosed`, as for a space whose file can't be read).
 Its name leaves every connection's limit and stays taken (A space's name, below).
 Reopened, it is there as it was, to its members as its list stands then.
-A space whose file says `ended = private` is closed for good: it is never reopened, nobody reads it, its owner neither (`TestASpaceClosedForGoodIsReadByNobody`), and its name stays taken (`TestASpaceClosedForGoodSaysSoAndLeadsNowhere`).
+One nobody wants again is erased with **Delete for good…** beside **Reopen…** (A space deleted for good, below).
+A space whose file says `ended = private` is closed for good: it is never reopened, nobody reads it, its owner neither (`TestASpaceClosedForGoodIsReadByNobody`), and its name stays taken (`TestASpaceClosedForGoodSaysSoAndLeadsNowhere`); its owner or an admin may delete it for good.
 Files left in its folder stay on disk, the change to format 4 carrying them along (`TestFormatKeepsASpaceClosedForGood`).
 
 ### What an admin does
@@ -243,7 +244,7 @@ The personal space is your first private space, the one every user has, and the 
 Notes, the task Inbox and your private lists are kept there, and so are a new private page, a private task and a note made anywhere, whatever other private spaces you have: that place is not chosen.
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
-A removed user's personal space is no one's, with their private spaces in it, and stays on disk with their private spaces' files: **Users** lists its folder for an admin as seen by no one, to be moved or deleted on the host, and a user added again under the name has it all again.
+A removed user's personal space is no one's, with their private spaces in it, and stays on disk with their private spaces' files: **Users** lists its folder for an admin as seen by no one; under **Closed** on **Spaces** an admin deletes it, and each private space, for good (A space deleted for good, below), and until then a user added again under the name has it all again.
 
 ### The main space
 
@@ -335,15 +336,16 @@ Its name stays taken meanwhile.
 | Sees under Closed | its title and name | its name and whose it is: "🔒 journal, private space of alice" | nothing |
 | Closes it | yes | no: an open one isn't there for them | no |
 | Reopens it | yes | yes, for its user alone | no |
+| Deletes it for good (A space deleted for good, below) | yes | yes | no |
 | Is asked | with its lists named and their open tasks counted | "Reopen the private space journal of alice? Only alice will see it." | – |
 
 **An admin is told the name and the user, nothing else**: no title, date, count, list or page, in a row, a question, a refusal or the server's log, where an admin's Reopen is a line; what of its tasks can't be read isn't looked at for them, so it doesn't refuse them (`PrivateClosed`, which has these two fields; `restoreAsk`).
 Neither step has a line in `.zone/spaces.log`: the file is its user's.
 A viewer, a connection that only reads or wasn't given Private, and an admin's connection given less than they have do neither, and are told of none; nor does anyone in sharing mode.
-The private space of a user no longer in the settings is listed to no one and not reopened: added again, the user has it back.
+The private space of a user no longer in the settings, open or closed, is not reopened; an admin sees it under Closed by its name and whose it was, with **Delete for good…** alone. Added again, the user has it back, and the row is gone.
 One whose file can't be read, or says another word than `yes` or `no`, stays shut and is not listed.
 
-Close asks first ("Close your private space Journal? Everything in it is kept, but nobody can open it, you included, until it is reopened. …"), with its lists and tasks ("Nobody sees its task lists #errands, #reading (3 open tasks) until it is reopened."); Reopen asks too.
+Close asks first ("Close your private space Journal? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed, or delete it for good there. …"), with its lists and tasks ("Nobody sees its task lists #errands, #reading (3 open tasks) until it is reopened."); Reopen asks too.
 Links in its tasks follow a page renamed or moved meanwhile, as a closed made space's do (`landTheirs`, over `EveryTaskFile`); a task file that can't be read is left as it lies, and refuses its user's Reopen, naming it.
 A task written in the instant of the Close, before the settings change, still goes in, and closes and comes back with the others.
 
@@ -498,7 +500,22 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 
 ### A space deleted for good
 
-The operation (`DeleteSpaceOp` in `go/internal/spaces/spaceerase.go`); no page, command or tool offers it yet.
+A closed space is erased, with its whole history, with **Delete for good…** on its row under **Closed** on **Spaces**:
+the question says what goes and what stays, and asks for the space's name to be typed; **Delete for good** then does it, and the page says so.
+No command and no assistant's tool deletes a space: it needs the running server's locks, and a person's yes.
+
+"Delete The garden for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
+The question adds, where it is so (`deleteAsk`, `TestTheQuestionBeforeADeletionOnEveryStore`):
+
+| Case | The question also says |
+|---|---|
+| a made space | "Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look." |
+| the wiki is kept in the SQLite store | that the history of other spaces stays: the older versions of pages moved from there into it, and a change made in both at once, which then says only "Change files" |
+| `.zone/archive/before-format-4` is there, or whether it is can't be told | "The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy." |
+| its user is removed | "Until you delete it, a user added again under the name alice gets it back." |
+| always, last | "Type garden to delete it.", for a home its user's name |
+
+The operation is `DeleteSpaceOp` in `go/internal/spaces/spaceerase.go`; its door is `spaceDeleteRoute` in `go/internal/web/spacesweb.go`.
 It is of a closed space, or of a removed user's:
 
 | Space | Who deletes it |
@@ -509,14 +526,17 @@ It is of a closed space, or of a removed user's:
 
 To anyone else, and of an open space, the main space or a user's home, it answers as for a space that isn't there (`TestWhoDeletesASpace`); who may is asked again once the locks are had, as for **Reopen…** (`TestARightLostWhileWaitingEndsNothing`).
 An admin is told another's private space, in the question, the answer, a refusal and the log, by its name and its user alone.
+A removed user's are rows under Closed to an admin alone, "home of alice (removed)" and "journal, private space of alice (removed)", from a type with these two fields (`RemovedPrivate`, `PrivateClosed`, `TestARemovedUsersRowsAreAnAdminsOnEveryStore`, `TestAnAdminsRowHoldsNameAndOwnerAlone`); a space whose file can't be read is not among them.
+A home is listed by its folder in `~`; where those folders can't be listed the log says so and no home shows. In the SQLite store a home that holds no page or file any more has no row, though its history is still there.
+In sharing mode no row has the button and its address answers 404.
 
-- **It asks first**, what goes and what stays, and for the space's name to be typed (a home's user's name); another word deletes nothing.
+- **It asks first**, what goes and what stays, and for the space's name to be typed (a home's user's name); another word deletes nothing, and the question stays beside the refusal.
 - **Refused, nothing changed**: a change across spaces that touches it left unfinished, an adopt of it cut off, its file or the folder of the spaces' files that can't be read, a made space whose lists can't be read, a removed user who is in the settings file again, and whatever the store refuses (above). The answer says that nothing changed, the log why (`TestADeletionRefusedChangesNothing`).
 - **While its history is packed** (git's packing in the background, which can take minutes) it waits 5 seconds at most, as every page write waits meanwhile, then refuses: "The shed isn't deleted, and nothing changed: its history is being packed. Try again later." (`TestADeletionWaitsShortlyForAPackOnEveryStore`). A start that finishes a deletion waits as long as a pack may run.
 - **Where it can't be taken back for certain** (the disk fails while the intent is written or removed) nothing changed, but the next start may still delete the space: the answer says so, and the log which folder of `.zone/sequences` to remove before that start to keep it (`TestADeletionWhoseIntentMayStayIsToldSo`, `TestADeletionTakenBackIsToldSo`).
-- **A yes holds for the space as it was asked about**: its member list, the people it takes in and its newest version are the question's facts, so once it was reopened to others or written in it asks again (`TestAYesIsNoneOnceTheSpaceChangedOnEveryStore`). Where the newest version can't be told it is refused, nothing changed.
-- **From the intent on nobody sees the space**, a removed user added again under the name neither, whatever its file says and however long the deletion waits (`TestASpaceCertainToGoIsReadByNobodyOnEveryStore`): a private space and a home read as no one's, a made space as a closed one, at every door, as the settings' member lists say so (`MembersIn` in `go/internal/people/membership.go`, `TestAPlaceGoingIsSeenByNobody`). The settings carry which places are going, read from the open intents at the start, at each look at the spaces' files, and at once when an intent is written or removed (`goingSpaces`, `TestTheSettingsCarryThePlacesGoing`). A user whose home is going keeps their other private spaces (`TestAHomeGoingIsOpenToNoOneItsSpacesStay`); until it is finished they have no notes and no private tasks, and what they write there is refused, nothing written.
-- **Beside an intent that can't be read** no space is hidden for it, as which one it is of isn't known: a user written into `.zone/config` by hand then sees a space of theirs whose deletion it may be, and the log names the intent (saving the settings refuses a new user then, above).
+- **A yes holds for the space as it was asked about**: its member list, the people it takes in and its newest version are the question's facts, so once it was reopened to others or written in it asks again (`TestAYesIsNoneOnceTheSpaceChangedOnEveryStore`): the page says that something has changed and shows the question as it is now. Where the newest version can't be told it is refused, nothing changed.
+- **From the intent on nobody sees the space**, a removed user added again under the name neither, whatever its file says and however long the deletion waits (`TestASpaceCertainToGoIsReadByNobodyOnEveryStore`): a private space and a home read as no one's, a made space as a closed one, at every door, as the settings' member lists say so (`MembersIn` in `go/internal/people/membership.go`, `TestAPlaceGoingIsSeenByNobody`). The settings carry which places are going, read from the open intents at the start, at each look at the spaces' files, and at once when an intent is written or removed (`goingSpaces`, `TestTheSettingsCarryThePlacesGoing`). A user whose home is going keeps their other private spaces (`TestAHomeGoingIsOpenToNoOneItsSpacesStay`); until it is finished they have no notes and no private tasks, and what they write there is refused, nothing written, saying that their private pages, notes and tasks are being deleted for good, to them alone (`PrivateRefused`, `TestDoorsSayAHomeIsBeingDeleted`).
+- **Beside an intent that can't be read** no space is hidden for it, as which one it is of isn't known: a user written into `.zone/config` by hand then sees a space of theirs whose deletion it may be, and the log names the intent (saving the settings refuses a new user then, above). At a start where `.zone/sequences` can't be listed at all it is so for every open deletion: no place is known as being deleted until the folder can be listed, the log says so, and every write is refused.
 - **From the intent on it can't be undone.** The steps, each of which may run again:
 
 | Step | Locks |
@@ -765,7 +785,7 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 
 | Command on the host | Does |
 |---------------------|------|
-| `zonewiki space list` | every space with its member list; with `--member bob`, the spaces a user is in |
+| `zonewiki space list` | every space with its member list, a closed one as "closed"; with `--member bob`, the spaces a user is in |
 | `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on the folder of the name that has no space's file, where the wiki's store holds something in it (an empty folder is none to take, and on git none is: The commands in `docs/spec/users.md`) |
 | `zonewiki space members NAME +bob:reads -anna` | changes its member list |
 | `zonewiki space title NAME TEXT` | changes its title |

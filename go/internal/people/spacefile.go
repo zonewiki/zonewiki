@@ -766,6 +766,15 @@ func (b *spaceBook) PrivateKeptNames(user string) []string {
 	return out
 }
 
+// PrivateOwners: whose private spaces' files b keeps, those of users the
+// settings no longer have too, sorted; none for no book.
+func (b *spaceBook) PrivateOwners() []string {
+	if b == nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(b.private))
+}
+
 // privateCount: how many private spaces' files b keeps, those that can't
 // be read too; 0 for no book.
 func (b *spaceBook) privateCount() int {

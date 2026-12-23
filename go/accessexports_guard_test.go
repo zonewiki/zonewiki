@@ -81,7 +81,7 @@ var accessExports = []string{
 	// the doors get from its operations.
 	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.OwnUnsaved", "Access.RestoredBy", "GroupHomeText", "ImportDepth",
 	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
-	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
+	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPrivateGoing", "Access.PrivateRefused", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
 	"MsgSpaceNameTaken", "MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
 	"WritersOf",
@@ -110,6 +110,7 @@ var accessForDoors = []string{
 	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing",
 	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupHomeSlug", "Access.GroupKept",
 	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose",
+	"Access.HomeGoing", // why an assistant's user has no private folder: it is being deleted
 	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",
 	"Access.ListedAround", // the pages a tool judges a link by, and what of them the asker sees that could not be listed
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",

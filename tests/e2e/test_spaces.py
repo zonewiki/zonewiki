@@ -203,6 +203,69 @@ def test_close_a_space_and_reopen_it(bob, wiki):
     assert bob.request.get(beds).status == 200
 
 
+def closed_space(page, name, private):
+    """bob's space name, made and closed; its row under Closed."""
+    page.goto("/spaces")
+    form = page.locator(".spaces-new")
+    if private:
+        form.get_by_label("Only me").check()
+    form.locator('input[name="name"]').fill(name)
+    form.locator('input[name="title"]').fill("My " + name)
+    form.get_by_role("button", name="Make the space").click()
+    expect(page.locator(".page-seen")).to_be_visible()
+    page.goto("/spaces")
+    attr = f'data-{"private-" if private else ""}space="{name}"'
+    mine = page.locator(f".spaces-list li[{attr}]")
+    mine.locator(".space-manage summary").click()
+    mine.get_by_role("button", name="Close…").click()
+    page.locator(".space-ask").get_by_role("button", name="Yes, do it").click()
+    return page.locator(f".spaces-ended li[{attr}]")
+
+
+@pytest.mark.parametrize("private", [False, True], ids=["shared", "private"])
+@pytest.mark.parametrize("width", [1280, 390])
+def test_delete_a_closed_space_for_good_by_keyboard(bob, wiki, private, width):
+    """Delete for good… under Closed asks, with the cursor where the word is
+    typed; another word is refused and the question stays; the right one,
+    sent with Enter, deletes the space, and its row is gone. On a phone all
+    of it fits the screen."""
+    bob.set_viewport_size({"width": width, "height": 800})
+    closed = closed_space(bob, "shed", private)
+    expect(closed.get_by_role("button", name="Reopen…")).to_be_visible()
+
+    def fits():
+        assert bob.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for part in (bob.locator(".space-ask"), bob.locator(".space-ask input[name=typed]"), closed.get_by_role("button", name="Delete for good…")):
+            if part.count():
+                box = box_of(part)
+                assert box["x"] >= 0 and box["x"] + box["width"] <= width, box
+
+    fits()
+    closed.get_by_role("button", name="Reopen…").focus()
+    bob.keyboard.press("Tab")
+    expect(closed.get_by_role("button", name="Delete for good…")).to_be_focused()
+    bob.keyboard.press("Enter")
+    ask, word = bob.locator(".space-ask"), bob.get_by_label("Word to type")
+    expect(ask).to_contain_text("Delete My shed for good?")
+    expect(ask).to_contain_text("Type shed to delete it.")
+    expect(word).to_be_focused()
+    fits()
+    bob.keyboard.type("she")
+    bob.keyboard.press("Enter")
+    expect(bob.locator("p.users-error")).to_have_text("Nothing was deleted: to delete My shed for good, type shed.")
+    expect(ask).to_contain_text("Delete My shed for good?")
+    expect(word).to_be_focused()
+    fits()
+    bob.keyboard.type("shed")
+    bob.keyboard.press("Enter")
+    expect(bob.locator(".users-done")).to_have_text("My shed is deleted for good.")
+    expect(closed).to_have_count(0)
+    folder = layout.private("bob", "shed") if private else layout.space("shed")
+    assert not (wiki.root / folder).exists()
+    bob.goto("/spaces")
+    assert "shed" not in bob.content()
+
+
 def test_archive_a_space_and_unarchive_it(bob, wiki):
     """Archive under Manage…: the space leaves the Spaces menu for Archived,
     its page says under its title that it is archived and offers no Edit;

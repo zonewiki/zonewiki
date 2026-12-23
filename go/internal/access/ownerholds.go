@@ -48,5 +48,15 @@ func (ac *Access) MayPutAt(user Asker, owner Owner) error {
 	if owner.Shared() {
 		return refusal.Refuse(msgNotInMain)
 	}
+	return ac.PrivateRefused(user)
+}
+
+// PrivateRefused: why nothing private is made or changed for user, who has
+// no private place here (LacksPrivate): their home is going (HomeGoing),
+// else they weren't given it.
+func (ac *Access) PrivateRefused(user Asker) error {
+	if ac.HomeGoing(user) {
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgPrivateGoing)
+	}
 	return refusal.Refuse(MsgNoPrivate)
 }

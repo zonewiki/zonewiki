@@ -1,0 +1,154 @@
+package spaces
+
+// What Delete for good… on Spaces rests on: a removed user's rows, and the
+// question's sentences for each case.
+
+import (
+	"errors"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
+)
+
+// deleteRows: the removed users' rows user is shown.
+func deleteRows(t *testing.T, wk *spacesTestWiki, user access.Asker, sharing bool) []PrivateClosed {
+	t.Helper()
+	rows, err := wk.RemovedPrivate(&shared.Req{User: user, Sharing: sharing})
+	mustDo(t, err)
+	return rows
+}
+
+// A removed user's home and private spaces, open or closed, are rows of an
+// admin's alone, by name and owner and nothing else; none while the user is
+// there, over a lesser connection, in sharing mode, or added again.
+func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
+		spacesWriteSpace(t, wk, "~alice/open", "title = Foxglove\n")
+		spacesWriteSpace(t, wk, "~alice/torn", "ended = perhaps\n")
+		page := "# Mine\n"
+		spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+		spacesSQLiteLand(t, wk, "bob", "~/bob/home/mine.md", &page)
+		dana := access.AsUser("dana")
+		readOnly, noPrivate := dana, dana
+		readOnly.ReadOnly, noPrivate.NoPrivate = true, true
+		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 {
+			t.Fatalf("while alice is there: %v", rows)
+		}
+		alice := wk.Settings().Users["alice"]
+		delete(wk.Settings().Users, "alice")
+		want := []PrivateClosed{{"alice", ""}, {"alice", "journal"}, {"alice", "open"}}
+		if rows := deleteRows(t, wk, dana, false); !slices.Equal(rows, want) {
+			t.Errorf("dana is shown %v, want %v", rows, want)
+		}
+		for what, user := range map[string]access.Asker{"bob": access.AsUser("bob"), "read-only": readOnly, "without Private": noPrivate,
+			"narrowed": dana.WithSpaces([]string{"yard"}), "visitor": access.AsUser(store.Visitor), "alice": access.AsUser("alice")} {
+			if rows := deleteRows(t, wk, user, false); len(rows) > 0 {
+				t.Errorf("%s is shown %v", what, rows)
+			}
+		}
+		if rows := deleteRows(t, wk, dana, true); len(rows) > 0 {
+			t.Errorf("in sharing mode: %v", rows)
+		}
+		if _, err := deleteYes(t, wk, "dana", "~alice/journal", "journal"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err != nil {
+			t.Fatal(err)
+		}
+		if rows := deleteRows(t, wk, dana, false); !slices.Equal(rows, want[2:]) {
+			t.Errorf("after two deletions: %v, want %v", rows, want[2:])
+		}
+		wk.Settings().Users["alice"] = alice
+		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 || wk.DeletesSpace(dana, "~alice/open") {
+			t.Errorf("alice added again: %v", rows)
+		}
+	})
+}
+
+// An admin's row has no field for anything but the name and the owner.
+func TestAnAdminsRowHoldsNameAndOwnerAlone(t *testing.T) {
+	row := reflect.TypeFor[PrivateClosed]()
+	if row.NumField() != 2 || row.Field(0).Name != "User" || row.Field(1).Name != "Name" {
+		t.Errorf("PrivateClosed has other fields: %v", row)
+	}
+}
+
+// Another spelling of a user's name is no removed user's: nothing of the
+// user's is asked to be deleted under it.
+func TestAUsersNameSpelledOtherwiseIsNoRemovedUser(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
+		page := "# Mine\n"
+		spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+		for _, file := range []string{"~Alice", "~ALICE", "~Alice/journal"} {
+			if wk.DeletesSpace(access.AsUser("dana"), file) {
+				t.Errorf("dana deletes %s", file)
+			}
+		}
+	})
+}
+
+// The question says what holds for its case, and nothing of the others.
+func TestTheQuestionBeforeADeletionOnEveryStore(t *testing.T) {
+	const (
+		all     = " for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
+		made    = " Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look."
+		sqlites = ` The history of other spaces stays too: the older versions of pages moved from there into it, and a change made in both at once, which then says only "Change files".`
+		archive = " The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy."
+		removed = " Until you delete it, a user added again under the name alice gets it back."
+	)
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		stays := ""
+		if sqlite {
+			stays = sqlites
+		}
+		for _, c := range []struct {
+			file, user    string
+			gone, archive bool
+			want          string
+		}{
+			{"shed", "alice", false, false, "Delete The shed" + all + made + stays + " Type shed to delete it."},
+			{"shed", "dana", false, true, "Delete The shed" + all + made + stays + archive + " Type shed to delete it."},
+			{"~alice/journal", "alice", false, false, "Delete Quillwort" + all + stays + " Type journal to delete it."},
+			{"~alice/journal", "dana", false, true, "Delete the private space journal of alice" + all + stays + archive + " Type journal to delete it."},
+			{"~alice/journal", "dana", true, false, "Delete the private space journal of alice" + all + stays + removed + " Type journal to delete it."},
+			{"~alice", "dana", true, true, "Delete the home of alice" + all + stays + archive + removed + " Type alice to delete it."},
+		} {
+			of := c.file
+			if of == "~alice" {
+				of = "~alice/journal"
+			}
+			wk, _ := deleteWiki(t, sqlite, of)
+			page := "# Mine\n"
+			spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+			if c.gone {
+				delete(wk.Settings().Users, "alice")
+			}
+			if c.archive {
+				mustDo(t, os.MkdirAll(wk.StatePath("archive", "before-format-4"), 0o700))
+			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				var ask *shared.AskError
+				if _, err := wk.DeleteSpaceOp(ph, access.AsUser(c.user), c.file, "", "", deleteSearch); !errors.As(err, &ask) || ask.Text() != c.want {
+					t.Errorf("%+v is asked\n%v", c, err)
+				}
+			})
+		}
+	})
+}
+
+// Close names Delete for good as the step after it, and so does Only me of
+// a closed space's name.
+func TestClosesWordsNameDeleteForGood(t *testing.T) {
+	for _, said := range []string{string(msgPrivateSpaceEndAsk), string(msgPrivateSpaceClosed)} {
+		if !strings.Contains(said, "delete it for good") {
+			t.Errorf("doesn't name it: %s", said)
+		}
+	}
+}

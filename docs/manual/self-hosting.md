@@ -222,7 +222,7 @@ A wrong setting is an error that names its line: a running Zonewiki keeps its ol
 | `ZONE_SEMANTIC_SEARCH` | Environment | `on`: search by meaning too ([Search by meaning](search.md#search-by-meaning)); about 0.4 GB more memory, the model in the image or downloaded once (0.32 GB) |
 | `hosts` | `.zone/config` | Names Zonewiki is opened by: `wiki.example.org, nas.local` |
 | `base-url` | `.zone/config` | Zonewiki's address as people know it: `https://wiki.example.org` |
-| `git-remote` | `.zone/config` | A remote to push the history to ([Your data](your-data.md#backups)) |
+| `git-remote` | `.zone/config` | Does nothing now: each space has a repository of its own ([Pushing to a git remote](your-data.md#pushing-to-a-git-remote)) |
 | `locale` | `.zone/config` | How dates read and when weeks start: `de-AT` |
 | `date-format` | `.zone/config` | `iso`: dates as `2026-11-19` |
 | `timezone` | `.zone/config` | The wiki's timezone: `Europe/Vienna`; an admin sets it in the browser too ([The wiki's timezone](teams.md#the-wikis-timezone)) |
@@ -446,7 +446,7 @@ Run them on the machine Zonewiki runs on: `./run.sh …` in a container, `zonewi
 | `./run.sh user group NAME +dev -design` | Put a user in a group, or take them out |
 | `./run.sh user disable NAME` | They can't sign in; `user enable NAME` undoes it |
 | `./run.sh user shared NAME` | An account several people sign in to: its password and token can't be changed in the browser; `--remove` undoes it |
-| `./run.sh user remove NAME` | Remove a user; their private pages stay on disk |
+| `./run.sh user remove NAME` | Remove a user; their private pages stay on disk until an admin [deletes them for good](teams.md#deleting-a-space-for-good) |
 | `./run.sh user list` | The users, their roles and who has a token |
 | `./run.sh group list` | The groups, what each includes, their owners and who is in each |
 | `./run.sh group includes product +dev +design` | Make a group of groups: who is in `dev` or `design` is in `product` too |

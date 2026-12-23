@@ -1181,6 +1181,7 @@ Zonewiki keeps a draft of theirs, what news they had seen or what they watched (
 or a list or a task names them: a list's owners (any owner's list: the shared ones, every space's, each user's), a task's assignee or follower, which is all a member who only read leaves; a closed made space's count too, as it may be opened again, a closed private space's don't, as they are its owner's alone; a task file or a list registry that can't be read may name them, so it takes the name too, logged (`namedInTasks`: `Store.EveryOwner`, `EveryStrict`, `ReadListsStrict`).
 An address that got an account meanwhile is refused too ("There is an account with your address already: sign in with it.").
 Removing a user keeps their private pages, tasks and lists, and their comments and history, so a stranger signing up under the name would get all of it; an admin may still give the name again (`user add`, an invite).
+The private spaces and the home go only when an admin deletes them for good, under **Closed** on **Spaces** (A space deleted for good in `docs/spec/spaces.md`), as `zonewiki user remove` says too.
 Then the account is made in the settings file, as theirs in the log: their password's hash, `role` (`signup-role`; nothing for an editor, the default), `email` and, with `signup-approval`, `pending = yes`.
 Without approval they are signed in and go to the home page; with it, the page says their account waits for an admin.
 
@@ -1773,6 +1774,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | **Manage…**: Changes to its member list | whoever is in it, and who manages it (a member who doesn't own has Manage… for this alone) | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpacesChanges`, the log read once for all the spaces the page lists); and who came into it and left it by a change of the settings elsewhere, to a group it names (also by way of a group of groups) or to who is an admin where it names `admins`, with who made it (`logPeopleMoved`, from `saveConfig`); so an admin who lets themselves in, and out again, directly or through a group, is seen to. Nobody else reads them, a closed space's nobody: who came into it and left it meanwhile is read once it is reopened |
 | **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
 | **Closed**: Reopen… | a closed space's owners as its list stands; an admin | asks who will see it again, then opens it as it was (A space closed, below) |
+| **Closed**: Delete for good… | the same; an admin also of a removed user's private spaces and home | asks what goes and stays and for its name to be typed, then erases it with its history (A space deleted for good in `docs/spec/spaces.md`) |
 
 **The box to add an entry completes** as the task app's tags do (`attachTagAc` in `js/taskutil.js`, its keys and look): a user's name, `everyone` and `admins` as you type, a group after `@`; ↑ and ↓ choose, Tab, Enter or a click takes the suggestion as an entry with the role beside the box, Escape closes the list, and Backspace in the empty box takes the last entry off.
 A name ended by a comma or a space, or Enter, is an entry at once too; on an admin's page, which knows every name an entry may have, one that names no user and no group is marked in the server's words ("ghost names no user or group of this wiki.") before the form is sent, and the server still judges it; a name typed by hand that the page doesn't offer is taken as before.
@@ -1871,7 +1873,7 @@ Nothing else lists it: not the Spaces menu, search's Where, a new page's, an imp
 
 **A space whose file says `ended = private` is closed for good**: nobody reopens it, an admin neither.
 Nobody reads it, its history or its Deleted Pages, its owner neither.
-Under Closed it is marked "closed for good", to its owner and an admin, with no **Reopen…** and no link; a change is refused with "The shed is closed for good: it can't be reopened, and nothing in it changes."
+Under Closed it is marked "closed for good", to its owner and an admin, with **Delete for good…**, no **Reopen…** and no link; a change is refused with "The shed is closed for good: it can't be reopened, and nothing in it changes."
 To anyone else, its other members too, it is a space that isn't there.
 
 **Reopen…** asks first, as it shows the space to people again: "Reopen The garden? alice, bob will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections." (`RestoreSpaceOp`, `restoreAsk`), and where it has task lists "Its task lists #chores (1 open task) come back as they were.", counted to an admin who isn't one of its owners.

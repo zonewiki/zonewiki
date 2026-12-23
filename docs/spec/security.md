@@ -117,8 +117,8 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
   Name only sites you trust there: a page's CSS can tell a named site which names stand in the reader's view of the page (A page loads nothing from other hosts, below).
 - **Git is the undo, a remote the backup.**
   Every change made through Zonewiki is a commit (an assistant's marked by its `Assistant` trailer), and Changes, history and Deleted pages bring things back.
-  Set `git-remote` and push now and then.
-  The remote has everything but `.zone/` (the users and settings in `config`, the session key, the assistants' connections), so keep a copy of that folder too (Backups in `docs/spec/deployment.md`).
+  Give each space's repository a remote with git and push now and then (A git remote in `docs/spec/deployment.md`; the setting `git-remote` does nothing).
+  The remotes have everything but `.zone/` (the users and settings in `config`, the session key, the assistants' connections), so keep a copy of that folder too (Backups in `docs/spec/deployment.md`).
 - **Treat the wiki folder, its git history and remote, and every backup as confidential.**
   They hold everything, every user's private pages included, and a backup of the folder holds the password hashes too.
 
@@ -746,6 +746,7 @@ The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki tha
 ### Not there for who doesn't see it
 
 The judge of a clone (`clonesStore` in `go/internal/access/clone.go`) asks the store's table of repositories only once the settings say the asker finds the space, so the store isn't asked for a space they don't see. Whether that space is made, merely listed, or not there at all, the clone is not there alike (`TestACloneOfAnUnseenPlaceIsNotThere` pins these answers; the order is by the code, which no test observes).
+It is judged once, as the request begins: a pack already asked for when the space is closed, or its reader taken out, is sent to its end (at most ten minutes, `clonePackTimeout`), and the next request finds nothing.
 
 ## Host and Origin
 

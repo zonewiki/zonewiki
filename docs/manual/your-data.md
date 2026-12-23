@@ -117,20 +117,26 @@ If the machine crashes or loses power, the last seconds of changes can be lost, 
 |-----|--------------|
 | Copy the folder while Zonewiki is stopped (`./run.sh down`) | Everything, consistent |
 | A snapshot of the disk (a NAS's snapshots, ZFS, btrfs) | Everything, consistent, without stopping Zonewiki |
-| `git push` to a remote | Pages, uploads and tasks with all their history, but not `.zone/` |
+| `git push` of each space to a remote | Its pages, uploads and tasks with all their history, but not `.zone/` |
 
 A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway, so stop Zonewiki first or use a snapshot.
 
 ### Pushing to a git remote
 
-To push the history elsewhere, whoever runs the server sets a remote once:
+Each space is a git repository of its own in the wiki folder: `main/`, `garden/`, `~/anna/home/`.
+To push one elsewhere, give it a remote with git, as the user Zonewiki runs as:
 
 ```bash
-./run.sh config set git-remote git@github.com:anna/wiki.git
+cd main
+git remote add origin git@github.com:anna/wiki.git
+git push origin HEAD
 ```
 
-Then `git push origin` in the wiki folder copies everything committed; changes not committed yet aren't in it.
+Do the same in each space you want to push, each to a remote of its own.
+The push copies everything committed; changes not committed yet aren't in it.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
+
+The setting `git-remote` of earlier versions does nothing now; if it is still set, the log says at each start that it is ignored.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
@@ -147,6 +153,13 @@ The files must belong to the user Zonewiki runs as, and `.zone/config` and `.zon
 The details are in [Backups](../spec/deployment.md#backups).
 
 Treat every backup as you treat the wiki: it holds every user's private pages, and a copy of the folder holds the password hashes too.
+
+## Deleting for good
+
+Deleted pages stay in the history, so a page deleted is never quite gone.
+To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
+Backups, exports and clones made before still hold it, so delete those too if it must be gone everywhere.
+A wiki that came from an earlier version also keeps a copy from before the change in `.zone/archive/before-format-4`; whoever runs the server can delete that folder once all is well.
 
 ## Moving to another Zonewiki
 
@@ -176,7 +189,7 @@ Afterwards:
 
 - Everyone signs in again; what each person watches, has read and wants mailed moves with the wiki.
 - An assistant connected by signing in connects again, at the new address; one with a token needs only the new address.
-- Set the server's settings again: `hosts`, `git-remote`, `storage-max` ([Where settings live](self-hosting.md#where-settings-live)).
+- Set the server's settings again: `hosts`, `storage-max` ([Where settings live](self-hosting.md#where-settings-live)).
 - The **Usage** page counts from nothing.
 - Open invite and reset links are void: make new ones.
 

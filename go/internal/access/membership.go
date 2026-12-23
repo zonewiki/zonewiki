@@ -730,6 +730,13 @@ func (ac *Access) givenPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && limitReaches(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
+// HomeGoing: the deletion for good of user's own home, begun while they
+// were no user of the wiki, is certain and not finished: why it isn't there
+// for them (LacksPrivate), though their connection was given it.
+func (ac *Access) HomeGoing(user Asker) bool {
+	return ac.givenPrivate(user) && ac.SettingsUnder(user).SpaceGoneIn(place.Place{Kind: place.OfUser, Name: user.Name})
+}
+
 // ownSpaceGone: p is a private space user would have, but its file is gone,
 // it is closed or its deletion for good is certain (SpaceGoneIn).
 func (ac *Access) ownSpaceGone(p place.Place, user Asker) bool {

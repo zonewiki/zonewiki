@@ -13,7 +13,8 @@
     space and the entries that name no one; under Closed the closed spaces
     the user may reopen (an admin's every one), by title and name alone, or
     closed for good, and the closed private ones, the user's own by title and
-    name, to an admin another user's by its name and owner alone (spacesweb.go; a member list's field is a row per
+    name, to an admin another user's, and a removed user's with their home, by
+    its name and owner alone, each with Delete for good… (spacesweb.go; a member list's field is a row per
     entry with its role chosen, completing the names of .Names, js/rolepick.js; docs/spec/users.md, Making and
     managing a space, A space closed). A space's name links to its pages
     only for who is in it. */ -}}
@@ -117,6 +118,11 @@
       <button type="submit" class="btn">Reopen…</button>
     </form>
     {{- end}}
+    {{- if .Deletes}}
+    <form method="post" action="/spaces/{{$s.Name}}/delete" class="space-delete">
+      <button type="submit" class="btn btn-danger">Delete for good…</button>
+    </form>
+    {{- end}}
   </li>
 {{- end}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
@@ -130,7 +136,10 @@
 <form method="post" action="{{.Action}}" class="users-error space-ask" role="alert">
   <p>{{.Text}}</p>
   {{- range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
-  <button type="submit" class="btn btn-danger">Yes, do it</button> <a href="/spaces" class="btn">Cancel</a>
+  {{- if .Typed}}
+  <p class="group-form"><label>Word to type <input type="text" name="typed" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required></label></p>
+  {{- end}}
+  <button type="submit" class="btn btn-danger">{{if .Typed}}Delete for good{{else}}Yes, do it{{end}}</button> <a href="/spaces" class="btn">Cancel</a>
 </form>
 {{- end}}
 <p>The spaces you are in. Whoever is in a space sees everything in it: its pages, uploads, lists and history.</p>
@@ -232,17 +241,22 @@
 <p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. {{if $.TakesFolders}}Give one a file on the host (<code>zonewiki space add NAME --existing-folder +ENTRY…</code>: its pages and history become the members'), or move the folder.{{else}}On the host, move the folder out of the wiki's, or, where it holds a git repository of your own, make it a space (<code>zonewiki space adopt NAME +ENTRY…</code>: its pages and history become the members').{{end}}</p>
 {{- end}}
 {{- end}}
-{{- if or .Ended .EndedOwn .EndedOthers}}
+{{- if or .Ended .EndedOwn .EndedOthers .Removed}}
 <h2 id="closed-spaces">Closed</h2>
-<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone.</p>
+<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone. Deleted for good, one is erased with its whole history.</p>
 <ul class="groups-list spaces-list spaces-ended">
-  {{- range .Ended}}{{template "ended" (dict "S" .)}}{{end}}
+  {{- range .Ended}}{{template "ended" (dict "S" . "Deletes" (index $.Deletes .Name))}}{{end}}
   {{- range .EndedOwn}}
   <li data-private-space="{{.Name}}">
     <span class="group-name">🔒 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>
     </form>
+    {{- if index $.Deletes (print "~" $.User "/" .Name)}}
+    <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/delete" class="space-delete">
+      <button type="submit" class="btn btn-danger">Delete for good…</button>
+    </form>
+    {{- end}}
   </li>
   {{- end}}
   {{- range .EndedOthers}}
@@ -251,6 +265,20 @@
     <span class="group-who"><span class="user-you">private space of {{.User}}</span></span>
     <form method="post" action="/spaces/private/{{.User}}/{{.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>
+    </form>
+    {{- if index $.Deletes (print "~" .User "/" .Name)}}
+    <form method="post" action="/spaces/private/{{.User}}/{{.Name}}/delete" class="space-delete">
+      <button type="submit" class="btn btn-danger">Delete for good…</button>
+    </form>
+    {{- end}}
+  </li>
+  {{- end}}
+  {{- range .Removed}}
+  <li data-private-space="{{.Name}}" data-owner="{{.User}}">
+    <span class="group-name">🔒 {{if .Name}}{{.Name}}{{else}}home of {{.User}}{{end}}</span>
+    <span class="group-who"><span class="user-you">{{if .Name}}private space of {{.User}} {{end}}(removed)</span></span>
+    <form method="post" action="/spaces/private/{{.User}}{{with .Name}}/{{.}}{{end}}/delete" class="space-delete">
+      <button type="submit" class="btn btn-danger">Delete for good…</button>
     </form>
   </li>
   {{- end}}

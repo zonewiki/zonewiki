@@ -484,6 +484,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
 | `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Move to space…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
+| `tests/test_spaces_deleted.py` | spaces.md | A space deleted for good on Spaces: who is offered it and does it, the word typed, a wrong one and an old question, a removed user's rows, which tell an admin name and owner alone |
 | `tests/test_spaces_closed.py` | users.md | A space closed: nobody opens its pages, history or files, everything stays on disk, its owner and an admin alone find it, under Closed, by its title and name; Reopen, asked first, and who may; its lists and tasks close with it and come back; twins: to who may not reopen it, its members too, every route and tool that reads or changes it or its past answers as for a name no space has |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_js_guards.py` | testing.md | Guards (above): ESLint and the type check over the browser's code, and HTML set from text counted per file |

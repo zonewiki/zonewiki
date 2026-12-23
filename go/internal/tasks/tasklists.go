@@ -163,7 +163,7 @@ func (tk *Tasks) inboxRefused(user access.Asker) error {
 	case tk.PrivateFolder(user) == "":
 		return refusal.Refuse(MsgTaskNoInbox)
 	case tk.LacksPrivate(user):
-		return refusal.Refuse(msgNoPrivate)
+		return tk.PrivateRefused(user)
 	}
 	return nil
 }
@@ -776,7 +776,7 @@ func (tk *Tasks) newListOwner(user access.Asker, private bool, group string) (ac
 	case tk.PrivateFolder(user) == "":
 		return taskmodel.SharedOwner(), refusal.Refuse(msgListPrivateNameless)
 	case tk.LacksPrivate(user):
-		return taskmodel.SharedOwner(), refusal.Refuse(msgNoPrivate)
+		return taskmodel.SharedOwner(), tk.PrivateRefused(user)
 	case space == "":
 		return taskmodel.UserOwner(user.Name), nil
 	}

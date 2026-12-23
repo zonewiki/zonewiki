@@ -502,6 +502,9 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return q + ": " + w.spaces + " holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
+	if tl.wk.Access.HomeGoing(user) {
+		return q + ": " + w.users + " holds the users' private folders, and yours is being deleted for good"
+	}
 	if tl.wk.Access.LacksPrivate(user) {
 		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"
 	}

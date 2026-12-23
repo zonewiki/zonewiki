@@ -31,6 +31,15 @@ func (sps *Spaces) MayMakePrivateSpace(user access.Asker) bool {
 // WriteSpaceFile and LockSpaceFile name it, ~<user>/<name>.
 func PrivateSpaceFile(user, name string) string { return place.UserMark + user + "/" + name }
 
+// HomeFile: user's home as DeleteSpaceOp names it, which has no file; "",
+// no space's name, where user is no single name.
+func HomeFile(user string) string {
+	if strings.Contains(user, "/") {
+		return ""
+	}
+	return place.UserMark + user
+}
+
 // privateSpaceNameRefused: why the space's name name (SpaceName) can't be
 // a new private space's (MakeablePrivateSpaceName): index, its home
 // page's, or home, its user's personal space's; nil where it can.

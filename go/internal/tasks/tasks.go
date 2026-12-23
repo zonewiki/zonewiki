@@ -1213,7 +1213,7 @@ func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 	}
 	to := u.To
 	if to.Owner.Personal() && tk.LacksPrivate(user) {
-		return refusal.Refuse(msgNoPrivate)
+		return tk.PrivateRefused(user)
 	}
 	if to.List != "" {
 		l, ok := lists[tasksyntax.TaskListRef(to, lists)]

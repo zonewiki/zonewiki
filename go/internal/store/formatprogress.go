@@ -224,6 +224,13 @@ const FormatStageDirName = "format-stage"
 // root entries and its old .zone.
 const FormatArchiveDirName = "archive/before-format-4"
 
+// FormatArchiveKept: the copy of the wiki from before its change of format
+// (FormatArchiveDirName) is there, or whether it is can't be told.
+func (st *Store) FormatArchiveKept() bool {
+	_, err := os.Lstat(filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(FormatArchiveDirName)))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
 // formatArchiveLeft: for a wiki in format n, below 4, an error where the
 // archive a switch leaves is there (the tombstone lost: the spaces have
 // their own repositories) or can't be looked for; nil where it isn't.

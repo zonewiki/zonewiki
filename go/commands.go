@@ -779,7 +779,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if dirs = append(dirs, beside...); len(dirs) == 0 {
 		return 0
 	}
-	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", strings.Join(dirs, "/, "))
+	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. An admin deletes them with Delete for good… under Closed on Spaces; added again, %s has them back.\n", strings.Join(dirs, "/, "), c.name)
 	return 0
 }
 
