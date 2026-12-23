@@ -1497,13 +1497,17 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 }
 
 // notePages: the pages a note can be linked from or appended to, those
-// the reader writes, by slug.
+// the reader writes, by slug; titled as listed (ListedTitle). A space that
+// can't be listed takes no other's away (StatsApart).
 func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
-	for _, p := range rq.PageFiles(sv.wk.Shared) {
+	stats, _, err := rq.StatsApart(sv.wk.Shared)
+	if err != nil {
+		oplog.Logf("a note's page choices couldn't be listed: %v", err)
+	}
+	for _, p := range stats {
 		if !sv.wk.Access.IsQuicknote(p.Slug) && !sv.wk.Pages.HiddenPage(rq, p.Slug) && sv.wk.Access.CanWrite(rq.Who(), p.Slug) {
-			t, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
-			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})
+			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: sv.wk.Pages.ListedTitle(rq, p)})
 		}
 	}
 	sort.Slice(pages, func(i, j int) bool {

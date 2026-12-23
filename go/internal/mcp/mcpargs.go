@@ -397,6 +397,18 @@ func (tl *Tools) linkPages(user asker.Asker) linkPages {
 	return linkPages{files, slugs, unlisted}
 }
 
+// linkStats: linkPages for what also asks every page for its links
+// (FindBacklinks): the pages with their stamps (Access.StatsAround), and
+// what a link is judged by, its files left empty.
+func (tl *Tools) linkStats(user asker.Asker) ([]pagefiles.PageStat, linkPages) {
+	stats, unlisted := tl.wk.Access.StatsAround(user)
+	slugs := make(map[string]bool, len(stats))
+	for _, p := range stats {
+		slugs[p.Slug] = true
+	}
+	return stats, linkPages{slugs: slugs, unlisted: unlisted}
+}
+
 // dead: the links of missing (missingLinks) that lead to no page, A–Z;
 // unsure where one of them leads into a folder that couldn't be listed.
 func (lp linkPages) dead(missing map[string]string) (links []string, unsure bool) {
@@ -743,7 +755,8 @@ func foldersSaid(rs []reached) string {
 
 // similarPages: existing pages whose title or file name is close to a new
 // page's, so the model notices it may be extending a page rather than
-// starting one.
+// starting one. Who may find one (CanFind) is asked last, of those close
+// alone: their titles are as listed (ListedTitle).
 func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageRef {
 	norm := func(names ...string) []string {
 		var out []string
@@ -756,11 +769,13 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 	}
 	want := norm(title, lastPart(slug))
 	var found []wiki.PageRef
-	for _, p := range tl.wk.Access.VisiblePages(user) {
+	stats, _ := tl.wk.Access.StatsAround(user)
+	rq := &shared.Req{User: user}
+	for _, p := range stats {
 		if p.Slug == slug {
 			continue
 		}
-		otherTitle, _ := tl.wk.Pages.PageMeta(p.Path, p.Slug)
+		otherTitle := tl.wk.Pages.ListedTitle(rq, p)
 		close := false
 		for _, b := range norm(otherTitle, lastPart(p.Slug)) {
 			similar := textsearch.SimilarTo(b)
@@ -772,6 +787,7 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 			found = append(found, wiki.PageRef{Slug: p.Slug, Title: otherTitle})
 		}
 	}
+	found = slices.DeleteFunc(found, func(p wiki.PageRef) bool { return !tl.wk.Access.CanFind(user, p.Slug) })
 	sort.Slice(found, func(i, j int) bool {
 		if found[i].Slug != found[j].Slug {
 			return found[i].Slug < found[j].Slug

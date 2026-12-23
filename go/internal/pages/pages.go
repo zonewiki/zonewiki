@@ -453,18 +453,18 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	return counts
 }
 
-// FindBacklinks: those of files (Access.ListedAround) with a link to slug,
-// A–Z by title.
-func (pg *Pages) FindBacklinks(slug string, files []pagefiles.PageFile) []pagefiles.PageRef {
+// FindBacklinks: those of listed (Access.StatsAround) with a link to slug,
+// A–Z by title, each page's entry by the stamp of that listing (MetaAt).
+// Whoever may see them: its caller asks that of each, after this.
+func (pg *Pages) FindBacklinks(slug string, listed []pagefiles.PageStat) []pagefiles.PageRef {
 	var out []pagefiles.PageRef
 	pg.fillPageMeta(context.Background())
-	for _, p := range files {
+	for _, p := range listed {
 		if p.Slug == slug {
 			continue
 		}
-		title, targets := pg.PageMeta(p.Path, p.Slug)
-		if targets[slug] {
-			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: title})
+		if e := pg.MetaAt(context.Background(), p.Slug, p.At); e.Targets[slug] {
+			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })

@@ -114,6 +114,7 @@ var accessForDoors = []string{
 	"Access.HomeGoing", // why an assistant's user has no private folder: it is being deleted
 	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembersTo",
 	"Access.ListedAround", // the pages a tool judges a link by, and what of them the asker sees that could not be listed
+	"Access.StatsAround",  // the same with each page's stamp, for a tool that asks every page's title or links
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
 	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",

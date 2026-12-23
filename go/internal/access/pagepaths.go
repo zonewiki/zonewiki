@@ -325,13 +325,42 @@ func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
 // no other's pages away, in a store that keeps the wiki whole too; one
 // they don't see is in the log alone.
 func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
+	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
+		return ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return see(storage.PageInfo{Slug: slug}) })
+	}, func(pi storage.PageInfo) { pages = append(pages, ac.pageFile(pi.Slug)) })
+	return pages, unlisted
+}
+
+// StatsAround: ListedAround with each page's times and stamp, for what goes
+// on to every page's title or links, so that no space is asked again for
+// each. A page whose file is there but couldn't be looked at
+// (storage.Skipped's Unread) is among them without a stamp, so that no link
+// to it is called broken; its text is read, or not, when it is asked for.
+func (ac *Access) StatsAround(user Asker) (pages []pagefiles.PageStat, unlisted []string) {
+	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
+		err := ac.wikiPages().List(context.Background(), in, see)
+		if skipped, ok := storage.SkippedOf(err); ok {
+			for _, slug := range skipped.Unread {
+				see(storage.PageInfo{Slug: slug})
+			}
+		}
+		return err
+	}, func(pi storage.PageInfo) {
+		pages = append(pages, pagefiles.PageStat{PageFile: ac.pageFile(pi.Slug), Mtime: pi.Modified, Created: pi.Created, At: pi.At})
+	})
+	return pages, unlisted
+}
+
+// around: ListedAround's listings, each made by pages, every page they give
+// handed to add once; and its unlisted.
+func (ac *Access) around(user Asker, pages func(storage.Scope, func(storage.PageInfo) bool) error, add func(storage.PageInfo)) (unlisted []string) {
 	ac.PageWalks.Add(1)
 	there := map[string]bool{}
 	list := func(in storage.Scope) error {
-		err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool {
-			if !there[slug] {
-				there[slug] = true
-				pages = append(pages, ac.pageFile(slug))
+		err := pages(in, func(pi storage.PageInfo) bool {
+			if !there[pi.Slug] {
+				there[pi.Slug] = true
+				add(pi)
 			}
 			return true
 		})
@@ -344,19 +373,19 @@ func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted
 		return err
 	}
 	if list(storage.Whole()) == nil {
-		return pages, nil
+		return nil
 	}
 	parts, err := ac.seenParts(user)
 	if err != nil {
 		oplog.Logf("the places %q sees couldn't be told: %v", user.Name, err)
-		return pages, []string{""}
+		return []string{""}
 	}
 	for _, folder := range slices.Sorted(maps.Keys(parts)) {
 		if list(parts[folder]) != nil {
 			unlisted = append(unlisted, folder)
 		}
 	}
-	return pages, unlisted
+	return unlisted
 }
 
 // seenParts: what user sees of the wiki in the parts that are listed each

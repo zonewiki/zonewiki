@@ -702,9 +702,9 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	listed := tl.linkPages(user)
+	stats, listed := tl.linkStats(user)
 	var linking []wiki.PageRef
-	for _, b := range tl.wk.Pages.FindBacklinks(slug, listed.files) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug, stats) {
 		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b)
 		}

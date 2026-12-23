@@ -44,9 +44,9 @@ import (
 // Of the pages user finds (CanFind); a link to one they don't isn't broken.
 // Where a part they see couldn't be listed it says so (linkPages).
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
-	listed := tl.linkPages(user)
+	stats, listed := tl.linkStats(user)
 	var linking []string
-	for _, b := range tl.wk.Pages.FindBacklinks(slug, listed.files) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug, stats) {
 		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b.Slug)
 		}
