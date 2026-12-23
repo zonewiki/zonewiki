@@ -56,10 +56,10 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // mailReset mails a reset link to the user typed names, if they may have
-// one (ResetTarget) under the newest settings and the limits allow; else
+// one (ResetTarget) under the settings in effect and the limits allow; else
 // it does nothing, which only the log says.
 func (sv *Server) mailReset(typed string) {
-	s := sv.wk.Store.LatestSettings()
+	s := sv.wk.Store.Settings()
 	u := spaces.ResetTarget(s, typed)
 	if u == nil {
 		return

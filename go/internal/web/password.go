@@ -30,12 +30,12 @@ type passwordView struct {
 	Error          string // why it wasn't
 }
 
-// passwordOwner: whose password the request's is about, as the latest
-// settings have them: the user signed in. ok false: no user is signed in,
+// passwordOwner: whose password the request's is about, as the settings
+// in effect have them: the user signed in. ok false: no user is signed in,
 // or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
 func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
-	u := passwordUser(sv.wk.Store.LatestSettings(), userOf(r).Name)
+	u := passwordUser(sv.wk.Store.Settings(), userOf(r).Name)
 	if u == nil {
 		return "", "", false, false
 	}

@@ -58,7 +58,7 @@ func (sps *Spaces) mayLeave(user access.Asker, group string) bool {
 // space's list that already names it is taken out before the settings are
 // written (saveConfig): the group is in no space until a list names it.
 func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
-	s := sps.LatestSettings()
+	s := sps.Settings()
 	if !sps.mayMakeGroup(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
@@ -101,7 +101,7 @@ func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (stri
 // keeps an owner unless an admin takes the last out (it is an admin's
 // then, as a group made on the host). Returns who is no longer in it.
 func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
-	before := sps.LatestSettings()
+	before := sps.Settings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !sps.managesGroup(user, group) {
 		return nil, refusal.ErrNotFound
 	}
@@ -131,7 +131,7 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 	if err != nil {
 		return nil, err
 	}
-	return LeftGroup(before, sps.LatestSettings(), group), nil
+	return LeftGroup(before, sps.Settings(), group), nil
 }
 
 // LeaveGroupOp takes user out of group, for themselves: the group's name
@@ -192,7 +192,7 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // taken out first. A connection's limit names spaces, not groups, so it
 // stays as it is.
 func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
-	s := sps.LatestSettings()
+	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {
 		return "", refusal.ErrNotFound
 	}
@@ -246,7 +246,7 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 // has no pages, so nothing else is asked; a group another includes is an
 // admin's to end (GroupKept).
 func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
-	s := sps.LatestSettings()
+	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !sps.managesGroup(user, group) {
 		return refusal.ErrNotFound
 	}

@@ -64,7 +64,7 @@ func TestAResetLinkIsNotForALaterUserOfTheName(t *testing.T) {
 			if _, err := wk.UseLink(link, "taken-over"); err == nil || !strings.Contains(err.Error(), "for a new one") {
 				t.Errorf("the former bob's link used: %v", err)
 			}
-			if !people.CheckPassword("bob-pw", wk.LatestSettings().Users["bob"].PasswordHash) {
+			if !people.CheckPassword("bob-pw", wk.Settings().Users["bob"].PasswordHash) {
 				t.Error("the former bob's link set the new bob's password")
 			}
 		})
@@ -92,7 +92,7 @@ func TestAResetLinkEndsWithThePasswordItWasMadeFor(t *testing.T) {
 	if _, err := wk.UseLink(link, "bobs-third"); err == nil {
 		t.Error("the link was used twice")
 	}
-	token, err := wk.MakeLink(wk.LatestSettings(), "reset", "bob", "", "alice")
+	token, err := wk.MakeLink(wk.Settings(), "reset", "bob", "", "alice")
 	if err != nil {
 		t.Fatal(err)
 	}

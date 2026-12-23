@@ -327,7 +327,7 @@ func (sps *Spaces) wasRemoved(name string) bool {
 // an admin. A name that is taken, or isn't one, is refused with a
 // message for the form, and the link stays.
 func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
-	s := sps.LatestSettings()
+	s := sps.Settings()
 	links, _ := sps.ReadLinks()
 	switch {
 	case !place.UserNameRE.MatchString(name):

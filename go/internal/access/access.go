@@ -319,10 +319,8 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 // goneFrom: the settings in effect, where user can't sign in under them
 // (AccountGone); nil elsewhere, or where user is asked under a set.
 func (ac *Access) goneFrom(user Asker) *people.Settings {
-	for _, s := range []*people.Settings{ac.Settings(), ac.LatestSettings()} {
-		if user.Under == nil && s != nil && s.Users != nil && AccountGone(s, user.Name) {
-			return s
-		}
+	if s := ac.Settings(); user.Under == nil && s != nil && s.Users != nil && AccountGone(s, user.Name) {
+		return s
 	}
 	return nil
 }

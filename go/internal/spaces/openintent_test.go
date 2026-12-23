@@ -127,13 +127,13 @@ func TestAnUnreadIntentLetsNoUserCome(t *testing.T) {
 	}
 	openIntentUnread(t, wk, id)
 	err := openIntentUsers(wk, zoe)
-	if err == nil || wk.LatestSettings().Users["zoe"] != nil {
+	if err == nil || wk.Settings().Users["zoe"] != nil {
 		t.Fatalf("zoe was made: %v", err)
 	}
 	if strings.Contains(err.Error(), "or remove it") || !strings.Contains(err.Error(), "Don't remove") {
 		t.Errorf("said: %v", err)
 	}
-	if err := openIntentUsers(wk, func(f *settingsfile.File) { f.RemoveUser("bob") }); err != nil || wk.LatestSettings().Users["bob"] != nil {
+	if err := openIntentUsers(wk, func(f *settingsfile.File) { f.RemoveUser("bob") }); err != nil || wk.Settings().Users["bob"] != nil {
 		t.Errorf("bob isn't removed: %v", err)
 	}
 	if err := os.RemoveAll(filepath.Join(wk.StatePath("sequences"), id)); err != nil {

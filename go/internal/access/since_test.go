@@ -37,7 +37,7 @@ func sinceBefore(t *testing.T, ac *Access, change func()) Asker {
 	bob, before := AsUser("bob"), ac.Settings()
 	bob.Since = before
 	change()
-	if ac.Settings() == before || ac.LatestSettings() != ac.Settings() {
+	if ac.Settings() == before {
 		t.Fatal("the change isn't in effect")
 	}
 	return bob

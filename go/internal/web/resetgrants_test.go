@@ -54,7 +54,7 @@ func TestACodeOfAnOldPasswordMakesNoConnection(t *testing.T) {
 	if tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, newPassword); tok != "" {
 		t.Error("a code of the old password made a connection")
 	}
-	stamp = web(wk).passwordStamp(wk.Store.LatestSettings(), "alice")
+	stamp = web(wk).passwordStamp(wk.Store.Settings(), "alice")
 	if tok := resetGrantsExchange(t, wk, access.AuthCode{Stamp: stamp}, func() {}); tok == "" {
 		t.Error("a code of the password in effect made no connection")
 	}
@@ -62,7 +62,7 @@ func TestACodeOfAnOldPasswordMakesNoConnection(t *testing.T) {
 
 // The stamp is asked under the connections' lock: a new password set
 // while the connection is written (here from the first clock call under
-// ChangeGrants, once the newest set holds it) makes none, where a check
+// ChangeGrants, once the set in effect holds it) makes none, where a check
 // before the lock had seen the old one and let it through.
 func TestACodeWhosePasswordChangesUnderTheLockMakesNoConnection(t *testing.T) {
 	wk := raceWiki(t)
@@ -79,7 +79,7 @@ func TestACodeWhosePasswordChangesUnderTheLockMakesNoConnection(t *testing.T) {
 			go func() { defer close(changed); newPassword() }()
 			// The reload ends gone users' connections under this lock after
 			// it published the set: wait for the set, not for the reload.
-			for deadline := time.Now().Add(10 * time.Second); web(wk).passwordStamp(wk.Store.LatestSettings(), "alice") == stamp; {
+			for deadline := time.Now().Add(10 * time.Second); web(wk).passwordStamp(wk.Store.Settings(), "alice") == stamp; {
 				if time.Now().After(deadline) {
 					t.Error("the new password never came")
 					break

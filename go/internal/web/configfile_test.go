@@ -103,7 +103,7 @@ func TestASecondSetupSetsNothing(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	web(wk).NewHandler().ServeHTTP(w, req)
-	if wk.Store.LatestSettings().Users["mallory"] != nil {
+	if wk.Store.Settings().Users["mallory"] != nil {
 		t.Errorf("a second setup made an admin: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }

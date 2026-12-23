@@ -181,7 +181,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		v.Error = setupErrorSaid(err)
 		return false
 	}
-	if sv.wk.Store.LatestSettings().Users[name] == nil {
+	if sv.wk.Store.Settings().Users[name] == nil {
 		v.Error = setupNotInEffect(before, sv.wk.Store.SettingsError())
 		return false
 	}

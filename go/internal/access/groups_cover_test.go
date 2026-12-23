@@ -44,7 +44,7 @@ func groupCoverErrText(err error) string {
 func TestMayLeaveCover(t *testing.T) {
 	t.Parallel()
 	ac := groupCoverWiki(t)
-	s := ac.LatestSettings()
+	s := ac.Settings()
 	for _, c := range []struct {
 		user  Asker
 		group string

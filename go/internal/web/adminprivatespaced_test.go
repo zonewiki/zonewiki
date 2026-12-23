@@ -99,7 +99,7 @@ func TestAdminRemovalSaysWhatStays(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		sv.writesPages(sv.userRemoveRoute)(w, r)
-		if w.Code != http.StatusSeeOther || sv.wk.Store.LatestSettings().Users[c.name] != nil {
+		if w.Code != http.StatusSeeOther || sv.wk.Store.Settings().Users[c.name] != nil {
 			t.Errorf("%s, the listing failing %v: %d, not removed: %.300s", c.name, c.fails, w.Code, w.Body.String())
 			continue
 		}

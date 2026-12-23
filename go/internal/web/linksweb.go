@@ -66,7 +66,7 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 	}
 	var token string
 	err := sv.wk.Spaces.WhileAdmin(userOf(r), func() (err error) {
-		token, err = sv.wk.Spaces.MakeLink(sv.wk.Store.LatestSettings(), kind, name, role, userOf(r).Name)
+		token, err = sv.wk.Spaces.MakeLink(sv.wk.Store.Settings(), kind, name, role, userOf(r).Name)
 		return err
 	})
 	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) {

@@ -650,10 +650,10 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.GrantTokens, error) {
 	none := access.GrantTokens{}
 	// The user may sign in under the set the route answers from and under
-	// the newest, asked as the connection is written: one removed while the
+	// the one in effect, asked as the connection is written: one removed while the
 	// form was on the way gets none.
 	may := func(user string) bool {
-		return validGrantUser(s, user) && validGrantUser(sv.wk.Store.LatestSettings(), user)
+		return validGrantUser(s, user) && validGrantUser(sv.wk.Store.Settings(), user)
 	}
 	clientID := r.PostFormValue("client_id")
 	if _, known := sv.clientOf(clientID); !known {
@@ -695,11 +695,11 @@ func (sv *Server) tokensForCode(s *wiki.Settings, r *http.Request, clientID stri
 	case !validGrantUser(s, c.User):
 		return access.GrantTokens{}, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 	}
-	// And the password it was allowed with is still theirs in the newest
-	// set, asked as the connection is written: one allowed before a
+	// And the password it was allowed with is still theirs in the set
+	// in effect, asked as the connection is written: one allowed before a
 	// reset (by whoever may have taken the account) makes none after it.
 	mayStill := func(user string) bool {
-		return may(user) && access.SameHash(c.Stamp, sv.passwordStamp(sv.wk.Store.LatestSettings(), user))
+		return may(user) && access.SameHash(c.Stamp, sv.passwordStamp(sv.wk.Store.Settings(), user))
 	}
 	tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, mayStill)
 	if errors.Is(err, access.ErrNoGrant) {

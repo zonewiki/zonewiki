@@ -203,18 +203,14 @@ func (sps *Spaces) AsksFor(user access.Asker) []ShownAsk {
 }
 
 // ownsListed: owner owns the space name, listed to asker, under the
-// settings in effect and the newest.
+// settings in effect.
 func (sps *Spaces) ownsListed(owner, name, asker string) bool {
-	for _, s := range []*people.Settings{sps.Settings(), sps.LatestSettings()} {
-		if s == nil {
-			return false
-		}
-		_, p, ok := sps.listedTo(s, access.AsUser(asker), name)
-		if !ok || !slices.Contains(sps.PlacePeople(s, p).Owners(), owner) {
-			return false
-		}
+	s := sps.Settings()
+	if s == nil {
+		return false
 	}
-	return true
+	_, p, ok := sps.listedTo(s, access.AsUser(asker), name)
+	return ok && slices.Contains(sps.PlacePeople(s, p).Owners(), owner)
 }
 
 // MarkAsksRead: user's asks keys are read (read) or unread again, all of

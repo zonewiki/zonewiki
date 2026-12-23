@@ -129,10 +129,10 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 		lifetime, role = resetLifetime, ""
 	}
 	err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-		// Asked again under the links' lock, of the newest set: an admin
+		// Asked again under the links' lock, of the set in effect: an admin
 		// demoted since s was read makes none, else it outlived the end of
 		// the former admins' links (EndFormerAdminsLinks).
-		if by != "" && !sps.LatestSettings().IsAdmin(by) {
+		if by != "" && !sps.Settings().IsAdmin(by) {
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })

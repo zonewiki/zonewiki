@@ -21,7 +21,7 @@ func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, by := range map[string]string{"carol": "alice", "dave": ""} {
-		if _, err := wk.MakeLink(wk.LatestSettings(), "invite", name, people.RoleEditor, by); err != nil {
+		if _, err := wk.MakeLink(wk.Settings(), "invite", name, people.RoleEditor, by); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,7 +191,7 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 				t.Fatal(err)
 			}
 			for name, by := range map[string]string{"carol": "alice", "dave": ""} {
-				if _, err := wk.MakeLink(wk.LatestSettings(), "invite", name, people.RoleEditor, by); err != nil {
+				if _, err := wk.MakeLink(wk.Settings(), "invite", name, people.RoleEditor, by); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -234,7 +234,7 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 func TestNamedAccessHostsLinkThatCantBeEnded(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, store.ReposFormat, true)
-	if _, err := wk.MakeLink(wk.LatestSettings(), "invite", "dave", people.RoleAdmin, ""); err != nil {
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "dave", people.RoleAdmin, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(wk.linksPath() + ".lock"); err != nil {

@@ -710,7 +710,7 @@ func TestSetupNamesTheFirstUser(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || setupCookie(w) == nil {
 		t.Fatalf("POST /setup: %d to %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
-	if u := wk.Store.LatestSettings().Users["alice"]; u == nil || !wk.Store.LatestSettings().IsAdmin("alice") {
+	if u := wk.Store.Settings().Users["alice"]; u == nil || !wk.Store.Settings().IsAdmin("alice") {
 		t.Errorf("alice isn't an admin in effect: %+v", u)
 	}
 	if text := wikitest.FileText(t, path); strings.Contains(text, "mcp-token") || strings.Contains(text, "mcp-read-token") {
@@ -749,7 +749,7 @@ func TestSetupWithTheWikisPasswordSignsInFirst(t *testing.T) {
 		t.Fatalf("POST /setup signed in: %d to %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 	f, err := people.ReadConfigFile(path)
-	if err != nil || f.User("alice") == nil || f.Top["password"] != (settingsfile.Value{}) || wk.Store.LatestSettings().Users["alice"] == nil {
+	if err != nil || f.User("alice") == nil || f.Top["password"] != (settingsfile.Value{}) || wk.Store.Settings().Users["alice"] == nil {
 		t.Errorf("signed in, the form didn't name alice or left the wiki's password: %v %q", err, wikitest.FileText(t, path))
 	}
 }
@@ -835,7 +835,7 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || strings.Contains(w.Body.String(), "maria") {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
 	}
-	if wk.Store.LatestSettings().Users != nil {
+	if wk.Store.Settings().Users != nil {
 		t.Error("alice is in effect")
 	}
 	// The user not in effect after the form's own reload: said so, not
@@ -904,7 +904,7 @@ func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 	if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, "in the browser (/setup)") || !strings.Contains(logged, git) {
 		t.Errorf("POST /setup with git's error: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
-	if wk.Store.LatestSettings().Users != nil {
+	if wk.Store.Settings().Users != nil {
 		t.Error("the wiki was named")
 	}
 }
@@ -926,7 +926,7 @@ func TestSetupAfterAHostsEdit(t *testing.T) {
 	var w *httptest.ResponseRecorder
 	wikitest.SetupFileRace(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
 		func() { setupAppend(t, path, "# a host's note\n") })
-	if w.Code != http.StatusSeeOther || setupCookie(w) == nil || wk.Store.LatestSettings().Users["alice"] == nil ||
+	if w.Code != http.StatusSeeOther || setupCookie(w) == nil || wk.Store.Settings().Users["alice"] == nil ||
 		!strings.Contains(wikitest.FileText(t, path), "# a host's note") {
 		t.Errorf("POST /setup: %d %s, file %q", w.Code, w.Body, wikitest.FileText(t, path))
 	}
@@ -945,7 +945,7 @@ func TestSetupWhoseUserIsGoneBeforeTheReload(t *testing.T) {
 	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "send the form again") {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
 	}
-	if wk.Store.LatestSettings().Users != nil {
+	if wk.Store.Settings().Users != nil {
 		t.Error("alice is in effect")
 	}
 }

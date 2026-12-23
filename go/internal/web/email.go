@@ -100,11 +100,11 @@ func (v *emailView) Has(kind string) *mailChoice {
 	return nil
 }
 
-// emailOwner: whose address the request is about, as the latest settings
+// emailOwner: whose address the request is about, as the settings in effect
 // have them. ok false: there is nobody to mail (a visitor, an asker
 // of no name, a user no longer there) or no mail to send.
 func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
-	s = sv.wk.Store.LatestSettings()
+	s = sv.wk.Store.Settings()
 	if !sv.wk.Store.Cfg.Mail.On() {
 		return s, nil, false
 	}
@@ -126,10 +126,10 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	rq := sv.newReq(r)
 	// As the settings in effect have them, a change this request made
 	// with them.
-	if latest := sv.wk.Store.LatestSettings().Users[u.Name]; latest != nil {
-		u = latest
+	s := sv.wk.Store.Settings()
+	if now := s.Users[u.Name]; now != nil {
+		u = now
 	}
-	s := sv.wk.Store.LatestSettings()
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.MayViewerDigest(u.Name),
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Notifications"), "", false, "", "")}
@@ -397,7 +397,7 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	if email != "" {
 		done = "email-kept"
 		if sv.wk.Store.Cfg.Mail.On() {
-			done = "email-" + sv.mailConfirm(sv.wk.Store.LatestSettings(), r, u.Name, email)
+			done = "email-" + sv.mailConfirm(sv.wk.Store.Settings(), r, u.Name, email)
 		}
 	}
 	sv.afterChange(w, r, done, u.Name)

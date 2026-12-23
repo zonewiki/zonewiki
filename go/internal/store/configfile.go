@@ -324,9 +324,6 @@ func (st *Store) tookRest(old, s *Settings, by string) {
 	oplog.Logf("%s%s", people.SettingsChange(old, s), by)
 }
 
-// LatestSettings: the settings in effect (Settings): no change waits.
-func (st *Store) LatestSettings() *Settings { return st.Settings() }
-
 // TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was or has an error (and
 // the error). The stores read again first where the list of the
 // repositories Zonewiki made changed (rescanIfReposChanged). Called with
@@ -360,7 +357,7 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 		s, err = people.LoadSettings(f)
 	}
 	if err == nil {
-		err = loginTakenAway(st.LatestSettings(), s)
+		err = loginTakenAway(st.Settings(), s)
 	}
 	if err != nil {
 		st.SettingsFailed(err)

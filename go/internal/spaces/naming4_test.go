@@ -30,7 +30,7 @@ func naming4Reload(t *testing.T, wk *spacesTestWiki, text string) *people.Settin
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	err = wk.nameAtReload(wk.LatestSettings(), s)
+	err = wk.nameAtReload(wk.Settings(), s)
 	wk.ReloadMu.Unlock()
 	if err != nil {
 		t.Fatalf("the naming: %v", err)

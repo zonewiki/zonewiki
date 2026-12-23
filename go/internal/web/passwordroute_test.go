@@ -126,7 +126,7 @@ func TestPasswordRouteChangeRestampsTheSession(t *testing.T) {
 	sessionOf := func(c *http.Cookie) (session, bool) {
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(c)
-		user, ok, _ := sv.signedIn(wk.Store.LatestSettings(), req)
+		user, ok, _ := sv.signedIn(wk.Store.Settings(), req)
 		s, _ := sv.readSession(req)
 		return s, ok && user == "alice"
 	}
@@ -138,7 +138,7 @@ func TestPasswordRouteChangeRestampsTheSession(t *testing.T) {
 	if _, ok := sessionOf(other); ok {
 		t.Error("another session of the old password is still signed in")
 	}
-	if !people.CheckPassword("new-pw-123", wk.Store.LatestSettings().Users["alice"].PasswordHash) {
+	if !people.CheckPassword("new-pw-123", wk.Store.Settings().Users["alice"].PasswordHash) {
 		t.Error("the new password isn't in effect")
 	}
 }

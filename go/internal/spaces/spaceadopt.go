@@ -161,7 +161,7 @@ func (sps *Spaces) adoptMadeRows(key string, entries []people.SpaceEntry, at Ado
 	if err := sps.nameFreeButFolder(key); err != nil && !(at != AdoptFirst && errors.As(err, &cut)) {
 		refuse("taken", err)
 	}
-	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
+	if err := CheckSpaceEntries(sps.Settings(), entries); err != nil {
 		refuse("members", err)
 	} else if !keepsOwner(entries) {
 		refuse("members", errors.New("no entry owns the space: give one, as +alice:owns"))
@@ -174,7 +174,7 @@ func (sps *Spaces) adoptMadeRows(key string, entries []people.SpaceEntry, at Ado
 // not there (or one that can't be looked at) and no space's deletion left
 // open that names the key (SequencesNaming).
 func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entries []people.SpaceEntry, refuse func(string, error)) {
-	if s := sps.LatestSettings(); s == nil || s.Users[user] == nil {
+	if s := sps.Settings(); s == nil || s.Users[user] == nil {
 		refuse("name", fmt.Errorf("%s is no user of the wiki: %s would be a user's space", user, key))
 	}
 	if len(entries) > 0 {

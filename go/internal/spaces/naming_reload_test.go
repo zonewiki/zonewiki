@@ -153,7 +153,7 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	err = wk.nameAtReload(wk.LatestSettings(), s)
+	err = wk.nameAtReload(wk.Settings(), s)
 	wk.ReloadMu.Unlock()
 	if err != nil {
 		t.Fatalf("the naming: %v", err)
@@ -320,7 +320,7 @@ func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	err = wk.nameAtReload(wk.LatestSettings(), s)
+	err = wk.nameAtReload(wk.Settings(), s)
 	wk.ReloadMu.Unlock()
 	if err != nil {
 		t.Fatal(err)

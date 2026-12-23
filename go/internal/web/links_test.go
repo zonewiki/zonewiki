@@ -91,11 +91,11 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.NewHandler().ServeHTTP(w, req)
-	if wk.Store.LatestSettings().IsAdmin("bob") {
+	if wk.Store.Settings().IsAdmin("bob") {
 		t.Fatal("bob wasn't lowered")
 	}
-	if u := wk.Store.LatestSettings().Users["eve"]; u != nil {
-		t.Errorf("an invite of a lowered admin made %s (admin %v)", u.Name, wk.Store.LatestSettings().IsAdmin("eve"))
+	if u := wk.Store.Settings().Users["eve"]; u != nil {
+		t.Errorf("an invite of a lowered admin made %s (admin %v)", u.Name, wk.Store.Settings().IsAdmin("eve"))
 	}
 }
 
@@ -119,7 +119,7 @@ func TestARevokedInviteMakesNoUser(t *testing.T) {
 	req.Host = "localhost:5000"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if wk.Store.LatestSettings().Users["eve"] != nil {
+	if wk.Store.Settings().Users["eve"] != nil {
 		t.Error("a revoked invite made its user")
 	}
 }
@@ -150,7 +150,7 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	req.Host = "localhost:5000"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	web(wk).NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if wk.Store.LatestSettings().Users["eve"] != nil {
+	if wk.Store.Settings().Users["eve"] != nil {
 		t.Error("a sign-up after sign-up went off made its user")
 	}
 }

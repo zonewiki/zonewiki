@@ -128,7 +128,7 @@ func TestTeamNoNamesPasswordIsNeverWritten(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.passwordRoute(w, req)
-	if w.Code == http.StatusSeeOther || !people.CheckPassword("wiki-pw-1", wk.Store.LatestSettings().PasswordHash) {
+	if w.Code == http.StatusSeeOther || !people.CheckPassword("wiki-pw-1", wk.Store.Settings().PasswordHash) {
 		t.Errorf("the wiki's password changed: %d", w.Code)
 	}
 }
@@ -164,14 +164,14 @@ func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 // through: here settings that, wrongly, have a user called "".
 func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 	wk, sv, _, _ := gateWikiPassword(t)
-	wk.Store.LatestSettings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
+	wk.Store.Settings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
 	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
 	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.passwordRoute(w, req)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no user is signed in") ||
-		!people.CheckPassword("wiki-pw-1", wk.Store.LatestSettings().PasswordHash) {
+		!people.CheckPassword("wiki-pw-1", wk.Store.Settings().PasswordHash) {
 		t.Errorf("a write for no name: %d", w.Code)
 	}
 }

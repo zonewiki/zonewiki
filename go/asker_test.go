@@ -136,8 +136,8 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
-		"internal/pages/merge.go":   {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
-		"internal/web/groupsweb.go": {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
+		"internal/pages/merge.go":   {`owner != "" && owner != user.Name`},                                                                                           // whose a draft is: its author, for the commit
+		"internal/web/groupsweb.go": {"Settings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
 	// the same question as the name compared, and so is an owner's user
@@ -199,7 +199,7 @@ func wikiName(e ast.Expr) string {
 // letInJudgedByOneSet: why fn, where it calls letIn(s, …), may judge an
 // asker by other settings than s, which the asker then carries: s given a
 // value more than once; a read of the settings kept besides the one s is
-// (Settings(), LatestSettings(); any at all where s is a parameter), under
+// (Settings(); any at all where s is a parameter), under
 // whatever name or handed on; PublicMode(), which reads them itself. A read
 // asked for one thing on the spot (Settings().UploadLimit()) isn't kept.
 func letInJudgedByOneSet(fset *token.FileSet, fn *ast.FuncDecl) (why []string) {
@@ -237,7 +237,7 @@ func letInJudgedByOneSet(fset *token.FileSet, fn *ast.FuncDecl) (why []string) {
 				}
 			case name == "PublicMode":
 				why = append(why, fmt.Sprintf("%s: PublicMode() reads the settings in effect in %s, which lets an asker in: PublicModeIn(s)", fset.Position(x.Pos()), fn.Name.Name))
-			case (name == "Settings" || name == "LatestSettings") && !askedOf[x]:
+			case name == "Settings" && !askedOf[x]:
 				reads = append(reads, x)
 			}
 		}

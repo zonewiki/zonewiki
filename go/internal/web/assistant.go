@@ -104,7 +104,7 @@ func siteURL(base string, r *http.Request, path string) string {
 	return scheme + "://" + r.Host + path
 }
 
-// tokenOwner: whose token the request's is about, as the latest settings
+// tokenOwner: whose token the request's is about, as the settings in effect
 // have them: the user signed in. ok false: the user is no longer there,
 // or no user is signed in (a token is always a user's).
 func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
@@ -114,7 +114,7 @@ func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept stri
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
 func (sv *Server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
-	s = sv.wk.Store.LatestSettings()
+	s = sv.wk.Store.Settings()
 	u := s.Users[userOf(r).Name]
 	if u == nil {
 		return s, "", "", "", false

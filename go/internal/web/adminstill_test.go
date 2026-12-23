@@ -196,8 +196,8 @@ func TestAnAdminLostAsTheChangeIsWrittenGetsThe404(t *testing.T) {
 		f.Set("carl", "role", people.RoleAdmin)
 		return nil
 	})
-	if made || w.Code != http.StatusNotFound || wk.Store.LatestSettings().IsAdmin("carl") {
-		t.Errorf("made %v, %d, carl an admin: %v", made, w.Code, wk.Store.LatestSettings().IsAdmin("carl"))
+	if made || w.Code != http.StatusNotFound || wk.Store.Settings().IsAdmin("carl") {
+		t.Errorf("made %v, %d, carl an admin: %v", made, w.Code, wk.Store.Settings().IsAdmin("carl"))
 	}
 }
 
@@ -206,8 +206,8 @@ func TestAnAdminLostAsTheChangeIsWrittenGetsThe404(t *testing.T) {
 func TestAnAdminLowersThemselves(t *testing.T) {
 	wk := adminStillWiki(t, people.HashPassword("a-password-1"), adminStillRoute{})
 	w := adminStillPost(t, wk, adminStillRoute{path: "/admin/users/bob/role", form: url.Values{"role": {"viewer"}}.Encode()}, func() {})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || wk.Store.LatestSettings().IsAdmin("bob") {
-		t.Errorf("%d to %q, still an admin: %v", w.Code, w.Header().Get("Location"), wk.Store.LatestSettings().IsAdmin("bob"))
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || wk.Store.Settings().IsAdmin("bob") {
+		t.Errorf("%d to %q, still an admin: %v", w.Code, w.Header().Get("Location"), wk.Store.Settings().IsAdmin("bob"))
 	}
 }
 
@@ -227,7 +227,7 @@ func TestAnAdminMendsABrokenSettingsFile(t *testing.T) {
 		}
 	}
 	w := adminStillPost(t, wk, adminStillRoute{path: "/admin/wiki/timezone", form: "timezone=UTC"}, func() {})
-	if w.Code != http.StatusSeeOther || wk.Store.LatestSettings().Timezone != "UTC" {
-		t.Errorf("%d, timezone %q", w.Code, wk.Store.LatestSettings().Timezone)
+	if w.Code != http.StatusSeeOther || wk.Store.Settings().Timezone != "UTC" {
+		t.Errorf("%d, timezone %q", w.Code, wk.Store.Settings().Timezone)
 	}
 }

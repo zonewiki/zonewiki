@@ -252,7 +252,7 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 		return "", refusal.Refuse(msgSpaceTitleBad)
 	}
 	entries = withOwner(entries, user.Name)
-	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
+	if err := CheckSpaceEntries(sps.Settings(), entries); err != nil {
 		return "", err
 	}
 	if err := sps.spaceFilesAway(); err != nil {
@@ -294,7 +294,7 @@ func (sps *Spaces) spaceFilesAwayOnHost() error {
 
 // spaceFilesUnread: the spaces' files' folder is there and can't be listed.
 func (sps *Spaces) spaceFilesUnread() bool {
-	return slices.Contains(sps.LatestSettings().Spaces().Unreadable(), spaceFilesPath)
+	return slices.Contains(sps.Settings().Spaces().Unreadable(), spaceFilesPath)
 }
 
 // writeNewSpace writes the file of the new space name, by by: its title
@@ -639,11 +639,10 @@ func (sps *Spaces) OwnsSpace(user access.Asker, name string) bool {
 }
 
 // ListingOn: the wiki shows listed spaces to who isn't in them
-// (listed-spaces), under the settings in effect and the newest: an
-// admin's off holds at once.
+// (listed-spaces), under the settings in effect.
 func (sps *Spaces) ListingOn() bool {
-	now, latest := sps.Settings(), sps.LatestSettings()
-	return now != nil && latest != nil && now.ListedSpaces && latest.ListedSpaces
+	s := sps.Settings()
+	return s != nil && s.ListedSpaces
 }
 
 // SpaceListedOp marks the space name listed, or not, for user, one of its
@@ -794,7 +793,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	if err != nil {
 		return "", err
 	}
-	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
+	if err := CheckSpaceEntries(sps.Settings(), entries); err != nil {
 		return "", err
 	}
 	if !keepsOwner(entries) {
@@ -905,7 +904,7 @@ func (sps *Spaces) SpaceMembersOnHost(name string, add []people.SpaceEntry, remo
 	if sp, ok := sps.spaceOf(name); !ok || sp.Ended {
 		return refusal.ErrNotFound
 	}
-	if err := CheckSpaceEntries(sps.LatestSettings(), add); err != nil {
+	if err := CheckSpaceEntries(sps.Settings(), add); err != nil {
 		return err
 	}
 	return sps.editSpaceMembers("", name, func(was people.Space) ([]people.SpaceEntry, error) {

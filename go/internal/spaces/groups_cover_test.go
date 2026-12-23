@@ -116,7 +116,7 @@ func TestLeaveGroupOpCover(t *testing.T) {
 	if err := wk.LeaveGroupOp(access.AsUser("member"), "dev"); err != nil {
 		t.Fatal(err)
 	}
-	s := wk.LatestSettings()
+	s := wk.Settings()
 	if !slices.Equal(s.Users["member"].Groups, []string{"lone"}) || s.MemberOf("member", "dev") || s.MemberOf("member", "all") {
 		t.Errorf("member after leaving dev: %v, in %v", s.Users["member"].Groups, s.GroupsOf("member"))
 	}
@@ -131,13 +131,13 @@ func TestLeaveGroupOpCover(t *testing.T) {
 func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if err := wk.GroupKept(wk.LatestSettings(), access.AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
+	if err := wk.GroupKept(wk.Settings(), access.AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
 		t.Fatalf("GroupKept for its owner: %v", err)
 	}
 	if err := wk.RemoveGroupOp(access.AsUser("root"), "dev"); err != nil {
 		t.Fatal(err)
 	}
-	s := wk.LatestSettings()
+	s := wk.Settings()
 	if slices.Contains(access.KnownGroups(s), "dev") || slices.Contains(s.Includes["all"], "dev") || s.MemberOf("member", "all") {
 		t.Errorf("dev is left: known %v, all includes %v, member in %v", access.KnownGroups(s), s.Includes["all"], s.GroupsOf("member"))
 	}

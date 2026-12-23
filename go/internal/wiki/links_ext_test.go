@@ -43,7 +43,7 @@ func TestASignupLinkSpentMeanwhileMakesNoSecondUser(t *testing.T) {
 	if _, _, err := wk.Spaces.UseSignup(link, "eve", "eve-pw-12"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.Spaces.UseSignup(link, "mallory", "mallory-pw-12"); err == nil || wk.Store.LatestSettings().Users["mallory"] != nil {
+	if _, _, err := wk.Spaces.UseSignup(link, "mallory", "mallory-pw-12"); err == nil || wk.Store.Settings().Users["mallory"] != nil {
 		t.Errorf("a spent sign-up link made a second user (%v)", err)
 	}
 }
