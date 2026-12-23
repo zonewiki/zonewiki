@@ -236,6 +236,58 @@ func TestListMoveStopBetweenPartsThenStart(t *testing.T) {
 	listMove4g2Landed(t, tk, task.ID)
 }
 
+// A list's move stopped between its parts, its task then edited by hand in
+// main: the start takes board out of main's lists.json, main's task file
+// stays with the edit, dev has the list whole, and the record, kept, says
+// main's removal is left.
+func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
+	tk := listMove4g2Tasks(t)
+	ph := sharedtest.HoldPages(t, tk)
+	task := listMove4g2Board(t, ph, tk)
+	tk.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	if err := listMove4g2Move(t, tk, ph); err == nil {
+		t.Fatal("the stopped move answers no error")
+	}
+	tk.Steps = nil
+	const rel = "main/_tasks/lists/board/tasks.json"
+	path := filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(b), "Own", "Own, edited", 1)
+	if err := os.WriteFile(path, []byte(edited), 0o644); err != nil || edited == string(b) {
+		t.Fatalf("the edit %q: %v", edited, err)
+	}
+	if err := tk.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := os.ReadFile(path); err != nil || string(now) != edited {
+		t.Errorf("main's task file %q, %v; want the edit kept", now, err)
+	}
+	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "dev" || !strings.Contains(owner, taskmodel.SpaceOwner("dev").String()) {
+		t.Errorf("board in %q, its task %q; want the list dev's alone, the task there", lists, owner)
+	}
+	open, err := tk.OpenSequences()
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open sequences %+v, %v; want the move's", open, err)
+	}
+	var left []string
+	for _, p := range open[0].Parts {
+		if !p.Placed() {
+			left = append(left, p.State+" "+strings.Join(p.Rels, " "))
+		}
+	}
+	if len(left) != 1 || !strings.HasPrefix(left[0], "left ") || !strings.Contains(left[0], rel) {
+		t.Errorf("parts not in place %q, want main's removal of %s left", left, rel)
+	}
+}
+
 // A list's move whose part in main fails after dev's landed (main's
 // task folder unwritable: pending, for the start) is never said saved:
 // the lists changed (a refusal, not a change made with a note); dev has

@@ -91,14 +91,11 @@ func TestFinishFirstLandsAHalfPlacedPart(t *testing.T) {
 	}
 }
 
-// Where the start can't tell that each file of a half placed first part
-// is as read or as put, it puts nothing and takes nothing away: a file
-// changed by hand since, a placed one edited, an upload not there. The
-// intent goes, as nothing of it is landed.
-func TestFinishFirstLeavesWhatItCantTell(t *testing.T) {
+// A stop with nothing of the first part placed, or among its uploads:
+// nothing happened, so the start puts nothing, takes nothing away and
+// keeps no record.
+func TestFinishFirstNothingHappened(t *testing.T) {
 	for name, placed := range map[string]map[string]string{
-		"a file made by hand":   {"dev/_uploads/p.png": "png", "dev/moved.md": "# main\n", "dev/b.md": "hand\n"},
-		"a placed one edited":   {"dev/_uploads/p.png": "png", "dev/moved.md": "# edited\n"},
 		"an upload not there":   {"dev/moved.md": "# main\n"},
 		"an upload not whole":   {"dev/_uploads/p.png": "pn", "dev/moved.md": "# main\n"},
 		"nothing placed at all": {},
@@ -114,6 +111,21 @@ func TestFinishFirstLeavesWhatItCantTell(t *testing.T) {
 			if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 				t.Errorf("intents %v, want none", dirs)
 			}
+		})
+	}
+}
+
+// A file of the first part's place made or changed by hand since the stop:
+// the part is left for an admin, both stores as they were.
+func TestFinishFirstLeftWhereTheNewPlaceChanged(t *testing.T) {
+	for name, placed := range map[string]map[string]string{
+		"a file made by hand": {"dev/_uploads/p.png": "png", "dev/moved.md": "# main\n", "dev/b.md": "hand\n"},
+		"a placed one edited": {"dev/_uploads/p.png": "png", "dev/moved.md": "# edited\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishFirstKilled(t, st, dev, SequenceMove, placed)
+			finishRestLeft(t, st, main, dev, "")
 		})
 	}
 }

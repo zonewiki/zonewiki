@@ -585,25 +585,6 @@ func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
 	}
 }
 
-// Part 1 half placed (dev/moved.md there, dev/b.md not), every part
-// pending, but the intent holds no reading of dev/b.md, so whether it is
-// as before can't be told: the intent removed, the source and the
-// placed file left as they are.
-func TestFinishSequencesHalfPlacedPartOneRemoved(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
-	finishKilledAt(t, st, StepIntent)
-	if err := os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("# main\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	finishStart(t, st)
-	if len(sequenceIntentDirs(t, st)) != 0 {
-		t.Error("the intent kept")
-	}
-	if sequenceFile(main, "main/index.md") != "# main\n" || sequenceFile(dev, "dev/moved.md") != "# main\n" {
-		t.Error("the source or the placed file touched")
-	}
-}
-
 // dev's gain noted landed, then its file taken away while Zonewiki was
 // stopped: the start lands no loss (the page would be in neither
 // space) and keeps the intent.
