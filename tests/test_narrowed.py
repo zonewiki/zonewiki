@@ -18,6 +18,7 @@ import pytest
 from tests import said as say
 from tests import layout
 from tests import settings, test_group_lists, test_group_pages, test_main_space, test_oauth, test_places, test_privacy
+from tests.asked import ask_all
 from tests.conftest import HOST, confirm_of, write_page
 from tests.test_oauth import asking, allow, exchange, register
 
@@ -48,14 +49,25 @@ def call(client, access, tool, **args):
     return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
 
 
-def ids(probes):
-    return [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(probes)]
+class NarrowedWiki(test_places.PlaceWiki):
+    """A place's wiki asked by who through a connection of theirs that sees
+    of their places only those in see (connect)."""
+
+    def __init__(self, place, who, see, client, wiki):
+        self.access = connect(client, who, f"{who}-pw", see=see)
+        super().__init__(place, who, client, wiki, web=False)
+
+    def ask(self, tool, args):
+        return call(self.client, self.access, tool, **{k: self.fill(v) for k, v in args.items()})
 
 
-def own_note(args):
-    """A probe that starts from the asker's own note, which a connection
-    without the private place can't make."""
-    return "{bobs}" in args.values()
+def ask_narrowed(place, who, see, table, tmp_path, probe_one):
+    """Asks a place's probes in a table (mcp_reads, mcp_writes) of a
+    NarrowedWiki (ask_all), but those from the asker's own note, which a
+    connection without the private place can't make."""
+    probes = [probe for probe in getattr(place, table) if "{bobs}" not in probe[1].values()]
+    ask_all([(f"{tool} {i}", (tool, args)) for i, (tool, args) in enumerate(probes)], lambda client, path, patch: NarrowedWiki(
+        place, who, see, client, test_places.start_with(place, client, path, patch)), tmp_path, probe_one)
 
 
 # ── Without the private place ───────────────────────────────────────────────
@@ -85,23 +97,23 @@ def unquoted(text, args):
     return text.removeprefix(json.dumps(args["slug"].rstrip("/"))) if args.get("slug", "").endswith("/") else text
 
 
-@pytest.mark.parametrize("tool,args", ids(HERS.mcp_reads))
-def test_without_the_private_place_it_reads_nothing_private(client, private_wiki, without_private, tool, args):
-    text = call(client, without_private, tool, **args)
-    named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(f"[[/{P.DIARY}", "")
-    assert P.SECRET not in text and layout.own("alice") not in named
-    assert P.TASK_ID[:8] not in text.replace(f"[[task:{P.TASK_ID[:8]}]]", "") and "secretlist" not in text
-    assert P.sha(private_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
+def test_without_the_private_place_it_reads_nothing_private(tmp_path):
+    def reads_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(f"[[/{P.DIARY}", "")
+        assert P.SECRET not in text and layout.own("alice") not in named, text
+        assert P.TASK_ID[:8] not in text.replace(f"[[task:{P.TASK_ID[:8]}]]", "") and "secretlist" not in text, text
+        assert at.fills["{sha}"][:7] not in text or tool == "history" and not args, "the diary's versions"
+    ask_narrowed(HERS, "alice", ["space:main"], "mcp_reads", tmp_path, reads_nothing)
 
 
-@pytest.mark.parametrize("tool,args", ids([p for p in HERS.mcp_writes if not own_note(p[1])]))
-def test_without_the_private_place_it_changes_nothing_private(client, private_wiki, without_private, tool, args):
-    args = {k: HERS.fill(v, private_wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = P._alices_files(private_wiki), HERS.git(private_wiki, "log", "--format=%H")
-    text = call(client, without_private, tool, **args)
-    assert P._alices_files(private_wiki) == before, text
-    assert not test_places.commits_since(HERS, private_wiki, log), text
-    assert P.SECRET not in text
+def test_without_the_private_place_it_changes_nothing_private(tmp_path):
+    def changes_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        at.check_unchanged(text)
+        assert not test_places.commits_since(HERS, at.wiki, at.log), text
+        assert P.SECRET not in text
+    ask_narrowed(HERS, "alice", ["space:main"], "mcp_writes", tmp_path, changes_nothing)
 
 
 def test_it_makes_nothing_private_and_says_why(client, private_wiki, without_private):
@@ -203,22 +215,22 @@ def without_the_group(client, group_wiki):
     return connect(client, "alice", "alice-pw", see=["private", "space:main"])     # alice is in dev: not given
 
 
-@pytest.mark.parametrize("tool,args", ids(ITS.mcp_reads))
-def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_the_group, tool, args):
-    text = call(client, without_the_group, tool, **{k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
-    named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[/{G.DIARY}", "")
-    assert G.SECRET not in text and layout.space("dev") not in named
-    assert G.sha(group_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
+def test_without_the_group_it_reads_nothing_of_it(tmp_path):
+    def reads_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[/{G.DIARY}", "")
+        assert G.SECRET not in text and layout.space("dev") not in named, text
+        assert at.fills["{sha}"][:7] not in text or tool == "history" and not args, "the diary's versions"
+    ask_narrowed(ITS, "alice", ["private", "space:main"], "mcp_reads", tmp_path, reads_nothing)     # alice is in dev: not given
 
 
-@pytest.mark.parametrize("tool,args", ids([p for p in ITS.mcp_writes if not own_note(p[1])]))
-def test_without_the_group_it_changes_nothing_of_it(client, group_wiki, without_the_group, tool, args):
-    args = {k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = G.group_files(group_wiki), ITS.git(group_wiki, "log", "--format=%H")
-    text = call(client, without_the_group, tool, **args)
-    assert G.group_files(group_wiki) == before, text
-    assert G.SECRET not in text
-    assert not test_places.commits_since(ITS, group_wiki, log), text
+def test_without_the_group_it_changes_nothing_of_it(tmp_path):
+    def changes_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        at.check_unchanged(text)
+        assert G.SECRET not in text
+        assert not test_places.commits_since(ITS, at.wiki, at.log), text
+    ask_narrowed(ITS, "alice", ["private", "space:main"], "mcp_writes", tmp_path, changes_nothing)
 
 
 def test_without_the_group_its_grep_reads_none_of_it(client, group_wiki, without_the_group):
@@ -640,28 +652,31 @@ def given_every_place(client, who, choice):
     return connect(client, who, f"{who}-pw", see=EVERY_PLACE[who] if choice == "every chosen" else None)
 
 
-@pytest.mark.parametrize("choice", CHOICES)
-@pytest.mark.parametrize("place,who,tool,args", [
-    pytest.param(place, who, tool, args, id=f"{place.name}-{who}-{tool} {i}") for place in NO_ONES
-    for i, (tool, args) in enumerate(place.mcp_reads) for who in ("dana", "quill")])
-def test_given_every_place_it_reads_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args, choice):
-    text = call(client, given_every_place(client, who, choice), tool,
-                **{k: place.fill(v, no_ones_wiki) if isinstance(v, str) else v for k, v in args.items()})
-    assert place.secret not in text and place.folder not in place.unechoed(text, args)
-    assert place.sha(no_ones_wiki)[:7] not in text or tool == "history" and not args, "its versions"
+def given_every_place_to(table):
+    """Runs a test for each of no one's places with probes in a table, as
+    dana's and quill's connection, by either choice."""
+    return pytest.mark.parametrize("place,who,see", [
+        pytest.param(place, who, EVERY_PLACE[who] if choice == "every chosen" else None, id=f"{place.name}-{who}-{choice}")
+        for place in NO_ONES if getattr(place, table) for who in ("dana", "quill") for choice in CHOICES])
 
 
-@pytest.mark.parametrize("choice", CHOICES)
-@pytest.mark.parametrize("place,who,tool,args", [
-    pytest.param(place, who, tool, args, id=f"{place.name}-{who}-{tool} {i}") for place in NO_ONES
-    for i, (tool, args) in enumerate(place.mcp_writes) if not own_note(args) for who in ("dana", "quill")])
-def test_given_every_place_it_changes_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args, choice):
-    access = given_every_place(client, who, choice)
-    before, log = place.kept(no_ones_wiki), place.git(no_ones_wiki, "log", "--format=%H")
-    text = call(client, access, tool, **{k: place.fill(v, no_ones_wiki) if isinstance(v, str) else v for k, v in args.items()})
-    assert place.kept(no_ones_wiki) == before, text
-    assert place.secret not in text
-    assert not test_places.commits_since(place, no_ones_wiki, log), text
+@given_every_place_to("mcp_reads")
+def test_given_every_place_it_reads_nothing_of_no_ones(place, who, see, tmp_path):
+    def reads_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        assert place.secret not in text and place.folder not in place.unechoed(text, args), text
+        assert at.fills["{sha}"][:7] not in text or tool == "history" and not args, "its versions"
+    ask_narrowed(place, who, see, "mcp_reads", tmp_path, reads_nothing)
+
+
+@given_every_place_to("mcp_writes")
+def test_given_every_place_it_changes_nothing_of_no_ones(place, who, see, tmp_path):
+    def changes_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        at.check_unchanged(text)
+        assert place.secret not in text
+        assert not test_places.commits_since(place, at.wiki, at.log), text
+    ask_narrowed(place, who, see, "mcp_writes", tmp_path, changes_nothing)
 
 
 @pytest.mark.parametrize("choice", CHOICES)
