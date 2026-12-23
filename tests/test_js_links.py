@@ -190,7 +190,11 @@ def test_new_page_offers_write_each_page_as_linked_from_its_space():
     assert spaced[1]["value"] == "/main/idea|Idea"
     assert spaced[2] == {"value": "notes", "label": "👥 dev/notes"}
     assert spaced[3]["value"] == "/main/other"
+    # A page named exactly as typed stays first, the offer follows.
+    named = offers_6b4(["dev/x", "main/idea"], "Idea", ["main/idea"], "dev/x")
+    assert [o["value"] for o in named] == ["/main/idea", "idea|Idea"]
     # The main space offers no new page of its own; an existing one isn't offered.
+    assert offers_6b4(["main/x"], "idea", [], "main/x") == []
     assert offers_6b4(["main/x"], "x", ["main/x"], "main/x") == [{"value": "x", "label": "main/x"}]
 
 
@@ -278,6 +282,11 @@ def test_a_text_of_no_ones_page_writes_no_link():
     assert got == []
 
 
+def test_a_page_whose_name_climbs_resolves_no_link():
+    got = run_js("out(['dev/../x', 'dev//x', 'dev/x'].map(p => T.resolveLink(T.fromPage(p), 'idea')));")
+    assert got == [None, None, "dev/idea"]
+
+
 def test_a_tasks_text_completes_from_the_tasks_space():
     tasks = "[[{space: '~/alice/journal'}, '%s', true], [{space: 'dev'}, '%s', false], [null, '%s', true], [null, '%s', false]]"
     body = "out(%s.map(a => C.taskTextPage(...a)));"
@@ -297,10 +306,10 @@ def test_a_moved_tasks_text_completes_from_the_list_chosen():
 
 
 def test_a_new_or_moved_tasks_text_completes_from_the_chosen_lists_space():
-    # The list's choice names its space's store (listChoice "store", under a
-    # store): a private space's list completes from that space, not the
-    # personal one; a group's list from the group's, not only main. Without a
-    # store that is a store's key, by the list's privacy.
+    # The list's choice names its space's store (listChoice "store"): a
+    # private space's list completes from that space, not the personal one; a
+    # group's list from the group's, not only main. Without a store that is a
+    # store's key, by the list's privacy.
     body = ("out([C.taskTextPage(null, '~/alice/home', true, true, '~/alice/journal'),"
             " C.taskTextPage({space: '~/alice/home'}, '~/alice/home', false, true, 'dev'),"
             " C.taskTextPage({space: 'dev'}, '~/alice/home', false, false, 'ops'),"

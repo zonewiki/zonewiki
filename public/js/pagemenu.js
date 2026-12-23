@@ -129,8 +129,8 @@ async function printPage() {
     const preview = document.getElementById('promote-slug');
     const fields = ['promote-folder', 'promote-name', 'promote-keep-date'].map(id => document.getElementById(id));
     const [folder, name, keepDate] = fields;
-    // Link from: the folder's index page while it has one (the home page
-    // for no folder), until edited.
+    // Link from: the folder's index page while it has one (main/index, the
+    // home page, for no folder), until edited.
     const linkFrom = document.getElementById('promote-link-from');
     const pages = new Set([...document.querySelectorAll('#wiki-pages option')].map(o => o.value));
     linkFrom.addEventListener('input', () => { linkFrom.dataset.edited = '1'; });
@@ -139,7 +139,7 @@ async function printPage() {
       preview.textContent = slugNow() || '…';
       if (!linkFrom.dataset.edited) {
         const dir = slugOf(folder.value) || MAIN_SPACE;
-        const index = dir ? `${dir}/index` : 'index';
+        const index = `${dir}/index`;
         linkFrom.value = pages.has(index) ? index : '';
       }
     };

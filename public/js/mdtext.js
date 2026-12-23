@@ -146,13 +146,13 @@ export function spaceFolderOf(rel) {
 // Whether the page rel is the wiki's home (StoreLayout.Home of the main
 // space) or a user's personal space's: what "/" and Private open.
 export function opensAsHome(rel) {
-  return rel === `${MAIN_SPACE}/${INDEX_PAGE}` || isPersonalHome(rel, `${PERSONAL_SPACE}/`);
+  return rel === `${MAIN_SPACE}/${INDEX_PAGE}` || isPersonalHome(rel);
 }
 
-// rel is ~/<user>/<folder>index.
-function isPersonalHome(rel, folder) {
+// rel is ~/<user>/home/index.
+function isPersonalHome(rel) {
   const [mark, user, ...rest] = rel.split('/');
-  return mark === USER_MARK && !!user && rest.join('/') === folder + INDEX_PAGE;
+  return mark === USER_MARK && !!user && rest.join('/') === `${PERSONAL_SPACE}/${INDEX_PAGE}`;
 }
 
 // place.spaceKey: key is a space's store key.

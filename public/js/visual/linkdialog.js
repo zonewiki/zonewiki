@@ -118,7 +118,7 @@ export function linkDialog(editor, where) {
     const q = to.value.trim();
     // Sharing mode: no list of pages before two letters are typed (as completion).
     if (!q || linkHref(q) || (sharingOn() && q.length < 2)) { list.hide(); return; }
-    const items = newPageOffers(q, pageMatches(q, where), where).map(m => (typeof m === 'string' ? { value: m, label: m } : m));
+    const items = newPageOffers(q, pageMatches(q, where), where);
     list.show(items);
   }
 

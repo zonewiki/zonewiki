@@ -2,8 +2,6 @@ import { sharingOn } from './actions.js';
 import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { MAIN_SPACE, USER_MARK } from './layout.js';
 
-// The folder spaces/… as a regexp, built from layout.js.
-
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
 // `tasks: true`, the editor) and `[text](` pages as /page/ links. One
@@ -11,7 +9,7 @@ import { MAIN_SPACE, USER_MARK } from './layout.js';
 // (its slug, or a function giving it; '' for text that is on no page, such as
 // a shared task's; null: unknown) says where the text is. On a page in a private folder
 // (~/<user>/home/), or in a group's (<group>/), `[[` also offers a new page in that space: a
-// link names a page of its own space by its name there, `[[idea|Idea]]` (newSpacePageRels).
+// link names a page of its own space by its name there, `[[idea|Idea]]` (newPageRels).
 // What is offered is what every reader of the text sees: on a shared page no
 // private page and no group's, on a group's page that group's and the shared
 // ones: the others couldn't follow a link to anything else.
@@ -177,9 +175,9 @@ function privateFolder(where) {
 // `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
 // Enter makes it), unless what is typed names a page exactly: then that
 // page stays first and the offer follows. Left out for a name that exists
-// in the folder. After it, a new shared page of the name, as [[/idea|idea]]
-// (a leading / is the wiki's top: mdtext.ToSlug), left out where that
-// page exists (it is among the pages found).
+// in the folder. After it, a new shared page of the name, as
+// [[/main/idea|idea]] (the main space's, named from the top), left out where
+// that page exists (it is among the pages found).
 export function newPageOffers(q, found, where) {
   return linkValues(newPageRels(q, found, where), where);
 }
