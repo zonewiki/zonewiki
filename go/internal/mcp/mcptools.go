@@ -642,7 +642,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	}
 	out := tl.pendingSaid(user, under)
 	if len(entries) == 0 && len(out) == 0 {
-		if to := tl.folderNow(under, user); to != "" { // once: user finds a page in to, so folderNow leads no further
+		if to := tl.changesNow(under, user); to != "" { // once: user finds a page in to, so folderNow leads no further
 			of.Under = to
 			text, err := tl.recentChanges(of, limit, user)
 			if err != nil {

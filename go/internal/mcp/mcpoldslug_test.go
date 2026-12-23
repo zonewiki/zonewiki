@@ -3,7 +3,9 @@ package mcp
 import (
 	"encoding/json"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -24,7 +26,6 @@ func oldSlugWiki(t *testing.T, table string) *wiki.Wiki {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wikitest.OnDiskOnly(t, "each space's repository")
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	alice := access.AsUser("alice")
@@ -226,6 +227,114 @@ func TestMCPOldSlugAPageThereWins(t *testing.T) {
 	call("delete_page", map[string]any{"slug": "dev/sub/x"})
 	call("history", map[string]any{"slug": "dev/sub/x"})
 	call("history", map[string]any{"under": "dev/sub"})
+	// So it does where a filter leaves out all of it.
+	for filter, v := range map[string]any{"since": "2030-01-01", "outside": true, "watched": true, "assistant": "Nosuch"} {
+		if text := call("history", map[string]any{"under": "dev/sub", filter: v}); strings.Contains(text, "main/dev/sub") {
+			t.Errorf("history by %s: %q", filter, text)
+		}
+	}
+	if text, failed := spacedToolsCall(t, wk, "history", map[string]any{"under": "garden", "since": "2030-01-01"}, alice); failed || !strings.Contains(text, "the folder is main/garden/ now.") {
+		t.Errorf("history of a folder without one, filtered: %v, %q", failed, text)
+	}
+}
+
+// Where whether a page, or a folder, is at the old address now can't be
+// told, no tool calls it moved: neither a read nor a write.
+func TestMCPOldSlugUnreadIsNotMoved(t *testing.T) {
+	for name, shut := range map[string]func(*testing.T, *wiki.Wiki){
+		"unlisted": func(t *testing.T, wk *wiki.Wiki) { wikitest.Unlisted(t, wk, "dev", "dev/both") },
+		"without its repository": func(t *testing.T, wk *wiki.Wiki) {
+			wikitest.OnDiskOnly(t, "a space's .git")
+			git := filepath.Join(wk.Store.Cfg.Data, "dev", ".git")
+			if err := os.Rename(git, git+"-gone"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, alice := oldSlugWiki(t, oldSlugTable), access.AsUser("alice")
+			shut(t, wk)
+			for _, c := range append(oldSlugReads("dev/both", "dev/sub"), oldSlugWrites("dev/both", "dev/sub")...) {
+				if text, _ := spacedToolsCall(t, wk, c.tool, c.args, alice); strings.Contains(text, "old address") || strings.Contains(text, "main/dev/") {
+					t.Errorf("%s: %q", c, text)
+				}
+			}
+		})
+	}
+}
+
+// write_page with the hash of a page read through its old address is
+// refused with the address now, where alice may write at the old name too;
+// who doesn't see that page gets the answer of a wiki without the table.
+func TestMCPOldSlugWriteOfAReadPageRefused(t *testing.T) {
+	with, without := oldSlugWiki(t, oldSlugTable), oldSlugWiki(t, "")
+	alice := access.AsUser("alice")
+	text, _ := spacedToolsCall(t, with, "read_page", map[string]any{"slug": "dev/only"}, alice)
+	_, hash, _ := strings.Cut(text, "\nhash: ")
+	hash, _, _ = strings.Cut(hash, "\n")
+	if hash == "" {
+		t.Fatalf("no hash: %q", text)
+	}
+	before := wikitest.DoorsFiles(t, with)
+	for _, overwrite := range []bool{true, false} {
+		args := map[string]any{"slug": "dev/only", "content": "# New", "overwrite": overwrite, "base_hash": hash}
+		if text, failed := spacedToolsCall(t, with, "write_page", args, alice); !failed || text != `Nothing was done: "dev/only" is an old address: the page is main/dev/only now. Use that from now on.` {
+			t.Errorf("overwrite %v: %v, %q", overwrite, failed, text)
+		}
+	}
+	if !maps.Equal(wikitest.DoorsFiles(t, with), before) {
+		t.Error("a refused write changed a file")
+	}
+	args := map[string]any{"slug": "dev/only", "content": "# New", "overwrite": true, "base_hash": hash}
+	got, failed := spacedToolsCall(t, with, "write_page", args, oldSlugAliceLess("dev"))
+	want, _ := spacedToolsCall(t, without, "write_page", args, oldSlugAliceLess("dev"))
+	want = strings.ReplaceAll(want, without.Store.Cfg.Data, with.Store.Cfg.Data) // the file's path
+	if failed || got != want {
+		t.Errorf("given dev alone: %v, %q, without the table %q", failed, got, want)
+	}
+}
+
+// file_note refuses an old address as its note and as the page to append
+// to, with the address now; the note stays.
+func TestMCPOldSlugFileNoteRefused(t *testing.T) {
+	wk, alice := oldSlugWiki(t, oldSlugTable), access.AsUser("alice")
+	text, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"note": true, "content": "# A note"}, alice)
+	note, _, _ := strings.Cut(strings.TrimPrefix(text, "Created note "), " ")
+	if failed || note == "" {
+		t.Fatalf("no note: %q", text)
+	}
+	before := wikitest.DoorsFiles(t, wk)
+	for _, args := range []map[string]any{{"slug": note, "page": "garden/beds"}, {"slug": "garden/beds", "name": "x"}} {
+		if text, failed := spacedToolsCall(t, wk, "file_note", args, alice); !failed || !strings.HasPrefix(text, "Nothing was done: ") || !strings.Contains(text, "the page is main/garden/beds now.") {
+			t.Errorf("%v: %v, %q", args, failed, text)
+		}
+	}
+	if !maps.Equal(wikitest.DoorsFiles(t, wk), before) {
+		t.Error("a refused file_note changed a file")
+	}
+}
+
+// history's version of a page asked for by its old address says the address
+// now; restore_page of a name with versions of its own names no other.
+func TestMCPOldSlugVersions(t *testing.T) {
+	wk, alice := oldSlugWiki(t, oldSlugTable), access.AsUser("alice")
+	call := func(tool string, args map[string]any) (string, bool) {
+		t.Helper()
+		return spacedToolsCall(t, wk, tool, args, alice)
+	}
+	call("append_to_page", map[string]any{"slug": "main/garden/beds", "content": "Roses"})
+	text, _ := call("history", map[string]any{"slug": "main/garden/beds"})
+	_, rows, _ := strings.Cut(text, "changed:\n")
+	version, _, _ := strings.Cut(rows, " | ")
+	text, failed := call("history", map[string]any{"slug": "garden/beds", "version": version})
+	if said, rest, _ := strings.Cut(text, "\n"); failed || said != nowAt("garden/beds", "main/garden/beds") || !strings.Contains(rest, "main/garden/beds, version "+version) || !strings.Contains(rest, "+Roses") {
+		t.Errorf("history of version %q: %v, %q", version, failed, text)
+	}
+	call("write_page", map[string]any{"slug": "dev/only", "content": "# Mine"})
+	call("delete_page", map[string]any{"slug": "dev/only"})
+	if text, failed := call("restore_page", map[string]any{"slug": "dev/only", "version": "1a2b3c4"}); !failed || !strings.Contains(text, "is not a version of dev/only;") {
+		t.Errorf("restore_page of a deleted page: %v, %q", failed, text)
+	}
 }
 
 // What an assistant is told on connecting, and by the tools, names the

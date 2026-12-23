@@ -15,8 +15,10 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/wiki"
 )
 
 // pageNow: the slug now of the page raw names by its old address; "" where
@@ -48,6 +50,25 @@ func (tl *Tools) folderNow(folder string, user asker.Asker) string {
 		return ""
 	}
 	if some, err := tl.anyPage(user, folder, func(slug string) bool { return shared.InFolder(slug, folder) }); some || err != nil {
+		return ""
+	}
+	return to
+}
+
+// changesNow: folderNow for history, which found no change under folder: ""
+// too where the folder has changes user sees, which only the call's filters
+// left out, and where that couldn't be told.
+func (tl *Tools) changesNow(folder string, user asker.Asker) string {
+	to := tl.folderNow(folder, user)
+	if to == "" {
+		return ""
+	}
+	own, err := tl.wk.Content.WikiChanges(user, wiki.ChangesOf{Under: folder}, 1)
+	if err != nil {
+		oplog.Logf("whether %s has a history: %v", folder, err)
+		return ""
+	}
+	if len(own) > 0 {
 		return ""
 	}
 	return to

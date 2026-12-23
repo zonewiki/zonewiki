@@ -34,9 +34,16 @@ func unixNano(n int64) time.Time { return time.Unix(0, n) }
 // pageToWrite: the existing page write_page's slug (raw) names, "" for a
 // new one; refused where it is there and overwrite isn't set, and an
 // error where whether it is there couldn't be told: no new page is made
-// over one that couldn't be looked at.
-func (tl *Tools) pageToWrite(raw string, user asker.Asker, overwrite bool) (string, error) {
+// over one that couldn't be looked at. A base_hash in args is of a page the
+// model read: where that was through an old address, the call is refused
+// with the page's address now, rather than a second page made here.
+func (tl *Tools) pageToWrite(args jsonobj.Obj, raw string, user asker.Asker, overwrite bool) (string, error) {
 	existing, err := tl.mcpPageSlug(raw, user)
+	if baseHash, _ := jsonobj.As[string](args["base_hash"]); err == nil && existing == "" && baseHash != "" {
+		if to := tl.pageNow(raw, user); to != "" {
+			err = ToolErr("Nothing was done: " + nowAt(raw, to))
+		}
+	}
 	if err == nil && existing != "" && !overwrite {
 		err = ToolErr("Page " + strconv.Quote(existing) + " already exists. Change it with edit_page or append_to_page, " +
 			"or set overwrite=true to replace all of it.")
@@ -60,7 +67,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	if err != nil {
 		return "", err
 	}
-	existing, err := tl.pageToWrite(raw, user, overwrite)
+	existing, err := tl.pageToWrite(args, raw, user, overwrite)
 	if err != nil {
 		return "", err
 	}

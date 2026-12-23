@@ -1,6 +1,8 @@
 package web
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +11,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -226,5 +231,27 @@ func TestADamagedRedirectTableLeadsNowhere(t *testing.T) {
 	}
 	if w := do("alice", "GET", "/page/dev/plan", nil); w.Code != http.StatusOK {
 		t.Errorf("a page now: %d", w.Code)
+	}
+}
+
+// A connection that only reads is refused every tool that writes, with an
+// old address too, for its being so: at the door, before a tool looks at
+// the address.
+func TestOldSlugMCPWriteOfAReadOnlyConnection(t *testing.T) {
+	wk := oldSlugWiki(t)
+	wikitest.WithRedirects(t, wk, oldSlugWebTable)
+	r := withAsker(httptest.NewRequest("POST", "/mcp", nil), access.Less{ReadOnly: true}.Asker("alice"), "")
+	before := wikitest.DoorsFiles(t, wk)
+	for name, tool := range mcp.ToolTable {
+		if tool.Writes == mcp.ToolWritesNothing {
+			continue
+		}
+		args := jsonobj.Obj{"slug": json.RawMessage(`"garden/beds"`), "content": json.RawMessage(`"# New"`)}
+		if _, err := web(wk).callMCPTool(r, name, args); err == nil || err.Error() != wiki.MsgReadOnlyConnection.With().String() {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if !maps.Equal(wikitest.DoorsFiles(t, wk), before) {
+		t.Error("a refused write changed a file")
 	}
 }

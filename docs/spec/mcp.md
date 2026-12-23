@@ -282,6 +282,7 @@ A tool that writes is refused to a viewer and to a connection that only reads.
   A tool that reads (`read_page`, `history`, `read_guides`, `read_file`'s `page`, and `under` of `search_wiki`, `grep_wiki`, `list_pages`, `check_links` and `history`) answers for the page or folder now, and its first line says where that is: `"garden/beds" is an old address: the page is main/garden/beds now. Use that from now on.`
   A tool that changes something never goes through one: its refusal names the address now (`TestMCPOldSlugWriteRefusedNamesNew`).
   Where the user may write at the old name, in a space called as an old folder was, `write_page` makes a new page there and `upload_file` keeps the file there, as for any name without a page.
+  With a `base_hash` (a page the model read, so through the old address), `write_page` is refused with the address now, `overwrite` or not (`TestMCPOldSlugWriteOfAReadPageRefused`).
   Only a page or folder that is there and that this connection sees is named: everyone else gets the answer of a wiki without the table, word for word (`TestMCPOldSlugReadSeenUnseen`).
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
