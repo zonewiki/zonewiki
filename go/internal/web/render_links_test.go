@@ -7,7 +7,6 @@ package web
 // layout is asked here (6b5).
 
 import (
-	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -149,19 +148,6 @@ func TestRenderLinksUnderSpaceStores(t *testing.T) {
 	}
 }
 
-// The page's frame says the layout to the client code only where it is
-// SpaceStores: data-layout="spaces" on the body, nothing under OneStore.
-func TestRenderLinksLayoutInTheFrame(t *testing.T) {
-	for _, spaced := range []bool{true, false} {
-		var b bytes.Buffer
-		v := &hiddenView{}
-		v.setShell(&pageShell{SpaceStores: spaced})
-		if err := views["hidden.html"].ExecuteTemplate(&b, "layout", v); err != nil || strings.Contains(b.String(), ` data-layout="spaces"`) != spaced {
-			t.Errorf("SpaceStores %v: %v, data-layout %v", spaced, err, strings.Contains(b.String(), `data-layout="spaces"`))
-		}
-	}
-}
-
 // A ".." the server decodes from "%2f" ("..%2f..%2fmain%2fx", one name
 // to the browser and to ResolveHref) is refused before routing
 // (dotSegments: 400), never resolved to the page it would climb to: here
@@ -190,8 +176,8 @@ func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	if code, body := do("GET", "/page/main/x"); code != http.StatusOK || !strings.Contains(body, `data-layout="spaces"`) {
-		t.Fatalf("GET /page/main/x: %d, data-layout %v", code, strings.Contains(body, `data-layout="spaces"`))
+	if code, _ := do("GET", "/page/main/x"); code != http.StatusOK {
+		t.Fatalf("GET /page/main/x: %d", code)
 	}
 	climb := layouttest.Space("dev", "notes") + "/..%2f..%2f..%2fmain%2fx"
 	for _, door := range []string{"GET /page/", "GET /api/page-preview/", "GET /edit/", "GET /history/", "POST /edit/", "POST /api/save/",

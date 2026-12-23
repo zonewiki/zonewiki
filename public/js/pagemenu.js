@@ -1,5 +1,5 @@
 import { closeOnBackdropClick, copyText, showToast } from './util.js';
-import { ONE_STORE, fromNowhere, layoutOf, linkFor, promotedSlug, slugOf } from './mdtext.js';
+import { fromNowhere, linkFor, promotedSlug, slugOf } from './mdtext.js';
 import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
 import { editorSurface } from './editor.js';
@@ -134,12 +134,11 @@ async function printPage() {
     const linkFrom = document.getElementById('promote-link-from');
     const pages = new Set([...document.querySelectorAll('#wiki-pages option')].map(o => o.value));
     linkFrom.addEventListener('input', () => { linkFrom.dataset.edited = '1'; });
-    const layout = layoutOf(document.body.dataset);
-    const slugNow = () => promotedSlug(layout, folder.value, name.value, keepDate.checked ? keepDate.value : '');
+    const slugNow = () => promotedSlug(folder.value, name.value, keepDate.checked ? keepDate.value : '');
     const update = () => {
       preview.textContent = slugNow() || '…';
       if (!linkFrom.dataset.edited) {
-        const dir = slugOf(layout, folder.value) || (layout === ONE_STORE ? '' : MAIN_SPACE);
+        const dir = slugOf(folder.value) || MAIN_SPACE;
         const index = dir ? `${dir}/index` : 'index';
         linkFrom.value = pages.has(index) ? index : '';
       }
@@ -156,7 +155,7 @@ async function printPage() {
       form.dataset.copying = '1';
       const slug = slugNow();
       const label = promote.dataset.title.replace(/[[\]|]/g, '').trim() || slug;
-      const ok = await copyText(`[[${linkFor(fromNowhere(layout), '', slug)}|${label}]]`);
+      const ok = await copyText(`[[${linkFor(fromNowhere(), '', slug)}|${label}]]`);
       document.getElementById('promote-copied').value = ok ? '1' : '';
       form.submit();
     });

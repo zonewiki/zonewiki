@@ -5,7 +5,7 @@ import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
 import { renderFigures } from './figures.js';
-import { acceptsWhere, layoutOf, opensAsHome, queryWhere, queryWords, withFilter } from './mdtext.js';
+import { acceptsWhere, opensAsHome, queryWhere, queryWords, withFilter } from './mdtext.js';
 
 // ── Search modal ──────────────────────────────────────────────────────────────
 
@@ -81,7 +81,7 @@ function visitedPages() {
   const tasksHref = document.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href');
   return readTrail().reverse()
     .filter(p => p.slug !== here && !['/notes', '/tasks', tasksHref].includes(p.slug)
-      && !opensAsHome(layoutOf(document.body.dataset), String(p.slug)) && (p.url || '').split('?')[0] !== tasksHref)
+      && !opensAsHome(String(p.slug)) && (p.url || '').split('?')[0] !== tasksHref)
     .map(p => ({ title: String(p.title || p.slug), sign: p.sign, slug: String(p.slug), href: p.url || `/page/${p.slug}`, links: '', mtime: '', visited: true }));
 }
 

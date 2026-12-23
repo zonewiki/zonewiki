@@ -6,7 +6,7 @@
 // stamps. An ES module tasks.js imports.
 
 import TasksCore from '../tasks-core.js';
-import { layoutOf, splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
+import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 
@@ -383,7 +383,7 @@ export function linkifyTitle(text, space) {
   for (const m of text.matchAll(TITLE_LINK_RE)) {
     let href, label, cls = 'task-link';
     if (m[1] !== undefined) {
-      ({ href, label } = taskTitleLink(m[1], layoutOf(document.body.dataset), space));
+      ({ href, label } = taskTitleLink(m[1], space));
       cls += ' wikilink';
       if (href === null) {
         out.push(text.slice(last, m.index), label);

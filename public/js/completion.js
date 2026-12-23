@@ -1,9 +1,8 @@
 import { sharingOn } from './actions.js';
-import { ONE_STORE, fromNowhere, fromPage, inUserFolder, layoutOf, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
-import { MAIN_SPACE, SPACES, USER_MARK } from './layout.js';
+import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
+import { MAIN_SPACE, USER_MARK } from './layout.js';
 
 // The folder spaces/… as a regexp, built from layout.js.
-const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
 
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
@@ -37,26 +36,24 @@ export function loadWikiPages() {
 export const isWikiPage = rel => !!wikiPages?.includes(rel);
 
 // Where the text of the page (its slug; '' or null: none known) resolves
-// its links from, under the page's layout (mdtext.js fromPage, fromNowhere).
+// its links from (mdtext.js fromPage, fromNowhere).
 export function linkFromPage(page) {
-  const layout = layoutOf(document.body?.dataset);
-  return page ? fromPage(layout, page) : fromNowhere(layout);
+  return page ? fromPage(page) : fromNowhere();
 }
 
 // The page a task's text (its notes, a comment) completes as if on: one
-// of the task's space (its "space") where that is a store's key under the
-// page's layout and the dialog's List field still names the task's list
+// of the task's space (its "space") where that is a store's key and the
+// dialog's List field still names the task's list
 // (not moved), so offers are written and chosen as from there, as the
 // server resolves its links; for a new task or one moved to another list
 // one of that list's space (listStore: its choice's "store") where that
-// is a store's key; else (one store, a list without one) one of
+// is a store's key; else (a list without one) one of
 // privateFolder (the user's) where the list chosen is private
 // (isPrivate), '' (no page: the shared pages) for others.
 export function taskTextPage(task, privateFolder, isPrivate, moved = false, listStore = '') {
-  const layout = layoutOf(document.body?.dataset);
   const space = moved || !task ? listStore : task.space;
   const page = space ? `${space}/task` : '';
-  if (page && storeOf(layout, page)?.key === space) return page;
+  if (page && storeOf(page)?.key === space) return page;
   return isPrivate && privateFolder ? `${privateFolder}/task` : '';
 }
 
@@ -157,26 +154,24 @@ function inCode(before) {
 }
 
 // Page slugs to offer: those every reader of the text sees, as the
-// page's layout places them (mdtext.js inUserFolder, mainHolds). On a
+// wiki places them (mdtext.js inUserFolder, mainHolds). On a
 // private page all the user sees; on a group's page the shared ones and
 // that group's; on a shared page (or text on no page) the shared ones.
 // where: { page (the text's page: its slug, '' for none, null: not known),
 // folder (the editor's data-folder, or undefined) }.
 function offered(where) {
-  const slug = where.page, layout = layoutOf(document.body?.dataset);
-  if (slug === null || inUserFolder(layout, slug)) return wikiPages;
+  const slug = where.page;
+  if (slug === null || inUserFolder(slug)) return wikiPages;
   const own = privateFolder(where);   // a group's folder here, or ''
-  return wikiPages.filter(p => mainHolds(layout, p) || own && p.startsWith(own + '/'));
+  return wikiPages.filter(p => mainHolds(p) || own && p.startsWith(own + '/'));
 }
 
 // The folder of the private or the group's page being edited
-// ("spaces/~/alice", "spaces/dev"; under a store per space "~/alice/home",
-// "dev"), or '' (mdtext.js spaceFolderOf). The editor names its page's
-// (data-folder): under one store a private space's
-// ("spaces/~/alice/journal") is no part of the path a slug alone tells.
+// ("~/alice/home", "dev"), or '' (mdtext.js spaceFolderOf). The editor
+// names its page's (data-folder).
 function privateFolder(where) {
   if (where.folder !== undefined) return where.folder;
-  return spaceFolderOf(layoutOf(document.body?.dataset), where.page || '');
+  return spaceFolderOf(where.page || '');
 }
 
 // `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
@@ -189,13 +184,12 @@ export function newPageOffers(q, found, where) {
   return linkValues(newPageRels(q, found, where), where);
 }
 
-// Under a store per space a wikilink names a page as written from where the
-// text is (mdtext.js linkFor: the name inside its own space, "/<space>/…"
-// elsewhere), so each page offered (its rel) is written so, shown by its
-// rel; a page of no space's is left out. Under one store, as offered.
+// A wikilink names a page as written from where the text is (mdtext.js
+// linkFor: the name inside its own space, "/<space>/…" elsewhere), so each
+// page offered (its rel) is written so, shown by its rel; a page of no
+// space's is left out.
 function linkValues(items, where) {
   const f = linkFromPage(where.page);
-  if (layoutOf(document.body?.dataset) === ONE_STORE) return items;   // not f's: the zero From's is ONE_STORE
   return items.flatMap(m => {
     if (typeof m !== 'string') return [m];
     const link = linkFor(f, '', m);
@@ -205,32 +199,17 @@ function linkValues(items, where) {
 
 // A page (its rel) as it is offered: a made space's with 👥 before it, for
 // others read it (the server's list marks the same: access.MarkedAs); the
-// main space's and a private space's as they are. Which it is the page's
-// layout says (mdtext.js spaceFolderOf, inUserFolder).
+// main space's and a private space's as they are (mdtext.js spaceFolderOf,
+// inUserFolder).
 export function pageLabel(rel) {
-  const layout = layoutOf(document.body?.dataset);
-  return spaceFolderOf(layout, rel) && !inUserFolder(layout, rel) ? `👥 ${rel}` : rel;
+  return spaceFolderOf(rel) && !inUserFolder(rel) ? `👥 ${rel}` : rel;
 }
 
+// newPageOffers' rels: `[[idea` on a page of a space but the main one offers
+// a new page in that space (written by its name alone), then a new shared
+// page, /main/idea; each left out where it is a page, as above.
 function newPageRels(q, found, where) {
   const f = linkFromPage(where.page);
-  if (layoutOf(document.body?.dataset) !== ONE_STORE) return newSpacePageRels(q, found, f);
-  const folder = privateFolder(where), name = q.trim();
-  if (!folder || !name || /[|#]/.test(name) || nameInSpacesRE.test(name)) return found;
-  const exact = toSlug(name), slug = `${folder}/${exact}`;
-  if (!exact) return found;
-  const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
-  if (wikiPages.includes(slug)) return [...found, ...shared];
-  const space = folder.slice(`${SPACES}/`.length), group = space.startsWith(USER_MARK) ? '' : space;
-  const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
-  return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
-}
-
-// newPageOffers under a store per space: `[[idea` on a page of a space
-// but the main one offers a new page in that space (written by its name
-// alone), then a new shared page, /main/idea; each left out where it is a
-// page, as above.
-function newSpacePageRels(q, found, f) {
   const name = q.trim(), exact = toSlug(name);
   if (!f.spaced || f.key === MAIN_SPACE || !exact || /[|#]/.test(name) || name.startsWith('/')) return found;
   const slug = `${f.key}/${exact}`, sharedSlug = `${MAIN_SPACE}/${exact}`;

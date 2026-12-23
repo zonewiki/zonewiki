@@ -7,7 +7,7 @@
 // and at their section's ☑ N; here they open in their dialog where the
 // reader is, and the page's lists of them follow what the dialog changed.
 
-import { headingId, layoutOf, linkFromAnywhere } from './mdtext.js';
+import { headingId, linkFromAnywhere } from './mdtext.js';
 import { openNewTask, openTaskHere } from './actions.js';
 import { showToast } from './util.js';
 import { putHtml } from './html.js';
@@ -34,10 +34,9 @@ function headingText(h) {
 // to the heading's id (a second heading of one name, a name with a bracket
 // in it).
 export function linkTo(slug, h) {
-  const layout = layoutOf(document.body.dataset);
-  if (!h) return linkFromAnywhere(layout, slug);
+  if (!h) return linkFromAnywhere(slug);
   const text = headingText(h);
-  if (text && !/[[\]|#]/.test(text) && headingId(text) === h.id) return linkFromAnywhere(layout, slug, text);
+  if (text && !/[[\]|#]/.test(text) && headingId(text) === h.id) return linkFromAnywhere(slug, text);
   return `[${text.replace(/[[\]]/g, '') || 'this section'}](/page/${slug}#${h.id})`;
 }
 
