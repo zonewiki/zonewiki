@@ -1552,5 +1552,23 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .task-panel:focus { outline: none; }
 .task-panel .task-reads .tag-chip { padding-right: .4rem; }
 .task-edit-state { align-self: center; font-size: var(--text-s); color: var(--muted); }
+/* What changed outside it, above Save in its foot (js/taskmerge.js). */
+.task-edit-outside:empty { display: none; }
+.task-panel .task-edit-actions { flex-wrap: wrap; }
+.task-edit-outside {
+  flex: 0 0 100%; box-sizing: border-box; max-height: 45vh; overflow-y: auto; margin-bottom: .25rem;
+  padding: .75rem; background: var(--conflict-bg); color: var(--conflict-text);
+  border: 1px solid var(--conflict-border); border-radius: var(--radius-m); font-size: var(--text-s);
+}
+.task-edit-outside p { margin: 0; }
+.task-outside-words + .task-outside, .task-outside + .task-outside { margin-top: .75rem; }
+.task-outside-text {
+  max-height: 9rem; overflow-y: auto; margin: .4rem 0; padding: .4rem .6rem;
+  background: var(--surface); color: var(--fg); border-radius: var(--radius-s);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* Only read by now: a comment being written stays to copy. */
+.task-panel[data-unsaved] .task-reads .task-comment-add:not([hidden]) { display: flex; }
+.task-reads .task-comment-add-actions { display: none; }
 .task-panel .task-notes-preview::before { content: none; }
 .task-panel .task-notes-preview { max-height: none; padding-block: .5rem; }   /* the panel scrolls */

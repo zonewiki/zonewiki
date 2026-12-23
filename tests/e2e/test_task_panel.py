@@ -310,7 +310,7 @@ def test_a_new_task_has_the_dialog_over_the_panel(page, tasks):
     shows(page, "Four")           # selected, as it was made
 
 
-REFUSED = {"status": 409, "content_type": "application/json", "body": '{"error": "Someone changed it."}'}
+REFUSED = {"status": 400, "content_type": "application/json", "body": '{"error": "Someone changed it."}'}
 
 
 def test_what_changed_is_saved_or_discarded(page, tasks):
@@ -873,32 +873,327 @@ def test_a_box_refused_lets_the_panel_go_on(page, wiki):
     saved(page)
 
 
+def outside(page, task, **fields):
+    """A change of the task by someone else; the page hasn't heard of it."""
+    resp = page.request.put(f"/api/tasks/{task['id']}", data=fields)
+    assert resp.ok, resp.text()
+
+
+def reloads(page):
+    """The list asks for its tasks again, as when its tab is shown again."""
+    with page.expect_response(re.compile(r"/api/tasks(\?|$)")):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    settle(page)
+
+
+def lines(page):
+    return panel(page).locator(".task-outside")
+
+
+def types_description(page, text):
+    panel(page).get_by_role("button", name="Edit", exact=True).click()
+    notes = task_notes(page).locator
+    notes.fill(text)
+    return notes
+
+
+@pytest.mark.parametrize("told", ["the list", "the server"])
+@pytest.mark.parametrize("answer", ["Take it", "Keep mine"])
 @pytest.mark.parametrize("field", ["title", "description"])
-def test_a_text_changed_elsewhere_is_refused_and_discard_shows_it(page, tasks, field):
-    """The server's own refusal, in the panel's words; what was typed stays."""
+def test_a_text_changed_here_and_elsewhere_is_asked_about(page, tasks, field, answer, told):
+    """Known from the list or only from the server's 409: the foot shows the
+    other text, Save waits for the answer, and is taken after it."""
+    pick(page, "Two")
+    p, saves = panel(page), []
+    text = types_description(page, "Mine") if field == "description" else p.locator("#task-edit-title")
+    text.fill("Mine")
+    outside(page, tasks[1], **{field: "Theirs"})
+    page.on("request", lambda r: saves.append(r.post_data_json) if r.method == "PUT" else None)
+    if told == "the list":
+        reloads(page)
+        expect(lines(page)).to_have_count(1)
+    text.press("Control+s")
+    expect(page.get_by_text("Not saved: this task was changed meanwhile. Choose Take it or Keep mine first.")).to_be_visible()
+    expect(page.get_by_text("close the dialog")).to_have_count(0)
+    assert len(saves) == (told == "the server")
+    expect(lines(page).locator("p")).to_have_text(f"The {field} was changed outside this panel.")
+    expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
+    expect(text).to_have_value("Mine")
+    expect(p.locator(".task-edit-actions").get_by_role("button")).to_have_text(["Take it", "Keep mine", "Save", "Discard"])
+    assert stored(page, tasks[1]["id"])[field] == "Theirs"
+    lines(page).get_by_role("button", name=answer).click()
+    expect(lines(page)).to_have_count(0)
+    panel_has_keys(page)
+    if answer == "Take it":
+        expect(text).to_have_value("Theirs")
+        saved(page)
+        return
+    expect(text).to_have_value("Mine")
+    p.get_by_role("button", name="Save", exact=True).click()
+    saved(page)
+    assert stored(page, tasks[1]["id"])[field] == "Mine"
+    assert len(saves) == (2 if told == "the server" else 1)
+
+
+def test_every_field_says_what_it_was_changed_to(page, wiki):
+    page.request.post("/login")
+    make_list(page, "shop")
+    make_list(page, "house")
+    t = new(page, "One", tags=["a"], due_date="2031-05-01", list="house")
+    page.goto("/tasks")
+    pick(page, "One")
+    p = panel(page)
+    p.locator("#task-edit-importance").select_option("low")
+    p.locator("#task-edit-tags").fill("mine,")
+    p.locator("#task-edit-more-repeat").click()
+    p.locator("#task-edit-rec-type").select_option("daily")
+    outside(page, t, importance="high", tags=["b", "c"], rec_type="weekly", rec_interval=2, rec_from="completion",
+            due_date="2031-05-09", description="New", list="shop")
+    reloads(page)
+    expect(lines(page).locator("p")).to_have_text([
+        "The tags were changed outside this panel.", "The importance was changed outside this panel.",
+        "The repeat was changed outside this panel."])
+    expect(lines(page).locator(".task-outside-text")).to_have_text(["#b #c", "High", "Every 2 weeks, from done"])
+    # What nobody typed in has the new value.
+    expect(p.locator("#task-edit-due")).to_have_value("2031-05-09")
+    expect(p.locator("#task-edit-list")).to_have_value("shop")
+    expect(task_notes(page).locator).to_have_value("New")
+    for _ in range(3):
+        lines(page).get_by_role("button", name="Take it").first.click()
+    saved(page)
+    expect(p.locator("#task-edit-rec-type")).to_have_value("weekly")
+    expect(p.locator("#task-edit-rec-interval")).to_have_value("2")
+    expect(p.locator(".tag-chip-label").filter(has_text="#")).to_have_text(["#b", "#c"])
+
+
+def test_a_tick_on_the_row_while_something_is_typed(page, tasks):
+    """The user's own change is taken in as anyone's: no 409 at Save, and in
+    a description typed in it is asked about."""
+    outside(page, tasks[1], description="- [ ] nails")
+    page.reload()
+    pick(page, "Two")
+    page.keyboard.press("ArrowRight")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    box = row(page, "Two").locator(".task-list-item-checkbox")
+    box.click()
+    expect(panel(page).locator("#task-edit-preview .task-list-item-checkbox")).to_be_checked()
+    title.press("Control+s")
+    saved(page)
+    now = stored(page, tasks[1]["id"])
+    assert now["title"] == "Mine" and now["description"].startswith("- [x] nails")
+    types_description(page, "- [x] nails\n- [ ] glue")
+    row(page, "Mine").locator(".task-list-item-checkbox").click()
+    expect(lines(page).locator(".task-outside-text")).to_contain_text("- [ ] nails")
+    expect(task_notes(page).locator).to_have_value("- [x] nails\n- [ ] glue")
+
+
+def test_the_caret_and_a_comment_stay_through_a_refresh(page, tasks):
+    """The same elements, focused as they were; what changed is there."""
     pick(page, "Two")
     p = panel(page)
-    if field == "title":
-        text = p.locator("#task-edit-title")
-    else:
-        p.get_by_role("button", name="Edit", exact=True).click()
-        text = task_notes(page).locator
-    text.fill("Mine")
-    page.request.put(f"/api/tasks/{tasks[1]['id']}", data={field: "Theirs"})
-    text.press("Control+s")
-    expect(page.get_by_text(f"Someone changed this task's {field} while you were editing it. "
-                            "Copy what you wrote, then discard it to see the task as it is now.")).to_be_visible()
+    notes = types_description(page, "one\ntwo")
+    notes.press("Control+s")
+    saved(page)
+    notes.evaluate("el => { el.focus(); el.setSelectionRange(5, 5); }")
+    outside(page, tasks[1], description="new\none\ntwo", title="Theirs")
+    reloads(page)
+    expect(notes).to_have_value("new\none\ntwo")
+    expect(notes).to_be_focused()
+    assert notes.evaluate("el => el.selectionStart") == 9
+    expect(p.locator("#task-edit-title")).to_have_value("Theirs")
+    saved(page)
+    p.get_by_role("button", name="Write a comment…").click()
+    page.keyboard.type("half a though")
+    page.keyboard.press("ArrowLeft")
+    blurs = page.evaluate_handle("() => { const n = []; document.activeElement.addEventListener('blur', () => n.push(1)); return n; }")
+    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Theirs"})
+    reloads(page)
+    expect(p.locator(".task-comment-text")).to_have_text(["Theirs"])
+    comment = task_comment(page).locator
+    expect(comment).to_be_focused()
+    assert comment.evaluate("el => el.selectionStart") == 12 and blurs.evaluate("n => n.length") == 0
+    expect(comment).to_have_value("half a though")
+
+
+def test_a_refresh_draws_nothing_again_that_is_as_it_was(page, tasks):
+    """History stays open and what is in the comments the same elements."""
+    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
+    page.reload()
+    pick(page, "Two")
+    p = panel(page)
+    p.locator("#task-edit-history > summary").click()
+    kept = [page.evaluate_handle(f"document.querySelector('{sel}')") for sel in (".task-comment-btn", "#task-edit-history-list > li")]
+    reloads(page)
+    outside(page, tasks[1], importance="high")
+    reloads(page)
+    expect(p.locator("#task-edit-importance")).to_have_value("high")
+    assert [el.evaluate("el => el.isConnected") for el in kept] == [True, True]
+    expect(p.locator("#task-edit-history")).to_have_attribute("open", "")
+
+
+@pytest.mark.parametrize("told", ["the list", "at Save"])
+@pytest.mark.parametrize("answer", ["Take it", "Keep mine"])
+def test_an_edited_comment_changed_elsewhere_is_asked_about(page, tasks, answer, told):
+    url = f"/api/tasks/{tasks[1]['id']}/comments"
+    comment = page.request.post(url, data={"text": "Grey"}).json()["comments"][0]
+    page.reload()
+    pick(page, "Two")
+    p = panel(page)
+    p.get_by_role("button", name="Edit comment").click()
+    field = task_comment(page).locator
+    field.fill("Grey, mine")
+    page.request.put(f"{url}/{comment['id']}", data={"text": "Theirs"})
+    texts = lambda: [c["text"] for c in stored(page, tasks[1]["id"])["comments"]]  # noqa: E731
+    if told == "the list":
+        reloads(page)
+        expect(lines(page)).to_have_count(1)
+    field.press("Control+Enter")
+    expect(lines(page).locator("p")).to_have_text("The comment was changed outside this panel.")
+    expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
+    expect(field).to_have_value("Grey, mine")
+    assert texts() == ["Theirs"]
+    lines(page).get_by_role("button", name=answer).click()
+    expect(lines(page)).to_have_count(0)
+    if answer == "Take it":
+        expect(field).to_have_value("Theirs")
+        saved(page)
+        return
+    field.press("Control+Enter")
+    saved(page)
+    expect(p.locator(".task-comment-text")).to_have_text(["Grey, mine"])
+    assert texts() == ["Grey, mine"]
+
+
+def test_an_open_comment_nobody_typed_in_takes_the_change(page, tasks):
+    url = f"/api/tasks/{tasks[1]['id']}/comments"
+    comment = page.request.post(url, data={"text": "Grey"}).json()["comments"][0]
+    page.reload()
+    pick(page, "Two")
+    panel(page).get_by_role("button", name="Edit comment").click()
+    page.request.put(f"{url}/{comment['id']}", data={"text": "Theirs"})
+    reloads(page)
+    expect(task_comment(page).locator).to_have_value("Theirs")
+    saved(page)
+    page.keyboard.press("Escape")
+    expect(panel(page).locator(".task-comment-text")).to_have_text(["Theirs"])
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_a_save_without_an_answer_is_looked_for_before_the_next(page, tasks, arrived):
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    statuses = []
+
+    def lost(route):
+        if arrived:
+            route.fetch()
+        route.abort()
+    page.route("**/api/tasks/*", lost)
+    title.press("Control+s")
+    expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
     unsaved(page)
-    expect(text).to_have_value("Mine")
+    page.unroute("**/api/tasks/*")
+    page.on("response", lambda r: statuses.append(r.status) if r.request.method == "PUT" else None)
+    title.press("End")
+    page.keyboard.type(", and on")
+    title.press("Control+s")
+    saved(page)
+    assert stored(page, tasks[1]["id"])["title"] == "Mine, and on"
+    assert statuses == [200]
+
+
+def test_without_a_list_an_unanswered_save_stays_as_typed(page, tasks):
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    page.route(re.compile("/api/tasks"), lambda r: r.abort())
+    for _ in range(2):
+        title.press("Control+s")
+        expect(page.get_by_text("Not saved: no answer from Zonewiki").last).to_be_visible()
+        expect(panel(page).locator("#task-edit-state")).to_have_text("")
+        unsaved(page)
+        expect(title).to_have_value("Mine")
+    page.unroute(re.compile("/api/tasks"))
+
+
+def test_a_row_that_went_leaves_the_text_and_says_so(page, tasks):
+    """Closed elsewhere: Save still tries; changed as well, it can only be copied."""
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    outside(page, tasks[1], title="Theirs", completed=True)
+    reloads(page)
+    words = panel(page).locator(".task-outside-words")
+    expect(words).to_have_text("This task is no longer in this list. What you typed isn’t saved yet.")
+    unsaved(page)
+    title.press("Control+s")
+    expect(words).to_have_text("This task was changed and is no longer in this list. Copy what you typed.")
+    expect(title).to_have_value("Mine")
+    panel(page).get_by_role("button", name="Discard").click()
+    says(page, SELECT)
+
+
+def test_a_row_that_went_is_saved_all_the_same(page, tasks):
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    outside(page, tasks[1], completed=True)
+    reloads(page)
+    title.press("Control+s")
+    says(page, SELECT)
+    closed = page.request.get("/api/tasks/closed").json()
+    assert [t["title"] for t in closed] == ["Mine"]
+
+
+def test_closed_keeps_its_rows_and_the_panel_through_a_refresh(page, tasks):
+    outside(page, tasks[1], completed=True)
+    page.goto("/tasks?view=closed")
+    pick(page, "Two")
+    shows(page, "Two")
+    held = []
+    page.route("**/api/tasks/closed?*", lambda r: r.fallback() if held else held.append(r))
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_until(page, lambda: held, settled=False)
+    expect(page.locator(".task-item")).to_have_count(1)
+    shows(page, "Two")
+    outside(page, tasks[1], title="Theirs")
+    held[0].continue_()
+    shows(page, "Theirs")
+
+
+def test_what_was_typed_stays_to_copy_once_a_task_is_only_read(page, wiki):
+    """Moved elsewhere to a list the user only reads (the page's word for it
+    put in here): text and comment are there, nothing to save; Discard shows
+    the task."""
+    page.request.post("/login")
+    make_list(page, "locked")
+    make_list(page, "shop")
+    task = new(page, "Paint", description="Old", list="shop")
+
+    def only_reads(route):
+        got = route.fetch()
+        body, n = re.subn(r"(&#34;ref&#34;:&#34;[^&]*locked&#34;)", r"\1,&#34;reads&#34;:true", got.text())
+        assert n
+        route.fulfill(response=got, body=body)
+    page.route(re.compile(r"/tasks$"), lambda r: only_reads(r) if r.request.is_navigation_request() else r.fallback())
+    page.goto("/tasks")
+    pick(page, "Paint")
+    p = panel(page)
+    notes = types_description(page, "Mine")
+    p.get_by_role("button", name="Write a comment…").click()
+    page.keyboard.type("Half")
+    outside(page, task, list="locked")
+    reloads(page)
+    expect(p.locator(".task-outside-words")).to_have_text("You can only read this task now. What you typed isn’t saved: copy what you need.")
+    expect(p.locator(".task-edit-actions").get_by_role("button")).to_have_text(["Discard"])
+    for field, text in ((notes, "Mine"), (task_comment(page).locator, "Half")):
+        expect(field).to_be_visible()
+        expect(field).to_have_value(text)
+        expect(field).to_have_js_property("readOnly", True)
     p.get_by_role("button", name="Discard").click()
-    saved(page)
-    expect(text).to_have_value("Theirs")
-    if field == "description":
-        p.get_by_role("button", name="Edit", exact=True).click()
-    text.fill("Mine again")
-    text.press("Control+s")
-    saved(page)
-    assert stored(page, tasks[1]["id"])[field] == "Mine again"
+    expect(p.locator("#task-edit-preview")).to_have_text("Old")
 
 
 @pytest.mark.task_dialog

@@ -56,6 +56,12 @@ const newOpening = host => ({
   commenting: false,  // a comment is
   tick: null,         // a box ticked in the description drawn: settled once the text has it (js/tasknotes.js)
   next: null,         // what would leave the form meanwhile: done once all is saved
+  sent: null,         // the fields a save without an answer had sent: they may arrive yet
+  // The task changed from outside meanwhile (js/taskmerge.js):
+  outside: {},        // the fields typed in and changed there too, with their value there
+  gone: '',           // the list no longer has it: 'gone', or 'changed' as well
+  left: false,        // only read by now, with something typed left to copy
+  drawn: '',          // the task as last merged
   // What is known of the task, set by adopt alone:
   task: null,         // as last taken in (null: a new one)
   reads: false,       // the user only reads it (setReads)
@@ -69,6 +75,7 @@ const newOpening = host => ({
   newTaskId: '',      // a new task's id, once a file was uploaded for it (uploadTask)
   followed: {},       // the fields the title sets, each with what it held before (followTitle)
   editingCid: null,   // the comment the comment field edits; null: a new one
+  commentWas: '',     // and the text that began from
 });
 let opened = newOpening(null);   // a blank one before the first
 // The opening while its host shows it (null: none open): after a wait,
@@ -88,12 +95,15 @@ function adopt(task) {
 const touched = () => Object.keys(changedFields(app.readFields())).length > 0;
 // Whether leaving the form would lose something, in a host that keeps it: a
 // field typed in (a half-typed tag or name counts), a comment, a file still
-// uploading, a box's tick, a save or a comment under way.
+// uploading, a box's tick, a change from outside not answered, a save or a
+// comment under way; of a task only read by now, what was typed before.
 function unsaved() {
   const mine = opening();
-  if (!mine?.host.keeps || !mine.data || mine.reads) return false;
-  return under(mine) || !!mine.tick || app.notesUploading() || app.commentUploading() || app.commentTyped() || touched();
+  if (!mine?.host.keeps || !mine.data) return false;
+  return under(mine) || (mine.reads ? mine.left : holdsText());
 }
+const holdsText = () => !!opened.tick || app.notesUploading() || app.commentUploading() || app.commentTyped() || touched()
+  || Object.keys(opened.outside).length > 0;
 const under = mine => mine.waits || mine.saving || mine.commenting;
 // How far a save of it is: '', 'file' (it waits for one: Discard still
 // drops all) or 'out' (a request is, whose answer has to come first).
@@ -172,11 +182,8 @@ function openIn(host, taskId, opts) {
   opened.onCreated = !task && opts?.onCreated || null;
   app.startTitle(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
-  app.renderHistory(task, { anew: true });
-  app.renderFollow(task);
   app.startComments(task);
   app.fillFields(task, opts);
-  app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
   // A new task's draft comes back where it was typed: a plain Add task's in
   // the next one, the editor's Make task's on the same line, Discuss…'s for
   // the same page (never several titles').
@@ -184,14 +191,10 @@ function openIn(host, taskId, opts) {
     : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
   const draft = drafts.get(opened.key)?.[0];
   if (draft) fillForm(task, draft);
-  // The task shown is one the user only reads (app.writesTask): the dialog
-  // shows it as it is, its description as the card does, with nothing to
-  // change, save or comment (task-reads, tasks.css), and Close.
-  app.form.classList.toggle('task-reads', opened.reads);
-  app.setReads(opened.reads);
-  host.setReads(opened.reads);
+  drawAround(task, true);
   opened.data = draft ? draft.base : task ? app.readFields() : null;
   opened.seen = draft ? draft.seen : TasksCore.formOf(task);
+  opened.sent = draft?.sent || null;
   host.show();
   // The panel is read more often than typed in: it opens on the description
   // drawn, F2 or Edit away from the field.
@@ -199,7 +202,21 @@ function openIn(host, taskId, opts) {
   if (!host.seesLater) seeOpened();
   app.fitNotes();
   app.syncPanel();
+  if (draft) app.mergeOpening();   // the task may be another one than what was typed began from
   return true;
+}
+// What the form shows of its task that is no field: its history, who follows
+// it, Won't do. One the user only reads (app.writesTask) is shown as it is, its
+// description as the card does, with nothing to change, save or comment
+// (task-reads, tasks.css), and Close.
+function drawAround(task, anew = false) {
+  app.renderHistory(task, { anew });
+  app.renderFollow(task);
+  app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
+  app.form.classList.toggle('task-reads', opened.reads);
+  app.setReads(opened.reads);
+  app.setCommentReads(opened.reads);
+  opened.host.setReads(opened.reads);
 }
 
 // A task someone gave you, opened: no longer new, and its History here says so.
@@ -302,8 +319,9 @@ async function saveOpening() {
   // Cancel or Discard meanwhile, or another opening, ends this one (in the
   // dialog a comment whose save began is saved all the same).
   if (mine.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return false; }
+  if (app.outsideStops()) return false;
   let yes = false;
-  try { yes = await waitedFor(mine) && await sendOpening(mine); } finally {
+  try { yes = await waitedFor(mine) && await upToDate(mine) && await sendOpening(mine); } finally {
     mine.saving = false;
     saveEnded(mine, yes);
   }
@@ -322,8 +340,39 @@ async function waitedFor(mine) {
   } finally { mine.waits = false; }
   return opening() === mine;
 }
+// The list loaded again within a save, and the form merged with the task as it
+// is; false without an answer.
+async function reloaded(mine) {
+  mine.saving = true;
+  app.syncPanel();
+  try { return await app.reload(); } finally {
+    mine.saving = false;
+    app.mergeOpening();
+  }
+}
+// Before the request: what a save without an answer had sent may be there by
+// now, and nothing goes out over a change from outside nobody answered.
+async function upToDate(mine) {
+  if (mine.sent && !await reloaded(mine)) { showNotice('Not saved: no answer from Zonewiki'); return false; }
+  return opening() === mine && !app.outsideStops() && !mine.reads;
+}
+// The server has another text than the form began from. Beside the list that is
+// shown to be answered; where nothing is left to ask, it is sent again, once.
+async function changedMeanwhile(mine, again) {
+  const loaded = await reloaded(mine);
+  if (opening() !== mine) return false;
+  if (loaded && !st.tasks.some(t => t.id === mine.task.id)) {
+    mine.gone = 'changed';
+    app.syncPanel();
+    return false;
+  }
+  if (app.outsideStops() || mine.reads) return false;
+  if (loaded && !again) return sendOpening(mine, true);
+  showNotice('Not saved: this task was changed meanwhile. Try again.');
+  return false;
+}
 const tookIt = (mine, task) => { if (opened === mine) mine.host.saved(task); return true; };
-async function sendOpening(mine) {
+async function sendOpening(mine, again = false) {
   // Read again after the wait: a name typed meanwhile is the one saved.
   if (!app.checkAssignee()) return false;
   const id = document.getElementById('task-edit-id' + app.sfx).value;
@@ -348,7 +397,7 @@ async function sendOpening(mine) {
   // still in it. Once another dialog opened meanwhile, that one is left
   // alone: what was typed is kept for the task's next opening (drafts), and a
   // notice says so.
-  const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
+  const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
     if (opened === mine) return broughtBack(mine, created);
     if (mine.key === null) return false;   // nowhere to bring it back (not reached: sendTitles makes several)
@@ -368,12 +417,21 @@ async function sendOpening(mine) {
   mine.host.sent();
   app.syncPanel();
   if (id && !Object.keys(sent).length) return tookIt(mine, null);
-  let task;
-  try { task = id ? await app.updateTask(id, sent) : await app.createTask(sent); } catch (e) { refused(); throw e; }
+  const { keeps } = mine.host;
+  let task, why;
+  try {
+    ({ task, why } = id ? await app.writeTask(id, sent, { quiet: keeps }) : { task: await app.createTask(sent) });
+  } catch (e) { refused(); throw e; }
+  if (why === 'unanswered') {
+    draft.sent = { ...mine.sent, ...sent };
+    delete draft.sent.was;
+    if (keeps) mine.sent = draft.sent;
+  }
+  if (!task && keeps && why === 'conflict' && opened === mine) return changedMeanwhile(mine, again);
   if (!task) return refused();
   if (id) {
     drafts.delete(id);
-    if (opened === mine && mine.host.keeps) takeIn(task, draft.typed);
+    if (opened === mine && keeps) takeIn(mine, task, draft.typed, Object.keys(sent));
     return tookIt(mine, task);
   }
   tookIt(mine, task);
@@ -396,16 +454,12 @@ function broughtBack(mine, created) { mine.onCreated = created; mine.host.refuse
 // Save stops at the List field, which says why.
 function refuseList(why) { app.refuseList(why); return false; }
 // The opening goes on after its save: what was sent is what the form is held
-// against from now on, so what was typed meanwhile is still to be saved.
-function takeIn(task, sent) {
-  opened.data = opened.seen = sent;
-  adopt(task);
-  const typedOn = touched();
-  app.renderHistory(task);
-  app.renderFollow(task);
-  app.relist();
-  // (A field that reads otherwise now, no hand having changed it.)
-  if (!typedOn) opened.data = app.readFields();
+// against from now on, so what was typed meanwhile is still to be saved. The
+// answer is then merged as any change is: another field may be someone's.
+function takeIn(mine, task, typed, sent) {
+  mine.data = mine.seen = typed;
+  mine.sent = null;
+  app.mergeOpening(task, sent);
 }
 // Select the new task so it is easy to find wherever the view sorts it
 // (on Focus it lands at the end, possibly below the fold). A view that
@@ -429,5 +483,5 @@ app.wontDoBtn.addEventListener('click', async () => {
   try { await app.markWontDo(id); } finally { app.wontDoBtn.disabled = false; }
 });
 
-return { openEditModal, openIn, seeOpened, opening, lastOpening, unsaved, saveState, sayUnsaved, saveEnded, whyEnded, hostClosed, bindKeys };
+return { openEditModal, openIn, adopt, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, sayUnsaved, saveEnded, whyEnded, hostClosed, bindKeys };
 }

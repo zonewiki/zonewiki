@@ -1021,7 +1021,7 @@ Who only reads the task can type, tick, upload and save nothing there (A task yo
 
 | Selected | The panel |
 |---|---|
-| One task | its details, drawn again when it changes |
+| One task | its details; a change from outside comes into them (A task changed while the panel shows it) |
 | Several, or some in selection mode | "3 tasks selected" |
 | None, or the one shown went (closed, moved, filtered) | "Select a task to see it here." |
 | While the dialog is open | "The details are back here once the dialog closes." |
@@ -1049,13 +1049,42 @@ Saved or discarded, the panel follows the selection again.
 - **A save that isn't taken whole** (no title, a name that is no one, a comment or the task refused, no answer) leaves everything as it was typed, and forgets what waited.
 - **A comment typed on while it is saved** goes on as an edit of that comment. Save pressed meanwhile waits for the comment, then saves the rest.
 - **A box ticked in the description** counts as unsaved at once; where it is in the text is asked of the server, and Save waits for the answer. Without one the box goes back and a notice says "The box wasn’t changed. Try again."
-- **A title or description changed by someone else** is refused (Two people on one task): the list is loaded again, what was typed stays to be copied, and Discard shows the task as it is now.
+- **A save without an answer** (the network gone, a page that isn't the task, an error of the server's) may have arrived all the same: the next Save loads the list first, and what is there of it counts as saved. Without a list either: "Not saved: no answer from Zonewiki".
 - **A comment's Cancel** drops it, also while its Add waits for a file.
 - **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
 - **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded, and as long as the focus is in one of its fields; it is never printed.
 - **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`).
 
-A change from outside is taken in while nothing is typed, once the field with the focus is left.
+#### A task changed while the panel shows it
+
+By someone else, in another tab, or by your own key or tick on its row: after each drawing of the list the panel merges the task with what is typed (`mergeOpening` in `js/taskmerge.js`; `TasksCore.mergeOpened` decides field by field, Repeat and Keep after done being one).
+
+| The field | What happens |
+|---|---|
+| Not changed outside | nothing |
+| Nobody typed in it here | it takes the new value; the focus, the caret, the scrolling and an open History stay |
+| The same was typed here, or a save from here without an answer had sent it | it counts as saved; what was typed on stays |
+| Something else is typed here | the panel's foot asks |
+
+The foot says "The description was changed outside this panel." with that text, **Take it** and **Keep mine**, above Save, a line for each such field.
+Take it puts the text shown into the field; Keep mine lets Save write over it, and over it alone: changed once more, it is asked about again.
+Save sends nothing while a line is open, and says so.
+The server refuses a title or description changed since the list was last loaded (Two people on one task): the list is loaded, and the foot asks; where nothing is left to ask, the save goes out once more.
+Any other field changed by someone in that time is overwritten, as with the dialog.
+
+A comment being edited is asked about the same way ("The comment was changed outside this panel."): the server takes any edit of its author's, so the panel loads the list before it sends one.
+Deleted elsewhere meanwhile, a changed one is added as a new comment.
+The comments and History are drawn again only where they changed, and not while a comment is edited in its place; a comment being written keeps its field, focus and caret.
+
+Nothing is merged while a save is under way (its answer is, at its end) or an input method is composing.
+
+| What was typed stays, and | The foot says |
+|---|---|
+| the task left the list (closed, moved): Save still tries | "This task is no longer in this list. What you typed isn’t saved yet." |
+| it left and its text was changed too | "This task was changed and is no longer in this list. Copy what you typed." |
+| it can only be read by now: the fields take nothing more, there is only Discard | "You can only read this task now. What you typed isn’t saved: copy what you need." |
+
+While Closed is loaded again it keeps the tasks it shows, so the selection and the panel stay.
 
 #### The List field
 
@@ -1142,7 +1171,7 @@ Following and pinning the list stay.
 The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `opened` in `js/taskedit.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
 Fields merge that way; a text can't.
-A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list: Saving in the panel).
+A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).
 Both are compared as the dialog's fields give them, line ends as `\n`, no blanks around the text and no line break in a title: a text the API or a file edited by hand keeps otherwise counts as unchanged. Any other difference is a change, blanks and empty lines within the text too.
 Save closes the dialog before the answer comes; when another dialog has opened by then (or opened and closed again), that one is left alone:
 what was typed is kept in the page's memory (`drafts` in `js/taskedit.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",

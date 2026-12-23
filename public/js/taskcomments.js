@@ -26,6 +26,7 @@ const HISTORY_TEXT = {
   repeat: e => `Repeats: next ${historyDate(e.to)}`,
   assigned: e => (e.to ? `Assigned to ${e.to}` : 'Unassigned') + (e.from ? ` (was ${e.from})` : ''),
 };
+let drawnHistory = '';   // what renderHistory drew last
 function historyDate(d) { return d ? shortDate(d) : '—'; }
 function renderHistory(task, { anew = false } = {}) {
   const entries = (task?.history || []).filter(e => HISTORY_TEXT[e.event]);
@@ -34,6 +35,10 @@ function renderHistory(task, { anew = false } = {}) {
   }
   historyDetails.hidden = !entries.length;
   if (anew) historyDetails.open = false;
+  // (Only where it changed: what is selected in it, or has the focus, stays.)
+  const drawing = JSON.stringify([task?.id, task && app.taskList(task), entries]);
+  if (drawing === drawnHistory) return;
+  drawnHistory = drawing;
   // A series' occurrence names the one before it, where that one's
   // comments are: they stay on the occurrence they were written on.
   const list = task && app.taskList(task);
@@ -88,6 +93,7 @@ const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
 // URL asks for its name, a pasted or dropped file is uploaded.
 const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), ...app.formUploads });
 st.commentsTaskId = null;
+let drawnComments = '';   // what renderComments drew last
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
 function renderComments(task) {
   st.commentsTaskId = task?.id || null;
@@ -95,49 +101,56 @@ function renderComments(task) {
   if (!task) return;
   const comments = task.comments || [];
   document.getElementById('task-edit-comments-count' + app.sfx).textContent = comments.length || '';
-  // The field may be in a comment's place: out of the list while it is redrawn.
-  const focused = commentSurface.hasFocus();
-  if (!focused && [commentBox, commentList].some(el => el.contains(document.activeElement))) app.holdKeys();
-  commentList.before(commentBox);
   // A comment is its author's: only they edit it, and delete it (its
   // space's owners delete any: MayChangeComment in
   // go/internal/wiki/taskby.go); one by no one, from before the wiki was named, is anyone's.
   const own = c => !c.by || c.by === people.me;
-  const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">${ICONS.edit}</button>`;
-  const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">${ICONS.close}</button>`;
-  putHtml(commentList, html`${comments.slice().reverse().map(c => {
+  const list = comments.slice().reverse().map(c => {
     // The server's rendered comment (renderMd, then defuseHTML), or its
     // text escaped (plainHtml) while that is fetched.
-    const body = trusted(app.htmlOf('comments', task, c.text));
-    return html`<li data-comment="${c.id}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${body}</div>${own(c) ? editBtn : ''}${own(c) || app.ownsSpaceOf(task) ? deleteBtn : ''}</li>`;
-  })}`);
+    return { c, body: app.htmlOf('comments', task, c.text), own: own(c), drops: own(c) || app.ownsSpaceOf(task) };
+  });
+  // Drawn again only where it changed, and not while a comment is edited in
+  // its place: the field, its caret and a half-composed input stay in the
+  // document. Closed, the list is drawn (closeCommentBox).
+  const drawing = JSON.stringify([task.id, list]);
+  if (drawing !== drawnComments && !(commentList.contains(commentBox) && !commentBox.hidden)) {
+    drawnComments = drawing;
+    drawComments(list);
+  }
+  if (!commentBox.hidden) placeCommentBox();
+}
+function drawComments(list) {
+  if (commentList.contains(document.activeElement)) app.holdKeys();
+  const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">${ICONS.edit}</button>`;
+  const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">${ICONS.close}</button>`;
+  putHtml(commentList, html`${list.map(({ c, body, own, drops }) =>
+    html`<li data-comment="${c.id}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${trusted(body)}</div>${own ? editBtn : ''}${drops ? deleteBtn : ''}</li>`)}`);
   // What the comments hold (links, checkboxes) is no stop for Tab either.
   commentList.querySelectorAll('a, input, summary').forEach(el => { el.tabIndex = -1; });
   // Ticking a box in one would save nothing.
   commentList.querySelectorAll('input').forEach(box => { box.disabled = true; });
   highlightIn(commentList);
   renderFigures(commentList);
-  if (!commentBox.hidden) {
-    placeCommentBox();
-    if (focused) commentSurface.focus();
-  }
 }
 // The field goes where it is used: in the edited comment's place, or (a new
-// comment, or the edited one is gone) above the list.
+// comment, or the edited one is gone) above the list. Where it stands there
+// already it isn't moved, which would take its focus.
 function placeCommentBox() {
   const li = commentItem(app.lastOpening().editingCid);
   if (li) {
     li.classList.add('task-comment-editing');
-    li.append(commentBox);
+    if (commentBox.parentNode !== li) li.append(commentBox);
   } else {
     app.lastOpening().editingCid = null;
-    commentList.before(commentBox);
+    if (commentBox.nextElementSibling !== commentList) commentList.before(commentBox);
   }
   commentAddBtn.textContent = app.lastOpening().editingCid ? 'Save' : 'Add';
 }
 function openCommentBox(cid = null, text = '') {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
   app.lastOpening().editingCid = cid;
+  app.lastOpening().commentWas = cid ? text.trim() : '';
   commentSurface.setText(text);
   commentBox.hidden = false;
   commentOpenBtn.hidden = true;
@@ -148,8 +161,13 @@ function openCommentBox(cid = null, text = '') {
   commentSurface.focus({ atEnd: true });
 }
 function closeCommentBox() {
+  emptyCommentBox();
+  // The comments may have changed while one was edited in its place.
+  if (taskOf(st.commentsTaskId)) renderComments(taskOf(st.commentsTaskId));
+}
+function emptyCommentBox() {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
-  app.lastOpening().editingCid = null;
+  Object.assign(app.lastOpening(), { editingCid: null, commentWas: '' });
   commentSurface.setText('');
   commentBox.hidden = true;
   commentList.before(commentBox);
@@ -245,7 +263,23 @@ const taskOf = id => st.tasks.find(t => t.id === id) || (app.lastOpening().task?
 const editedComment = (taskId, cid) => cid && taskOf(taskId)?.comments?.find(c => c.id === cid);
 // Whether the field holds a text no one saved.
 const commentTyped = () => !commentBox.hidden
-  && commentSurface.getText().trim() !== (editedComment(st.commentsTaskId, app.lastOpening().editingCid)?.text ?? '');
+  && commentSurface.getText().trim() !== app.lastOpening().commentWas;
+// The comment edited here, changed elsewhere (js/taskmerge.js): its text goes
+// into the field while nothing is typed; else { comment: its text }, to be
+// asked about.
+function mergeComment() {
+  const mine = app.lastOpening();
+  const now = !commentBox.hidden && !mine.commenting && editedComment(st.commentsTaskId, mine.editingCid)?.text.trim();
+  if (typeof now !== 'string' || now === mine.commentWas) return {};
+  if (commentTyped() && commentSurface.getText().trim() !== now) return { comment: now };
+  settleComment(now, true);
+  return {};
+}
+// The edit goes on from text, the comment as it is now; take: with it.
+function settleComment(text, take) {
+  app.lastOpening().commentWas = text;
+  if (take) commentSurface.applyText(text, { typed: false, scroller: app.lastOpening().host.scroller });
+}
 // The dialog closed or opened again while the comment waited for its
 // files: saved all the same, as Add was pressed; the field (another
 // opening's by now) is left alone. False: this opening is over; a refusal
@@ -259,21 +293,22 @@ async function writeClosed(taskId, cid, linked) {
 }
 async function writeComment(taskId, opening) {
   const text = commentSurface.getText().trim();
-  const comment = editedComment(taskId, app.lastOpening().editingCid);
-  if (!text || comment?.text === text) { closeCommentBox(); return true; }
+  if (!text || !commentTyped() || editedComment(taskId, opening.editingCid)?.text === text) { closeCommentBox(); return true; }
   opening.commenting = true;
   app.syncPanel();
   let updated;
   try {
-    updated = await (comment ? commentWrite(taskId, 'PUT', text, comment.id) : commentWrite(taskId, 'POST', text));
+    updated = await sendComment(taskId, opening, text);
   } finally { opening.commenting = false; }
   if (app.opening() !== opening) return false;
+  if (updated === undefined) { app.outsideStops(); return false; }
   if (!updated) { if (opening.host.mayFocus()) commentSurface.focus(); return false; }
   // The field took what was typed on: locked, its keys would have been lost,
   // or in the panel the list's. That goes on as an edit of the comment saved.
   if (commentSurface.getText().trim() !== text) {
     const focused = commentSurface.hasFocus();
     opening.editingCid ||= updated.comments?.findLast(c => c.text === text)?.id || updated.comments?.at(-1)?.id || null;
+    opening.commentWas = text;
     placeCommentBox();
     if (focused) commentSurface.focus();
     return null;
@@ -282,6 +317,19 @@ async function writeComment(taskId, opening) {
   closeCommentBox();
   if (hadFocus) commentOpenBtn.focus();
   return true;
+}
+// The comment's request: the task then, null where it wasn't taken. The server
+// takes an edit whatever the comment is by now, so in the panel, where a field
+// stands open for long, the list is loaded first: undefined, and nothing is
+// sent, where another text was saved elsewhere meanwhile.
+async function sendComment(taskId, opening, text) {
+  const cid = opening.editingCid;
+  if (cid && opening.host.keeps) {
+    if (!await app.reload()) { showNotice('Comment not saved: no answer from Zonewiki'); return null; }
+    const now = editedComment(taskId, cid)?.text.trim() ?? opening.commentWas;
+    if (now !== opening.commentWas && now !== text) return undefined;
+  }
+  return editedComment(taskId, cid) ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text);
 }
 // After the surface's own keys (registered when it was made): the
 // completion's Esc comes first.
@@ -328,9 +376,12 @@ const skipCommentUploads = () => commentSurface.skipUploads();
 const commentUploading = () => commentSurface.uploading();
 // The dialog opens on a task (null: a new one).
 function startComments(task) {
-  closeCommentBox();
+  emptyCommentBox();
+  drawnComments = '';
   renderComments(task);
 }
+// A task that can only be read by now keeps the comment being written, to copy.
+const setCommentReads = reads => commentSurface.setReadOnly(reads);
 // The modal's Alt+C: to the field, opened if it isn't.
 function toComment() {
   if (commentBox.hidden) openCommentBox(); else commentSurface.focus();
@@ -346,5 +397,5 @@ function startTell() {
 // The comment field, or something in it.
 const isCommentField = node => commentSurface.element.contains(node);
 
-return { renderHistory, renderFollow, renderComments, saveComment, addComment, commentTyped, skipCommentUploads, commentUploading, startComments, toComment, startTell, isCommentField };
+return { renderHistory, renderFollow, renderComments, saveComment, addComment, commentTyped, skipCommentUploads, commentUploading, startComments, toComment, startTell, isCommentField, mergeComment, settleComment, setCommentReads };
 }

@@ -74,12 +74,14 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     composing: () => composing,
     // marked: the text is another user's change, shown where it landed,
     // which undo never takes back; else the user's own, one undo step.
-    applyText: (t, { marked = false } = {}) => {
+    // typed: false, for a field without an undo of its own: put in without
+    // taking the focus. scroller: what scrolls the field, if not the window.
+    applyText: (t, { marked = false, typed = true, scroller } = {}) => {
       const old = textarea.value;
       // The field's own undo holds the step: set, not typed in, but under
       // an open composition, which only the browser's insert keeps whole.
       if (undo) undo.write(() => replaceChangedLines(textarea, t, { typed: composing }), marked);
-      else replaceChangedLines(textarea, t);
+      else replaceChangedLines(textarea, t, { typed, scroller });
       // Decoration only: bands that can't be laid never fail the take.
       if (marked) try { landed.show(old); } catch (e) { console.error('the bands over a change could not be laid', e); }
     },
@@ -417,7 +419,7 @@ function placePills(textarea) {
 // (to the top, where that is taller than the window), and tells the
 // completion of a caret at its end. Set, an input event follows (preview,
 // completion), the selection back in place.
-export function replaceChangedLines(textarea, text, { typed = true } = {}) {
+export function replaceChangedLines(textarea, text, { typed = true, scroller = window } = {}) {
   const old = textarea.value;
   if (old === text) return;
   let start = 0;
@@ -453,7 +455,7 @@ export function replaceChangedLines(textarea, text, { typed = true } = {}) {
   textarea.setSelectionRange(shift(a), shift(b), dir);
   textarea.scrollTop = scroll;
   if (!typed) textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  if (read) keepOnScreen(textarea, shift(read.at), read.y);
+  if (read) keepOnScreen(textarea, shift(read.at), read.y, scroller);
 }
 
 // The line being read (docs/spec/editor.md, rule 3): the caret's, where it
@@ -477,12 +479,12 @@ function readLine(ta) {
 
 // Scrolls what holds the field's text (the field, or the window where the
 // field is as tall as its text) so that offset at's line is at was again.
-function keepOnScreen(ta, at, was) {
+function keepOnScreen(ta, at, was, scroller = window) {
   if (ta.hidden || !ta.offsetParent) return;
   const moved = ta.getBoundingClientRect().top - ta.scrollTop + textCoords(ta, [at])[0].top - was;
   if (Math.abs(moved) < 1) return;
   if (ta.scrollHeight - ta.clientHeight > 1) ta.scrollTop += moved;
-  else window.scrollBy(0, moved);
+  else scroller.scrollBy(0, moved);
 }
 
 // A click on a checkbox of the preview ticks its item in the textarea, at

@@ -69,6 +69,7 @@ task-edit-follow-btn task-edit-followers task-edit-form task-edit-format
 task-edit-history task-edit-history-count task-edit-history-list
 task-edit-id task-edit-importance task-edit-keep task-edit-lead
 task-edit-list task-edit-list-note task-edit-modal task-edit-more
+task-edit-outside
 task-edit-more-keep task-edit-more-lead task-edit-more-repeat
 task-edit-notes-edit-btn task-edit-preview task-edit-preview-btn
 task-edit-props task-edit-quick task-edit-rec-from

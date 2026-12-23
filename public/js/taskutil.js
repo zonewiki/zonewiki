@@ -84,11 +84,10 @@ export function signedOut(res) {
   return true;
 }
 
-// What the server said, or fallback; words(text) may put it for where it shows.
-export async function noticeFromResponse(res, fallback, words = text => text) {
+export async function noticeFromResponse(res, fallback) {
   try {
     const body = await res.json();
-    showNotice(words(body.error || fallback));
+    showNotice(body.error || fallback);
   } catch (_) {
     showNotice(fallback);
   }

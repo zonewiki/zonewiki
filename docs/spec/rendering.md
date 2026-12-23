@@ -1027,7 +1027,7 @@ They share code by `import`, not through `window`:
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |
 | `js/tasktexts.js` | Task descriptions and comments rendered as pages are, for every task app on the page (`renderTexts`, `renderedHtml`, `textsOf`; `highlightIn`: their code highlighted in place, the server's HTML kept as it came) |
 | `tasks.js`, `tasks-core.js` | The task app (exports `initTaskApps`, `openTasksEdit`) and its pure logic (`TasksCore`; The task app's modules, below) |
-| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskdialog.js`, `js/taskpanel.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
+| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskmerge.js`, `js/taskdialog.js`, `js/taskpanel.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
 | `js/datepicker.js` | The task app's calendar popup (`openDatePicker`) and `swallowNextClick` |
 
 ### Shared text functions
@@ -1062,6 +1062,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `taskfields` | the edit modal's fields filled and read, with Title, Tags, Assignee and Importance its own |
 | `tasklistfield` | the edit modal's List field, New list… and the lines that say who sees the task |
 | `taskedit` | editing a task: opening the form, saving, what a refused save had typed; what a host of the form gives is at its head |
+| `taskmerge` | a task changed from outside while the panel shows it: merged into the form, or asked about at its foot |
 | `taskdialog` | the dialog the form stands in, its host: shown, closed, Cancel and Esc |
 | `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, edited there |
 | `taskselect` | selection and the selection bar with bulk tags |

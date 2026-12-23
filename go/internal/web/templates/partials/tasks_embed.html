@@ -208,6 +208,8 @@
       <ul class="task-comment-list" id="task-edit-comment-list{{.Sfx}}"></ul>
     </div>
     <div class="task-edit-actions">
+      {{- /* What changed outside the panel beside the list meanwhile, with Take it and Keep mine (js/taskmerge.js). */}}
+      <div class="task-edit-outside" id="task-edit-outside{{.Sfx}}" role="status"></div>
       <button type="submit" class="btn btn-primary">Save</button>
       <button type="button" class="btn" id="task-edit-cancel{{.Sfx}}">Cancel</button>
       {{- /* How far a save is, in the panel beside the list (js/taskpanel.js). */}}

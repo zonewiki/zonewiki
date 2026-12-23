@@ -94,14 +94,21 @@ function setNotesPreview(show, focus = true) {
 async function showNotes(task) {
   const text = textOf(task, task.description), mine = app.lastOpening();
   const have = () => renderedHtml.notes.get(textKey(text));
-  switchNotes(true);
+  const field = notesSurface.getText();
+  if (!previewing()) switchNotes(true);
   notesPreview.zoneMarks = null;
   if (have() === undefined) {
     notesPreview.innerHTML = '';
     await renderTexts({ notes: [text] });
-    if (app.opening() !== mine || !previewing()) return;
+    if (app.opening() !== mine || !previewing() || notesSurface.getText() !== field) return;
   }
   drawNotes(have() ?? plainHtml(task.description));
+}
+// The preview, where it shows, once the task changed from outside: asIs, the
+// field has the task's text, not one typed.
+function redrawNotes(task, asIs) {
+  if (!previewing()) return;
+  if (asIs && task.description) showNotes(task); else fetchNotesPreview();
 }
 // The field is as tall as its text: two lines when empty, growing as the
 // text does up to its max-height (tasks.css), where it scrolls. Measured
@@ -188,5 +195,5 @@ const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 const skipNotesUploads = () => notesSurface?.skipUploads();
 const notesUploading = () => !!notesSurface?.uploading();
 
-return { notesSurface, setNotesPreview, showNotes, toggleNotesPreview, fitNotes, formUploads, withId, uploadsDone, skipNotesUploads, notesUploading };
+return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, withId, uploadsDone, skipNotesUploads, notesUploading };
 }

@@ -18,9 +18,7 @@ const panel = app.appEl?.closest('.tasks-beside')?.querySelector('.task-panel');
 if (!panel) return { follow() {}, syncPanel() {}, holdKeys() {}, showInPanel: () => false };
 
 const stateEl = document.getElementById('task-edit-state' + app.sfx);
-const historyEl = document.getElementById('task-edit-history' + app.sfx);
 let on = false;          // it shows the form (no while a task is being filled in)
-let drawn = null;        // the task it shows, as it was then: { id, was }
 let seenTimer = 0;
 let told = '';           // the task chosen instead of the one it stays on, once said why
 
@@ -71,6 +69,7 @@ function holdKeys() {
 const STATE_WORDS = { file: 'Waiting for a file…', out: 'Saving…' };
 function syncPanel() {
   const state = app.saveState(), { reads, task } = app.lastOpening();
+  app.drawOutside();
   panel.toggleAttribute('data-unsaved', app.unsaved());
   panel.classList.toggle('task-panel-nofoot', reads || !!task?.closed_at);   // no Won't do either
   stateEl.textContent = STATE_WORDS[state] || '';
@@ -116,26 +115,22 @@ new ResizeObserver(() => {
   if (room) follow(); else on = false;
 }).observe(panel);
 
-// A field has the focus, or a list is being made for the task: drawn again, the
-// caret would jump.
-const inUse = () => panel.contains(document.activeElement) && document.activeElement.matches('input, textarea, select')
-  || !!document.querySelector('.list-new-modal[open]');
-
 // The panel shows the one task selected, or says why it shows none. It runs
 // after every change of the selection and of the list (render,
 // updateSelectionClasses), as the dialog lets the form go, and where a press
 // or a drag is cleared (endPress in tasks.js, js/taskdnd.js, js/tasktouch.js):
-// under one nothing is opened. A task that is as it was drawn is left alone,
-// and so is one in use, until that is over (focusout).
+// under one nothing is opened. The task it shows is never opened anew: what
+// changed of it is merged into the form (js/taskmerge.js), typed in or not.
 // What isn't saved keeps the panel on its task; who chose another is told,
 // once, and not while a save is under way that may let it go.
 function follow() {
   if (!room || st.pressed || st.draggedId || st.touchDrag) return;
   if (app.dialogHasForm()) return say(app.dialogOpen() ? IN_DIALOG : 'Saving…');
-  const n = st.selectedIds.size;
+  if (on && app.mergeOpening()) seeSoon();
+  const n = st.selectedIds.size, shown = on && app.opening().task.id;
   const task = n === 1 && !st.selectMode && st.tasks.find(t => st.selectedIds.has(t.id));
   if (app.unsaved()) {
-    const other = task && task.id !== drawn.id ? task.id : '';
+    const other = task && task.id !== shown ? task.id : '';
     if (other && app.saveState()) return;
     if (other && other !== told) app.sayUnsaved();
     told = other;
@@ -143,18 +138,11 @@ function follow() {
   }
   told = '';
   if (!task) return say(n > 1 || st.selectMode && n ? `${n} task${n > 1 ? 's' : ''} selected` : 'Select a task to see it here.');
-  const same = on && drawn.id === task.id, was = JSON.stringify(task);
-  if (same && (drawn.was === was || inUse())) return;
-  // The same task, changed: it stays where it was scrolled, History as open as it was.
-  const top = same ? panel.scrollTop : 0, open = same && historyEl.open;
-  const el = document.activeElement;
+  if (shown === task.id) return;
   holdKeys();
   on = false;
-  drawn = { id: task.id, was };
   app.openIn(panelHost, task.id);
-  if (same) el.focus({ preventScroll: true });   // where it still is
-  historyEl.open = open;
-  panel.scrollTop = top;
+  panel.scrollTop = 0;
   seeSoon();
 }
 
@@ -169,12 +157,17 @@ function showInPanel(id) {
   const row = !st.selectMode && app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
   if (row && (st.selectedIds.size !== 1 || !st.selectedIds.has(id))) app.setSelected(id);
   if (row) follow();
-  return on && drawn.id === id;
+  return on && app.opening().task.id === id;
 }
 
 // Who the people are comes with a request: a task shown before its answer
-// is drawn again, for who has it and who follows it.
-loadPeople().then(() => { if (on) { drawn.was = ''; follow(); } });
+// is opened again, for who has it and who follows it; one in use is merged.
+loadPeople().then(() => {
+  if (!on) return;
+  app.opening().drawn = '';
+  if (!app.unsaved() && !panel.contains(document.activeElement)) on = false;
+  follow();
+});
 
 return { follow, syncPanel, holdKeys, showInPanel };
 }

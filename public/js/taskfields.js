@@ -202,23 +202,39 @@ function refuseAssignee() {
   assigneeInput.reportValidity();
 }
 
-// The fields of data (as readFields gives them) that need nothing else: not
-// the notes, nor List and Assignee, which go together.
-function putFields(data) {
-  const val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
-  val('task-edit-title', data.title);
-  val('task-edit-due', data.due_date || '');
-  val('task-edit-start', data.start_date || '');
-  editChips.set(data.tags, true);
-  editTagsInput.value = '';
-  importanceSelect.value = data.importance === 'normal' ? '' : data.importance;
-  app.keepCb.checked = data.keep;
-  app.recTypeSelect.value = data.rec_type || '';
-  val('task-edit-rec-interval', data.rec_interval);
-  const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
-  if (recFromCb) recFromCb.checked = data.rec_from === 'completion';
-  app.showField('repeat', !!data.rec_type);
-  app.showField('keep', data.keep);
+const val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
+// The fields that need nothing else, each put as readFields gives it: not the
+// notes, nor List and Assignee, which go together (putPlace).
+const PUT = {
+  title: v => {
+    const el = app.titleInput, at = document.activeElement === el ? el.selectionStart : null;
+    el.value = v;
+    if (at !== null) el.setSelectionRange(at, at);   // else the caret goes to the end
+  },
+  due_date: v => val('task-edit-due', v || ''),
+  start_date: v => val('task-edit-start', v || ''),
+  tags: v => { editChips.set(v, true); editTagsInput.value = ''; },
+  importance: v => { importanceSelect.value = v === 'normal' ? '' : v; },
+  keep: v => { app.keepCb.checked = v; app.showField('keep', v); },
+  rec_type: v => { app.recTypeSelect.value = v || ''; app.showField('repeat', !!v); },
+  rec_interval: v => val('task-edit-rec-interval', v),
+  rec_from: v => {
+    const cb = document.getElementById('task-edit-rec-from' + app.sfx);
+    if (cb) cb.checked = v === 'completion';
+  },
+};
+// Those of them data has.
+function putFields(data) { for (const k in PUT) if (k in data) PUT[k](data[k]); }
+// List and Assignee, where data has them, and what follows from any field. The
+// list first: whom the field can name depends on it. Set without its change
+// event, which would give the task to who shares it.
+function putPlace(data) {
+  if ('list' in data) app.fillLists(app.lastOpening().task, data.list);
+  app.syncListNote();
+  if ('assignee' in data) setAssignee(data.assignee || '');
+  syncAssigneeField();
+  app.syncTarget();
+  app.syncDates('open');
 }
 // What a new task's form starts with, from opts and the view.
 const newFields = opts => ({
@@ -250,16 +266,16 @@ function fillFields(task, opts) {
 function fillTyped(typed) {
   putFields(typed);
   app.notesSurface.setText(typed.description);
-  // The list first: whom the field can name depends on it. Set without
-  // its change event, which would give the task to who shares it.
-  if ('list' in typed) app.fillLists(app.lastOpening().task, typed.list);
-  app.syncListNote();
-  if ('assignee' in typed) setAssignee(typed.assignee || '');
-  syncAssigneeField();
-  app.syncTarget();
-  app.syncDates('open');
+  putPlace(typed);
   app.titleChanged();
   app.syncQuickPreview();
+}
+// Fields of the task changed from outside (js/taskmerge.js), into the form as
+// it is: every other field stays as typed, and so do the focus and the caret.
+function takeFields(data) {
+  putFields(data);
+  if ('description' in data) app.notesSurface.applyText(data.description, { typed: false, scroller: app.lastOpening().host.scroller });
+  putPlace(data);
 }
 
 // The task as the form has it, as a write takes it.
@@ -298,5 +314,5 @@ function setReads(reads) {
 const focusFields = () => (app.batch() ? editTagsInput : app.titleInput).focus();
 const hideSuggestions = () => { editTagAc?.hide(); assigneeAc?.hide(); };
 
-return { fillFields, fillTyped, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField };
+return { fillFields, fillTyped, takeFields, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField };
 }

@@ -60,7 +60,6 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
  * @property {() => void} syncClosedLink
  * @property {(exceptId: string) => void} refreshOtherInstances
  * @property {() => boolean} busy
- * @property {() => {host: {keeps?: boolean}}|null} opening
  * @property {(t: Task) => Task} own
  * @property {(ids: string[]) => void} setOwnOrder
  * @property {(t: Task) => boolean} inScope
@@ -229,7 +228,10 @@ async function fetchTasks() {
   // held as they are, for what acts on their cards (the menu, Space, the
   // dialog).
   const have = new Set(fetched.map(t => t.id));
-  fetched.push(...st.tasks.filter(t => t.closed_at && st.ticked.has(t.id) && !have.has(t.id)));
+  // On Closed all closed ones do, until loadClosed puts the new page in their
+  // place: the list doesn't blink, and the selection stays.
+  const holds = t => st.activeView === 'closed' || st.ticked.has(t.id);
+  fetched.push(...st.tasks.filter(t => t.closed_at && holds(t) && !have.has(t.id)));
   st.tasks = fetched;
   st.loadedAt = Date.now();
   tasksGen++;
@@ -262,6 +264,8 @@ async function refresh() {
   await fetchTasks();
   if (st.activeView === 'closed') await fetchClosed();
 }
+// The same for who goes on by it: false when there was no list to be had.
+const reload = () => refresh().then(() => true, () => false);
 
 /** @type {Promise<void>|null} */
 let closedLoading = null;
@@ -448,7 +452,16 @@ async function setSeen(ids, on) {
 // The fields data of the task id; a move to another space asked first
 // (askedWrite). The task as it is now, or null (refused, or not said yes to).
 /** @param {string} id @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
-async function updateTask(id, data) {
+const updateTask = async (id, data) => (await writeTask(id, data)).task;
+// The same, and why there is no task:
+//   conflict    a text of it is another one by now (409); quiet: the caller says so
+//   refused     by the server, or signed out
+//   unanswered  it may be written all the same: no answer, a page that isn't
+//               the task, an error of the server's
+//   no          the user didn't say yes to a move
+/** @param {string} id @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
+ *  @returns {Promise<{task: Task|null, why?: 'conflict'|'refused'|'unanswered'|'no'}>} */
+async function writeTask(id, data, { quiet = false } = {}) {
   let res;
   try {
     res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
@@ -456,11 +469,12 @@ async function updateTask(id, data) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
     }), app.confirmMove);
-  } catch (_) { showNotice(NO_ANSWER); return null; }
-  if (!res || signedOut(res)) return null;
+  } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
+  if (!res) return { task: null, why: 'no' };
+  if (signedOut(res)) return { task: null, why: 'refused' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
-  if (res.ok && updated?.id !== id) { showNotice(NO_ANSWER); return null; }
+  if (res.ok && updated?.id !== id) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
@@ -481,18 +495,12 @@ async function updateTask(id, data) {
     }
     refreshDueBadge(); refreshClosedCount();
     app.refreshOtherInstances(app.instanceId);
-    return updated;
+    return { task: updated };
   }
-  // A text changed by someone else meanwhile, sent from the panel beside the
-  // list: what is typed stays there, and Discard shows the task as it is now.
-  if (res.status === 409 && 'was' in data && app.opening()?.host.keeps) {
-    await noticeFromResponse(res, 'Update rejected', said =>
-      said.replace('close the dialog and open the task again.', 'then discard it to see the task as it is now.'));
-    await refresh().catch(() => {});
-    return null;
-  }
-  await noticeFromResponse(res, 'Update rejected');
-  return null;
+  const conflict = res.status === 409 && 'was' in data;
+  if (conflict && quiet) res.text().catch(() => {});
+  else await noticeFromResponse(res, 'Update rejected');
+  return { task: null, why: conflict ? 'conflict' : res.status >= 500 ? 'unanswered' : 'refused' };
 }
 
 // Follow the task, or no longer: the user is told of its news from now on
@@ -779,5 +787,5 @@ async function wontDoMany(ids) {
   showUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, false));
 }
 
-return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, fetchClosed, setClosedYear, createTask, updateTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, reload, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
 }

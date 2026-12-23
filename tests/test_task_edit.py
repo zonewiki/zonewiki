@@ -25,6 +25,7 @@ globalThis.document = { getElementById: el, body: { dataset: {} } };
 const leaving = [];
 globalThis.window = { addEventListener(type, f) { leaving.push(f); } };
 const log = [], asked = [];
+let reloads = 0, loads = () => true;
 let shown = false, fields = {}, answer = null;
 const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = this; } }), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
   shown: () => shown, setReads(on) { log.push(`reads ${on}`); }, mayFocus: () => true,
@@ -37,12 +38,15 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   addBtn: el('add'), wontDoBtn: el('wontdo'), listEl: { querySelector: () => null },
   fillFields(task, opts) { fields = { title: task?.title ?? opts?.title ?? '', description: '' }; },
   fillTyped(typed) { fields = { ...typed }; }, readFields: () => ({ ...fields }),
-  updateTask: (id, data) => ask('update', id, data), createTask: data => ask('create', data),
+  writeTask: async (id, data) => { const got = await ask('update', id, data); if (got?.why) return { task: null, why: got.why };
+    if (got) app.st.tasks = app.st.tasks.map(t => t.id === id ? got : t);
+    return { task: got }; }, createTask: data => ask('create', data),
   withId: data => ({ ...data, id: app.lastOpening().newTaskId ||= `made-${asked.length}` }),
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
+  takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), reload: async () => { reloads++; return loads(); },
   saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
   notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
-for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'setReads', 'markSeen', 'fitNotes',
+for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads', 'markSeen', 'fitNotes',
   'focusFields', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
 const settle = () => new Promise(r => setTimeout(r, 0));
 const save = async () => { app.form.submit({ preventDefault: nothing }); await settle(); };
@@ -54,15 +58,21 @@ def edited(tmp_path: Path, body: str):
     """What `out` holds after body ran against taskedit.js and the stubbed app."""
     (tmp_path / "taskutil.mjs").write_text(
         "export const people = { me: '' }; export const notices = [];"
-        "export const showNotice = text => { notices.push(text); }; export const plainTitle = t => t;\n", encoding="utf-8")
+        "export const showNotice = text => { notices.push(text); }; export const formatDate = d => d; export const plainTitle = t => t;\n", encoding="utf-8")
     core = tmp_path / "tasks-core.mjs"
     core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     source = (PUBLIC / "js" / "taskedit.js").read_text(encoding="utf-8")
     (tmp_path / "taskedit.mjs").write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
                                            encoding="utf-8")
-    script = (APP + f"const {{ initTaskEdit }} = await import({json.dumps((tmp_path / 'taskedit.mjs').as_uri())});"
+    (tmp_path / "html.mjs").write_text((PUBLIC / "js" / "html.js").read_text(encoding="utf-8"), encoding="utf-8")
+    merge = (PUBLIC / "js" / "taskmerge.js").read_text(encoding="utf-8")
+    for name, copy in (("./taskutil.js", "./taskutil.mjs"), ("./html.js", "./html.mjs"), ("../tasks-core.js", "./tasks-core.mjs")):
+        merge = merge.replace(name, copy)
+    (tmp_path / "taskmerge.mjs").write_text(merge, encoding="utf-8")
+    script = (APP + f"const {{ initTaskMerge }} = await import({json.dumps((tmp_path / 'taskmerge.mjs').as_uri())});"
+              f"const {{ initTaskEdit }} = await import({json.dumps((tmp_path / 'taskedit.mjs').as_uri())});"
               f"const {{ notices }} = await import({json.dumps((tmp_path / 'taskutil.mjs').as_uri())});"
-              "Object.assign(app, initTaskEdit(app)); let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
+              "Object.assign(app, initTaskEdit(app)); Object.assign(app, initTaskMerge(app)); let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
     run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
     assert run.returncode == 0, run.stderr
     return json.loads(run.stdout)
@@ -71,7 +81,7 @@ def edited(tmp_path: Path, body: str):
 def test_a_save_tells_the_host_it_went_out_and_how_it_ended(tmp_path):
     taken, refused, unchanged = edited(tmp_path, """
         out = [];
-        app.openEditModal('a'); fields.title = 'A2'; await save(); await answers({ id: 'a' });
+        app.openEditModal('a'); fields.title = 'A2'; await save(); await answers({ id: 'a', title: 'A2' });
         out.push(log.splice(0));
         app.openEditModal('a'); fields.title = 'A3'; await save(); await answers(null);
         out.push([...log.splice(0), fields.title, app.opening() !== null]);
@@ -160,7 +170,7 @@ def test_the_panel_takes_the_form_a_draft_and_says_itself_what_was_seen(tmp_path
         out = [log.splice(0), fields.title, app.opening().reads, app.form.parentNode === panel.el, seen, app.unsaved()];
         app.opening().onCreated = nothing; app.hostClosed(host);
         out.push(app.opening().onCreated === nothing);""")
-    assert out == [["hide", "reads false", "panel show"], "typed", False, True, [], True, True]
+    assert out == [["hide", "reads false", "panel show", "reads false"], "typed", False, True, [], True, True]
 
 
 def test_the_door_stays_shut_while_something_isnt_saved(tmp_path):
@@ -186,7 +196,7 @@ def test_what_would_leave_waits_for_all_to_be_saved(tmp_path, end):
         app.openIn(panel, 'a'); const mine = app.opening(); fields.title = 'typed';
         let comment; if (end === 'a comment refused') app.saveComment = () => new Promise(done => { comment = done; });
         if (end === 'no such name') app.uploadsDone = async () => { app.checkAssignee = () => false; };
-        if (end === 'exception') app.updateTask = () => new Promise((_, no) => { answer = () => no(new Error('no')); });
+        if (end === 'exception') app.writeTask = () => new Promise((_, no) => { answer = () => no(new Error('no')); });
         app.form.submit({ preventDefault: nothing });
         app.openEditModal(null); app.openEditModal('b');
         await settle();
@@ -194,7 +204,7 @@ def test_what_would_leave_waits_for_all_to_be_saved(tmp_path, end):
         if (comment) { comment(false); await settle(); }
         else if (end !== 'no such name') await answers(end === 'refused' ? null : { id: 'a', title: 'typed' });
         out = [app.opening() !== mine, fields.title, app.saveState(), app.unsaved(), notices.length];
-        app.saveComment = async () => true; app.checkAssignee = () => true; app.updateTask = async () => ({ id: 'a' });
+        app.saveComment = async () => true; app.checkAssignee = () => true; app.writeTask = async () => ({ id: 'a' });
         const sees = app.opening(); await save(); out.push(app.opening() === sees);""")
     assert (left, title) == {"taken": (True, "B"), "typed on": (False, "typed on")}.get(end, (False, "typed"))
     assert state == "" and unsaved == (end != "taken")
@@ -206,7 +216,7 @@ def test_a_save_that_throws_brings_the_dialog_back(tmp_path):
     """Its form is to be seen again, with what was typed."""
     assert edited(tmp_path, """
         process.on('unhandledRejection', nothing);
-        app.updateTask = async () => { throw new Error('no'); };
+        app.writeTask = async () => { throw new Error('no'); };
         app.openEditModal('a'); fields.title = 'typed'; log.length = 0; await save(); out = [log, fields.title];""") == [["sent", "refused"], "typed"]
 
 
@@ -336,6 +346,119 @@ def test_the_merge_takes_for_touched_what_save_sends(tmp_path):
     for sent, written in cases:
         assert sent
         assert set(written) == fields - set(sent) - (repeat if repeat & set(sent) else set())
+
+
+# The panel on a task of every field, which change() changes from outside.
+OUTSIDE = """
+app.fillFields = task => { fields = { title: task.title, description: task.description || '', tags: task.tags || [], keep: false,
+  rec_type: null, rec_interval: 1, rec_from: 'due', due_date: task.due_date || null, importance: task.importance || 'normal' }; };
+const change = data => { app.st.tasks = app.st.tasks.map(t => t.id === 'a' ? { ...t, ...data } : t); return app.mergeOpening(); };
+const click = (what, field) => els['task-edit-outside'].on.click[0]({ target: { closest: () => ({ dataset: { [what]: field } }) } });
+app.openIn(panel, 'a'); const mine = app.opening();
+"""
+
+
+def test_a_change_from_outside_goes_into_a_field_nobody_typed_in(tmp_path):
+    """Unchanged: nothing. Untouched: the task's value, which is then what the
+    form is held against. Typed the same: nothing left to save."""
+    out = edited(tmp_path, PANEL + OUTSIDE + """
+        change({}); out = [change({})];
+        fields.title = 'mine'; out.push(change({ description: 'theirs' }), fields.description, fields.title, mine.outside, app.unsaved());
+        await save(); out.push(asked[0][2]); await answers({ id: 'a', title: 'mine', description: 'theirs' }); out.push(app.unsaved());
+        fields.title = 'both'; change({ title: 'both' }); out.push(mine.outside, app.unsaved(), app.opening() === mine);""")
+    assert out == [False, True, "theirs", "mine", {}, True, {"title": "mine", "was": {"title": "A"}}, False, {}, False, True]
+
+
+def test_a_field_changed_here_and_outside_is_asked_about(tmp_path):
+    """Save stops, both texts stay; a further change shows the newer one."""
+    first, asked, taken, kept = edited(tmp_path, PANEL + OUTSIDE + """
+        fields.title = 'mine'; change({ title: 'theirs' }); await save();
+        out = [[fields.title, { ...mine.outside }, app.unsaved(), asked.length, notices.length]];
+        change({ title: 'newer' }); out.push({ ...mine.outside });
+        click('take', 'title'); out.push([fields.title, mine.outside, app.unsaved()]);
+        fields.title = 'mine'; change({ title: 'theirs' }); click('keep', 'title');
+        const kept = [fields.title, mine.outside, app.unsaved()];
+        change({ title: 'again' }); kept.push({ ...mine.outside }); click('keep', 'title'); await save();
+        out.push([...kept, asked.at(-1)[2]]);""")
+    assert first == ["mine", {"title": "theirs"}, True, 0, 1]
+    assert asked == {"title": "newer"}
+    assert taken == ["newer", {}, False]
+    assert kept == ["mine", {}, True, {"title": "again"}, {"title": "mine", "was": {"title": "again"}}]
+
+
+def test_nothing_is_merged_during_a_save_or_a_composition(tmp_path):
+    out = edited(tmp_path, PANEL + OUTSIDE + """
+        app.form.compositionstart(); change({ title: 'N' }); out = [fields.title];
+        app.follow = () => { app.mergeOpening(); };
+        app.form.compositionend(); await settle(); out.push(fields.title);
+        fields.title = 'mine'; await save(); change({ importance: 'high', title: 'mine' }); out.push(fields.importance);
+        fields.title = 'mine, on'; await answers({ id: 'a', title: 'mine', importance: 'high' });
+        out.push(fields.importance, fields.title, app.unsaved(), mine.outside);""")
+    assert out == ["A", "N", "normal", "high", "mine, on", True, {}]
+
+
+def test_a_value_the_server_keeps_otherwise_is_no_one_elses(tmp_path):
+    """Sent here and typed on: no question about one's own text."""
+    assert edited(tmp_path, PANEL + OUTSIDE + """
+        fields.tags = ['X']; await save(); fields.tags = ['X', 'y']; await answers({ id: 'a', title: 'A', tags: ['x'] });
+        out = [mine.outside, mine.data.tags, fields.tags];""") == [{}, ["x"], ["X", "y"]]
+
+
+@pytest.mark.parametrize("arrived", ["yes", "no", "changed", "no list"])
+def test_after_a_save_without_an_answer_the_list_is_asked_first(tmp_path, arrived):
+    """What had arrived counts as saved, the rest goes with the right base."""
+    sent, left, reloads, saves, last = edited(tmp_path, PANEL + OUTSIDE + f"const arrived = {json.dumps(arrived)};" + """
+        fields.title = 'one'; await save(); await answers({ why: 'unanswered' });
+        const sent = mine.sent; fields.title = 'one two';
+        loads = () => { if (arrived === 'no list') return false;
+          app.st.tasks[0] = { id: 'a', title: { yes: 'one', no: 'A', changed: 'theirs' }[arrived] }; return true; };
+        await save(); out = [sent, mine.sent, reloads, asked.length, asked.at(-1)[2]];""")
+    assert sent == {"title": "one"} and reloads == 1
+    assert (left, saves, last["was"]) == {
+        "yes": (None, 2, {"title": "one"}), "no": ({"title": "one"}, 2, {"title": "A"}),
+        "changed": ({"title": "one"}, 1, {"title": "A"}), "no list": ({"title": "one"}, 1, {"title": "A"})}[arrived]
+
+
+@pytest.mark.parametrize("found", ["theirs", "the same", "nothing", "no task", "no list"])
+def test_a_409_loads_the_list_and_asks(tmp_path, found):
+    """With nothing to ask the rest is sent once more, never on and on."""
+    outside, gone, saves, reloads, said, title, busy = edited(tmp_path, PANEL + OUTSIDE + f"const found = {json.dumps(found)};" + """
+        loads = () => { if (found === 'no list') return false;
+          if (found === 'no task') app.st.tasks.shift();
+          else app.st.tasks[0] = { id: 'a', title: { theirs: 'theirs', 'the same': 'mine', nothing: 'A' }[found] };
+          return true; };
+        fields.title = 'mine'; fields.importance = 'high'; await save(); await answers({ why: 'conflict' });
+        if (asked.length === 2) await answers({ why: 'conflict' });
+        out = [mine.outside, mine.gone, asked.length, reloads, notices.length, fields.title, app.saveState()];""")
+    assert (title, busy) == ("mine", "")
+    assert (outside, gone, saves, reloads, said) == {
+        "theirs": ({"title": "theirs"}, "", 1, 1, 1), "the same": ({}, "", 2, 2, 1), "nothing": ({}, "", 2, 2, 1),
+        "no task": ({}, "changed", 1, 1, 0), "no list": ({}, "", 1, 1, 1)}[found]
+
+
+def test_a_task_gone_or_only_read_keeps_what_is_typed(tmp_path):
+    out = edited(tmp_path, PANEL + OUTSIDE + """
+        fields.title = 'mine'; const all = app.st.tasks; app.st.tasks = []; app.mergeOpening();
+        out = [mine.gone, app.unsaved()]; app.st.tasks = all; app.mergeOpening(); out.push(mine.gone);
+        app.writesTask = () => false; app.mergeOpening(); await save();
+        out.push(mine.reads, app.unsaved(), app.openIn(panel, 'b'), asked.length, fields.title);
+        app.writesTask = () => true; app.mergeOpening(); out.push(mine.reads, app.unsaved());
+        fields.title = 'A'; app.writesTask = () => false; app.mergeOpening(); out.push(app.unsaved());""")
+    assert out == ["gone", True, "", True, True, False, 0, "mine", False, True, False]
+
+
+def test_text_typed_during_the_save_that_makes_a_task_read_only_stays(tmp_path):
+    assert edited(tmp_path, PANEL + OUTSIDE + """
+        fields.title = 'one'; await save(); fields.title = 'one two'; app.writesTask = () => false;
+        await answers({ id: 'a', title: 'one' }); out = [mine.reads, app.unsaved(), fields.title];""") == [True, True, "one two"]
+
+
+def test_a_refused_dialogs_text_is_merged_as_it_comes_back(tmp_path):
+    assert edited(tmp_path, PANEL + """
+        app.showInPanel = () => false;
+        app.openEditModal('a'); fields.title = 'mine'; await save(); app.openEditModal('b'); await answers({ why: 'conflict' });
+        app.st.tasks[0] = { id: 'a', title: 'theirs' }; app.openIn(panel, 'a');
+        out = [fields.title, app.opening().outside];""") == ["mine", {"title": "theirs"}]
 
 
 def test_only_the_dialog_knows_the_dialog():
