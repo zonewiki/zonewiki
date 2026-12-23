@@ -435,3 +435,24 @@ func TestCloneSettingChangeListed(t *testing.T) {
 		t.Error("clone is a known key, and not the host's: an import carries it")
 	}
 }
+
+// ReadFrom compares with the text itself; settings of no file were read
+// from no text.
+func TestSettingsReadFrom(t *testing.T) {
+	t.Parallel()
+	const text = "locale = de-AT\n"
+	s, err := LoadSettings(mustParseConfig(t, text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, err := LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.ReadFrom(text) || s.ReadFrom("") || s.ReadFrom("locale = de-DE\n") {
+		t.Error("settings of a file aren't told by its text")
+	}
+	if !none.ReadFrom("") || none.ReadFrom(text) {
+		t.Error("settings of no file aren't told by the empty text")
+	}
+}
