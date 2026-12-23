@@ -277,6 +277,30 @@ def test_the_row_and_the_lines_keep_one_order_of_the_pins(new_page, wiki, over, 
     assert _pins(page, ROW) == _pins(page, LINES) == ["b", "c", "a"]
 
 
+def test_pin_orders_are_saved_one_at_a_time(new_page, wiki):
+    """A second drag before the first is saved waits for it, so the last drag
+    is the order kept; refused, the pins are as last saved."""
+    page = new_page(viewport={"width": 1280, "height": 900})
+    for name in ("a", "b", "c"):
+        make_list(page, name, pin=True)
+    page.goto("/tasks")
+    held = []
+    page.route("**/tasks/pin-order", lambda route: held.append(route))
+
+    def answer(n, **how):
+        page.wait_for_timeout(300)
+        assert len(held) == n
+        held[-1].fulfill(**how)
+
+    _drag_first(page, LINES, "c")
+    _drag_first(page, LINES, "b")
+    answer(1, status=200)
+    answer(2, status=500)
+    page.wait_for_timeout(300)
+    assert [r.request.post_data for r in held] == ["list=c&list=a&list=b", "list=b&list=c&list=a"]
+    assert _pins(page, ROW) == _pins(page, LINES) == ["c", "a", "b"]
+
+
 def _many_lists(page):
     for i in range(8):
         make_list(page, f"list{i}")

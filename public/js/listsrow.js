@@ -65,10 +65,33 @@ function orderPins(refs) {
   }
 }
 
+// Saves the pins' order refs, was being the one before. One save at a time,
+// as two on the way could arrive the other way round: an order dropped
+// meanwhile waits, the newest alone. A refused one goes back to the last saved.
+let saving = false, waiting = null;
+async function savePinOrder(refs, was) {
+  waiting = refs;
+  if (saving) return;
+  saving = true;
+  let saved = was;
+  while (waiting) {
+    const sent = waiting;
+    waiting = null;
+    const body = new URLSearchParams();
+    for (const ref of sent) body.append('list', ref);
+    try {
+      const res = await fetch('/tasks/pin-order', { method: 'POST', body });
+      if (!res.ok) throw new Error(String(res.status));
+      saved = sent;
+    } catch (_) { if (!waiting) orderPins(saved); }
+  }
+  saving = false;
+}
+
 // Dragging a pinned list's entry puts the pins in the new order
 // (POST /tasks/pin-order), for who may pin (data-reorder on nav). With the
-// mouse only: a finger scrolls and taps here. The other copy follows. vertical: the sidebar's lines,
-// else the row's pills.
+// mouse only: a finger scrolls and taps here. The other copy follows.
+// vertical: the sidebar's lines, else the row's pills.
 function wireDrag(nav, group, sel, vertical) {
   if (!nav?.hasAttribute('data-reorder') || !group) return;
   const pins = () => [...group.querySelectorAll(sel)];
@@ -91,19 +114,14 @@ function wireDrag(nav, group, sel, vertical) {
       const first = vertical ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2;
       group.insertBefore(dragged, first ? a : a.nextSibling);
     });
-    a.addEventListener('dragend', async () => {
+    a.addEventListener('dragend', () => {
       a.classList.remove('is-dragging');
       const now = order(), was = before;
       dragged = null;
       if (!dropped) { orderPins(was); return; }          // let go outside: as it was
       if (now.join('\n') === was.join('\n')) return;
       orderPins(now);
-      const body = new URLSearchParams();
-      for (const ref of now) body.append('list', ref);
-      try {
-        const res = await fetch('/tasks/pin-order', { method: 'POST', body });
-        if (!res.ok) throw new Error(String(res.status));
-      } catch (_) { orderPins(was); }
+      savePinOrder(now, was);
     });
   }
   group.addEventListener('dragover', e => { if (dragged) e.preventDefault(); });
