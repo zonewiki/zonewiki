@@ -23,16 +23,19 @@ func TestEveryoneAndAdminsAreNoNewUsersName(t *testing.T) {
 	}
 }
 
+// A new hash, with the real cost: the 600,000 rounds the program gives one
+// (the other tests' hashes have few, TestATestsHashHasFewRounds).
 func TestPasswordHash(t *testing.T) {
 	t.Parallel()
-	h := HashPassword("correct horse ✓")
+	hash := func(password string) string { return hashPassword(password, iterationsOfANew(false)) }
+	h := hash("correct horse ✓")
 	if !strings.HasPrefix(h, "pbkdf2-sha256:600000:") || strings.Contains(h, "$") {
 		t.Fatalf("hash %q", h)
 	}
 	if !CheckPassword("correct horse ✓", h) || CheckPassword("correct horse", h) || CheckPassword("", h) {
 		t.Error("CheckPassword")
 	}
-	if h == HashPassword("correct horse ✓") {
+	if h == hash("correct horse ✓") {
 		t.Error("no salt")
 	}
 	for _, bad := range []string{"", "plain", "pbkdf2-sha256:0:AA:AA", "pbkdf2-sha256:1:!!:AA", "bcrypt:1:AA:AA",
@@ -43,6 +46,16 @@ func TestPasswordHash(t *testing.T) {
 		if CheckPassword("", bad) {
 			t.Errorf("%q checks", bad)
 		}
+	}
+}
+
+// HashPassword in a test binary: few rounds, and a check goes by those in
+// the hash. tests/test_password.py holds that the program's own has 600,000.
+func TestATestsHashHasFewRounds(t *testing.T) {
+	t.Parallel()
+	h := HashPassword("pw")
+	if !strings.HasPrefix(h, "pbkdf2-sha256:1000:") || !CheckPassword("pw", h) || CheckPassword("nope", h) {
+		t.Errorf("hash %q", h)
 	}
 }
 
@@ -78,20 +91,29 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 }
 
 // An unknown name costs what a wrong password does: the dummy hash it is
-// checked against parses, with a real hash's iterations and key length, and
-// matches no password, the empty one included.
+// checked against parses, with a new hash's iterations and key length, and
+// matches no password, the empty one included. So in a test binary, and
+// with the program's 600,000 rounds.
 func TestDummyHash(t *testing.T) {
 	t.Parallel()
-	iterations, salt, key, err := parseHash(dummyHash)
-	if err != nil || iterations != hashIterations || len(salt) != 16 || len(key) != hashLen {
-		t.Fatalf("dummyHash %q: %d iterations, salt %d, key %d, %v", dummyHash, iterations, len(salt), len(key), err)
+	for _, c := range []struct{ dummy, real string }{
+		{dummyHash, HashPassword("pw")},
+		{dummyHashOf(iterationsOfANew(false)), hashPassword("pw", iterationsOfANew(false))},
+	} {
+		iterations, salt, key, err := parseHash(c.dummy)
+		if err != nil || len(salt) != 16 || len(key) != hashLen {
+			t.Fatalf("dummy hash %q: %d iterations, salt %d, key %d, %v", c.dummy, iterations, len(salt), len(key), err)
+		}
+		realIterations, _, realKey, _ := parseHash(c.real)
+		if iterations != realIterations || len(realKey) != len(key) {
+			t.Errorf("%d iterations, key %d bytes, a new hash's %d and %d", iterations, len(key), realIterations, len(realKey))
+		}
+		if CheckPassword("", c.dummy) || CheckPassword("pw", c.dummy) {
+			t.Error("the dummy hash matches")
+		}
 	}
-	_, _, realKey, _ := parseHash(HashPassword("pw"))
-	if len(realKey) != len(key) {
-		t.Errorf("key %d bytes, a real hash's %d", len(key), len(realKey))
-	}
-	if CheckPassword("", dummyHash) || CheckPassword("pw", dummyHash) {
-		t.Error("the dummy hash matches")
+	if iterations, _, _, _ := parseHash(dummyHashOf(iterationsOfANew(false))); iterations != hashIterations {
+		t.Errorf("the program's dummy hash has %d iterations", iterations)
 	}
 }
 

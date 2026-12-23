@@ -70,7 +70,7 @@ class TestWithUsers:
         body = bob.get("/password?done", headers=HOST).data.decode()   # still signed in
         assert "Your password is changed" in body
         after = section(wiki_dir, "bob")
-        assert after != before and "password = pbkdf2-sha256:" in after and NEW not in config(wiki_dir)
+        assert after != before and "password = pbkdf2-sha256:600000:" in after and NEW not in config(wiki_dir)
         assert section(wiki_dir, "alice") == alices
         # The new one signs in, the old one no longer.
         assert login(bob, "bob", "bob-pw").status_code == 200

@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"testing"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/place"
@@ -371,8 +372,20 @@ func KeepsAdmin(old, s *Settings) error {
 const (
 	hashScheme     = "pbkdf2-sha256"
 	hashIterations = 600_000 // OWASP's recommendation for PBKDF2-SHA256
+	testIterations = 1000    // a new hash's in a test binary (iterationsOfANew)
 	hashLen        = 32
 )
+
+// iterationsOfANew: the rounds a new hash gets: few in a binary go test
+// built (testing.Testing), whose setups hash thousands of passwords, or
+// hashIterations. The linker says which it is, so no code, setting or
+// environment makes a server hash with few.
+func iterationsOfANew(inTests bool) int {
+	if inTests {
+		return testIterations
+	}
+	return hashIterations
+}
 
 // keySlots bounds the PBKDF2 derivations running at once, wiki-wide (a
 // check and a new hash alike): each takes a core for its 600,000 rounds,
@@ -394,14 +407,20 @@ func deriveKey(password string, salt []byte, iterations, length int) ([]byte, er
 }
 
 // HashPassword: how a password is kept: PBKDF2 with SHA-256 over a new random
-// salt, hashIterations rounds, written as pbkdf2-sha256:<iterations>:<salt>:<key>
-// (base64). It waits for one of the keySlots, and takes a core for a moment.
+// salt, hashIterations rounds (few in tests: iterationsOfANew), written as
+// pbkdf2-sha256:<iterations>:<salt>:<key> (base64). It waits for one of the
+// keySlots, and takes a core for a moment.
 func HashPassword(password string) string {
+	return hashPassword(password, iterationsOfANew(testing.Testing()))
+}
+
+// hashPassword: HashPassword with so many rounds.
+func hashPassword(password string, iterations int) string {
 	salt := make([]byte, 16)
 	_, _ = rand.Read(salt)
-	key, _ := deriveKey(password, salt, hashIterations, hashLen)
+	key, _ := deriveKey(password, salt, iterations, hashLen)
 	b64 := base64.RawStdEncoding.EncodeToString
-	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations, b64(salt), b64(key))
+	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, iterations, b64(salt), b64(key))
 }
 
 // PasswordStamp: what is kept of a password's hash by what must end when
@@ -447,9 +466,13 @@ func CheckPassword(password, hash string) bool {
 // doesn't tell which names exist. Only its iterations make that time, so its
 // salt and key are zeros: made by HashPassword, it cost every start of Zonewiki
 // the 600,000 rounds, most of a sleeping wiki's wake.
-var dummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations,
-	base64.RawStdEncoding.EncodeToString(make([]byte, 16)),
-	base64.RawStdEncoding.EncodeToString(make([]byte, hashLen)))
+var dummyHash = dummyHashOf(iterationsOfANew(testing.Testing()))
+
+// dummyHashOf: the dummy hash with so many rounds.
+func dummyHashOf(iterations int) string {
+	b64 := base64.RawStdEncoding.EncodeToString
+	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, iterations, b64(make([]byte, 16)), b64(make([]byte, hashLen)))
+}
 
 // Authenticate: the user name names (nil if none) and whether password is
 // theirs, in one check: a disabled user is returned too (the login says
