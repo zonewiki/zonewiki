@@ -92,25 +92,23 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 
 // missingLink: the class, query and title of a link (page as written) on
 // the page from ("" none) to slug, a page that isn't there (wikilinker).
-// on: the page the link is on, so the new page's editor can offer pages of
-// its name elsewhere (RelinkOp), or to make it in the page's own folder
-// (LinkNewOp), and point this link there; a link from the top ([[/idea]])
-// carries none, the shared page on purpose (mdtext.TopLink).
+// It carries from as ?on=, so the new page's editor can offer pages of its
+// name elsewhere (RelinkOp), or to make it shared instead (LinkNewOp),
+// and point this link there; a link from the top ([[/idea]]) carries
+// none, the page it names on purpose (mdtext.TopLink). One on a page of a
+// space of its own readers (not the main space's, nor the wiki's guide,
+// which every user reads) to a shared page is written from the top, as a
+// bare one is its own space's: marked, and it says where it was (?from=).
 func (sv *Server) missingLink(page, slug, from string) (css, query, title string) {
-	css, on := "wikilink wikilink-missing", ""
-	if from != "" && !mdtext.TopLink(page) {
-		on = "on=" + url.QueryEscape(from)
-		query = "?" + on
-	}
+	const missing = "wikilink wikilink-missing"
 	source := sv.wk.Access.PlaceOf(from)
-	if from == "" || source.Shared() || !sv.wk.Access.PlaceOf(slug).Shared() {
-		return css, query, title
+	if from != "" && !source.Shared() && !source.WikiGuide() && sv.wk.Access.PlaceOf(slug).Shared() {
+		return missing + " wikilink-shared-new", "?from=" + access.NewFrom(source), ` title="Creates a shared page"`
 	}
-	query = "?from=" + access.NewFrom(source)
-	if on != "" {
-		query += "&amp;" + on
+	if from != "" && !mdtext.TopLink(page) {
+		query = "?on=" + url.QueryEscape(from)
 	}
-	return css + " wikilink-shared-new", query, ` title="Creates a shared page"`
+	return missing, query, ""
 }
 
 // markdown renders src with render.Markdown, for this wiki: a link to an

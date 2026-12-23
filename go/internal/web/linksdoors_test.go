@@ -417,7 +417,9 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 }
 
 // The wiki's guide and a page it pulls in, on git and on SQLite: their
-// links to missing pages, bare, by a folder and from the wiki's top.
+// links to missing pages, bare, by a folder and from the wiki's top, are
+// a shared page's: neither page is anyone's own, so none is marked as
+// going to a shared page, nor says it comes from a private one.
 func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 	const links = "[[idea]] [[notes/idea]] [[{main/top}|top]] [[{dev/none}|devnone]] [[x]]\n"
 	d := linksDoorsOnStores(t, map[string]string{
@@ -427,12 +429,12 @@ func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 		if !d.wk.Access.PlaceOf("main/" + inner).WikiGuide() {
 			t.Fatalf("main/%s isn't the wiki's guide's", inner)
 		}
-		const shared = `" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">`
-		on := "?from=private&amp;on=" + d.expand("{on:main/"+inner+"}")
+		const missing = `" class="wikilink wikilink-missing">`
+		on := "?on=" + d.expand("{on:main/"+inner+"}")
 		want := []string{
-			`<a href="/page/main/idea` + on + shared + `idea</a>`,
-			`<a href="/page/main/notes/idea` + on + shared + `notes/idea</a>`,
-			`<a href="/page/main/top?from=private` + shared + `top</a>`,
+			`<a href="/page/main/idea` + on + missing + `idea</a>`,
+			`<a href="/page/main/notes/idea` + on + missing + `notes/idea</a>`,
+			`<a href="/page/main/top` + missing + `top</a>`,
 			`<a href="/page/dev/none" class="wikilink wikilink-missing">devnone</a>`,
 			`<a href="/page/main/x" class="wikilink">x</a>`,
 		}
