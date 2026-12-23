@@ -198,3 +198,30 @@ func TestATaskFolderIsAnywhereWhereTheFoldersCantBeListed(t *testing.T) {
 		t.Error("a list that failed: nowhere")
 	}
 }
+
+// An answer is worked out again, whole, while other settings are put in
+// effect during it, and given of the last alone; one of settings that stay,
+// and one of an asker put under a set of their own, once.
+func TestUnderOneSetAsksAgainUntilTheSettingsStay(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	start := ac.Settings()
+	pinned := AsUser("alice")
+	pinned.Under = start
+	for name, c := range map[string]struct {
+		user          Asker
+		swaps, rounds int
+	}{"settings that stay": {AsUser("alice"), 0, 1}, "swapped twice": {AsUser("alice"), 2, 3}, "a set of their own": {pinned, 1, 1}} {
+		ac.Store.Current.Store(start)
+		var under []*people.Settings
+		ac.UnderOneSet(c.user, func(s *people.Settings) {
+			if under = append(under, s); len(under) <= c.swaps {
+				next := *start
+				ac.Store.Current.Store(&next)
+			}
+		})
+		if len(under) != c.rounds || under[len(under)-1] != ac.SettingsUnder(c.user) {
+			t.Errorf("%s: %d rounds, want %d, the last of the settings asked under", name, len(under), c.rounds)
+		}
+	}
+}

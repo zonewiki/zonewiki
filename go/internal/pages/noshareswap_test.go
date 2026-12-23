@@ -237,3 +237,20 @@ func TestACommitToUndoIsSeenUnderOneSet(t *testing.T) {
 		}
 	}
 }
+
+// What a round thrown away found of a commit to undo is not kept: a file
+// seen in its past alone under the set before, and as it is under the one
+// put in effect meanwhile, is not gone, or the undo would be refused.
+func TestAFileSeenAgainAfterASwapIsNotGone(t *testing.T) {
+	t.Parallel()
+	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\ngroups = dev\n")
+	alice, before, again := access.AsUser("alice"), cn.Settings(), *cn.Settings()
+	sees := func(string) bool {
+		now := cn.Settings() != before
+		cn.Current.Store(&again)
+		return now
+	}
+	if gone, seen := cn.undoSeen(alice, "", []history.FileChange{{Path: "dev/q.md", Kind: 'M'}}, sees); gone || !seen {
+		t.Errorf("gone %v, seen %v; want seen, not gone", gone, seen)
+	}
+}
