@@ -404,8 +404,6 @@ func (st *Store) otherStoresNamed(message string, key router.Key, files []string
 	if openStore != nil {
 		return message, nil
 	}
-	st.repos.Lock()
-	st.repos.Unlock()
 	s := st.Settings()
 	unjudged := registryError(s)
 	names := func(k string) bool { return unjudged != nil || s.Names(k) }
