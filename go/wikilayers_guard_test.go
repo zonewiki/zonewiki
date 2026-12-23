@@ -79,26 +79,34 @@ func layerOwnNames(named *types.Named) []string {
 	return names
 }
 
-// TestOnlyAssembleSetsTheLayers: a layer field of wiki.Wiki is set, or its
-// address taken, in Wiki.assemble alone, and a wiki.Wiki{} made in NewWiki
-// and NewWikiIn: a door that set wk.Pages or wk.Access would go on with
+// TestOnlyAssembleSetsTheLayers: a layer is set, or its address taken, in
+// Wiki.assemble and the two constructors below it alone, and a wiki.Wiki
+// made in NewWiki and NewWikiIn: a door that set wk.Access, or
+// wk.Shared.Access, which the layers above ask through, would go on with
 // layers that ask their questions of another store or settings, and every
-// guard of who asks what would still pass. Copying a wiki or a layer is go
-// vet's to refuse (copylocks). Tests aren't read.
+// guard of who asks what would still pass. So a layer field is told by its
+// type, that of a pointer field of Wiki, whichever layer it is reached
+// through. Copying a wiki or a layer is go vet's to refuse (copylocks).
+// Tests aren't read.
 func TestOnlyAssembleSetsTheLayers(t *testing.T) {
 	s := readTypedSource(t)
 	wikiType := s.wiki.Scope().Lookup("Wiki").Type()
 	st := wikiType.Underlying().(*types.Struct)
-	layers := map[types.Object]bool{}
+	layers := map[types.Type]bool{}
 	for i := range st.NumFields() {
-		if _, ok := st.Field(i).Type().(*types.Pointer); ok {
-			layers[st.Field(i)] = true
+		if p, ok := st.Field(i).Type().(*types.Pointer); ok {
+			layers[p.Elem()] = true
 		}
 	}
 	layer := func(e ast.Expr) bool {
 		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
-		return ok && s.info.Selections[sel] != nil && layers[s.info.Selections[sel].Obj()]
+		if !ok || s.info.Selections[sel] == nil {
+			return false
+		}
+		p, ok := s.info.TypeOf(sel).(*types.Pointer)
+		return ok && layers[p.Elem()]
 	}
+	pointer := types.NewPointer(wikiType)
 	found := s.outside(nil, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
@@ -108,12 +116,19 @@ func TestOnlyAssembleSetsTheLayers(t *testing.T) {
 		case *ast.UnaryExpr:
 			return n.Op == token.AND && layer(n.X)
 		case *ast.CompositeLit:
-			return types.Identical(s.info.TypeOf(n), wikiType)
+			// In a []*wiki.Wiki{{}} the inner one has the pointer's type.
+			return types.Identical(s.info.TypeOf(n), wikiType) || types.Identical(s.info.TypeOf(n), pointer)
+		case *ast.CallExpr:
+			id, ok := n.Fun.(*ast.Ident)
+			return ok && id.Name == "new" && types.Identical(s.info.TypeOf(n), pointer)
 		}
 		return false
 	})
-	for _, made := range []string{"NewWiki", "NewWikiIn", "assemble"} {
-		where := "internal/wiki/wiki.go " + made
+	for _, where := range []string{
+		"internal/wiki/wiki.go NewWiki", "internal/wiki/wiki.go NewWikiIn", "internal/wiki/wiki.go assemble",
+		// These make the lower layers around the one store assemble hands them.
+		"internal/content/contentstruct.go New", "internal/shared/sharedstruct.go New",
+	} {
 		if found[where] == nil {
 			t.Fatalf("%s makes no wiki and sets no layer: the guard would pass whatever the source says", where)
 		}
