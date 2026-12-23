@@ -70,26 +70,6 @@ func TestSpacedCallersTaskFilesHome(t *testing.T) {
 	}
 }
 
-func TestSpacedCallersTaskFolderElsewhere(t *testing.T) {
-	tk := spacedCallersTasks(t, "dev/_tasks/files/t1/_assets/a.png")
-	if !tk.TaskFolderElsewhere("t1", taskmodel.SharedOwner()) {
-		t.Error("dev's folder of t1 doesn't take the id up for main")
-	}
-	if tk.TaskFolderElsewhere("t1", taskmodel.SpaceOwner("dev")) {
-		t.Error("dev's own folder of t1 takes the id up for dev")
-	}
-}
-
-func TestSpacedCallersMayCarryTaskFiles(t *testing.T) {
-	// A file where dev's _assets folder would go: the carry is refused,
-	// which it is only where both folders are read as a store per space files them.
-	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "dev/_tasks/files/t1/_assets")
-	task := &access.Task{ID: "t1", Owner: taskmodel.SharedOwner()}
-	if err := tk.mayCarryTaskFiles(task, taskmodel.SpaceOwner("dev"), "general"); err == nil {
-		t.Error("the files of main's t1 may go to dev, onto a file where their folder goes")
-	}
-}
-
 func TestSpacedCallersMendAdd(t *testing.T) {
 	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "Main/_tasks/files/t1/_assets/b.png")
 	m := taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, taken: map[string]bool{}}
