@@ -297,7 +297,7 @@ var storageReadsToday = map[string]int{
 	"adopt.go adoptRun.abortMain":     1, // adopt's journal
 	// adopt's stage (design-8 A2-A6) under .zone/adopt/<n>: never the
 	// folder adopted, read only by adopt.MakeSkeleton's links.
-	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
+	"adoptstage.go adoptRun.stage":         5, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed, the repository synced whole
 	"adoptstage.go adoptRun.commitAdopted": 1, // a .gitignore looked for in the staged repository
 	"adoptstage.go adoptRun.newJournal":    1, // the stages left listed (adopt.NextStage)
 	// adopt's switch (design-8 A7-A14): the folder again under the
@@ -333,6 +333,7 @@ var storageReadsToday = map[string]int{
 	"formatreaders.go formatRun.checkReaders":               1, // the settings the stage wrote (SettingsAt), read for the readers check
 	"formatstage.go copyFormatFile":                         2, // the format's stage (P3): a file of a stopped wiki copied into it
 	"formatstage.go createFormatFile":                       1, // a page, its links rewritten, made new in the stage
+	"formatstage.go formatRun.commitLeft":                   1, // the old repository synced whole once P1 has committed (Repo.SyncWhole)
 	"formatstage.go formatRun.commitLeftovers":              1, // P1 writes the exclude rules (history.ExcludeState), as the start does
 	"formatstage.go formatRun.walkKeptState":                1, // the old .zone walked: its kept files copied into the stage, sized for the disk check
 	"formatstage.go formatRun.dropEmptied":                  3, // the stage's state/ walked, a folder left empty and its old one listed, then removed
@@ -584,7 +585,8 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.writeArchive":                      1,
 	"transfer.go importRun.moveIntoPlace":                     1, // the settings lock
 	"transfermove.go importRun.toMove":                        2, // the stage listed, and its .zone, whose entries are moved one by one
-	"transfermove.go importRun.beginMove":                     2, // the list of what is moved, written into the stage and synced
+	"transfermove.go importRun.beginMove":                     3, // the wiki in the stage synced whole, then the list of what is moved, written into the stage and synced
+	"transfermove.go importRun.syncMoved":                     1, // the folders of what was moved in, synced
 	"transfermove.go importRun.moveSteps":                     1, // whether something lies by now at a name about to be renamed to
 	"transfermove.go emptyStage":                              1, // the stage listed, to be emptied but for its list
 	"transfermove.go notMovedIn":                              2, // the list an import cut off in its move left in its stage, and what the stage still holds

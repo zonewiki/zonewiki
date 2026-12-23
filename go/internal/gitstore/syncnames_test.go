@@ -3,6 +3,7 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -209,5 +210,79 @@ func TestGitstoreLandWithAGitFileStillLands(t *testing.T) {
 	seen := syncNamesSeen(t, st, nil)
 	if d, err := syncNamesLand(st, "# B\n"); err != nil || d.Version == "" || len(seen()) != 0 {
 		t.Errorf("%+v, %v", d, err)
+	}
+}
+
+// Folders of objects/ that a git gc beside the save empties and takes away
+// are no failure of it: the save is done.
+func TestGitstoreLandWhileObjectsFoldersVanish(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+	st.opts.Sync = true
+	objects := filepath.Join(st.root, ".git", "objects")
+	for i := range 256 {
+		if err := os.MkdirAll(filepath.Join(objects, fmt.Sprintf("%02x", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var once sync.Once
+	syncNamesSeen(t, st, func(string) error {
+		once.Do(func() {
+			for i := range 256 {
+				_ = os.Remove(filepath.Join(objects, fmt.Sprintf("%02x", i))) // the empty ones
+			}
+		})
+		return nil
+	})
+	if d, err := syncNamesLand(st, "# B\n"); err != nil || d.Version == "" {
+		t.Errorf("%+v, %v", d, err)
+	}
+}
+
+// A deletion whose commit is made and not synced is not done when it is
+// landed again, though git has nothing of the file any more: it is synced
+// then.
+func TestGitstoreDeletionLandedAgainIsSynced(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n", "main/b.md": "# B\n"})
+	st.opts.Sync = true
+	broken := errors.New("the disk refuses")
+	fails := broken
+	syncNamesSeen(t, st, func(rel string) error {
+		if rel == "refs/heads" {
+			return fails
+		}
+		return nil
+	})
+	if err := os.Remove(filepath.Join(st.root, "main", "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	again := func() error {
+		_, err := LandPaths(&st.opts, st.root, storage.Landing{User: "alice", Message: "Delete a"}, []string{"main/a.md"})
+		return err
+	}
+	for try := range 2 {
+		if err := again(); !errors.Is(err, broken) || !errors.Is(err, storage.ErrCommitUnsynced) {
+			t.Errorf("try %d: %v", try, err)
+		}
+	}
+	fails = nil
+	if err := again(); err != nil {
+		t.Errorf("the disk well: %v", err)
+	}
+	if n := syncNamesGit(t, st, "rev-list", "--count", "HEAD"); n != "2" {
+		t.Errorf("%s commits, want the first and the deletion's one", n)
+	}
+}
+
+// objects/ that can't be looked at (here for a link to itself, which root
+// can't pass either) is an error, never "nothing to sync".
+func TestSyncCommittedFailsWhereObjectsCantBeLookedAt(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+	root := t.TempDir()
+	loop := filepath.Join(root, ".git")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncCommitted(st.opts.Git, root); err == nil {
+		t.Error("taken for nothing to sync")
 	}
 }

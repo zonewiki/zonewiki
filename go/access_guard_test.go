@@ -2600,7 +2600,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/spaceerase.go Store.eraseFolder": 1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks
 		"internal/store/initfolder.go initMoveOne":       1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
 		"internal/store/renamenew_linux.go renameNew":    1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
-		"transfermove.go importRun.moveSteps":            2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
+		"transfermove.go importRun.moveSteps":            3, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file; the stage taken out of its place, and put back where that can't be synced
 		"transfer.go writeArchiveFile":                   1, // zonewiki export on the host: the archive, outside the wiki
 		"renamepairs.go takeRenamePair":                  1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
 	}

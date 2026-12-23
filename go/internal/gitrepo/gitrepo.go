@@ -455,6 +455,17 @@ func (r Repo) SyncPacks() Result {
 	return Result{}
 }
 
+// SyncWhole: all of the repository's own folder on disk, where r syncs
+// (atomicfile.SyncTree): git init syncs neither HEAD nor config, git no
+// folder, and what is synced after a commit is folders alone. For a
+// repository made or added to in place, before it is taken as the wiki's.
+func (r Repo) SyncWhole() error {
+	if !r.Sync {
+		return nil
+	}
+	return atomicfile.SyncTree(filepath.Join(r.Dir, ".git"))
+}
+
 // Drop removes packs that another pack stands for (Join's), each with the
 // files that belong to it; its index first, as git does, so that no git
 // finds a pack that is half gone. A git that is reading one of them looks
@@ -527,7 +538,7 @@ type Pruned struct {
 // checks (pruneChecks), then every pack made one by git repack --cruft
 // (the reachable objects in one pack, the unreachable ones not yet
 // expired in a cruft pack, each with its age; the old packs removed only
-// once the new ones are whole), then git prune of the expired loose ones,
+// once the new ones are whole, and on disk where r syncs: repackCruft), then git prune of the expired loose ones,
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
@@ -550,11 +561,8 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		p.Left = p.Objects
 		return p, res
 	}
-	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	began := time.Now().Add(-time.Second) // a file system's coarse times
-	res = quiet(r.Run(ctx, call, "-c", "pack.threads="+threads, "repack", "-a", "-d", "-l", "-q",
-		"--cruft", "--cruft-expiration="+expiry))
-	if res.Code != 0 {
+	if res = r.repackCruft(ctx, call, expiry); res.Code != 0 {
 		r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
 		if strings.Contains(res.Stderr, "unknown option") && strings.Contains(res.Stderr, "cruft") {
 			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
@@ -569,6 +577,46 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		p.Graph.Stderr += r.removeGraph()
 	}
 	return p, res
+}
+
+// repackCruft: PruneUnreachable's git repack --cruft, what is older than
+// expiry left out. Where r syncs, first without -d, which removes nothing,
+// and the new packs' names synced (SyncPacks: a power cut could keep the
+// removal and lose them); then the same with -d and --keep-pack for each of
+// them: git leaves them as they are, finds nothing else to pack, and
+// removes what they stand for. One that fails before that removes nothing, and what
+// a stop between them leaves twice the next prune, or a Join, makes one.
+func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result {
+	args := []string{"-c", "pack.threads=" + strconv.Itoa(max(1, runtime.NumCPU()/2)),
+		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry}
+	if !r.Sync {
+		return quiet(r.Run(ctx, call, append(args, "-d")...))
+	}
+	before := map[string]os.FileInfo{}
+	for _, p := range r.packs() {
+		if info, err := os.Stat(p); err == nil {
+			before[p] = info
+		}
+	}
+	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
+		return res
+	}
+	if res := r.SyncPacks(); res.Code != 0 {
+		return res
+	}
+	// The user's own config may ask for a bitmap or for kept packs packed
+	// again: either would write the kept ones' objects a second time.
+	args = append(args, "-d", "--no-write-bitmap-index", "--no-pack-kept-objects")
+	for _, p := range r.packs() {
+		info, err := os.Stat(p)
+		if err != nil {
+			return Result{1, "", fmt.Sprintf("a pack can't be looked at, so nothing is removed: %v", err)}
+		}
+		if was := before[p]; was == nil || !os.SameFile(was, info) { // new, or made again under its old name (another file by git's rename)
+			args = append(args, "--keep-pack="+filepath.Base(p))
+		}
+	}
+	return quiet(r.Run(ctx, call, args...))
 }
 
 // removeGraph removes the repository's commit-graph, the one file and the

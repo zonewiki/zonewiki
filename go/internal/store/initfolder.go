@@ -395,7 +395,7 @@ func initLinked(from, to string) bool {
 // initMakeMain: main made the main space's repository in place
 // (MakeSpaceRepo: its files Zonewiki's first commit; the folder alone
 // without git), git given the whole history's time (history.JoinTimeout:
-// a folder of many files), and put on .zone/repos by its first commit as
+// a folder of many files), synced whole where the wiki syncs, and put on .zone/repos by its first commit as
 // a new wiki's start puts it, under the settings lock taken for both
 // (ListRepos: the one way a history becomes ours, so only one this run
 // made is listed), then the test's stop asked (stepInitMade). Under the
@@ -424,6 +424,12 @@ func (st *Store) initMakeMain(main string) error {
 		run.Git = func(env []string, args ...string) GitResult { return st.initGitEnv(main, env, args...) }
 	}
 	sha, err := MakeSpaceRepo(main, string(mainStore), time.Now().Unix(), run)
+	if err == nil && run.Git != nil {
+		err = gitrepo.Repo{Dir: main, Sync: st.Cfg.Sync}.SyncWhole()
+	}
+	if err == nil && st.Cfg.Sync { // the repository's own name in main/, and main/'s
+		err = atomicfile.SyncDirs(st.Cfg.Data, main)
+	}
 	if err != nil {
 		return fmt.Errorf("main/'s first commit can't be made (%v): mend that, remove %s/.git if git made it, and start again with --init", err, main)
 	}

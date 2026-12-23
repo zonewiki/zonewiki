@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
@@ -735,12 +736,27 @@ func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceInte
 	case err != nil:
 		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
 	case v != "":
-		return in.note(i, partLanded, v, nil, "")
+		return st.noteFound(in, i, v)
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
 		f.Also = nil
 	}
 	return st.replayPart(ctx, in, i, f, j)
+}
+
+// noteFound: part i of in noted as landed by v, a commit found in its
+// store that a kill left without its note: its names are synced first
+// (gitstore.SyncCommitted), as the kill may have come before that. An error
+// where they can't be: nothing noted, the next start tries again.
+func (st *Store) noteFound(in *sequenceIntent, i int, v storage.Version) error {
+	p := in.f.Parts[i]
+	if openStore == nil && st.Cfg.Sync {
+		r := st.repoOf(storage.StoreKey(p.Store))
+		if err := gitstore.SyncCommitted(r, r.dir()); err != nil {
+			return fmt.Errorf("its part in the store %q is committed, the commit can't be synced to disk (%w): nothing after it lands", p.Store, err)
+		}
+	}
+	return in.note(i, partLanded, v, nil, "")
 }
 
 // oldPlaceWhole: a part of in takes files away, and none before part i
@@ -854,7 +870,7 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 	case err != nil:
 		return false, fmt.Errorf("its first part in the store %q has %d of its %d files placed, its commit can't be told: %w", f.Store, j.placed, j.of, err)
 	case whole && v != "":
-		return false, in.note(0, partLanded, v, nil, "")
+		return false, st.noteFound(in, 0, v)
 	}
 	if why == "" && !whole {
 		why = f.firstStays(j, v)

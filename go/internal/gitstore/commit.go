@@ -103,12 +103,12 @@ func synced(o *Options, root string, l storage.Landing, rels []string, before ma
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit), the commit's names synced (syncCommitted), the drafts of
+// this commit), the commit's names synced (SyncCommitted), the drafts of
 // rels forgotten and the hook called (also for a commit git didn't name:
 // Version ""); nothing to commit is no error, no version and no hook, but
-// synced too: the commit that has the text may be one whose sync failed or
-// was cut off. An error of git's leaves rels l.User's drafts; one of
-// syncCommitted's doesn't: the commit stands, and is told, without a
+// synced too, a deletion git has already as well: the commit that has it
+// may be one whose sync failed or was cut off. An error of git's leaves rels l.User's drafts; one of
+// SyncCommitted's doesn't: the commit stands, and is told, without a
 // version (storage.ErrCommitUnsynced).
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
 	d := storage.Landed{}
@@ -125,8 +125,8 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 		return storage.Landed{}, err
 	}
 	var unsynced error
-	if o.Sync && len(candidates) > 0 {
-		unsynced = syncCommitted(o.Git, filepath.Join(root, ".git"))
+	if o.Sync && len(rels) > 0 {
+		unsynced = SyncCommitted(o.Git, root)
 	}
 	if o.Drafts != nil {
 		o.Drafts.ForgetDrafts(rels...)
@@ -140,17 +140,18 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	return d, nil
 }
 
-// syncCommitted: the names of the newest commit of the repository gitDir on
-// disk: git syncs an object and a ref before it renames them, never the
+// SyncCommitted: the names of the commits of the repository in root, up to
+// the newest, on disk: git syncs an object and a ref before it renames them, never the
 // folder after, so a power cut could take away the commit of a save said
 // done. First the objects' folders, all of them (an unchanged one costs next to
 // nothing, and an object git finds there may be one whose folder a stop
-// left unsynced), then those of HEAD's branch, up to gitDir: a branch with
-// slashes in its name may have new ones, and gitDir holds packed-refs and a
-// detached HEAD (git symbolic-ref's exit 1). Nothing where gitDir or its
+// left unsynced; one that vanishes meanwhile is passed over), then those of HEAD's branch, up to .git: a branch with
+// slashes in its name may have new ones, and .git holds packed-refs and a
+// detached HEAD (git symbolic-ref's exit 1). Nothing where .git or its
 // objects are no folder of their own (a .git file that names the repository
 // elsewhere); one that can't be looked at is an error.
-func syncCommitted(git Git, gitDir string) error {
+func SyncCommitted(git Git, root string) error {
+	gitDir := filepath.Join(root, ".git")
 	objects := filepath.Join(gitDir, "objects")
 	switch st, err := os.Lstat(objects); {
 	case notThere(err) || err == nil && !st.IsDir():
@@ -158,17 +159,7 @@ func syncCommitted(git Git, gitDir string) error {
 	case err != nil:
 		return err
 	}
-	entries, err := os.ReadDir(objects)
-	if err != nil {
-		return err
-	}
-	dirs := []string{objects}
-	for _, e := range entries {
-		if e.IsDir() {
-			dirs = append(dirs, filepath.Join(objects, e.Name()))
-		}
-	}
-	if err := atomicfile.SyncDirs(objects, dirs...); err != nil {
+	if err := atomicfile.SyncFoldersIn(objects); err != nil {
 		return err
 	}
 	ref := "HEAD"

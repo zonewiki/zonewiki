@@ -728,6 +728,7 @@ type importRun struct {
 	stderr    io.Writer
 	stop      *transferStop // for its git calls: ended when the command is stopped (onInterrupt)
 
+	sync     bool   // the wiki syncs what it writes (Config.Sync): what is moved into place too
 	stage    string // the folder in ZONE_DATA the wiki is put together in (ImportDirName)
 	moving   bool   // the wiki is being moved into place: a failure keeps the stage
 	unpacked string // the folder the archive is unpacked in
@@ -883,7 +884,7 @@ func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 // folder (a lock's file aside: writtenBeside); one an import didn't finish
 // in is emptied where all it holds is that import's (notMovedIn).
 func (r *importRun) makeStage(wk *wiki.Wiki) error {
-	r.stage = filepath.Join(wk.Store.Cfg.Data, store.ImportDirName)
+	r.stage, r.sync = filepath.Join(wk.Store.Cfg.Data, store.ImportDirName), wk.Store.Cfg.Sync
 	others, unfinished, err := writtenBeside(wk.Store.Cfg.Data)
 	if err != nil {
 		return err

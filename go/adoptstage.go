@@ -107,7 +107,14 @@ func (r *adoptRun) stage(rules storage.NameRules) (string, AdoptReport, error) {
 		return "", rep, err
 	}
 	r.journal.Head, r.journal.Adopted = r.found.Head, sha
-	return sha, rep, r.step("staged", func() error { return adopt.WriteJournal(r.data, r.journal) })
+	return sha, rep, r.step("staged", func() error {
+		if r.sync { // the switch renames it into place whole, and git init's HEAD and config are never synced
+			if err := atomicfile.SyncTree(dir); err != nil {
+				return err
+			}
+		}
+		return adopt.WriteJournal(r.data, r.journal)
+	})
 }
 
 // step: the stage's step name, after its fault point (atomicfile.Fault

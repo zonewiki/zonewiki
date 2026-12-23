@@ -1,6 +1,6 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it), SyncFiles, files with theirs, and SyncTree,
-// a whole folder; the writes themselves are atomicfile.go.
+// in internal/store calls it), SyncFiles, files with theirs, SyncFoldersIn,
+// a folder and those in it, and SyncTree, a whole folder; the writes themselves are atomicfile.go.
 
 package atomicfile
 
@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -73,6 +74,26 @@ func SyncFiles(top string, paths ...string) error {
 	return SyncDirs(top, paths...)
 }
 
+// SyncFoldersIn: the folder dir and every folder in it, not those below
+// them (a link is none), on disk. One in it that is gone by its turn is
+// passed over (git gc beside a save takes away the folders of objects/ it
+// emptied; dir, which held its name, is synced all the same); any other
+// error, and dir gone, is one, as in SyncDirs.
+func SyncFoldersIn(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return !e.IsDir() })
+	errs := make([]error, len(entries))
+	sideBySide(len(entries), func(i int) {
+		if err := syncPath(filepath.Join(dir, entries[i].Name())); !errors.Is(err, os.ErrNotExist) {
+			errs[i] = err
+		}
+	})
+	return errors.Join(append(errs, syncPath(dir))...)
+}
+
 // SyncTree: all under the folder top on disk, before a rename moves it into
 // place whole: every regular file, then every folder, top among them (a
 // link is its folder's entry, never followed). What can't be listed,
@@ -131,8 +152,8 @@ func deepestFolder(top, rel string) (string, error) {
 	return dir, nil
 }
 
-// syncPath: SyncDirs', SyncFiles' and SyncTree's sync of one folder or file; nil where
-// the filesystem can't sync it.
+// syncPath: the sync of one folder or file (SyncDirs and those beside it);
+// nil where the filesystem can't sync it.
 func syncPath(path string) error {
 	d, err := os.Open(path)
 	if err != nil {

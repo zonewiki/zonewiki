@@ -332,6 +332,9 @@ func (r *formatRun) commitLeft(n int) error {
 		}
 	}
 	r.committedLeft = true
+	if err := repo.SyncWhole(); err != nil { // a run stopped before the switch leaves this repository the wiki's
+		return formatStop("state", "the commit of the files left uncommitted can't be synced to disk: %v", err)
+	}
 	return nil
 }
 

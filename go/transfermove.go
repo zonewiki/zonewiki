@@ -55,12 +55,31 @@ func (r *importRun) toMove() ([]string, error) {
 	return names, nil
 }
 
-// beginMove: the list of names written, on disk before anything is moved,
-// and the import moving from here on: a failure or a stop keeps the stage.
+// syncMoved: names' folders in the wiki's folder data on disk, where the
+// wiki syncs what it writes.
+func (r *importRun) syncMoved(data string, names ...string) error {
+	if !r.sync {
+		return nil
+	}
+	paths := make([]string, len(names))
+	for i, name := range names {
+		paths[i] = filepath.Join(data, filepath.FromSlash(name))
+	}
+	return atomicfile.SyncDirs(data, paths...)
+}
+
+// beginMove: the wiki in the stage on disk whole, where the wiki syncs what
+// it writes (its git doesn't sync), then the list of names written, on disk
+// before anything is moved, and the import moving from here on: a failure or a stop keeps the stage.
 func (r *importRun) beginMove(data string, names []string) error {
 	b, err := json.Marshal(names)
 	if err != nil {
 		return err
+	}
+	if r.sync {
+		if err := atomicfile.SyncTree(r.wiki); err != nil {
+			return err
+		}
 	}
 	path := filepath.Join(r.stage, moveListName)
 	if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
@@ -75,9 +94,13 @@ func (r *importRun) beginMove(data string, names []string) error {
 
 // moveSteps: what moves the wiki into its folder data, step by step: each
 // of names, unless something is there by now (a rename puts one file in
-// place of another without a word), then the stage emptied but for the
+// place of another without a word), then their names synced (syncMoved) and
+// the stage emptied but for the
 // list, then the stage with the list out of its place by one rename (so no
-// stop leaves a stage without its list), and what that left removed.
+// stop leaves a stage without its list) and that synced: a power cut that
+// brought the list back would have the next import take the wiki away, with
+// what was saved in it since; where it can't be, the stage is put back, so
+// that the next import may. Then what that left removed.
 func (r *importRun) moveSteps(data string, names []string) []func() error {
 	var steps []func() error
 	for _, name := range names {
@@ -93,8 +116,21 @@ func (r *importRun) moveSteps(data string, names []string) []func() error {
 	}
 	moved := filepath.Join(data, people.StateDirName, movedStageName)
 	return append(steps,
-		func() error { return emptyStage(r.stage) },
-		func() error { return os.Rename(r.stage, moved) },
+		func() error {
+			if err := r.syncMoved(data, names...); err != nil {
+				return err
+			}
+			return emptyStage(r.stage)
+		},
+		func() error {
+			if err := os.Rename(r.stage, moved); err != nil {
+				return err
+			}
+			if err := r.syncMoved(data, people.StateDirName+"/"+movedStageName); err != nil {
+				return errors.Join(err, os.Rename(moved, r.stage))
+			}
+			return nil
+		},
 		func() error {
 			_ = os.RemoveAll(moved) // the wiki is whole without it
 			return nil

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -345,5 +346,74 @@ func TestCreateFromNamesOnlyAWholeFile(t *testing.T) {
 	}
 	if temps, err := TempsIn(top); err != nil || len(temps) != 0 {
 		t.Errorf("temp files left: %q, %v", temps, err)
+	}
+}
+
+// SyncFoldersIn: the folder and those in it, no deeper, no file and no
+// link; one gone meanwhile is passed over, every other error is one, and so
+// is the folder itself gone.
+func TestSyncFoldersInPassesOverOnlyAVanishedOne(t *testing.T) {
+	top := t.TempDir()
+	for _, d := range []string{"aa/deep", "pack"} {
+		if err := os.MkdirAll(filepath.Join(top, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.WriteFile(filepath.Join(top, "f"), nil, 0o644), os.Symlink(top, filepath.Join(top, "link"))); err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("the disk refuses")
+	var answer error
+	seen := syncDirsSeen(t, top, func(rel string) error {
+		if rel == "pack" {
+			return answer
+		}
+		return nil
+	})
+	if err := SyncFoldersIn(top); err != nil || !syncDirsSame(*seen, []string{".", "aa", "pack"}) {
+		t.Errorf("%v, synced %q", err, *seen)
+	}
+	answer = broken
+	if err := SyncFoldersIn(top); !errors.Is(err, broken) {
+		t.Errorf("%v, want the disk's error", err)
+	}
+	many := filepath.Join(top, "many")
+	for i := range 4 * stagers {
+		if err := os.MkdirAll(filepath.Join(many, strconv.Itoa(i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := false
+	syncDirsSeen(t, many, func(string) error {
+		for i := range 4 * stagers {
+			gone = os.Remove(filepath.Join(many, strconv.Itoa(i))) == nil || gone
+		}
+		return nil
+	})
+	if err := SyncFoldersIn(many); err != nil || !gone {
+		t.Errorf("folders gone meanwhile (%v): %v", gone, err)
+	}
+	if err := SyncFoldersIn(filepath.Join(top, "gone")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a folder that isn't there: %v", err)
+	}
+}
+
+// No more than stagers run side by side, however many there are: each
+// holds a file open.
+func TestSideBySideRunsNoMoreThanItsLimitAtOnce(t *testing.T) {
+	var mu sync.Mutex
+	now, most := 0, 0
+	sideBySide(8*stagers, func(int) {
+		mu.Lock()
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		time.Sleep(2 * time.Millisecond)
+		mu.Lock()
+		now--
+		mu.Unlock()
+	})
+	if most > stagers || most < 2 {
+		t.Errorf("%d ran at once, want up to %d", most, stagers)
 	}
 }

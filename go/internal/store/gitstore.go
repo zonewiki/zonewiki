@@ -787,7 +787,8 @@ const prunedFileName = "pruned"
 // repositories after it are pruned at the next start, with the rest
 // again: a prune is idempotent) and leaves the mark as it was; a stop
 // mid-pass leaves it so too. The repository stays whole at every step
-// (git writes a new pack whole before it removes an old one).
+// (git writes a new pack whole, and where the wiki syncs its name is on
+// disk, before an old one is removed: a power cut loses none either).
 func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 	if st.folderLock == nil {
 		oplog.Logf("git: what no commit reaches isn't pruned: this Zonewiki doesn't hold the wiki folder's lock")

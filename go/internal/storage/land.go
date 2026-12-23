@@ -48,7 +48,7 @@ var (
 	ErrNotCommitted = errors.New("no version made")
 	// ErrCommitUnsynced: the version is made, its hook called and the
 	// drafts it took forgotten, but a sync after it failed (the git
-	// store's syncCommitted; also of a save again with nothing new), so a power cut may still take the version
+	// store's SyncCommitted; also of a save again with nothing new), so a power cut may still take the version
 	// away, never the text. Land answers it with ErrNotCommitted, and no
 	// Landed.Version: what rests on a version for good doesn't rest on this
 	// one. The caller tells its user so, not that nothing was committed.

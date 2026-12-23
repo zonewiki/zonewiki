@@ -105,3 +105,80 @@ func TestFirstWriteSyncsTheRepositoryBeforeItsRename(t *testing.T) {
 		}
 	}
 }
+
+// --init makes main/'s repository in place: git init's HEAD and config are
+// on disk before the repository is listed as the wiki's, and where one
+// can't be, it isn't listed.
+func TestInitSyncsMainsRepositoryBeforeItsListed(t *testing.T) {
+	for _, broken := range []string{"", "HEAD", "config"} {
+		st := initFolderStore(t, "main/a.md")
+		st.Cfg.Sync = true
+		main := filepath.Join(st.Cfg.Data, "main")
+		var early []string
+		syncNamesFailing(t, func(path string) bool {
+			if initFolderRepos(t, st) == "" {
+				early = append(early, path)
+			}
+			return broken != "" && path == filepath.Join(main, ".git", broken)
+		})
+		var q string
+		err := st.InitFolder(initFolderAsk(&q))
+		if broken != "" {
+			if err == nil || initFolderRepos(t, st) != "" {
+				t.Errorf("%s unsynced: %v, listed %q", broken, err, initFolderRepos(t, st))
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{".git/HEAD", ".git/config", ".git/objects", ".git", "."} {
+			if !slices.Contains(early, filepath.Join(main, want)) {
+				t.Errorf("%s isn't synced before it is listed", want)
+			}
+		}
+	}
+}
+
+// A part whose commit the start finds, its note cut off by a kill, is noted
+// landed only once the commit's names are on disk; where they can't be, the
+// sequence stays open, said in the log, and the next start finishes it. For
+// the first part alone, and for one beside parts landed.
+func TestFinishSyncsAFoundCommitBeforeItsNoted(t *testing.T) {
+	for _, later := range []bool{false, true} {
+		st, main, dev, _ := routedStore(t)
+		finishRestCommitted(t, st, dev)
+		if later { // the loss landed too, both notes cut off but the first's
+			finishStart(t, st)
+			finishFirstWhole(t, st, main, dev)
+			st, main, dev, _ = routedStore(t)
+			finishFirstKilled(t, st, dev, SequenceMove, finishRestAll)
+			dir := sequenceIntentDirs(t, st)[0]
+			for i, r := range []*repo{dev, main} {
+				f, err := readPartFile(dir, i+1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if r == main {
+					if err := os.Remove(filepath.Join(main.dir(), "index.md")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				finishRestCommit(t, r, f.Message)
+			}
+		}
+		st.Cfg.Sync = true
+		at, broken := dev, true
+		if later {
+			at = main
+		}
+		syncNamesFailing(t, func(path string) bool { return broken && path == filepath.Join(at.dir(), ".git", "refs", "heads") })
+		log := finishStderr(t, func() { _ = st.FinishSequences(t.Context()) })
+		if len(sequenceIntentDirs(t, st)) != 1 || !strings.Contains(log, "can't be synced to disk") {
+			t.Errorf("later %v: unsynced, %d sequences open, the log %q", later, len(sequenceIntentDirs(t, st)), log)
+		}
+		broken = false
+		finishStart(t, st)
+		finishFirstWhole(t, st, main, dev)
+	}
+}
