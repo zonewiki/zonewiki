@@ -21,7 +21,7 @@ func lastAgainWiki(t *testing.T) (*Pages, *time.Time) {
 	t.Helper()
 	pg := testPages(t, nil)
 	withGroups(t, pg, nil, "alice:zeta", "bob:dev,zeta")
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		storetest.GitOn(t, pg.Store, "dev", "zeta")
 	}
 	pg.PageStore() // opened before the first landing
@@ -37,7 +37,7 @@ func lastAgainWiki(t *testing.T) (*Pages, *time.Time) {
 // git its folder can't be read, its repository's objects are gone, or it has
 // no repository to open; in the SQLite store the row of dev/a is damaged.
 func lastAgainBreaks() map[string]func(t *testing.T, pg *Pages) (mend func()) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return map[string]func(*testing.T, *Pages) func(){"damaged row": lastAgainDamage}
 	}
 	return map[string]func(*testing.T, *Pages) func(){"unreadable": lastAgainShut, "no objects": lastAgainEmpty, "no repository": lastAgainUnopened}

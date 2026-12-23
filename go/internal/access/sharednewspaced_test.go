@@ -6,7 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A new page opened from a link on a page of dev is offered at the shared
@@ -14,7 +14,7 @@ import (
 // never dev/main/ideas. A rel that isn't main's by its exact clean names (the
 // top, another case, an unclean one) is offered nothing.
 func TestSharedNewOfferSpacedNamesInMain(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	t.Parallel()

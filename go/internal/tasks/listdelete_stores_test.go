@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // listDelStoresDelete: ref deleted by alice into the list to, asked and
@@ -64,7 +65,7 @@ func TestListDeleteIntoAnotherStoreNamesTheListOnlyInItsOwn(t *testing.T) {
 // store: her home's commit says the delete; main's names no private
 // list.
 func TestListDeletePrivateIntoMainNamesNoPrivateList(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	home := "~/alice/home"

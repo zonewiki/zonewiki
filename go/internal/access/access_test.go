@@ -128,7 +128,7 @@ func TestStrayPrivate(t *testing.T) {
 		accessByHand(t, ac, rel, ptr("# X\n"))
 	}
 	var loose []string
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		loose = []string{"~/loose.md"}
 	}
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, append([]string{"~/alice", "~/carol"}, loose...)) {
@@ -612,7 +612,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			{"~Alice/x", false, false}, {"~~/alice/home/x", false, false}, {"~/alice/home/~", false, false},
 		} {
 			opens := c.mark && c.alices && users
-			if store.OpenerInUse() != nil {
+			if storetest.KeptWhole() {
 				_, _, opens = place.SpacedStore(c.slug)
 				opens = opens && c.mark
 			}
@@ -627,7 +627,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			}
 		}
 		for _, rel := range []string{"main/notes/~x.md", "~top.md", "dev/~x/y.md", "~/alice/home/~x.md", "main/notes~/x.md"} {
-			if store.OpenerInUse() != nil {
+			if storetest.KeptWhole() {
 				break // another store's rules refuse a "~" out of place: no such page there
 			}
 			if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.Dir(rel)), 0o777); err != nil {
@@ -705,7 +705,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 		}
 		for _, rel := range []string{"~/_x/home/y.md", "~/.x/home/y.md", "~_x/y.md", "~/_top.md", "~/.top.md", "~alice/y.md",
 			"~/alice/.x/y.md", "~/alice/home/.x/y.md"} {
-			if store.OpenerInUse() != nil {
+			if storetest.KeptWhole() {
 				break // another store keeps no file outside its stores' folders
 			}
 			writeTestPage(t, ac, rel)

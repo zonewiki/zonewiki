@@ -6,7 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -133,7 +133,7 @@ func TestLayoutRulesAnotherSpacesTaskFilesInDevAreNoOnes(t *testing.T) {
 // another store, never split, on its one store "" again, as TakeFolder has it.
 func layoutRulesEveryStore(t *testing.T, ac *Access) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
 		return
 	}

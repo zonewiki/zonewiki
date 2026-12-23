@@ -534,7 +534,7 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if e := movesLast(t, cn, layouttest.Space("cellar", "notes.md")); e.Author != "bob" || e.Msg != "Save" {
 		t.Errorf("committed into cellar by %s: %s", e.Author, e.Msg)
 	}
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if by := strings.TrimSpace(storetest.GitIn(t, cn.Store, "cellar", "log", "-1", "--format=%an", "--", "notes.md").Stdout); by != "bob" {
 			t.Errorf("committed into cellar by %q", by)
 		}
@@ -724,7 +724,7 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	t.Parallel()
 	cn, files := gitMoveWiki(t, "dev")
 	ph := sharedtest.HoldPages(t, cn)
-	if store.OpenerInUse() != nil { // carol's draft, whose commit the store's commit step refuses
+	if storetest.KeptWhole() { // carol's draft, whose commit the store's commit step refuses
 		writersLand(t, cn, "carol", storeRel(cn, files["dev"]), "Secret plan, see [[/main/x]].\n", true)
 		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "carol" })
 	} else {
@@ -757,7 +757,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	files := placeLinks(t, cn, "/"+layouttest.Own("carol", "p"), "") // from the top: carol's page is no main-space page
 	movesStoresRead(t, cn)
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		storeCommitByStore(t, cn, "alice", "The links", slices.Collect(maps.Values(files))...)
 	}
 	carol := access.AsUser("carol")
@@ -773,7 +773,7 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if got := storeFile(t, cn, files[""]); got != "Alice's secret, see [[/dev/p]].\n" {
 		t.Fatalf("the main space's page: %q", got)
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		if e := movesLast(t, cn, "main/links.md"); e.Msg != "Re-point the links to a moved page" || e.Author == "carol" {
 			t.Errorf("the main space's page's newest version: %s|%s", e.Author, e.Msg)
 		}
@@ -825,14 +825,14 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
 	ph := sharedtest.HoldPages(t, cn)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "bob" })
 	} else {
 		gitRefuses(t, cn, func(l store.Landing) bool { return l.User == "bob" })
 	}
 	_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", "")
 	told := "not committed" // git's: the move is on disk
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		told = "nothing was moved" // the SQLite store lands all or none
 		if !x3PageThere(t, cn, "main/x") || x3PageThere(t, cn, "main/x2") {
 			t.Error("the rename was made")
@@ -863,7 +863,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}
 		cn, files := gitMoveWiki(t, places...)
 		ph := sharedtest.HoldPages(t, cn)
-		if store.OpenerInUse() != nil {
+		if storetest.KeptWhole() {
 			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
 		} else {
 			gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
@@ -872,16 +872,16 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		said[place] = fmt.Sprint(err)
 		// On disk either way on git; on the SQLite store, which lands all
 		// or none, not re-pointed.
-		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[/main/x2]]"); place != "" && repointed != (store.OpenerInUse() == nil) {
+		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[/main/x2]]"); place != "" && repointed != (!storetest.KeptWhole()) {
 			t.Errorf("the link on %s's page re-pointed: %v", place, repointed)
 		}
 	}
 	if said[""] != "<nil>" || said["~alice"] != "<nil>" {
 		t.Errorf("bob is told %q where nothing else links, %q where alice's page does", said[""], said["~alice"])
 	}
-	if got := said["~bob"]; store.OpenerInUse() == nil && (!strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links")) {
+	if got := said["~bob"]; !storetest.KeptWhole() && (!strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links")) {
 		t.Errorf("bob is told of his own page: %q", got)
-	} else if store.OpenerInUse() != nil && !strings.Contains(got, "not every link to it could be re-pointed") {
+	} else if storetest.KeptWhole() && !strings.Contains(got, "not every link to it could be re-pointed") {
 		t.Errorf("bob is told of his own page: %q", got)
 	}
 }
@@ -889,7 +889,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 // A re-point whose commit is made and only its sync failed is told as
 // that: not as uncommitted, and Uncommitted doesn't list it.
 func TestARepointCommittedUnsyncedIsNotToldUncommitted(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("git's commits")
 	}
 	cn, _ := gitMoveWiki(t, "~bob")

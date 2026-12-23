@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -123,7 +122,7 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Content, message string, files
 			t.Fatal(err)
 		}
 		for _, p := range paths {
-			if store.OpenerInUse() != nil { // in the store now: none left on disk, which it takes for a hand's files
+			if storetest.KeptWhole() { // in the store now: none left on disk, which it takes for a hand's files
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
 				}
@@ -158,7 +157,7 @@ func listsContentJournalList(t *testing.T, cn *Content, name string) {
 // changed a file of key's.
 func listsContentStoreHead(t *testing.T, cn *Content, key string) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return storetest.HeadSHA(t, cn.Store, key)
 	}
 	for _, c := range x1Versions(t, cn, "") {
@@ -179,7 +178,7 @@ func listsContentStoreHead(t *testing.T, cn *Content, key string) string {
 // wiki's versions whose files are that store's.
 func listsContentStoreLog(t *testing.T, cn *Content, key string, n int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return storetest.GitIn(t, cn.Store, key, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
 	}
 	var b strings.Builder

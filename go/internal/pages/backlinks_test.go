@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The pages (pages.go): listing, safe paths, link targets and
@@ -53,7 +53,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 
 func pageText(t *testing.T, cn *Pages, slug string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		text, _, err := cn.PageStore().Read(context.Background(), slug)
 		if err != nil {
 			t.Fatal(err)

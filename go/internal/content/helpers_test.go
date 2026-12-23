@@ -198,7 +198,7 @@ func importOpContent(t *testing.T) *Content {
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
 	home := "# Home\n\nWelcome.\n"
-	if store.OpenerInUse() != nil { // no main/ on disk: the home landed in the store
+	if storetest.KeptWhole() { // no main/ on disk: the home landed in the store
 		storetest.GitOn(t, cn.Store)
 		storeByHand(t, cn, "main/index.md", &home)
 		return cn
@@ -433,7 +433,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 		t.Skip("no git")
 	}
 	cn := movesWiki(t)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		cn.Cfg.Caps.History = true
 		texts := map[string]string{"main/y.md": "# P\n"}
 		files := map[string]string{}

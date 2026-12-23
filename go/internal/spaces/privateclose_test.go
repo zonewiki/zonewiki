@@ -18,7 +18,6 @@ import (
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -388,7 +387,7 @@ func TestARenameRepointsAClosedPrivateSpacesTasks(t *testing.T) {
 	broken := filepath.Join(dir, "closed.json")
 	spacesPathByHand(t, wk, broken, `[{"id":"j2","title":"[[main/notes]]"`, 0o600)
 	before := ""
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		before = storetest.HeadSHA(t, wk.Store, "~/alice/journal")
 	}
 	if _, _, err := wk.RenamePageOp(ph, alice, "main/notes", "main/notes2", "", spacesYesTo(wk, alice, "main/notes", "main/notes2")); err != nil {
@@ -400,7 +399,7 @@ func TestARenameRepointsAClosedPrivateSpacesTasks(t *testing.T) {
 	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[main/notes]]"` {
 		t.Errorf("the file that can't be read was written:\n%s", text)
 	}
-	if store.OpenerInUse() == nil { // the commits are asked of git alone
+	if !storetest.KeptWhole() { // the commits are asked of git alone
 		if mine := spacesGitIn(t, wk, "~/alice/journal", "log", before+"..HEAD", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {
 			t.Errorf("the renamer's commit holds the closed space's task file:\n%s", mine)
 		}

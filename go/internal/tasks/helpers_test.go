@@ -270,9 +270,9 @@ func fileText(t *testing.T, path string) string {
 }
 
 // foldersOnStores: run on a content kept in git's store and, under the
-// tag sqlitestore, in the SQLite store (store.OpenerInUse() with
+// tag sqlitestore, in the SQLite store (storetest.OpenerInUse() with
 // writersSQLiteOpen, put back after),
-// alice its user, the space garden hers. Not parallel: store.OpenerInUse() is the process's.
+// alice its user, the space garden hers. Not parallel: storetest.OpenerInUse() is the process's.
 func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 	for _, name := range []string{"git", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
@@ -280,9 +280,9 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 				if writersSQLiteOpen == nil {
 					t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 				}
-				before := store.OpenerInUse()
-				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
-				t.Cleanup(func() { store.UseStore(before) })
+				before := storetest.OpenerInUse()
+				storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
+				t.Cleanup(func() { storetest.UseStore(before) })
 			}
 			cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
 			withUsers(t, cn, "alice")
@@ -314,7 +314,7 @@ func freshUsage(t *testing.T, cn *Tasks) {
 // uncommitted. Nothing on another store.
 func gitRefuses(t *testing.T, cn *Tasks, refuse func(store.Landing) bool) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -603,7 +603,7 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Tasks, message string, files .
 			t.Fatal(err)
 		}
 		for _, p := range paths {
-			if store.OpenerInUse() != nil { // in the store now: none left on disk, which it takes for a hand's files
+			if storetest.KeptWhole() { // in the store now: none left on disk, which it takes for a hand's files
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
 				}
@@ -908,7 +908,7 @@ func stderrOf(t *testing.T, f func()) string {
 // git, or landed in the SQLite store's database by hand.
 func storeByHand(t testing.TB, cn *Tasks, rel string, text *string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
 		return
 	}
@@ -941,7 +941,7 @@ func storeByHandAt(t testing.TB, cn *Tasks, path, text string) {
 // with message (storeLand's way), one whose file is gone removed; the
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string) error {
-	if store.OpenerInUse() == nil { // a commit in each store's repository, as a hand would make it
+	if !storetest.KeptWhole() { // a commit in each store's repository, as a hand would make it
 		var keys []string
 		byKey := map[string][]string{}
 		for _, p := range paths {
@@ -1005,7 +1005,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 // has it ("" where it has none): fileText's on git.
 func storeFile(t *testing.T, cn *Tasks, path string) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return fileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
@@ -1121,7 +1121,7 @@ func storeLand[S string | *string](t testing.TB, cn *Tasks, user, message string
 // stays on disk alone.
 func storeMirror(t testing.TB, cn *Tasks, rels ...string) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return
 	}
 	writes := make([]storage.Write, 0, len(rels))
@@ -1145,7 +1145,7 @@ func storeMirror(t testing.TB, cn *Tasks, rels ...string) {
 // owes it; wikitest.NotYetOnSQLite).
 func storeNotYet(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("not yet on this store: " + why)
 	}
 }
@@ -1154,7 +1154,7 @@ func storeNotYet(t testing.TB, why string) {
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -1417,7 +1417,7 @@ func writeSpace(t *testing.T, cn *Tasks, name, text string) {
 // on disk; on the SQLite store, which keeps no folders, where it holds a
 // task registry or task file in it.
 func x1FolderMade(cn *Tasks, rel string) bool {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		_, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 		return err == nil
 	}
@@ -1433,7 +1433,7 @@ func x1FolderMade(cn *Tasks, rel string) bool {
 // its Task: trailers' values (catchUpCommit of HEAD on git).
 func x1HeadCommit(t *testing.T, cn *Tasks) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return catchUpCommit(cn, "HEAD")
 	}
 	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(storeHead(t, cn)))
@@ -1456,7 +1456,7 @@ func x1HeadCommit(t *testing.T, cn *Tasks) string {
 func x1InTheWay(t *testing.T, cn *Tasks, rel string) {
 	t.Helper()
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if err := os.MkdirAll(filepath.Join(path, "in-the-way"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -1484,7 +1484,7 @@ func x1LandDraft(t *testing.T, cn *Tasks, rel, user, text string) {
 // says them: each one's subject, a blank line, its files a line each.
 func x1LogNames(t *testing.T, cn *Tasks, n int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return storeKeyRels("main", storeGitMain(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout)
 	}
 	var b strings.Builder
@@ -1544,7 +1544,7 @@ func x1LookAtTasks(t *testing.T, cn *Tasks, d taskDisk) {
 // (pagefiles.ReadText of its file on git); an error where it can't be
 // read.
 func x1PageText(cn *Tasks, slug string) (string, error) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return pagefiles.ReadText(cn.SafePath(slug))
 	}
 	text, _, err := cn.PageStore().Read(context.Background(), slug)
@@ -1556,7 +1556,7 @@ func x1PageText(cn *Tasks, slug string) (string, error) {
 // unversioned entries elsewhere), a line each.
 func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		var b strings.Builder
 		for _, rel := range rels {
 			key, inner, ok := place.StoreOf(rel)
@@ -1589,7 +1589,7 @@ func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 // message starts with prefix refused at its commit (cn.Steps at
 // StepCommit), as a git hook refuses it on git, where nothing changes.
 func x1RefuseCommit(cn *Tasks, prefix string) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -1604,7 +1604,7 @@ func x1RefuseCommit(cn *Tasks, prefix string) {
 // last first, a line each (git log --format=%s).
 func x1Subjects(t *testing.T, cn *Tasks) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return storeGitMain(t, cn, "log", "--format=%s").Stdout
 	}
 	var b strings.Builder
@@ -1619,7 +1619,7 @@ func x1Subjects(t *testing.T, cn *Tasks) string {
 // first (git log --format=%s -- rel, a line each).
 func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		key, inner, ok := place.StoreOf(rel)
 		if !ok {
 			t.Fatalf("x1SubjectsOf: %q is in no store", rel)
@@ -1643,7 +1643,7 @@ func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 // another store the rels its files hold under it. nil: nothing.
 func x1Under(t *testing.T, cn *Tasks, path string) []string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 			return []string{fmt.Sprint(path, ": ", err)}
 		}
@@ -1825,7 +1825,7 @@ func x5CommitIn(t testing.TB, cn *Tasks, key storage.StoreKey, back int) (string
 // git that show.
 func x5Show(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return storeKeyRels("main", storeGitMain(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	v := x5Back(t, cn, back)
@@ -1844,7 +1844,7 @@ func x5Show(t testing.TB, cn *Tasks, back int) string {
 func x5Untouched(t *testing.T, cn *Tasks) func() bool {
 	t.Helper()
 	head := storeHead(t, cn)
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		before := listsContentOnDisk(t, cn)
 		return func() bool { return maps.Equal(listsContentOnDisk(t, cn), before) && storeHead(t, cn) == head }
 	}
@@ -2004,7 +2004,7 @@ func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Ta
 	t.Helper()
 	x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
 	cn := testTasks(t, nil)
-	cn.Cfg.Caps = store.OpenerInUse().Caps
+	cn.Cfg.Caps = storetest.OpenerInUse().Caps
 	cn.PageStore()
 	return cn
 }
@@ -2201,11 +2201,11 @@ func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, e
 }
 
 // x4WrapStores: the SQLite store's opener (writersSQLiteOpen, set under
-// the tag sqlitestore) in store.OpenerInUse() for the rest of the test,
+// the tag sqlitestore) in storetest.OpenerInUse() for the rest of the test,
 // each store it opens handed out as wrap makes it (a test's double around
 // it), closed by the wiki or, when the test ends, by the opener; skipped
 // with skip where writersSQLiteOpen is nil (a build without the tag). Not
-// parallel: store.OpenerInUse() is the process's, put back after. The one
+// parallel: storetest.OpenerInUse() is the process's, put back after. The one
 // swap of the store's opener for a double in tasks' tests (x4OnSQLite,
 // writersOnSQLiteAs). inner: the store under the double opened last and
 // still open.
@@ -2214,7 +2214,7 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 	if writersSQLiteOpen == nil {
 		t.Skip(skip)
 	}
-	before, sqliteOpen := store.OpenerInUse(), writersSQLiteOpen(t)
+	before, sqliteOpen := storetest.OpenerInUse(), writersSQLiteOpen(t)
 	var mu sync.Mutex
 	var open []storage.Store
 	closed := func(s storage.Store) {
@@ -2236,8 +2236,8 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 			return s.(interface{ Close() error }).Close()
 		}}, nil
 	}
-	store.UseStore(&o)
-	t.Cleanup(func() { store.UseStore(before) })
+	storetest.UseStore(&o)
+	t.Cleanup(func() { storetest.UseStore(before) })
 	return func() storage.Store {
 		mu.Lock()
 		defer mu.Unlock()
@@ -2252,7 +2252,7 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 // following first parents (storeBack; git: rev-parse HEAD~back).
 func x5Back(t testing.TB, cn *Tasks, back int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return strings.TrimSpace(storeGitMain(t, cn, "rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	return storeBack(t, cn, back)
@@ -2262,7 +2262,7 @@ func x5Back(t testing.TB, cn *Tasks, back int) string {
 // (git: status --porcelain), one a line; "" where nothing is.
 func x5Unversioned(t testing.TB, cn *Tasks) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		r := storeGitMain(t, cn, "status", "--porcelain")
 		if r.Code != 0 {
 			t.Fatalf("git status: %s", r.Stderr)
@@ -2310,7 +2310,7 @@ func storeBack(t testing.TB, cn *Tasks, back int) string {
 func storeLandByHandAs(t testing.TB, cn *Tasks, user, email, message string, writes []storage.Write) string {
 	t.Helper()
 	all := func(string) bool { return true }
-	s, err := store.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := storetest.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // noshareUnreadAsk: whether sharing mode hides notes/plain from alice, by
@@ -24,7 +24,7 @@ func noshareUnreadAsk(cn *Pages) (noshare, hidden, listed bool) {
 // is not known to be for sharing: sharing mode hides it, and the failure
 // is not kept, so once the file reads again the page is shown again.
 func TestSharingModeHidesAPageItCantRead(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		x3SharingModeHidesAPageTheStoreCantRead(t)
 		return
 	}

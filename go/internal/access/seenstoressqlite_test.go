@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -26,7 +27,7 @@ import (
 // in the build without the tag sqlitestore.
 func seenStoresWiki(t *testing.T) *Access {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "main/notes/b": "# B\n", "dev/a": "# A\n", "attic/a": "# A\n",
@@ -47,11 +48,11 @@ func seenStoresWiki(t *testing.T) *Access {
 // another folder, its opener failing.
 func seenStoresUnopened(t *testing.T, ac *Access) {
 	t.Helper()
-	before := store.OpenerInUse()
-	store.UseStore(&store.Opener{Caps: before.Caps, Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	before := storetest.OpenerInUse()
+	storetest.UseStore(&store.Opener{Caps: before.Caps, Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("can't be opened")
 	}})
-	t.Cleanup(func() { store.UseStore(before) })
+	t.Cleanup(func() { storetest.UseStore(before) })
 	ac.Cfg.Data = t.TempDir()
 }
 

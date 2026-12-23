@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
@@ -174,7 +175,7 @@ func TestAPrivateSpaceClosedAndReopenedKeepsItsUsersTasksWatchesAndGuide(t *test
 		t.Fatal(err)
 	}
 	// A store other than git's keeps no .md in a task folder: no file to leave there.
-	kept := store.OpenerInUse() == nil
+	kept := !storetest.KeptWhole()
 	for _, rel := range []string{layouttest.Private("alice", "journal", "day.md"), layouttest.Private("alice", "journal", "CLAUDE.md"), layouttest.Private("alice", "journal", "_tasks/open.md")} {
 		if kept || !strings.Contains(rel, "/_tasks/") {
 			spacesByHand(t, wk, rel, "# Day\n")

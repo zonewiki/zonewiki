@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -397,7 +397,7 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	mustList(t, ph, cn, "alice", "board", false)
 	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")), draft, false); err != nil {
 			t.Fatal(err)
 		}

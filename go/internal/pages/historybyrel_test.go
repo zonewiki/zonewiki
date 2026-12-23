@@ -23,7 +23,7 @@ import (
 // git, or where the wiki is kept in another store (one store whole).
 func historyByRelPages(t *testing.T) (pg *Pages, mainHead, devHead string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	pg = testPages(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n"})

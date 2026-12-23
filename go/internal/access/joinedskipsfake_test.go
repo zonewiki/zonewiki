@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // joinedSkipsFakeStore: the store the build's opener opened, its page
@@ -32,18 +33,18 @@ func (s joinedSkipsFakeStore) Names(ctx context.Context, in storage.Scope, see f
 }
 
 // joinedSkipsFakeOn: ac's pages from now on opened through the build's
-// opener wrapped (store.UseStore, put back when the test ends), each
+// opener wrapped (storetest.UseStore, put back when the test ends), each
 // listing ending with skipped (joinedSkipsFakeStore); the pages ac
 // opened before closed, so that they open again through it. Skipped on
 // the git build, which has no opener to wrap: joinedskips_test.go reads
 // a real disk's skips there. Not parallel: the opener is the process's.
 func joinedSkipsFakeOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	t.Helper()
-	before := store.OpenerInUse()
+	before := storetest.OpenerInUse()
 	if before == nil {
 		t.Skip("the git build opens no store through an opener; joinedskips_test.go reads a disk's skips")
 	}
-	store.UseStore(&store.Opener{Caps: before.Caps, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+	storetest.UseStore(&store.Opener{Caps: before.Caps, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 		s, err := before.Open(db, rules, sync)
 		if err != nil {
 			return nil, err
@@ -52,7 +53,7 @@ func joinedSkipsFakeOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	}})
 	t.Cleanup(func() {
 		ac.Store.ClosePages()
-		store.UseStore(before)
+		storetest.UseStore(before)
 	})
 	ac.Store.ClosePages()
 }

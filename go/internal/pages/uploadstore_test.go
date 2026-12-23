@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -46,7 +45,7 @@ func (c *moveCutReader) Read(p []byte) (int, error) {
 func moveAssetNames(t *testing.T, cn *Pages) []string {
 	t.Helper()
 	var names []string
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		infos, _ := cn.FileStore().List(t.Context(), layouttest.Uploads(layouttest.Main))
 		for _, f := range infos {
 			names = append(names, path.Base(f.Rel))

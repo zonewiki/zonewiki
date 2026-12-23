@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // storageOnDisk: the bytes of every file in the wiki's folder but the
@@ -42,7 +43,7 @@ func storageOnDisk(t *testing.T, wk *spacesTestWiki) (n int64) {
 // runs, each closed, one deleted for good (which frees its room), and what
 // a removed user leaves on the disk.
 func TestStorageCountsEverySpace(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("SQLite counts its files on disk")
 	}
 	wk, _ := spacesConfig(t, spacesEntriesUser("alice", "")+spacesEntriesUser("dana", "role = admin\n"))

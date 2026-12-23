@@ -8,14 +8,14 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Under SpaceStores a page of the main space is told to the spaces the
 // teller is in by their stores' folders (dev, not spaces/dev): dev with
 // bob, who is in it and reads the page (Tellables).
 func TestTellablesSpacedNameEachSpaceByItsStore(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	wk := testNews(t, map[string]string{"main/plan": "# Plan\n", "dev/x": "# X\n"})

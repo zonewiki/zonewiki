@@ -72,7 +72,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	if len(keys) > 0 && store.OpenerInUse() != nil {
+	if len(keys) > 0 && storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	for rel := range pages {
@@ -109,7 +109,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	if err := cn.Store.PagesByHand(pages); err != nil {
 		t.Fatal(err)
 	}
-	if store.OpenerInUse() == nil { // another store keeps its own history
+	if !storetest.KeptWhole() { // another store keeps its own history
 		storetest.GitOn(t, cn.Store, newsStoresOf(pages, keys)...)
 	}
 	return &newsWiki{Content: cn, News: nw}
@@ -339,11 +339,11 @@ func (s *newsSMTP) mailsSent() (int, string) {
 }
 
 // newsOnDiskOnly: the test skipped where the wiki is kept in a store
-// other than git's (store.OpenerInUse(): the SQLite store, under the tag
+// other than git's (storetest.OpenerInUse(): the SQLite store, under the tag
 // sqlitestore), since what it looks at only a disk has (why).
 func newsOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }

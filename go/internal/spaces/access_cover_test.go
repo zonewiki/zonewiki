@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -44,7 +43,7 @@ func accessCoverRegistry(t *testing.T, wk *spacesTestWiki, owner access.Owner) s
 // SQLite store keeps every space, so the commit is the store ""'s there.
 func accessCoverSays(t *testing.T, wk *spacesTestWiki, key storage.StoreKey, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		key = ""
 	}
 	for user, w := range want {

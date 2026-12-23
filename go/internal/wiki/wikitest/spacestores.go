@@ -9,7 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 )
 
@@ -21,7 +21,7 @@ import (
 // read of the wiki's guide, which keeps its reading a second.
 func OnSpaceStores(t testing.TB, wk *wiki.Wiki, keys ...string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	stores := make([]storage.StoreKey, len(keys))

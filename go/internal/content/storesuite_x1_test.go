@@ -23,7 +23,7 @@ import (
 // a draft landed as user's.
 func x1Draft(t *testing.T, cn *Content, rel, user string) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		writeTestPage(t, cn, rel)
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
@@ -36,7 +36,7 @@ func x1Draft(t *testing.T, cn *Content, rel, user string) {
 // store's history elsewhere).
 func x1Last(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		key, inner := r5StoreOf(t, cn, rel)
 		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
@@ -56,7 +56,7 @@ func x1Last(t *testing.T, cn *Content, rel string) string {
 // (pagefiles.ReadText of its file on git); an error where it can't be
 // read.
 func x1PageText(cn *Content, slug string) (string, error) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return pagefiles.ReadText(cn.SafePath(slug))
 	}
 	text, _, err := cn.PageStore().Read(context.Background(), slug)
@@ -94,7 +94,7 @@ func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if store.OpenerInUse() == nil || c.Message != "By hand" || len(c.Parents) == 0 {
+		if !storetest.KeptWhole() || c.Message != "By hand" || len(c.Parents) == 0 {
 			return false
 		}
 		v = c.Parents[0]
@@ -124,7 +124,7 @@ func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
 // blank line, its files a line each.
 func x1LogNames(t *testing.T, cn *Content, n int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return r5Git(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
 	}
 	var b strings.Builder

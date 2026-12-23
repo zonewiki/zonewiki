@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pastContentSlugsOf: the slugs of a folder's pages, in their order.
@@ -114,7 +114,7 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 		t.Fatalf("summaries: %q", got)
 	}
 	storeByHand(t, cn, "main/notes/a.md", storeText("# A\n\nSecond.\n"))
-	if store.OpenerInUse() == nil { // a new mtime on disk, as an edit gives
+	if !storetest.KeptWhole() { // a new mtime on disk, as an edit gives
 		later := time.Now().Add(time.Hour)
 		if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "main/notes/a.md"), later, later); err != nil {
 			t.Fatal(err)

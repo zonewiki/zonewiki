@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -72,7 +71,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	// The hand's text is kept first on git; on SQLite it is a version of
 	// its own already (by hand through the store), none left to keep.
 	wantKept := 1
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		wantKept = 0
 	}
 	if kept, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {

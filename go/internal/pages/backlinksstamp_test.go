@@ -8,7 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // backlinksStampSlugs: the slugs of a new request's Backlinks of slug.
@@ -36,7 +36,7 @@ func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 		t.Fatalf("backlinks of b: %q", got)
 	}
 	texts := map[string]string{"main/c.md": "# C\n\nnow [[b]], at more length\n", "main/a.md": "# A\n\nnone now, at more length\n"}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		var writes []storage.Write
 		for rel, text := range texts {
 			writes = append(writes, storage.Write{Rel: rel, Text: &text})

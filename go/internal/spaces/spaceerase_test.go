@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // deleteStep: a step of a deletion a test stops at; git: git's alone.
@@ -38,7 +39,7 @@ var errDeleteStop = errors.New("stopped by the test")
 // page and the list attic, in git's store or SQLite's.
 func deleteWiki(t *testing.T, sqlite bool, file string) (wk *spacesTestWiki, folder string) {
 	t.Helper()
-	if sqlite && store.OpenerInUse() == nil {
+	if sqlite && !storetest.KeptWhole() {
 		wk = spacesOnSQLite(t)
 	} else {
 		wk = testSpaces(t, nil)
@@ -61,7 +62,7 @@ func deleteWiki(t *testing.T, sqlite bool, file string) (wk *spacesTestWiki, fol
 
 // onDeleteStores: run on git's store and on SQLite's.
 func onDeleteStores(t *testing.T, run func(t *testing.T, sqlite bool)) {
-	if store.OpenerInUse() == nil { // else the suite runs on SQLite
+	if !storetest.KeptWhole() { // else the suite runs on SQLite
 		t.Run("git", func(t *testing.T) { run(t, false) })
 	}
 	t.Run("sqlite", func(t *testing.T) { run(t, true) })
@@ -115,7 +116,7 @@ func deleteHides(wk *spacesTestWiki) bool {
 // deletePageThere: a page or a version of the space in folder is there.
 func deletePageThere(t *testing.T, wk *spacesTestWiki, sqlite bool, folder string) bool {
 	t.Helper()
-	sqlite = sqlite || store.OpenerInUse() != nil
+	sqlite = sqlite || storetest.KeptWhole()
 	there := false
 	if err := wk.PageStore().Names(t.Context(), storage.Under(folder), func(string) bool { there = true; return true }); err != nil && sqlite {
 		t.Fatal(err)

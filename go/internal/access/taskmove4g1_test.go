@@ -26,7 +26,7 @@ import (
 // is kept in another store (one store whole).
 func taskMove4g1Access(t *testing.T) *Access {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})

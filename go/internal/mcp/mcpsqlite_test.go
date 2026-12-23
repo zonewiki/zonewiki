@@ -22,7 +22,7 @@ var mcpSQLiteUse func(t *testing.T)
 // mcpOnSQLite: wikitest.New on the SQLite store, which can keep a history
 // and nothing more of git's, with alice and bob as its users, and the
 // tools on it; skipped in a build without the tag. Not parallel: the
-// store a wiki is kept in is the process's (store.OpenerInUse()).
+// store a wiki is kept in is the process's (storetest.OpenerInUse()).
 func mcpOnSQLite(t *testing.T, pages map[string]string) (*wiki.Wiki, *Tools) {
 	t.Helper()
 	if mcpSQLiteUse == nil {

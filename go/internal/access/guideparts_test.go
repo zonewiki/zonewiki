@@ -12,7 +12,6 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -55,7 +54,7 @@ func guidePartsWrites(ac *Access) map[string]bool {
 // on git it can't be read, in the SQLite store the row of its page b is damaged.
 func guidePartsUnlisted(t *testing.T, ac *Access, folder string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		seenStoresDamage(t, ac, folder+"/b.md")
 		return
 	}
@@ -166,7 +165,7 @@ func guidePartsReading(ac *Access, fails map[string]error) GuideReading {
 func guidePartsUntold(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		mustDo(t, ac.TakeFolder(ac.Cfg))
 		return ac
 	}
@@ -245,7 +244,7 @@ func TestEveryPartIsOnePlacesFolder(t *testing.T) {
 // scanned yet, and in the SQLite store the spaces' files not listed, where
 // then every place's guides are unread.
 func TestEveryPartUntoldIsAnError(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		ac := guidePartsWiki(t)
 		alices := ac.StatePath("spaces", "~alice")
 		if err := os.Chmod(alices, 0); err != nil {
@@ -281,7 +280,7 @@ func TestEveryPartUntoldIsAnError(t *testing.T) {
 func TestGuidePartsAPartComeMeanwhileLeavesAllUnread(t *testing.T) {
 	ac := guidePartsWiki(t)
 	come := func() { writeSpace(t, ac, "late", "members = carol:owns\n") }
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		keys := ac.HistoryKeys()
 		come = func() { ac.SplitStores(place.SpaceStores, keys) }
 		ac.SplitStores(place.SpaceStores, slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "zeta" }))
@@ -363,7 +362,7 @@ func TestGuidePartsLogsAChangeAlone(t *testing.T) {
 		}
 	}
 	for _, folder := range []string{"zeta", "dev"} {
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			if err := os.Chmod(filepath.Join(ac.Cfg.Data, folder), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -420,7 +419,7 @@ func TestPartPagesListsThePartsTakenAloneOnSQLiteToo(t *testing.T) {
 // Where the parts can't be told the wiki is listed as one, and a listing of
 // it that fails is of no part.
 func TestSQLitePartPagesListsTheWholeWhereThePartsArentTold(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("on git the table that can't tell the stores can't list them either")
 	}
 	ac := guidePartsWiki(t)
@@ -449,7 +448,7 @@ func TestPartPagesTellsOfPartsChangedMeanwhileOnSQLiteToo(t *testing.T) {
 			changed = true
 			writeSpace(t, ac, "late", "members = bob\n")
 			ac.TakeSpacesNow()
-			if store.OpenerInUse() == nil {
+			if !storetest.KeptWhole() {
 				if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, "late"), 0o755); err != nil {
 					t.Fatal(err)
 				}

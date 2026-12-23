@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // lastChangeTableSplit: pages on the stores main and dev (place.SpaceStores,
@@ -29,7 +30,7 @@ func lastChangeTableSplit(t *testing.T, pages map[string]string) *Pages {
 // at given their time there instead.
 func lastChangeTableSplitAt(t *testing.T, pages map[string]string, at map[string]time.Time) *Pages {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	pg := testPages(t, pages)
@@ -123,7 +124,7 @@ func TestLastChangeFromTableAtFirstCommit(t *testing.T) {
 func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	t.Parallel()
 	before := lastCommitsWiki(t)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store: the format is the git store's")
 	}
 	commitPage(t, before, "main/p.md", "alice", "Update p")

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -217,7 +217,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			for _, name := range names {
 				lines, ok := texts[name]
 				if !ok || name == skip {
-					if store.OpenerInUse() == nil {
+					if !storetest.KeptWhole() {
 						_ = os.Remove(file(name))
 					} else if there[name] {
 						byHand["dev/"+name], there[name] = nil, false
@@ -228,7 +228,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 					lines = slices.Delete(slices.Clone(lines), cut, cut+1)
 				}
 				text := strings.Join(lines, "\n") + "\n"
-				if store.OpenerInUse() != nil {
+				if storetest.KeptWhole() {
 					byHand["dev/"+name], there[name] = &text, true
 					continue
 				}

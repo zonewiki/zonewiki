@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // unlistedAskers: who is asked about a part that couldn't be listed, in
@@ -89,7 +90,7 @@ func TestUnlistedKeepsAPartThatCameOrWentOnSQLiteToo(t *testing.T) {
 		ac := guidePartsWiki(t)
 		change := func() { writeSpace(t, ac, "late", "members = carol:owns\n") }
 		part := "late"
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			part = "zeta"
 			keys := ac.HistoryKeys()
 			less := slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "zeta" })

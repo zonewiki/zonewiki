@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -171,7 +170,7 @@ func moveHistoryContent(t *testing.T) *Pages {
 // msg; the commit's sha (wiki's commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return storeLand(t, cn, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

@@ -2824,6 +2824,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Zone":                      true,
 	"internal/store/storetest Store.Cfg":           true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.GitSetup":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
+	"internal/store/storetest Store.KeptWhole":     true, // storetest.KeptWhole: which store the tests run on, a yes or no of the build; tests only, no access given
 	"internal/store/storetest Store.Layout":        true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.Repositories":  true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
 	"internal/store/storetest Store.Settings":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given

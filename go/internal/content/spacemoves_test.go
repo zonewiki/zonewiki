@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -33,7 +32,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := "moved a task"
-	if store.OpenerInUse() != nil { // one version holds both sides: refused by what its task files say
+	if storetest.KeptWhole() { // one version holds both sides: refused by what its task files say
 		refused = "was in another space: move it back instead"
 	}
 	offered := func(sha string) bool {
@@ -88,7 +87,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	cn := taskMoveWiki(t)
 	storetest.GitOn(t, cn.Store)
 	subject := func(key string) string {
-		if store.OpenerInUse() != nil {
+		if storetest.KeptWhole() {
 			return movesNewest(t, cn, "alice").Msg
 		}
 		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%s").Stdout)
@@ -113,7 +112,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Change tasks"
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		want = "Move task to another space and complete task"
 	}
 	for _, key := range []string{"main", "garden"} {

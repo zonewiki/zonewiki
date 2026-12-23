@@ -24,7 +24,7 @@ func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the stores of format 4 are folders on disk")
 	}
 	sh := testShared(t, nil)

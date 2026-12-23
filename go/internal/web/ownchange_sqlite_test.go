@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A hand's version on the SQLite store, through a handle of its own, as
@@ -17,7 +18,7 @@ func init() {
 	ownChangeSQLiteLand = func(t *testing.T, data, rel, text string) {
 		t.Helper()
 		all := func(string) bool { return true }
-		s, err := store.OpenerInUse().Open(filepath.Join(data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+		s, err := storetest.OpenerInUse().Open(filepath.Join(data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

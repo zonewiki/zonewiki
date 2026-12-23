@@ -281,7 +281,7 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 // and in alice's home store only that it went to another space, naming
 // neither dev nor the group.
 func TestListShareAcrossStoresSaysShareWordsInTheGroupsStore(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	home := "~/alice/home"

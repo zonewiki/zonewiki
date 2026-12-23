@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // spacesSpacedWiki: testSpaces' wiki of pages (by their rels) on the
@@ -25,7 +25,7 @@ func spacesSpacedWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 // spacesSpacedWikiOn: spacesSpacedWiki on the stores keys.
 func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.StoreKey) *spacesTestWiki {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	w := testSpaces(t, pages)

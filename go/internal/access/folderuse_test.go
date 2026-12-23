@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // FolderUse tells a folder holding something from one holding nothing
@@ -16,7 +16,7 @@ func TestFolderUseSaysWhatTheStoreHoldsAtAFolder(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/full/deep/page": "# P\n"})
 	data := filepath.Join(ac.Cfg.Data, "main")
-	disk := store.OpenerInUse() == nil                       // a file or link at a folder's name only a disk has
+	disk := !storetest.KeptWhole()                           // a file or link at a folder's name only a disk has
 	for _, p := range []string{"empty/inner", "linked-to"} { // on another store an empty folder is none
 		if err := os.MkdirAll(filepath.Join(data, p), 0o755); err != nil {
 			t.Fatal(err)

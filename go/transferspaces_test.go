@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -58,7 +59,7 @@ func transferSpacesWiki(t *testing.T, extra map[string]map[string]string) string
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	data := t.TempDir()

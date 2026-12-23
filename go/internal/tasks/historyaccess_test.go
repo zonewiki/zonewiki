@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -40,7 +39,7 @@ func historyAccessSays(t *testing.T, cn *Tasks, key storage.StoreKey, sha, msg s
 // reads only that a list changed, never the message as naming no list of
 // dev's.
 func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t)
 		return
 	}

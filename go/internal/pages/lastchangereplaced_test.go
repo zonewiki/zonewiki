@@ -294,7 +294,7 @@ func TestLastCommitsKnowAPageLandedBesideAScanOnEveryStore(t *testing.T) {
 				pg, now := lastAgainWiki(t)
 				if when == "at a look again" {
 					breaks := lastAgainShut
-					if store.OpenerInUse() != nil {
+					if storetest.KeptWhole() {
 						breaks = lastAgainDamage
 					}
 					mend := breaks(t, pg)

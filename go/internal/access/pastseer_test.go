@@ -37,7 +37,7 @@ func movedGitAccess(t *testing.T) *Access {
 // (in another store than git's, the wiki's one history's head).
 func movedHeadSHA(t *testing.T, ac *Access, key string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		h, err := ac.HistoryIn("")
 		if err != nil {
 			t.Fatal("no history of the wiki's store:", err)
@@ -56,7 +56,7 @@ func movedHeadSHA(t *testing.T, ac *Access, key string) string {
 func movedHeadAt(t *testing.T, ac *Access, key string) storage.VersionAt {
 	t.Helper()
 	at := storage.VersionAt{Store: storage.StoreKey(key), ID: storage.Version(movedHeadSHA(t, ac, key))}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		at.Store = ""
 	}
 	return at

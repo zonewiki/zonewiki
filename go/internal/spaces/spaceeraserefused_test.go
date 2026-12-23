@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // deleteOpen: the open deletions' number.
@@ -292,16 +293,16 @@ func TestAStartOpensThePagesStoreForADeletionOnEveryStore(t *testing.T) {
 			t.Fatal("not stopped")
 		}
 		wk.Steps = nil
-		if o := store.OpenerInUse(); o != nil {
+		if o := storetest.OpenerInUse(); o != nil {
 			wk.ClosePages()
-			store.UseStore(&store.Opener{Caps: o.Caps, Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+			storetest.UseStore(&store.Opener{Caps: o.Caps, Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 				return nil, errors.New("the disk is away")
 			}})
 			said := deleteStart(t, wk)
 			if !strings.Contains(said, "the space shed") || !strings.Contains(said, "waits") || !strings.Contains(said, "the disk is away") || deleteOpen(t, wk) != 1 {
 				t.Errorf("not opened: %q, %d open", said, deleteOpen(t, wk))
 			}
-			store.UseStore(o)
+			storetest.UseStore(o)
 		}
 		wk.ClosePages()
 		if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
@@ -314,7 +315,7 @@ func TestAStartOpensThePagesStoreForADeletionOnEveryStore(t *testing.T) {
 // A space whose newest version can't be told, its history damaged, isn't
 // deleted and isn't asked about.
 func TestASpaceWhoseNewestVersionCantBeToldIsntDeleted(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("git's history is damaged here")
 	}
 	wk, folder := deleteWiki(t, false, "shed")

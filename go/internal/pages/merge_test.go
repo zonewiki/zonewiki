@@ -27,7 +27,7 @@ func pastContentMergePage(t *testing.T, now string) (*Pages, string) {
 	withUsers(t, cn, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
-	if store.OpenerInUse() != nil { // bob's draft, landed as one: no version made
+	if storetest.KeptWhole() { // bob's draft, landed as one: no version made
 		cn.PageStore()
 		if _, err := cn.Land(store.Landing{User: "bob", Message: "Update p", Draft: true, Writes: []storage.Write{{Rel: "main/p.md", Text: &now}}}); err != nil {
 			t.Fatal(err)

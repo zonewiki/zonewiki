@@ -17,7 +17,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // spacesNameGateWiki: test spaces holding the probe's places
@@ -25,7 +25,7 @@ import (
 // their store's, as pages' nameRefusalPages.
 func spacesNameGateWiki(t *testing.T) (*spacesTestWiki, *probetest.Probe) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	wk := testSpaces(t, nil)

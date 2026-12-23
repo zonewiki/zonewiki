@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -91,7 +90,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	head := storeHead(t, cn)
 	writersLand(t, cn, "", "main/p.md", "# P\n\nZonewiki's own\n", true)
 	idleDraftsSave(t, ph, cn, "main/p.md", time.Now().Add(time.Hour))
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		writeTestPage(t, cn, "main/x.md") // by hand: no writer noted
 		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
 		idleDraftsSave(t, ph, cn, "main/x.md", time.Now().Add(time.Hour))

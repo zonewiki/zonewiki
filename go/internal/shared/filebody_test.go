@@ -16,7 +16,7 @@ import (
 // carried into it with its task or page) copies its file's bytes after
 // it too; one whose file has gone since fails, never an empty copy.
 func TestAFileBodyOutlivesTheStoresItWasPlannedOn(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"dev/x": "# X\n"})

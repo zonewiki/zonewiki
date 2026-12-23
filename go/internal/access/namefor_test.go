@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // nameForProbe: a test's Access holding the probe's places (probetest)
@@ -19,7 +19,7 @@ import (
 // skipped without git, or where the wiki is kept in another store.
 func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	ac := testAccess(t, nil)

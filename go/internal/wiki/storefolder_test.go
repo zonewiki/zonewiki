@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // storeFolderWiki: wk with its folder pointed at a new empty one, holding
@@ -52,19 +53,19 @@ func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 	}
 }
 
-// A build that opens another store (the SQLite build, store.OpenerInUse()) doesn't
+// A build that opens another store (the SQLite build, storetest.OpenerInUse()) doesn't
 // start on a git wiki's folder: pages, .git or uploads on disk; a folder
 // holding only .zone, .zone-format, the database's files and an empty
 // _assets starts, its database not taken for a new wiki's files.
 func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 	wk := testWiki(t, nil)
-	t.Cleanup(func() { store.UseStore(nil) })
-	store.UseStore(&store.Opener{Caps: storage.Caps{History: true}})
-	if store.OpenerInUse() == nil {
+	t.Cleanup(func() { storetest.UseStore(nil) })
+	storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}})
+	if !storetest.KeptWhole() {
 		t.Fatal("UseStore set no opener")
 	}
 	c := *wk.Store.Cfg
-	c.Caps = store.OpenerInUse().Caps
+	c.Caps = storetest.OpenerInUse().Caps
 	wk.Store.Cfg = &c
 	for _, files := range []map[string]string{
 		{"main/index.md": "# Home\n"},

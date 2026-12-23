@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // plainLinksCase: a text written at from, rebased for to (moves: the
@@ -154,7 +154,7 @@ func TestPlainLinksMainJudgedAsAny(t *testing.T) {
 // to that question moves it, its links plain. A move within one space
 // asks nothing.
 func TestPlainLinksYesBindsTheWrite(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the page changed on disk, as the files' store keeps it")
 	}
 	cn := linksReadersWiki(t)

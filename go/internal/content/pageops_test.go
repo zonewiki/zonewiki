@@ -13,7 +13,6 @@ import (
 	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -29,7 +28,7 @@ func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 // (the SQLite store's one history whatever the key).
 func moveHeadCommitIn(t *testing.T, cn *Content, key string) (string, []string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		e := movesNewest(t, cn, "alice")
 		return e.Msg, e.Files
 	}
@@ -77,11 +76,11 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		Message: "Import pages (MCP)",
 		What:    "pages before the import",
 	})
-	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
+	if wantKept := map[bool]int{true: 1, false: 0}[!storetest.KeptWhole()]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	mine := pagespkg.PageWrite{Slug: layouttest.Own("alice", "deep/mine"), Text: "# Mine\n", IsNew: true}
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		_, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{Message: "Import pages (MCP)", What: "pages before the import",
 			Pages: []pagespkg.PageWrite{{Slug: "main/b", Text: "# B\n\nnever\n"}, {Slug: "main/never", Text: "# Never\n", IsNew: true}, mine}})
 		if err == nil || !strings.Contains(err.Error(), "reaches two spaces") {
@@ -111,7 +110,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
-	if store.OpenerInUse() == nil { // text kept first: only git has text outside its versions
+	if !storetest.KeptWhole() { // text kept first: only git has text outside its versions
 		if r := storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
 			t.Errorf("text kept first: %q", r.Stdout)
 		}
@@ -133,7 +132,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if store.OpenerInUse() != nil { // git's first commit takes the home; the store's landing here
+	if storetest.KeptWhole() { // git's first commit takes the home; the store's landing here
 		storeLand(t, cn, "", "Initial import", map[string]string{"main/index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")

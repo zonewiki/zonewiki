@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -34,7 +35,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	// Across two stores on git a copy and the old file's removal, in
 	// SQLite's one store a move.
 	carried := err == nil && len(writes) == 2 && writes[0].Rel == to && writes[1].Rel == storeRel(cn, from)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		carried = err == nil && len(writes) == 1 && writes[0].MayFail && writes[0].Rel == to && writes[0].From == storeRel(cn, from)
 	}
 	if !carried {

@@ -17,7 +17,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // fileInWayAt puts a file at rel, where a page's folder would be (on a
@@ -25,7 +25,7 @@ import (
 // its repository, is taken away first: the file lies in its place.
 func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		storeByHand(t, cn, rel, storeText("raw"))
 		return
 	}
@@ -97,7 +97,7 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 			}
 			fileInWayAt(t, cn, file)
 			fileInWayTold(t, w.name, slug, w.run(ph, cn))
-			if store.OpenerInUse() != nil {
+			if storetest.KeptWhole() {
 				if text, ok := storeRead(cn, file); !ok || text != "raw" {
 					t.Errorf("the file in the way: %q, %v", text, ok)
 				}

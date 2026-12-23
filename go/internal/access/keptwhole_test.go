@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A space's history is cloned, and read whole, by who reads the space
@@ -20,7 +21,7 @@ import (
 // though the settings name the space and its key were listed.
 func TestAStoreIsClonedAndReadWholeOnGitAloneOnSQLiteToo(t *testing.T) {
 	ac := cloneSpacesAccess(t)
-	git := store.OpenerInUse() == nil
+	git := !storetest.KeptWhole()
 	for _, c := range []struct {
 		who  string
 		user Asker
@@ -52,7 +53,7 @@ func TestTheFoldersOfASpaceWithNoStoreYetOnSQLiteToo(t *testing.T) {
 	accessByHand(t, ac, "garden/a.md", ptr("# A\n"))
 	writeSpace(t, ac, "garden", "members = bob:owns\n")
 	writeSpaceFile(t, ac, "yard", "members = alice:owns\n")
-	whole := store.OpenerInUse() != nil
+	whole := storetest.KeptWhole()
 	parts, err := ac.EveryPart()
 	if err != nil || slices.Contains(parts, "yard") != whole || !slices.Contains(parts, "garden") {
 		t.Errorf("the parts: %q, %v; want garden, and yard: %v", parts, err, whole)

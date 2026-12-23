@@ -24,7 +24,7 @@ import (
 // is kept in another store.
 func r5SplitPages(t *testing.T) *Pages {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	pg := testPages(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n", "dev/b": "# B\n", "dev/d": "# D\n"})

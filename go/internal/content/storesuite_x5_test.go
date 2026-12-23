@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // x5Moves: on the SQLite store, each of rels moved to to(rel) in one
@@ -29,7 +29,7 @@ func x5Moves(t testing.TB, cn *Content, user, message string, rels []string, to 
 // following first parents (storeBack; git: rev-parse HEAD~back).
 func x5Back(t testing.TB, cn *Content, back int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return strings.TrimSpace(r5Git(t, cn, "rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	return storeBack(t, cn, back)
@@ -41,7 +41,7 @@ func x5Back(t testing.TB, cn *Content, back int) string {
 // git that show.
 func x5Show(t testing.TB, cn *Content, back int) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return r5Git(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
@@ -57,7 +57,7 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 // (git: status --porcelain), one a line; "" where nothing is.
 func x5Unversioned(t testing.TB, cn *Content) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		r := r5Git(t, cn, "status", "--porcelain")
 		if r.Code != 0 {
 			t.Fatalf("git status: %s", r.Stderr)

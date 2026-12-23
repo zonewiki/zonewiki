@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // placeOnDiskAccess: listingsSpacedAccess with, at places no store keeps,
@@ -144,7 +145,7 @@ func TestPlaceOnDiskWhereThePagesCantBeOpenedIsTaken(t *testing.T) {
 // On a wiki kept whole on a space's paths (SQLite's) no folder on the
 // disk is a space's: what the database holds alone takes a place.
 func TestPlaceOnDiskIsNotAskedOnSQLite(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	ac := spacesWiki(t)

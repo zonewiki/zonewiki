@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // With a made space's folder shut, alice, who sees it, is told of each name
@@ -95,18 +96,18 @@ func TestANameTheStoreRefusesIsUnkept(t *testing.T) {
 
 // A store that couldn't be opened couldn't be asked, whatever the name: on
 // SQLite, whose opener fails here (on git the test's folder would have no
-// store of main's to open). Not parallel: store.OpenerInUse() is the
+// store of main's to open). Not parallel: storetest.OpenerInUse() is the
 // process's.
 func TestANameOnASQLiteStoreNotOpenedIsUnjudged(t *testing.T) {
-	before := store.OpenerInUse()
+	before := storetest.OpenerInUse()
 	if before == nil {
 		t.Skip("the wiki kept in git")
 	}
 	ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
-	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	storetest.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")
 	}})
-	t.Cleanup(func() { store.UseStore(before) })
+	t.Cleanup(func() { storetest.UseStore(before) })
 	ac.Cfg.Data = t.TempDir()
 	if got := ac.storeNaming("main/notes"); got != NameUnjudged || !ac.unjudged("main/notes") {
 		_, err := ac.wikiPages().PagePath(t.Context(), "main/notes")

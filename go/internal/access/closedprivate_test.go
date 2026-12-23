@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -175,7 +176,7 @@ func TestNobodyReadsAClosedPrivateSpace(t *testing.T) { closedPrivateCheck(t) }
 
 // The same on SQLite, whose one store keeps the space's past at its name.
 func TestOnSQLiteNobodyReadsAClosedPrivateSpace(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	closedPrivateCheck(t)

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A space deleted for good uncovers nothing: who was in another space
@@ -18,11 +19,11 @@ import (
 // in the page's history; who wrote it and when stays, and a change in
 // their space alone reads as before.
 func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("on git another store's part of a change has words of its own")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.Caps = store.OpenerInUse().Caps
+	cn.Cfg.Caps = storetest.OpenerInUse().Caps
 	cn.PageStore()
 	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("dan", ""))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")

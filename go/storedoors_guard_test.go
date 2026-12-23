@@ -75,10 +75,6 @@ var storeNotForDoors = []string{
 	"New", "NewIn", "Store",
 	// What the start asks of TakeFolder's refusal, to tell a move cut off first.
 	"IsOlderFormat",
-	// The opener in use: a door holding it could open the wiki's database
-	// a second time (OpenerInUse().Open): data loss. wikitest and main's
-	// tests ask it which store they run on.
-	"OpenerInUse",
 	// The store a build keeps the wiki in and its opener: main's alone
 	// (storeForMain). A web handler that set it while the server runs
 	// would flip the store under the open wiki (drafts, landings, the
@@ -140,17 +136,16 @@ var storeNotForDoors = []string{
 // a test's pages as the wiki's tests do, may name of store beside
 // storeForDoors: the database's name, a landing and its steps (a commit, a
 // sequence's intent and part: AtCommitOf, AtSequenceIntent,
-// AfterSequenceGain), and the opener in use; main's tests may name
-// OpenerInUse too (usestore_test.go, which checks what main's useStore
-// set).
-var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepPart", "OpenerInUse"}
+// AfterSequenceGain). Which store a test runs on it asks storetest.
+var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepPart"}
 
 // storeForStoretest: what storetest (go/internal/store/storetest), which
 // turns git on for a test's store as a start with git would and runs git
 // in a store's repository, may name of store beside storeForDoors: the
-// Store it is handed, the opener in use and its database's name (HeadSHA
-// on the SQLite store), and the store its own tests make.
-var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Commit", "Settings"}
+// Store it is handed, the opener a test sets (UseStore, Opener) and its
+// database's name (HeadSHA on the SQLite store), and the store its own
+// tests make.
+var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn", "Commit", "Settings"}
 
 // storeForMain: what package main (go/), its tests included, may name of
 // store beside storeForDoors: UseStore and the Opener it takes, as main
@@ -159,9 +154,8 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // tools' code. Their sqlitestore-tagged tests call UseStore too
 // (storeForSQLiteTests).
 // The format (go/format.go) reads a stopped wiki's settings by SettingsIn,
-// and those its stage wrote by SettingsAt (the readers check), and checks its folder before it writes, with no Store of its own: which
-// store the build keeps (OpenerInUse), the owner (FolderOwnerError), .zone
-// and each root entry on the root's mount (SameMount), a root
+// and those its stage wrote by SettingsAt (the readers check), and checks its folder before it writes, with no
+// Store of its own: the owner (FolderOwnerError), .zone and each root entry on the root's mount (SameMount), a root
 // folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat), and the old history (LogAtRoot).
@@ -172,7 +166,7 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot"}
+	"FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the
@@ -187,17 +181,16 @@ var storeForAdopt = []string{"SameMount", "CanWrite", "FreeBytes"}
 var storeForReformatTests = []string{"SettingsIn"}
 
 // storeForMainTests: what main's tests may name of store beside
-// storeForMain: the opener in use, which usestore_test.go checks, and the
-// database's name, which the format's test plants to be refused.
-var storeForMainTests = []string{"OpenerInUse", "DBName"}
+// storeForMain: the database's name, which the format's test plants to be
+// refused.
+var storeForMainTests = []string{"DBName"}
 
 // storeForSQLiteTests: what a door's test built only with the tag
 // sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name
 // of store beside storeForDoors: such a test runs its package on the
-// SQLite store, so it sets the opener (UseStore, Opener), asks which is in
-// use (OpenerInUse) and finds the database's file (DBName). Its package's
+// SQLite store, so it sets the opener (UseStore, Opener) and finds the database's file (DBName). Its package's
 // code may not, nor a test every build runs.
-var storeForSQLiteTests = []string{"UseStore", "Opener", "OpenerInUse", "DBName"}
+var storeForSQLiteTests = []string{"UseStore", "Opener", "DBName"}
 
 // storeLayerFolders: the store and the layers above it, which hold the
 // one store and may name all of package store.

@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // uploadLandingFile: the bytes at rel in cn's wiki, "" where none.
@@ -94,7 +95,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 	cn := importOpContent(t)
 	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 	sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
-	if store.OpenerInUse() != nil { // no folder's mode: the landing fails at its commit
+	if storetest.KeptWhole() { // no folder's mode: the landing fails at its commit
 		cn.Steps = func(step store.Step, l store.Landing) error {
 			if step == store.StepCommit && len(l.Writes) > 0 {
 				return errors.New("stopped at commit")

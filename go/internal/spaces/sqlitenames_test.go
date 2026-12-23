@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // spacesSQLiteOpen: the SQLite store's opener for a test, set in the
@@ -16,18 +17,18 @@ import (
 // nil: the tests on it are skipped.
 var spacesSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 
-// spacesOnSQLite: testSpaces on the SQLite store (store.OpenerInUse(), put
+// spacesOnSQLite: testSpaces on the SQLite store (storetest.OpenerInUse(), put
 // back when the test ends), with what it can do (a history); skipped in
-// a build without the tag. Not parallel: store.OpenerInUse() is the process's.
+// a build without the tag. Not parallel: storetest.OpenerInUse() is the process's.
 func spacesOnSQLite(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	if spacesSQLiteOpen == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
-	before := store.OpenerInUse()
+	before := storetest.OpenerInUse()
 	o := &store.Opener{Caps: storage.Caps{History: true}, Open: spacesSQLiteOpen(t)}
-	store.UseStore(o)
-	t.Cleanup(func() { store.UseStore(before) })
+	storetest.UseStore(o)
+	t.Cleanup(func() { storetest.UseStore(before) })
 	wk := testSpaces(t, nil)
 	wk.Cfg.Caps = o.Caps
 	return wk

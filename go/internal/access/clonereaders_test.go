@@ -29,7 +29,7 @@ var cloneReadersKeys = []storage.StoreKey{"main", "dev", "garden", "broken", "op
 // another added, so a path lies only in the past.
 func cloneReadersAccess(t *testing.T) *Access {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	ac := spacesWiki(t)

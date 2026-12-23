@@ -84,7 +84,8 @@ var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "
 
 // testHomeFixtures: what makes a test's wiki, store, access, content,
 // search, tools or web, by folder and name; reaching it says nothing about
-// what is tested.
+// what is tested. Nor does asking or setting which store the tests' wikis
+// are kept in (storetest's opener).
 var testHomeFixtures = map[string]bool{
 	"internal/wiki/wikitest New": true, "internal/wiki testWiki": true, "internal/wiki NewWikiIn": true,
 	"internal/content testContent": true, "internal/content NewIn": true, "internal/content New": true,
@@ -96,6 +97,7 @@ var testHomeFixtures = map[string]bool{
 	"internal/spaces testSpaces": true, "internal/spaces New": true,
 	"internal/access testAccess": true,
 	"internal/store testStore":   true, "internal/store NewIn": true, "internal/store New": true,
+	"internal/store/storetest KeptWhole": true, "internal/store/storetest OpenerInUse": true, "internal/store/storetest UseStore": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
 }
 
@@ -124,6 +126,7 @@ var testHomeToday = map[string]string{
 	"internal/shared TestTaskMoveBack4b4StrayFileKeptBeside":                         "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its upload moved back onto a stray file is the case",
 	"internal/shared TestTaskCarrying5RestoredNewStoreKeepsTheOldCopy":               "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its copy and pending removal, the new copy then reset away, are what the start judges",
 	"internal/search TestTheGrepReadsTheStoreForWhoSeesIt":                           "content's grep, held here because search's suite is the lowest that runs on the SQLite store (searchstore_sqlite_test.go): moves to content when content's does (B6.8b3)",
+	"internal/store/storetest TestTheOpenerATestSetIsReadBack":                       "storetest's own opener (UseStore, OpenerInUse, KeptWhole), which the guard counts as no package's code (testHomeFixtures): its test is storetest's",
 	"internal/wiki/wikitest TestWithGroupsMakesEachUsersStore":                       "wikitest's own helper WithGroups, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/wiki/wikitest TestNewLeavesMainsSecretFolderUnshared":                  "wikitest's own helper New and its settings, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/wiki/wikitest TestImportOpWikiKeepsAHistory":                           "wikitest's own helper ImportOpWiki, which the guard counts as no package's code (a helper package): its test is wikitest's",

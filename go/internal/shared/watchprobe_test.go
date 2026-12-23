@@ -10,14 +10,14 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // watchProbeShared: a test's Shared holding the probe's places
 // (probetest.Lay) on SpaceStores, the probe's look set as its store's.
 func watchProbeShared(t *testing.T) (*Shared, *probetest.Probe) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	sh := testShared(t, nil)

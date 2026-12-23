@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -40,7 +39,7 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 
 func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return storeRead(cn, rel) // a page through its pages, a file through its files
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -63,7 +62,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 
 	ph := sharedtest.HoldPages(t, cn)
 	kept, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "My Vault", " (test)")
-	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
+	if wantKept := map[bool]int{true: 1, false: 0}[!storetest.KeptWhole()]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	msg, files := moveHeadCommit(t, cn)
@@ -71,7 +70,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from My Vault (test)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if r := storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save main/index" {
 			t.Errorf("text kept first: %q", r.Stdout)
 		}
@@ -85,7 +84,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		pic := layouttest.Uploads(layouttest.Main, "pic.png")
 		_, h, err := cn.HistoryOfRel(pic)
 		if err != nil {
@@ -147,7 +146,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 // history holds every space).
 func importOpBefore(t *testing.T, cn *Content, key string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return x2Before(t, cn)
 	}
 	return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%s", "HEAD~1").Stdout)

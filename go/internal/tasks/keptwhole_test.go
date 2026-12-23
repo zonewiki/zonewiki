@@ -3,7 +3,6 @@ package tasks
 import (
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -13,7 +12,7 @@ import (
 // lack. Without a history in what the wiki's store can do, neither has.
 func TestWhichStoresHaveAHistoryOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		if store.OpenerInUse() != nil {
+		if storetest.KeptWhole() {
 			if cn.Cfg.Caps.History = true; !cn.hasHistory("") {
 				t.Error("the one store has none")
 			}

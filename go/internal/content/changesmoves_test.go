@@ -82,7 +82,7 @@ func TestChangesLeaveOutAMoveWithAHiddenSideOnSQLiteToo(t *testing.T) {
 // leaves out each part that made a page: where it came from isn't known.
 // A commit by hand in such words that made no page stays.
 func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("a wiki kept in one store pairs no move")
 	}
 	cn := changesMovesWiki(t)
@@ -109,7 +109,7 @@ func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 // sharing and edits the page it made is no part of it, though the pairing
 // names no version of main's: Changes in sharing mode lists it.
 func TestChangesListALaterCommitWithAHiddenMovesID(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("a wiki kept in one store pairs no move")
 	}
 	cn := changesMovesWiki(t)

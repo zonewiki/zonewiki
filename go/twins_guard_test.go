@@ -273,7 +273,7 @@ var spacesOwnHelpers = map[string]string{
 	"spacesSpacedPagesStay": "that a spaces test's pages are still on disk after a refused plan, by their files: the wiki's tests have no such check",
 	"spacesSQLiteOpen":      "the SQLite store's opener for spaces' tests, set by its file under the tag sqlitestore alone; the wiki's tests have no seam yet (B6.8b2)",
 	"spacesSQLiteOpener":    "spacesSQLiteOpen's value in the build with the tag sqlitestore, its stores closed when the test ends",
-	"spacesOnSQLite":        "testSpaces on the SQLite store (store.OpenerInUse()), for who may take a name there; the wiki's tests have no such seam yet (B6.8b2)",
+	"spacesOnSQLite":        "testSpaces on the SQLite store (storetest.UseStore), for who may take a name there; the wiki's tests have no such seam yet (B6.8b2)",
 	"spacesNameGateWiki":    "testSpaces holding the probe's places (probetest) with its look at the store, as pages' nameRefusalPages; wikitest.ProbeWiki is a door's, which spaces' tests can't import",
 	"spacesSQLiteLand":      "a version by a user landed through the store, for spacesOnSQLite's names; spaces' own",
 	"spacesS3Skips":         "plants the entries the store's listing skips (a pipe, a locked folder) for the strict listings of spaces' moves; no test of the wiki's plants them",

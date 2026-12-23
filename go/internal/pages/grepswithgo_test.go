@@ -2,7 +2,6 @@ package pages
 
 import (
 	"testing"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -17,7 +16,7 @@ func TestGrepsWithGoFollowsTheStoresGrep(t *testing.T) {
 		t.Error("a wiki without history greps with git")
 	}
 	storetest.GitOn(t, cn.Store)
-	if sqlite := store.OpenerInUse() != nil; cn.GrepsWithGo() != sqlite {
+	if sqlite := storetest.KeptWhole(); cn.GrepsWithGo() != sqlite {
 		t.Errorf("with its history, the store greps with Go: %v, want %v (the SQLite store's own grep is Go's)", !sqlite, sqlite)
 	}
 }

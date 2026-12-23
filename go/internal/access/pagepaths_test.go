@@ -11,14 +11,14 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{"main/index": "# Home\n", "main/top": "# Top\n", "main/a/b/deep": "# Deep\n"}
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
-		if store.OpenerInUse() == nil { // another store's rules refuse these names
+		if !storetest.KeptWhole() { // another store's rules refuse these names
 			pages["main/"+skipped] = "# no\n"
 		}
 	}

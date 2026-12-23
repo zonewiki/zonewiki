@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // x2Glob: the files of the wiki that match pattern (absolute, as
@@ -16,7 +16,7 @@ import (
 // answer; on another store the rels its files hold that match.
 func x2Glob(t *testing.T, cn *Content, pattern string) []string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		got, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -55,7 +55,7 @@ func x2Before(t *testing.T, cn *Content) string {
 // back by first parents from the last.
 func x2Log(t *testing.T, cn *Content) string {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return r5Git(t, cn, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder

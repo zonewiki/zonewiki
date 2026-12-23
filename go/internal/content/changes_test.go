@@ -149,7 +149,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	to := map[string]string{"main/a.md": "main/moved/a.md", "main/b.md": "main/moved/b.md", "main/_assets/f.png": "main/_assets/moved/f.png",
 		"main/_tasks/files/t1/_assets/s.png": "main/_tasks/files/t2/_assets/s.png"}
 	rels := slices.Sorted(maps.Keys(to))
-	if store.OpenerInUse() != nil { // the files with the pages, in one version
+	if storetest.KeptWhole() { // the files with the pages, in one version
 		var writes []storage.Write
 		for _, rel := range rels {
 			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
@@ -223,7 +223,7 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	said, want := pastContentChangesSay(cn, "bob"), "Move list #board to the main space"
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		want = "Change tasks" // SQLite's one commit wrote dev's registry too: Zonewiki's words (CommitSaid)
 	}
 	if !strings.Contains(said, want) || strings.Contains(said, "dev") {
@@ -249,7 +249,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	}
 	mustList(t, ph, cn, "bob", "beds", false)
 	said, want := pastContentChangesSay(cn, "bob"), "Move list #beds out to another space"
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		want = "Change tasks" // SQLite's one commit wrote dev's registry too: Zonewiki's words
 	}
 	if !strings.Contains(said, want) || strings.Contains(said, "dev") || strings.Contains(said, "plots") {
@@ -374,7 +374,7 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 			t.Fatal(err)
 		}
 		// another store than git's has one history of every space
-		if got := storetest.HeadSHA(t, cn.Store, "main"); got != mains && store.OpenerInUse() == nil {
+		if got := storetest.HeadSHA(t, cn.Store, "main"); got != mains && !storetest.KeptWhole() {
 			t.Errorf("the task's commit is in the main space's repository too: %s, was %s", got, mains)
 		}
 	}

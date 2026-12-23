@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -133,7 +134,7 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	})
 	var said *pagefiles.WriteError
 	told := fmt.Sprint(err)
-	if store.OpenerInUse() != nil && errors.As(err, &said) {
+	if storetest.KeptWhole() && errors.As(err, &said) {
 		told = said.Said() // the commit's failure (x1InTheWay) under what the user is told
 	}
 	if err == nil || strings.Contains(told, cn.Cfg.Data) || strings.Contains(told, layouttest.Tasks(layouttest.Main)) {
@@ -157,10 +158,10 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	before := storeFile(t, cn, registry)
 	ph := sharedtest.HoldPages(t, cn)
 	_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", "")
-	if err == nil || store.OpenerInUse() == nil && !pagefiles.WrittenAnyway(err) {
+	if err == nil || !storetest.KeptWhole() && !pagefiles.WrittenAnyway(err) {
 		t.Errorf("alice is told %v", err)
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		// Nothing placed: the error is the unpin's refusal, her registry as it was.
 		if err == nil || !strings.Contains(err.Error(), "the commit refused") {
 			t.Errorf("alice is told %v, not her unpin's refusal", err)

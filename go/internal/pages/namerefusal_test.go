@@ -17,7 +17,7 @@ import (
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // nameRefusalPages: a test's Pages holding the probe's places
@@ -25,7 +25,7 @@ import (
 // to move, and the probe's look set as its store's.
 func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")
 	}
 	pg := testPages(t, nil)

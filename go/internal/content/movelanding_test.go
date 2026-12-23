@@ -23,7 +23,7 @@ import (
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
 // there).
 func moveLandingFile(cn *Content, rel string) string {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return storePage(cn, rel)
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -53,7 +53,7 @@ func moveLandingPageAs(ph shared.PagesHeld, cn *Content, user, slug, newSlug str
 // history's, x5Show.
 func moveLandingShow(t *testing.T, cn *Content, key string, back int) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return x5Show(t, cn, back)
 	}
 	lines := strings.Split(storetest.GitIn(t, cn.Store, key, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout, "\n")
@@ -77,7 +77,7 @@ func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	mover, zonewiki := moveLandingShow(t, cn, "main", 0), moveLandingShow(t, cn, "~/alice/home", 0) // each its space's newest
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		mover, zonewiki = x5Show(t, cn, 1), x5Show(t, cn, 0)
 	}
 	if got := mover; !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Main, "team")) || strings.Contains(got, layouttest.Own("alice")) {
@@ -145,7 +145,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	before := pastContentChangesSay(cn, "bob")
 	closedFile := filepath.Join(filepath.Dir(team), "closed.json")
 	closed, mainHead := storeFile(t, cn, closedFile), ""
-	if store.OpenerInUse() == nil { // main's repository; one history holds all elsewhere, which the mover's version is read from below
+	if !storetest.KeptWhole() { // main's repository; one history holds all elsewhere, which the mover's version is read from below
 		mainHead = storetest.HeadSHA(t, cn.Store, "main")
 	}
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); err != nil {
@@ -173,7 +173,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 // store, where storeByHandAt landed it already (and path isn't on disk,
 // so storeCommit would remove it).
 func moveLandingCommit(t *testing.T, cn *Content, user, message, path string) error {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return nil
 	}
 	return storeCommit(t, cn, user, message, path)

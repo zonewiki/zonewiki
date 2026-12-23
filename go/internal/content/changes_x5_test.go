@@ -8,7 +8,6 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -48,7 +47,7 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 	// The move is a version of each space's own repository, main's part in
 	// its words; in a wiki kept in one store it is one, told in part.
 	out, in := commitwords.PageMovedAway.Say("main/plan"), commitwords.PageMovedHere.Say("main/idea")
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		out, in = commitwords.PageMovedOut.Say("main/plan"), commitwords.MovedInMessage
 	}
 	move("main/plan", layouttest.Own("alice", "plan"))

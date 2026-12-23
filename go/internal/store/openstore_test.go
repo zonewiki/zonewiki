@@ -456,8 +456,8 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	}
 }
 
-// UseStore sets the opener the store is kept in, which OpenerInUse reads
-// back, nil again for the git store; Environ reads the process's
+// UseStore sets the opener the store is kept in (openStore), nil again for
+// the git store; Environ reads the process's
 // environment. The package exports no variable, so these are the doors'
 // way to the opener and the environment (storedoors_guard_test.go). Not
 // parallel: the opener is the process's.
@@ -465,11 +465,11 @@ func TestUseStoreSetsTheOpenerInUse(t *testing.T) {
 	before := openStore
 	t.Cleanup(func() { openStore = before })
 	o := &Opener{Caps: storage.Caps{History: true}}
-	if UseStore(o); OpenerInUse() != o {
-		t.Errorf("after UseStore(o) the opener in use is %p, want %p", OpenerInUse(), o)
+	if UseStore(o); openStore != o {
+		t.Errorf("after UseStore(o) the opener in use is %p, want %p", openStore, o)
 	}
-	if UseStore(nil); OpenerInUse() != nil {
-		t.Errorf("after UseStore(nil) the opener in use is %p, want nil (git)", OpenerInUse())
+	if UseStore(nil); openStore != nil {
+		t.Errorf("after UseStore(nil) the opener in use is %p, want nil (git)", openStore)
 	}
 	t.Setenv("ZONE_ENVIRON_TEST", "x")
 	if got := Environ("ZONE_ENVIRON_TEST"); got != "x" {

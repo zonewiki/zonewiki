@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -98,7 +97,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
 			for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
-				if _, ok := left[f.Rel]; ok && store.OpenerInUse() == nil {
+				if _, ok := left[f.Rel]; ok && !storetest.KeptWhole() {
 					t.Errorf("left uncommitted: %s", f.Rel)
 				}
 			}

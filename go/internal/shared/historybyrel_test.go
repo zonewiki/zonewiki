@@ -22,7 +22,7 @@ import (
 // store (one store whole).
 func historyByRelShared(t *testing.T) (sh *Shared, mainHead, devHead string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh = testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n"})

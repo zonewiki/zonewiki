@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // movedLinksSaidStores: the stores of movedLinksSaidPages.
@@ -35,7 +35,7 @@ func movedLinksSaidPages(t *testing.T) *Pages {
 // (movedLinksSaidPages).
 func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
 	t.Helper()
-	if store.OpenerInUse() != nil { // git is the test image's: never skipped for it
+	if storetest.KeptWhole() { // git is the test image's: never skipped for it
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, pages)

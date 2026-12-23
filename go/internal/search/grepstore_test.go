@@ -4,7 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The wiki's grep reads through whichever store keeps the wiki (the
@@ -25,7 +25,7 @@ func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	if len(hits) != 1 || hits[0].Slug != "main/garden" {
 		t.Errorf("alice's grep: %+v, want garden's line alone", hits)
 	}
-	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || store.OpenerInUse() != nil) {
+	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || storetest.KeptWhole()) {
 		t.Errorf("GrepsWithGo %v: Go's regexp unless git greps", wk.GrepsWithGo())
 	}
 	if hits, err := wk.GrepPages(access.AsUser("bob"), "quillfeather", false); err != nil || len(hits) != 2 {

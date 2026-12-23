@@ -39,7 +39,7 @@ func storetestFails(t *testing.T, do func(tb testing.TB)) string {
 // (StartFolder); main/a.md written by hand.
 func storetestStore(t *testing.T) *store.Store {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if KeptWhole() {
 		t.Skip("repositories in the wiki's folders")
 	}
 	if _, err := exec.LookPath("git"); err != nil {

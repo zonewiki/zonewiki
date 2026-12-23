@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // watchUnreadWiki: bob in dev and zeta, alice in zeta, ann an admin in
@@ -45,7 +46,7 @@ func watchUnreadWiki(t *testing.T) (*newsWiki, *time.Time) {
 func watchUnreadBreak(t *testing.T, wk *newsWiki) (mend func()) {
 	t.Helper()
 	data := wk.Store.Cfg.Data
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		dir := filepath.Join(data, "dev")
 		if err := os.Chmod(dir, 0); err != nil {
 			t.Fatal(err)
@@ -121,7 +122,7 @@ func TestWatchUnreadTellsWhoSeesTheSpaceAlone(t *testing.T) {
 	for _, when := range []string{"from the start", "later"} {
 		t.Run(when, func(t *testing.T) {
 			wk, now := watchUnreadWiki(t)
-			if when == "later" && store.OpenerInUse() != nil {
+			if when == "later" && storetest.KeptWhole() {
 				t.Skip("the history of a damaged row's page is still read: nothing is missing")
 			}
 			bob := access.AsUser("bob")

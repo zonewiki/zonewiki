@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // grepSeenPages: a page with the word needle in main, in garden (alice's
@@ -105,7 +106,7 @@ func TestOnSQLiteTheGrepDropsAHitNoLongerFound(t *testing.T) {
 // On git a folder that can't be read in a space the asker isn't in takes
 // none of their hits away.
 func TestGrepKeepsItsHitsPastAnUnseenUnreadableFolder(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has folders with a mode")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "~/alice/home/sub/c.md": "needle\n", "~/bob/home/d.md": "needle\n"})
@@ -126,7 +127,7 @@ func TestGrepKeepsItsHitsPastAnUnseenUnreadableFolder(t *testing.T) {
 // names a file by its lines, so one with a line break in its name reads
 // as another page's (main/ghost), which isn't there.
 func TestGrepDropsAHitOfNoListedPage(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has a file so named")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "main/x\nghost.md": "needle\n"})
@@ -144,7 +145,7 @@ func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
 // A folder of a space the asker sees that can't be listed refuses their
 // grep, at whatever depth; who isn't in the space gets their hits.
 func TestGrepRefusesPastASeenUnreadableFolder(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has folders with a mode")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "~/alice/home/a.md": "needle\n", "~/alice/home/b/a.md": "needle\n", "~/alice/home/b/shut/c.md": "needle\n"})

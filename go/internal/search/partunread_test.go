@@ -45,7 +45,7 @@ func partUnreadWiki(t *testing.T) *searchWiki {
 // SQLite store the row of the file rel in it. The answer mends it.
 func partUnreadShut(t *testing.T, wk *searchWiki, folder, rel string) (mend func()) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))
 		if err := os.Chmod(dir, 0); err != nil {
 			t.Fatal(err)
@@ -368,7 +368,7 @@ func TestTasksThatFailWhileASearchRunsRefuseIt(t *testing.T) {
 // Only dev's objects of git are gone: a search reads the files, so everyone
 // finds what they found.
 func TestASearchWithoutASpacesObjects(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only git has objects")
 	}
 	wk := partUnreadWiki(t)

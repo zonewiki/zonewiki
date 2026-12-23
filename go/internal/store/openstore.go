@@ -44,18 +44,15 @@ type Opener struct {
 // openStore: the store a build opens the wiki in; nil in Zonewiki's own
 // build: the git store. Set before the wiki's settings are loaded (main,
 // through UseStore), never after. Unexported, as the package exports no
-// variable: a door may set it (UseStore, main's) but not read it and open
-// a second store on the wiki's folder (OpenerInUse isn't for doors).
+// variable: a door may set it (UseStore, main's) but nobody can read it and
+// open a second store on the wiki's folder. Which store it is, the code
+// above asks Store.KeptWhole; a test, storetest.
 var openStore *Opener
 
 // UseStore: the wiki is kept in the store o opens (openStore); nil: the
 // git store. Called by main before anything opens the wiki, and by the
 // tests that run a layer on another store.
 func UseStore(o *Opener) { openStore = o }
-
-// OpenerInUse: the opener UseStore set, nil for the git store; for
-// wikitest and the tests that ask which store they run on.
-func OpenerInUse() *Opener { return openStore }
 
 // diskless: a store other than git's as Pages, in the wiki's store st:
 // its pages are no files on disk, so PagePath refuses (storage.ErrNoFile): a

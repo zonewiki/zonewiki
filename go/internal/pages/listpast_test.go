@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // listPastFacts: the slugs ListedFacts lists for who, and of the
@@ -66,7 +67,7 @@ func listPastWant(t *testing.T, cn *Pages, bobs []string) {
 // Another user's home that can't be listed takes no page out of bob's
 // lists, on git.
 func TestListedFactsPastAPlaceNotSeen(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has folders with a mode")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "# A\n", "~/alice/home/c.md": "# C\n", "~/bob/home/d.md": "# D\n\n[[/main/a]]\n"})

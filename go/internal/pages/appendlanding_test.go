@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A note's append whose page is edited by hand after the append read it
@@ -30,7 +30,7 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "main", "y.md")
-	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
+	if storetest.KeptWhole() { // no text uncommitted: the edit comes at the append's own commit step
 		storeLand(t, cn, "bob", "Edit y", map[string]string{"main/y.md": "# Y\n\nnot committed\n"})
 		x5EditAtCommit(t, cn, "main/y.md", "by hand\n")
 	} else {
@@ -62,7 +62,7 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "main", "y.md")
-	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
+	if storetest.KeptWhole() { // no text uncommitted: the edit comes at the append's own commit step
 		storeLand(t, cn, "bob", "Edit y", map[string]string{"main/y.md": "# Y\n\nnot committed\n"})
 		x5EditAtCommit(t, cn, note+".md", "# Idea\n\nby hand\n")
 	} else {

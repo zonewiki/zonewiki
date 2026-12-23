@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // cutTempsMainRepo: the folder (a rel of the wiki, "" its top) of the
@@ -97,7 +97,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 		t.Skip("root reads and writes any folder")
 	}
 	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
-	cut, other := "main/notes/.n.md.tmp-3", store.OpenerInUse() != nil
+	cut, other := "main/notes/.n.md.tmp-3", storetest.KeptWhole()
 	if other { // no page lies in a folder there, an uploads folder alone is looked at
 		cut = layouttest.Uploads(layouttest.Main, ".n.png.tmp-3")
 	}

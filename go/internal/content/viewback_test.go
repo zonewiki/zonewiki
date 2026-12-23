@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -22,7 +23,7 @@ import (
 // alice's own is a commit in each: docs/spec/tasks.md, Renaming a tag),
 // never some of one store's.
 func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the accepted pending-registry window (A list's registry lands with the write that changes it, docs/spec/tasks.md; accepted 2026-12-13): on SQLite the landing's commit step falls inside it, so a reader there sees the new list's name before the rename's task files land")
 	}
 	t.Parallel()

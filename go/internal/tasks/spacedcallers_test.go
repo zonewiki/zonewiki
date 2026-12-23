@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -18,7 +18,7 @@ import (
 // ~/alice/home), with files written at their rels below Data.
 func spacedCallersTasks(t *testing.T, files ...string) *Tasks {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "~/alice/home/c": "# C\n"})

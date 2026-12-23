@@ -14,13 +14,14 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
-// writersOnSQLite: testContent on the SQLite store (store.OpenerInUse(), put
+// writersOnSQLite: testContent on the SQLite store (storetest.OpenerInUse(), put
 // back when the test ends), with what it can do (a history), its pages
 // opened; skipped in
-// a build without the tag. Not parallel: store.OpenerInUse() is the process's.
+// a build without the tag. Not parallel: storetest.OpenerInUse() is the process's.
 func writersOnSQLite(t *testing.T) *Content {
 	t.Helper()
 	cn, _ := writersOnSQLiteUnreadable(t)
@@ -42,7 +43,7 @@ func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Co
 	t.Helper()
 	x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
 	cn := testContent(t, nil)
-	cn.Cfg.Caps = store.OpenerInUse().Caps
+	cn.Cfg.Caps = storetest.OpenerInUse().Caps
 	cn.PageStore()
 	return cn
 }

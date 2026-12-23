@@ -17,7 +17,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -50,7 +50,7 @@ func newsMoveWiki(t *testing.T) *newsWiki {
 func newsMoveWikiLanded(t *testing.T) *newsWiki {
 	t.Helper()
 	wk := newsMoveWiki(t)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
 			"written/", "twin/"} {
 			newsCommitText(t, wk, "alice", f+"x.md", "# P\n", "Create "+f+"x")

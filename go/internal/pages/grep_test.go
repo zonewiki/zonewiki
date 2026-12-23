@@ -13,7 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 func TestGrepTimeout(t *testing.T) {
@@ -47,7 +47,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 // either) refuses the grep: never fewer folders, or fewer pages left out
 // at the top, read as all.
 func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		x3GrepRefusesWhereTheStoreCantList(t)
 		return
 	}

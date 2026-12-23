@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -18,7 +18,7 @@ import (
 // left in this month's file.
 func TestArchiveStoresStartWithoutGit(t *testing.T) {
 	t.Parallel()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store: the stores split on disk")
 	}
 	cn := testTasks(t, map[string]string{"main/a": "# A\n", "~/alice/home/b": "# B\n"})

@@ -19,7 +19,7 @@ import (
 // store (one store whole).
 func historyByRelAccess(t *testing.T) (ac *Access, devHead string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	ac = testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})

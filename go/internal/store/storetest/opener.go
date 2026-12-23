@@ -1,0 +1,36 @@
+// Which store the tests' wikis are kept in, set and asked: the build's
+// opener, for tests alone. What turns a wiki's git on is in storetest.go.
+
+package storetest
+
+import "zonewiki/internal/store"
+
+// inUse: the opener a test set (UseStore), nil for the git store. Kept
+// here, for tests alone: package store hands its opener to nobody, since
+// who holds it could open a wiki's database a second time.
+var inUse *store.Opener
+
+// UseStore: the wikis of the tests from now on are kept in the store o
+// opens, nil the git store (store.UseStore). A test sets it here, not in
+// store, so that OpenerInUse gives it back; not in parallel, as the store
+// is the process's.
+func UseStore(o *store.Opener) {
+	inUse = o
+	store.UseStore(o)
+}
+
+// OpenerInUse: the opener UseStore set, nil for the git store: for a test
+// that puts it back at its end, wraps it, or changes a wiki's database by
+// hand through a handle of its own. It panics where the store was set
+// past UseStore: the answer would be another store than the tests run on.
+func OpenerInUse() *store.Opener {
+	if (inUse != nil) != KeptWhole() {
+		panic("storetest: the store was set by store.UseStore: a test sets it by storetest.UseStore")
+	}
+	return inUse
+}
+
+// KeptWhole: the wikis of the tests are kept each in one store, SQLite's
+// (store.Store.KeptWhole, which is the build's store alone and so the same
+// of every wiki): for a test with no wiki yet.
+func KeptWhole() bool { return new(store.Store).KeptWhole() }

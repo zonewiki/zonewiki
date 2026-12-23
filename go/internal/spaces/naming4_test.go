@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // naming4Reload: wk, not named yet, named at a reload that brings the
@@ -85,7 +86,7 @@ func TestNameWikiFormat4CommitsNothingAtRoot(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, 0, false)
 	naming4Reload(t, wk, naming4Alice(""))
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		naming4NotStored(t, wk, store.FormatFileName)
 	} else {
 		if got := spacesGitIn(t, wk, "main", "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {

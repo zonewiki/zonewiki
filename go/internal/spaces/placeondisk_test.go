@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // placeOnDiskYes: op asked and said yes to; what it said and its error.
@@ -95,7 +95,7 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 // private space's name: a stray folder ~/alice/fresh doesn't refuse Only
 // me of it.
 func TestOnlyMeAsksNoDiskOnSQLite(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	wk := spacesSpacesWiki(t)
@@ -165,7 +165,7 @@ func placeLeftPlants(t *testing.T, wk *spacesTestWiki, what string) (at string) 
 // alice's private space barn beside, and where started with its stores read as a start reads them.
 func placeLeftWiki(t *testing.T, started bool) *spacesTestWiki {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		wk := spacesOpsWiki(t)
 		spaceFileAlone(t, wk, "barn", "title = Barn\nmembers = alice:owns\n")
 		return wk
@@ -197,7 +197,7 @@ func TestAnEndIsRefusedOverWhatNoStoreKeeps(t *testing.T) {
 				wk := placeLeftWiki(t, started)
 				at := placeLeftPlants(t, wk, what)
 				_, err := os.Lstat(filepath.Join(wk.Cfg.Data, "barn"))
-				refused := err == nil && store.OpenerInUse() == nil // a disk that ignores case: Barn is barn
+				refused := err == nil && !storetest.KeptWhole() // a disk that ignores case: Barn is barn
 				placeLeftEnd(t, wk, refused)
 				if _, err := os.Lstat(at); err != nil {
 					t.Errorf("what lay there is gone: %v", err)

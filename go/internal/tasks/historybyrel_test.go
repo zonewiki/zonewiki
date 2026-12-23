@@ -19,7 +19,7 @@ import (
 // newest version; one in no store is new since, never "can't say"; a
 // commit's task files are read in the store that has the commit.
 func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/t": "first\n"})
@@ -59,7 +59,7 @@ func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
 // without git, or where the wiki is kept in another store.
 func r5MarkSplit(t *testing.T) *Tasks {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})

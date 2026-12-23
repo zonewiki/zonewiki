@@ -4,13 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // putTestFile writes text to rel in wk's data, for a test.
 func putTestFile(t *testing.T, ac *Access, rel, text string) {
 	t.Helper()
-	if store.OpenerInUse() != nil { // a file by hand in the wiki's own store
+	if storetest.KeptWhole() { // a file by hand in the wiki's own store
 		accessByHand(t, ac, rel, &text)
 		return
 	}

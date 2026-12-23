@@ -9,7 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // guideSpacedText: the wiki's guide's text, main/wiki-guide: its lines
@@ -25,7 +25,7 @@ const guideSpacedText = "# Guide\n\n@notes/style.md\n@../dev/x.md\n@../main/note
 // is kept in another store (one store whole).
 func guideSpacedAccess(t *testing.T) *Access {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	ac := spacesWiki(t)

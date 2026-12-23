@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 )
 
@@ -28,19 +29,19 @@ const spacesAwayChild = "ZONE_TEST_SPACES_AWAY_CHILD"
 // the test, which is skipped where there is none.
 func spacesAwayOn(t *testing.T, on string) {
 	t.Helper()
-	before := store.OpenerInUse()
-	t.Cleanup(func() { store.UseStore(before) })
+	before := storetest.OpenerInUse()
+	t.Cleanup(func() { storetest.UseStore(before) })
 	if on == "SQLite" {
 		if spacesAwaySQLiteOpen == nil {
 			t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 		}
-		store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: spacesAwaySQLiteOpen})
+		storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: spacesAwaySQLiteOpen})
 		return
 	}
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	store.UseStore(nil)
+	storetest.UseStore(nil)
 }
 
 // TestSpacesAwayChild: Zonewiki's start as main makes it, on the store

@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -28,7 +27,7 @@ const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
 // fails (x3Failing), as strictFindHidden makes it.
 func strictFindWiki(t *testing.T) *Content {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		return membersWiki(t)
 	}
 	cn, fail := x3FailingWiki(t, "", nil)
@@ -45,7 +44,7 @@ func strictFindWiki(t *testing.T) *Content {
 // SQLite store strictFindWiki's store fails to open it).
 func strictFindHidden(t *testing.T, cn *Content) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return
 	}
 	storetest.GitOn(t, cn.Store, storage.StoreKey(layouttest.Own("bob"))) // bob's home a store, so its task file is looked into
@@ -65,8 +64,8 @@ func strictFindHidden(t *testing.T, cn *Content) {
 // created under the server's own, and an undo brings none back under it
 // (ErrCorrupt), so no two tasks share it.
 func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
-	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's store.OpenerInUse(): one at a time
-		if store.OpenerInUse() == nil {
+	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's storetest.OpenerInUse(): one at a time
+		if !storetest.KeptWhole() {
 			t.Parallel()
 		}
 	}

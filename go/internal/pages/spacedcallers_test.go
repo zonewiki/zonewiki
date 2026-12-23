@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -72,7 +71,7 @@ func TestSpacedCallersTakesUploads(t *testing.T) {
 // Skipped where the wiki is kept in another store (one store whole).
 func spacedCallersPages(t *testing.T, pages map[string]string, keys ...storage.StoreKey) *Pages {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, pages)
@@ -105,7 +104,7 @@ func TestSpacedCallersGuidesIn(t *testing.T) {
 // folder at its name in the main folder: main/idea as dev/idea.
 func TestSpacedCallersLinkNewTarget(t *testing.T) {
 	alice := access.AsUser("alice")
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := spacesWiki(t)
@@ -216,7 +215,7 @@ func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
 		temps []string
 	}
 	var cases []sweep
-	if _, err := exec.LookPath("git"); err == nil && store.OpenerInUse() == nil {
+	if _, err := exec.LookPath("git"); err == nil && !storetest.KeptWhole() {
 		pg := spacedCallersFoldersPages(t)
 		storetest.GitOn(t, pg.Store)
 		cases = append(cases, sweep{"SpaceStores", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
@@ -248,7 +247,7 @@ func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	for _, c := range []struct{ key, files, want string }{

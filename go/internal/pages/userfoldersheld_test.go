@@ -27,17 +27,17 @@ func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 }
 
 // A store that couldn't be opened answers its error, never "none held".
-// Not parallel: store.OpenerInUse() is the process's.
+// Not parallel: storetest.OpenerInUse() is the process's.
 func TestUserFoldersHeldOnAStoreNotOpenedIsAnError(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/notes": "# Notes\n"})
 	withUsers(t, cn, "bob")
 	storetest.GitOn(t, cn.Store, "~/bob/home")
 	writePages(t, cn, layouttest.Own("bob", "diary"))
-	before := store.OpenerInUse()
-	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	before := storetest.OpenerInUse()
+	storetest.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")
 	}})
-	t.Cleanup(func() { store.UseStore(before) })
+	t.Cleanup(func() { storetest.UseStore(before) })
 	cn.Cfg.Data += string(filepath.Separator) // the same folder by another name: its stores opened again, refused
 	if held, err := cn.UserFoldersHeld(context.Background()); err == nil {
 		t.Errorf("held %v and no error on a store not opened", held)

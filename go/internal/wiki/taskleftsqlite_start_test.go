@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -19,7 +20,7 @@ import (
 func TestSQLiteAStartCommitsALeftTaskFileFirst(t *testing.T) {
 	spacesAwayOn(t, "SQLite")
 	wk, _ := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\nrole = admin\n", nil)
-	wk.Store.Cfg.Caps = store.OpenerInUse().Caps
+	wk.Store.Cfg.Caps = storetest.OpenerInUse().Caps
 	t.Cleanup(wk.Store.ClosePages)
 	wk.Access.PageStore()
 	const tasks, page = "main/_tasks/tasks.json", "main/a.md"

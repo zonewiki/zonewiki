@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -20,7 +20,7 @@ import (
 // written at their rels below Data.
 func spacedCallersShared(t *testing.T, files ...string) *Shared {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
@@ -65,7 +65,7 @@ func TestSpacedCallersCarryTaskFiles(t *testing.T) {
 // below ~/alice by what its top holds): its owner is a closed one, the
 // space still in the settings (home) and a folder of no task files are not.
 func TestSpacedCallersClosedPrivateOwners(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"main/a": "# A\n"})

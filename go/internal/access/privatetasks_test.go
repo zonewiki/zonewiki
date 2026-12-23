@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -149,7 +150,7 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 			}
 		}
 		kept := 0 // on git no store of the space to read them from
-		if store.OpenerInUse() != nil {
+		if storetest.KeptWhole() {
 			kept = 1 // the one database holds the file still, left as it is
 		}
 		if err := accessStat(ac, "~/alice/journal/_tasks/tasks.json"); err != nil {

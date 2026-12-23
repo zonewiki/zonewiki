@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -102,7 +102,7 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 	at := func(space, id string) string { return space + "/_tasks/files/" + id + "/_assets" }
 	check("all read", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
 	check("all read", hidden, at("garden", hidden), map[string]bool{"frank": false, "bob": true})
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		modetest.Unreadable(t, garden)
 	} else {
 		seenStoresDamage(t, ac, strictFindRel(t, ac, garden))
@@ -383,7 +383,7 @@ func TestTheStartEndsTheClaimsOfIdsTasksHave(t *testing.T) {
 	}
 	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SharedOwner())), task(had))
 	putTestFile(t, ac, garden, task(hidden))
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, garden))
 	} else {
 		seenStoresDamage(t, ac, garden)

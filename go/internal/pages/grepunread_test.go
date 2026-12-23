@@ -10,14 +10,14 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A page that can't be read in a space its asker sees leaves them the
 // other hits and says that they aren't all, with git's grep and with Go's;
 // who doesn't see it is told nothing.
 func TestGrepSaysAPageItCouldntRead(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has a file with a mode")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "~/alice/home/b.md": "needle\n", "~/alice/home/shut.md": "needle\n"})

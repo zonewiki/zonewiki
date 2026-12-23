@@ -11,14 +11,15 @@ import (
 	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pageReadsSQLiteKept: the test's wikis kept in the SQLite store
-// (store.OpenerInUse(), with a history), put back when the test ends.
+// (storetest.OpenerInUse(), with a history), put back when the test ends.
 func pageReadsSQLiteKept(t *testing.T) {
-	before := store.OpenerInUse()
-	store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: pageReadsSQLiteOpener(t)})
-	t.Cleanup(func() { store.UseStore(before) })
+	before := storetest.OpenerInUse()
+	storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: pageReadsSQLiteOpener(t)})
+	t.Cleanup(func() { storetest.UseStore(before) })
 }
 
 func init() { pageReadsSQLiteUse = pageReadsSQLiteKept }

@@ -99,7 +99,7 @@ var brokenPastDamages = map[string]struct {
 // brokenPastOnGit: dev's folder; the test skipped in the SQLite store.
 func brokenPastOnGit(t *testing.T, cn *Content) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("git's damage")
 	}
 	return filepath.Join(cn.Cfg.Data, "dev")
@@ -109,7 +109,7 @@ func brokenPastOnGit(t *testing.T, cn *Content) string {
 func brokenPastRow(statement string) func(t *testing.T, cn *Content) {
 	return func(t *testing.T, cn *Content) {
 		t.Helper()
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			t.Skip("a row's damage")
 		}
 		db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(cn.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)&_pragma=foreign_keys(0)")

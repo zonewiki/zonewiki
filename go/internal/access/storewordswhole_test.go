@@ -3,7 +3,7 @@ package access
 import (
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // On a wiki kept whole on a space's paths (SQLite's: its one store ""),
@@ -11,7 +11,7 @@ import (
 // a store per space, and hidden from who doesn't: never hidden from
 // everyone because no store but "" is the wiki's.
 func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	ac := spacesWiki(t)
@@ -33,7 +33,7 @@ func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
 // There a message is kept as it was typed: an odd name of a page of dev
 // is whole to who sees dev, and ends the message to who doesn't.
 func TestOddNameOnSQLiteReadPerReader(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	ac := spacesWiki(t)

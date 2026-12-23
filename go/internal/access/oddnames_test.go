@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A message kept raw (a commit made by hand, one of a wiki kept in one
@@ -63,7 +64,7 @@ func TestOddNameOwnFilesReadWhole(t *testing.T) {
 // doesn't see, the name ends the Source.
 func TestOddNameOwnFilesReadWholeInASource(t *testing.T) {
 	ac := spacesWiki(t) // SQLite's: one store keeps every space
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		ac = placeSpacedAccess(t) // git's: a store per space, dev's among them
 	}
 	quit, dev, hers := "main/how to quit/plan.md", "main/dev/plan.md", "~/alice/home/how to quit/plan.md"

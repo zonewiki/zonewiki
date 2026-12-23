@@ -52,7 +52,7 @@ func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
 			t.Fatalf("%s: %v", who, err)
 		}
 		for _, f := range folders {
-			if store.OpenerInUse() == nil && !slices.Contains(parts, f) {
+			if !storetest.KeptWhole() && !slices.Contains(parts, f) {
 				continue // git keeps no store of a folder that is no space's (any more): there is no past to ask
 			}
 			sees := ac.CanSeeInHistory(user, f+"/a.md")
@@ -93,7 +93,7 @@ func TestPrivateSpacesUnreadStopTheirUserAloneOnSQLiteToo(t *testing.T) {
 		if in, err := ac.SeenPartsScope(c.user); !c.refused && (err != nil || !in.Covers("main/a") || in.Covers("~/alice/plans/a")) {
 			t.Errorf("%s's parts: %v, %v; want main's, not alice's plans", who, in, err)
 		}
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			continue // on git the places seen are the stores'
 		}
 		if in, err := ac.SeenPartsScope(c.user); (err != nil) != c.refused || err == nil && !in.Covers("main/a") {

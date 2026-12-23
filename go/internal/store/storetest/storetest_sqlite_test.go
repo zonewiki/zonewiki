@@ -14,9 +14,9 @@ import (
 // TestHeadSHAIsTheStoresOwn on the SQLite store, one history of the whole
 // wiki: the key "" gives its newest version, whichever space it is in.
 func TestSQLiteHeadSHAIsTheStoresOwn(t *testing.T) {
-	before := store.OpenerInUse()
-	t.Cleanup(func() { store.UseStore(before) })
-	store.UseStore(&store.Opener{Caps: storage.Caps{History: true},
+	before := OpenerInUse()
+	t.Cleanup(func() { UseStore(before) })
+	UseStore(&store.Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			return sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 		}})

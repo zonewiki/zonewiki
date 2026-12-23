@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 const moveTopFrom = "~/alice/journal"
@@ -30,7 +31,7 @@ const moveTopFrom = "~/alice/journal"
 // ./run.sh asks of the OnEveryStore tests alone). wiki makes the wiki of
 // pages with a page x in main, dev and alice's home: alice in dev, bob in
 // main alone, journal a private space of alice's. Not parallel:
-// store.OpenerInUse() is the process's.
+// storetest.OpenerInUse() is the process's.
 func moveTopOnEveryStore(t *testing.T, run func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages)) {
 	t.Helper()
 	t.Run("git", func(t *testing.T) { run(t, moveTopOnGit) })
@@ -38,7 +39,7 @@ func moveTopOnEveryStore(t *testing.T, run func(t *testing.T, wiki func(t *testi
 		run(t, func(t *testing.T, pages map[string]string) *Pages {
 			x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 			pg := testPages(t, nil)
-			pg.Cfg.Caps = store.OpenerInUse().Caps
+			pg.Cfg.Caps = storetest.OpenerInUse().Caps
 			withGroups(t, pg, nil, "alice:dev", "bob")
 			writeSpace(t, pg, "~alice/journal", "title = Journal\n")
 			for slug, text := range moveTopPages(pages) {

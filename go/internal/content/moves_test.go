@@ -27,7 +27,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
@@ -245,7 +244,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	if mine := movesLast(t, cn, "main/x2.md"); theirs.Author+"|"+theirs.Msg != "Zonewiki|Re-point the links to a moved page" || mine.Author+"|"+mine.Msg != "bob|Rename main/x to main/x2" {
 		t.Fatalf("the two commits: %s|%s, %s|%s", theirs.Author, theirs.Msg, mine.Author, mine.Msg)
 	}
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if got := storetest.GitIn(t, cn.Store, "~/alice/home", "log", "-1", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point the links to a moved page\n\nlinks.md\n") {
 			t.Fatalf("the two commits:\n%s", got)
 		}
@@ -323,7 +322,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[/main/y]] and [[/main/x]].\n"))
 	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[/main/x]].\n"))
 	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[/main/y]] and [[/main/x]].\n"))
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[/main/y]] and [[/main/x]].\n", storeRel(cn, ops): "See [[/main/x]].\n", storeRel(cn, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
 	} else {
 		for _, p := range []string{dev, ops, files["~alice"]} { // a commit per space
@@ -382,14 +381,14 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		if rel != "main/f/p.md" {
 			storeByHand(t, cn, storeRel(cn, path), storeText(links))
 		}
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			if err := cn.GitCommit("alice", "More links", path); err != nil { // a commit per space
 				t.Fatal(err)
 			}
 		}
 	}
 	notePath, _ := cn.WikiRel(cn.SafePath(note))
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		notePath = note + ".md" // no path on disk for SafePath to give
 	}
 	steps := []struct {
@@ -409,7 +408,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 			[]string{"main/links.md", "main/y.md"}, []string{notePath}},
 	}
 	for i, s := range steps {
-		if store.OpenerInUse() != nil {
+		if storetest.KeptWhole() {
 			s.want, s.home = append(s.want, s.home...), nil
 		}
 		if err := s.do(); err != nil {
@@ -690,7 +689,7 @@ func moveGitOpsContent(t *testing.T) *Content {
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
@@ -716,7 +715,7 @@ func moveTaskFilesOf(t *testing.T, cn *Content, owners []access.Owner) []taskfil
 // the wiki, and commits them when message is given.
 func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) {
 	t.Helper()
-	if message != "" && store.OpenerInUse() != nil { // landed through the store, which can't commit files on disk
+	if message != "" && storetest.KeptWhole() { // landed through the store, which can't commit files on disk
 		texts := map[string]string{}
 		for i := 0; i+1 < len(files); i += 2 {
 			texts[files[i]] = files[i+1]
@@ -770,7 +769,7 @@ func movesNewest(t *testing.T, cn *Content, user string) history.LogEntry {
 // the store's history as user's Changes list it.
 func movesCommitOf(t *testing.T, cn *Content, user, key string) (string, []string) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		sha := strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--author="+user, "--format=%H").Stdout)
 		var got []string
 		for _, f := range strings.Fields(storetest.GitIn(t, cn.Store, key, "show", "--no-renames", "--name-only", "--format=", sha).Stdout) {
@@ -814,7 +813,7 @@ func movesPage(t *testing.T, cn *Content, rel string) {
 func movesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := moveWiki(t)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
 			"written/", "twin/", "nobody/"} {
 			movesPage(t, cn, f+"x.md")

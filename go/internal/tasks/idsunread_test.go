@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -59,14 +59,14 @@ var idsUnreadCases = map[string]struct {
 func idsUnreadPut(t *testing.T, cn *Tasks, file string, put func()) (mend func()) {
 	t.Helper()
 	was := idsUnreadText(t, cn, file)
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
 		}
 	}
 	put()
 	return func() {
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}

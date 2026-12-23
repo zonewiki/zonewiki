@@ -21,7 +21,7 @@ import (
 // without git, or on another store.
 func logAllBenchContent(b *testing.B, n int) *Content {
 	b.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		b.Skip("no git, or the wiki kept in another store")
 	}
 	pages := map[string]string{"main/a": "# A\n"}

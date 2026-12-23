@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // grepStoresWiki: a git wiki on SpaceStores (main, alice's home, bob's
@@ -45,7 +45,7 @@ func grepStoresWiki(t *testing.T, files map[string]string) *Pages {
 // that gives up on a line holding a word, PCRE's match limit, fails only
 // where that word's line is read).
 func TestGrepOnSpaceStoresIsGitsOverWhatTheAskerSees(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the SQLite store keeps a wiki whole, in one store")
 	}
 	t.Parallel()

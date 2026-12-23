@@ -25,7 +25,7 @@ import (
 // another store.
 func versionsPrintedSplit(t *testing.T) (cn *Content, head storage.Version) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	cn = testContent(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})

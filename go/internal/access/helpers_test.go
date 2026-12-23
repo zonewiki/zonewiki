@@ -62,7 +62,7 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 		t.Fatal(err)
 	}
 	storetest.PagesInStores(t, st, pages)
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		texts := map[string]*string{}
 		for rel, text := range pages {
 			texts[rel+".md"] = &text
@@ -110,13 +110,13 @@ func fileText(t *testing.T, path string) string {
 func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
 	t.Helper()
 	path := ac.TaskFiles.OpenPath(owner)
-	if store.OpenerInUse() != nil { // written apart, then landed by hand in the wiki's own store
+	if storetest.KeptWhole() { // written apart, then landed by hand in the wiki's own store
 		path = filepath.Join(t.TempDir(), "tasks.json")
 	}
 	if err := taskfiles.Write(path, tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		rel, err := filepath.Rel(ac.Cfg.Data, ac.TaskFiles.OpenPath(owner))
 		if err != nil {
 			t.Fatal(err)
@@ -204,7 +204,7 @@ func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ..
 
 func writeTestPage(t *testing.T, ac *Access, rel string) {
 	t.Helper()
-	if store.OpenerInUse() != nil { // a page by hand in the wiki's own store
+	if storetest.KeptWhole() { // a page by hand in the wiki's own store
 		text := "# P\n"
 		accessByHand(t, ac, rel, &text)
 		return

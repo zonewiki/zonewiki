@@ -458,7 +458,7 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	if _, _, ok := place.StoreOf(key + "/x"); !ok {
 		return // a name no store's folder is (spaces): the file alone
 	}
-	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || store.OpenerInUse() != nil {
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || storetest.KeptWhole() {
 		return // a space already made, or the wiki kept whole in SQLite: its file changed alone, as a test changes it while a request is held
 	}
 	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // the space's own store

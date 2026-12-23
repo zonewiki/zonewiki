@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -22,7 +21,7 @@ import (
 // wiki is kept in another store.
 func keepPendingStoresWiki(t *testing.T, split bool, pages map[string]string) *Shared {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+	if _, err := exec.LookPath("git"); err != nil || storetest.KeptWhole() {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh := testShared(t, pages)

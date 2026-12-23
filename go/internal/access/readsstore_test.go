@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Who reads a store whole, whatever the host says of clones: who finds its
@@ -46,7 +47,7 @@ func TestReadsStoreIsWhoSeesItsPagesAndTasks(t *testing.T) {
 		{"a key in another case", alice, "Dev", false},
 		{"no one's key", alice, "~/ghost/home", false},
 	} {
-		if got := ac.PastSeer(c.user).ReadsStore(c.key); got != (c.want && store.OpenerInUse() == nil) {
+		if got := ac.PastSeer(c.user).ReadsStore(c.key); got != (c.want && !storetest.KeptWhole()) {
 			t.Errorf("%s at %q: %v, want %v", c.who, c.key, got, c.want)
 		}
 	}
@@ -59,7 +60,7 @@ func TestReadsStoreFollowsTheSettings(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	reads := func(user string, key storage.StoreKey, want bool, when string) {
 		t.Helper()
-		if got := ac.PastSeer(AsUser(user)).ReadsStore(key); got != (want && store.OpenerInUse() == nil) {
+		if got := ac.PastSeer(AsUser(user)).ReadsStore(key); got != (want && !storetest.KeptWhole()) {
 			t.Errorf("%s: %s at %q: %v, want %v", when, user, key, got, want)
 		}
 	}
@@ -82,15 +83,15 @@ func TestReadsStoreFollowsTheSettings(t *testing.T) {
 // wiki's whole folder ("") or one of no space such a store. Not parallel: the opener is the process's.
 func TestReadsStoreOnlyWithARepositoryPerSpace(t *testing.T) {
 	ac := cloneJudgeAccess(t)
-	before := store.OpenerInUse()
-	t.Cleanup(func() { store.UseStore(before) })
-	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	before := storetest.OpenerInUse()
+	t.Cleanup(func() { storetest.UseStore(before) })
+	storetest.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("not opened")
 	}})
 	if ac.PastSeer(AsUser("alice")).ReadsStore("dev") {
 		t.Error("kept in another store, alice reads dev whole")
 	}
-	store.UseStore(before)
+	storetest.UseStore(before)
 	for _, key := range []storage.StoreKey{"", "spaces/dev", "Dev"} {
 		if ac.PastSeer(AsUser("alice")).ReadsStore(key) {
 			t.Errorf("no space's store, alice reads %q whole", key)

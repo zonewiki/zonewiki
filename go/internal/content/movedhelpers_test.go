@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -35,7 +34,7 @@ func membersWiki(t *testing.T) *Content {
 // (storeCommit: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	}
@@ -84,7 +83,7 @@ func lastCommitsWiki(t *testing.T) *Content {
 // commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return storeLand(t, cn, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

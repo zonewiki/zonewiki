@@ -7,7 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 func TestSignupSettings(t *testing.T) {
@@ -78,7 +78,7 @@ func TestANameWhosePrivateSpaceIsLeftIsNoNewUsers(t *testing.T) {
 	if wk.userNameHasHistory("gone") {
 		t.Fatal("taken before anything is of the name")
 	}
-	if store.OpenerInUse() == nil { // there before the page, so no store is made of it (spacesByHandRepo)
+	if !storetest.KeptWhole() { // there before the page, so no store is made of it (spacesByHandRepo)
 		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("gone", "journal"))), 0o755); err != nil {
 			t.Fatal(err)
 		}

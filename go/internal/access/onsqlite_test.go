@@ -1,7 +1,7 @@
 package access
 
 // The access tests' own counterparts of wikitest's helpers for a wiki kept
-// in a store other than git's (store.OpenerInUse(), which
+// in a store other than git's (storetest.OpenerInUse(), which
 // suiteonsqlite_sqlite_test.go sets under the tag sqlitestore): access
 // can't import wikitest (it imports the wiki, which imports access).
 
@@ -15,13 +15,14 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // accessOnDiskOnly: the test skipped where the wiki is kept in a store
 // other than git's, since what it looks at only a disk or git has (why).
 func accessOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -31,7 +32,7 @@ func accessOnDiskOnly(t testing.TB, why string) {
 // (why: the gap, and the piece that owes it).
 func accessNotYetOnSQLite(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("not yet on this store: " + why)
 	}
 }
@@ -42,7 +43,7 @@ func accessNotYetOnSQLite(t testing.TB, why string) {
 // handle of its own, no hook told (wikitest.ByHand).
 func accessByHand(t testing.TB, ac *Access, rel string, text *string) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		p := filepath.Join(ac.Store.Cfg.Data, filepath.FromSlash(rel))
 		var err error
 		if text == nil {
@@ -56,7 +57,7 @@ func accessByHand(t testing.TB, ac *Access, rel string, text *string) {
 		return
 	}
 	all := func(string) bool { return true }
-	s, err := store.OpenerInUse().Open(filepath.Join(ac.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := storetest.OpenerInUse().Open(filepath.Join(ac.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func accessLandTexts(t testing.TB, ac *Access, user, message string, texts map[s
 // SafePath gives its file; in another store, where PageNamed takes the
 // name (SafePath, a path on disk, gives none there).
 func accessOpens(ac *Access, slug string) bool {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return ac.PageNamed(slug)
 	}
 	return ac.SafePath(slug) != ""
@@ -99,7 +100,7 @@ func accessOpens(ac *Access, slug string) bool {
 // accessStat: nil where the file rel is in the wiki: on git a file on
 // disk (os.Stat), in another store a file it holds (Files.Stat).
 func accessStat(ac *Access, rel string) error {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		_, err := ac.FileStore().Stat(context.Background(), rel)
 		return err
 	}
@@ -114,7 +115,7 @@ func accessStat(ac *Access, rel string) error {
 func accessByHandAll(t testing.TB, ac *Access, texts map[string]*string) {
 	t.Helper()
 	all := func(string) bool { return true }
-	s, err := store.OpenerInUse().Open(filepath.Join(ac.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := storetest.OpenerInUse().Open(filepath.Join(ac.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

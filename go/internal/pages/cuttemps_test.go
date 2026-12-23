@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A start takes away the temp files of writes a kill cut off in the
@@ -91,7 +91,7 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if got, ok := storeRead(cn, layouttest.Uploads(layouttest.Main, name)); !ok || got != "%PDF-1.4\n" {
 		t.Errorf("the upload: %q, %v", got, ok)
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		return // the SQLite store writes no temp file in the wiki's folder: the upload landed in its database
 	}
 	if temps, err := atomicfile.TempsIn(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main))); err != nil || len(temps) != 0 {

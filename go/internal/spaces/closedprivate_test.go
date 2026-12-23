@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // closedPrivateRefuses: with alice's private space shed closed beside her
@@ -38,7 +38,7 @@ func TestAClosedPrivateSpaceKeepsItsNameAndIsLeftAlone(t *testing.T) { closedPri
 
 // The same on SQLite.
 func TestOnSQLiteAClosedPrivateSpaceKeepsItsNameAndIsLeftAlone(t *testing.T) {
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	closedPrivateRefuses(t)

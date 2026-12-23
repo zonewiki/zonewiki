@@ -7,14 +7,14 @@ import (
 	"slices"
 	"syscall"
 	"testing"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // An entry that is no page (a pipe named as one) takes no hit away and
 // refuses no grep, directly in a space's folder as below it, with git's
 // grep and with Go's.
 func TestGrepPassesOverAPipe(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has a pipe")
 	}
 	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "main/in/b.md": "needle\n"})

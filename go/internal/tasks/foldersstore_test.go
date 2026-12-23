@@ -9,7 +9,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -84,7 +83,7 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 // the store: a file as that version has it changed no task.
 func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			storetest.GitOn(t, cn.Store)
 		} else {
 			cn.Cfg.Caps.History = true
@@ -92,7 +91,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner())
 		rel, _ := cn.WikiRel(path)
 		storeByHand(t, cn, rel, storeText(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
-		if store.OpenerInUse() == nil {
+		if !storetest.KeptWhole() {
 			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "By hand"}} {
 				if r := storetest.GitIn(t, cn.Store, "main", args...); r.Code != 0 {
 					t.Fatal(r.Stderr)

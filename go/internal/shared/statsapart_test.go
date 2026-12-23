@@ -25,9 +25,9 @@ func statsApartOnStores(t *testing.T, run func(t *testing.T, sh *Shared)) {
 		if writersSQLiteOpen == nil {
 			t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 		}
-		before := store.OpenerInUse()
-		store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
-		t.Cleanup(func() { store.UseStore(before) })
+		before := storetest.OpenerInUse()
+		storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
+		t.Cleanup(func() { storetest.UseStore(before) })
 		run(t, statsApartWiki(t))
 	})
 }
@@ -50,7 +50,7 @@ func statsApartWiki(t *testing.T) *Shared {
 // the SQLite store the row of dev/ page is damaged.
 func statsApartShut(t *testing.T, sh *Shared, page string) {
 	t.Helper()
-	if store.OpenerInUse() == nil {
+	if !storetest.KeptWhole() {
 		shut := filepath.Join(sh.Cfg.Data, "dev")
 		if err := os.Chmod(shut, 0); err != nil {
 			t.Fatal(err)

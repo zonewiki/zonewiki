@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // movedAcrossWiki: movedLinksSaidWiki with pages, and a page in each
@@ -101,7 +102,7 @@ func movedAcrossSaid(t *testing.T, pg *Pages, from, to storage.StoreKey, lost, g
 // store isn't made yet: the move makes it, and copies the upload's bytes
 // all the same; no intent is left.
 func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, map[string]string{"dev/shows": "# Shows\n\n![m](/spaces/dev/_assets/map.png)\n"})

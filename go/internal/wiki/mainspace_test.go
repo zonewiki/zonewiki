@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The main space never ends: an ended = yes written into its file by hand
@@ -47,7 +47,7 @@ func TestSpacesStartLinesBeforeNaming(t *testing.T) {
 		t.Errorf("not named yet, with x: %q", lines)
 	}
 	// What to do with x as the store can do it: on git no space is made on it.
-	if takes := store.OpenerInUse() != nil; strings.Contains(lines, "--existing-folder") != takes || strings.Contains(lines, "zonewiki space adopt") == takes {
+	if takes := storetest.KeptWhole(); strings.Contains(lines, "--existing-folder") != takes || strings.Contains(lines, "zonewiki space adopt") == takes {
 		t.Errorf("x, with --existing-folder working: %v: %q", takes, lines)
 	}
 	fresh := testWiki(t, nil)

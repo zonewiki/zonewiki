@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -103,7 +102,7 @@ func (d taskDisk) in(id string, owner access.Owner) bool {
 func lookAtTasks(t *testing.T, cn *Tasks) taskDisk {
 	t.Helper()
 	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]access.Owner{}}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		x1LookAtTasks(t, cn, d)
 		return d
 	}

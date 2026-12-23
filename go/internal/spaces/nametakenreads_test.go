@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A name a watch names is taken (watchesName): the test below holds that
@@ -31,7 +31,7 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 func nameTakenFolder(t *testing.T, wk *spacesTestWiki, name string) error {
 	t.Helper()
 	err := wk.nameFreeButFolder(name)
-	if free, want := wk.FolderFreeToTake(name), err == nil && store.OpenerInUse() != nil; free != want {
+	if free, want := wk.FolderFreeToTake(name), err == nil && storetest.KeptWhole(); free != want {
 		t.Errorf("%s's folder free to take: %v, want %v (%v)", name, free, want, err)
 	}
 	return err

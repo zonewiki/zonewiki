@@ -36,7 +36,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	if store.OpenerInUse() != nil {
+	if storetest.KeptWhole() {
 		t.Skip("the stores of format 4 are folders on disk")
 	}
 	pg := testPages(t, nil)

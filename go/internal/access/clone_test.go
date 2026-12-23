@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // cloneJudgeAccess: spacesWiki on SpaceStores with clone = yes: dev made
@@ -156,11 +157,11 @@ func TestStorePlaceAsSpelled(t *testing.T) {
 	}
 }
 
-// A wiki kept in another store (store.OpenerInUse()) clones nothing, its
+// A wiki kept in another store (storetest.OpenerInUse()) clones nothing, its
 // keys listed or not. Not parallel: the opener is the process's.
 func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
 	ac := cloneSpacesAccess(t)
-	before := store.OpenerInUse()
+	before := storetest.OpenerInUse()
 	if before != nil { // the suite's own, the SQLite store
 		for _, key := range []storage.StoreKey{"", "main", "dev", "garden", "~/alice/home"} {
 			if got := ac.clonesStore(AsUser("alice"), key); !reflect.DeepEqual(got, cloneNo) {
@@ -168,10 +169,10 @@ func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
 			}
 		}
 	}
-	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	storetest.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("not opened")
 	}})
-	t.Cleanup(func() { store.UseStore(before) })
+	t.Cleanup(func() { storetest.UseStore(before) })
 	if got := ac.clonesStore(AsUser("alice"), "dev"); !reflect.DeepEqual(got, cloneNo) {
 		t.Errorf("another store: %+v", got)
 	}

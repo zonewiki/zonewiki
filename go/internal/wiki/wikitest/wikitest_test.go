@@ -18,7 +18,7 @@ import (
 // ByHand puts a page in the wiki past its operations and takes it out
 // again, whichever store keeps it: the wiki's store then reads the text,
 // and then no page. OnDiskOnly skips a test only where the wiki is kept
-// in another store (store.OpenerInUse(), set under the tag sqlitestore).
+// in another store (storetest.OpenerInUse(), set under the tag sqlitestore).
 func TestByHandPutsAPageInTheWikisStore(t *testing.T) {
 	wk := New(t, nil)
 	text := "# By hand\n"
@@ -40,11 +40,11 @@ func TestByHandPutsAPageInTheWikisStore(t *testing.T) {
 		defer func() { notYet = t.Skipped() }()
 		NotYetOnSQLite(t, "a test of NotYetOnSQLite")
 	})
-	if notYet != (store.OpenerInUse() != nil) {
-		t.Errorf("NotYetOnSQLite skipped %v with another store %v", notYet, store.OpenerInUse() != nil)
+	if notYet != (storetest.KeptWhole()) {
+		t.Errorf("NotYetOnSQLite skipped %v with another store %v", notYet, storetest.KeptWhole())
 	}
-	if skipped != (store.OpenerInUse() != nil) {
-		t.Errorf("OnDiskOnly skipped %v with another store %v", skipped, store.OpenerInUse() != nil)
+	if skipped != (storetest.KeptWhole()) {
+		t.Errorf("OnDiskOnly skipped %v with another store %v", skipped, storetest.KeptWhole())
 	}
 }
 

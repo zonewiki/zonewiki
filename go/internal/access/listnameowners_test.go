@@ -210,7 +210,7 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		{"the spaces' files on a disk not mounted", "", shed, away},
 		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
 		{"the wiki's top not listed, in a database", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
-			if store.OpenerInUse() == nil {
+			if !storetest.KeptWhole() {
 				t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 			}
 			putTestFile(t, ac, "frsh/0.md", "# 0\n") // before frsh's registry, whose own row stays whole
