@@ -473,7 +473,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceerase.go deletesRemoved":            1, // .zone/repos, whether a removed user's home is a store
 	"internal/spaces/spaceerase.go deleteAsk":                 1, // whether the copy from before the change of format is there
 	"internal/spaces/spaceerase.go eraseLocked":               1, // the settings lock
-	"internal/spaces/spaceerase.go eraseIntentWritten":        2, // the settings file read again, the intent
+	"internal/spaces/spaceerase.go eraseIntentWritten":        1, // the intent
 	"internal/spaces/spaceerase.go eraseHeld":                 6, // which spaces are going (.zone/sequences) read again, before its steps and after a failure, among them
 	"internal/spaces/spaceerase.go goingAgain":                1, // which spaces are going (.zone/sequences), once an intent is removed
 	"internal/spaces/spaceerase.go eraseRest":                 4,

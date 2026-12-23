@@ -401,12 +401,11 @@ func TestARemovedUsersSpacesAreDeletedOnEveryStore(t *testing.T) {
 			if wk.DeletesSpace(access.AsUser("bob"), file) || !wk.DeletesSpace(access.AsUser("dana"), file) {
 				t.Fatalf("%s: bob %v, dana %v", file, wk.DeletesSpace(access.AsUser("bob"), file), wk.DeletesSpace(access.AsUser("dana"), file))
 			}
-			before, _ := os.ReadFile(wk.ConfigPath())
-			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte("[user alice]\npassword = "+people.HashPassword("pw")+"\n"), 0o600))
+			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("alice")), 0o600))
 			if _, err := deleteYes(t, wk, "dana", file, typed); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "nothing changed") {
 				t.Errorf("%s, alice in the file again: %v", file, err)
 			}
-			mustDo(t, os.WriteFile(wk.ConfigPath(), before, 0o600))
+			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
 			wk.Steps = func(at store.Step, _ store.Landing) error {
 				if at == stepEraseIntent {
 					return errDeleteStop
@@ -626,6 +625,7 @@ func TestASpaceCertainToGoIsReadByNobodyOnEveryStore(t *testing.T) {
 					t.Fatalf("%s: alice doesn't see it before", file)
 				}
 				delete(wk.Settings().Users, "alice")
+				mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
 			}
 			wk.Steps = func(at store.Step, _ store.Landing) error {
 				if at == stepEraseIntent {

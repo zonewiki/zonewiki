@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -135,6 +136,9 @@ func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) {
 		"emptied file": {config(""), true},
 		"names nobody": {config("# who was here\n"), true},
 		"no file":      {func(t *testing.T, wk *spacesTestWiki) { mustDo(t, os.Remove(wk.ConfigPath())) }, true},
+		"no lock": {func(t *testing.T, wk *spacesTestWiki) {
+			mustDo(t, errors.Join(os.RemoveAll(wk.ConfigPath()+".lock"), os.Mkdir(wk.ConfigPath()+".lock", 0o700)))
+		}, true},
 		"unreadable file": {func(t *testing.T, wk *spacesTestWiki) {
 			mustDo(t, errors.Join(os.Remove(wk.ConfigPath()), os.Mkdir(wk.ConfigPath(), 0o700)))
 		}, true},
@@ -152,6 +156,32 @@ func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) {
 			}
 			if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, homeLeftAll) || wk.WatchesOf("alice").Watch["main/links"] != 1 {
 				t.Errorf("of alice's only %v stayed", left)
+			}
+		})
+	}
+}
+
+// A home isn't deleted, and nothing of it goes, where the settings file
+// can't tell whether its user is one again: emptied, naming nobody or gone.
+func TestAHomeStaysWhereTheSettingsNameNobody(t *testing.T) {
+	for name, change := range map[string]func(path string) error{
+		"emptied file": func(path string) error { return os.WriteFile(path, nil, 0o600) },
+		"names nobody": func(path string) error { return os.WriteFile(path, []byte("# who was here\n"), 0o600) },
+		"no file":      os.Remove,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := homeLeftWiki(t, false)
+			mustDo(t, change(wk.ConfigPath()))
+			var err error
+			said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+			if err == nil || !strings.Contains(said, "whether alice is a user again can't be told") {
+				t.Errorf("%v: %q", err, said)
+			}
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) > 0 {
+				t.Errorf("open: %+v, %v", open, err)
+			}
+			if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, homeLeftAll) || !deletePageThere(t, wk, false, "~/alice/home") {
+				t.Errorf("of alice's only %v stayed, or her home is gone", left)
 			}
 		})
 	}
@@ -200,5 +230,34 @@ func TestAHomeWhoseUsersFileCantGoWaits(t *testing.T) {
 	mustDo(t, errors.Join(os.Remove(filepath.Join(path, "in")), os.Remove(path), os.WriteFile(path, []byte("{"), 0o600)))
 	if said := deleteStart(t, wk); !strings.Contains(said, "is finished") || len(homeLeftOf(t, wk, "alice")) > 0 {
 		t.Errorf("mended: %v, %q", homeLeftOf(t, wk, "alice"), said)
+	}
+}
+
+// Their files' folders that can't be synced keep the deletion open, as the
+// files may be back after a power cut; the next start finishes it.
+func TestAHomeWhoseUsersFilesCantBeSyncedWaits(t *testing.T) {
+	wk := homeLeftWiki(t, false)
+	was := atomicfile.SyncFile
+	defer func() { atomicfile.SyncFile = was }()
+	atomicfile.SyncFile = func(f *os.File) error {
+		if slices.Contains([]string{filepath.Dir(wk.WatchPath("alice")), filepath.Dir(wk.SeenPath("alice")), wk.LeftDraftsDir()}, f.Name()) {
+			return errDeleteStop
+		}
+		return was(f)
+	}
+	var err error
+	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+	mustDo(t, err)
+	for _, want := range []string{"the drafts alice left can't be deleted", "the users' watch files can't be synced", "the users' files of tasks seen can't be synced"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("not said: %s: %q", want, said)
+		}
+	}
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageGone {
+		t.Errorf("open: %+v, %v", open, err)
+	}
+	atomicfile.SyncFile = was
+	if said := deleteStart(t, wk); !strings.Contains(said, "is finished") || len(homeLeftOf(t, wk, "alice")) > 0 {
+		t.Errorf("synced again: %v, %q", homeLeftOf(t, wk, "alice"), said)
 	}
 }

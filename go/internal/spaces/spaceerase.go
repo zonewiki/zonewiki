@@ -340,8 +340,8 @@ func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (stor
 // eraseIntentWritten: the intent of the deletion of the space c. An error,
 // nothing written, where an adopt of the space was cut off, a made space's
 // lists can't be read (their names are kept in the intent, for its
-// tombstone), a removed user is in the settings file again, or the store
-// can't delete the space.
+// tombstone), a removed user is in the settings file again or that can't be
+// told (userThere), or the store can't delete the space.
 func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
 	key := c.key(sps.Layout())
 	if err := sps.adoptCutOffAt(key); err != nil {
@@ -356,11 +356,11 @@ func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.Space
 		}
 		e.Lists = append(e.Lists, names...)
 	case sps.Settings().Users[c.user] == nil:
-		s, err := store.SettingsIn(sps.Cfg.Data)
+		there, err := sps.userThere(c.user)
 		if err != nil {
 			return store.SpaceIntent{}, fmt.Errorf("whether %s is a user again can't be told: %w", c.user, err)
 		}
-		if s.Users[c.user] != nil {
+		if there {
 			return store.SpaceIntent{}, fmt.Errorf("%s is a user again", c.user)
 		}
 	}
