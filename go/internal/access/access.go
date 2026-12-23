@@ -272,6 +272,7 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	user = ac.refusedAs(user, p)
 	p = ac.listedAs(p, user)
 	s := ac.SettingsUnder(user) // the title too: a new one of a space they were taken off isn't theirs to read
+	user.Under = s              // what is asked below is of the same settings as the title
 	switch {
 	case ac.ClosedTo(p, user) && ac.closedForGood(p):
 		return MsgSpaceEndedPrivate.With(spaceTitleIn(s, p))
