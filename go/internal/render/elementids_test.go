@@ -109,7 +109,7 @@ func zonewikiIDsInSource(t *testing.T) map[string]string {
 			}
 		}
 		for _, m := range jsWindowRE.FindAllStringSubmatch(src, -1) {
-			if m[1] != "location" && m[1] != "print" { // the window's own: a name never hides them
+			if m[1] != "location" && m[1] != "print" && m[1] != "confirm" { // the window's own: a name never hides them
 				add(m[1], path, false)
 			}
 		}
