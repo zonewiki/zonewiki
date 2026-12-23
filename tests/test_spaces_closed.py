@@ -19,9 +19,10 @@ import pytest
 
 from tests import layout
 from tests import said as say
+from tests.asked import AskedWiki, ask_all, check_asked
 from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, write_page
 from tests.test_oauth import asking, register
-from tests.test_spaces_own import USERS, body, garden, git, make, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
+from tests.test_spaces_own import USERS, body, garden, git, make, make_wiki, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
 GARDEN = layout.space("garden")
 BEDS = layout.space("garden", "beds")
@@ -411,18 +412,19 @@ ROWS, OLD, LOOSE = layout.space("garden", "rows"), layout.space("garden", "old")
 BEDS_TEXT = "# Beds\n\n- [ ] weed\n\ntomatoes beans\n\n[[tasks: tag=seedy]]\n"
 
 
-@pytest.fixture(params=[False, True], ids=["open", "ended"])
-def lying(request, wiki):
+def lay(client, wiki, ended):
     """The garden with pages lying in it, as pages put there by hand
     would (beds in two versions, old deleted, loose not yet committed):
     open, or the same ended. alice and bob are named in it, carol owns it
-    through dev, and dana, an admin, writes in it."""
+    through dev, and dana, an admin, writes in it. The server
+    starts again on what lies there: the space's file is taken up at once."""
+    client.live.stop()
     write_page(wiki, layout.page(layout.MAIN, "plans"), "# Plans\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Plans")
-    space = wiki / layout.member_list("garden")     # before the server starts (the test asks for it first): taken up at once
+    space = wiki / layout.member_list("garden")
     space.parent.mkdir(parents=True, exist_ok=True)
-    space.write_text("members = alice:owns, bob:writes, @dev:owns, dana:writes\n" + ("ended = yes\n" if request.param else ""))
+    space.write_text("members = alice:owns, bob:writes, @dev:owns, dana:writes\n" + ("ended = yes\n" if ended else ""))
     space.chmod(0o600)
     make_space_repo(wiki, GARDEN)                   # its history starts empty, as a space made by hand and started has it
     (wiki / f"{BEDS}.md").write_text(BEDS_TEXT.replace(" beans", ""))
@@ -434,7 +436,14 @@ def lying(request, wiki):
     git(wiki, "rm", "-q", "old.md", space=GARDEN)
     git(wiki, "commit", "-q", "-m", "gone", space=GARDEN)
     (wiki / f"{LOOSE}.md").write_text("# Loose\n")
-    return request.param
+
+
+def gardens(wiki):
+    """What the garden holds: its files, and its last commit."""
+    folder = wiki / GARDEN
+    files = {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*"))
+             if p.is_file() and ".git" not in p.relative_to(folder).parts}
+    return {**files, "HEAD": git(wiki, "rev-parse", "HEAD", space=GARDEN)}
 
 
 def commit_of(wiki, message):
@@ -520,23 +529,58 @@ DOORS = {
 }
 
 
-@pytest.mark.parametrize("who", ["alice", "bob", "carol", "dana"])
+WHO = ["alice", "bob", "carol", "dana"]     # its owner, one who writes in it, an owner through a group, an admin named in it
+
+
+def told(answer):
+    return answer if isinstance(answer, str) else (answer.status_code, body(answer)[:300])
+
+
+@pytest.mark.parametrize("who", WHO)
 @pytest.mark.parametrize("door", list(DOORS))
-def test_every_door_writes_in_it_open_and_none_ended(wiki, lying, client, door, who):
-    """Twins: each door changes the garden while it is open, as its owner,
-    one who writes in it, an owner through a group and an admin named in
-    it; the same, ended, changes nothing of it (its files, its history),
-    whoever asks. The probes of tests/test_places.py's ended place mostly
-    stop short of the closed space (a guide not read, a move not said yes
-    to); these go as far as the open space lets them."""
+def test_every_door_writes_in_it_open(wiki, client, door, who):
+    """Each door changes the garden while it is open, whoever of WHO asks:
+    the twin of the test below, which ends it."""
+    lay(client, wiki, ended=False)
     sign_in(client, who)
-    folder = wiki / layout.space("garden")
-    files = lambda: {p: p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file() and ".git" not in p.relative_to(folder).parts}
-    before, head = files(), git(wiki, "rev-parse", "HEAD", space=GARDEN)
+    before = gardens(wiki)
     answer = DOORS[door](client, wiki, who)
-    touched = git(wiki, "log", "--format=%H", f"{head}..HEAD", space=GARDEN).split()
-    changed = files() != before or touched != []
-    assert changed != lying, answer if isinstance(answer, str) else (answer.status_code, body(answer)[:300])
+    assert gardens(wiki) != before, told(answer)
+
+
+class EndedGarden(AskedWiki):
+    """The garden lying there ended, its doors asked by who."""
+
+    def __init__(self, who, client, path, monkeypatch):
+        wiki = make_wiki(path, monkeypatch)
+        lay(client, wiki, ended=True)
+        super().__init__(sign_in(client, who), wiki)
+
+    def kept(self):
+        return gardens(self.wiki)
+
+    def check_targets(self):
+        """What the doors aim at lies there, the space ended still, and who
+        asks is still signed in."""
+        assert "ended = yes" in space_file(self.wiki, "garden") and (self.wiki / f"{BEDS}.md").read_text() == BEDS_TEXT
+        assert all(commit_of(self.wiki, message) for message in ("one", "two", "gone"))
+        assert f"{LOOSE}.md".rsplit("/", 1)[1] in git(self.wiki, "ls-files", "--others", space=GARDEN)
+        assert self.open("GET", "/spaces", {}).status_code == 200
+
+
+@pytest.mark.parametrize("who", WHO)
+def test_no_door_writes_in_it_ended(tmp_path, who):
+    """The same doors, asked of the garden ended (ask_all), change nothing
+    of it (its files, its history), whoever asks. The probes of
+    tests/test_places.py's ended place mostly stop short of the closed
+    space (a guide not read, a move not said yes to); these go as far as
+    the open space lets them."""
+    def changes_nothing(at, door):
+        answer = DOORS[door](at.as_signed_in(), at.wiki, who)
+        if not isinstance(answer, str):
+            check_asked(answer)
+        at.check_unchanged(told(answer))
+    ask_all([(f"{door}-{who}", (door,)) for door in DOORS], lambda *at: EndedGarden(who, *at), tmp_path, changes_nothing)
 
 
 def closed_for_good(client, wiki):

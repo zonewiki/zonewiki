@@ -36,6 +36,10 @@ def git(wiki, *args, space=layout.MAIN):
 
 @pytest.fixture()
 def wiki(git_wiki_dir, monkeypatch):
+    return make_wiki(git_wiki_dir, monkeypatch)
+
+
+def make_wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev"}, "dana": {"role": "admin"}, "vera": {"role": "viewer"}})
     w = git_wiki_dir
