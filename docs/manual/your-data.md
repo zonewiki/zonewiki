@@ -10,7 +10,7 @@ In it:
 
 | What | Where | Format |
 |------|-------|--------|
-| Pages | Anywhere in the folder, `garden/roses.md` is the page `garden/roses` | Markdown |
+| Pages | In the folder of their space, `main/garden/roses.md` is the page `main/garden/roses` | Markdown |
 | Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
 | Notes | `2026-03-24_18-50-08_call-anna.md` at the top of your personal folder, `~/<you>/home/` | Markdown |
 | Private pages | `~/<you>/home/` (a private space of yours is `~/<you>/<name>/`) | Markdown |
@@ -98,7 +98,7 @@ Zonewiki reads the files from disk each time, so:
 - a deleted file is gone from the wiki.
 
 Zonewiki doesn't commit changes made outside it: they show as [uncommitted changes](history.md#uncommitted-changes), which you commit from the badge at the top of every page.
-You can also commit yourself with `git` in the folder; Zonewiki takes your commits as they are.
+You can also commit yourself with `git` in the space's folder; Zonewiki takes your commits as they are.
 
 > [!TIP]
 > If the page is open in Zonewiki's editor while you change the file, the editor merges your two edits when they touch different lines.

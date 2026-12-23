@@ -21,7 +21,7 @@ Two things write a page without a commit: auto-save while you type, and ticking 
 Those are kept as [uncommitted changes](#uncommitted-changes) until the next commit of the page,
 or until they sit 10 minutes untouched (2 for ticks alone): then they are committed in the name of whoever wrote them.
 
-Because it's plain git, you can also read the history with any git tool, or back it all up with `git push` (see [Your data](your-data.md)).
+Because it's plain git, you can also read the history with any git tool, or back each space up with `git push` (see [Your data](your-data.md)).
 
 ## A page's history
 

@@ -142,7 +142,7 @@ A **wikilink** is a link to another page by its name, in double brackets:
 | `[[#Roof]]` | the section "Roof" on this page |
 
 You rarely type a name in full: in the editor, `[[` opens a list of pages to pick from (see [Writing](writing.md#completing-links)).
-Ordinary Markdown links like `[the shed](/page/garden-shed)` work too, and count as backlinks.
+Ordinary Markdown links like `[the shed](/page/main/garden-shed)` work too, and count as backlinks.
 
 ### Red links
 
@@ -211,7 +211,7 @@ The home page can't be deleted.
 
 ## The home page
 
-Your wiki's home page is the page `index`, the file `index.md`.
+Your wiki's home page is the page `main/index`, the file `main/index.md`.
 The logo and **Wiki** (or your wiki's title) at the top left lead to it, and so does `g` then `h`.
 It's an ordinary page: put on it whatever helps you find your way, such as links to your main pages.
 While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).

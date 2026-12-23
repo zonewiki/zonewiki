@@ -483,7 +483,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
   Zonewiki 0.8's move into `spaces/` did (The move into spaces/ in `docs/spec/deployment.md`), where `[[Old Name]]` on a page whose readers don't all see where the page is now becomes `[[spaces/dev/new-name|Old Name]]`,
   since those who don't see the target read the link as plain text (Wikilinks in `docs/spec/rendering.md`), which would otherwise be the new path of a page in a place they don't see.
   A task's links count as its list's space's.
-- Markdown links in the forms backlinks recognise: relative (`old`, `../dir/old`, `old.md`) and absolute (`/page/old`).
+- Markdown links in the forms backlinks recognise: relative (`old`, `../dir/old`, `old.md`) and absolute (`/page/main/old`).
   Each keeps its style, `#anchor` and title; relative hrefs are recomputed from the linking page's directory.
   Images are never touched.
 - Links inside fenced code and inline code are left alone (`mdtext.MaskCode`), and so is an embed (`[[tasks: …]]`, `[[task:<id>]]`, what the renderer embeds: `Kinds.IsEmbed`; in a task's text only `[[task:<id>]]`), which names no page, though its words make the old name; what only looks like one (`[[task:abc]]`, `[[ tasks: x]]`) renders as a link and follows (`TestRenameLinksLeaveTaskEmbeds`).

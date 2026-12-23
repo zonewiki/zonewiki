@@ -47,7 +47,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private`: in your private folder; `for=group:<name>`: in the folder of a group you are in; a `for` you can't choose (any more) is a 400 in Import's words (`ImportSpace`), the same whether the space exists; else in the main space's folder, a name typed with a folder (`dev/x`) as typed, refused where that is no space's folder you see; with `in` the folder decides and `for` says nothing |
-| POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`LinkNewOp`); see below |
+| POST   | `/link-new`           | A new page a link on a private page or a group's asks for, opened in that page's space instead of shared (`LinkNewOp`); see below |
 | POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
 | POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`RelinkOp`); see below |
 | POST   | `/rename/<slug>`      | Rename a page: moves the file, redirects to new slug; a name in another place is asked first (below) |
@@ -72,7 +72,9 @@ It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line
 #### A new page from a private page's link
 
 `POST /link-new` takes `slug` (the new page) and `on` (the page the link is on).
-It points the link there and redirects to the editor of the page in the folder.
+It opens the editor of the page in that space's folder.
+Where a link on `on` leads there already (a bare one does), nothing is changed; a link that names the main space stays as it is, and where no other leads there the answer is 400.
+If `slug` is a page of `on`'s own space, the link is pointed at the shared page instead, and its editor opens.
 `GET /page/<slug>` of a missing page with `on=<page of a space>`, where the user may make `slug` in that space, redirects to `/edit/<space>/<slug>?on=<page>&link=<slug>` and writes nothing; that page's first save (`POST /edit/…` or `/api/save/…` with `link_on`, `link_slug`) points the link (A new page from a link in `docs/spec/spaces.md`).
 
 #### A missing page's link pointed elsewhere
