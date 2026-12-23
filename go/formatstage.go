@@ -749,7 +749,7 @@ func (r *formatRun) stageLastChange(files []string, firstShas map[string]string)
 	var stopped error
 	n := 0
 	tables, err := reformat.LastChanges(r.plan, pages, firstShas, func(see func(storage.Change) bool) error {
-		return r.logOld(storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+		return store.LogAtRoot(r.data, storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
 			if n++; n%1000 == 0 {
 				if stopped = r.going("last-change"); stopped != nil {
 					return false
@@ -899,12 +899,6 @@ func (r *formatRun) stageMain(wk *wiki.Wiki) int {
 	}
 	defer h.Unlock()
 	r.refused, r.plan = nil, nil
-	r.logOld = func(ask storage.LogAsk, see func(storage.Change) bool) error {
-		if err := wk.Store.UnfinishedImport(); err != nil {
-			return err // part of a wiki: its history doesn't tell of the rest
-		}
-		return store.LogAtRoot(r.data, ask, see)
-	}
 	if r.zone, err = r.seeZone(); err != nil {
 		r.refuse("owner", "the .zone files can't be looked at (%v)", err)
 		return r.sayRefused()

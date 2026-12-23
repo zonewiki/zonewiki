@@ -30,7 +30,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -109,14 +108,13 @@ type formatRun struct {
 	readers        string
 	readersChanged []formatReadersChange
 
-	stop           *transferStop                                                 // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
-	sync           bool                                                          // the stage's git syncs what it writes (Config.Sync)
-	atStep         func(step string) error                                       // a test's: called at each step of the stage, a stop where it returns one
-	logOld         func(ask storage.LogAsk, see func(storage.Change) bool) error // the old history's Log (store.LogAtRoot), for the last-change table
-	committedLeft  bool                                                          // P1 committed the files left uncommitted
-	committingLeft atomic.Bool                                                   // P1's add and commit run, which a signal waits for (commitLeft)
-	switching      atomic.Bool                                                   // the switch begins (its guard next): a signal lets it finish (onSignal)
-	resuming       bool                                                          // the wiki is in format 4 with a journal: the switch is taken on (resumeMain)
+	stop           *transferStop           // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
+	sync           bool                    // the stage's git syncs what it writes (Config.Sync)
+	atStep         func(step string) error // a test's: called at each step of the stage, a stop where it returns one
+	committedLeft  bool                    // P1 committed the files left uncommitted
+	committingLeft atomic.Bool             // P1's add and commit run, which a signal waits for (commitLeft)
+	switching      atomic.Bool             // the switch begins (its guard next): a signal lets it finish (onSignal)
+	resuming       bool                    // the wiki is in format 4 with a journal: the switch is taken on (resumeMain)
 }
 
 func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -279,6 +277,10 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 		return false
 	}
 	if r.resuming {
+		return false
+	}
+	if err := wk.Store.UnfinishedImport(); err != nil { // part of a wiki: the first step would commit what lies in .zone-import/
+		r.refuse("import", "%v", err)
 		return false
 	}
 	if lockErr == nil && !r.dryRun { // a guard's write cut off: no file of the wiki's, never committed or staged

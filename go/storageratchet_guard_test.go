@@ -316,7 +316,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.adoptExcluded":                     1, // adopt's lock, so no adopt stages beside a format
 	"format.go formatOS":                                    5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
 	"format.go formatRun.main":                              2, // the wiki's folder (LoadWiki), taken (TakeFolder)
-	"format.go formatRun.check":                             3, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start; the format files' cut-off writes taken away (DropFormatTemps)
+	"format.go formatRun.check":                             4, // the other store's files (OtherStoreError), who owns the folder (FolderOwnerError) and an import that didn't finish (UnfinishedImport), as the start; the format files' cut-off writes taken away (DropFormatTemps)
 	"format.go formatRun.checkFormat":                       1, // the format and its journal (store.ReadFormatProgress)
 	"format.go formatRun.checkOldFormatAtRoot":              1, // .zone/format looked for in a wiki in format 3, which has none
 	"format.go formatRun.checkOlderStep":                    1, // 0.8's journal looked for
@@ -339,7 +339,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stage":                        1, // the old .zone handed to reformat.State (os.DirFS)
 	"formatstage.go formatRun.stageFile":                    5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
 	"formatstage.go formatRun.stageLastChange":              1, // the last-change table written into the stage, for Zonewiki's user alone
-	"formatstage.go formatRun.stageMain":                    2, // the settings lock held from the stage's start to its end (LockSettingsForFormat); an import that didn't finish (UnfinishedImport)
+	"formatstage.go formatRun.stageMain":                    1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
 	"formatstage.go formatRun.stageRepos":                   1, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.bindFirstShas":                2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
 	"formatstage.go formatRun.stagedFiles":                  1, // the stage's files walked, to check them against the old head's

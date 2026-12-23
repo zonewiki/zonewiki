@@ -262,6 +262,7 @@ func TestFormatRefusesEachReason(t *testing.T) {
 			t.Cleanup(func() { lock.Close() })
 		}, nil, nil},
 		{"sqlite's database", "store", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.DBName, "") }, nil, nil},
+		{"an unfinished import", "import", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.ImportDirName+"/a.md", "# A\n") }, nil, nil},
 		{"format 2", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "2\n") }, nil, nil},
 		{"format 5", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "5\n") }, nil, nil},
 		{"format unreadable", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "three\n") }, nil, nil},
@@ -576,6 +577,22 @@ func TestFormatRefusedRunChangesNothing(t *testing.T) {
 		t.Fatalf("exit %d, want 3: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+}
+
+// A wiki an import didn't finish in is part of one: the format refuses it in
+// the start's words before it writes anything, so what lies in .zone-import/,
+// private pages among it, gets into no commit.
+func TestFormatOfAnUnfinishedImportChangesNothing(t *testing.T) {
+	for _, args := range [][]string{nil, {"--dry-run"}} {
+		dir, getenv := formatFrameWiki(t)
+		formatFrameWrite(t, dir, store.ImportDirName+"/spaces/~/alice/diary.md", "# Diary\n")
+		before := formatStageSnapshot(t, dir)
+		code, _, errs := formatFrameRun(t, getenv, nil, args...)
+		if code != formatExitRefused || !strings.Contains(errs, "refused: import: an import didn't finish in "+dir) || !strings.Contains(errs, "Run zonewiki import again") {
+			t.Errorf("%v: exit %d, want 3 with the word import: %s", args, code, errs)
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	}
 }
 
 // A dry run reports the plan (its spaces, pages, files no space keeps,
