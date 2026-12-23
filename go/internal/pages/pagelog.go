@@ -236,17 +236,16 @@ func (pg *Pages) movePartOf(shown func(sha, path string) bool, v storage.Version
 // one of files (what v did to those asked about) as its part of a move
 // across stores whose other side the door doesn't show there (shown:
 // ShownAt; movePartOf). Also a page made in the words of such a part
-// (PageMovedHere, FolderMovedHere) whose pairing isn't found or can't be
-// read: where it came from isn't known to be shown. A later commit
-// carrying the move's id that edits a page is no part of it. For sharing
-// mode alone: a page's history and Changes (content's changesKept).
+// (PageMovedHere, FolderMovedHere) whose pairing isn't found, can't be
+// read or doesn't name it: where it came from isn't known to be shown. A
+// later commit carrying the move's id that edits a page is no part of it.
+// For sharing mode alone: a page's history and Changes (content's
+// changesKept).
 func (pg *Pages) PartUnshown(shown func(sha, path string) bool, v storage.VersionAt, msg string, m history.CommitMark, files []history.FileChange) bool {
 	mv := pg.movePartOf(shown, v, m)
-	if mv.moves == nil {
-		return (commitwords.PageMovedHere.StartsLike(msg) || commitwords.FolderMovedHere.StartsLike(msg)) &&
-			slices.ContainsFunc(files, func(c history.FileChange) bool { return c.Kind == 'A' && strings.HasSuffix(c.Path, ".md") })
-	}
+	paired := map[string]bool{} // the new names
 	for from, to := range mv.moves {
+		paired[to] = true
 		own, other := history.FileChange{Path: to, Kind: 'A'}, from
 		if mv.away {
 			own, other = history.FileChange{Path: from, Kind: 'D'}, to
@@ -255,7 +254,10 @@ func (pg *Pages) PartUnshown(shown func(sha, path string) bool, v storage.Versio
 			return true
 		}
 	}
-	return false
+	return (commitwords.PageMovedHere.StartsLike(msg) || commitwords.FolderMovedHere.StartsLike(msg)) &&
+		slices.ContainsFunc(files, func(c history.FileChange) bool {
+			return c.Kind == 'A' && strings.HasSuffix(c.Path, ".md") && !paired[c.Path]
+		})
 }
 
 // acrossSeen: of the files seen, those the part moved, each as its kind

@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,9 +9,9 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 )
 
 // nosharePastLogs: alice's log of the page rel without sharing mode and
@@ -148,26 +149,79 @@ func TestAPagesPastBeforeItWasNotSharedReadsEditedOnEveryStore(t *testing.T) {
 	})
 }
 
-// A move in from another repository whose pairing is missing or can't be
-// read counts, in sharing mode, as from where the page wasn't shared.
+// A page moved in with its folder from another space reads in sharing mode
+// as without it where its own old name is for sharing, though another
+// page of the folder came from where it wasn't; that one reads Edited.
+func TestAMoveInBesideAPageNotSharedReadsAsMovedOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		cn := wiki(t, map[string]string{"dev/f/a": "# A\n", "dev/f/secret/b": "# B\n", moveTopFrom + "/j": "# J\n"})
+		nosharePastMoveFolder(t, cn, "dev/f", "main/f")
+		for page, edited := range map[string]bool{"main/f/a.md": false, "main/f/secret/b.md": true} {
+			_, sharing := nosharePastLogs(t, cn, page, "dev/f/secret/")
+			label, said := history.VersionLabel(sharing[0], sharing), nosharePastSaid(sharing[0], sharing)
+			if (label == "Edited") != edited || strings.Contains(said, "secret") && !edited {
+				t.Errorf("%s reads %s", page, said)
+			}
+		}
+	})
+}
+
+// nosharePastMoveFolder: alice moves the folder from to to.
+func nosharePastMoveFolder(t *testing.T, cn *Pages, from, to string) {
+	t.Helper()
+	alice := access.AsUser("alice")
+	if _, _, _, err := cn.MoveFolderOp(sharedtest.HoldPages(t, cn), alice, from, to, "", folderYes(cn, alice, from, to)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// nosharePastPairs: a pairing file's pairs made pairs, the rest kept.
+func nosharePastPairs(pairs ...[2]string) func(path string) error {
+	return func(path string) error {
+		var p store.MovePairing
+		b, err := os.ReadFile(path)
+		if err == nil {
+			err = json.Unmarshal(b, &p)
+		}
+		if err != nil {
+			return err
+		}
+		p.Pairs = pairs
+		return os.WriteFile(path, must(json.Marshal(p)), 0o600)
+	}
+}
+
+// A move in from another repository, a page's or its folder's, whose
+// pairing is missing, can't be read, or doesn't name the page counts, in
+// sharing mode, as from where the page wasn't shared.
 func TestAMoveInWithoutItsPairingReadsEdited(t *testing.T) {
 	for name, spoil := range map[string]func(path string) error{
-		"missing": os.Remove,
-		"corrupt": func(path string) error { return os.WriteFile(path, []byte(`{"id":`), 0o600) },
+		"missing":        os.Remove,
+		"corrupt":        func(path string) error { return os.WriteFile(path, []byte(`{"id":`), 0o600) },
+		"no pairs":       nosharePastPairs(),
+		"another page's": nosharePastPairs([2]string{"main/other.md", "dev/other.md"}),
 	} {
-		t.Run(name, func(t *testing.T) {
-			pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
-			if err := spoil(pg.StatePath("moves", moveRowsMoveA(t, pg)+".json")); err != nil {
-				t.Fatal(err)
-			}
-			open, sharing := nosharePastLogs(t, pg, "dev/a.md")
-			if label := history.VersionLabel(open[0], open); label != commitwords.MovedInMessage {
-				t.Errorf("without sharing mode it reads %q", label)
-			}
-			if label := history.VersionLabel(sharing[0], sharing); label != "Edited" {
-				t.Errorf("in sharing mode it reads %q", label)
-			}
-		})
+		for moved, page := range map[string]string{"page": "dev/a.md", "folder": "dev/n/b.md"} {
+			t.Run(name+" "+moved, func(t *testing.T) {
+				pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n", "main/n/b": "# B\n"})
+				if moved == "folder" {
+					nosharePastMoveFolder(t, pg, "main/n", "dev/n")
+				} else {
+					moveRowsMoveA(t, pg)
+				}
+				id := strings.TrimPrefix(movedAcrossTrailer(movedAcrossHead(t, pg, "dev")), "Zone-Move: ")
+				if err := spoil(pg.StatePath("moves", id+".json")); err != nil {
+					t.Fatal(err)
+				}
+				open, sharing := nosharePastLogs(t, pg, page)
+				if label := history.VersionLabel(open[0], open); !strings.Contains(label, "in from another space") {
+					t.Errorf("without sharing mode it reads %q", label)
+				}
+				if label := history.VersionLabel(sharing[0], sharing); label != "Edited" {
+					t.Errorf("in sharing mode it reads %q", label)
+				}
+			})
+		}
 	}
 }
 
