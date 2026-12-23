@@ -509,7 +509,7 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	}
 	for i, key := range keys {
 		if err := sh.CommitThere(ph, authors[i], commitwords.PageSaved.Say(what), byKey[key]...); err != nil {
-			return 0, pagefiles.NothingWritten("pages with text not in git yet couldn't be committed first", err)
+			return 0, pagefiles.NotCommittedFirst("pages with text not in git yet", err, err)
 		}
 	}
 	return n, nil

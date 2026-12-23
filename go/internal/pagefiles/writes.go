@@ -7,6 +7,7 @@ package pagefiles
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -61,17 +62,94 @@ func NothingChanged(err error) bool {
 	return errors.As(err, &we) && we.nothing
 }
 
+// NotCommittedFirst: a NothingWritten of a write that stopped at the commit
+// of what it commits first (what: another's draft, say, or a clause that
+// ends in "which") with err; where that commit is made and only its sync
+// failed (CommittedUnsynced), it says so. told is what it wraps: err, or
+// words that name nothing err does.
+func NotCommittedFirst(what string, err, told error) error {
+	if CommittedUnsynced(err) {
+		return NothingWritten(what+", committed first, could still be taken out of the history by a power cut", told)
+	}
+	return NothingWritten(what+" couldn't be committed first", told)
+}
+
 // NotCommitted: a write's own commit failed (GitCommit): the change is on
 // disk, in the Uncommitted list, but not in the history. Where the commit
-// is made and only its sync failed (storage.ErrCommitUnsynced) it says that.
+// is made and only its sync failed (storage.ErrCommitUnsynced) it says
+// that, and of a joined error whose landings differ (LandingLeft) both.
 func NotCommitted(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, storage.ErrCommitUnsynced) {
+	switch left := LandingLeftBy(err); {
+	case left.Unsynced && left.NotCommitted:
+		return &WriteError{msg: "the change is written, but part of it is not committed, and a power cut could still take the rest out of the history", err: err, written: true}
+	case left.Unsynced:
 		return &WriteError{msg: "the change is written and committed, but a power cut could still take it out of the history", err: err, written: true}
 	}
 	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
+}
+
+// LandingLeft: what the landings that failed with an error left, each
+// branch of a joined one read by itself (LandingLeftBy).
+type LandingLeft struct {
+	InPart       bool // taken back in part (storage.ErrTakeBack)
+	NotCommitted bool // placed, its commit failed
+	Unsynced     bool // committed, only the commit's sync failed (storage.ErrCommitUnsynced)
+	NotMade      bool // a change not made (a WriteError not written)
+}
+
+// LandingLeftBy: the LandingLeft of err. storage.ErrCommitUnsynced, beside
+// the ErrNotCommitted Land adds, is Unsynced alone; what a change not made
+// wraps is its own, not read.
+func LandingLeftBy(err error) LandingLeft {
+	var left LandingLeft
+	var walk func(err error)
+	walk = func(err error) {
+		we, isWrite := err.(*WriteError)
+		switch {
+		case err == nil:
+			return
+		case isWrite && !WrittenAnyway(we):
+			left.NotMade = true
+			return // nothing of it saved: what it wraps is its own (WriteError.Said)
+		case err == storage.ErrTakeBack: // ==, not errors.Is: walk unwraps, and stops at a change not made
+			left.InPart = true
+		case madeUnsynced(err):
+			left.Unsynced = true
+			return
+		case err == storage.ErrNotCommitted, isWrite && !errors.Is(err, storage.ErrCommitUnsynced):
+			left.NotCommitted = true
+		}
+		switch u := err.(type) {
+		case interface{ Unwrap() []error }:
+			for _, e := range u.Unwrap() {
+				walk(e)
+			}
+		case interface{ Unwrap() error }:
+			walk(u.Unwrap())
+		}
+	}
+	walk(err)
+	return left
+}
+
+// madeUnsynced: err itself, not a branch of it, is a landing's whose
+// commit is made and only its sync failed: storage.ErrCommitUnsynced, or
+// what Land wraps it in beside storage.ErrNotCommitted.
+func madeUnsynced(err error) bool {
+	if err == storage.ErrCommitUnsynced {
+		return true
+	}
+	u, ok := err.(interface{ Unwrap() []error })
+	return ok && slices.Contains(u.Unwrap(), storage.ErrNotCommitted) && errors.Is(err, storage.ErrCommitUnsynced)
+}
+
+// CommittedUnsynced: all that err's landings left is commits whose sync
+// failed: nothing of them is uncommitted.
+func CommittedUnsynced(err error) bool {
+	return LandingLeftBy(err) == LandingLeft{Unsynced: true}
 }
 
 // MadeInPart: a write of several places whose own change is made, and

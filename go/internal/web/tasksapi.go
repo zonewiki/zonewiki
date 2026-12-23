@@ -25,7 +25,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -102,57 +101,18 @@ const (
 // as that, unless another branch is worse. Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
 func landingSaid(err error) (said string, ok bool) {
-	inPart, notCommitted, unsynced, notMade := false, false, false, false
-	var walk func(err error)
-	walk = func(err error) {
-		we, isWrite := err.(*pagefiles.WriteError)
-		switch {
-		case err == nil:
-			return
-		case isWrite && !pagefiles.WrittenAnyway(we):
-			notMade = true
-			return // nothing of it saved: what it wraps is its own (WriteError.Said)
-		case err == storage.ErrTakeBack: // ==, not errors.Is: walk unwraps, and stops at a change not made
-			inPart = true
-		case madeUnsynced(err):
-			unsynced = true
-			return
-		case err == storage.ErrNotCommitted, isWrite && !errors.Is(err, storage.ErrCommitUnsynced):
-			notCommitted = true
-		}
-		switch u := err.(type) {
-		case interface{ Unwrap() []error }:
-			for _, e := range u.Unwrap() {
-				walk(e)
-			}
-		case interface{ Unwrap() error }:
-			walk(u.Unwrap())
-		}
-	}
-	walk(err)
-	return worstSaid(inPart, notCommitted, unsynced, notMade)
-}
-
-// madeUnsynced: err itself, not a branch of it, is a landing's whose
-// commit is made and only its sync failed: storage.ErrCommitUnsynced, or
-// what Land wraps it in beside storage.ErrNotCommitted.
-func madeUnsynced(err error) bool {
-	if err == storage.ErrCommitUnsynced {
-		return true
-	}
-	u, ok := err.(interface{ Unwrap() []error })
-	return ok && slices.Contains(u.Unwrap(), storage.ErrNotCommitted) && errors.Is(err, storage.ErrCommitUnsynced)
+	return worstSaid(pagefiles.LandingLeftBy(err))
 }
 
 // worstSaid: landingSaid's words for what the branches of an error say, the
 // worst of them.
-func worstSaid(inPart, notCommitted, unsynced, notMade bool) (said string, ok bool) {
+func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 	switch {
-	case inPart, (notCommitted || unsynced) && notMade: // a change not made beside one placed: saved in part
+	case left.InPart, (left.NotCommitted || left.Unsynced) && left.NotMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
-	case notCommitted:
+	case left.NotCommitted:
 		return savedNotCommitted, true
-	case unsynced:
+	case left.Unsynced:
 		return savedUnsynced, true
 	}
 	return "", false

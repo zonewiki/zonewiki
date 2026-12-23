@@ -6,6 +6,7 @@ package pages
 // checked before the first lands (docs/spec/mcp.md, replace_in_pages).
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -251,6 +252,12 @@ func TestReplaceAcrossStoresSecondUnsyncedKeepsNoDrafts(t *testing.T) {
 	err := replacedInPart([]storage.StoreKey{"dev"}, []storage.StoreKey{"main"},
 		pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrCommitUnsynced)))
 	if msg := err.Error(); !strings.Contains(msg, "in main the change is written and committed, but a power cut") || strings.Contains(msg, "your drafts") {
+		t.Errorf("told %q", msg)
+	}
+	// Two failures at once: the uncommitted part is the asker's drafts.
+	err = replacedInPart([]storage.StoreKey{"dev"}, []storage.StoreKey{"main"},
+		pagefiles.NotCommitted(errors.Join(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrCommitUnsynced), fmt.Errorf("%w: a hook", storage.ErrNotCommitted))))
+	if msg := err.Error(); !strings.Contains(msg, "your drafts") {
 		t.Errorf("told %q", msg)
 	}
 }

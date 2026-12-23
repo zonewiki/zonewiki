@@ -57,7 +57,7 @@ type sequencePartRow struct {
 var sequenceStates = map[string]string{
 	"pending": "not landed yet: tried again at the next start",
 	"landed":  "landed",
-	"written": "in place, not committed",
+	"written": "in place, but its commit failed or could still be lost in a power cut",
 	"left":    "left, never tried again: a file changed meanwhile or its store is gone",
 }
 

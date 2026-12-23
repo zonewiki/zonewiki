@@ -686,7 +686,9 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 			left = true
 			if pg.Sees(p, user) {
 				told = append(told, e)
-				said.uncommitted = said.uncommitted || pagefiles.WrittenAnyway(e)
+				unsynced := pagefiles.CommittedUnsynced(e)
+				said.unsynced = said.unsynced || unsynced
+				said.uncommitted = said.uncommitted || !unsynced && pagefiles.WrittenAnyway(e)
 				said.left = said.left || !pagefiles.WrittenAnyway(e)
 			}
 		}

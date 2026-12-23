@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"zonewiki/internal/storage"
 )
 
 // A WriteError says what the write left without what failed, whose text
@@ -44,5 +45,30 @@ func TestAWriteErrorSaysWhetherItsChangeIsMade(t *testing.T) {
 	}
 	if NotCommitted(nil) != nil || WrittenAnyway(nil) || WrittenAnyway(cause) {
 		t.Error("no WriteError is written anyway")
+	}
+}
+
+// Of a joined error each landing's part is said as it is: committed is said
+// only where all of it is, and what had to be committed first is said
+// uncommitted only where it is.
+func TestNotCommittedSaysOfEachPartWhatIsTrue(t *testing.T) {
+	failed := fmt.Errorf("%w: a hook", storage.ErrNotCommitted)
+	unsynced := fmt.Errorf("%w: %w", storage.ErrNotCommitted, fmt.Errorf("commit: %w: EIO", storage.ErrCommitUnsynced))
+	for _, c := range []struct {
+		err         error
+		said, first string
+	}{
+		{failed, "the change is written but not committed", "it couldn't be committed first"},
+		{unsynced, "the change is written and committed, but a power cut could still take it out of the history", "it, committed first, could still be taken out of the history by a power cut"},
+		{errors.Join(unsynced, failed), "the change is written, but part of it is not committed, and a power cut could still take the rest out of the history", "it couldn't be committed first"},
+		{errors.Join(NotCommitted(failed), NotCommitted(unsynced)), "the change is written, but part of it is not committed, and a power cut could still take the rest out of the history", "it couldn't be committed first"},
+	} {
+		var we *WriteError
+		if err := NotCommitted(c.err); !errors.As(err, &we) || we.Said() != c.said || !WrittenAnyway(err) {
+			t.Errorf("%v: said %q, want %q", c.err, we.Said(), c.said)
+		}
+		if err := NotCommittedFirst("it", c.err, c.err); !errors.As(err, &we) || we.Said() != "nothing was changed: "+c.first || !NothingChanged(err) {
+			t.Errorf("%v: first said %q, want %q", c.err, we.Said(), c.first)
+		}
 	}
 }

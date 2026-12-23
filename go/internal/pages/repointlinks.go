@@ -368,7 +368,7 @@ func moreLinksLeft(left ...error) error {
 		case m == nil:
 			m = l
 		default:
-			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
+			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted, unsynced: m.unsynced || l.unsynced,
 				oldLeft: m.oldLeft || l.oldLeft, oldNotWhole: m.oldNotWhole || l.oldNotWhole, oldPending: m.oldPending || l.oldPending, oldUnknown: m.oldUnknown || l.oldUnknown, oldAt: cmp.Or(m.oldAt, l.oldAt)}
 		}
 	}
@@ -432,7 +432,8 @@ func leafErrors(errs []error) []error {
 // (Unwrap); only an old copy's place, the move's own old name the
 // mover gave (oldAt), is said. As an error it says only that links were left (left),
 // that links re-pointed in a place its reader sees aren't committed yet
-// (uncommitted: landTheirs), that an old copy was kept, as it changed
+// (uncommitted: landTheirs) or are, but not surely on disk (unsynced),
+// that an old copy was kept, as it changed
 // meanwhile or a write beside the new failed (oldLeft: the page twice
 // until the mover removes the old copy; oldNotWhole for the latter, the
 // old copy then maybe the only one of a file), that an old copy is taken away
@@ -441,7 +442,7 @@ func leafErrors(errs []error) []error {
 // these.
 type LinksLeft struct {
 	err                             error
-	left, uncommitted               bool
+	left, uncommitted, unsynced     bool
 	oldLeft, oldPending, oldUnknown bool
 	oldNotWhole                     bool
 	oldAt                           string
@@ -455,6 +456,7 @@ func (e *LinksLeft) Error() string {
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
+		{e.unsynced, "links to it are re-pointed and committed on pages you see, but a power cut could still take that out of the history"},
 		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there", e.oldAt)},
 		{e.oldPending, fmt.Sprintf("its old copy at “%s” is taken away at Zonewiki's next start", e.oldAt)},
 		{e.oldUnknown, fmt.Sprintf("whether its old copy at “%s” is taken away can't be told: check it after Zonewiki's next start", e.oldAt)},

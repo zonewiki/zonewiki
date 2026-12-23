@@ -2,14 +2,18 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -879,6 +883,35 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		t.Errorf("bob is told of his own page: %q", got)
 	} else if store.OpenerInUse() != nil && !strings.Contains(got, "not every link to it could be re-pointed") {
 		t.Errorf("bob is told of his own page: %q", got)
+	}
+}
+
+// A re-point whose commit is made and only its sync failed is told as
+// that: not as uncommitted, and Uncommitted doesn't list it.
+func TestARepointCommittedUnsyncedIsNotToldUncommitted(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("git's commits")
+	}
+	cn, _ := gitMoveWiki(t, "~bob")
+	cn.Store.Cfg.Sync = true
+	var broken atomic.Bool
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		if broken.Load() && strings.HasSuffix(f.Name(), "/.git/refs/heads") {
+			return errors.New("the disk refuses")
+		}
+		return nil
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was; cn.Store.Steps = nil })
+	cn.Store.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit {
+			broken.Store(strings.HasPrefix(l.Message, "Re-point"))
+		}
+		return nil
+	}
+	_, _, err := cn.RenamePageOp(sharedtest.HoldPages(t, cn), access.AsUser("bob"), "main/x", "main/x2", "", "")
+	if got := fmt.Sprint(err); !strings.Contains(got, "re-pointed and committed on pages you see, but a power cut") || strings.Contains(got, "not committed") || strings.Contains(got, "check_links") {
+		t.Errorf("told %q", got)
 	}
 }
 
