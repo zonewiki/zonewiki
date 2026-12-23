@@ -49,7 +49,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -744,14 +743,14 @@ type strayEntry struct {
 // ~), by name, A–Z, for StraySpaces and StrayPrivate. Where the wiki is
 // kept as files, the stores' folders on disk alone, listed in the settings
 // or not (strayFolders): what lies outside every store's folder is no
-// store's to list. In another store (store.OpenerInUse()), the folders it
+// store's to list. In one store that keeps the wiki whole (KeptWhole), the folders it
 // holds something in (Folders: none the rules refuse, which it never
 // lands) and the files lying directly there (Files' Entries, whatever the
 // rules say: a page as its file). A folder that isn't there is none; any
 // other error, a store that can't be opened among them, is the error:
 // never "none stray".
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
-	if store.OpenerInUse() == nil {
+	if !ac.KeptWhole() {
 		return ac.strayFolders(dir)
 	}
 	var out []strayEntry

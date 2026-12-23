@@ -283,7 +283,7 @@ func closedURLHidden(t *testing.T, away func(t *testing.T, file string)) {
 
 // A URL naming a made space whose file was deleted by hand, its folder
 // still there, is hidden, on SQLite too, which has no folder on disk.
-func TestAURLOfASpaceWithoutItsFileIsHidden(t *testing.T) {
+func TestAURLOfASpaceWithoutItsFileIsHiddenOnSQLiteToo(t *testing.T) {
 	closedURLHidden(t, func(t *testing.T, file string) { mustDo(t, os.Remove(file)) })
 }
 

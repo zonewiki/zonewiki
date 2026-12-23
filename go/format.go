@@ -261,7 +261,7 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	case lockErr != nil:
 		r.refuse("running", "the folder's lock can't be had (%v): a format never runs where a Zonewiki could start beside it", lockErr)
 	}
-	if store.OpenerInUse() != nil {
+	if wk.Store.KeptWhole() {
 		r.refuse("store", "this build keeps the wiki in a database, which stays one store: the format is the git store's")
 		return false
 	}

@@ -273,7 +273,7 @@ func (sps *Spaces) deleteAsk(c closing, sp people.Space, title string, removed b
 	if c.user == "" {
 		ask, in = msgSpaceDeleteMade.With(ask), sps.ListPeople(sp.Name, sp.Entries).In()
 	}
-	if store.OpenerInUse() != nil { // SQLite: one history for all spaces
+	if sps.KeptWhole() { // SQLite: one history for all spaces
 		ask = msgSpaceDeleteShared.With(ask)
 	}
 	if sps.FormatArchiveKept() {

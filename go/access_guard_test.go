@@ -2769,6 +2769,7 @@ var layerMembersToday = map[string]bool{
 	". Store.GitSetup":                             true, // the export's tests run a wiki beside it, its repositories set up as the start does: tests only, no access
 	". Store.FinishSequences":                      true, // the export's tests finish a stopped move as the start does: tests only, no access
 	". Store.OtherStoreError":                      true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
+	". Store.KeptWhole":                            true, // format, adopt and export are the git store's, and refuse where one store keeps the wiki whole: a yes or no of the build, no access
 	". Store.Layout":                               true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.Repositories":                         true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
 	". Store.NoRepository":                         true, // export refuses a store without its repository, by the store's own rule: a check, no access

@@ -266,7 +266,7 @@ func (st *Store) Repositories() ([]Repository, error) {
 // StoreOf: the store a wiki rel is kept in under the wiki's layout
 // (repos.layout), and the rel inside it; false where it is no one's:
 // place.StoreOf (a store per space's folder, git's), or, where the
-// build's store keeps a wiki whole (openStore: SQLite), place.KeptWholeOf
+// build's store keeps a wiki whole (KeptWhole: SQLite), place.KeptWholeOf
 // (the same paths, every rel in the one store ""). The path layout and
 // the stores are apart: Layout says the paths, StoreOf the store. The
 // repositories (repoAt) and the router (newRouter) are both told it
@@ -278,12 +278,23 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 		st.Routed(rel)
 	}
 	storeOf := place.StoreOf
-	if openStore != nil {
+	if st.KeptWhole() {
 		storeOf = place.KeptWholeOf
 	}
 	key, inner, ok := storeOf(rel)
 	return storage.StoreKey(key), inner, ok
 }
+
+// KeptWhole: one store, "", keeps every space of the wiki, and no space
+// has a store or a folder of its own: the build's store (openStore:
+// SQLite); git's never. It is the one question by which the code above
+// the store tells the two apart. The build decides it, not the table of
+// stores: it holds before the folder is taken and where the table
+// refuses (tableErr), so a git wiki in trouble never reads as whole, as
+// the one key "" of a router that can't tell its stores (Router.Keys)
+// would have it. That the stores can be read it doesn't say: what then
+// asks the store gets its error.
+func (st *Store) KeptWhole() bool { return openStore != nil }
 
 // Layout: the wiki's layout of paths (repos.layout), which StoreOf
 // reads too: place.SpaceStores, but where a test set another

@@ -252,7 +252,7 @@ func (r *adoptRun) refuse(word, text string, args ...any) {
 // (store.FormatCutOffIn). They read the wiki and write nothing, so they
 // run before adopt's lock.
 func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
-	if store.OpenerInUse() != nil {
+	if wk.Store.KeptWhole() {
 		r.refuse("store", "this build keeps the wiki in a database, which stays one store: adopt is the git store's")
 		return
 	}

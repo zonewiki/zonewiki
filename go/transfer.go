@@ -292,7 +292,7 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 // the git store keeps it (an export of any other is refused as git's).
 func newFolder(wk *wiki.Wiki) (bool, error) {
 	n, err := store.ReadFormatIn(wk.Store.Cfg.Data)
-	return n == 0 && store.OpenerInUse() == nil, err
+	return n == 0 && !wk.Store.KeptWhole(), err
 }
 
 // reposWithHistory: exportRepos, each with its history; an error where

@@ -818,10 +818,10 @@ func (ps *PastSeer) placeFinds(p place.Place) bool {
 // visitor, no name the settings don't have) that finds the store's place
 // and sees its tasks (an ended space's are closed). The clone judge's
 // questions of the reader (clonesStore), without its host's setting. False
-// for a key no place's store has, for a wiki of one store, and for one kept
-// in another store: whatever can't be told reads as not whole.
+// for a key no place's store has, and for a wiki one store keeps whole
+// (KeptWhole): whatever can't be told reads as not whole.
 func (ps *PastSeer) ReadsStore(key storage.StoreKey) bool {
-	if store.OpenerInUse() != nil || !ps.Ac.hasAccount(ps.Seer) {
+	if ps.Ac.KeptWhole() || !ps.Ac.hasAccount(ps.Seer) {
 		return false
 	}
 	p, ok := ps.Ac.storePlace(ps.Ac.SettingsUnder(ps.Seer), key)
@@ -1029,7 +1029,7 @@ func (ac *Access) listsNamedAt(ctx context.Context, h storage.History, c storage
 // without -m listed none of its files): its message, a remote's, says
 // nothing came. In a store per space the reading below finds nothing for a
 // merge either, as no store holds a registry user sees beside one they
-// don't; a store that keeps every space's registry (store.OpenerInUse:
+// don't; a store that keeps every space's registry (KeptWhole:
 // SQLite) can, so the check stays. It only hides more, never less.
 func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user Asker, c storage.Change, msg string, named []string) bool {
 	if len(c.Parents) > 1 {
@@ -1151,7 +1151,7 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 // settings name (seenByName), so a damaged row of a place they don't see
 // is never come to.
 func (ac *Access) seenStores(user Asker) ([]string, error) {
-	if store.OpenerInUse() != nil {
+	if ac.KeptWhole() {
 		return ac.seenByName(user)
 	}
 	parts, err := ac.EveryPart()
@@ -1182,7 +1182,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // change while they are listed: who goes by all of them asks again after
 // (keepListing).
 func (ac *Access) EveryPart() ([]string, error) {
-	if store.OpenerInUse() != nil {
+	if ac.KeptWhole() {
 		return settingsParts(ac.Layout(), ac.Settings())
 	}
 	repos, err := ac.Repositories()
@@ -1450,7 +1450,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 // all sees (urlWords), hides nothing (withoutNoStoreInsideShown). Where
 // the stores can't be told (HistoryKeys names none but "", as of a git
 // wiki whose store couldn't be opened), no URL is told apart: every word
-// of no store hides. On a store that keeps every space (store.OpenerInUse:
+// of no store hides. On a store that keeps every space (KeptWhole:
 // SQLite, its one store "") the stores are told: each word of a URL is
 // judged by the place it names (seesStoreWord), a URL of no place of the
 // wiki read as written, and a word of a space or user the settings have is
@@ -1458,9 +1458,9 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 // store inside it hidden to its own end alone
 // (place.StoreLayout.OwnWords).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
-	stores, known := map[storage.StoreKey]bool{}, false
+	stores, known := map[storage.StoreKey]bool{}, ac.KeptWhole()
 	for _, k := range ac.HistoryKeys() {
-		stores[k], known = true, known || k != "" || store.OpenerInUse() != nil
+		stores[k], known = true, known || k != ""
 	}
 	kept := ac.storeOrSpace(stores)
 	var urls []place.URLSpan

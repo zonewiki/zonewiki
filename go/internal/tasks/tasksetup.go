@@ -21,7 +21,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -120,10 +119,10 @@ func (tk *Tasks) commitLeftIn(dirs []string, open map[string]bool) {
 
 // hasHistory: the wiki keeps a history and the store key has its
 // repository yet (store.NoRepository; false where that can't be told);
-// another store than git's (SQLite's) has no repository to lack, its
-// history being its own.
+// a store that keeps the wiki whole (KeptWhole: SQLite) has no repository
+// to lack, its history being its own.
 func (tk *Tasks) hasHistory(key storage.StoreKey) bool {
-	if !tk.Cfg.Caps.History || store.OpenerInUse() != nil {
+	if !tk.Cfg.Caps.History || tk.KeptWhole() {
 		return tk.Cfg.Caps.History
 	}
 	none, err := tk.NoRepository(key)
@@ -247,13 +246,13 @@ func TasksMarkHeads(mark string) map[storage.StoreKey]storage.Version {
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
-// and each user's that is there. Every one in another store than git's
-// (SQLite's): none is on the disk, and none left out for that must be
-// taken for unchanged (storeTasksUnchanged).
+// and each user's that is there. Every one where one store keeps the
+// wiki whole (KeptWhole: SQLite): none is on the disk, and none left out
+// for that must be taken for unchanged (storeTasksUnchanged).
 func (tk *Tasks) taskDirs() []string {
 	var dirs []string
 	for _, o := range tk.TaskFiles.EveryOwner() {
-		if dir := tk.TaskFiles.Dir(o); store.OpenerInUse() != nil || pagefiles.IsDir(dir) {
+		if dir := tk.TaskFiles.Dir(o); tk.KeptWhole() || pagefiles.IsDir(dir) {
 			if rel, ok := tk.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
