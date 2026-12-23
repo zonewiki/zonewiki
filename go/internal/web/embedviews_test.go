@@ -4,10 +4,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
+	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -41,6 +44,44 @@ func TestAVisitorsPageShowsNoList(t *testing.T) {
 				t.Errorf("%+v: %s's page has the title of alice's private task: %v\n%s", o, user, has, got)
 			}
 		}
+	}
+}
+
+// A page's [[task:…]]s: a row where one is alone in its item, its overdue
+// date on the chip, in the side column its title, or "task" and the id where
+// there is none; a token the text itself has stays as written. The sources
+// come last in the side column. A new task typed under a [[tasks:]] of the
+// main space starts in its general list, offered before it is made.
+func TestAPagesTasksInItsArticleAndSideColumn(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
+	wikitest.Clock(t, wk, time.Date(2026, 3, 4, 10, 0, 0, 0, time.Local))
+	wikitest.WithUsers(t, wk, "alice")
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Late task", false, "due_date", "2026-03-01")
+	})
+	ref := "[[task:" + task.ID[:8] + "]]"
+	text := "---\nsources: [\"[s](http://x)\"]\n---\n# P\n\n- " + ref + "\n- text\n\n## About " + ref + "\n\n## Gone [[task:ffff0000]]\n\n## Odd \ue0029\ue003\n"
+	var toc []render.TOCEntry
+	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
+	got := sv.renderMd(rq, text, RenderOpts{Page: "main/notes/x", HeadingIDs: render.HeadingAsID, TOC: &toc})
+	for _, want := range []string{`<li class="task-ref-item"><span class="task-ref"`, "<li>text</li>", `task-ref-due overdue" title="Due 2026-03-01"`,
+		"Odd \ue0029\ue003", `<h2 id="sources">Sources</h2>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in the page:\n%s", want, got)
+		}
+	}
+	var labels []string
+	for _, e := range toc {
+		labels = append(labels, e.Label)
+	}
+	if got := strings.Join(labels, "|"); got != "About Late task|Gone task ffff0000|Odd \ue0029\ue003|Sources" {
+		t.Errorf("the side column: %q", got)
+	}
+	lists := wk.Tasks.TaskListsFor(rq)
+	general, made, choices := sv.embedNewList(rq, "main/notes/x", "main", tasksyntax.TasksParams{}, false, lists)
+	if _, there := lists[general]; general == "" || made || there || choices[general].Ref != general || len(choices) != len(lists)+1 {
+		t.Errorf("a new task's list: %q, made %v, of %v; the lists there: %v", general, made, choices, lists)
 	}
 }
 
