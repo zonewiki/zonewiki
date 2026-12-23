@@ -239,7 +239,7 @@ func (r *formatRun) checkStagedState() error {
 }
 
 // syncStage: every file of the stage, then every folder of it, on disk
-// (atomicfile.SyncFile, SyncDirs), where the wiki syncs what it writes,
+// (atomicfile.SyncTree), where the wiki syncs what it writes,
 // before the switch: the renames that follow move its folders whole, so
 // all in them must outlive a crash of the host. Files synced as they were
 // made are synced again, which costs little; git init's (HEAD, config) and
@@ -248,26 +248,7 @@ func (r *formatRun) syncStage() error {
 	if !r.sync {
 		return nil
 	}
-	var dirs []string
-	err := filepath.WalkDir(r.stageDir(), func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case d.IsDir():
-			dirs = append(dirs, p)
-		case d.Type().IsRegular():
-			f, err := os.Open(p)
-			if err != nil {
-				return err
-			}
-			return closeFormatFile(f, nil, true)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return atomicfile.SyncDirs(r.stageDir(), dirs...)
+	return atomicfile.SyncTree(r.stageDir())
 }
 
 // switchPoint: a point of the switch, where a test stops the run

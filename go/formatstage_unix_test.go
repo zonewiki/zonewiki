@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -640,7 +641,10 @@ func TestFormatSyncsTheWholeStage(t *testing.T) {
 	n := 0
 	was := atomicfile.SyncFile
 	t.Cleanup(func() { atomicfile.SyncFile = was })
+	var mu sync.Mutex
 	atomicfile.SyncFile = func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		n++
 		synced[f.Name()] = n
 		return nil

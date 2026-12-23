@@ -113,7 +113,7 @@ func TestSyncDirsSyncsSideBySide(t *testing.T) {
 	}
 }
 
-// Every sync has ended when SyncDirs and SyncFiles return, one
+// Every sync has ended when SyncDirs, SyncFiles and SyncTree return, one
 // that failed at once beside it or not, and every error is told.
 func TestSyncsEndBeforeTheyReturnWithEveryError(t *testing.T) {
 	top := t.TempDir()
@@ -133,6 +133,7 @@ func TestSyncsEndBeforeTheyReturnWithEveryError(t *testing.T) {
 	for name, run := range map[string]func() error{
 		"SyncDirs":  func() error { return SyncDirs(top, files...) },
 		"SyncFiles": func() error { return SyncFiles(top, files...) },
+		"SyncTree":  func() error { return SyncTree(top) },
 	} {
 		var mu sync.Mutex
 		begun, ended := 0, 0
@@ -155,6 +156,34 @@ func TestSyncsEndBeforeTheyReturnWithEveryError(t *testing.T) {
 			t.Errorf("%s: %d of %d syncs ended, %v", name, ended, begun, err)
 		}
 		mu.Unlock()
+	}
+}
+
+// SyncTree: every file, and only then every folder, the top among them; a
+// link's target isn't touched.
+func TestSyncTreeSyncsFilesThenFolders(t *testing.T) {
+	root := t.TempDir()
+	top, out := filepath.Join(root, "made"), filepath.Join(root, "out")
+	for _, d := range []string{filepath.Join(top, "a", "empty"), out} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []string{filepath.Join(top, "HEAD"), filepath.Join(top, "a", "f"), filepath.Join(out, "f")} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(out, filepath.Join(top, "link")); err != nil {
+		t.Fatal(err)
+	}
+	seen := syncDirsSeen(t, top, func(string) error { return nil })
+	if err := SyncTree(top); err != nil || len(*seen) != 5 ||
+		!syncDirsSame((*seen)[:2], []string{"HEAD", "a/f"}) || !syncDirsSame((*seen)[2:], []string{".", "a", "a/empty"}) {
+		t.Errorf("%v, synced %q", err, *seen)
+	}
+	if err := SyncTree(filepath.Join(root, "gone")); err == nil {
+		t.Error("a folder that isn't there: no error")
 	}
 }
 

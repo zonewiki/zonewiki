@@ -72,3 +72,36 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 		t.Errorf("a join with ZONE_SYNC off: %+v, packs %q", res, packs())
 	}
 }
+
+// A new space's repository is whole on disk before its rename: git init's
+// files (HEAD, config), which git doesn't sync, and every folder of it. One
+// that can't be synced is never put in place, and the next write makes it.
+func TestFirstWriteSyncsTheRepositoryBeforeItsRename(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Cfg.Sync = true
+	place := filepath.Join(st.Cfg.Data, "plans")
+	broken := true
+	var early []string // synced in .zone/tmp, nothing at the place yet
+	syncNamesFailing(t, func(path string) bool {
+		if _, err := os.Lstat(place); errors.Is(err, os.ErrNotExist) && strings.HasPrefix(path, st.StatePath("tmp")) {
+			early = append(early, path)
+		}
+		return broken && strings.HasSuffix(path, "/.git/HEAD")
+	})
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+		t.Error("a repository not on disk was put in place")
+	}
+	if _, err := os.Lstat(place); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("plans: %v, want nothing there", err)
+	}
+	firstWriteTmpEmpty(t, st)
+	broken, early = false, nil
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/.git/HEAD", "/.git/config", "/.git/objects", "/.git/refs/heads", "/.git"} {
+		if !slices.ContainsFunc(early, func(p string) bool { return strings.HasSuffix(p, want) }) {
+			t.Errorf("%s isn't synced before the rename: %q", want, early)
+		}
+	}
+}

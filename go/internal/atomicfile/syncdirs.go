@@ -1,12 +1,13 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it), and SyncFiles, files with theirs;
-// the writes themselves are atomicfile.go.
+// in internal/store calls it), SyncFiles, files with theirs, and SyncTree,
+// a whole folder; the writes themselves are atomicfile.go.
 
 package atomicfile
 
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,32 @@ func SyncFiles(top string, paths ...string) error {
 	return SyncDirs(top, paths...)
 }
 
+// SyncTree: all under the folder top on disk, before a rename moves it into
+// place whole: every regular file, then every folder, top among them (a
+// link is its folder's entry, never followed). What can't be listed,
+// opened or synced is an error, as in SyncDirs.
+func SyncTree(top string) error {
+	var files, dirs []string
+	err := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
+			dirs = append(dirs, p)
+		case d.Type().IsRegular():
+			files = append(files, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := syncAll(files); err != nil {
+		return err
+	}
+	return syncAll(dirs)
+}
+
 // syncAll: syncPath of each of paths, side by side (the disk takes many
 // syncs together): every one has ended when it returns, their errors
 // joined.
@@ -104,7 +131,7 @@ func deepestFolder(top, rel string) (string, error) {
 	return dir, nil
 }
 
-// syncPath: SyncDirs' and SyncFiles' sync of one folder or file; nil where
+// syncPath: SyncDirs', SyncFiles' and SyncTree's sync of one folder or file; nil where
 // the filesystem can't sync it.
 func syncPath(path string) error {
 	d, err := os.Open(path)

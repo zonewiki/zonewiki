@@ -705,12 +705,18 @@ func (st *Store) storeUnlisted(key storage.StoreKey) error {
 	return err
 }
 
-// placeStore: the made folder renamed to the store key's place dir, the
+// placeStore: the made folder synced whole (Config.Sync: what git init
+// wrote isn't yet), then renamed to the store key's place dir, the
 // user's folder made where needed, never over an entry there (one that
 // came meanwhile refuses), then synced up to the wiki's folder
 // (Config.Sync), the test's stop asked first (stepSyncStore); placed
 // once the rename is done, whatever follows.
 func (st *Store) placeStore(key storage.StoreKey, made, dir string, l Landing) (placed bool, err error) {
+	if st.Cfg.Sync {
+		if err := atomicfile.SyncTree(made); err != nil {
+			return false, fmt.Errorf("the store %q can't be made: its new repository not synced: %w", key, err)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
 		return false, err
 	}
