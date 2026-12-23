@@ -18,7 +18,7 @@ import (
 // oldSameNames: names of a path: the old folders', spaces' and users', in
 // their spellings, and what no space or user may be called.
 var oldSameNames = []string{"spaces", "Spaces", "ſpaces", "spaces.md", "~", "~alice", "alice", "Alice", "bob", "ghost", "dev", "Dev", "ops",
-	"main", "home", "index", "journal", "Journal", "x_y", "_tasks", "_assets", ".x", "..", ".", "", "a.md"}
+	"main", "home", "index", "journal", "Journal", "shed", "attic", "x_y", "_tasks", "_assets", ".x", "..", ".", "", "a.md"}
 
 // oldSameRels: every path of up to three of those names, of four where the
 // first is a spelling of spaces, and longer ones below a user's folder.
@@ -43,7 +43,7 @@ func oldSameRels() []string {
 	}
 	for _, a := range oldSameNames {
 		for _, b := range oldSameNames {
-			rels = append(rels, "spaces/~/alice/"+a+"/"+b, "spaces/~/alice/journal/"+a+"/"+b, "spaces/~/"+a+"/"+b+"/x/y.md")
+			rels = append(rels, "spaces/~/alice/"+a+"/"+b, "spaces/~/bob/"+a+"/"+b, "spaces/~/alice/journal/"+a+"/"+b, "spaces/~/"+a+"/"+b+"/x/y.md")
 		}
 	}
 	return rels
@@ -51,7 +51,11 @@ func oldSameRels() []string {
 
 func TestOldLayoutReadAsTheRunningWikiReadsIt(t *testing.T) {
 	t.Parallel()
-	s := reformatPlanWiki(t)
+	s := reformatPlanSettings(t, []string{"alice", "bob"}, map[string]string{ // shed is closed, attic can't be read
+		"dev": "members = alice:owns\n", "~alice/journal": "title = Journal\n",
+		"~alice/shed": "ended = yes\n", "~bob/shed": "title = Shed\nended = yes\n",
+		"~alice/attic": "nonsense = 1\n", "~bob/attic": "nonsense = 1\n",
+	})
 	kinds, owners := map[place.PlaceKind]int{}, 0
 	for _, rel := range oldSameRels() {
 		got, want := oldPlaceOf(s, rel), access.OneStorePlaceOf(s, rel)

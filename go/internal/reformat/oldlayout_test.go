@@ -6,6 +6,7 @@ package reformat
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/place"
@@ -46,6 +47,30 @@ func TestOldPlaceOf(t *testing.T) {
 		if got := oldPlaceOf(nil, rel); got != noOne {
 			t.Errorf("%s with no settings: %+v, want no one's", rel, got)
 		}
+	}
+}
+
+// A closed private space's pages are that space's, laid out as its own, never
+// its user's home's, where they would be read. One whose file can't be read is
+// no space to this reading, as it was to a running wiki, so its pages would be
+// the home's: no plan is made then.
+func TestOldPlaceOfAClosedOrUnreadablePrivateSpace(t *testing.T) {
+	t.Parallel()
+	const page = "spaces/~/alice/journal/day.md"
+	alice := place.Place{Kind: place.OfUser, Name: "alice"}
+	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	closed := reformatPlanSettings(t, []string{"alice"}, map[string]string{"~alice/journal": "title = J\nended = yes\n"})
+	if got := oldPlaceOf(closed, page); got != journal {
+		t.Errorf("a closed space's page is of %+v, want %+v", got, journal)
+	}
+	pl := reformatPlanOf(t, closed, []string{page}, nil)
+	reformatPlanWants(t, pl, map[string]string{page: "~/alice/journal/day.md"})
+	unread := reformatPlanSettings(t, []string{"alice"}, map[string]string{"~alice/journal": "nonsense = 1\n"})
+	if got := oldPlaceOf(unread, page); got != alice {
+		t.Errorf("the page of a space that can't be read is of %+v, want %+v", got, alice)
+	}
+	if _, err := NewPlan(unread, []string{page}, nil); err == nil || !strings.Contains(err.Error(), "space: .zone/spaces/~alice/journal can't be read") {
+		t.Errorf("a plan with a space that can't be read: %v", err)
 	}
 }
 

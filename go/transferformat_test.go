@@ -237,7 +237,8 @@ func TestImportRefusesAnArchiveOf08(t *testing.T) {
 
 // An old archive (format 2: its list doesn't say the wiki's format) of
 // a wiki kept whole in format 3 lands as it was: one repository at the
-// top, its format file saying 3, for the format command to take on. One
+// top, told of the old layout's uploads' folders, its format file saying
+// 3, for the format command to take on. One
 // of format 2 with a repository per space is of format 4, the one
 // format that keeps them so.
 func TestImportOldArchiveLandsFormat3(t *testing.T) {
@@ -254,6 +255,14 @@ func TestImportOldArchiveLandsFormat3(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(to, "main")); err == nil {
 		t.Error("a main folder in a wiki kept whole")
+	}
+	want := gitrepo.AsStoredAttributes + "\n"
+	for _, folder := range []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
+		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets", "spaces/~/*/*/_tasks/files/*/_assets"} {
+		want += folder + "/** -delta\n"
+	}
+	if b, err := os.ReadFile(filepath.Join(to, ".git", "info", "attributes")); err != nil || string(b) != want {
+		t.Errorf("its uploads' folders: %q %v, want the old layout's: %q", b, err, want)
 	}
 
 	data := transferSpacesWiki(t, nil)
