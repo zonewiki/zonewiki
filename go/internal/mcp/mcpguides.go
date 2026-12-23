@@ -182,7 +182,7 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 			}
 			if text != "" {
 				sum := sha256.Sum256([]byte(text))
-				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.Access.GuideWhose(g)})
+				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.Access.GuideWhose(g, user)})
 			}
 		}
 	}

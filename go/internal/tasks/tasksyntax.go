@@ -28,6 +28,28 @@ func (tk *Tasks) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
 	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !tk.WritesIn(s, tk.OwnerPlace(t.Owner), t.Assignee))
 }
 
+// AssigneeNote: what an assistant of user is told beside t's assignee: that
+// it is the user, or why the task counts as no one's (AssigneeGone); "" for
+// one who has it. What the assignee is in the task's space is of one set
+// of settings (UnderOneSet) under which user sees it, else not said.
+func (tk *Tasks) AssigneeNote(t *access.Task, user access.Asker) (note string) {
+	p := tk.OwnerPlace(t.Owner)
+	tk.UnderOneSet(user, func(s *people.Settings) {
+		switch note = ""; {
+		case t.Assignee == user.Name:
+			note = " (the user)"
+		case !s.Assignable(t.Assignee):
+			note = " (who can no longer be given tasks: it counts as no one's)"
+		case !tk.SeesTasksAt(user, p) || !tk.assigneeGoneIn(s, t):
+		case len(tk.SeersAmong(s, p, []string{t.Assignee})) > 0:
+			note = " (who only reads its space now: it counts as no one's)"
+		default:
+			note = " (who doesn't see its list anymore: it counts as no one's)"
+		}
+	})
+	return note
+}
+
 // assigneeIs: t's assignee is what word names, for user: a user's name,
 // "me" (user) or "none": no one, or someone who can no longer be given
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its

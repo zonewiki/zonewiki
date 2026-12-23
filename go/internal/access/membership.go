@@ -487,8 +487,15 @@ type FolderTarget struct{ Folder, Title string }
 // The folder view): those they write in, as Move to space… offers them (the main
 // space, the made spaces they are in, their private ones), the folder's
 // own among them. Offering asks nothing more: the move (MoveFolderOp)
-// judges each page where it is and where it lands.
-func (ac *Access) FolderTargets(user Asker) []FolderTarget {
+// judges each page where it is and where it lands. The spaces and their
+// titles are of one set of settings (UnderOneSet).
+func (ac *Access) FolderTargets(user Asker) (targets []FolderTarget) {
+	ac.UnderOneSet(user, func(*people.Settings) { targets = ac.folderTargets(user) })
+	return targets
+}
+
+// folderTargets: FolderTargets, once.
+func (ac *Access) folderTargets(user Asker) []FolderTarget {
 	var places []place.Place
 	if main, _ := ac.SpacesWritten(user); main {
 		places = append(places, place.Everyone())

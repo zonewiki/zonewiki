@@ -51,7 +51,19 @@ func TestWhoIsTakenOffASpaceIsToldNothingOfIt(t *testing.T) {
 	ac, in, _ := toldSets(t)
 	dev := taskmodel.SpaceOwner("dev")
 	told := func(user Asker) []string {
-		return []string{ac.PageMark("dev/x", user).Title, ac.PageSeenBy("dev/x", user), ac.ListSeenBy(dev, user), ac.ListSpaceSaid(dev, user)}
+		return []string{ac.PageMark("dev/x", user).Title, ac.ListSpaceSaid(dev, user)}
+	}
+	// What an assistant is told says that it isn't theirs any more, naming
+	// nothing: nothing said would read as everyone's.
+	for who, want := range map[string][]string{
+		"bob": {"\nseen by: others, not the user any more. Not for any other page or task", "others, not the user any more", "the guide of a space, written by its owners"},
+		"frank": {"\nseen by: the space Secret now (alice, frank: alice and frank; its folder is dev/). Not for a page or task outside the space",
+			"the space Secret now (dev) (alice, frank: alice and frank)", "the guide of the space Secret now, written by its owners"},
+	} {
+		user := AsUser(who)
+		if got := []string{ac.PageSeenBy("dev/x", user), ac.ListSeenBy(dev, user), ac.GuideWhose("dev/AGENTS", user)}; !reflect.DeepEqual(got, want) {
+			t.Errorf("an assistant of %s is told %q, want %q", who, got, want)
+		}
 	}
 	for _, said := range told(AsUser("bob")) {
 		if said != "" {

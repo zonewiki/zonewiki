@@ -405,19 +405,37 @@ func (tk *Tasks) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.O
 		return refusal.Refuse(msgTaskPrivateNotGiven, name)
 	case !s.Assignable(name) && !tasklogic.HadAssignee(t, name):
 		return refusal.RefuseSaid(refusal.RefusedInvalid, s.NotAssignable(name))
-	case !tk.WritesIn(s, tk.OwnerPlace(t.Owner), name) && !tasklogic.HadAssignee(t, name):
-		// A space's list: a task there is given only to one who writes
-		// there (anyone else wouldn't see it, or couldn't change it); the
-		// space by its label, as the user, who sees the list, knows it.
-		p := tk.OwnerPlace(t.Owner)
-		if tk.Sees(p, access.AsUser(name)) {
-			return refusal.Refuse(MsgTaskAssigneeReads, name, tk.SpaceLabel(p), t.List)
+	case !tasklogic.HadAssignee(t, name):
+		if err := tk.givenRefused(user, t, name); err != nil {
+			return err
 		}
-		return refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.SpaceLabel(p), t.List)
 	}
 	tk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
 	return nil
+}
+
+// givenRefused: why user can't give the shared task t to name, nil when
+// they can: a task is given only to one who writes in its list's space
+// (WritesIn: anyone else wouldn't see it, or couldn't change it), the
+// space said by its label, as user, who sees the list, knows it. Who name
+// is there, the label and that user sees the space are of one set of
+// settings (UnderOneSet); one who doesn't (any more) is told neither.
+func (tk *Tasks) givenRefused(user access.Asker, t *access.Task, name string) (err error) {
+	p := tk.OwnerPlace(t.Owner)
+	tk.UnderOneSet(user, func(s *people.Settings) {
+		switch {
+		case !tk.SeesTasksAt(user, p):
+			err = refusal.RefuseSaid(refusal.RefusedReadOnly, tk.WriteRefused(user, p))
+		case tk.WritesIn(s, p, name):
+			err = nil
+		case len(tk.SeersAmong(s, p, []string{name})) > 0:
+			err = refusal.Refuse(MsgTaskAssigneeReads, name, tk.SpaceLabel(p), t.List)
+		default:
+			err = refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.SpaceLabel(p), t.List)
+		}
+	})
+	return err
 }
 
 // applyFollow: a write's follow: true, who writes follows the task from now

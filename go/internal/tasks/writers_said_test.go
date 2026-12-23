@@ -47,6 +47,14 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
 		}
 	}
+	// Who doesn't see the space (any more) is refused, told neither its label
+	// nor who is in it.
+	for _, who := range []string{"alice", "bob", "frank"} {
+		err := cn.ApplyAssignee(access.AsUser("dana"), &access.Task{Owner: owner, List: "todo"}, jsonobj.Obj{"assignee": json.RawMessage(`"` + who + `"`)})
+		if got, want := fmt.Sprint(err), access.MsgReadOnly.With().String(); got != want {
+			t.Errorf("dana, not in x, gives a task of it to %s: %q, want %q", who, got, want)
+		}
+	}
 	l := tasksyntax.ListInfo{Name: "todo", Owner: owner}
 	if got := cn.Access.ListMembers(l); !slices.Equal(got, []string{"alice", "bob", "frank"}) {
 		t.Errorf("x's list is seen by %v", got)
@@ -59,5 +67,27 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	}
 	if !cn.AssigneeGone(&access.Task{Owner: main.Owner, List: "todo", Assignee: "bob"}) || cn.AssigneeGone(&access.Task{Owner: main.Owner, List: "todo", Assignee: "alice"}) {
 		t.Error("a task of the main space given to bob, who reads it alone, is his")
+	}
+}
+
+// What an assistant is told of a task's assignee in the task's space is
+// told to who sees the space alone: a task read before its user was taken
+// off says no more than its name.
+func TestAnAssigneesPlaceIsToldToWhoSeesTheSpace(t *testing.T) {
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	for _, c := range []struct{ user, assignee, want string }{
+		{"frank", "alice", " (who only reads its space now: it counts as no one's)"},
+		{"frank", "dana", " (who doesn't see its list anymore: it counts as no one's)"},
+		{"frank", "bob", ""},
+		{"frank", "frank", " (the user)"},
+		{"frank", "nobody", " (who can no longer be given tasks: it counts as no one's)"},
+		{"dana", "alice", ""},
+		{"dana", "bob", ""},
+	} {
+		task := &access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: c.assignee}
+		if got := cn.AssigneeNote(task, access.AsUser(c.user)); got != c.want {
+			t.Errorf("%s is told of %s: %q, want %q", c.user, c.assignee, got, c.want)
+		}
 	}
 }

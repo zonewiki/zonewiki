@@ -791,10 +791,11 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	}
 	var lines []string
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		facts := []string{fmt.Sprintf("%d open", open[ref])}
-		if said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner, user); said != "" {
-			facts = append(facts, said)
+		said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner, user)
+		if said == "" {
+			continue // of a space the user was taken off since the lists were read
 		}
+		facts := []string{fmt.Sprintf("%d open", open[ref]), said}
 		if lists[ref].LeftOut() && lists[ref].Private() && tl.wk.Tasks.HasMine(user) {
 			facts = append(facts, "left out of My tasks")
 		}

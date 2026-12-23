@@ -55,18 +55,8 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 		}
 		facts = append(facts, "tags: "+strings.Join(tags, " "))
 	}
-	if s := tl.wk.Store.Settings(); t.Assignee != "" {
-		who := "assigned to: " + t.Assignee
-		if t.Assignee == user.Name {
-			who += " (the user)"
-		} else if !s.Assignable(t.Assignee) {
-			who += " (who can no longer be given tasks: it counts as no one's)"
-		} else if tl.wk.Tasks.AssigneeGone(t) && slices.Contains(tl.wk.Access.PlaceSeers(tl.wk.Access.OwnerPlace(t.Owner)), t.Assignee) {
-			who += " (who only reads its space now: it counts as no one's)"
-		} else if tl.wk.Tasks.AssigneeGone(t) {
-			who += " (who doesn't see its list anymore: it counts as no one's)"
-		}
-		facts = append(facts, who)
+	if t.Assignee != "" {
+		facts = append(facts, "assigned to: "+t.Assignee+tl.wk.Tasks.AssigneeNote(t, user))
 	}
 	// What it has for the user that they haven't seen. Reading it here
 	// doesn't see it for them: their own look does.

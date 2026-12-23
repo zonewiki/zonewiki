@@ -38,7 +38,6 @@ import (
 func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	// Where AsUser is called, and for whom.
 	asUserIn := []string{
-		"ApplyAssignee",  // the new assignee who doesn't write there: do they see the task's list
 		"canHaveNews",    // a user, by their seen-file: the tasks that can have news for them
 		"digestFor",      // who the morning's mail goes to: what is new for them, of what they see
 		"digestMail",     // whose turn it is in the round of those mails: a name of the settings

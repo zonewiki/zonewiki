@@ -1029,7 +1029,7 @@ func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
 		if l := lists[ref]; l.LeftOut() && l.Private() && !rq.ListHidden(l) {
-			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(l)})
+			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(rq.Who(), l)})
 		}
 	}
 	return links
@@ -1117,8 +1117,9 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		if rq.ListHidden(l) {
 			continue
 		}
-		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: sv.listLabel(l), Title: "Pinned list " + sv.listLabel(l), Href: tasksyntax.ListHref(l.Ref),
-			Pinned: true, Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(l),
+		label := sv.listLabel(user, l)
+		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: label, Title: "Pinned list " + label, Href: tasksyntax.ListHref(l.Ref),
+			Pinned: true, Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(user, l),
 			Counts: sv.wk.Tasks.KeptCountsFor(rq, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, l.Params) })})
 	}
 	return out
@@ -1128,22 +1129,26 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 // pills, More, a list's heading; listLabel in tasks.js the same in the
 // browser): its name, and for every list but the main space's the title of
 // its space before it ("Recipes / todo", one's own "Private / todo"), so
-// two lists of one name in different spaces read apart. The user sees the
-// list, so the space it names is one they are in.
-func (sv *Server) listLabel(l wiki.ListInfo) string {
+// two lists of one name in different spaces read apart. The name alone
+// where user doesn't see its space (any more: SpaceTitleTo).
+func (sv *Server) listLabel(user asker.Asker, l wiki.ListInfo) string {
 	if l.Owner.Shared() {
 		return l.Name
 	}
-	return sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner)) + " / " + l.Name
+	if title := sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user); title != "" {
+		return title + " / " + l.Name
+	}
+	return l.Name
 }
 
 // groupSpaceTitle: what the screen calls the space of a group's list l,
-// for the tooltip that says only its members see it; "" for any other.
-func (sv *Server) groupSpaceTitle(l wiki.ListInfo) string {
+// for the tooltip that says only its members see it; "" for any other,
+// and where user doesn't see it (any more: SpaceTitleTo).
+func (sv *Server) groupSpaceTitle(user asker.Asker, l wiki.ListInfo) string {
 	if l.Group() == "" {
 		return ""
 	}
-	return sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner))
+	return sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user)
 }
 
 // TasksMore: the switcher's last pill, More: the lists the user sees and
@@ -1176,7 +1181,8 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	for _, l := range sv.wk.Tasks.PinnedListsFor(rq) {
 		isPinned[l.Ref] = true
 	}
-	more := &TasksMore{Label: "More"}
+	more, user := &TasksMore{Label: "More"}, rq.Who()
+	labels := map[string]string{} // by the list's ref, each worked out once
 	any := false
 	rest := make([]wiki.ListInfo, 0, len(lists))
 	for _, l := range lists {
@@ -1186,6 +1192,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		any = true
 		if !isPinned[l.Ref] {
 			rest = append(rest, l)
+			labels[l.Ref] = sv.listLabel(user, l)
 		}
 	}
 	if !any {
@@ -1197,13 +1204,12 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		if c := cmp.Compare(btoi(!a.Owner.Shared()), btoi(!b.Owner.Shared())); c != 0 {
 			return c
 		}
-		if c := strings.Compare(strings.ToLower(sv.listLabel(a)), strings.ToLower(sv.listLabel(b))); c != 0 {
+		if c := strings.Compare(strings.ToLower(labels[a.Ref]), strings.ToLower(labels[b.Ref])); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Ref, b.Ref)
 	})
 	// Which of them are the user's.
-	user := rq.Who()
 	var has map[string]bool
 	if sv.wk.Access.PrivateFolder(user) != "" {
 		has = map[string]bool{}
@@ -1214,8 +1220,8 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		}
 	}
 	for _, l := range rest {
-		p := TaskPlace{Key: "list:" + l.Ref, Label: sv.listLabel(l), Title: "List " + sv.listLabel(l), Href: tasksyntax.ListHref(l.Ref),
-			Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(l), Current: place == "list:"+l.Ref}
+		p := TaskPlace{Key: "list:" + l.Ref, Label: labels[l.Ref], Title: "List " + labels[l.Ref], Href: tasksyntax.ListHref(l.Ref),
+			Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(user, l), Current: place == "list:"+l.Ref}
 		if p.Current {
 			more.Label, more.Current = p.Label, true
 		}

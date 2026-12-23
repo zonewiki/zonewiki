@@ -131,7 +131,7 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
 	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
-		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
+		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(rq.Who(), l), "list:"+l.Ref // the name as the list has it, with its space
 		// Backlinks: the pages that embed the list, as a page's are; where the
 		// listing they go by failed, said in their place (links_unread).
 		if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {

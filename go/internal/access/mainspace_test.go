@@ -315,10 +315,10 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 			t.Errorf("%s writes %s: %v, want %v", c.who, c.slug, got, c.want)
 		}
 	}
-	if got := ac.GuideWhose("devs/AGENTS"); got != "the guide of the space devs, written by its owners" {
+	if got := ac.GuideWhose("devs/AGENTS", AsUser("alice")); got != "the guide of the space devs, written by its owners" {
 		t.Errorf("whose: %q", got)
 	}
-	if ac.GuideWhose("main/wiki-guide") != "" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
+	if ac.GuideWhose("main/wiki-guide", AsUser("alice")) != "" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
 		t.Error("the wiki's guide is said as a space's, or the main space's guide as the wiki's")
 	}
 }

@@ -378,11 +378,15 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 // GuideWhose: whose a guide kept at the page slug is, for an assistant
 // that is given it: "" for the wiki's guide, "the guide of the space
 // Recipes, written by its owners" for a space's, "your own guide" in a
-// personal space.
-func (ac *Access) GuideWhose(slug string) string {
+// personal space. Of a space user doesn't see (any more: SpaceTitleTo) it
+// names none: "the guide of a space, written by its owners".
+func (ac *Access) GuideWhose(slug string, user Asker) string {
 	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone, place.OfSpace:
-		return "the guide of the space " + ac.SpaceTitle(p) + ", written by its owners"
+		if title := ac.SpaceTitleTo(p, user); title != "" {
+			return "the guide of the space " + title + ", written by its owners"
+		}
+		return "the guide of a space, written by its owners"
 	case place.OfUser:
 		return "your own guide"
 	}
@@ -450,10 +454,21 @@ func (ac *Access) ListMembersTo(l tasksyntax.ListInfo, user Asker) []string {
 // people it comes to, and its folder as the wiki's layout keeps it)
 // ("" for a page of a main space everyone is in): what an assistant must
 // know before it quotes the page elsewhere, or links to it from a page more
-// people read. "" for a page user doesn't see (any more: toldOfOneSet).
-func (ac *Access) PageSeenBy(slug string, user Asker) string {
-	return toldOfOneSet(ac, user, func() bool { return ac.CanSee(user, slug) }, func() string { return ac.pageSeenBy(slug) })
+// people read. For a page user doesn't see (any more) it says that alone,
+// naming nothing, as "" would read as everyone's.
+func (ac *Access) PageSeenBy(slug string, user Asker) (said string) {
+	ac.UnderOneSet(user, func(*people.Settings) {
+		said = "\nseen by: " + notYoursSaid + ". Not for any other page or task"
+		if ac.CanSee(user, slug) {
+			said = ac.pageSeenBy(slug)
+		}
+	})
+	return said
 }
+
+// notYoursSaid: what an assistant is told in place of who sees a page or a
+// list that its user doesn't see any more.
+const notYoursSaid = "others, not the user any more"
 
 // pageSeenBy: PageSeenBy's words, whoever asks.
 func (ac *Access) pageSeenBy(slug string) string {
@@ -487,10 +502,16 @@ func (ac *Access) folderSaid(p place.Place, lead string) string {
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~/alice/)", ~/alice/home/ in format 4; "" where
-// user doesn't see its tasks (any more: toldOfOneSet).
-func (ac *Access) ListSeenBy(owner Owner, user Asker) string {
-	return toldOfOneSet(ac, user, func() bool { return ac.SeesTasksAt(user, ac.OwnerPlace(owner)) }, func() string { return ac.listSeenBy(owner) })
+// private list, in spaces/~/alice/)", ~/alice/home/ in format 4;
+// notYoursSaid where user doesn't see its tasks (any more).
+func (ac *Access) ListSeenBy(owner Owner, user Asker) (said string) {
+	ac.UnderOneSet(user, func(*people.Settings) {
+		said = notYoursSaid
+		if ac.SeesTasksAt(user, ac.OwnerPlace(owner)) {
+			said = ac.listSeenBy(owner)
+		}
+	})
+	return said
 }
 
 // listSeenBy: ListSeenBy's words, whoever asks.

@@ -42,6 +42,12 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 		t.Errorf("the shell names %v, %v", sh.Groups, sh.SpaceLabels)
 	}
 	dev := wiki.ListInfo{Name: "todo", Ref: "dev/todo", Owner: taskmodel.SpaceOwner("dev")}
+	for who, want := range map[string][2]string{"alice": {"todo", ""}, "bob": {"dev / todo", "dev"}} {
+		user := access.AsUser(who)
+		if got := [2]string{sv.listLabel(user, dev), sv.groupSpaceTitle(user, dev)}; got != want {
+			t.Errorf("%s reads dev's list as %q, want %q", who, got, want)
+		}
+	}
 	if c := sv.listChoiceOf(alice, dev, ""); c.SpaceTitle != "" || len(c.Members) != 0 {
 		t.Errorf("alice is told of dev's list: %q, %q", c.SpaceTitle, c.Members)
 	}

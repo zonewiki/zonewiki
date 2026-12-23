@@ -506,7 +506,10 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	if !ac.GuidePage(slug) || ac.UnderBoth(user, func(u Asker) bool { return ac.writesGuide(p, u) }) {
 		return msgGuideUnreadWhy.With()
 	}
-	return MsgSpaceGuide.With(ac.SpaceTitle(p))
+	if title := ac.SpaceTitleTo(p, user); title != "" {
+		return MsgSpaceGuide.With(title)
+	}
+	return ac.WriteRefused(user, p) // taken off the space since the writes were asked
 }
 
 // ReadOnly: user sees the page slug but may not change it: a viewer, or
