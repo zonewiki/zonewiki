@@ -2,10 +2,11 @@ package store
 
 // The helpers the store's own tests call: a store alone (testStore), made
 // as the wiki's testWiki makes a wiki, but without one: no main space, and
-// hooks that do nothing.
+// hooks that do nothing; and one started (startedStore, startedGitStore).
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -29,6 +31,54 @@ func testStore(t testing.TB, pages map[string]string) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settleStore(st) })
+	return st
+}
+
+// startedStore: testStore's store after its start (StartFolder), as the
+// other packages' helpers make theirs: a wiki with main/, and these pages
+// put in it (a rel without .md → text, each in a space's store; pages
+// under main/secret/ are not for sharing). Started without git: main/ is
+// a plain folder, where GitSetup makes no repository (startedGitStore).
+func startedStore(t testing.TB, pages map[string]string) *Store {
+	t.Helper()
+	return startStore(t, pages, false)
+}
+
+// startedGitStore: startedStore, started with git: main/ is a repository
+// with its first commit, the wiki's folder none. git is off again after,
+// as testStore leaves it, for the test to turn on.
+func startedGitStore(t testing.TB, pages map[string]string) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	return startStore(t, pages, true)
+}
+
+// startStore: startedStore, git on or off while it starts.
+func startStore(t testing.TB, pages map[string]string, git bool) *Store {
+	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
+	caps := st.Cfg.Caps
+	if git {
+		st.Cfg.Caps = gitCaps(true)
+	}
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	st.Cfg.Caps = caps
+	if err := st.PagesByHand(pages); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 
