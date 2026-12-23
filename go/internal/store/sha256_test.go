@@ -8,16 +8,16 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// sha256Repo: a wiki with git whose repository names its objects by
+// sha256Repo: a wiki with git whose main/ is a repository that names its objects by
 // SHA-256 (64 hex digits), and its storeGitWrites.
 func sha256Repo(t *testing.T) (*Store, storeGitWrites) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	if r := st.RunGit("init", "-q", "--object-format=sha256"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("init", "-q", "--object-format=sha256"); r.Code != 0 {
 		t.Skip("no SHA-256 repositories here: ", r.Stderr)
 	}
 	st.SetCommitter()

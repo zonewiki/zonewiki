@@ -11,17 +11,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// deletedHistoryRepo: a store with git on and a repository of its own, no
-// commit yet, and the helpers that commit a change to it.
+// deletedHistoryRepo: gitStoreRepo's wiki, and the helpers that commit a
+// change to main/.
 func deletedHistoryRepo(t *testing.T) (*Store, storeGitWrites) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := testStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	return st, storeGitWrites{t}
+	return gitStoreRepo(t), storeGitWrites{t}
 }
 
 // Head: the commit HEAD is at; on a branch with none while another branch
@@ -34,7 +28,7 @@ func TestHeadOfARepository(t *testing.T) {
 	if after := commitsHead(t, st); after == before || len(after) != 40 || len(before) != 40 {
 		t.Errorf("head %q, then %q", before, after)
 	}
-	if r := st.RunGit("symbolic-ref", "HEAD", "refs/heads/unborn"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("symbolic-ref", "HEAD", "refs/heads/unborn"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if h, err := portHeadErr(st); h != "" || err == nil {
@@ -67,7 +61,7 @@ func TestRemovalsSinceWholeThenNew(t *testing.T) {
 		t.Errorf("since: %+v %v", rs, err)
 	}
 	// A commit off the history (as after a rewrite): no version in it.
-	off := strings.TrimSpace(st.RunGitEnv(time.Minute, "off\n", nil, "-c", "user.name=x", "-c", "user.email=x@zone", "commit-tree", wrote+"^{tree}").Stdout)
+	off := strings.TrimSpace(gitStoreMain(st).RunGitEnv(time.Minute, "off\n", nil, "-c", "user.name=x", "-c", "user.email=x@zone", "commit-tree", wrote+"^{tree}").Stdout)
 	if rs, err = portRemovals(st, off); !errors.Is(err, storage.ErrNoVersion) {
 		t.Errorf("after a rewrite (%s): %+v %v", off, rs, err)
 	}
@@ -211,11 +205,11 @@ func deletedHistoryLoseTree(t *testing.T, st *Store, sha, dir string) {
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack still runs")
 	}
-	tree := strings.TrimSpace(st.RunGit("rev-parse", sha+":"+dir).Stdout)
+	tree := strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", sha+":"+dir).Stdout)
 	if len(tree) != 40 {
 		t.Fatalf("no tree %s:%s", sha, dir)
 	}
-	if err := os.Remove(filepath.Join(st.Cfg.Data, ".git", "objects", tree[:2], tree[2:])); err != nil {
+	if err := os.Remove(filepath.Join(gitStoreMain(st).dir(), ".git", "objects", tree[:2], tree[2:])); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -267,7 +261,7 @@ func TestRemovalsRefuseWhereTheRenameCantBeRead(t *testing.T) {
 	g.remove(st, "p.md")
 	g.write(st, "p.md", "# P\nsome text that stays the same\n")
 	g.write(st, "d/x.md", "# X\n")
-	writePage(t, st, "d/y.md")
+	writePage(t, st, "main/d/y.md")
 	if err := os.Rename(g.at(st, "p.md"), g.at(st, "q.md")); err != nil {
 		t.Fatal(err)
 	}

@@ -516,7 +516,8 @@ func TestAStoreOtherThanGitsClosedPagesRefuse(t *testing.T) {
 			opened++
 			return &openStoreSized{openStoreFake: &openStoreFake{}}, nil
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
+	opened = 0 // the start's own reads
 	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	if _, _, err := pages.Read(context.Background(), "main/a"); !errors.Is(err, storage.ErrNotExist) || opened != 1 {
 		t.Fatalf("before ClosePages: %v, %d opened", err, opened)

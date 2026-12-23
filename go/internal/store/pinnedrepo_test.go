@@ -19,21 +19,16 @@ func pinnedFindGit(dir string, args ...string) gitrepo.Result {
 	return gitrepo.Repo{Dir: dir, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
 }
 
-// pinnedStoreOuter: a store whose wiki is the folder "wiki" of a git
-// repository (outer) that holds a commit of its own (secret.md, "outer
-// secret"); the wiki has a repository and a commit of its own, and then
-// damage makes its .git one git doesn't take for a repository. Returns the
-// store and outer.
+// pinnedStoreOuter: a started wiki with a page committed in main/, whose
+// folder then comes to lie in a git repository (outer: the folder above
+// it, the test's own) that holds a commit of its own (secret.md, "outer
+// secret"); then damage makes main/'s .git one git doesn't take for a
+// repository. Returns the store and outer.
 func pinnedStoreOuter(t *testing.T, damage func(git string) error) (*Store, string) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	outer := filepath.Join(t.TempDir(), "outer")
-	wiki := filepath.Join(outer, "wiki")
-	if err := os.MkdirAll(wiki, 0o777); err != nil {
-		t.Fatal(err)
-	}
+	st := gitStoreRepo(t)
+	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
+	outer := filepath.Dir(st.Cfg.Data)
 	if err := os.WriteFile(filepath.Join(outer, "secret.md"), []byte("outer secret\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -43,27 +38,16 @@ func pinnedStoreOuter(t *testing.T, damage func(git string) error) (*Store, stri
 			t.Fatalf("outer git %v: %v %s", args, err, out)
 		}
 	}
-	// A raw store: a wiki's folder before its start, with a repository of its own inside another.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
+	if err := st.WikiFolderError(); err != nil {
+		t.Fatalf("refused before the damage: %v", err)
 	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Data, st.Cfg.Caps.History = wiki, true
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if err := damage(filepath.Join(wiki, ".git")); err != nil {
+	if err := damage(filepath.Join(gitStoreMain(st).dir(), ".git")); err != nil {
 		t.Fatal(err)
 	}
 	return st, outer
 }
 
-// pinnedStoreCheck: with the wiki's .git damaged, a read, a commit and
+// pinnedStoreCheck: with main/'s .git damaged, a read, a commit and
 // the start fail, and the repository around the wiki is neither read nor
 // written.
 func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
@@ -73,16 +57,16 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 		return string(out)
 	}
 	head, config := outerGit("rev-parse", "HEAD"), outerGit("config", "--list", "--local")
-	if r := st.RunGit("log", "--format=%s"); r.Code == 0 {
+	if r := gitStoreMain(st).RunGit("log", "--format=%s"); r.Code == 0 {
 		t.Errorf("a read answered: %q", r.Stdout)
 	}
-	if r := st.RunGit("show", "HEAD:secret.md"); r.Code == 0 || strings.Contains(r.Stdout, "outer secret") {
+	if r := gitStoreMain(st).RunGit("show", "HEAD:secret.md"); r.Code == 0 || strings.Contains(r.Stdout, "outer secret") {
 		t.Errorf("the outer repository's file was read: %+v", r)
 	}
 	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md"}); err == nil {
 		t.Errorf("a page's log answered: %+v", log)
 	}
-	b := filepath.Join(outer, "wiki", "b.md")
+	b := filepath.Join(gitStoreMain(st).dir(), "b.md")
 	if err := os.WriteFile(b, []byte("# B\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +94,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	}
 }
 
-// A wiki's .git that git doesn't take for a repository (a garbage HEAD,
+// A space's .git that git doesn't take for a repository (a garbage HEAD,
 // an empty folder: an unmounted mount point, a .git file naming a
 // repository that isn't there) is git's error for every git the store
 // runs: none finds the repository around the wiki's folder and reads from

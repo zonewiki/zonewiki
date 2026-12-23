@@ -3,7 +3,6 @@ package store
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -13,26 +12,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// pageHistoryRepo: a store with git on, its wiki a repository with its
-// first commit, for the tests of a page's history (pagehistory.go).
-func pageHistoryRepo(t *testing.T) *Store {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := testStore(t, nil)
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	return st
-}
-
-// pageHistoryWrite writes text to the file rel and, with a message,
+// pageHistoryWrite writes text to the file rel of main/ and, with a message,
 // commits it; its commit's id ("" without a message).
 func pageHistoryWrite(t *testing.T, st *Store, rel, text, message string) string {
 	t.Helper()
-	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(gitStoreMain(st).dir(), filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +35,7 @@ func pageHistoryWrite(t *testing.T, st *Store, rel, text, message string) string
 // pageHistoryHead: the commit HEAD is at.
 func pageHistoryHead(t *testing.T, st *Store) string {
 	t.Helper()
-	r := st.RunGit("rev-parse", "HEAD")
+	r := gitStoreMain(st).RunGit("rev-parse", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -61,13 +45,13 @@ func pageHistoryHead(t *testing.T, st *Store) string {
 // pageHistoryRename renames the file from to to and commits it; the commit.
 func pageHistoryRename(t *testing.T, st *Store, from, to string) string {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(filepath.Join(st.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(gitStoreMain(st).dir(), filepath.FromSlash(to))), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if r := st.RunGit("mv", from, to); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("mv", from, to); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if r := st.RunGit("commit", "-q", "-m", "Rename "+from); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("commit", "-q", "-m", "Rename "+from); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	return pageHistoryHead(t, st)
@@ -77,7 +61,7 @@ func pageHistoryRename(t *testing.T, st *Store, from, to string) string {
 // did to it, at most Max, from before a commit on; no rename followed.
 func TestFileLogReadsOneFilesCommits(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	first := pageHistoryWrite(t, st, "a.md", "# A\none\n", "Create a")
 	second := pageHistoryWrite(t, st, "a.md", "# A\ntwo\nthree\n", "Update a")
 	pageHistoryWrite(t, st, "b.md", "# B\n", "Create b")
@@ -114,9 +98,9 @@ func TestFileLogReadsOneFilesCommits(t *testing.T) {
 // A log git couldn't give is an error, not a file without commits.
 func TestFileLogSaysWhenGitCant(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(gitStoreMain(st).dir(), ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md"}); err == nil {
@@ -128,7 +112,7 @@ func TestFileLogSaysWhenGitCant(t *testing.T) {
 // renamed nothing has none, and none asked reads none.
 func TestChangesFindTheMovesOfSeveralCommits(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	created := pageHistoryWrite(t, st, "a.md", "# A\nsome text to find again\n", "Create a")
 	moved := pageHistoryRename(t, st, "a.md", "b/a.md")
 	cs, err := portChangesOf(st, []string{created, moved}, true)
@@ -149,7 +133,7 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	t.Helper()
 	pageHistoryWrite(t, st, "a.md", "# A\none\nsome lines to keep it the same file\nand more of them\n", "Create a")
 	pageHistoryWrite(t, st, "a.md", "# A\ntwo\nsome lines to keep it the same file\nand more of them\n", "Update a")
-	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	a, b := filepath.Join(gitStoreMain(st).dir(), "a.md"), filepath.Join(gitStoreMain(st).dir(), "b.md")
 	if err := os.Rename(a, b); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +188,7 @@ func pageHistoryKeys(m map[string]string) []string {
 // made each a "Binary files … differ" and its counts 0.
 func TestPageDiffsIgnoreACommittedGitattributes(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	pageHistoryWrite(t, st, ".gitattributes", "*.md -diff\n", "Attributes")
 	pageHistoryDiffsRaw(t, pageHistoryDiffs(t, st))
 }
@@ -215,13 +199,13 @@ func TestPageDiffsIgnoreACommittedGitattributes(t *testing.T) {
 // keeps reading: it writes that file itself).
 func TestPageDiffsIgnoreTheRepositorysDiffPrograms(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	for _, kv := range [][2]string{{"diff.external", "echo EXTERNAL"}, {"diff.shout.textconv", "tr a-z A-Z <"}} {
-		if r := st.RunGit("config", kv[0], kv[1]); r.Code != 0 {
+		if r := gitStoreMain(st).RunGit("config", kv[0], kv[1]); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
-	info := filepath.Join(st.Cfg.Data, ".git", "info", "attributes")
+	info := filepath.Join(gitStoreMain(st).dir(), ".git", "info", "attributes")
 	old, _ := os.ReadFile(info)
 	if err := os.WriteFile(info, append(old, "*.md diff=shout\n"...), 0o666); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 // as a log of the one file gives them.
 func TestLogSinceIsEachFilesCommitsFromTheOldest(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	a1 := pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
 	b1 := pageHistoryWrite(t, st, "b.md", "# B\n", "Create b")
 	a2 := pageHistoryWrite(t, st, "a.md", "# A\ntwo\n", "Update a")
@@ -42,13 +42,13 @@ func TestLogSinceIsEachFilesCommitsFromTheOldest(t *testing.T) {
 // an error: never a log without the commits.
 func TestLogSinceShowsAMergeAndRefusesWithoutGit(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	base := pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if r := st.RunGit("checkout", "-q", "-b", "side"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("checkout", "-q", "-b", "side"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	pageHistoryWrite(t, st, "b.md", "# B\n", "Create b")
-	if r := st.RunGit("checkout", "-q", "-"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("checkout", "-q", "-"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	pageHistoryWrite(t, st, "c.md", "# C\n", "Create c")
@@ -56,14 +56,14 @@ func TestLogSinceShowsAMergeAndRefusesWithoutGit(t *testing.T) {
 	if log, err := portChanges(st, ask); err != nil || len(log) != 1 {
 		t.Fatalf("before the merge: %v %v", log, err)
 	}
-	if r := st.RunGit("merge", "-q", "--no-ff", "--no-edit", "side"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("merge", "-q", "--no-ff", "--no-edit", "side"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	log, err := portChanges(st, ask)
 	if merges := slices.ContainsFunc(log, func(c storage.Change) bool { return len(c.Parents) > 1 }); err != nil || !merges {
 		t.Errorf("a merge in the range: %v %v", log, err)
 	}
-	bare := testStore(t, nil)
+	bare := startedStore(t, nil)
 	if log, err := portChanges(bare, ask); err == nil {
 		t.Errorf("no repository: %v", log)
 	}
@@ -74,7 +74,7 @@ func TestLogSinceShowsAMergeAndRefusesWithoutGit(t *testing.T) {
 // is an error, so the caller passes it over.
 func TestLogAfterCountsFromTheFurthestFromHead(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	first := pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
 	second := pageHistoryWrite(t, st, "a.md", "# A\ntwo\n", "Update a")
 	third := pageHistoryWrite(t, st, "a.md", "# A\nthree\n", "Update a again")

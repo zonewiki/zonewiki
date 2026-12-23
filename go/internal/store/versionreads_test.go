@@ -17,7 +17,7 @@ import (
 // (moved), one commit each.
 func versionReadsRepo(t *testing.T) (st *Store, wrote, changed, moved string) {
 	t.Helper()
-	st = pageHistoryRepo(t)
+	st = gitStoreRepo(t)
 	text := "# A\nsome lines to keep it the same file\nand more of them\n"
 	wrote = pageHistoryWrite(t, st, "a.md", text, "Create a")
 	pageHistoryWrite(t, st, "u.bin", "one\r\ntwo\r\n", "Upload u")
@@ -64,7 +64,7 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 // failing the test where it can't say.
 func versionReadsChange(t *testing.T, st *Store, sha string) storage.Change {
 	t.Helper()
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestVersionReadsRefuseWhereTheHistoryCant(t *testing.T) {
 	})
 	t.Run(".git gone", func(t *testing.T) {
 		st, wrote, changed, moved := versionReadsRepo(t)
-		if err := os.Rename(filepath.Join(st.Cfg.Data, ".git"), filepath.Join(st.Cfg.Data, ".git-away")); err != nil {
+		if err := os.Rename(filepath.Join(gitStoreMain(st).dir(), ".git"), filepath.Join(gitStoreMain(st).dir(), ".git-away")); err != nil {
 			t.Fatal(err)
 		}
 		if wrong := versionReadsNone(st, wrote, changed, moved); len(wrong) > 0 {
@@ -149,7 +149,7 @@ func TestVersionReadsRefuseWhereTheHistoryCant(t *testing.T) {
 func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 	st, _, changed, moved := versionReadsRepo(t)
 	deletedHistoryFailingGit(t, "--no-walk")
-	if h, ctx, cancel, err := st.history(); err != nil {
+	if h, ctx, cancel, err := portHistory(st); err != nil {
 		t.Fatal(err)
 	} else if c, err := h.Change(ctx, storage.Version(changed)); err == nil {
 		t.Errorf("Change: %+v", c)
@@ -172,12 +172,12 @@ func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 // each parent's files, each file once, did.
 func TestFilesOfAMergeListEachFileOnce(t *testing.T) {
 	t.Parallel()
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	text := "# X\nsome lines to keep it the same file\nand more of them\n"
 	pageHistoryWrite(t, st, "x.md", text, "Create x")
 	git := func(args ...string) {
 		t.Helper()
-		if r := st.RunGit(args...); r.Code != 0 {
+		if r := gitStoreMain(st).RunGit(args...); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
@@ -212,7 +212,7 @@ func TestFilesOfAMergeListEachFileOnce(t *testing.T) {
 // a 12 ms diff-tree failed now and then (2026-12-13: 258.8 ms against
 // 253.6 ms); a second still catches the 5 s.
 func TestChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
-	st := pageHistoryRepo(t)
+	st := gitStoreRepo(t)
 	n := 400
 	var b strings.Builder
 	for i := range n {
@@ -220,13 +220,13 @@ func TestChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 		fmt.Fprintf(&b, "commit refs/heads/main\ncommitter a <a@b> %d +0000\ndata 1\nx\n", 1700000000+i)
 		fmt.Fprintf(&b, "M 100644 inline a.md\ndata %d\n%s\n", len(text), text)
 	}
-	if r := st.RunGitIn(time.Minute, b.String(), "fast-import", "--quiet"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGitIn(time.Minute, b.String(), "fast-import", "--quiet"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	versionReadsGit(t, st, "symbolic-ref", "HEAD", "refs/heads/main")
 	shas := strings.Fields(versionReadsGit(t, st, "rev-list", "HEAD"))
 	start := time.Now()
-	if r := st.RunGitIn(time.Minute, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGitIn(time.Minute, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	one := time.Since(start)
@@ -254,7 +254,7 @@ func TestChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 // test where git does.
 func versionReadsGit(t *testing.T, st *Store, args ...string) string {
 	t.Helper()
-	r := st.RunGit(args...)
+	r := gitStoreMain(st).RunGit(args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}

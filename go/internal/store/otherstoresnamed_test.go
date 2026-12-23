@@ -225,20 +225,6 @@ func TestLandRefusesHidingWithoutSettings(t *testing.T) {
 	}
 }
 
-// Under one store the rule reads nothing: a message naming any space's
-// path lands as before, nothing logged.
-func TestLandWritesOneStoreNamesAnything(t *testing.T) {
-	st := gitUnstartedRepo(t)
-	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	var err error
-	logged := openStoreStderr(t, func() {
-		_, err = st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit dev/x and ~/alice/home/y", Writes: []storage.Write{routedText("a.md", "a\n")}})
-	})
-	if err != nil || logged != "" {
-		t.Errorf("%v, logged %q", err, logged)
-	}
-}
-
 // A sequence whose later part names another store's rel is refused
 // whole before its first part lands, on a wiki a test split: neither
 // store changed, no intent left.

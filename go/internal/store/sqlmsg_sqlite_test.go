@@ -20,7 +20,10 @@ func TestOnSQLiteACommitsMessageIsStoredAsWritten(t *testing.T) {
 		"Edit main/a: as dev/x, from ~/alice/home/salary",
 		"Edit main/a\n\nAssistant: claude\nSource: https://zone.example/dev/plan",
 	} {
-		v := x5Land(t, st, message, storage.Write{Rel: "main/a.md", Text: &text})
+		var v string
+		if logged := openStoreStderr(t, func() { v = x5Land(t, st, message, storage.Write{Rel: "main/a.md", Text: &text}) }); logged != "" {
+			t.Errorf("%q logged %q, want nothing", message, logged)
+		}
 		cs, err := portChangesOf(st, []string{v}, false)
 		if err != nil {
 			t.Fatal(err)

@@ -15,8 +15,8 @@ import (
 // branch with no commit, as in a repository just made.
 func commitsUnborn(t *testing.T, st *Store) {
 	t.Helper()
-	for _, ref := range strings.Fields(st.RunGit("for-each-ref", "--format=%(refname)").Stdout) {
-		if r := st.RunGit("update-ref", "-d", ref); r.Code != 0 {
+	for _, ref := range strings.Fields(gitStoreMain(st).RunGit("for-each-ref", "--format=%(refname)").Stdout) {
+		if r := gitStoreMain(st).RunGit("update-ref", "-d", ref); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
@@ -32,7 +32,7 @@ func TestHeadWithoutACommit(t *testing.T) {
 	if sha, err := portHeadErr(st); sha != "" || err != nil {
 		t.Errorf("a repository without a commit: %q %v", sha, err)
 	}
-	head := filepath.Join(st.Cfg.Data, ".git", "HEAD")
+	head := filepath.Join(gitStoreMain(st).dir(), ".git", "HEAD")
 	if err := os.WriteFile(head, []byte(strings.Repeat("0123456789", 4)+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestCommittedSinceCountsAnEmptyCommit(t *testing.T) {
 	since := commitsHead(t, st)
 	git := func(args ...string) {
 		t.Helper()
-		if r := st.RunGitEnv(time.Minute, "", nil, append([]string{"-c", "user.name=x", "-c", "user.email=x@zone"}, args...)...); r.Code != 0 {
+		if r := gitStoreMain(st).RunGitEnv(time.Minute, "", nil, append([]string{"-c", "user.name=x", "-c", "user.email=x@zone"}, args...)...); r.Code != 0 {
 			t.Fatalf("git %v: %s", args, r.Stderr)
 		}
 	}
@@ -96,7 +96,7 @@ func TestCommittedSinceCountsAnEmptyCommit(t *testing.T) {
 }
 
 // NoRepository: a folder with no .git where GitSetup set none up has none;
-// a .git that can't be looked at is an error; once GitSetup found or made
+// a .git that can't be looked at is an error; once GitSetup found
 // the repository, a .git gone is no proof of none, for that folder only;
 // noRepositoryOf answers for the folder it was bound to.
 func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
@@ -104,20 +104,24 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	if none, err := st.NoRepository(""); !none || err != nil {
+	if none, err := st.NoRepository(mainStore); !none || err != nil {
 		t.Errorf("no .git, none set up: %v %v", none, err)
 	}
-	dotGit := filepath.Join(st.Cfg.Data, ".git")
+	dotGit := filepath.Join(gitStoreMain(st).dir(), ".git")
 	if err := os.Symlink(".git", dotGit); err != nil {
 		t.Fatal(err)
 	}
-	if none, err := st.NoRepository(""); none || err == nil {
+	if none, err := st.NoRepository(mainStore); none || err == nil {
 		t.Errorf("a .git that can't be looked at: %v %v", none, err)
 	}
 	if err := os.Remove(dotGit); err != nil {
 		t.Fatal(err)
+	}
+	// Made here, as GitSetup makes none in a space's folder: it finds it.
+	if r := gitStoreMain(st).RunGitIn(time.Minute, "", "init", "-q"); r.Code != 0 {
+		t.Fatal(r.Stderr)
 	}
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -125,13 +129,13 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil {
 		t.Fatal(err)
 	}
-	if none, err := st.NoRepository(""); none || err != nil {
+	if none, err := st.NoRepository(mainStore); none || err != nil {
 		t.Errorf(".git gone after GitSetup: %v %v", none, err)
 	}
 	data := st.Cfg.Data
-	bound := st.repoOf("").noRepositoryOf(data)
+	bound := gitStoreMain(st).noRepositoryOf(gitStoreMain(st).dir())
 	st.Cfg.Data = t.TempDir()
-	if none, err := st.NoRepository(""); !none || err != nil {
+	if none, err := st.NoRepository(mainStore); !none || err != nil {
 		t.Errorf("another folder, none set up there: %v %v", none, err)
 	}
 	// The hook the git store is opened with stays bound to its own folder.

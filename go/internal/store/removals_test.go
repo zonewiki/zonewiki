@@ -40,7 +40,7 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 	if len(asked) == 0 {
 		return texts, true
 	}
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return texts, false
 	}
@@ -71,7 +71,7 @@ func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if !history.ShaRE.MatchString(sha) {
 		return "", "", false
 	}
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return "", "", false
 	}

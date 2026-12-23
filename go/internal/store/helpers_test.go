@@ -24,6 +24,8 @@ import (
 // settings testWiki writes, the config pointed at it with git off, the
 // settings in effect; its hooks do nothing (New refuses nil ones). When
 // the test ends, a pack it started has ended, so that its folder can go.
+// A folder never started: only for what a wiki is before its start
+// (startedStore for any other).
 func testStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
 	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})

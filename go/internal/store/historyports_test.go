@@ -1,20 +1,38 @@
 package store
 
 import (
+	"context"
 	"io"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
-// The reads of the store's own History (storage.History, as st.history
+// The reads of a store's own History (storage.History, as portHistory
 // opens it) the tests of the removed string readers (Head, IsAncestor,
 // CommittedSince, GitShow, GitBlob, LatestShas, NewestFirst, HistorySince,
 // OldestCommit, RemovalsSince, LastRemoval) ask now: each a plain call,
 // the error it answers handed on, no refusal of its own.
 
+// portHistory: the history the tests' reads are asked of, and a context
+// within GitTimeout to ask it in: main/'s of a started wiki on git, opened
+// as the git store's is (storeHistory; rels are the repository's, without
+// main/), the whole wiki's (Store.history) on a store that keeps it whole.
+func portHistory(st *Store) (h storage.History, ctx context.Context, cancel context.CancelFunc, err error) {
+	if openStore != nil {
+		return st.history()
+	}
+	main := gitStoreMain(st)
+	ctx, cancel = context.WithTimeout(context.Background(), history.GitTimeout)
+	if h, err = storeHistory(main.dir(), &main.drafts); err != nil {
+		cancel()
+	}
+	return h, ctx, cancel, err
+}
+
 // portHeadErr: History's Head; an error where it couldn't say.
 func portHeadErr(st *Store) (storage.Version, error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return "", err
 	}
@@ -35,7 +53,7 @@ func commitsHead(t *testing.T, st *Store) string {
 
 // portChanges: the versions History's Log picks for ask, newest first.
 func portChanges(st *Store, ask storage.LogAsk) (out []storage.Change, err error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +75,9 @@ func portIDs(st *Store, ask storage.LogAsk) ([]string, error) {
 	return ids, err
 }
 
-// portText: History's TextAt of rel (relative to the wiki) at version v.
+// portText: History's TextAt of rel (relative to main/) at version v.
 func portText(st *Store, v, rel string) (string, error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return "", err
 	}
@@ -69,7 +87,7 @@ func portText(st *Store, v, rel string) (string, error) {
 
 // portBlob: History's OpenAt of rel at version v, read whole.
 func portBlob(st *Store, v, rel string) ([]byte, error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return nil, err
 	}
@@ -89,10 +107,10 @@ func portRemoval(st *Store, rm storage.Removal) Removal {
 		Path: rm.Rel, To: rm.To}
 }
 
-// portRemovals: History's Deleted of the whole wiki after the version
+// portRemovals: History's Deleted of the whole history after the version
 // after ("": from the start), as Removals, newest first.
 func portRemovals(st *Store, after string) (rs []Removal, err error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +125,7 @@ func portRemovals(st *Store, after string) (rs []Removal, err error) {
 // portRemovalsOf: History's Deleted of the one file rel, as Removals,
 // newest first.
 func portRemovalsOf(st *Store, rel string) (rs []Removal, err error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +153,7 @@ func portSince(st *Store, v string, folders ...string) ([]storage.Change, error)
 // found or not (the reads CommitsChanges, CommitsRenames and RenamedTo
 // made before R5 removed them).
 func portChangesOf(st *Store, ids []string, moves bool) (map[string]storage.Change, error) {
-	h, ctx, cancel, err := st.history()
+	h, ctx, cancel, err := portHistory(st)
 	if err != nil {
 		return nil, err
 	}

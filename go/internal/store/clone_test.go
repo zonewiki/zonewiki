@@ -457,12 +457,6 @@ func TestCloneRefusesUnlistedKey(t *testing.T) {
 	}
 	bare, _, _ := perRepoStore(t, false)
 	cloneRefusedBoth(t, bare, "main", ErrCloneNotThere)
-	whole := testStore(t, nil)
-	whole.Cfg.Caps.History = true
-	if err := whole.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	cloneRefusedBoth(t, whole, "", ErrCloneNotThere)
 }
 
 // A store table refused (a start's TakeFolder before its scan) refuses a

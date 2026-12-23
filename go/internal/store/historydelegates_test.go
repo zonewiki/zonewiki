@@ -52,7 +52,7 @@ func TestHistoryDelegatesRefuseWhereGitFails(t *testing.T) {
 func TestHistoryDelegatesRefuseWithoutTheRepository(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, removed := historyDelegatesRepo(t)
-	if err := os.Rename(filepath.Join(st.Cfg.Data, ".git"), filepath.Join(st.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(gitStoreMain(st).dir(), ".git"), filepath.Join(gitStoreMain(st).dir(), ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if sha, err := portHeadErr(st); err == nil {
@@ -162,7 +162,7 @@ func TestHistoryDelegatesTakeAParent(t *testing.T) {
 	if text, err := portText(st, string(c.Parents[0]), "a.md"); err != nil || text == "" {
 		t.Errorf("a.md at removed's parent: %q %v", text, err)
 	}
-	first := strings.TrimSpace(st.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
+	first := strings.TrimSpace(gitStoreMain(st).RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
 	if c := versionReadsChange(t, st, first); len(c.Parents) != 0 {
 		t.Errorf("the first commit's parents: %v", c.Parents)
 	}

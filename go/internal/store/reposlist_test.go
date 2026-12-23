@@ -129,7 +129,8 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 // Two writers at once, each under the settings lock shared (as first
 // writes in the server and an adopt beside it), lose no line of the list.
 func TestReposWritersLoseNoUpdate(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
+	start := len(reposListOf(t, st)) // main/'s line
 	var wg sync.WaitGroup
 	errs := make(chan error, 40)
 	for i := range 40 {
@@ -150,8 +151,8 @@ func TestReposWritersLoseNoUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if list := reposListOf(t, st); len(list) != 40 {
-		t.Errorf("%d lines on the list, want 40", len(list))
+	if list := reposListOf(t, st); len(list) != start+40 {
+		t.Errorf("%d lines on the list, want 40 more than the start's %d", len(list), start)
 	}
 }
 

@@ -48,8 +48,8 @@ func TestR6RepositoriesOfEachStore(t *testing.T) {
 	if got, err := st.Repositories(); err != nil || !slices.Equal(got, want) {
 		t.Errorf("two stores: %+v, want %+v", got, want)
 	}
-	whole := testStore(t, nil)
+	whole, _ := openStoreFaked(t)
 	if got, err := whole.Repositories(); err != nil || !slices.Equal(got, []Repository{{Key: "", Folder: "", Dir: whole.Cfg.Data}}) {
-		t.Errorf("one store: %+v", got)
+		t.Errorf("one store: %+v, %v", got, err)
 	}
 }

@@ -64,23 +64,6 @@ func TestGitDoesNotDetach(t *testing.T) {
 // tests ask git in.
 func gitStoreMain(st *Store) *repo { return st.repoOf(mainStore) }
 
-// gitStoreChanges: portChanges of main/'s history alone, as a started
-// store keeps it (rels the repository's: none of the whole wiki's).
-func gitStoreChanges(st *Store, ask storage.LogAsk) (out []storage.Change, err error) {
-	main := gitStoreMain(st)
-	h, err := storeHistory(main.dir(), &main.drafts)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
-	defer cancel()
-	err = h.Log(ctx, ask, func(c storage.Change) bool {
-		out = append(out, c)
-		return true
-	})
-	return out, err
-}
-
 // packed waits for a pack that runs to end (at most limit); false: one still runs.
 func packed(st *Store, limit time.Duration) bool {
 	for end := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
@@ -356,7 +339,7 @@ func TestLogInAFolderFillsTheLimit(t *testing.T) {
 		st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, "main", name))
 	}
 	files := func(max int) (got []string) {
-		for _, c := range must(gitStoreChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
+		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
 			for _, f := range c.Files {
 				got = append(got, f.Rel)
 			}
@@ -400,7 +383,7 @@ func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
 				want = append(want, name)
 			}
 		}
-		log := must(gitStoreChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
+		log := must(portChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
 		if len(want) == 0 {
 			if len(log) != 0 {
 				t.Errorf("%q: %+v", folders, log)
@@ -462,7 +445,7 @@ func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
 			paths = append(paths, f+"/")
 		}
 		var got []string
-		for _, c := range must(gitStoreChanges(st, storage.LogAsk{In: storage.Under(folders...)})) {
+		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under(folders...)})) {
 			got = append(got, string(c.ID))
 		}
 		commits := strings.Fields(gitStoreMain(st).RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
@@ -1101,12 +1084,12 @@ func TestNamingRefusesInAFolderOfAnotherOwner(t *testing.T) {
 	}
 }
 
-// storeGitWrites: helpers that change the test wiki's pages and commit each
+// storeGitWrites: helpers that change main/'s pages (rels in it) and commit each
 // change, as Zonewiki's page writes do (rel: a file's path in the wiki).
 type storeGitWrites struct{ t *testing.T }
 
 func (g storeGitWrites) at(st *Store, rel string) string {
-	return filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	return filepath.Join(gitStoreMain(st).dir(), filepath.FromSlash(rel))
 }
 
 func (g storeGitWrites) write(st *Store, rel, text string) {
@@ -1158,7 +1141,7 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
-	storeGitWrites{t}.write(st, "main/p.md", "# P\n")
+	storeGitWrites{t}.write(st, "p.md", "# P\n")
 	repo := gitStoreMain(st).gitRepo()
 	if repo.HasGraph() {
 		t.Fatal("a graph before the start")
@@ -1320,12 +1303,8 @@ func gitStoreRepo(t *testing.T) *Store {
 }
 
 // gitUnstartedRepo: a store before its start, its wiki's folder the
-// repository, for the tests of one store's ways that a started wiki
-// doesn't have: TestGitSidePointsTheRemote (a repository per space ignores
-// git-remote) and TestLandWritesOneStoreNamesAnything (a message naming
-// another space's path is rewritten there). Two TestPagestore... ask the
-// whole wiki's history (refused of a repository per space): their rules
-// hold for a started wiki, so they move to main/'s history and stay.
+// repository, for TestGitSidePointsTheRemote alone: a repository per space
+// ignores git-remote. It goes with that test.
 func gitUnstartedRepo(t *testing.T) *Store {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {

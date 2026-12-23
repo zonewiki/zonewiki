@@ -23,16 +23,18 @@ import (
 
 // perRepoStore: a store with git whose wiki is kept in two repositories,
 // main and dev (in that order), each folder holding an index.md of its
-// own; not set up yet (GitSetup) where setUp is false.
+// own; not set up yet (GitSetup) where setUp is false. A started wiki's
+// folder, whose table is then the test's own (SplitStores): so GitSetup
+// makes the two repositories in place, and dev needs no space's file.
 func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || openStore != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	st = testStore(t, nil)
+	st = startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	st.repos.layout = place.SpaceStores
-	st.repos.keys = []storage.StoreKey{"main", "dev"}
+	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	st.repos.namesRefused = false // as a start leaves it: another store's name is replaced
 	main, dev = st.repoOf("main"), st.repoOf("dev")
 	for _, r := range []*repo{main, dev} {
 		if err := os.MkdirAll(r.dir(), 0o777); err != nil {
