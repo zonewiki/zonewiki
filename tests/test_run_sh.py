@@ -454,13 +454,12 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     assert "gofmt -l ." in run and "go vet ./..." in run and "$gotest -race -cover -coverprofile=\"$prof\" -timeout 180m ./..." in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
     assert '-timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
-    # Every Go test run (race, no-simd, faultpoints' three: the packages, the
-    # naming and the format killed, sqlitestore's three) without
+    # Every Go test run (race, no-simd, faultpoints', sqlitestore's three) without
     # root's DAC capabilities, so the unreadable-file tests run rather than
     # skip; pytest keeps them.
     assert 'nodac="setpriv --bounding-set=-dac_override,-dac_read_search"' in run
     assert run.count("setpriv") == 1
-    assert run.count('gotest="$nodac go test $skip"') == 1 and run.count("$gotest ") == 8
+    assert run.count('gotest="$nodac go test $skip"') == 1 and run.count("$gotest ") == 6
     runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run not through $gotest: a heading's "==>"
     assert set(runs) == {"\"==>"}, runs
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
@@ -489,7 +488,8 @@ def _test_stubs(sandbox, tmp_path, go_files):
     """test's commands run for real on stub tools, over a go/ of go_files."""
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
-    shutil.copy(REPO / "scripts" / "guardnames.sh", repo / "scripts")
+    for name in ("guardnames.sh", "faultpointtests.sh"):
+        shutil.copy(REPO / "scripts" / name, repo / "scripts")
     for name in ("owncoverage.sh", "released-modules.sh"):
         (repo / "scripts" / name).write_text("#!/bin/sh\nexit 0\n")
         (repo / "scripts" / name).chmod(0o755)
@@ -504,6 +504,7 @@ def test_test_leaves_the_guards_out_in_ci_alone(sandbox, tmp_path, ci):
     repo, env, stub_log = _test_stubs(sandbox, tmp_path, {
         "a_guard_test.go": "package main\n\nfunc TestB(t *testing.T) {\n}\n",
         "internal/x/x_guard_test.go": "package x\n\nfunc TestA(t *testing.T) {\n}\n",
+        "internal/x/x_faultpoints_test.go": "//go:build faultpoints\n\npackage x\n\nfunc TestCut(t *testing.T) {\n}\n",
         "main_test.go": "package main\n\nfunc TestBoth(t *testing.T) {\n}\n"})
     r = subprocess.run(["./run.sh", "test"], cwd=repo, env={**env, **({"CI": "true"} if ci else {})},
                        capture_output=True, text=True, timeout=30)
@@ -511,7 +512,8 @@ def test_test_leaves_the_guards_out_in_ci_alone(sandbox, tmp_path, ci):
     assert (GUARDS_LEFT_OUT in r.stderr) == ci, r.stderr
     calls = stub_log.read_text().splitlines()
     tests = [c for c in calls if c.startswith("go test ")]
-    assert len(tests) == 8, tests
+    assert len(tests) == 6, tests
+    assert len([c for c in tests if c.endswith(" -tags faultpoints -run=^(TestCut)$ ./internal/x")]) == 1, tests
     # Every Go run, those with tags too, by the guards' whole names.
     assert [c for c in tests if c.startswith("go test -skip=^(TestA|TestB)$ -")
             or c == "go test -skip=^(TestA|TestB)$ ./internal/encoder"] == (tests if ci else [])
@@ -552,6 +554,29 @@ def test_a_guards_name_on_another_test_is_refused(tmp_path):
     (tmp_path / "x" / "x_test.go").write_text("func TestA(t *testing.T) {\n")
     r = _guardnames(tmp_path)
     assert r.returncode == 1 and r.stdout == "" and "x/x_test.go" in r.stderr, r
+
+
+def _faultpointtests(*args):
+    return subprocess.run([str(REPO / "scripts" / "faultpointtests.sh"), *map(str, args)], capture_output=True, text=True)
+
+
+def test_every_fault_point_test_is_run(tmp_path):
+    # On the source itself: each package with a file of them is named, as a
+    # list kept by hand once left three out.
+    r = _faultpointtests()
+    assert r.returncode == 0, r.stderr
+    names, packages = re.fullmatch(r"-run=\^\((Test\w+(?:\|Test\w+)*)\)\$ (.+)\n", r.stdout).groups()
+    files = list((REPO / "go").rglob("*faultpoints_test.go"))
+    assert files and set(packages.split()) >= {"./" + str(f.parent.relative_to(REPO / "go")) if f.parent != REPO / "go" else "." for f in files}
+    assert set(names.split("|")) >= {n for f in files for n in re.findall(r"^func (Test\w+)\(", f.read_text(), re.M)}
+    # By the tag, not the file's name; a file built without it is none.
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "x_test.go").write_text("//go:build unix && faultpoints\n\nfunc TestX(t *testing.T) {\n")
+    (tmp_path / "a_test.go").write_text("func TestA(t *testing.T) {\n")
+    assert _faultpointtests(tmp_path).stdout == "-run=^(TestX)$ ./x\n"
+    (tmp_path / "x" / "x_test.go").unlink()
+    r = _faultpointtests(tmp_path)
+    assert r.returncode == 1 and r.stdout == "" and "no test file" in r.stderr, r
 
 
 def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):

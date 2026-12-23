@@ -475,10 +475,8 @@ case "${1:-up}" in
     # which needs cgo: the image is without it otherwise; and the model's
     # arithmetic once more as a plain go build has it, without the simd
     # experiment the image sets; and the fault matrix's build, -tags
-    # faultpoints, of the two packages it changes, and the wiki's naming
-    # killed at each write of a start, a move between spaces at each of its
-    # writes, and the format killed at each of its
-    # points; and the SQLite store's build, -tags
+    # faultpoints, of the tests that only it takes, wherever they are
+    # (scripts/faultpointtests.sh); and the SQLite store's build, -tags
     # sqlitestore, vetted, its packages tested (the SQLite tests of the store, storetest, the root, access, spaces, shared, pages, tasks, content, mcp, wiki and web, and the sqlite case of spaces', shared's, pages' and tasks' OnEveryStore ones; search's, news's and wikitest's suites on it), and a plain build's modules
     # checked as the release's are (scripts/released-modules.sh); each
     # package's own coverage from the race run against go/owncoverage.txt,
@@ -536,7 +534,7 @@ case "${1:-up}" in
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
            CGO_ENABLED=1 $gotest -race -cover -coverprofile="$prof" -timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $gotest ./internal/encoder &&
-           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints . ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $gotest -tags faultpoints ./internal/atomicfile ./internal/store && $gotest -tags faultpoints -run '"'"'^(TestNamingKilled|TestMoveKilled)'"'"' ./internal/wiki && $gotest -tags faultpoints -run '"'"'^(TestFormatKillLoop|TestAdoptSwitchKillLoop)'"'"' . &&
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && faults=$(../scripts/faultpointtests.sh) && go vet -tags faultpoints ${faults#* } && $gotest -tags faultpoints $faults &&
            echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/store/storetest ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki ./internal/wiki/wikitest ./internal/web && $gotest -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $gotest -tags sqlitestore -run SQLite . ./internal/store ./internal/store/storetest ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/wiki ./internal/web && $gotest -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }

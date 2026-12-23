@@ -23,18 +23,18 @@ var uploadLandingFaultCases = map[string]struct {
 }{
 	"an upload over a file": {"write:1:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("old"))
-		seen, _, err := cn.SeeUpload(cn.PlaceOf("index"), "a.png")
+		seen, _, err := cn.SeeUpload(cn.PlaceOf("main/index"), "a.png")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "a.png", strings.NewReader("new"), "", seen),
+		return cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("main/index"), "a.png", strings.NewReader("new"), "", seen),
 			map[string]string{layouttest.Uploads(layouttest.Main, "a.png"): "old"}
 	}},
 	"an import": {"write:6:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
-		_, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), moveVaultFiles, "", "")
-		return err, map[string]string{layouttest.Uploads(layouttest.Main, "pic.png"): "", layouttest.Uploads(layouttest.Main, "deck.pdf"): "", "vault/index.md": "", "vault/garden.md": "", "index.md": "# Home\n\nWelcome.\n"}
+		_, err := cn.ImportOp(ph, access.AsUser("alice"), "main/vault", moveVaultPlan("main/vault"), moveVaultFiles, "", "")
+		return err, map[string]string{layouttest.Uploads(layouttest.Main, "pic.png"): "", layouttest.Uploads(layouttest.Main, "deck.pdf"): "", "main/vault/index.md": "", "main/vault/garden.md": "", "main/vault/deep/notes.md": "", "main/index.md": "# Home\n\nWelcome.\n"}
 	}},
-	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
+	"an undo of a page and an upload": {"write:6:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
 		sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
 		_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil)
