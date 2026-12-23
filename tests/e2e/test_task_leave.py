@@ -550,6 +550,30 @@ def test_stay_gives_the_caret_back(page, tasks, field, by):  # noqa: F811
     expect(text).not_to_be_focused()
 
 
+@pytest.mark.parametrize("by", ["click", "Enter"])
+def test_stay_gives_the_caret_back_after_a_rows_menu(page, tasks, by):  # noqa: F811
+    """The press on the ⋯ had taken it, not the one in the menu."""
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine and")
+    row(page, "One").hover()
+    row(page, "One").locator(".task-menu-btn").click()
+    edit = page.get_by_role("menuitem", name="Edit…")
+    if by == "click":
+        edit.click()
+    else:
+        expect(edit).to_be_focused()
+        page.keyboard.press("Enter")
+    answers(page, "Two", "Stay")
+    expect(title).to_be_focused()
+    page.keyboard.type(" if")
+    expect(title).to_have_value("Mine and if")
+    title.press("Escape")                         # left by the keyboard, it stays left
+    page.keyboard.press("j" if below(page) else "k")
+    answers(page, "Two", "Stay")
+    expect(title).not_to_be_focused()
+
+
 @pytest.mark.parametrize("answer", ["Save", "Discard", "Stay"])
 def test_a_double_click_on_an_answer_is_one_click(page, wiki, answer):
     """Its second click would land on the row under the question."""

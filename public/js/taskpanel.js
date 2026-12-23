@@ -124,6 +124,7 @@ let asked = null;        // the opening it asks about
 let pressedFrom = null, back = null;
 for (const type of ['mousedown', 'keydown']) {
   document.addEventListener(type, e => {
+    if (st.taskMenu) return;   // in a row's menu: the press that opened it took the caret
     const el = document.activeElement;
     pressedFrom = e.type === 'mousedown' && st.lastPointerType !== 'touch' && panel.contains(el) && el.matches(FIELD) ? el : null;
   }, true);

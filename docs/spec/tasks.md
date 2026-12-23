@@ -1070,7 +1070,7 @@ There is one way to another task, `leaveFor` in `js/taskedit.js` (`chooseTask` i
 | a click or tap on another row, a right-click, its description or comment sign, a double-click, Edit…, Tell…; `j`/`k`, `↑`/`↓`; a task from a section's count | several selected, selection mode, `Ctrl+A`, `Esc`, the filter, a tab, Closed, folding, Won't do or a tick on a row, a drag |
 | New (also `n`, `c t`) | choosing the panel's own task, which also forgets what waited for a save |
 
-- **Stay** (`Esc` too): nothing has happened, and the focus is where it was: a mouse press on a row had taken the caret from the panel's field, which gets it back (not by touch, where the keyboard would come up).
+- **Stay** (`Esc` too): nothing has happened, and the focus is where it was: a mouse press on a row, or on its ⋯ and then Edit…, had taken the caret from the panel's field, which gets it back (not by touch, where the keyboard would come up).
 - **Discard** is the foot's, then the panel goes to the task chosen.
 - **Save** is the foot's in all: the question closes, the act waits, and what a Save says or asks shows as it does there. An end that keeps the text (no title, a refusal, no answer, a change from outside still to be answered) forgets the act; what was typed on meanwhile is asked about. With nothing unsaved any more (the same change came from outside), it goes to the task chosen at once.
 - A task only read by now offers Discard and Stay.
