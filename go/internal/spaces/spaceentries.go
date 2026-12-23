@@ -431,10 +431,13 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 
 // GroupSpacesSeen: the titles of the spaces whose member list names the
 // group (an entry that is read: spaceBook's), those user is in alone, A–Z
-// by name, for the Groups page: no space is named to anyone outside it.
+// by name, for the Groups page: no space is named to anyone outside it,
+// both of the settings user is asked under.
 func (sps *Spaces) GroupSpacesSeen(user access.Asker, group string) []string {
 	var out []string
-	book := sps.Settings().Spaces()
+	s := sps.SettingsUnder(user)
+	user.Under = s
+	book := s.Spaces()
 	for _, name := range book.OfGroup(group) {
 		if p, ok := sps.PlaceAt(sps.Layout().SpaceFolder(name)); ok && sps.Sees(p, user) {
 			out = append(out, book.Space(name).Title)

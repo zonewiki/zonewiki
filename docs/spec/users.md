@@ -448,6 +448,7 @@ No file watcher.
 The `noshare` cache holds the answers of one set of settings and remembers which (`noshareKeptFor` in `go/internal/pages/pages.go`): asked under the set in effect and filled under another, it is cleared; a question still running under an older set neither reads nor fills it.
 So no page is judged by the old tags under the new settings, whenever they are swapped in, and the whole question whether a page is shown, who sees it and whether it is noshare by its folder or a tag, is answered by one set (`ShownTo`, behind `HiddenPage`, `refusePage` and `ShownAt`): asked again where the settings were swapped meanwhile (`UnderOneSet`).
 Changes, a page's history and whether a user sees all of a commit they undo are each worked out of one set the same way, so a commit isn't told with its message where each set hides another of its files.
+So are the rows of the Spaces page and its changes, and what only an admin is shown on the Users tab, **Groups** and **Spaces** (`ofOneSet`, `SpacesChanges`, `ForAdmin`): who was just taken off a space, or is no admin any more, is shown nothing that came after.
 The work after a change (`tookRest`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user and the links of who is no admin) runs once `ReloadMu` is let go and before the change is answered, so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 

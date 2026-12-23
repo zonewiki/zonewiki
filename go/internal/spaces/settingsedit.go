@@ -312,6 +312,19 @@ func (sps *Spaces) WhileAdmin(user access.Asker, do func() error) error {
 	return do()
 }
 
+// ForAdmin has read put together what an admin alone is shown, of one set of
+// settings in which user is one (UnderOneSet); false, and whatever read made
+// not to be shown, where they are none. read starts from nothing each time
+// it is run and only reads.
+func (sps *Spaces) ForAdmin(user access.Asker, read func()) (admin bool) {
+	sps.UnderOneSet(user, func(*people.Settings) {
+		if admin = sps.AdminWrites(user); admin {
+			read()
+		}
+	})
+	return admin
+}
+
 // stillAdmin: ErrNotFound unless user is an admin by every set there is:
 // those AdminWrites asks, and those of the settings file's text, which may
 // hold a change not yet in effect (one with an error counts for nothing, as

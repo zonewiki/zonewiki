@@ -224,11 +224,11 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 // is no admin any more: a form is refused after its body, which may come
 // slowly, is read.
 func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
-	if !sv.wk.Access.AdminWrites(userOf(r)) {
+	var v *usersView
+	if !sv.wk.Spaces.ForAdmin(userOf(r), func() { v = sv.usersData(r) }) {
 		http.NotFound(w, r)
 		return
 	}
-	v := sv.usersData(r)
 	v.Done, v.Error = done, refused
 	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
 }

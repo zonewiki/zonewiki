@@ -51,15 +51,28 @@ type SpaceShown struct {
 // SpacesOf: the spaces rq's user is in, as the Spaces page shows them:
 // the main space first, where they are in it, then the made ones
 // (SpacePlaces), A–Z by name.
-func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
+func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown { return sps.ofOneSet(rq, sps.spacesOf) }
+
+// ofOneSet: rows worked out of one set of settings (UnderOneSet): of two,
+// a space listed by one and shown as the other has it told who was taken
+// off it its people and title from after that.
+func (sps *Spaces) ofOneSet(rq *shared.Req, rows func(rq *shared.Req) []SpaceShown) (out []SpaceShown) {
+	sps.UnderOneSet(rq.User, func(*people.Settings) { out = rows(rq) })
+	return out
+}
+
+// spacesOf: SpacesOf, once.
+func (sps *Spaces) spacesOf(rq *shared.Req) []SpaceShown {
 	var out []SpaceShown
-	user, pages, named := rq.User, sps.spacePages(rq), entryNames(sps.Settings())
+	user := rq.User
+	places := sps.SpacePlaces(user)
+	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
 	if sps.Sees(place.Everyone(), user) {
 		if sp, ok := sps.spaceShown(user, place.MainSpaceFile, pages, named); ok {
 			out = append(out, sp)
 		}
 	}
-	for _, p := range sps.SpacePlaces(user) {
+	for _, p := range places {
 		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
 			out = append(out, sp)
 		}
@@ -70,19 +83,25 @@ func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 // EverySpace: every space there is a file of, the main one first, but the
 // ended ones (EndedSpaces), as the Spaces page shows them to rq's user, an
 // admin; nil for anyone else.
-func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
+func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown {
+	return sps.ofOneSet(rq, func(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) })
+}
 
 // EndedSpaces: the closed spaces, as Closed on the Spaces page shows them
 // to rq's user: those they own, one closed for good too (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
-func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
+func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown { return sps.ofOneSet(rq, sps.endedSpaces) }
+
+// endedSpaces: EndedSpaces, once.
+func (sps *Spaces) endedSpaces(rq *shared.Req) []SpaceShown {
 	user := rq.User
 	if sps.Settings().IsAdmin(user.Name) {
 		return sps.adminsSpaces(rq, true)
 	}
 	var out []SpaceShown
+	places := sps.EndedPlaces(user)
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
-	for _, p := range sps.EndedPlaces(user) {
+	for _, p := range places {
 		if sp, ok := sps.spaceShown(user, path.Base(sps.Layout().LinkedFolder(p)), pages, named); ok {
 			out = append(out, sp)
 		}
@@ -341,8 +360,16 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // else (restoredAlone). A line of the log that can't be read (over
 // spacesLogLineMax, or no line of the log) is passed over, and logged; a
 // log that can't be read, or not to its end, lists none: the list itself
-// is what holds.
-func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
+// is what holds. Who sees them and the log are of one set (UnderOneSet), so
+// who is taken off a space meanwhile isn't told what came after.
+func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) (out map[string][]SpaceChange) {
+	sps.UnderOneSet(user, func(*people.Settings) { out = sps.spacesChanges(user, names) })
+	return out
+}
+
+// changesShown: those of the spaces names whose changes user is shown
+// (SpacesChanges), each with none yet.
+func (sps *Spaces) changesShown(user access.Asker, names []string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
 		p, ok := managedPlace(name)
@@ -351,6 +378,12 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 			out[name] = []SpaceChange{}
 		}
 	}
+	return out
+}
+
+// spacesChanges: SpacesChanges, once.
+func (sps *Spaces) spacesChanges(user access.Asker, names []string) map[string][]SpaceChange {
+	out := sps.changesShown(user, names)
 	if len(out) == 0 {
 		return out
 	}

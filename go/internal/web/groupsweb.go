@@ -169,9 +169,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 		}
 		v.Others = sv.groupLinks(s, user, others)
 		v.AllGroups = access.KnownGroups(s)
-		var err error
-		v.Stray, err = sv.wk.Access.StraySpaces()
-		logUnlisted("the Groups page", err)
+		v.Stray = sv.adminsFolders(user, "the Groups page", sv.wk.Access.StraySpaces)
 	}
 	if v.MayMake {
 		for _, name := range tasksyntax.SortedKeys(s.Users) {
@@ -183,9 +181,25 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	sv.page(w, rq, status, "groups.html", "Groups", shell{settings: "groups"}, v)
 }
 
+// adminsFolders: the folders list gives, as page shows them to an admin
+// alone: none where user is none in the settings they are listed under
+// (ForAdmin). One that can't be listed is logged.
+func (sv *Server) adminsFolders(user asker.Asker, page string, list func() ([]string, error)) []string {
+	var folders []string
+	if !sv.wk.Spaces.ForAdmin(user, func() {
+		var err error
+		folders, err = list()
+		logUnlisted(page, err)
+	}) {
+		return nil
+	}
+	return folders
+}
+
 // groupLinks: the groups named, as /groups lists them for user.
 func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string) []groupLink {
 	var out []groupLink
+	user.Under = s // the spaces naming a group too, of the set its people are
 	for _, g := range groups {
 		who := s.GroupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.Spaces.GroupSpacesSeen(user, g),
