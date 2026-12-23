@@ -503,7 +503,7 @@ SURFACES = ["markdown", "visual"]
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "task_dialog: the test opens the task dialog on the Tasks page, so its window "
+    config.addinivalue_line("markers", "task_dialog: the test opens an existing task's dialog on the Tasks page, so its window "
                             "is one that keeps it there (page_window)")
     config.addinivalue_line("markers", "both_surfaces(visual_xfail=None, visual_raises=None): run the test on each of the page "
                             "editor's surfaces, markdown and visual (the editor_surface fixture); visual_xfail: "
@@ -656,9 +656,10 @@ def page_window(request):
     task_dialog. The Tasks page is to show a task's details beside the list
     where both fit: from 960px of room, about 1260px of window. Under 960px
     of window they can't, whatever the sidebar and the padding take or a wiki
-    without lists leaves, so the dialog opens there. A test of the
-    dialog on /tasks is marked; one on a wiki page's embed, which has the
-    dialog at every width, isn't. Nor is one that needs a wide window."""
+    without lists leaves, so the dialog opens there. A test that
+    opens the dialog of an existing task on /tasks is marked. One that opens
+    only New isn't: a new task has the dialog at every width, as every task
+    has on a wiki page's embed. Nor is one that needs a wide window."""
     return TABLET if request.node.get_closest_marker("task_dialog") else DESKTOP
 
 

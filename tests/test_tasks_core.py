@@ -1301,9 +1301,10 @@ class TestTheOpenFormsMerge:
             (a, a, a, b, now),          # … and the field was typed back since
             (a, a, c, b),               # both changed
             (a, a, c, b, MERGED[field][2]),   # … after a save that hadn't arrived
+            (a, a, a, b, MERGED[field][2]),   # … and the field was typed back since
             (a, b, a, b),               # reads other than the task from the start
             (a, a, c, a, MERGED[field][2]),
-        ]) == [{}, {"write": now}, {"move": now}, {"move": now}, {"move": now}, {"conflict": now}, {"conflict": now}, {}, {}]
+        ]) == [{}, {"write": now}, {"move": now}, {"move": now}, {"move": now}, {"conflict": now}, {"conflict": now}, {"conflict": now}, {}, {}]
 
     def test_each_field_goes_its_own_way(self):
         a, b, c = ({k: v for parts in MERGED.values() for k, v in parts[i].items()} for i in range(3))
@@ -1327,9 +1328,13 @@ class TestTheOpenFormsMerge:
             (weekly, weekly, off3, off),            # taken off here and there
             (weekly, weekly, weekly, kept, kept3),  # Keep, saved from here without an answer
             (off, off, off3, weekly),               # touched, as Save sees it
+            # Keep alone sent, and it had arrived; the form's Every had been 3 all along.
+            (off, off, weekly, kept, {"keep": True}),
+            (off3, off, weekly, kept, {"keep": True}),
             # Only the title was sent, and someone else changed Every.
             (weekly, weekly, rep("weekly", 2), rep("weekly", 1), {"title": "T"}),
-        ]) == [{"move": off}, {"move": kept}, {"conflict": weekly}, {"conflict": rep("weekly", 1)}]
+        ]) == [{"move": off}, {"move": kept}, {"conflict": weekly}, {"move": kept}, {"move": kept},
+              {"conflict": rep("weekly", 1)}]
 
     def test_a_field_the_form_or_the_task_does_not_have(self):
         a, b = {"title": "A", "assignee": None}, {"title": "A", "assignee": "bob"}

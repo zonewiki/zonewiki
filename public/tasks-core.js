@@ -1231,7 +1231,10 @@ const plainRepeat = form => form && 'rec_type' in form && !form.rec_type
 // typed: what it reads now; now: formOf(task) as it is, null for a task no
 // longer there, which changes nothing; sent: the fields a save without an
 // answer had sent (changedFields in js/taskedit.js), only those: a field it
-// didn't send isn't this form's. "Touched" is what changedFields sends.
+// didn't send isn't this form's. "Touched" is what changedFields sends, or
+// had sent. The caller takes a field out of `sent` once it was answered in
+// write or move, or its conflict settled: a value of then, found again later,
+// would pass for this form's. Not earlier, as a save may arrive late.
 // A field the form or `now` doesn't have is left out.
 /**
  * @param {TaskForm|null} base @param {TaskForm|null} seen @param {TaskForm} typed
@@ -1247,9 +1250,10 @@ function mergeOpened(base, seen, typed, now, sent) {
     const keys = field.filter(k => k in typed && k in now);
     const same = (a, b) => keys.every(k => JSON.stringify(a?.[k]) === JSON.stringify(b?.[k]));
     if (same(now, seen)) continue;
-    // Before "untouched": typed back to base after the save, it is touched.
     const saved = same(now, { ...seen, ...arrived });
-    const to = saved || same(meant, now) ? out.move : same(typed, base) ? out.write : out.conflict;
+    // Typed back to base after a save had sent it, it is touched all the same.
+    const untouched = same(typed, base) && same({ ...base, ...arrived }, base);
+    const to = saved || same(meant, now) ? out.move : untouched ? out.write : out.conflict;
     for (const k of keys) to[k] = now[k];
   }
   return out;

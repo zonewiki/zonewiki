@@ -440,7 +440,6 @@ def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
     expect(page.locator(".tasks-app[data-headless]")).to_have_count(1)
 
 
-@pytest.mark.task_dialog
 def test_new_task_is_the_same_on_every_page(page, wiki):
     # c t presses no list's New task: on My tasks' Open tab, and on a list's own
     # page, it is still a task in the Inbox that starts today. (On a page
@@ -468,7 +467,6 @@ def test_new_task_is_the_same_on_every_page(page, wiki):
     expect(modal.locator("[id^=task-edit-start]")).to_have_value("")
 
 
-@pytest.mark.task_dialog
 def test_new_task_falls_back_to_my_tasks(page, wiki):
     # Should the hidden tasks fail to load, My tasks opens with the modal,
     # whose task goes into the Inbox.
@@ -499,7 +497,6 @@ def test_new_task_on_a_page_that_shows_a_list_goes_to_the_inbox(page, wiki):
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: the main space sees it.")
 
 
-@pytest.mark.task_dialog
 def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(team15b_mate, page, wiki):
     # A page with a task list (here /tasks filtered by a tag): the modal opens
     # there, for a task in the Inbox, without the view's filter and without
@@ -633,7 +630,6 @@ def test_task_counts_follow_tasks_changes(page, wiki):
     expect(tasks.locator(".module-focus")).to_have_text("1")
 
 
-@pytest.mark.task_dialog
 def test_my_tasks_is_the_tasks_module(page, wiki):
     # The Tasks links go to My tasks, which has what is yours but the tasks
     # of a list left out of it (pinned or not) and counts as the Tasks module;

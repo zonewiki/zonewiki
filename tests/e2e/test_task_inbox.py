@@ -459,7 +459,6 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     task_notes(modal).expect_text(re.compile(rf"/_tasks/files/{id}/_assets/more\.txt"))
 
 
-@pytest.mark.task_dialog
 def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
     """Over plain http a browser has no crypto.randomUUID: the dialog puts
     the new task's id together itself, and another one for the next task."""
@@ -1034,7 +1033,6 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
 
 
-@pytest.mark.task_dialog
 def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice):
     """Two new tasks' creates unanswered while another dialog is open: each
     is kept, and the next two presses of New task bring them back, oldest first."""
@@ -1078,7 +1076,6 @@ def made_but_unanswered(page):
     return sent
 
 
-@pytest.mark.task_dialog
 def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
     """A new task the server made but whose answer was lost: Save again
     finds it, says so, shows it in the list, and makes no second one."""

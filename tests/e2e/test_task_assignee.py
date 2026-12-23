@@ -140,7 +140,6 @@ def test_a_name_that_is_no_user_keeps_the_modal_open(alice):
     wait_for_assignee(alice, "Call Sam", "bob")
 
 
-@pytest.mark.task_dialog
 def test_a_new_task_s_title_assigns(alice):
     """@name in a new task's title: the task is for that user, and the
     Assignee field shows it. A new task starts in the Inbox, which is alice's
@@ -212,7 +211,6 @@ def test_the_name_list_stays_when_the_filter_is_left_and_entered_again(alice, wi
     expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
 
 
-@pytest.mark.task_dialog
 def test_the_filter_takes_names_me_and_none(alice, wiki):
     new(alice, "Mine", assignee="alice")
     new(alice, "Bob's", assignee="bob")
@@ -1396,7 +1394,6 @@ def test_the_bell_is_on_every_page_and_follows_what_is_read(alice):
     expect(alice.locator(".top-updates")).to_be_visible()             # the bell stays
 
 
-@pytest.mark.task_dialog
 def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
     """The Today tab shows the tasks to do now, drawn as the Open tab draws
     its own: as one list, or in sections by person or by list (not by day:
@@ -1444,7 +1441,6 @@ def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
 
 # ── A group's lists ──────────────────────────────────────────────────────────
 
-@pytest.mark.task_dialog
 def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monkeypatch):
     """New list… makes a group's list (For: a group she is in); the heading
     says it, Who sees it… changes it, and Assign…, the Assignee field and the

@@ -112,7 +112,6 @@ def test_a_list_reads_with_the_spaces_new_title(bob, wiki):
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Kitchen / todo")
 
 
-@pytest.mark.task_dialog
 def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     """#todo in a new task's title is a tag, though lists are called todo:
     the List field keeps what it had, the completion offers no list, and
@@ -134,7 +133,6 @@ def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     assert (made.get("list") or "", made["tags"]) == ("", ["todo"])
 
 
-@pytest.mark.task_dialog
 def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     """New list… in the List field offers the spaces bob writes in, by
     their titles, starting on the space of the view: on the Tasks page of
@@ -308,7 +306,6 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     expect(target).not_to_have_class(re.compile(r"\btask-edit-target-warn\b"))
 
 
-@pytest.mark.task_dialog
 def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     """Discuss… on a page of recipes: its List field has recipes' lists
     first, then the others, each with its space."""

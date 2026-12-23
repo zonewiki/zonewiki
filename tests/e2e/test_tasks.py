@@ -1282,7 +1282,6 @@ def day_number(days: int) -> str:
     ("start:+3 #work", 3, rf"Nothing planned for \D*\b{day_number(3)}\b", False),
     ("#work", None, r"^Nothing here\.$", True),
 ])
-@pytest.mark.task_dialog
 def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
     """A filter tab's rules go by the days its words cover (tabDays): what
     it says empty (its day), Plan but on a tab of one day (an undated one
@@ -2576,7 +2575,6 @@ def test_quick_add_is_not_applied_when_editing(page, wiki):
     assert task_by_title(page, "Old task tomorrow")["start_date"] is None
 
 
-@pytest.mark.task_dialog
 def test_a_titles_tags_join_the_tags_fields(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -3503,7 +3501,6 @@ def test_focus_is_open_filtered(page, wiki):
     expect(page.locator(".tasks-list .plan-subdivider")).to_have_count(0)
 
 
-@pytest.mark.task_dialog
 def test_focus_drag_sorts_into_open_order(page, wiki):
     # A shopping list: Open is the shop's order, Focus today's list. A new item
     # added on Focus is sorted in among today's items, and so lands in the
@@ -3766,7 +3763,6 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     expect(page.locator(".today-over-limit")).to_contain_text("(limit: 5)")
 
 
-@pytest.mark.task_dialog
 def test_task_added_on_focus_is_on_top(page, wiki):
     today = date.today().isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today}).json()["id"]
@@ -3782,12 +3778,11 @@ def test_task_added_on_focus_is_on_top(page, wiki):
     assert _by_order(page, "sort_order") == ["Added now", "Alpha", "Bravo"]
 
 
-@pytest.mark.task_dialog
 def test_new_task_is_selected_and_scrolled_into_view(page, wiki):
     today = date.today().isoformat()
     for i in range(30):
         page.request.post("/api/tasks", data={"title": f"Filler {i}", "start_date": today})
-    page.set_viewport_size({**TABLET, "height": 600})
+    page.set_viewport_size({"width": 1000, "height": 600})
     page.goto("/tasks?view=today")
     expect(_focus_titles(page)).to_have_count(30)
     page.locator("#task-add-btn").click()
@@ -4472,7 +4467,6 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(lists.locator("option").first).to_have_attribute("disabled", "")
 
 
-@pytest.mark.task_dialog
 def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypatch):
     # gifts is alice's private list, but a tag of that name is a tag: the
     # task stays where its list says. In the title, #gifts is the list.
@@ -4682,7 +4676,6 @@ def test_the_list_field_shows_for_a_name_where_there_is_no_list(page, wiki, monk
     assert page.request.get("/api/tasks").json() == []
 
 
-@pytest.mark.task_dialog
 def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
     # What the title's words say shows in the fields as it is typed, and what
     # they showed before once the word is gone; a field changed by hand takes
@@ -4774,7 +4767,6 @@ def test_a_name_typed_before_the_users_are_known_still_counts(page, wiki, monkey
     wait_for_field(page, "Ask about the loan", "assignee", "bob")
 
 
-@pytest.mark.task_dialog
 def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     # alice has a private list task, and bob made the main space's of that
     # name (he doesn't see hers): her own is "private/task", the main
@@ -5101,7 +5093,6 @@ PASTE = """(url) => {
 }"""
 
 
-@pytest.mark.task_dialog
 def test_title_links(page, wiki):
     # Pasting a URL into the title asks for its name, as in the notes; the
     # card shows [name](url), [[wikilinks]] and bare URLs as links, menus
@@ -5165,7 +5156,6 @@ def test_note_checklist_starts_flush_with_the_text(page, wiki):
                - box_of(preview.locator("p"))["x"]) <= 1
 
 
-@pytest.mark.task_dialog
 def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -5247,7 +5237,6 @@ def test_notes_preview_ticks_the_box_the_server_rendered(page, wiki):
     assert "- [ ] hidden" in value and re.search(r"- \[x\] tent <!--d:", value)
 
 
-@pytest.mark.task_dialog
 def test_the_preview_of_an_empty_description_says_so(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -5300,7 +5289,6 @@ def test_the_task_form_is_itself_outside_its_dialog(page, wiki):
     expect(save).to_be_hidden()
 
 
-@pytest.mark.task_dialog
 def test_notes_continue_checkbox_list_on_enter(page, wiki):
     # As in the page editor: Enter after a checkbox item starts the next one,
     # Enter on an empty item ends the list.
@@ -6415,7 +6403,6 @@ def test_from_done_is_saved_and_shown_again(page, wiki):
         wait_until(page, lambda: repeats_from() == stored)
 
 
-@pytest.mark.task_dialog
 def test_a_date_set_by_days_or_the_fix_takes_its_word_out_of_the_title(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -6567,7 +6554,6 @@ def test_importance_has_an_undo(page, wiki):
     wait_for_field(page, "Water plants", "importance", "high")
 
 
-@pytest.mark.task_dialog
 def test_importance_in_quick_add_and_the_filter(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plain one"})
     page.goto("/tasks?view=open&group=none")
@@ -6592,7 +6578,6 @@ def test_importance_in_quick_add_and_the_filter(page, wiki):
     expect(page.locator(".task-item")).to_have_count(3)
 
 
-@pytest.mark.task_dialog
 def test_new_task_has_no_comments_field(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator(".tasks-app").get_by_role("button", name="New task").click()
@@ -7678,7 +7663,6 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(page.locator(".tasks-app")).to_have_count(1)
 
 
-@pytest.mark.task_dialog
 def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     """A list's ⋯ menu pins it for you, moves its pill first, unpins it. A
     pin is a pill and no more: it says nothing about where a new task goes."""
