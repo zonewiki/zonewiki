@@ -178,13 +178,18 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
 		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
 		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
-		json.RawMessage(`{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00Z"}`),
+		json.RawMessage(`{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00"}`),
 	})
 	if err != nil || len(restored) != 2 || restored[0].ID != bread || restored[1].ID != eggs || restored[1].IsOpen() {
 		t.Fatalf("restored %+v, %v", restored, err)
 	}
 	if b := openByID(cn, "alice")[bread]; b == nil || b.List != "shop" {
 		t.Errorf("bread back: %+v", b)
+	}
+	// The closed one is closed again, at the time it was.
+	closed := cn.TaskFiles.ClosedInYear(access.AsUser("alice"), "2026")
+	if openByID(cn, "alice")[eggs] != nil || len(closed) != 1 || closed[0].ID != eggs || closed[0].ClosedAt != "2026-01-02T10:00:00" {
+		t.Errorf("eggs back: %+v", closed)
 	}
 	if got := storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)

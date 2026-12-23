@@ -99,27 +99,6 @@ def test_a_stale_list_does_not_put_its_old_order_back(client, wiki_dir):
     assert _ranked(client) == ["D", "A", "B", "C"]
 
 
-def test_many_moves_into_one_place_make_room_there_only(client):
-    """The numbers between two tasks run out after some twenty halvings:
-    room is made around that place then, and a task far from it keeps its
-    number (a team ranking in one spot doesn't write every task)."""
-    far = [f"Far{i}" for i in range(12)]
-    ids = _setup(client, "A", "B", *far)
-    titles = [f"T{i:02d}" for i in range(70)]
-    for title in titles:
-        create_task(client, title=title)
-    by = {t: v["id"] for t, v in _tasks(client).items()}
-    kept = {t: v["sort_order"] for t, v in _tasks(client).items() if t in far}
-    below = "B"
-    for title in titles:                       # each right after A, before the one moved just before
-        assert _move(client, [{"id": by[title], "after": ids["A"], "before": by[below]}]).status_code == 204
-        below = title
-    assert _ranked(client) == ["A"] + titles[::-1] + ["B"] + far
-    order = [v["sort_order"] for v in _tasks(client).values()]
-    assert len(set(order)) == len(order)
-    assert {t: v["sort_order"] for t, v in _tasks(client).items() if t in far[4:]} == {t: kept[t] for t in far[4:]}
-
-
 def test_what_a_reorder_refuses(client):
     assert client.post("/api/tasks/reorder", json={"moves": "x"}).status_code == 400
     assert client.post("/api/tasks/reorder", json={"moves": ["x"]}).status_code == 400

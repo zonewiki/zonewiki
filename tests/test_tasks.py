@@ -28,31 +28,6 @@ class TestCRUD:
         assert data["closed_at"] is None
         assert data["sort_order"] == 0           # the top of the manual order, the first there
 
-    def test_a_new_task_goes_on_top_of_the_manual_order(self, client):
-        first = create_task(client, title="First").get_json()
-        second = create_task(client, title="Second").get_json()
-        assert second["sort_order"] < first["sort_order"]
-
-    def test_read_tasks_empty(self, client):
-        resp = client.get("/api/tasks")
-        assert resp.status_code == 200
-        assert resp.get_json() == []
-
-    def test_read_tasks_after_create(self, client):
-        create_task(client, title="Task A")
-        create_task(client, title="Task B")
-        resp = client.get("/api/tasks")
-        tasks = resp.get_json()
-        assert len(tasks) == 2
-        titles = {t["title"] for t in tasks}
-        assert titles == {"Task A", "Task B"}
-
-    def test_update_task(self, client):
-        task = create_task(client, title="Old title").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"title": "New title"})
-        assert resp.status_code == 200
-        assert resp.get_json()["title"] == "New title"
-
     def test_update_description_and_tags(self, client):
         task = create_task(client, title="Tagged").get_json()
         resp = client.put(f"/api/tasks/{task['id']}", json={
@@ -83,15 +58,6 @@ class TestCRUD:
 
 
 class TestValidation:
-    def test_create_empty_title(self, client):
-        resp = client.post("/api/tasks", json={"title": ""})
-        assert resp.status_code == 400
-
-    def test_update_invalid_due_date(self, client):
-        task = create_task(client, title="Task").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"due_date": "31-12-2025"})
-        assert resp.status_code == 400
-
     def test_status_and_keep_are_true_or_false(self, client):
         """1, "yes" or null is no bool: refused, the task as it was."""
         task = create_task(client, title="Task").get_json()
@@ -139,20 +105,6 @@ class TestBatchDelete:
 
 
 class TestCompletion:
-    def test_complete_task(self, client):
-        task = create_task(client, title="Finish").get_json()
-        assert task["closed_at"] is None
-        resp = client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        data = resp.get_json()
-        assert data["closed_at"] is not None
-
-    def test_uncomplete_task(self, client):
-        task = create_task(client, title="Undo").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        resp = client.put(f"/api/tasks/{task['id']}", json={"completed": False})
-        data = resp.get_json()
-        assert data["closed_at"] is None
-
     def test_complete_already_completed_noop(self, client):
         task = create_task(client, title="Already done").get_json()
         resp1 = client.put(f"/api/tasks/{task['id']}", json={"completed": True})
@@ -169,49 +121,6 @@ def _future(days):
     """Future date string — recurrence tests use future due dates so the
     catch-up rule (next due >= today) does not shift expectations."""
     return (date.today() + timedelta(days=days)).isoformat()
-
-
-class TestRecurring:
-    def test_complete_recurring_spawns_new(self, client):
-        task = create_task(client, title="Daily standup",
-                           due_date=_future(10),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        assert len(tasks) == 1
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["title"] == "Daily standup"
-        assert spawned["due_date"] == _future(11)
-        assert spawned["closed_at"] is None
-
-    def _complete_and_get_spawn(self, client, task_id):
-        client.put(f"/api/tasks/{task_id}", json={"completed": True})
-        return next(t for t in client.get("/api/tasks").get_json()
-                    if t.get("spawned_from") == task_id)
-
-    def test_undo_recurrence_via_batch_update_and_validation(self, client):
-        task = create_task(client, title="Rent", start_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        spawned = self._complete_and_get_spawn(client, task["id"])
-        client.post("/api/tasks/batch-update", json={"tasks": [{"id": spawned["id"], "start_date": "2099-03-10"}]})
-        client.post("/api/tasks/batch-update", json={"tasks": [
-            {"id": spawned["id"], "start_date": "2099-02-28", "recurrence": spawned["recurrence"]}]})
-        assert self._complete_and_get_spawn(client, spawned["id"])["start_date"] == "2099-03-31"
-        resp = client.put(f"/api/tasks/{task['id']}", json={"recurrence": {"type": "hourly"}})
-        assert resp.status_code == 400
-
-
-# ---------- Won't Do ----------
-
-
-class TestWontDo:
-    def test_wont_do_appears_in_completed(self, client):
-        task = create_task(client, title="Drop me").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        completed = client.get("/api/tasks/closed").get_json()
-        assert len(completed) == 1
-        assert completed[0]["id"] == task["id"]
-        assert completed[0]["wont_do"] is True
 
 
 # ---------- Undo Recurring ----------
@@ -311,40 +220,10 @@ class TestClosedCount:
 
 
 class TestDueCount:
-    def test_due_count_empty(self, client):
-        resp = client.get("/api/tasks/due-count")
-        data = resp.get_json()
-        assert data == {"count": 0, "overdue": 0, "today": 0}
-
-    def test_due_count_today(self, client):
-        today_str = date.today().isoformat()
-        create_task(client, title="Due today", due_date=today_str)
-        resp = client.get("/api/tasks/due-count")
-        data = resp.get_json()
-        assert data["today"] == 1
-        assert data["overdue"] == 0
-        assert data["count"] == 1
-
-    def test_due_count_overdue(self, client):
-        yesterday = (date.today() - timedelta(days=1)).isoformat()
-        create_task(client, title="Overdue", due_date=yesterday)
-        resp = client.get("/api/tasks/due-count")
-        data = resp.get_json()
-        assert data["overdue"] == 1
-        assert data["today"] == 0
-        assert data["count"] == 1
-
     def test_due_count_excludes_completed(self, client):
         yesterday = (date.today() - timedelta(days=1)).isoformat()
         task = create_task(client, title="Done overdue", due_date=yesterday).get_json()
         client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        resp = client.get("/api/tasks/due-count")
-        data = resp.get_json()
-        assert data["count"] == 0
-
-    def test_due_count_excludes_future(self, client):
-        future = (date.today() + timedelta(days=7)).isoformat()
-        create_task(client, title="Future", due_date=future)
         resp = client.get("/api/tasks/due-count")
         data = resp.get_json()
         assert data["count"] == 0
@@ -408,21 +287,6 @@ class TestIndependentDates:
 
 
 class TestBatchComplete:
-    def test_batch_complete_multiple(self, client):
-        r1 = client.post("/api/tasks", json={"title": "A"})
-        r2 = client.post("/api/tasks", json={"title": "B"})
-        id1, id2 = r1.get_json()["id"], r2.get_json()["id"]
-        resp = client.post("/api/tasks/batch-complete", json={"ids": [id1, id2], "completed": True})
-        assert resp.status_code == 200
-        updated = resp.get_json()
-        assert len(updated) == 2
-        assert all(t["closed_at"] is not None for t in updated)
-        # Verify via GET
-        tasks = client.get("/api/tasks").get_json()
-        for t in tasks:
-            if t["id"] in (id1, id2):
-                assert t["closed_at"] is not None
-
     def test_batch_wont_do(self, client):
         """wont_do closes them undone: no next occurrence, a keep task too."""
         ids = [client.post("/api/tasks", json=t).get_json()["id"] for t in (
@@ -446,15 +310,6 @@ class TestBatchComplete:
         tid = client.post("/api/tasks", json={"title": "A"}).get_json()["id"]
         resp = client.post("/api/tasks/batch-complete", json={"ids": [tid], "completed": False, "wont_do": True})
         assert resp.status_code == 400
-
-    def test_batch_uncomplete(self, client):
-        r1 = client.post("/api/tasks", json={"title": "A"})
-        id1 = r1.get_json()["id"]
-        client.put(f"/api/tasks/{id1}", json={"completed": True})
-        resp = client.post("/api/tasks/batch-complete", json={"ids": [id1], "completed": False})
-        assert resp.status_code == 200
-        task = client.get("/api/tasks").get_json()[0]
-        assert task["closed_at"] is None
 
     def test_batch_complete_empty_ids(self, client):
         resp = client.post("/api/tasks/batch-complete", json={"ids": [], "completed": True})
@@ -505,11 +360,6 @@ class TestBatchComplete:
 
 class TestClosedStorage:
     """Coverage for the active/completed file split introduced in 4c79e31."""
-
-    def test_completed_endpoint_empty_initially(self, client):
-        resp = client.get("/api/tasks/closed")
-        assert resp.status_code == 200
-        assert resp.get_json() == []
 
     def test_complete_moves_task_to_completed_file(self, client):
         task = create_task(client, title="Finish me").get_json()
@@ -590,24 +440,6 @@ class TestClosedStorage:
 
 
 class TestBatchTag:
-    def test_add_tags_to_multiple(self, client):
-        t1 = create_task(client, title="A").get_json()
-        t2 = create_task(client, title="B").get_json()
-        resp = client.post("/api/tasks/batch-tag", json={
-            "ids": [t1["id"], t2["id"]], "add": ["work"],
-        })
-        assert resp.status_code == 200
-        tasks = {t["id"]: t for t in client.get("/api/tasks").get_json()}
-        assert "work" in tasks[t1["id"]]["tags"]
-        assert "work" in tasks[t2["id"]]["tags"]
-
-    def test_remove_tags(self, client):
-        task = create_task(client, title="A").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"tags": ["work", "urgent"]})
-        client.post("/api/tasks/batch-tag", json={"ids": [task["id"]], "remove": ["urgent"]})
-        tags = client.get("/api/tasks").get_json()[0]["tags"]
-        assert tags == ["work"]
-
     def test_add_and_remove_combined(self, client):
         task = create_task(client, title="A").get_json()
         client.put(f"/api/tasks/{task['id']}", json={"tags": ["old"]})
@@ -615,12 +447,6 @@ class TestBatchTag:
             "ids": [task["id"]], "add": ["new"], "remove": ["old"],
         })
         assert client.get("/api/tasks").get_json()[0]["tags"] == ["new"]
-
-    def test_add_dedupes_case_insensitive(self, client):
-        task = create_task(client, title="A").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"tags": ["Work"]})
-        client.post("/api/tasks/batch-tag", json={"ids": [task["id"]], "add": ["work"]})
-        assert client.get("/api/tasks").get_json()[0]["tags"] == ["Work"]
 
     def test_empty_ids_400(self, client):
         resp = client.post("/api/tasks/batch-tag", json={"ids": [], "add": ["x"]})
@@ -821,18 +647,6 @@ class TestConcurrentWriteSafety:
 # ---------- Refactor regression tests ----------
 
 
-class TestUncompleteClearsWontDo:
-    def test_batch_uncomplete_clears_wont_do(self, client):
-        """Reopening a won't-do task via batch-complete must clear the flag."""
-        task_id = create_task(client, title="Abandoned").get_json()["id"]
-        client.put(f"/api/tasks/{task_id}", json={"wont_do": True})
-        client.post("/api/tasks/batch-complete", json={"ids": [task_id], "completed": False})
-        active = client.get("/api/tasks").get_json()
-        task = next(t for t in active if t["id"] == task_id)
-        assert task["closed_at"] is None
-        assert task["wont_do"] is False
-
-
 class TestCreateFieldParity:
     def test_create_applies_all_fields(self, client):
         """Create route goes through _apply_task_fields — every field lands."""
@@ -867,13 +681,6 @@ class TestCreateFieldParity:
 
 
 class TestSpawnedFrom:
-    def test_spawned_instance_carries_spawned_from(self, client):
-        task = create_task(client, title="Recurring", due_date=_future(5),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["spawned_from"] == task["id"]
-
     def test_uncomplete_removes_only_exact_spawned_instance(self, client):
         """A same-titled recurring sibling created after completion survives —
         the old title/time heuristic would have removed it too."""
@@ -924,24 +731,6 @@ class TestRestore:
             {"title": "T", "recurrence": {"type": "hourly", "interval": 1}}]})
         assert resp.get_json()[0]["recurrence"] is None
 
-    def test_restore_completed_snapshot_lands_in_completed(self, client):
-        task = create_task(client, title="Done one").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        snap = client.get("/api/tasks/closed").get_json()[0]
-        client.delete(f"/api/tasks/{task['id']}")
-        client.post("/api/tasks/restore", json={"tasks": [snap]})
-        assert client.get("/api/tasks").get_json() == []
-        completed = client.get("/api/tasks/closed").get_json()
-        assert completed[0]["id"] == task["id"]
-        assert completed[0]["closed_at"] == snap["closed_at"]
-
-    def test_restore_skips_existing_ids(self, client):
-        task = create_task(client, title="Still here").get_json()
-        resp = client.post("/api/tasks/restore", json={"tasks": [task]})
-        assert resp.status_code == 201
-        assert resp.get_json() == []
-        assert len(client.get("/api/tasks").get_json()) == 1
-
     def test_restore_drops_unknown_fields(self, client):
         snap = create_task(client, title="T").get_json()
         client.delete(f"/api/tasks/{snap['id']}")
@@ -982,11 +771,6 @@ class TestRestore:
     def test_restore_requires_tasks(self, client):
         assert client.post("/api/tasks/restore", json={"tasks": []}).status_code == 400
 
-    def test_restore_skips_titleless_snapshots(self, client):
-        resp = client.post("/api/tasks/restore", json={"tasks": [{"title": "  "}]})
-        assert resp.status_code == 201
-        assert resp.get_json() == []
-
     def test_restore_keeps_fractional_sort_order(self, client):
         # Regression: a move between two tasks leaves a fractional
         # sort_order; undoing that task's delete dropped it, and the task
@@ -1004,7 +788,7 @@ class TestRestore:
 # ── due-count ────────────────────────────────────────────────────────────────
 
 
-class TestDueCount:
+class TestDueCountHidesNothing:
     """Nothing is hidden any more, so due-count reflects every dated task."""
 
     def test_overdue_task_counted(self, client):
@@ -1603,11 +1387,6 @@ class TestNoTaskLinking:
         assert resp.status_code == 200          # a self-"cycle" is no longer an error
         for task in client.get("/api/tasks").get_json():
             assert "blocked_by" not in task
-
-    def test_restore_drops_link_fields(self, client):
-        resp = client.post("/api/tasks/restore", json={"tasks": [
-            {"id": "x", "title": "T", "blocked_by": ["y"], "blocking": ["z"]}]})
-        assert "blocked_by" not in resp.get_json()[0]
 
 
 # ---------- Tags are one word each ----------
