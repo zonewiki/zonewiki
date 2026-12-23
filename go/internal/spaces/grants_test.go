@@ -12,10 +12,9 @@ import (
 )
 
 // A link made by an admin whose request was judged under the set before,
-// and written after their demotion took effect (a request that ran past
-// DrainWait), isn't made: else it outlived the end of the former admins'
-// links (EndFormerAdminsLinks), and came back if they were made admin
-// again.
+// and written after their demotion took effect (a request running across
+// it), isn't made: else it outlived the end of the former admins' links
+// (EndFormerAdminsLinks), and came back if they were made admin again.
 func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")

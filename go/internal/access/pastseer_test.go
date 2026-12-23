@@ -63,10 +63,10 @@ func movedHeadAt(t *testing.T, ac *Access, key string) storage.VersionAt {
 }
 
 // What a PastSeer asked once is asked anew once other settings are in
-// effect: a request held up past DrainWait sees a change come in, and
-// a reader taken out of a space mustn't go on being told its files from
-// what was asked of the settings before, any more than when each file is
-// asked alone.
+// effect: a request running across a change sees it come in, and a reader
+// taken out of a space mustn't go on being told its files from what was
+// asked of the settings before, any more than when each file is asked
+// alone.
 func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
 	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")

@@ -39,9 +39,9 @@ type CloneAnswer struct {
 //     the one snapshot so a request sees one consistent set of members
 //     and roles; this switch is checked in both because it is the host's
 //     way to stop clones, so turning it off stops new clones once the
-//     change is in effect (after the requests running end), even for a
-//     request already put under the set from before, and turning it on
-//     lets none through that was put under it off;
+//     change is in effect, even for a request already put under the set
+//     from before, and turning it on lets none through that was put under
+//     it off;
 //  1. the wiki is not on SpaceStores, or is kept in another store
 //     (store.OpenerInUse()): not there;
 //  2. key is no place's store exactly as spelled (storePlace), user

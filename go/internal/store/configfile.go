@@ -224,22 +224,6 @@ func (st *Store) SettingsError() string {
 	return ""
 }
 
-// BeginRequest: a request starts, counted under FlightMu until its
-// EndRequest, which every BeginRequest is paired with. Nothing waits for
-// the count.
-func (st *Store) BeginRequest() {
-	st.FlightMu.Lock()
-	st.InFlight++
-	st.FlightMu.Unlock()
-}
-
-// EndRequest: a request counted by BeginRequest has ended.
-func (st *Store) EndRequest() {
-	st.FlightMu.Lock()
-	st.InFlight--
-	st.FlightMu.Unlock()
-}
-
 // PutInEffect: s in effect now, whatever requests run, and the stores read
 // again by the registry it brings (rescanStores), so a space it makes has
 // its store. Called with ReloadMu held, which keeps two changes apart;

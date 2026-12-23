@@ -264,7 +264,6 @@ func (wk *Wiki) Settle() {
 			break
 		}
 	}
-	wk.Store.Draining.Wait()
 	wk.Tasks.EndTasksMark()
 	wk.Store.ClosePages()
 }

@@ -21,7 +21,7 @@ from tests.test_oauth import change, mcp_error
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
-SOON = 3    # seconds: within Zonewiki's look at a file, where a change once waited 10 for a request
+SOON = 3    # seconds: Zonewiki looks at a file at most once a second
 
 
 def signed_in(client, who):

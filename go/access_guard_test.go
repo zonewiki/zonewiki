@@ -1021,12 +1021,12 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 //
 // The settings' fact, people: left for what is about the people of a group
 // as the settings have them (the Groups page and the zonewiki group
-// commands, which read the settings handed to them, a change that waits
-// included, not the ones in effect that a place asks; a group's people in
-// words), never for whether an asker sees a page, a task or a list. The
-// Groups page shows its own parts by it (a group's people and its link to
-// the pages, to who is in the group), to the person signed in, by a
-// session: no connection's token reaches it.
+// commands, which read the settings handed to them, not the ones in effect
+// that a place asks; a group's people in words), never for whether an
+// asker sees a page, a task or a list. The Groups page shows its own parts
+// by it (a group's people and its link to the pages, to who is in the
+// group), to the person signed in, by a session: no connection's token
+// reaches it.
 // TestWhatIsTheirsIsAskedInOnePlace (asker_test.go) holds the narrower rule
 // with fewer exceptions: the settings are asked with an asker's name only
 // in the lines it lists.
@@ -1381,7 +1381,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // it: the wiki narrows an asker first (SettingsUnder, UnderBoth, member), and
 // a door above it that asked people directly (s.MembersIn(p),
 // list.UserIn(s, name), the space book's lookups) would answer past what a
-// connection was given less and past the settings a change waits behind.
+// connection was given less and past the set its request was let in under.
 // So the names peopleWikiOnly lists, by their type ("" for a name at the
 // package's top: a function, constant or variable), are used in the wiki
 // and in package people alone: a use anywhere else in the source read (the
@@ -1533,7 +1533,6 @@ var peopleForAnyone = map[string]string{
 	"ParseSize":             "a size as written",
 	"LoadZone":              "a timezone by its name",
 	"ReloadEvery":           "how often the settings are read again",
-	"DrainWait":             "how long a reload once waited for requests to end",
 	"WarnReadable":          "a file is readable by others",
 	"SettingsChange":        "what a change of the settings changed, for the log",
 	"peopleChange.MovesAny": "whether a change moves anyone; its value comes from NewPeopleChange alone, which is wiki-only",
@@ -2793,18 +2792,14 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.Settings":                  true,
 	"internal/mcp Store.UsageActive":               true,
 	"internal/mcp Store.Zone":                      true,
-	"internal/web Store.BeginRequest":              true,
 	"internal/web Store.Cfg":                       true,
 	"internal/web Store.CheckRoom":                 true,
 	"internal/web Store.Clock":                     true,
 	"internal/web Store.CountUsage":                true,
 	"internal/web Store.Current":                   true,
-	"internal/web Store.EndRequest":                true,
-	"internal/web Store.FlightMu":                  true,
 	"internal/web Store.FlushUsage":                true,
 	"internal/web Store.FlushUsageSoon":            true,
 	"internal/web Store.GitSetup":                  true,
-	"internal/web Store.InFlight":                  true,
 	"internal/web Store.LastLook":                  true, // a stamp, set by tests alone: whether the next request looks at the settings file again; no access
 	"internal/web Store.LatestSettings":            true,
 	"internal/web Store.Layout":                    true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given

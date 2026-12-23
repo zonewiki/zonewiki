@@ -124,8 +124,8 @@ func sharedEmailMsg(name string) string {
 
 func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *wiki.User, done, refused string) {
 	rq := sv.newReq(r)
-	// As the latest settings have them: a change made a moment ago may
-	// still wait for the requests running.
+	// As the settings in effect have them, a change this request made
+	// with them.
 	if latest := sv.wk.Store.LatestSettings().Users[u.Name]; latest != nil {
 		u = latest
 	}

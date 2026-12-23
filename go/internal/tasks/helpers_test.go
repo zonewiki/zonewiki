@@ -103,9 +103,8 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 }
 
 // settleTasks: what the tasks still have running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds), a
-// change of the settings waiting for the requests running, and the mark
-// that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack a commit started (waited for up to ten seconds), and
+// the mark that follows a commit of task files not written (EndTasksMark).
 func settleTasks(tk *Tasks) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		tk.Packing.Lock()
@@ -115,7 +114,6 @@ func settleTasks(tk *Tasks) {
 			break
 		}
 	}
-	tk.Draining.Wait()
 	tk.EndTasksMark()
 }
 
@@ -1388,8 +1386,8 @@ func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests; a space
-// with no file before is a store at once (the stores read again).
+// taken up as a running Zonewiki takes it up; a space with no file before
+// is a store at once (the stores read again).
 func writeSpace(t *testing.T, cn *Tasks, name, text string) {
 	t.Helper()
 	p := cn.StatePath(people.SpaceFilesDir, name)

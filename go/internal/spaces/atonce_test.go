@@ -85,8 +85,6 @@ func TestAChangeIsInEffectAsItsOperationReturns(t *testing.T) {
 			if got := (want{wk.CanSee(bob, c.page), wk.CanWrite(bob, c.page)}); got == c.after {
 				t.Fatalf("before the change bob sees and writes: %+v already", got)
 			}
-			wk.BeginRequest() // a request runs
-			defer wk.EndRequest()
 			if err := c.change(t, wk); err != nil {
 				t.Fatal(err)
 			}
@@ -161,14 +159,12 @@ func TestAnAskToJoinIsAskedUnderBothSettings(t *testing.T) {
 }
 
 // Who managed a group manages it by its new name, and who is made an owner
-// manages, in their next request, though another runs: neither is told
-// that the group isn't there.
+// manages, in their next request: neither is told that the group isn't
+// there.
 func TestARenamedGroupAndANewOwnerManageAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, userSection("alice", "")+userSection("bob", "groups = cooks\n")+
 		userSection("carol", "groups = cooks\n")+userSection("dana", "role = admin\n")+"[group cooks]\nowners = carol\n")
-	wk.BeginRequest() // a request runs
-	defer wk.EndRequest()
 	carol, bob := access.AsUser("carol"), access.AsUser("bob")
 	carol.Since = wk.Settings()
 	name, err := wk.RenameGroupOp(carol, "cooks", "chefs")

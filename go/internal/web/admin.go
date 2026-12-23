@@ -218,11 +218,10 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	sv.showUsers(w, r, http.StatusOK, done, "")
 }
 
-// showUsers renders the Users tab, with what was done or refused. It
-// lists the users as the latest settings have them: a change made by this
-// admin a moment ago may still wait for the requests running. A 404 for who
-// is no admin any more: a form is refused after its body, which may come
-// slowly, is read.
+// showUsers renders the Users tab, with what was done or refused. It lists
+// the users as the settings in effect have them, a change this admin just
+// made with them. A 404 for who is no admin any more: a form is refused
+// after its body, which may come slowly, is read.
 func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
 	var v *usersView
 	if !sv.wk.Spaces.ForAdmin(userOf(r), func() { v = sv.usersData(r) }) {

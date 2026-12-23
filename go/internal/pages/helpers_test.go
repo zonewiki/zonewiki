@@ -97,8 +97,7 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 }
 
 // settlePages: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds),
-// and a change of the settings waiting for the requests running.
+// waits for it: a pack a commit started (waited for up to ten seconds).
 func settlePages(pg *Pages) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		pg.Packing.Lock()
@@ -108,7 +107,6 @@ func settlePages(pg *Pages) {
 			break
 		}
 	}
-	pg.Draining.Wait()
 }
 
 // changesLogGit: git run in cn's wiki as alice (an author's name and
@@ -1681,7 +1679,7 @@ func writePages(t *testing.T, cn *Pages, slugs ...string) {
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests.
+// taken up as a running Zonewiki takes it up.
 func writeSpace(t *testing.T, cn *Pages, name, text string) {
 	t.Helper()
 	p := cn.StatePath(people.SpaceFilesDir, name)

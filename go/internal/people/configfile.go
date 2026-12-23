@@ -921,10 +921,6 @@ func TokenMatches(given, kept string) bool {
 // never locks everyone out or opens the wiki; health() reports it.
 var ReloadEvery = time.Second
 
-// DrainWait: how long a change of the settings once waited for the
-// requests running. Nothing waits any more (the store's PutInEffect).
-var DrainWait = 10 * time.Second
-
 // SettingsChange: what changed, for the log ("Change settings: add user
 // carol, alice's password, locale"), names and keys only.
 func SettingsChange(old, s *Settings) string {

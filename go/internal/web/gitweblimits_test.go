@@ -120,20 +120,6 @@ func TestGitDoorSlots(t *testing.T) {
 	gitLimitsPacked(t, "vera's held pack", vera())
 }
 
-// A pack being sent isn't counted as a request (BeginRequest): a
-// settings change doesn't wait for a clone of minutes.
-func TestGitDoorNotCounted(t *testing.T) {
-	d := gitDoorWiki(t)
-	release := gitLimitsHeld(t, d, "dev", "alice-token")
-	d.wk.Store.FlightMu.Lock()
-	running := d.wk.Store.InFlight
-	d.wk.Store.FlightMu.Unlock()
-	if running != 0 {
-		t.Errorf("%d requests counted while a pack is sent", running)
-	}
-	gitLimitsPacked(t, "the held pack", release())
-}
-
 // gitLimitsGzip: b gzipped.
 func gitLimitsGzip(t *testing.T, b []byte) string {
 	t.Helper()

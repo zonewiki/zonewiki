@@ -44,8 +44,8 @@ func sinceBefore(t *testing.T, ac *Access, change func()) Asker {
 }
 
 // A request let in before a change took something from its user writes
-// nothing the change refuses, with the change in effect and none waiting:
-// who is gone (removed, disabled) nowhere, their own place neither.
+// nothing the change refuses: who is gone (removed, disabled) nowhere,
+// their own place neither.
 func TestARequestRunningAcrossALossWritesNothing(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

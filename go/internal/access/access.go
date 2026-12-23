@@ -316,8 +316,8 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	return as
 }
 
-// goneFrom: the settings, in effect or waiting, under which user can't sign
-// in (AccountGone); nil where there are none, or user is asked under a set.
+// goneFrom: the settings in effect, where user can't sign in under them
+// (AccountGone); nil elsewhere, or where user is asked under a set.
 func (ac *Access) goneFrom(user Asker) *people.Settings {
 	for _, s := range []*people.Settings{ac.Settings(), ac.LatestSettings()} {
 		if user.Under == nil && s != nil && s.Users != nil && AccountGone(s, user.Name) {
@@ -604,8 +604,9 @@ func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 // kept there (CanManageList), deletes any of its tasks for good
 // (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
 // a user in their own place. Asked
-// beside who sees the place, as Writes is, and under a change
-// waiting too (UnderBoth): an owner lowered manages nothing from then on.
+// beside who sees the place, as Writes is, and under both sets of a
+// request running across a change (UnderBoth): an owner lowered manages
+// nothing from then on.
 func (ac *Access) OwnsTasksAt(user Asker, p place.Place) bool {
 	return ac.UnderBoth(user, func(u Asker) bool {
 		return ac.MayWriteTasksAt(u, p) == nil && ac.OwnedBy(p, u)

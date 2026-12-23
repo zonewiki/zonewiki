@@ -21,8 +21,7 @@ import (
 // pages (slug → text; pages under secret/ are not for sharing) and the
 // settings testWiki writes, the config pointed at it with git off, the
 // settings in effect; its hooks do nothing (New refuses nil ones). When
-// the test ends, a pack it started and a change of the settings waiting
-// have ended, so that its folder can go.
+// the test ends, a pack it started has ended, so that its folder can go.
 func testStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
 	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
@@ -35,15 +34,13 @@ func testStore(t testing.TB, pages map[string]string) *Store {
 
 // settleStore: what the store still has running ended, as Wiki.Settle
 // waits for it: a pack a commit started in any repository (waited for up
-// to ten seconds),
-// and a change of the settings waiting for the requests running.
+// to ten seconds).
 func settleStore(st *Store) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !st.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	st.Draining.Wait()
 }
 
 // set changes a variable for one test.

@@ -453,6 +453,7 @@ The work after a change (`tookRest`: the git remote and the log line; its hook `
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
 **A change takes effect at once**: whoever takes it up puts it in effect there and then, whatever requests run (`PutInEffect`), under `ReloadMu`, which keeps two changes apart; the stores are read again with it, so a space made has its store before the answer.
+Where they can't all be read, or keep changing while they are (`rescanStores`, five tries), only the log says so and the change is answered as made: a new space's store may be missing until the stores are read again, with the next change or at a start.
 The change made in Zonewiki takes itself up (`ChangeSettings`, `TakeSpacesNow`), or finds that another request's look did, and answers after.
 A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
 What such a request can meet:
@@ -460,6 +461,8 @@ What such a request can meet:
 | Under a running request | What it finds |
 |------|--------|
 | a page being shown | a menu may name a space whose page is refused; a reload mends it |
+| a search, a page tree or another listing of several spaces while a space's store leaves the wiki (a user removed, a space deleted or made a private one) | it may fail once, for anyone (`ErrGone` in `go/internal/router/router.go`), never showing a part as the whole; asked again it answers |
+| its own user removed and added again under the name, or given a new password | users are told apart by their name: the request goes on as the user now there, and may write where both sets let that name |
 | a user removed on the Admin page while a page moves out of their space, or into it | the removal waits for the page lock, so the move ends first |
 | a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and the start keeps the note of it for an admin, never trying again, also once the user is added again; until an admin has mended that, the other space of the move can be neither closed nor deleted (`unfinishedRefused`) |
 
@@ -925,7 +928,7 @@ The page keeps the commands' rules: it edits the settings file with `go/internal
 so a change that leaves the wiki without an admin is refused here too.
 
 A change is taken at once and logged with the admin: after the write Zonewiki reloads the file at once (`ChangeSettings`), not within the second;
-the change takes effect once the requests running (the admin's own too) have ended (Reloading, above), and the page lists the users as that change has them (`LatestSettings`).
+the change is in effect before the page answers (How reloading works, above), and the page lists the users as that change has them.
 Its line in the log names the admin (`Change settings: bob's role (by alice)`, `SettingsWrote`); the file isn't in git.
 
 ## The wiki's timezone
@@ -1734,7 +1737,7 @@ an entry that can't be read (no user's or group's name, an unknown role, `everyo
 an entry that names no user and no group counts for no one.
 Each is said in Zonewiki's log when the file is read, and none stops a start.
 
-**A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
+**A change is taken up at once**: one made in Zonewiki before its page answers, one by a command or by hand when Zonewiki next looks at the spaces' files, which it does with the settings file (at most once a second). It reads again only a file that changed, and puts the change in effect as a change of the settings (How reloading works, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
 The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
 The files are the access layer's (`go/internal/access`): it writes them (`spacefile.go`) and reads them for the operations that ask (`spacefileread.go`: their names, whether one is there, its text, `.zone/spaces.log`), keeping a file that isn't there apart from one that can't be read, which counts as there wherever a name or a move is judged.
 Where `.zone/spaces/` is a link that leads nowhere (a disk not mounted) its files are away, not gone: it counts as a folder that can't be listed (`ListSpaceFiles` in `go/internal/people`).
@@ -1826,7 +1829,7 @@ It is a message, not a request that waits: no list of asks, no accept or decline
 How: the ask is kept in each owner's watch file (`asks` in `.zone/watch/<user>.json`, by space and asker: when, a digest of the member list then, whether it was read), which is both their row and what stops a second ask; an entry over a day old is dropped at the next write of that file.
 Asked on the asker's row is read from the owners' files (`asked`): an entry of the day under the member list the space has now; a watch file that can't be read holds none and is never written over, by an ask or any other write (`watchStore.unread`, `ChangeWatches`): the write is dropped, logged once while the file stays so, and the file is read again at the next write and at a read of its user's watches (at most once a minute), so one repaired on disk is taken without a restart; Tell names whom it couldn't tell for it (`untold`). Keys a watch file has that this version doesn't know are kept as they were (`Watched.Extra`).
 Tests: `tests/test_spaces_ask.py`, `go/internal/spaces/spaceask_test.go`, `test_ask_to_join_tells_the_owner` in `tests/e2e/test_spaces.py`.
-An admin turns listing off for the wiki on the Admin page's Wiki tab (`listed-spaces = no`, `POST /admin/wiki/listed-spaces`): no space is shown to who isn't in it, one already marked listed too, Manage… offers no Listed and its write is refused (400); it holds at once, under the settings in effect and a change waiting (`ListingOn`).
+An admin turns listing off for the wiki on the Admin page's Wiki tab (`listed-spaces = no`, `POST /admin/wiki/listed-spaces`): no space is shown to who isn't in it, one already marked listed too, Manage… offers no Listed and its write is refused (400); it holds at once (`ListingOn`).
 
 An admin also sees **Other spaces**: every space there is but the closed ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders at the wiki's top that are no space (`FoldersNoSpace`), with what the host does about one (`TakesFolders`; no route does it): on git `zonewiki space adopt` for one that holds a git repository of one's own, or moved away; on SQLite `zonewiki space add NAME --existing-folder`, below, which takes only what the wiki's store holds, and no name a new space can't have. While there is such a folder with a name a space can have, restoring and importing tasks is refused for everyone (its tasks' ids can't be told; A task keeps its id in `docs/spec/tasks.md`), until it is made a space or moved away. No link leads them into the pages of a space they aren't in.
 

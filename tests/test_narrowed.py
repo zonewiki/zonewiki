@@ -581,7 +581,7 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
 
     def until(check):
-        for _ in range(60):          # a change of the settings waits for the requests running
+        for _ in range(60):          # a file written by hand is seen within a second
             if check():
                 return True
             time.sleep(0.1)

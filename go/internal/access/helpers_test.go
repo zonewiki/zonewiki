@@ -38,8 +38,7 @@ func TestMain(m *testing.M) {
 // settings ends the grants of who is gone (access's part of the wiki's
 // settingsTaken); a commit is real, but nothing follows it (no mark of the
 // task files: that is the wiki's). When the test ends, a pack it started
-// and a change of the settings waiting have ended, so that its folder can
-// go.
+// has ended, so that its folder can go.
 func testAccess(t testing.TB, pages map[string]string) *Access {
 	t.Helper()
 	for rel := range pages {
@@ -86,8 +85,7 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 }
 
 // settleAccess: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds),
-// and a change of the settings waiting for the requests running.
+// waits for it: a pack a commit started (waited for up to ten seconds).
 func settleAccess(ac *Access) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		ac.Packing.Lock()
@@ -97,7 +95,6 @@ func settleAccess(ac *Access) {
 			break
 		}
 	}
-	ac.Draining.Wait()
 }
 
 func fileText(t *testing.T, path string) string {

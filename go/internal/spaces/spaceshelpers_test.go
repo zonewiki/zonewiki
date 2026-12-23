@@ -121,9 +121,8 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 }
 
 // settleSpaces: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds), a
-// change of the settings waiting for the requests running, and the mark
-// that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack a commit started (waited for up to ten seconds), and
+// the mark that follows a commit of task files not written (EndTasksMark).
 func settleSpaces(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		cn.Packing.Lock()
@@ -133,7 +132,6 @@ func settleSpaces(cn *content.Content) {
 			break
 		}
 	}
-	cn.Draining.Wait()
 	cn.EndTasksMark()
 }
 
@@ -441,8 +439,8 @@ func spacesSpacesWiki(t *testing.T) *spacesTestWiki {
 }
 
 // spacesWriteSpace: the space name's file is text, written past Zonewiki
-// and taken up as a running Zonewiki takes it up between requests, its
-// store made a listed repository (storetest.GitOn).
+// and taken up as a running Zonewiki takes it up, its store made a listed
+// repository (storetest.GitOn).
 func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	t.Helper()
 	p := wk.Store.StatePath(people.SpaceFilesDir, name)

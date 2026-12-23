@@ -20,11 +20,10 @@ import (
 // in its Tasks, and handed on as a pointer, never copied: its locks are
 // its own.
 type Shared struct {
-	// Store: the wiki's store (package store): its commits, settings, config,
-	// clock, usage and the wait for the requests running. Embedded, so its
-	// fields and methods are content's (cn.Cfg, cn.Settings()); the wiki
-	// reaches them on its own field Store (wk.Store.Cfg); made by NewWiki,
-	// with the wiki's hooks.
+	// Store: the wiki's store (package store): its commits, settings,
+	// config, clock and usage. Embedded, so its fields and methods are
+	// content's (cn.Cfg, cn.Settings()); the wiki reaches them on its own
+	// field Store (wk.Store.Cfg); made by NewWiki, with the wiki's hooks.
 	*store.Store
 
 	// Access: the wiki's access layer (access.Access, internal/access/accessstruct.go): who may

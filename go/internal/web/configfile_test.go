@@ -2,7 +2,6 @@ package web
 
 import (
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -13,37 +12,6 @@ import (
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
-
-// What needs no login (authExempt) isn't counted as running; /mcp, which
-// checks its own token and then acts as its user, is, as is everything
-// else. Nothing waits for the count.
-func TestNoLoginIsNotCounted(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "locale = de\n[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
-	cookie := gateSession(t, wk, "alice") // past the first-run gate and the session check
-	running := -1
-	h := web(wk).checks(http.NewServeMux(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wk.Store.FlightMu.Lock()
-		running = wk.Store.InFlight
-		wk.Store.FlightMu.Unlock()
-	}))
-	for route, want := range map[string]int{
-		"POST /login": 0, "GET /login": 0, "POST /logout": 0, "POST /setup": 0, "POST /signup": 0,
-		"POST /password/forgot": 0,
-		"POST /welcome/abc":     0, "GET /api/health": 0, "POST /oauth/token": 0, "POST /oauth/register": 0,
-		"POST /oauth/revoke": 0, "GET /.well-known/oauth-authorization-server": 0, "GET /public/app.js": 0,
-		"POST /mcp": 1, "GET /x": 1, "POST /api/preview": 1, "POST /oauth/authorize": 1, "POST /public/app.js": 1,
-	} {
-		method, path, _ := strings.Cut(route, " ")
-		req := httptest.NewRequest(method, path, nil)
-		req.Host = "localhost:5000"
-		req.AddCookie(cookie)
-		running = -1
-		h.ServeHTTP(httptest.NewRecorder(), req)
-		if running != want {
-			t.Errorf("%s: counted %d while it ran, want %d", route, running, want)
-		}
-	}
-}
 
 // swapBody: a request body that, as its end is read, runs swap once: the
 // settings change after the handler took its set, before it acts on it.

@@ -72,8 +72,7 @@ func newsWriteTestPage(t *testing.T, wk *newsWiki, rel string) {
 }
 
 // newsWriteSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests (the wiki's
-// writeSpace).
+// taken up as a running Zonewiki takes it up (the wiki's writeSpace).
 func newsWriteSpace(t *testing.T, wk *newsWiki, name, text string) {
 	t.Helper()
 	p := wk.Store.StatePath(people.SpaceFilesDir, name)

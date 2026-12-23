@@ -747,12 +747,6 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
 		sv.wk.Spaces.ReloadSettings()
-		if !authExempt(r) || r.URL.Path == "/mcp" {
-			// Counted, but for what needs no login; nothing waits for
-			// the count.
-			sv.wk.Store.BeginRequest()
-			defer sv.wk.Store.EndRequest()
-		}
 		if !sv.hostAllowed(r.Host) {
 			sv.hostRefused(w, r.Host)
 			return

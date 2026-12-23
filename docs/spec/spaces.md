@@ -563,7 +563,7 @@ In sharing mode no row has the button and its address answers 404.
 | the intent written, with a made space's lists' names; from then on nobody sees the space (`SwapGoingNow`) | the page lock, the task files', the settings file's, the commits' and the repository's pack |
 | the folder with its repository taken, or its rows deleted (`EraseSpaceStore`, `DropSpaceRepo`) | the same |
 | a made space's file made its tombstone, with its lists' names (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, with its lock file | the same |
-| the spaces' files put in effect at once, not between requests, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
+| the spaces' files put in effect at once, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
 | what other places keep of the space dropped (`DropSpacePlaces`, above): it takes locks of its own, and as the space's file is in effect as it is left, no editor or search leaves anything new of it there | the page lock; for a removed user's own files the settings file's too |
 | the stage `clean`, the bytes, the intent removed | the page lock |
 
@@ -796,7 +796,7 @@ The names in `lists` go on hiding every message that names a list of the same na
 A personal space has no file: it is there with its user.
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
 The main space's file is written when the wiki is made, and when it is named; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
-A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up between requests without reading the other settings again.
+A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up without reading the other settings again.
 A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
 Every change is a line of `.zone/spaces.log`: when, who, which space, the entries added, taken out and changed.
 No page write, undo or push to the wiki's repository reaches these files.

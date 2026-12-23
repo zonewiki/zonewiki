@@ -68,7 +68,7 @@ def section(wiki, header):
 
 
 def until(check):
-    for _ in range(60):       # a change of the settings waits for the requests running
+    for _ in range(60):       # a file written by hand is seen within a second
         if check():
             return True
         time.sleep(0.1)

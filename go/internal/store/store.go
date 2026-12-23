@@ -25,12 +25,11 @@ import (
 
 // Store is the part of a wiki its store keeps: the commit lock and the
 // packs, the mail spool's lock, the drafts, the storage and usage counts,
-// the settings in effect with their reloading and the wait for the
-// requests running, the clock and the config, and the two hooks. It is
-// made by New, held by Wiki as its field Store (wk.Store.Cfg,
-// wk.Store.Settings()) and embedded by the layers above (Access, through
-// it Shared and the rest), the one pointer every layer holds, and never
-// copied: its locks are its own.
+// the settings in effect with their reloading, the clock and the config,
+// and the two hooks. It is made by New, held by Wiki as its field Store
+// (wk.Store.Cfg, wk.Store.Settings()) and embedded by the layers above
+// (Access, through it Shared and the rest), the one pointer every layer
+// holds, and never copied: its locks are its own.
 type Store struct {
 	// CommitMu: one commit at a time (GitCommit), and no commit while a
 	// pack removes the loose objects it made superfluous (PackNow,
@@ -211,12 +210,6 @@ type Store struct {
 	// folder an import didn't finish in: TakeFolder takes that one for it
 	// alone (UnfinishedImport).
 	Importing bool
-	// FlightMu locks InFlight, the requests running (BeginRequest,
-	// EndRequest), which nothing waits for.
-	FlightMu sync.Mutex
-	InFlight int
-	// Draining: no wait runs any more; the tests' helpers still ask it.
-	Draining sync.WaitGroup
 
 	// Clock: the time a test wants it to be (now, clock.go); nil, as it
 	// is but in a test: the machine's.

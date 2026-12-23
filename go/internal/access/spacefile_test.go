@@ -35,7 +35,7 @@ func spacesWiki(t *testing.T) *Access {
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests.
+// taken up as a running Zonewiki takes it up.
 func writeSpace(t *testing.T, ac *Access, name, text string) {
 	t.Helper()
 	writeSpaceFile(t, ac, name, text)

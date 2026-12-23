@@ -84,8 +84,7 @@ func testShared(t testing.TB, pages map[string]string) *Shared {
 }
 
 // settleShared: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds),
-// and a change of the settings waiting for the requests running.
+// waits for it: a pack a commit started (waited for up to ten seconds).
 func settleShared(sh *Shared) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		sh.Packing.Lock()
@@ -95,7 +94,6 @@ func settleShared(sh *Shared) {
 			break
 		}
 	}
-	sh.Draining.Wait()
 }
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
@@ -413,7 +411,7 @@ func withUsers(t *testing.T, cn *Shared, names ...string) {
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up between requests.
+// taken up as a running Zonewiki takes it up.
 func writeSpace(t *testing.T, cn *Shared, name, text string) {
 	t.Helper()
 	p := cn.StatePath(people.SpaceFilesDir, name)

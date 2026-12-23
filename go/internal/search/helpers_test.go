@@ -94,9 +94,8 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 }
 
 // settleSearch: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds), a
-// change of the settings waiting for the requests running, and the mark
-// that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack a commit started (waited for up to ten seconds), and
+// the mark that follows a commit of task files not written (EndTasksMark).
 func settleSearch(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		cn.Packing.Lock()
@@ -106,7 +105,6 @@ func settleSearch(cn *content.Content) {
 			break
 		}
 	}
-	cn.Draining.Wait()
 	cn.EndTasksMark()
 }
 
@@ -171,7 +169,7 @@ func searchNarrowedMain(t *testing.T) *searchWiki {
 }
 
 // searchWriteSpace: the space name's file is text, written past Zonewiki
-// and taken up as a running Zonewiki takes it up between requests.
+// and taken up as a running Zonewiki takes it up.
 func searchWriteSpace(t *testing.T, wk *searchWiki, name, text string) {
 	t.Helper()
 	p := wk.StatePath(people.SpaceFilesDir, name)

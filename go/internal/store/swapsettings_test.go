@@ -8,10 +8,9 @@ import (
 	"zonewiki/internal/people"
 )
 
-// PutInEffect has the settings in effect, though a request runs, and the
-// stores read again as it returns: a user added has the home the wiki keeps
-// of theirs. What else a change does (SettingsTaken) is left to rest, run
-// with ReloadMu let go.
+// PutInEffect has the settings in effect and the stores read again as it
+// returns: a user added has the home the wiki keeps of theirs. What else a
+// change does (SettingsTaken) is left to rest, run with ReloadMu let go.
 func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
 	st := firstWriteStore(t, true)
 	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
@@ -24,8 +23,6 @@ func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
 	if has() {
 		t.Fatal("no user's home is a store")
 	}
-	st.BeginRequest()
-	defer st.EndRequest()
 	told := 0
 	taken := st.SettingsTaken
 	st.SettingsTaken = func(old, s *Settings) {
