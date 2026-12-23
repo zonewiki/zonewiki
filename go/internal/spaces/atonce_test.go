@@ -12,9 +12,8 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// Every change made in Zonewiki is in effect as its operation returns,
-// though a request runs: who sees and who writes is answered by the new
-// settings.
+// Every change made in Zonewiki is in effect as its operation returns:
+// who sees and who writes is answered by the new settings.
 func TestAChangeIsInEffectAsItsOperationReturns(t *testing.T) {
 	t.Parallel()
 	alice, bob, dana := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("dana")

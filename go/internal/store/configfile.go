@@ -227,9 +227,10 @@ func (st *Store) SettingsError() string {
 // PutInEffect: s in effect now, whatever requests run, and the stores read
 // again by the registry it brings (rescanStores), so a space it makes has
 // its store. Called with ReloadMu held, which keeps two changes apart;
-// rest, always run by the caller once it let ReloadMu go and before the
-// change is answered, is what else a change in effect does (tookRest), as
-// that waits for the task files' and the commits' locks.
+// rest, always run by the caller once it let ReloadMu go and before it
+// answers (a change another request's look took may be answered before
+// that look's rest ends), is what else a change in effect does (tookRest),
+// as that waits for the task files' and the commits' locks.
 //
 // What a layer above keeps of the settings it keeps by the set it was
 // judged by (Pages.NoshareCache), as requests run across the swap. A set
