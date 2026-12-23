@@ -511,7 +511,11 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 			link.Items = append(link.Items, choice(name))
 		}
 		for _, name := range shownOf(spaces, recent, here) {
-			link.Lines = append(link.Lines, placeLine{choice(name), name == here})
+			line := choice(name)
+			if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
+				line.Label = sv.wk.Access.MarkLabel(p, rq.Who()) // as its crumb: the name too only where titles meet
+			}
+			link.Lines = append(link.Lines, placeLine{line, name == here})
 		}
 		link.Tip, link.MenuLabel, link.Find = "Your spaces", "Your spaces", len(spaces) > menuFindFrom
 	}

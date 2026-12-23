@@ -104,17 +104,17 @@ const spaceLinesPrivate = " · Private · Journal p1 · Journal p2 · Journal p3
 func TestASpaceHasALineInTheSidebar(t *testing.T) {
 	_, get := spaceLines(t)
 	for _, c := range []struct{ who, path, cookie, want string }{
-		{"alice", "/page/main/index", "", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces" + spaceLinesPrivate},
-		{"alice", "/page/main/index", "fir.elm", "Apple tree (apple) · beech · cedar · elm · fir · All your spaces" + spaceLinesPrivate},
-		{"alice", "/page/fir/index", "", "Apple tree (apple) · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
-		{"alice", "/folder/fir/sub", "", "Apple tree (apple) · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
-		{"alice", "/folder/fir", "", "Apple tree (apple) · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
-		{"alice", "/spaces", "", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
-		{"alice", "/page/old/index", "old", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
-		{"alice", "/folder/old/sub", "old", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
-		{"alice", "/folder/~/alice/home/sub", "", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces" + strings.Replace(spaceLinesPrivate, "Private", "Private*", 1)},
-		{"alice", "/page/~/alice/p6/index", "", "Apple tree (apple) · beech · cedar · douglas · elm · All your spaces · Private+ · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p6* · All private spaces"},
-		{"bob", "/page/gum/index", "", "Apple tree (apple) · Moonlit quince (gum)* · All your spaces+ · Private"},
+		{"alice", "/page/main/index", "", "Apple tree · beech · cedar · douglas · elm · All your spaces" + spaceLinesPrivate},
+		{"alice", "/page/main/index", "fir.elm", "Apple tree · beech · cedar · elm · fir · All your spaces" + spaceLinesPrivate},
+		{"alice", "/page/fir/index", "", "Apple tree · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
+		{"alice", "/folder/fir/sub", "", "Apple tree · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
+		{"alice", "/folder/fir", "", "Apple tree · beech · cedar · douglas · fir* · All your spaces+" + spaceLinesPrivate},
+		{"alice", "/spaces", "", "Apple tree · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
+		{"alice", "/page/old/index", "old", "Apple tree · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
+		{"alice", "/folder/old/sub", "old", "Apple tree · beech · cedar · douglas · elm · All your spaces*" + spaceLinesPrivate},
+		{"alice", "/folder/~/alice/home/sub", "", "Apple tree · beech · cedar · douglas · elm · All your spaces" + strings.Replace(spaceLinesPrivate, "Private", "Private*", 1)},
+		{"alice", "/page/~/alice/p6/index", "", "Apple tree · beech · cedar · douglas · elm · All your spaces · Private+ · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p6* · All private spaces"},
+		{"bob", "/page/gum/index", "", "Apple tree · Moonlit quince* · All your spaces+ · Private"},
 		{"carol", "/page/fir/index", "", "fir* · Private"},
 		{"carol", "/spaces", "", "fir* · Private"},
 		{"carol", "/page/old/index", "", "fir · Private"},
@@ -134,6 +134,18 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 		if tab := regexp.MustCompile(`data-module="spaces"[^>]* aria-current="page"`).MatchString(bar); tab != regexp.MustCompile(`^/(\w+/(fir|gum|old)\b|spaces$)`).MatchString(c.path) {
 			t.Errorf("%s at %s: the tab is the view's: %v", c.who, c.path, tab)
 		}
+	}
+}
+
+// A line has the space's name beside its title only where another space
+// the user is in has that title; one they aren't in tells nothing by it.
+func TestALineHasTheNameWhereTitlesMeet(t *testing.T) {
+	wk, get := spaceLines(t)
+	gitDoorSpaceFile(t, wk, "beech", "title = Apple tree\nmembers = alice:reads\n")
+	gitDoorSpaceFile(t, wk, "cedar", "title = Moonlit quince\nmembers = alice:owns\n") // as bob's hidden gum
+	want := "Apple tree (apple) · Apple tree (beech) · Moonlit quince · douglas · elm · All your spaces" + spaceLinesPrivate
+	if _, lines := get("alice", "/page/main/index", ""); lines != want {
+		t.Errorf("lines %q, want %q", lines, want)
 	}
 }
 
@@ -257,7 +269,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"spacesLink":  "Access.PlaceAt Access.SpaceLabel Access.SpaceTitle Access.WhoSees Store.Layout spaceLabels",
+		"spacesLink":  "Access.MarkLabel Access.PlaceAt Access.SpaceLabel Access.SpaceTitle Access.WhoSees Store.Layout spaceLabels",
 		"spaceLabels": "Access.PlaceAt Access.SpaceLabel Store.Layout",
 		"privateLink": "Access.HomeURL Access.MarkLabel",
 		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
