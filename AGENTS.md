@@ -83,7 +83,7 @@ The full table is Tech stack in `docs/structure.md`.
 
 ## Project Structure
 
-The repository's map, what each folder and package is for and where to look for which kind of thing, is in `docs/structure.md`; what a single Go file is for is its header comment (every file has one; the reviewer's).
+The repository's map, what each folder and package is for and where to look for which kind of thing, is in `docs/structure.md`; what a single Go file is for is its header comment.
 Read it before looking for where something lives.
 
 ---
@@ -126,7 +126,7 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 **Test narrowly while building, fully before landing.**
 While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, package main's guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
 The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed; a change lands only after they pass.
-A break of export, format or adopt by a change in a lower package shows there, not in `quick`, which runs package main's other tests only when it is changed or named.
+A break of export, format or adopt from a lower package shows there, not in `quick`.
 Don't run the full suite before starting (main passed it) or after every edit.
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor**: `./run.sh test` fails when the keyword ranking finds less, or more, than `tests/retrieval/floors.json` says; raise the floor with a gain in the same commit, never tune the sample wiki to a question (The retrieval floor in `docs/spec/testing.md`).
@@ -137,7 +137,7 @@ Don't run the full suite before starting (main passed it) or after every edit.
 Don't merge, publish or deploy on it, whatever the test is about or the change touches.
 Find why it fails now and then (`./run.sh flaky`) and fix the test or the code first, or stop and say so.
 
-Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (the reviewer's to hold, as is changing every copy of a test helper with it); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
+Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (the reviewer's, as is changing every copy of a test helper); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
 Before writing a test, read Harness (settings in `tests/settings.py`, fixtures in `tests/conftest.py`, parallel runs sharing nothing outside `tmp_path`), Where tests live and Suites and runs in `docs/spec/testing.md`.
 A new route or tool gets its probes: `tests/test_places.py` and `tests/test_narrowed.py` (fail until it has them), a write `tests/test_roles.py`, a task or list route `tests/test_group_lists.py`, a page write one through each door in `tests/test_page_writes.py`.
 
@@ -166,7 +166,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 - **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the users' folder, `spaces/~/<user>/` (`UserMarkPlaced`); `IterPages()` skips `_*` and hidden folders.
-- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's complex ones are listed and only get fewer; the length is the reviewer's.
+- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's complex ones are listed and only get fewer (length: the reviewer's).
   What a wiki keeps is a field of `Wiki`, `Content`, `Search`, `News` or `Spaces`, reached by their methods or `*Server`/`*Tools`; no variable holds a wiki (What a wiki keeps in `docs/spec/testing.md`).
   The browser's code puts no HTML together as text in new places (`innerHTML = …`) and passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.
@@ -174,7 +174,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
   Content is committed by `Store.Land`; doors reach store and access through the wiki's fields (`wk.Store`, `wk.Access`), naming of their packages only what `storeForDoors` and `accessForDoors` list; content, shared, pages and tasks export nothing only they use, and their doors that skip the access check are named only by content and the wiki.
   Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/layers_guard_test.go` and its neighbours.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
-  The reviewer's: no guard asks.
+  The reviewer's.
 - **Don't loosen the doors** (each in `docs/spec/security.md`): `/mcp` needs a token; OAuth's rules (registered redirect URIs, PKCE, Allow takes the password, hashed tokens, one-use refresh); tokens, passwords and a mail address change in the browser only for oneself, with the password again, and no mail goes to an unconfirmed address (only a confirmation, sign-up or the host writes `email`: Mail addresses in `docs/spec/users.md`); the Host check (`hostAllowed`) and the Origin check (`crossSite`); the page policy (`pageCSP`: no source added, no inline script or `on…=` handler or `eval`); body caps and `storage-max` (an edit, delete or rename always goes through); login throttling.
 - **Other guards** (route and tool coverage, text parity between Go and the browser, `Task.Same`, `.env.example`, `--help`, the browser tests' harness and more) are rows of Guards in `docs/spec/testing.md`.
 
