@@ -190,7 +190,10 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 	if got := ac.PlaceWho(place.Everyone()).String(); got != "the space Wiki (alice, dana)" {
 		t.Errorf("PlaceWho: %q", got)
 	}
-	if got := ac.WhoOpens(place.Everyone()); !strings.Contains(got, "only who is in it") {
+	if got := ac.WhoOpens(place.Everyone(), AsUser("bob")); got != "the main space's: only who is in it can open it" {
+		t.Errorf("WhoOpens to bob, not in it: %q", got)
+	}
+	if got := ac.WhoOpens(place.Everyone(), AsUser("alice")); !strings.Contains(got, "only who is in it") {
 		t.Errorf("WhoOpens: %q", got)
 	}
 	if got := ac.pageSeenBy("main/plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {

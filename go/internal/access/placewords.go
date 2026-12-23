@@ -572,15 +572,19 @@ func (ac *Access) entriesSaid(p place.Place) string {
 	return strings.Join(who, ", ")
 }
 
-// WhoOpens: who can open an upload of owner, in words for a tool's answer:
+// WhoOpens: who can open an upload of owner, in words for a tool's answer to user:
 // everyone for the main space's while its everyone is in it, else who is
 // in it, no one for a place that keeps none (no
-// one's: UploadPath refuses it before anything is said).
-func (ac *Access) WhoOpens(owner place.Place) string {
+// one's: UploadPath refuses it before anything is said). The main space by
+// its title only where user sees it (any more: SpaceTitleTo).
+func (ac *Access) WhoOpens(owner place.Place, user Asker) string {
 	switch owner.Kind {
 	case place.OfEveryone:
 		if !ac.everyoneIn(owner) {
-			return "the space " + ac.mainTitle() + "'s: only who is in it can open it"
+			if title := ac.SpaceTitleTo(owner, user); title != "" {
+				return "the space " + title + "'s: only who is in it can open it"
+			}
+			return "the main space's: only who is in it can open it"
 		}
 		return "everyone who uses the wiki can open it"
 	case place.OfUser:

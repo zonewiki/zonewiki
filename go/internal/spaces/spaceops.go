@@ -405,26 +405,30 @@ func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 // changes nothing, the refusal says so. A closed space is said to be closed
 // to who may reopen it (RestoresSpace), one closed for good to its owner
 // and an admin whose connection reaches it (toldForGood); to its other members
-// it isn't there.
-func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, place.Place, error) {
-	p, _ := managedPlace(name)
-	if !sps.ManagesSpace(user, name) {
-		sp, there := sps.spaceOf(name)
-		switch s := sps.Settings(); {
+// it isn't there. The space, its title and what user is to it are of one
+// set of settings (UnderOneSet).
+func (sps *Spaces) spaceToManage(user access.Asker, name string) (sp people.Space, p place.Place, err error) {
+	p, _ = managedPlace(name)
+	sps.UnderOneSet(user, func(s *people.Settings) {
+		var there bool
+		sp, there = sps.spaceOf(name)
+		if sps.ManagesSpace(user, name) {
+			err = sps.CapRefused(user, p)
+			return
+		}
+		switch err = refusal.ErrNotFound; {
 		case !there || s.Users[user.Name] == nil:
 		case sps.toldForGood(user, sp):
-			return people.Space{}, place.Place{}, closedForGoodRefused(sp)
+			err = closedForGoodRefused(sp)
 		case sps.RestoresSpace(user, name):
-			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
+			err = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
 		case sps.Sees(p, user):
-			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
+			err = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
-		return people.Space{}, place.Place{}, refusal.ErrNotFound
-	}
-	if err := sps.CapRefused(user, p); err != nil {
+	})
+	if err != nil {
 		return people.Space{}, place.Place{}, err
 	}
-	sp, _ := sps.spaceOf(name)
 	return sp, p, nil
 }
 

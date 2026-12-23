@@ -136,7 +136,7 @@ func (g *Grant) UnmarshalJSON(b []byte) error {
 // notes and tasks"), the spaces by their titles, the main space first; ""
 // when it sees all they do. A space named in the limit that user isn't in
 // now (one they left, one an old group's name reaches) is counted, not
-// named: its title is for its members ("the space Wiki and 1 space you're
+// named: its title is for its members (SpaceTitleTo; "the space Wiki and 1 space you're
 // not in").
 func (ac *Access) ReachSaid(user Asker, l Less) string {
 	if !l.NoPrivate && l.Spaces == nil {
@@ -150,17 +150,17 @@ func (ac *Access) ReachSaid(user Asker, l Less) string {
 		var titles []string
 		notIn := 0
 		for _, name := range *l.Spaces {
-			switch {
-			case name == place.MainSpaceName && ac.Sees(place.Everyone(), user):
-				titles = append([]string{ac.mainTitle()}, titles...)
-			case name != place.MainSpaceName && ac.Sees(SpacePlace(name), user):
-				title := name
-				if sp, ok := ac.Space(name); ok {
-					title = sp.Title
-				}
-				titles = append(titles, title)
-			default:
+			p := SpacePlace(name)
+			if name == place.MainSpaceName {
+				p = place.Everyone()
+			}
+			switch title := ac.SpaceTitleTo(p, user); {
+			case title == "":
 				notIn++
+			case p.Shared():
+				titles = append([]string{title}, titles...)
+			default:
+				titles = append(titles, title)
 			}
 		}
 		var said string

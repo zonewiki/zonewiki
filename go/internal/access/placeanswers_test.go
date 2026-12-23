@@ -167,7 +167,7 @@ type placeAnswers struct {
 // answersOf: what p answers user, its label that of the folder dir.
 func answersOf(ac *Access, p place.Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
-		from: NewFrom(p), home: place.SpaceStores.Home(p), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p),
+		from: NewFrom(p), home: place.SpaceStores.Home(p), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p, AsUser("alice")),
 		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
 		uploadRel: pagefiles.UploadRel(place.SpaceStores, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := place.SpaceStores.Uploads(p); ok {

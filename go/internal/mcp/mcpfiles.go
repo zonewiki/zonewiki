@@ -106,14 +106,14 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "Nothing uploaded yet. Send the file from a shell within " + store.Itoa(int(shared.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + store.FormatSize(tl.wk.Store.Settings().UploadLimit()) + "): it is saved as " + name +
-			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
+			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner, user) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ").", nil
 	}
 	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(tl.wk.Store.Layout(), owner, page, name), nil
 }
 

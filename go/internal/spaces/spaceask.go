@@ -179,8 +179,15 @@ func (a ShownAsk) Ago() string { return a.sps.RelativeTime(a.At) }
 // still (listedTo), under the settings in effect; so not a
 // space ended or no longer listed, nor an asker removed or in it since, and
 // nothing for an owner who was demoted since, whose file keeps the entry
-// until its day is out.
-func (sps *Spaces) AsksFor(user access.Asker) []ShownAsk {
+// until its day is out. Who owns a space and its title are of one set of
+// settings (UnderOneSet).
+func (sps *Spaces) AsksFor(user access.Asker) (asks []ShownAsk) {
+	sps.UnderOneSet(user, func(*people.Settings) { asks = sps.asksFor(user) })
+	return asks
+}
+
+// asksFor: AsksFor, once.
+func (sps *Spaces) asksFor(user access.Asker) []ShownAsk {
 	if user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
