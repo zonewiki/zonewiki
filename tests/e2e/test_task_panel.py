@@ -9,7 +9,10 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, box_of, list_page, make_list, wait_until
+from conftest import PHONE, TABLET, _new_page, box_of, list_page, make_list, still, wait_until
+from editor_driver import task_comment, task_notes
+from test_layout import large_text_browser  # noqa: F401 (a fixture)
+from test_task_inbox import drop_upload, start_upload
 from tests import settings
 
 SELECT = "Select a task to see it here."
@@ -117,6 +120,49 @@ def test_nothing_in_the_panel_can_be_typed_ticked_or_saved(page, wiki):
     assert stored(page, t["id"]) == before
     page.keyboard.press("Enter")
     expect(page.locator("#task-edit-modal")).to_be_visible()
+
+
+def test_a_comments_boxes_cant_be_ticked(page, wiki):
+    """Nothing would save the tick: neither in the panel nor in the dialog."""
+    t = new(page, "Shed")
+    page.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "- [ ] nails\n- [x] screws"})
+    page.goto("/tasks")
+    pick(page, "Shed")
+    shows(page, "Shed")
+    for host in (panel(page), page.locator("#task-edit-modal")):
+        ticks = host.locator(".task-comment-text input[type=checkbox]")
+        expect(ticks).to_have_count(2)
+        for i in range(2):
+            expect(ticks.nth(i)).to_be_disabled()
+        page.keyboard.press("Enter")       # the dialog, for the second round
+
+
+@pytest.mark.parametrize("then", ["closed", "closed, another selected", "reopened"])
+@pytest.mark.parametrize("field", ["description", "comment"])
+def test_an_upload_still_running_when_the_dialog_gives_the_form_back(page, tasks, field, then):
+    """The panel having the form is no dialog opened again, nor one that
+    shows another task."""
+    page.set_viewport_size({"width": 1440, "height": 800})
+    pick(page, "Two")
+    page.keyboard.press("Enter")
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    held = start_upload(page, modal, field)
+    modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    shows(page, "Two")
+    why = "its dialog was closed"
+    if then == "closed, another selected":
+        pick(page, "One")
+        shows(page, "One")
+    elif then == "reopened":
+        page.keyboard.press("Enter")
+        expect(modal).to_be_visible()
+        why = "the dialog was opened again"
+    held[0].continue_()
+    expect(page.get_by_text(f"“one.txt” wasn’t attached: {why}.")).to_be_visible()
+    task_notes(page).expect_text("About **One**" if "another" in then else "About **Two**")
+    task_comment(page).expect_text("")
+    assert stored(page, tasks[1]["id"])["description"] == "About **Two**"
 
 
 def test_the_lists_keys_stop_at_the_panel(page, tasks):
@@ -280,6 +326,36 @@ def test_a_drag_opens_nothing_until_it_ends(page, tasks):
     shows(page, "Three")
 
 
+def test_the_panel_follows_a_drag_that_reorders(page, tasks):
+    """The drop draws the list again, so the row dragged is out of the page
+    when its drag ends."""
+    page.goto("/tasks?view=open&group=none")
+    titles = page.locator(".task-item .task-title")
+    expect(titles).to_have_count(3)
+    first, _, last = titles.all_inner_texts()
+    pick(page, first)
+    shows(page, first)
+    row(page, last).drag_to(row(page, first), target_position={"x": 200, "y": 3})
+    expect(titles.first).to_have_text(last)
+    expect(row(page, last)).to_have_class(re.compile("task-selected"))
+    shows(page, last)
+
+
+def test_the_panel_follows_a_press_whose_end_got_lost(page, tasks):
+    """The mouse button's coming up reached nothing: the next move ends the press."""
+    pick(page, "One")
+    shows(page, "One")
+    box = box_of(row(page, "Three"))
+    page.evaluate("window.addEventListener('mouseup', e => e.stopImmediatePropagation(), true)")
+    page.mouse.move(box["x"] + 200, box["y"] + 10)
+    page.mouse.down()
+    page.mouse.up()
+    expect(row(page, "Three")).to_have_class(re.compile("task-selected"))
+    shows(page, "One")
+    page.mouse.move(box["x"] + 210, box["y"] + 10)
+    shows(page, "Three")
+
+
 def test_a_task_is_seen_once_it_stood_in_the_panel(page, new_page, wiki, monkeypatch):
     """bob's task for alice: passed by with j it stays new, after a second
     in the panel it is seen."""
@@ -305,16 +381,21 @@ def test_a_task_is_seen_once_it_stood_in_the_panel(page, new_page, wiki, monkeyp
     expect(panel(page).locator("#task-edit-followers")).to_be_attached()
 
 
-def test_who_only_reads_sees_in_the_panel_what_the_dialog_shows(page, wiki, monkeypatch):
+def paint_only_read(page, monkeypatch, description):
+    """The Tasks page of vera, who only reads the task Paint, on that task."""
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
-    t = new(page, "Paint", description="Two coats", list="shop")
+    t = new(page, "Paint", description=description, list="shop")
     page.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Grey"})
     page.request.post("/logout")
     page.request.post("/login", form={"username": "vera", "password": "pw"})
     page.goto("/tasks?list=shop")
     pick(page, "Paint")
+
+
+def test_who_only_reads_sees_in_the_panel_what_the_dialog_shows(page, wiki, monkeypatch):
+    paint_only_read(page, monkeypatch, "Two coats")
     shows(page, "Paint")
     expect(panel(page).locator("#task-edit-preview p")).to_have_text("Two coats")
     form = page.locator("#task-edit-form")
@@ -327,6 +408,65 @@ def test_who_only_reads_sees_in_the_panel_what_the_dialog_shows(page, wiki, monk
     assert inside() == beside
     modal.get_by_role("button", name="Close").click()
     shows(page, "Paint")
+
+
+PASTE = """(el, { file, text }) => {
+    const dt = new DataTransfer();
+    if (file) dt.items.add(new File(['hello'], file, { type: 'text/plain' }));
+    else dt.setData('text/plain', text);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+}"""
+
+
+@pytest.mark.parametrize("width", [900, 1440])
+def test_f2_in_a_dialog_only_read_changes_nothing(page, wiki, monkeypatch, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    text = "- [ ] first coat\n- [ ] second coat"
+    paint_only_read(page, monkeypatch, text)
+    page.keyboard.press("Enter")
+    modal = page.locator("#task-edit-modal")
+    ticks = modal.locator("#task-edit-preview input[type=checkbox]")
+    expect(ticks).to_have_count(2)
+    page.keyboard.press("F2")
+    field = modal.locator("#task-edit-desc")
+    expect(field).to_be_visible()
+    expect(field).not_to_be_editable()
+    field.click()
+    page.keyboard.type("more")
+    expect(field).to_have_value(text)
+    with page.expect_response("**/api/render-notes"):
+        page.keyboard.press("F2")
+    expect(field).to_be_hidden()
+    expect(ticks).to_have_count(2)
+    for i in range(2):
+        expect(ticks.nth(i)).to_be_disabled()
+
+
+def test_a_field_only_read_uploads_nothing_and_asks_no_links_name(page, wiki, monkeypatch):
+    paint_only_read(page, monkeypatch, "Two coats")
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "/api/upload" in r.url else None)
+    asks = page.locator("#url-name-modal")
+    title = page.locator("#task-edit-title")
+    url = {"text": "https://example.com/a"}
+    shows(page, "Paint")
+    title.evaluate(PASTE, url)                 # in the panel
+    expect(asks).to_be_hidden()
+    page.locator(".task-item").first.click()
+    page.keyboard.press("Enter")
+    expect(page.locator("#task-edit-modal")).to_be_visible()
+    title.evaluate(PASTE, url)
+    page.keyboard.press("F2")
+    field = page.locator("#task-edit-desc")
+    expect(field).to_be_visible()
+    field.evaluate(PASTE, url)
+    expect(asks).to_be_hidden()
+    field.evaluate(PASTE, {"file": "one.txt"})
+    drop_upload(page, field, "two.txt")
+    with page.expect_response("**/api/render-notes"):      # one later than an upload's would be
+        page.keyboard.press("F2")
+    assert sent == []
+    expect(field).to_have_value("Two coats")
 
 
 def test_sharing_mode_has_the_panel_as_the_dialog(page, tasks):
@@ -385,6 +525,25 @@ def test_the_list_and_the_panel_are_centred_in_the_room(page, tasks, width):
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     if width == 1920:
         assert (sheet["width"], side["width"]) == (768, 600)
+
+
+def test_the_panel_asks_for_room_in_the_texts_size(large_text_browser, base_url, wiki):  # noqa: F811
+    """At twice the usual text size it takes twice the room."""
+    ctx, page = _new_page(large_text_browser, base_url)
+    new(page, "Two")
+    page.goto("/tasks")
+    pick(page, "Two")
+    for width in (1600, 1920, 2560):
+        page.set_viewport_size({"width": width, "height": 900})
+        still(page)
+        sheet = box_of(page.locator("main .sheet"))
+        if width < 2560:
+            expect(panel(page)).to_be_hidden()
+            assert sheet["width"] > 1000
+        else:
+            shows(page, "Two")
+            assert 840 <= box_of(panel(page))["width"] <= 1200 and sheet["width"] >= 1032
+    ctx.close()
 
 
 def test_a_long_task_scrolls_in_the_panel(page, wiki):

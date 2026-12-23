@@ -108,8 +108,10 @@ closeOnBackdropClick(document.getElementById('url-name-modal'));
 // selected text becomes [selection](url); otherwise the name prompt asks for
 // a label (none, or cancel, inserts the plain URL). The insertion goes through
 // execCommand('insertText') so it is one step on the native undo stack and
-// fires `input` (preview, auto-save). Returns false if the paste is no URL.
+// fires `input` (preview, auto-save). Returns false if the paste is no URL,
+// or the field takes none (read-only).
 export async function pasteUrlAsLink(ta, e) {
+  if (ta.readOnly) return false;
   const url = (e.clipboardData.getData('text/plain') || '').trim();
   if (!/^https?:\/\/\S+$/.test(url)) return false;
   e.preventDefault();

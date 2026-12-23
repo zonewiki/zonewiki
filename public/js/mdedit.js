@@ -123,6 +123,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   const runs = new Set(), waiters = new Set();
   const wake = () => { for (const w of waiters) w(); waiters.clear(); };
   async function uploadFiles(files, unique) {
+    if (textarea.readOnly) return;   // it takes no link
     const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false, drop: null };
     runs.add(run);
     try {
@@ -171,8 +172,9 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     const movedOn = () => {
       if (run.skipped) return true;   // said when it was skipped
       const now = opening?.();
-      const why = task?.() !== forTask ? 'the dialog shows another task now'
-        : !opening || now === mine ? '' : now ? 'the dialog was opened again' : 'its dialog was closed';
+      const why = opening && !now ? 'its dialog was closed'
+        : task?.() !== forTask ? 'the dialog shows another task now'
+        : !opening || now === mine ? '' : 'the dialog was opened again';
       if (why && !run.claimed) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
       return !!why;
     };

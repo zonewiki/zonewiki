@@ -66,6 +66,9 @@ let opened = newOpening(null);   // a blank one before the first
 // The opening while its host shows it (null: none open): after a wait,
 // another one means it was closed meanwhile.
 const opening = () => opened.host?.shown() ? opened : null;
+// The same, null in a host that only shows (the panel): what is written and
+// uploaded into the form is for this one.
+const editing = () => opened.host?.readsOnly ? null : opening();
 // The last opening, its host closed or not.
 const lastOpening = () => opened;
 
@@ -310,5 +313,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { openEditModal, openIn, seeOpened, opening, lastOpening, hostClosed, bindKeys };
+return { openEditModal, openIn, seeOpened, opening, editing, lastOpening, hostClosed, bindKeys };
 }

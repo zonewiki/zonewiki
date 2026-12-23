@@ -110,6 +110,7 @@ function setupBoardDragAndDrop() {
       markDrop(null);
       app.listEl.querySelectorAll('.task-drag-over')
         .forEach(el => el.classList.remove('task-drag-over'));
+      app.follow();
     });
     item.addEventListener('dragover', e => {
       if (!st.draggedId) return;
@@ -165,6 +166,7 @@ function setupDragAndDrop() {
       st.draggedId = null;
       st.pressed = false;   // the press this drag began with: a drag has no mouseup
       markDrop(null);
+      app.follow();
     });
     item.addEventListener('dragover', e => {
       if (!st.draggedId) return;   // not a card's drag (a link, a file): no line, no drop

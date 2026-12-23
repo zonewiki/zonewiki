@@ -63,9 +63,9 @@ new ResizeObserver(() => {
 
 // The panel shows the one task selected, or says why it shows none. It runs
 // after every change of the selection and of the list (render,
-// updateSelectionClasses), as the dialog lets the form go, and when a press
-// or a drag ends: under one nothing is opened. A task that is as it was drawn
-// is left alone.
+// updateSelectionClasses), as the dialog lets the form go, and where a press
+// or a drag is cleared (endPress in tasks.js, js/taskdnd.js, js/tasktouch.js):
+// under one nothing is opened. A task that is as it was drawn is left alone.
 function follow() {
   if (!room || st.pressed || st.draggedId || st.touchDrag) return;
   if (app.dialogHasForm()) return say(app.dialogOpen() ? IN_DIALOG : 'Saving…');
@@ -83,11 +83,6 @@ function follow() {
   panel.scrollTop = top;
   seeSoon();
 }
-// (After the handlers that end it.)
-for (const end of ['mouseup', 'dragend', 'touchend', 'touchcancel']) {
-  document.addEventListener(end, () => setTimeout(follow));
-}
-window.addEventListener('blur', () => setTimeout(follow));
 
 // Who the people are comes with a request: a task shown before its answer
 // is drawn again, for who has it and who follows it.

@@ -155,6 +155,7 @@ function endTouchDrag(drop) {
     delete t.item.dataset.swipe;
     if (drop && armed && action === 'start') app.startOn([t.item.dataset.id], todayStr());
     if (drop && armed && action === 'unplan') app.startOn([t.item.dataset.id], null);
+    app.follow();
     return;
   }
   // Held and let go in place: no drop, selection mode.
@@ -169,6 +170,7 @@ function endTouchDrag(drop) {
     st.draggedId = null;
   }
   if (select) app.enterSelectMode(t.item.dataset.id);
+  app.follow();
 }
 app.listEl.addEventListener('touchstart', e => {
   endTouchDrag(false);

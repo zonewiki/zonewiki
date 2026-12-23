@@ -346,7 +346,9 @@ def _tasknotes() -> Path:
         " element: { hidden: false, offsetHeight: 10, addEventListener() {} } });\n", encoding="utf-8")
     (work / "figures.mjs").write_text("export const renderFigures = () => {};\n", encoding="utf-8")
     (work / "html.mjs").write_text("export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n", encoding="utf-8")
-    (work / "tasktexts.mjs").write_text("export const highlightIn = () => {};\n", encoding="utf-8")
+    (work / "tasktexts.mjs").write_text("".join(
+        f"export const {name} = () => {{}};\n" for name in ("highlightIn", "plainHtml", "renderedHtml", "renderTexts", "textKey", "textOf")),
+        encoding="utf-8")
     return work / "tasknotes.mjs"
 
 

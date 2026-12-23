@@ -84,7 +84,7 @@ const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
 // The field, as the markdown surface (js/surface-markdown.js) has it: the
 // page editor's markdown helpers, lists go on, [[ completes pages, a pasted
 // URL asks for its name, a pasted or dropped file is uploaded.
-const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), task: app.uploadTask, opening: () => app.opening() });
+const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), task: app.uploadTask, opening: () => app.editing() });
 st.commentsTaskId = null;
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
 function renderComments(task) {
@@ -110,6 +110,8 @@ function renderComments(task) {
   })}`);
   // What the comments hold (links, checkboxes) is no stop for Tab either.
   commentList.querySelectorAll('a, input, summary').forEach(el => { el.tabIndex = -1; });
+  // Ticking a box in one would save nothing.
+  commentList.querySelectorAll('input').forEach(box => { box.disabled = true; });
   highlightIn(commentList);
   renderFigures(commentList);
   if (!commentBox.hidden) {

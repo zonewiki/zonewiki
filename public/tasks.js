@@ -376,12 +376,16 @@ listEl.addEventListener('pointerdown', e => {
 // that has no button down or the window left (a mouseup that never came:
 // let go outside the window, or eaten by the browser's own menu).
 st.pressed = false;
-const endPress = () => { st.pressed = false; };
+const endPress = () => {
+  if (!st.pressed) return;
+  st.pressed = false;
+  app.follow();
+};
 listEl.addEventListener('mousedown', e => {
   if (e.button === 0 && st.lastPointerType !== 'touch') st.pressed = true;
 }, true);
 document.addEventListener('mouseup', endPress, true);
-document.addEventListener('mousemove', e => { if (st.pressed && !(e.buttons & 1)) endPress(); }, true);
+document.addEventListener('mousemove', e => { if (!(e.buttons & 1)) endPress(); }, true);
 window.addEventListener('blur', endPress);
 listEl.addEventListener('click', e => {
   const yearBtn = e.target.closest('[data-closed-year]');

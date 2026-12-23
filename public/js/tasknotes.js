@@ -130,7 +130,7 @@ if (app.descTextarea) {
   // page: what the link completion offers and how it writes it (a private
   // task: private pages too; from the task's space: taskTextPage).
   notesSurface = markdownSurface(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
-                                 tabIndents: false, page: () => app.taskTextPage(), task: uploadTask, opening: () => app.opening() });
+                                 tabIndents: false, page: () => app.taskTextPage(), task: uploadTask, opening: () => app.editing() });
   // Fitted before the completion places its list (as before the surface):
   // a capture listener on the field runs ahead of the ones mdedit added.
   notesSurface.element.addEventListener('input', fitNotes, { capture: true });

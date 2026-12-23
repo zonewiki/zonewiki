@@ -832,20 +832,21 @@ main {
 
 /* Tasks beside their details (tasks_page.html): the list as wide as a sheet,
    the selected task's panel at its right, both in the middle of the room main
-   has beside the sidebar. The panel shows from 960px of it (a list of 516px),
-   said here alone: js/taskpanel.js asks whether it is displayed. With less
-   room the list stands alone, and a task opens in the dialog. */
+   has beside the sidebar. The panel shows from 60rem of it (a list of
+   32.25rem; in rem, as larger text needs more room), said here alone:
+   js/taskpanel.js asks whether it is displayed. With less room the list
+   stands alone, and a task opens in the dialog. */
 .task-panel { display: none; }
 @media screen and (min-width: 1024px) {
   main.wide:has(> .tasks-beside) {
-    --side: 0px; --main-w: calc(var(--sheet-w) + 1.5rem + 600px);
+    --side: 0px; --main-w: calc(var(--sheet-w) + 1.5rem + 37.5rem);
     container: tasks / inline-size;
   }
   main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: var(--sheet-w); margin-inline: auto; }
-  @container tasks (min-width: 960px) {
+  @container tasks (min-width: 60rem) {
     main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: none; margin-inline: 0; }
     .tasks-beside {
-      display: grid; grid-template-columns: minmax(0, var(--sheet-w)) minmax(420px, 1fr);
+      display: grid; grid-template-columns: minmax(0, var(--sheet-w)) minmax(26.25rem, 1fr);
       column-gap: 1.5rem; align-items: start;
     }
     .task-panel {

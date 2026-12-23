@@ -1007,12 +1007,12 @@ The dialog's last parts are History (History) and Comments (Writing a comment), 
 
 ### The details beside the list
 
-On the Tasks page a selected task's details stand beside the list, where there is room for both: from 960px beside the sidebar, about 1260px of window (`.task-panel` in `tasks_page.html`, `js/taskpanel.js`).
-The list is at most 768px wide, the panel 420 to 600px; it stays in sight and scrolls on its own.
+On the Tasks page a selected task's details stand beside the list, where there is room for both: from 60rem beside the sidebar (960px at the usual text size, about 1260px of window; a larger text needs more) (`.task-panel` in `tasks_page.html`, `js/taskpanel.js`).
+The list is at most 48rem wide (768px), the panel 26.25 to 37.5rem (420 to 600px); it stays in sight and scrolls on its own.
 The width is said once, in CSS (a container query on `main`, Tasks beside their details in `style.css`); the script asks only whether the panel is displayed.
 Under it, on Updates and in an embed there is no panel, only the dialog.
 
-The panel only shows: nothing in it can be typed, ticked or saved.
+The panel only shows: nothing in it can be typed, ticked, uploaded or saved.
 It shows what the dialog shows that user of the task, as of a task they only read (A task you only read).
 A double-click, Enter and Edit… open the dialog, and so does New at every width.
 
@@ -1024,7 +1024,7 @@ A double-click, Enter and Edit… open the dialog, and so does New at every widt
 | While the dialog is open | "The details are back here once the dialog closes." |
 | While its save is out | "Saving…" |
 
-It follows the selection (`follow`) after every drawing of the list and change of the selection, not under a press or a drag.
+It follows the selection (`follow`) after every drawing of the list and change of the selection; under a press or a drag it waits, and follows where that is cleared.
 A task counts as seen once it stood there for a second in a tab that is looked at, so `j` through ten tasks has seen none of them.
 The keys stay the list's; with the focus in the panel (a click on its History) they are the panel's, and Esc gives them back.
 
@@ -1107,7 +1107,7 @@ A newly created task is flashed the same way when the view shows it.
 A task of a list the user sees and doesn't write (a space they read alone, `CanWriteList`; marked `reads` in the page's lists, `listChoice`, so the browser knows it task by task, in My tasks and All tasks too: `writesTask` in `tasks.js`) is offered to read, as the server would refuse every change anyway:
 its card has its box greyed and unticked by a click or Space, and its dates and Skip open nothing (`.task-reads`); it isn't dragged or swiped;
 its ⋯ menu has **Open…** and **Copy link** alone (no single-task Follow);
-its dialog shows it as it is, the description rendered, with nothing to change, save, follow or comment on, and **Close** (`setReads` in `js/taskfields.js`);
+its dialog shows it as it is, the description rendered, with nothing to change, save, follow or comment on, and **Close** (`setReads` in `js/taskfields.js`; a file or URL pasted or dropped on its fields is not uploaded and asks for no name);
 the keys that change a task (Space, Del, `f`, `F`, `0`–`7`, `i`, `t`, `m`, `a`, the reordering ones) do nothing while one such task is selected, and the selection bar's actions are off (`selectionWrites`).
 A view of one such list, on the Tasks page or embedded in a page, has no **New** (and `n` opens nothing: `data-reads`), and its "N unassigned" doesn't offer to take one.
 Following and pinning the list stay.
@@ -1455,6 +1455,7 @@ an image or a diagram opens enlarged (Enlarging an image or a diagram in `docs/s
 Comments render the same way, in the cards and the modal (`.task-comment-body`, at the description's scale),
 but keep their lines: a line's end is a line break (`Env.LineBreaks`), so a comment typed on three lines shows on three.
 In the modal a line separates each comment from the one before it; on a card each comment hangs on a bar of its own down its left (`border-left` of `.task-card-comment`), with a gap before the next, so the bar's end shows where a comment ends.
+A checkbox in a comment can't be ticked in the modal or the panel (`renderComments`): only a description's saves its tick.
 
 ### Editing a description
 
@@ -2443,7 +2444,7 @@ An id that a task in a space that can be read has is refused as ever.
 Who is in the space that can't be read can be refused every task write meanwhile, a new task too (503).
 On any refusal of an id whose create got no answer the dialog looks for a task of that id (`GET /api/tasks`); found, it is taken as made, as an answer would have been: "“Paint the door” was made when Zonewiki didn’t answer.", the list shows it, and the editor's Make task gets its reference.
 That id also says whether the dialog still shows the task the files were added to (`uploadFiles` in `js/mdedit.js`): opened on another one while they upload, it gets no link and none of the files still to come, and a notice names each file that wasn't attached.
-The same holds for the description and the comment field alike once the dialog the upload began in was closed ("“one.txt” wasn’t attached: its dialog was closed.") or opened again, on the same task too ("… the dialog was opened again."): each opening is its own (`markdownEditor`'s `opening` option, `opening` in `js/taskedit.js`), and the file stays on the server linked nowhere, as after any Cancel.
+The same holds for the description and the comment field alike once the dialog the upload began in was closed ("“one.txt” wasn’t attached: its dialog was closed.") or opened again, on the same task too ("… the dialog was opened again."): each opening is its own (`markdownEditor`'s `opening` option, `editing` in `js/taskedit.js`; the panel having the form counts as closed), and the file stays on the server linked nowhere, as after any Cancel.
 Save waits while a file uploads into the description or the comment field (`uploadsDone`, from `markdownEditor`), the dialog open, so the text it saves holds the file's link, never its placeholder (`[one.txt]()`); a file put in while it waits is waited for too, one that fails takes its placeholder out and the save goes on.
 A comment's Add waits the same way. An upload that doesn't end holds Save no longer than the next press: a second Save (or Add) while one waits saves at once without the files still uploading, their placeholders taken out (`skipUploads`), and a notice names each ("“one.txt” is still uploading: saved without it."); ending later, they link nowhere, and no timer is used (the wait is the opening's, `opening` in `js/taskedit.js`).
 A comment whose Add (or Save) was pressed is saved even if the dialog is cancelled, or opened again, while it waits: with the text as it was when pressed, the file's link once the upload ends, or without the placeholder when it failed (`linksFor`); its upload then links into no field and says nothing.
