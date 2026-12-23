@@ -1083,8 +1083,8 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 @media (hover: none) {
   .task-skip-btn { display: none; }
 }
-/* ⋯ has its room at the card's right end; everything that is always shown
-   ends left of it and stays put. With a mouse ⋯ and the chevron show on
+/* ⋯ has its room at the card's right end (with a mouse in a wide list left of
+   the dates, below); everything that is always shown stays put. With a mouse ⋯ and the chevron show on
    hover, on the selected card and with the focus inside (by opacity, so Tab
    reaches them); what else those add, ⏭ and the empty ⏰ 📅, appears
    left of the dates, first in .task-meta-right, so nothing jumps. Touch has ⏭
@@ -1096,6 +1096,15 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   .tasks-app .task-item:is(:hover, .task-selected, :focus-within) .task-actions > button { opacity: 1; }
   .tasks-app .task-item .task-skip-btn { display: none; }
   .tasks-app .task-item:is(:hover, .task-selected, :focus-within) .task-skip-btn { display: inline-flex; }
+}
+/* In a wide list they too stand left of the dates, which end at the row's end:
+   their room, empty until then, is between the tags and the dates. */
+@media (hover: hover) and (min-width: 641px) {
+  @container (min-width: 40rem) {
+    .tasks-app .task-item { grid-template-columns: auto minmax(6rem, max-content) minmax(min-content, max-content) minmax(0, 1fr) auto max-content; }
+    .tasks-app .task-item .task-actions { grid-column: 5; }
+    .tasks-app .task-item .task-meta-right { grid-column: 6; }
+  }
 }
 /* Beside the title its room is kept, as the empty dates' is. */
 @media (hover: hover) and (min-width: 641px) {

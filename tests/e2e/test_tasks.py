@@ -7030,9 +7030,9 @@ def test_card_actions_on_hover_and_right_click_menu(page, wiki):
 
 def test_dates_end_at_the_right_edge(page, wiki):
     page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
-    # What is always shown ends at the same place on every card, just left
-    # of ⋯ at the right end, a recurring card's (which has ⏭) too. Hover
-    # adds ⏭ and the empty 📅 left of it, so nothing on the card moves.
+    # What is always shown ends at the row's end on every card, a recurring
+    # card's (which has ⏭) too. Hover adds ⋯, ⏭ and the empty 📅 left of it,
+    # so nothing on the card moves.
     page.request.post("/api/tasks", data={"title": "Weekly review", "due_date": "2026-11-12",
                                           "rec_type": "weekly", "rec_interval": 1, "tags": "work"})
     page.request.post("/api/tasks", data={"title": "Call the plumber", "due_date": "2026-11-14"})
@@ -7040,9 +7040,9 @@ def test_dates_end_at_the_right_edge(page, wiki):
     page.mouse.move(0, 0)
     ends = []
     for title in ("Weekly review", "Call the plumber"):
-        menu, due = box_of(card(page, title).locator(".task-menu-btn")), box_of(card(page, title).locator(".task-due"))
-        ends.append(menu["x"] - (due["x"] + due["width"]))
-    assert abs(ends[0] - ends[1]) < 1 and 0 <= ends[0] < 45     # the expand button's room is between
+        row, due = box_of(card(page, title)), box_of(card(page, title).locator(".task-due"))
+        ends.append(row["x"] + row["width"] - (due["x"] + due["width"]))
+    assert abs(ends[0] - ends[1]) < 1 and 0 <= ends[0] <= 9     # the row's padding alone
     weekly = card(page, "Weekly review")
     shown = (".task-tag", ".task-recurring", ".task-due", ".task-title", ".task-menu-btn")
     before = {sel: box_of(weekly.locator(sel)) for sel in shown}
@@ -7052,7 +7052,7 @@ def test_dates_end_at_the_right_edge(page, wiki):
         after = box_of(weekly.locator(sel))
         assert abs(after["x"] - box["x"]) < 1 and abs(after["y"] - box["y"]) < 1, sel
     boxes = [box_of(weekly.locator(sel)) for sel in
-             (".task-skip-btn", ".task-start-info.task-date-empty", ".task-recurring", ".task-due", ".task-menu-btn")]
+             (".task-menu-btn", ".task-skip-btn", ".task-start-info.task-date-empty", ".task-recurring", ".task-due")]
     assert all(l["x"] + l["width"] <= r["x"] + 1 for l, r in zip(boxes, boxes[1:]))    # left to right
     dots, title = box_of(weekly.locator(".task-menu-btn svg")), box_of(weekly.locator(".task-title"))
     assert abs((dots["y"] + dots["height"] / 2) - (title["y"] + title["height"] / 2)) < 1.5   # ⋯ on the line's centre
