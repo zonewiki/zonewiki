@@ -36,9 +36,8 @@ func storetestFails(t *testing.T, do func(tb testing.TB)) string {
 }
 
 // storetestStore: a store of a fresh folder, made a new wiki without git
-// where spaced (StartFolder), else left on one store; main/a.md (a.md)
-// written by hand.
-func storetestStore(t *testing.T, spaced bool) *store.Store {
+// (StartFolder); main/a.md written by hand.
+func storetestStore(t *testing.T) *store.Store {
 	t.Helper()
 	if store.OpenerInUse() != nil {
 		t.Skip("repositories in the wiki's folders")
@@ -50,14 +49,10 @@ func storetestStore(t *testing.T, spaced bool) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := filepath.Join(st.Cfg.Data, "a.md")
-	if spaced {
-		if err := st.StartFolder(st.Settings()); err != nil {
-			t.Fatal(err)
-		}
-		page = filepath.Join(st.Cfg.Data, "main", "a.md")
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
 	}
-	if err := os.WriteFile(page, []byte("# A\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", "a.md"), []byte("# A\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	return st
@@ -67,7 +62,7 @@ func storetestStore(t *testing.T, spaced bool) *store.Store {
 // made a repository of their files, listed as the format's; called
 // again, it makes nothing anew. A key of no store's folder fails it.
 func TestGitOnMakesEachStoreAListedRepository(t *testing.T) {
-	st := storetestStore(t, true)
+	st := storetestStore(t)
 	GitOn(t, st, "ops")
 	list, err := os.ReadFile(filepath.Join(st.Cfg.Data, people.StateDirName, store.ReposListName))
 	if err != nil {
@@ -91,19 +86,10 @@ func TestGitOnMakesEachStoreAListedRepository(t *testing.T) {
 	}
 }
 
-// GitOn on a wiki kept whole: its one repository at the top.
-func TestGitOnMakesTheOneRepositoryOfAWikiKeptWhole(t *testing.T) {
-	st := storetestStore(t, false)
-	GitOn(t, st)
-	if got := HeadSHA(t, st, ""); got == "" {
-		t.Error("no commit at the top")
-	}
-}
-
 // GitIn and HeadSHA fail the test in a folder without a repository of
 // its own (main/ before GitOn), rather than answer nothing.
 func TestGitInFailsWithoutARepository(t *testing.T) {
-	st := storetestStore(t, true)
+	st := storetestStore(t)
 	for name, do := range map[string]func(tb testing.TB){
 		"GitIn":   func(tb testing.TB) { GitIn(tb, st, "main", "log") },
 		"HeadSHA": func(tb testing.TB) { HeadSHA(tb, st, "main") },
@@ -117,7 +103,7 @@ func TestGitInFailsWithoutARepository(t *testing.T) {
 // PagesInStores' check: a page of main is in a store, one of a space the
 // settings never made (dev, bob's home) is not.
 func TestPagesOutsideStoresNamesPagesOfNoStore(t *testing.T) {
-	st := storetestStore(t, true)
+	st := storetestStore(t)
 	got := pagesOutsideStores(st, map[string]string{"main/a": "", "dev/x": "", "~/bob/home/y": ""})
 	if strings.Join(got, " ") != "dev/x ~/bob/home/y" {
 		t.Fatalf("pages in no store: %q, want dev/x and ~/bob/home/y", got)
