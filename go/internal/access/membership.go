@@ -438,14 +438,14 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // PrivatePlaces: the private spaces' places of user, the personal space
 // first (it is the one every user has, where notes and private tasks are
 // kept), the others after it: what the Private module holds, for what
-// offers or shows them (Move folder…, Move to space…, the switcher). None where
-// Private isn't there for user (no user of that name, a visitor, a connection not
-// given it: HasPrivate). The others are those the space book has a file
-// of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
-// finds it (PlaceAt of the layout's PrivateSpaceFolder: spaces/~/alice/journal,
-// ~/alice/journal), so a book that can't be read leaves the personal
-// space alone; the personal space not while its deletion for good is
-// certain, which the others outlive.
+// offers or shows them (Move folder…, Move to space…, the switcher). None
+// where Private isn't there for user (no user of that name, a visitor, a
+// connection not given it: HasPrivate). The others are those the space
+// book has a file of (PrivateSpaces, A–Z by title), each its folder's
+// place as PlaceOf finds it (PlaceAt of the layout's PrivateSpaceFolder:
+// ~/alice/journal), so a book that can't be read leaves the personal space
+// alone; the personal space not while its deletion for good is certain,
+// which the others outlive.
 func (ac *Access) PrivatePlaces(user Asker) []place.Place {
 	if !ac.givenPrivate(user) {
 		return nil
@@ -725,7 +725,7 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 }
 
 // PrivateFolder: user's private folder, their personal space's (the
-// layout's UserFolder of their name: "spaces/~/alice", "~/alice/home"),
+// layout's UserFolder of their name: "~/alice/home"),
 // "" for Zonewiki itself, which has no user, and for a visitor. A private
 // space's folder is never this one's joined with its name: the layout's
 // PrivateSpaceFolder is.
@@ -771,26 +771,14 @@ func (ac *Access) HasPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
-// StraySpaces: what lies in spaces/ outside the users' folders that no one
-// sees, for a warning at start: the folder of a made space whose list
-// takes in no one (no file of it, one that can't be read, a group nobody
-// is in), a folder no space can be named as, a page put in spaces/ itself
-// (a user's folder of no user is StrayPrivate's). A spaces/ that can't be
-// listed (but isn't there) is the error. Under SpaceStores the made
-// spaces' stores' folders at the top, listed or not
-// (strayEntries; main and ~ are no made space's); a layout that is
-// neither: the error.
+// StraySpaces: what lies at the wiki's top that no one sees, for a warning
+// at start: the folder of a made space whose list takes in no one (no file
+// of it, one that can't be read, a group nobody is in), listed or not
+// (strayEntries; main and ~ are no made space's, and a user's folder of no
+// user is StrayPrivate's). A top that can't be listed is the error.
 func (ac *Access) StraySpaces() ([]string, error) {
 	l := ac.Layout()
-	dir := place.SpacesFolder()
-	switch l {
-	case place.OneStore:
-	case place.SpaceStores:
-		dir = ""
-	default:
-		return nil, errNoLayout
-	}
-	entries, err := ac.strayEntries(dir)
+	entries, err := ac.strayEntries("")
 	var stray []string
 	for _, e := range entries {
 		folder := l.SpaceFolder(e.name)

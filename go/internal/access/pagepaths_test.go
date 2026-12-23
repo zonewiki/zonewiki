@@ -47,8 +47,8 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 }
 
-// oneStoreRules: the wiki's name rules under OneStore (rulesUnder).
-var oneStoreRules = rulesUnder(func() place.StoreLayout { return place.OneStore })
+// spacedRules: the wiki's name rules (rulesUnder).
+var spacedRules = rulesUnder(func() place.StoreLayout { return place.SpaceStores })
 
 // The wiki's file rule (fileOK, the store's NameRules.File) takes a file
 // a page's name could be and an upload in each of the uploads' folders
@@ -58,21 +58,21 @@ var oneStoreRules = rulesUnder(func() place.StoreLayout { return place.OneStore 
 // folder.
 func TestTheFileRuleTakesUploads(t *testing.T) {
 	t.Parallel()
-	for _, rel := range []string{"notes/x.pdf", "index.md", "_assets/x.png", "spaces/dev/_assets/plan.pdf", "spaces/~/alice/_assets/x.png",
-		"spaces/~/alice/notes/_assets/n.png", "_tasks/files/0b6e-4f/_assets/f.txt", "spaces/dev/_tasks/files/t1/_assets/g.txt",
-		"spaces/~/alice/_tasks/files/t1/_assets/h.txt", "spaces/~/alice/journal/_tasks/files/t1/_assets/j.txt",
-		"_assets/Scan 1 (final).JPEG"} {
-		if !fileOK(place.OneStore, rel) || !oneStoreRules.FileOK(rel) {
+	for _, rel := range []string{"main/notes/x.pdf", "main/index.md", "main/_assets/x.png", "dev/_assets/plan.pdf", "~/alice/home/_assets/x.png",
+		"~/alice/notes/_assets/n.png", "main/_tasks/files/0b6e-4f/_assets/f.txt", "dev/_tasks/files/t1/_assets/g.txt",
+		"~/alice/home/_tasks/files/t1/_assets/h.txt", "~/alice/journal/_tasks/files/t1/_assets/j.txt",
+		"main/_assets/Scan 1 (final).JPEG"} {
+		if !fileOK(place.SpaceStores, rel) || !spacedRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}
 	}
-	for _, rel := range []string{"_x/hand.pdf", ".x/y", ".zone/config", ".git/HEAD", "_assets/.x.png.tmp-1", "_assets/.moving-x.png",
-		"_tasks/open.json", "_tasks/files/t1/notes.txt", "notes/_assets/z.png", "spaces/~/_assets/x.png", "spaces/~alice/_assets/x.png",
-		"spaces/_x/_assets/x.png", "spaces/.x/_assets/x.png", "spaces/a:b/_assets/x.png", "spaces/con/_assets/x.png",
-		"_tasks/files/_t/_assets/x.png", "spaces/~/alice/_x/_assets/x.png", "spaces/~/alice/~b/_assets/x.png", "_assets/a\x01b.png",
-		"_assets/con.png", "_assets/x.", "_assets/", "_assets/sub/x.png", "../_assets/x.png", "_assets/../.zone/config",
-		"spaces/~/alice/a/b/_assets/x.png", "_ASSETS/x.png", `spaces/"q/_assets/x.png`} {
-		if oneStoreRules.FileOK(rel) {
+	for _, rel := range []string{"main/_x/hand.pdf", "main/.x/y", ".zone/config", "main/.git/HEAD", "main/_assets/.x.png.tmp-1", "main/_assets/.moving-x.png",
+		"main/_tasks/open.json", "main/_tasks/files/t1/notes.txt", "main/notes/_assets/z.png", "~/_assets/x.png", "~/alice/_assets/x.png", "~alice/_assets/x.png",
+		"_x/_assets/x.png", ".x/_assets/x.png", "a:b/_assets/x.png", "con/_assets/x.png",
+		"main/_tasks/files/_t/_assets/x.png", "~/alice/_x/_assets/x.png", "~/alice/~b/_assets/x.png", "main/_assets/a\x01b.png",
+		"main/_assets/con.png", "main/_assets/x.", "main/_assets/", "main/_assets/sub/x.png", "../_assets/x.png", "main/_assets/../.zone/config",
+		"~/alice/a/b/_assets/x.png", "main/_ASSETS/x.png", `"q/_assets/x.png`, "_assets/x.png", "spaces/dev/_assets/x.png"} {
+		if spacedRules.FileOK(rel) {
 			t.Errorf("%q taken", rel)
 		}
 	}
@@ -85,19 +85,20 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 // where no user's folder is.
 func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 	t.Parallel()
-	for _, rel := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/closed-2026-03.json", "_tasks/lists.json",
-		"_tasks/lists/shop/tasks.json", "_tasks/lists/shop/closed-2025-12.json", "spaces/dev/_tasks/closed.json",
-		"spaces/dev/_tasks/lists.json", "spaces/~/alice/_tasks/tasks.json", "spaces/~/alice/_tasks/lists/own/closed.json",
-		"spaces/~/alice/journal/_tasks/tasks.json"} {
-		if !oneStoreRules.FileOK(rel) {
+	for _, rel := range []string{"main/_tasks/tasks.json", "main/_tasks/closed.json", "main/_tasks/closed-2026-03.json", "main/_tasks/lists.json",
+		"main/_tasks/lists/shop/tasks.json", "main/_tasks/lists/shop/closed-2025-12.json", "dev/_tasks/closed.json",
+		"dev/_tasks/lists.json", "~/alice/home/_tasks/tasks.json", "~/alice/home/_tasks/lists/own/closed.json",
+		"~/alice/journal/_tasks/tasks.json"} {
+		if !spacedRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}
 	}
-	for _, rel := range []string{"_tasks/tasks.json.tmp", "_tasks/.tasks.json", "_tasks/closed-26-03.json", "_tasks/lists/shop/lists.json",
-		"_tasks/lists/tasks.json", "_tasks/lists/shop/sub/tasks.json", "_tasks/lists/.x/tasks.json", "notes/_tasks/tasks.json",
-		"spaces/~alice/_tasks/tasks.json", "spaces/~/_tasks/tasks.json", "spaces/dev/x/_tasks/tasks.json", "_tasks/files/t1/tasks.json",
-		"spaces/~/alice/_tasks/files/t1/lists.json", "_TASKS/tasks.json", "_tasks/../.zone/tasks.json"} {
-		if oneStoreRules.FileOK(rel) {
+	for _, rel := range []string{"main/_tasks/tasks.json.tmp", "main/_tasks/.tasks.json", "main/_tasks/closed-26-03.json", "main/_tasks/lists/shop/lists.json",
+		"main/_tasks/lists/tasks.json", "main/_tasks/lists/shop/sub/tasks.json", "main/_tasks/lists/.x/tasks.json", "main/notes/_tasks/tasks.json",
+		"~alice/_tasks/tasks.json", "~/_tasks/tasks.json", "~/alice/_tasks/tasks.json", "dev/x/_tasks/tasks.json", "main/_tasks/files/t1/tasks.json",
+		"~/alice/home/_tasks/files/t1/lists.json", "main/_TASKS/tasks.json", "main/_tasks/../.zone/tasks.json",
+		"_tasks/tasks.json", "spaces/dev/_tasks/tasks.json"} {
+		if spacedRules.FileOK(rel) {
 			t.Errorf("%q taken", rel)
 		}
 	}
@@ -132,7 +133,7 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	}
 }
 
-// safeSlug's verdicts under OneStore, name by name: the page-name gate refuses and cleans
+// safeSlug's verdicts, name by name: the page-name gate refuses and cleans
 // the same however its parts are walked ("_" and "." only on a folder, never
 // on the last part; "..", a bad rune or a device's name on any part).
 func TestSafeSlugVerdicts(t *testing.T) {
@@ -141,15 +142,15 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		"notes/a": "notes/a", "a": "a", "a/_b": "a/_b", "_a/b": "", "a/./b": "a/b", "a//b": "a/b", "a/": "a",
 		"a/b/..": "a", "a/..": "", "..": "", "../x": "", "notes/../../x": "", "": "", ".": "", "/a": "", "/etc/passwd": "",
 		"_x": "_x", ".x": ".x", ".x/y": "", "a/.x": "a/.x", "a/.x/y": "", "a/_x/y": "", "a/b/_c": "a/b/_c",
-		"~x/y": "", "spaces/~/alice/x": "spaces/~/alice/x", "spaces/~/alice/../..": "spaces", "spaces/~alice/x": "",
+		"~x/y": "", "~/alice/home/x": "~/alice/home/x", "~/alice/home/../../../main": "main", "~alice/x": "", "main/~x/y": "", "spaces/~/alice/x": "",
 		`private\alice\diary`: "", "private./alice/diary": "", "private /alice/diary": "", "odd./x": "", "dots.": "",
 		"notes/a ": "", `"quoted`: "", "nul": "", "aux/x": "", "notes/aux": "", "a:b": "", "notes:x/a": "",
 		"Café/Über straße": "Café/Über straße", "日本/ページ": "日本/ページ", "a/b\u200b": "a/b\u200b", "a\nb": "", "a/..x": "a/..x", "a/..b/c": "",
 		"git~1": "", "a/GIT~1/b": "", "a/.git": "", "a/\u200c.git": "", "zone~2/x": "",
 	} {
-		got, ok := safeSlug(place.OneStore, slug)
+		got, ok := safeSlug(place.SpaceStores, slug)
 		if got != want || ok != (want != "") {
-			t.Errorf("safeSlug(OneStore, %q) = %q, %v; want %q", slug, got, ok, want)
+			t.Errorf("safeSlug(%q) = %q, %v; want %q", slug, got, ok, want)
 		}
 	}
 }

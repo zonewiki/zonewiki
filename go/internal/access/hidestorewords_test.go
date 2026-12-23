@@ -100,29 +100,12 @@ func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 	if got := l.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
 		t.Errorf("FoldersWithin: %q", got)
 	}
-	if got := place.StoreLayout(9).HiddenAs("dev/plan"); got != "a private page" {
-		t.Errorf("a layout that is neither: %q", got)
-	}
-}
-
-// A layout that is neither hides all of a message that may name a path,
-// and all of a Source.
-func TestHidePrivateNamesUnknownLayoutHidesAll(t *testing.T) {
-	ac := spacesWiki(t)
-	ac.SplitStores(place.StoreLayout(9), nil)
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Edit main/x", nil); got != "a private page" {
-		t.Errorf("%q", got)
-	}
-	if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, "https://host/x"); got != "a private page" {
-		t.Errorf("a Source: %q", got)
-	}
 }
 
 // A path one folder deep or more is shown to who reads it: the words of no
 // store read again inside it ("a/b" in "main/a/b", "tasks/files/…" in
 // "main/_tasks/files/…", "b/plan" in "dev/a b/plan") hide nothing; and a
-// user's folder alone ("~/alice") is shown to its user, hidden from others
-// as spaces/~/alice is under OneStore.
+// user's folder alone ("~/alice") is shown to its user, hidden from others.
 func TestHidePrivateNamesNestedPathsShownToTheirReader(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for _, msg := range []string{
@@ -202,8 +185,7 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 }
 
 // A user's folder named inside a shown word is judged by its place as
-// anywhere ("main/x/~/alice" hides from bob, "~/ghost" from all, as
-// spaces/~/ghost under OneStore), not taken for a word of no store; a
+// anywhere ("main/x/~/alice" hides from bob, "~/ghost" from all), not taken for a word of no store; a
 // user's own folder written with its "/" ("~/alice/") is shown to her;
 // the old spelling "spaces/~/bob" and "%7E/alice/…" are hidden whole, as
 // "a private page".

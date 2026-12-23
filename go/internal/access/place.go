@@ -41,11 +41,9 @@ package access
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"zonewiki/internal/people"
@@ -301,11 +299,6 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 	return out, err
 }
 
-// errNoLayout: a listing of places' folders under a layout that is
-// neither OneStore nor SpaceStores, which knows none: never "none"
-// (StraySpaces).
-var errNoLayout = errors.New("the wiki's layout of stores is none known: its folders can't be listed")
-
 // appendStoreFolder: out with folder where it is a store's folder
 // (StoreOf reads it back as its key).
 func appendStoreFolder(out []string, folder string) []string {
@@ -488,19 +481,9 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 	return pulls && ac.Cfg != nil && ac.WikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
 }
 
-// inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
-// in the main space's folder, by its names alone: not in spaces/ (any
-// case, as PlaceOf reads it), not in or
-// below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
-// pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
-func inMainFolder(rel string) bool {
-	return place.OneStore.MainHolds(rel) && pullableIn(rel)
-}
-
 // pullableIn: rel (slash-separated, relative to the main space's folder)
 // is not in or below a folder of Zonewiki's own (_…, .…), nor "..", nor
-// empty or absolute: what inMainFolder and guidePullable ask beside the
-// folder.
+// empty or absolute: what guidePullable asks beside the folder.
 func pullableIn(rel string) bool {
 	parts := strings.Split(rel, "/")
 	for _, part := range parts[:len(parts)-1] {
@@ -832,17 +815,6 @@ func (ac *Access) madeSpaces() ([]string, error) {
 	slices.Sort(names)
 	return names, nil
 }
-
-// privateNameRE: a page's or file's path in a user's or a group's folder
-// as a commit message names it ("Move spaces/~/alice/2026-…_idea into the
-// wiki as ideas/x"), at the start of a path, not inside one
-// ("notspaces/x", "notes/spaces/x"): group 2, after group 1. Its letters
-// are any script's ("Gehälter"), "~" among them. A task's files likewise
-// ("Upload _tasks/files/<id>/_assets/scan.png": the task's id and the
-// file's name). In any case:
-// PlaceOf judges a path in lower case, so "Spaces/~Alice/x" (a folder made
-// by hand) is alice's too, and is named to no one else either.
-var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + place.PathNameClass + `./~-])((?:` + place.SpacesDir + `|` + place.TaskFilesDir + `)/[` + place.PathNameClass + `./~-]*[` + place.PathNameClass + `/])`)
 
 // taskFileIn: the id of the task whose file rel is:
 // <key>/_tasks/files/<id>/… in any store, as spelled (SpacedTaskFile).

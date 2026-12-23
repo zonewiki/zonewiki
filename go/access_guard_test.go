@@ -863,7 +863,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	holdTo(t, inside, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Layout().Folder(p), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
-			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
+			"a pattern that spells such a path goes in place.go. What is missing is a function in place.go, beside them.")
 
 	// The parts the folders are put together from that only place.go used
 	// before package place had them are the wiki's (with spaces', which

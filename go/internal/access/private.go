@@ -27,7 +27,7 @@ func PrivateSpaceHomeText(title string) string {
 		"Pages in this space are seen by you alone, as every page of your Private is.\n\n## Links\n\n"
 }
 
-// PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" for no
+// PrivateHomeSlug: user's private home ("~/alice/home/index"), "" for no
 // user (PrivateFolder).
 func (ac *Access) PrivateHomeSlug(user Asker) string {
 	if folder := ac.PrivateFolder(user); folder != "" {
@@ -44,13 +44,9 @@ func (ac *Access) IsPrivateHome(slug string) bool {
 }
 
 // PrivateSpaceHome: the home of user's private space name
-// ("spaces/~/alice/journal/index"), their personal space's for ""
-// (PrivateHomeSlug); "" where they have no such space. Under OneStore in
-// its folder as its pages spell it, in any case as PlaceOf folds it
-// (spaces/~/alice/Journal/index), and its index in any case where it
-// holds one, so a first visit makes no second folder beside it. Under
-// SpaceStores in its own store's folder as spelled (~/alice/journal/index:
-// PlaceOf folds no case there); "" where the layout gives it no folder.
+// ("~/alice/journal/index", in its own store's folder as spelled: PlaceOf
+// folds no case there), their personal space's for "" (PrivateHomeSlug);
+// "" where they have no such space, or its name gives it no folder.
 func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	switch {
 	case name == "":
@@ -58,28 +54,10 @@ func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	case ac.PrivateSpaceTitle(user, name) == "" || ac.PrivateFolder(user) == "":
 		return ""
 	}
-	l := ac.Layout()
-	dir, ok := l.PrivateSpaceFolder(user.Name, name)
-	switch {
-	case !ok:
-		return ""
-	case l != place.OneStore:
+	if dir, ok := ac.Layout().PrivateSpaceFolder(user.Name, name); ok {
 		return place.IndexOf(dir)
 	}
-	home := place.IndexOf(dir)
-	folder, found := strings.Count(home, "/"), home // the folder's names; in any case as PlaceOf folds them (spaces/~/alice/ſcrap is scrap)
-	for _, p := range ac.SortedPages() {
-		parts := strings.SplitN(p.Slug, "/", folder+1)
-		switch {
-		case p.Slug == home:
-			return home
-		case strings.EqualFold(p.Slug, home):
-			found = p.Slug
-		case found == home && len(parts) > folder && place.FoldName(strings.Join(parts[:folder], "/")) == place.FoldName(path.Dir(home)):
-			found = place.IndexOf(strings.Join(parts[:folder], "/"))
-		}
-	}
-	return found
+	return ""
 }
 
 // GroupHomeText is what a new group's home holds: a line that asks what
@@ -90,8 +68,7 @@ func GroupHomeText(group string) string {
 		", and by no one else in this wiki.\n\n## Links\n\n"
 }
 
-// GroupHomeSlug: the home of a group's folder under the wiki's layout
-// ("spaces/dev/index", "dev/index").
+// GroupHomeSlug: the home of a group's folder ("dev/index").
 func (ac *Access) GroupHomeSlug(group string) string {
 	return place.IndexOf(ac.Layout().SpaceFolder(group))
 }

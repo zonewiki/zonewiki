@@ -1,16 +1,19 @@
 package access
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -582,5 +585,69 @@ func TestAListCarriedWhileTheNamesAreReadIsNotMissed(t *testing.T) {
 				t.Fatal("no end of registries read")
 			}
 		}
+	}
+}
+
+// What the message or the Source of a commit names of a space its reader
+// isn't in is hidden, in either store: a page's path (hideStoreWords), a
+// list (NamesListUnseen), a list's name a Source's length cut off; the
+// space's owner reads all of it as written.
+func TestAMessageAndASourceNameNoUnseenSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
+	cut := strings.Repeat("x", history.SourceMax-len(" #newpl")) + " #newpl"
+	message := func(who Asker, text string) string { return ac.HideCommitNames(who, v, text, nil) }
+	source := func(who Asker, text string) string { return ac.HideSourceNames(who, v, text) }
+	for _, c := range []struct {
+		what       string
+		read       func(Asker, string) string
+		text, want string
+	}{
+		{"message", message, "Edit frsh/plan", "Edit a group's page"},
+		{"message", message, "Rename #newplan to x", MsgListChangedHidden.With().String()},
+		{"source", source, "see frsh/plan", "see a group's page"},
+		{"source", source, "the tasks of #newplan", "a private page"},
+		{"source", source, cut, "a private page"},
+	} {
+		if got := c.read(AsUser("outsider"), c.text); got != c.want {
+			t.Errorf("%s %q to an outsider: %q, want %q", c.what, c.text, got, c.want)
+		}
+		if got := c.read(AsUser("owner"), c.text); got != c.text {
+			t.Errorf("%s %q to the owner: %q", c.what, c.text, got)
+		}
+	}
+}
+
+// A version that says a list came to the space frsh, whose registry holds
+// it, tells frsh's owner so; the same version as a merge (two parents)
+// tells no one, in either store: one that keeps every space's registry
+// could hold such a merge.
+func TestAMergeSaysNoListCameOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	storetest.GitOn(t, ac.Store)
+	frsh := taskmodel.SpaceOwner("frsh")
+	msg := commitwords.ListMovedTo.Say("hiring", tasksyntax.PlaceWords(frsh).String())
+	text := `{"lists": [{"name": "newplan"}, {"name": "hiring"}]}` + "\n"
+	accessLandTexts(t, ac, "owner", msg, map[string]*string{"frsh/_tasks/lists.json": &text})
+	at := movedHeadAt(t, ac, "frsh")
+	h, err := ac.HistoryIn(at.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.Change(context.Background(), at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	came := func() bool {
+		return ac.listCameToSeen(context.Background(), h, AsUser("owner"), c, msg, []string{"hiring"})
+	}
+	if !came() {
+		t.Fatalf("the list came to frsh: not told its owner (%+v)", c)
+	}
+	c.Parents = []storage.Version{"a", "b"}
+	if came() {
+		t.Error("a merge says the list came")
 	}
 }

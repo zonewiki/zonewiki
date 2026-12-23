@@ -68,7 +68,7 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 		}
 	}
 	// Without its file (or with one that can't be read) a private space
-	// is no one's, never its user's personal space as under OneStore.
+	// is no one's, never its user's personal space.
 	writeSpace(t, ac, "~alice/journal", "title = \"broken\n[\n")
 	if got := ac.PlaceOf("~/alice/journal/x"); got.Kind != place.OfNoOne {
 		t.Errorf("a private space whose file can't be read: %+v", got)
@@ -224,7 +224,7 @@ func TestPlaceSpacedFoldersByName(t *testing.T) {
 // SpaceStores: a private space by its own store; no one's lists on a
 // page of no one's (a private space whose file is gone among them),
 // never the shared ones; an address only of a space's store, "~alice/"
-// refused as OneStore refuses it; the visitor's and a private space
+// refused; the visitor's and a private space
 // home's owners no one's.
 func TestPlaceSpacedListsAddressesAndOwners(t *testing.T) {
 	ac := placeSpacedAccess(t)

@@ -62,3 +62,16 @@ func TestTheSpacesListNamesAreHiddenWhereTheSpacesCantBeListed(t *testing.T) {
 		t.Errorf("frsh's list is named to an outsider: %q", got)
 	}
 }
+
+// The strict listing under a space's folder is that space's pages to who
+// sees it, and none to who doesn't, in either store.
+func TestSeenPagesStrictListsNoUnseenSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	putTestFile(t, ac, "frsh/plan.md", "# Plan\n")
+	for user, want := range map[string]int{"owner": 1, "outsider": 0} {
+		if got, err := ac.SeenPagesStrict(AsUser(user), "frsh"); err != nil || len(got) != want {
+			t.Errorf("%s under frsh: %v, %v; want %d pages", user, got, err, want)
+		}
+	}
+}

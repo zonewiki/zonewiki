@@ -1,6 +1,7 @@
 package access
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,22 +114,6 @@ func TestGuideSpacedMainAgentsIsNoSpacesGuide(t *testing.T) {
 	}
 }
 
-// Under a layout that is neither the wiki's guide has no folder: its
-// reading is unread (so a write it could be about is refused), never an
-// empty one that pulls nothing and lets every write through.
-func TestGuideSpacedNoLayoutReadsUnread(t *testing.T) {
-	t.Parallel()
-	ac := guideSpacedAccess(t)
-	ac.SplitStores(place.StoreLayout(99), nil)
-	r := ac.wikiGuideReading(nil)
-	if !r.unreadAny() || r.Pulls("a", "b") {
-		t.Errorf("a reading under no layout: unread %v", r.unreadAny())
-	}
-	if guidePullable(place.StoreLayout(99), "notes/style.md") || guideAtTop(place.StoreLayout(99), "wiki-guide") {
-		t.Error("a layout that is neither has a guide's folder")
-	}
-}
-
 // guideSpacedUnread: the wiki's guide's reading of ac made to fail:
 // main/wiki-guide pulls in notes/loop.md, a link to itself no read gets
 // past (unreadGuideLoop), and the reading is forgotten by the guide's own file
@@ -197,32 +182,6 @@ func TestGuideSpacedPullsRefusedAsksTheMainFolder(t *testing.T) {
 	}
 }
 
-// Under a layout that is neither, a write of any file by a guide's name at
-// a folder's top forgets the guide's reading and is asked as the guide's
-// (refused to who writes outside the main space: its reading is unread),
-// never passed as no guide's file.
-func TestGuideSpacedNoLayoutForgetsAndRefuses(t *testing.T) {
-	t.Parallel()
-	ac := guideSpacedAccess(t)
-	ac.SplitStores(place.StoreLayout(99), nil)
-	file := filepath.Join(ac.WikiRoot(), "elsewhere", "wiki-guide.md")
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.Slugs = map[string]bool{}
-	ac.GuidePulls.Unlock()
-	ac.ForgetGuideReadings([]string{file})
-	ac.GuidePulls.Lock()
-	forgot := ac.GuidePulls.Slugs == nil
-	ac.GuidePulls.Unlock()
-	if !forgot {
-		t.Error("a guide's file under no layout leaves the reading kept")
-	}
-	writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns\n") // dana, an admin, writes in no main space
-	text := "# Guide\n"
-	if ac.GuidePullsRefused(AsUser("dana"), map[string]*string{file: &text}) == nil {
-		t.Error("a guide's file under no layout is written past an unread reading")
-	}
-}
-
 // Under SpaceStores, where the wiki's guide's reading failed, writesUnread
 // itself refuses alice (a main writer who is no admin) every spelling of
 // a main page no store holds as spelled (unclean, another case, no one's),
@@ -246,6 +205,27 @@ func TestGuideSpacedUnreadRefusesUncleanSpellings(t *testing.T) {
 	for _, slug := range []string{"dev/x", "~/alice/home/p"} {
 		if !ac.writesUnread(slug, ac.PlaceOf(slug), alice) {
 			t.Errorf("%s: refused, outside the main space's folder", slug)
+		}
+	}
+}
+
+// While the wiki's guide can't be read, writesUnread judges a slug as it
+// is spelled, never cleaned: an unclean spelling of a page of dev's
+// ("dev//x") lies in no store, so it may be main's and alice, no writer of
+// the guide, is refused it; dev/x itself stays hers. The failed reading is
+// set by hand, so a store that keeps no file has it too.
+func TestAnUnreadGuideJudgesASlugAsSpelledOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	ac.GuidePulls.Lock()
+	ac.GuidePulls.Slugs = map[string]bool{}
+	ac.GuidePulls.reading = GuideReading{unlisted: errors.New("not listed")}
+	ac.GuidePulls.at = time.Now().Add(time.Hour) // kept, not read anew
+	ac.GuidePulls.Unlock()
+	alice, dev := AsUser("alice"), SpacePlace("dev")
+	for slug, want := range map[string]bool{"dev/x": true, "dev//x": false, "dev/./x": false, "main/../dev/x": false, "main/x": false} {
+		if got := ac.writesUnread(slug, dev, alice); got != want {
+			t.Errorf("writesUnread(%q) = %v, want %v", slug, got, want)
 		}
 	}
 }

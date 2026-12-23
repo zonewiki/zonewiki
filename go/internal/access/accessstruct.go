@@ -193,7 +193,7 @@ func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
 // changed in its trailers (history.TaskTrailers); l's Also rels handed
 // in as the wiki's paths; no room asked (AsksNoRoom: a task write is an
 // edit, never refused for room). Where l's files lie in one store
-// (always under OneStore) it lands as LandWrites lands it; where they
+// it lands as LandWrites lands it; where they
 // lie in several (a task moved between owners kept in two spaces'
 // stores) as a sequence of the kind store.SequenceTasks, cut at the
 // write's barriers into rounds (every store's gains before any loss),

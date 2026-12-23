@@ -6,7 +6,6 @@ package access
 
 import (
 	"context"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -16,13 +15,9 @@ import (
 // never asked for who doesn't see it. They are the parts user sees now
 // (seenStores), as nobody reads the past of a place they don't see: a
 // private space without its file is no one's, its user's neither. Each
-// file is still judged by itself (CanSeeInHistoryAt). "" alone, the whole
-// wiki, in a layout without parts. The error where the parts, or which
+// file is still judged by itself (CanSeeInHistoryAt). The error where the parts, or which
 // are user's, can't be told: never fewer folders.
 func (ac *Access) PastFolders(user Asker) ([]string, error) {
-	if ac.Layout() != place.SpaceStores {
-		return []string{""}, nil
-	}
 	if err := ac.placesUnread(user); err != nil {
 		return nil, err
 	}
@@ -32,12 +27,8 @@ func (ac *Access) PastFolders(user Asker) ([]string, error) {
 // SeenPartsScope: the parts of the wiki user sees (seenStores), each with
 // all its files, for what asks the history what isn't in it yet
 // (UncommittedSeen): a part they don't see is never asked. No folder is
-// listed for it, unlike SeenScope. The whole wiki in a layout without
-// parts; the zero Scope for who sees none.
+// listed for it, unlike SeenScope. The zero Scope for who sees none.
 func (ac *Access) SeenPartsScope(user Asker) (storage.Scope, error) {
-	if ac.Layout() != place.SpaceStores {
-		return storage.Whole(), nil
-	}
 	folders, err := ac.seenStores(user)
 	if err != nil {
 		return storage.Scope{}, err

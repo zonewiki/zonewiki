@@ -1133,7 +1133,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 // has no folder (ok false), no PlaceAt and no history of the main
 // space's, while a path in main/ is the main space's, in its folder
 // (MainFolder). The rules that read "this is the main space's" by path
-// (placeOf, HistoryPlaceOf, SpaceTopByName, KeptNowhere, inMainFolder) all
+// (placeOf, HistoryPlaceOf, SpaceTopByName, KeptNowhere) all
 // ask MainHolds.
 func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 	t.Parallel()
@@ -1176,11 +1176,6 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 		"main/index": false, "dev/x": false, "~/ghost/home/x": false} {
 		if got := ac.KeptNowhere(rel); got != want {
 			t.Errorf("KeptNowhere(%q) = %v, want %v", rel, got, want)
-		}
-	}
-	for rel, want := range map[string]bool{"docs/x.md": true, "x.md": true, "spaces/dev/x.md": false, "SPACES/x.md": false, "_x/y.md": false} {
-		if got := inMainFolder(rel); got != want {
-			t.Errorf("inMainFolder(%q) = %v, want %v", rel, got, want)
 		}
 	}
 }

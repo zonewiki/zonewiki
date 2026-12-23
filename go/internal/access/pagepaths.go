@@ -175,8 +175,6 @@ func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(ac.Layo
 // the disk: slug cleaned, and whether a page may have that name. The store
 // holds the wiki's pages to them on every method (pageRules), and keeps
 // the disk's rules itself (no link on the way, the name read as written).
-// Under a layout that is neither OneStore nor SpaceStores no name is one
-// (UserMarkPlaced refuses every "~"; the router opens no store).
 // A '"' is refused at the start of the whole slug only, never at a
 // store's top (main/"x) or in a deeper part: it keeps a page apart from
 // git's quoted text, which cleanPath refuses, and cleanPath is handed the
@@ -256,11 +254,9 @@ func fileOK(l place.StoreLayout, rel string) bool {
 
 // taskFolderOwner: whose task files the folder holds under l, as the task
 // store reads a folder (taskfiles.Store.FolderOwner): the shared owner's
-// folder (l.OwnerFolder, the main folder: "" under OneStore, main under
-// SpaceStores) the shared owner's, any other l.FolderOwner's; the no
-// one's folder, which a layout that is neither gives every owner, no
-// one's. So _tasks/ at the top is the shared owner's under OneStore and
-// no one's under SpaceStores, where main/_tasks/ is.
+// folder (l.OwnerFolder, the main folder) the shared owner's, any other
+// l.FolderOwner's; the no one's folder (place.NoOwnersFolder) no one's.
+// So main/_tasks/ is the shared owner's, and _tasks/ at the top no one's.
 func taskFolderOwner(l place.StoreLayout) func(folder string) (Owner, bool) {
 	return func(folder string) (Owner, bool) {
 		if folder != place.NoOwnersFolder && folder == l.OwnerFolder(taskmodel.SharedOwner()) {
@@ -368,13 +364,8 @@ func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted
 }
 
 // seenParts: what user sees of the wiki in the parts that are listed each
-// by itself, by their folder: under SpaceStores each seen place's
-// (seenStores), in the layout before all of it as one ("").
+// by itself, by their folder: each seen place's (seenStores).
 func (ac *Access) seenParts(user Asker) (map[string]storage.Scope, error) {
-	if ac.Layout() != place.SpaceStores {
-		in, err := ac.SeenScope(user)
-		return map[string]storage.Scope{"": in}, err
-	}
 	folders, err := ac.seenStores(user)
 	parts := map[string]storage.Scope{}
 	for _, folder := range folders {
@@ -455,10 +446,10 @@ func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFil
 // entry, with the pages it did hand out among pages; what that means, and
 // who is told (its folder's place: PlaceIn), is the caller's to say. The
 // main space's part is listed too where take accepts the wiki's guide's
-// place alone, which pages of it may be in (PlaceOf). Where there are no
-// parts (OneStore), or they can't be told, the whole wiki is listed as one
-// part of no folder, so the caller asks take of each page as well; parts
-// that changed meanwhile are one unlisted too. Counted as one walk.
+// place alone, which pages of it may be in (PlaceOf). Where the parts
+// can't be told, the whole wiki is listed as one part of no folder, so the
+// caller asks take of each page as well; parts that changed meanwhile are
+// one unlisted too. Counted as one walk.
 func (ac *Access) PartPages(take func(place.Place) bool) (pages []pagefiles.PageFile, unlisted []PartUnlisted) {
 	ac.PageWalks.Add(1)
 	list := func(folder string, in storage.Scope) {
@@ -538,10 +529,10 @@ func (ac *Access) heldByUnreadGuide(user Asker, slug string) bool {
 }
 
 // strictScope: where user sees pages under the folder under: the folder of
-// the space it lies in, under SpaceStores, where they see that space, so
-// another's store that fails is no matter; else all they see (SeenScope).
+// the space it lies in, where they see that space, so another's store that
+// fails is no matter; else all they see (SeenScope).
 func (ac *Access) strictScope(user Asker, under string) (storage.Scope, error) {
-	if key, _, ok := place.SpacedStore(path.Join(under, "page")); ok && ac.Layout() == place.SpaceStores {
+	if key, _, ok := place.SpacedStore(path.Join(under, "page")); ok {
 		if folder := place.StoreFolder(key); ac.Sees(ac.PlaceIn(folder), user) {
 			return storage.Under(folder), nil
 		}

@@ -10,41 +10,24 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// The name rules the store keeps from its first open read the layout on
-// every call, as Access.SafeSlug does: the rules handed before a flip
-// name nothing under a layout that is neither, and a space's paths again
-// once it is SpaceStores.
-func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
+// The name rules handed at the first open of the store are the ones
+// Access.SafeSlug holds a page to: a user's page in their space's folder,
+// none in the old spaces/.
+func TestLayoutRulesAreSafeSlugs(t *testing.T) {
 	ac := spacesWiki(t)
 	ac.PageStore() // the first OpenPages
 	rules := ac.pageRules()
-	check := func(when string, want map[string]bool) {
-		t.Helper()
-		for slug, ok := range want {
-			if got := rules.PageOK(slug); got != ok {
-				t.Errorf("%s: PageOK(%q) = %v", when, slug, got)
-			}
-			if _, got := ac.SafeSlug(slug); got != ok {
-				t.Errorf("%s: SafeSlug(%q) = %v", when, slug, got)
-			}
-			if got := rules.FileOK(slug + ".md"); got != ok {
-				t.Errorf("%s: FileOK(%q) = %v", when, slug+".md", got)
-			}
+	for slug, ok := range map[string]bool{"spaces/~/alice/x": false, "~/alice/home/x": true, "main/index": true} {
+		if got := rules.PageOK(slug); got != ok {
+			t.Errorf("PageOK(%q) = %v", slug, got)
+		}
+		if _, got := ac.SafeSlug(slug); got != ok {
+			t.Errorf("SafeSlug(%q) = %v", slug, got)
+		}
+		if got := rules.FileOK(slug + ".md"); got != ok {
+			t.Errorf("FileOK(%q) = %v", slug+".md", got)
 		}
 	}
-	spaced := map[string]bool{"spaces/~/alice/x": false, "~/alice/home/x": true, "main/index": true}
-	check("SpaceStores", spaced)
-	ac.SplitStores(place.StoreLayout(9), nil)
-	if rules.PageOK("~/alice/home/x") || rules.PageOK("spaces/~/alice/x") {
-		t.Error("a layout that is neither: a user's page named")
-	}
-	for _, rel := range []string{"_tasks/tasks.json", "main/_tasks/tasks.json", "spaces/~/_tasks/tasks.json", "_assets/x.png"} {
-		if rules.FileOK(rel) {
-			t.Errorf("a layout that is neither: FileOK(%q)", rel)
-		}
-	}
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
-	check("SpaceStores again", spaced)
 }
 
 // _tasks/ at the top is no one's, and main/_tasks/ is shared; at the task

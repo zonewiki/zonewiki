@@ -362,10 +362,7 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // (othersFollow), only who writes p's guides. One place's guide that
 // can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
-	l, file := ac.Layout(), slug+".md"
-	if l == place.OneStore {
-		file = path.Clean(slug) + ".md" // cleaned before .md, as before the layouts; no rel is cleaned under SpaceStores
-	}
+	l, file := ac.Layout(), slug+".md" // as spelled: no rel is cleaned
 	ac.GuidePulls.Lock()
 	ac.keepGuidePulls()
 	wikiFailed := ac.GuidePulls.reading.unreadAny()
@@ -375,7 +372,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(slashJoin(l.MainFolder(), GuideSlug)), user):
+	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(l.MainFolder()+"/"+GuideSlug), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false
@@ -753,7 +750,7 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 // Deleted Pages, a commit's message) ask CanSeeInHistory.
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
 	// A folder with its "/" is in the place it is in without (PlaceOf
-	// takes a clean rel alone under SpaceStores).
+	// takes a clean rel alone).
 	return ac.seesPathIn(user, rel, ac.PlaceOf(strings.TrimSuffix(rel, "/")), false, "", nil)
 }
 
@@ -1030,10 +1027,10 @@ func (ac *Access) listsNamedAt(ctx context.Context, h storage.History, c storage
 // message (a revert quoting a move into a space, an assistant's summary)
 // may say more than the list's name. A merge wrote none (as git's log
 // without -m listed none of its files): its message, a remote's, says
-// nothing came. That check is a backstop: in a store per space no store
-// holds a registry user sees beside one they don't, so the reading below
-// finds nothing for a merge either; under OneStore it could. It only
-// hides more, never less, and goes with OneStore.
+// nothing came. In a store per space the reading below finds nothing for a
+// merge either, as no store holds a registry user sees beside one they
+// don't; a store that keeps every space's registry (store.OpenerInUse:
+// SQLite) can, so the check stays. It only hides more, never less.
 func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user Asker, c storage.Change, msg string, named []string) bool {
 	if len(c.Parents) > 1 {
 		return false
@@ -1120,71 +1117,39 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 
 // SeenFolders: the folders whose pages user sees, for what opens the files
 // itself rather than through VisiblePages (grep_wiki's git grep, which is
-// told these and no other): "" for the wiki's top and each folder at the
-// top that is the main space's, where they are in it, and in spaces/ the
-// folders of the places user sees (PlaceOf, which judges in lower case: a
-// hand-made Spaces/~/Alice/ is alice's, and only alice's); under
-// SpaceStores the folders of the stores, or of the spaces a store keeping
-// the wiki whole holds, whose place they see (seenStores).
+// told these and no other): the folders of the stores, or of the spaces a
+// store keeping the wiki whole holds, whose place they see (seenStores).
 // Slash-separated, relative to the wiki, as they are on disk: the store's
 // folders that hold something (Pages.Folders). Zonewiki's own folders
 // (_…, .…) are none of them, and the caller leaves them out below these
 // too. Listed from what is there: a folder made since isn't searched,
-// rather than searched unasked. A folder that couldn't be listed (under
-// SpaceStores one in a seen place's folder; of a place they don't see
-// none is looked at) is the error, and none of them: what reads them
-// refuses (the grep).
+// rather than searched unasked. A folder in a seen place's that couldn't
+// be listed is the error, and none of them: what reads them refuses (the
+// grep). Of a place they don't see none is looked at.
 func (ac *Access) SeenFolders(user Asker) ([]string, error) {
-	if ac.Layout() == place.SpaceStores {
-		seen, err := ac.seenStores(user)
-		if err != nil {
-			return nil, err
-		}
-		for _, folder := range seen {
-			if _, err := ac.wikiPages().Folders(context.Background(), folder); err != nil {
-				return nil, err
-			}
-		}
-		return seen, nil
-	}
-	var out []string
-	main := ac.PlaceIn("") // the main space's, whose folder is the wiki's top
-	if ac.Sees(main, user) {
-		out = append(out, "")
-	}
-	top, err := ac.wikiPages().Folders(context.Background(), "")
+	seen, err := ac.seenStores(user)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range top {
-		if p := ac.PlaceIn(name); p.Shared() {
-			if ac.Sees(p, user) {
-				out = append(out, name)
-			}
-			continue
-		}
-		// spaces/: its folders are places, each its own, and so are those
-		// in spaces/~.
-		in, err := ac.seenPlacesIn(user, name)
-		if err != nil {
+	for _, folder := range seen {
+		if _, err := ac.wikiPages().Folders(context.Background(), folder); err != nil {
 			return nil, err
 		}
-		out = append(out, in...)
 	}
-	return out, nil
+	return seen, nil
 }
 
-// seenStores: SeenFolders under SpaceStores, the folder of each store the
-// wiki is kept in (the store's table, Repositories) whose place user
-// sees, by its key alone: no store is listed for it, so a store of a
+// seenStores: SeenFolders' folders, none listed yet: the folder of each
+// store the wiki is kept in (the store's table, Repositories) whose place
+// user sees, by its key alone: no store is listed for it, so a store of a
 // place they don't see, one that can't be listed too, is never looked at
-// (a tag's rename isn't refused for it); a seen store that can't be
-// listed is the error of what then lists it. The table's error where it
-// refuses (before the start's scan, a scan that failed, a folder being
-// taken), never no folders: the grep would answer no hits. A store that
-// keeps the wiki whole (SQLite) has no such table: there they are the
-// places the settings name (seenByName), so a damaged row of a place they
-// don't see is never come to.
+// (a tag's rename isn't refused for it); a seen store that can't be listed
+// is the error of what then lists it. The table's error where it refuses
+// (before the start's scan, a scan that failed, a folder being taken),
+// never no folders: the grep would answer no hits. A store that keeps the
+// wiki whole (SQLite) has no such table: there they are the places the
+// settings name (seenByName), so a damaged row of a place they don't see
+// is never come to.
 func (ac *Access) seenStores(user Asker) ([]string, error) {
 	if store.OpenerInUse() != nil {
 		return ac.seenByName(user)
@@ -1205,24 +1170,20 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // EveryPart: the folders of the parts of the wiki that are listed each by
 // itself (storage.Under) where a listing of the whole fails, so that one
 // that can't be read takes nothing from the others; A–Z, in both stores
-// the same. Each is one place's folder, which PlaceIn(part)
-// says: whoever is told of a part is judged by it (Sees), and nobody sees
-// one that is no one's now (a private space closed, or whose file can't
-// be read). On git they are the stores' folders (Repositories, those
-// made); in a store that keeps the wiki whole (SQLite), whose folders
-// can't be asked past a damaged row, the settings' (settingsParts). What
-// lies in no part is no one's (a folder of no space's file, of no user).
-// The error where they can't be told, never fewer parts: the table's
-// where it refuses, the spaces' files or a user's private spaces' not
-// listed, a layout without parts. The parts may change while they are
-// listed: who goes by all of them asks again after (keepListing).
+// the same. Each is one place's folder, which PlaceIn(part) says: whoever
+// is told of a part is judged by it (Sees), and nobody sees one that is no
+// one's now (a private space closed, or whose file can't be read). On git
+// they are the stores' folders (Repositories, those made); in a store that
+// keeps the wiki whole (SQLite), whose folders can't be asked past a
+// damaged row, the settings' (settingsParts). What lies in no part is no
+// one's (a folder of no space's file, of no user). The error where they
+// can't be told, never fewer parts: the table's where it refuses, the
+// spaces' files or a user's private spaces' not listed. The parts may
+// change while they are listed: who goes by all of them asks again after
+// (keepListing).
 func (ac *Access) EveryPart() ([]string, error) {
-	l := ac.Layout()
-	if l != place.SpaceStores {
-		return nil, errNoParts
-	}
 	if store.OpenerInUse() != nil {
-		return settingsParts(l, ac.Settings())
+		return settingsParts(ac.Layout(), ac.Settings())
 	}
 	repos, err := ac.Repositories()
 	var out []string
@@ -1260,9 +1221,6 @@ func settingsParts(l place.StoreLayout, s *people.Settings) ([]string, error) {
 	return slices.Compact(out), nil
 }
 
-// errNoParts: why EveryPart tells no parts in a layout but SpaceStores.
-var errNoParts = errors.New("the wiki isn't kept in parts under this layout")
-
 // errSpacesUnread: why no place of a user can be told.
 var errSpacesUnread = errors.New("the spaces' files couldn't be listed")
 
@@ -1298,81 +1256,18 @@ func (ac *Access) seenByName(user Asker) ([]string, error) {
 	return out, nil
 }
 
-// seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user sees, and those in the folders there that
-// hold places' (holdsFolders: the users' folder), relative to the wiki (SeenFolders); the error of one that
-// couldn't be listed.
-func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
-	var out []string
-	inside, err := ac.wikiPages().Folders(context.Background(), dir)
-	if err != nil {
-		return nil, err
-	}
-	for _, folder := range inside {
-		switch {
-		case ac.holdsFolders(folder):
-			in, err := ac.seenPlacesIn(user, folder)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, in...)
-		case ac.Sees(ac.PlaceIn(folder), user):
-			out = append(out, folder)
-		}
-	}
-	return out, nil
-}
-
 // SeenScope: the part of the wiki user sees, for what has the store
 // read it as a whole (grep_wiki, a tag's rename): the folders of
-// SeenFolders, each with all below it, and where the wiki's top is one,
-// the pages there but those user doesn't see (UnseenAtTop: a page named
-// spaces is no one's), left out. Under SpaceStores each folder is a
-// store's, whose every page is in the one place asked, so none is left
-// out. No folder: the zero Scope, which reads nothing. A listing that
-// failed is the error, never fewer folders or fewer pages left out: what
-// reads it refuses.
+// SeenFolders, each with all below it: each a store's or a space's, whose
+// every page is in the one place asked, so none is left out. No folder:
+// the zero Scope, which reads nothing. A listing that failed is the
+// error, never fewer folders: what reads it refuses.
 func (ac *Access) SeenScope(user Asker) (storage.Scope, error) {
 	folders, err := ac.SeenFolders(user)
 	if err != nil {
 		return storage.Scope{}, err
 	}
-	var in storage.Scope
-	top := false
-	for _, f := range folders {
-		if f == "" {
-			top = true
-		} else {
-			in = in.And(storage.Under(f))
-		}
-	}
-	if !top {
-		return in, nil
-	}
-	unseen, err := ac.UnseenAtTop(user)
-	if err != nil {
-		return storage.Scope{}, err
-	}
-	return in.And(storage.In("").But(unseen...)), nil
-}
-
-// UnseenAtTop: the slugs of the pages at the wiki's top user doesn't see
-// ("spaces": a page named spaces is no one's), for what reads the top's
-// pages itself and must leave these out (content's grep, as its scope's
-// But): the store's pages there (Pages.Names of storage.In("")), none
-// under SpaceStores. A listing that skipped an entry or failed is the
-// error, never a shorter list: what reads the top refuses.
-func (ac *Access) UnseenAtTop(user Asker) ([]string, error) {
-	var out []string
-	err := ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
-		if !ac.CanFind(user, slug) {
-			out = append(out, slug)
-		}
-		return true
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return storage.Under(folders...), nil
 }
 
 // sameLength: s in small letters, each letter in its place: one whose
@@ -1398,9 +1293,9 @@ func sameLength(s string) string {
 // folder, with its "/" ("Move spaces/~/alice/how to quit/ to notes/x/" reads
 // "Move a private page to notes/x/": a folder reads as a page does, and
 // tells no more) or, in a commit made by hand, without it, each in
-// whatever case the message has it (ReplaceName); then any other path in a private or a group's folder, or
-// of a task's files (privateNameRE), with the rest of its line, as a name
-// may hold anything (place.NameLineEnd).
+// whatever case the message has it (ReplaceName); then any other word of a
+// store user may not see there (hideStoreWords), with the rest of its
+// line, as a name may hold anything (place.NameLineEnd).
 //
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
@@ -1424,9 +1319,9 @@ func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 // HideCommitNames: HideNames of the message of the commit v (its store's,
 // as the caller has it), whose registries as they were then tell which
 // list it named (listChangeHidden). seen: the commit's files user sees,
-// whose names and folders are read whole under SpaceStores (ownFiles); without
-// them more is hidden, never less. Not asked for a commit made by hand
-// that its reader reads as written (pages.AsWritten).
+// whose names and folders are read whole (ownFiles); without them more is
+// hidden, never less. Not asked for a commit made by hand that its reader
+// reads as written (pages.AsWritten).
 func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string, seen ...string) string {
 	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()
@@ -1440,7 +1335,8 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hidePrivateNames(user, v, msg, seen)
+	l := ac.Layout()
+	return ac.hideStoreWords(user, l, v, msg, l.OwnWords(msg, ac.ownFiles(user, seen))...)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1525,90 +1421,42 @@ func replaceNames(msg string, names map[string]string) string {
 	return msg
 }
 
-// hidePrivateNames: msg with each name user may not see in the commit v
-// replaced, with the words it goes on in, as the wiki's layout reads a
-// name: under OneStore a name in a user's or group's folder
-// (hideOneStoreNames), under SpaceStores every store's word
-// (hideStoreWords, the commit's files user sees, seen, and their folders
-// read whole: ownFiles); under a layout that is neither, all of it.
-func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, seen []string) string {
-	switch l := ac.Layout(); l {
-	case place.OneStore:
-		return ac.hideOneStoreNames(user, l, string(v.ID), msg)
-	case place.SpaceStores:
-		return ac.hideStoreWords(user, l, v, msg, l.OwnWords(msg, ac.ownFiles(user, seen))...)
-	default:
-		return l.HiddenAs(msg)
-	}
-}
-
 // HideSourceNames: the Source trailer of the commit v (where an
 // assistant said its text is from, history.CommitMark) as user may read
-// it, at every door that shows it (CommitSaid): under SpaceStores each
-// store's word in it hidden as in a message (hideStoreWords: a URL's own
-// words of no store hide nothing, "https://host/dev/plan" still names
-// dev), and all of it where it names a list of a space user doesn't see,
-// as a message is hidden (NamesListUnseen), or ends in the start of such a
-// name where a source's length cut it off (history.SourceMax); under
-// OneStore as written, as before the stores (design-4 section 8); under a
-// layout that is neither, all of it. seen: the commit's files user sees,
-// read whole as in its message (HideCommitNames, ownFiles).
+// it, at every door that shows it (CommitSaid): each store's word in it
+// hidden as in a message (hideStoreWords: a URL's own words of no store
+// hide nothing, "https://host/dev/plan" still names dev), and all of it
+// where it names a list of a space user doesn't see, as a message is
+// hidden (NamesListUnseen), or ends in the start of such a name where a
+// source's length cut it off (history.SourceMax). seen: the commit's files
+// user sees, read whole as in its message (HideCommitNames, ownFiles).
 func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string, seen ...string) string {
-	switch l := ac.Layout(); l {
-	case place.OneStore:
-		return source
-	case place.SpaceStores:
-		if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
-			return l.HiddenAs(source)
-		}
-		return ac.hideStoreWords(user, l, v, source, l.OwnWords(source, ac.ownFiles(user, seen))...)
-	default:
+	l := ac.Layout()
+	if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
 		return l.HiddenAs(source)
 	}
+	return ac.hideStoreWords(user, l, v, source, l.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 
-// hideOneStoreNames: hidePrivateNames under the layout l, OneStore: each name in a
-// user's or group's folder, or of a task's files (privateNameRE), that
-// user doesn't see in the commit sha, with the rest of its line
-// (place.NameLineEnd).
-func (ac *Access) hideOneStoreNames(user Asker, l place.StoreLayout, sha, msg string) string {
-	var out strings.Builder
-	last := 0
-	for _, m := range privateNameRE.FindAllStringSubmatchIndex(msg, -1) {
-		if m[4] < last {
-			continue // in the words of a name before it
-		}
-		name, end := msg[m[4]:m[5]], m[5]
-		out.WriteString(msg[last:m[4]])
-		if ac.CanSeeInHistoryAt(user, strings.TrimSuffix(name, ".md"), sha) {
-			out.WriteString(name)
-		} else {
-			end = place.NameLineEnd(msg, end)
-			out.WriteString(l.HiddenAs(name))
-		}
-		last = end
-	}
-	return out.String() + msg[last:]
-}
-
-// hideStoreWords: hidePrivateNames under the layout l, SpaceStores. Each
-// word of msg that is a store's rel (StoreWords, read by spelling alone)
-// is shown only where seesStoreWord says so, and a user's folder named
-// alone only to who sees it (userFolderWords); any other is replaced,
-// with the rest of its line, as hiddenAs says of it, and so is a
-// shown word that overlaps a hidden one ("main/dev/plan" holds
-// "dev/plan"), the overlapping words replaced as one (hiddenSpans). But a
-// hidden word of no store wholly inside a shown word, or starting in a URL
-// whose addresses of the wiki the reader all sees (urlWords), hides
-// nothing (withoutNoStoreInsideShown). Where the stores can't be told
-// (HistoryKeys names none but "", as of a git wiki whose store couldn't
-// be opened), no URL is told apart: every word of no store hides. On a
-// store that keeps every space (store.OpenerInUse: SQLite, its one store
-// "") the stores are told: each word of a URL is judged by the place it
-// names (seesStoreWord), a URL of no place of the wiki read as written,
-// and a word of a space or user the settings have is a store's. own: words
-// of msg known to be user's to see, one of another store inside it hidden
-// to its own end alone (place.StoreLayout.OwnWords).
+// hideStoreWords: msg with each name user may not see in the commit v
+// replaced, with the words it goes on in. Each word of msg that is a
+// store's rel (StoreWords, read by spelling alone) is shown only where
+// seesStoreWord says so, and a user's folder named alone only to who sees
+// it (userFolderWords); any other is replaced, with the rest of its line,
+// as hiddenAs says of it, and so is a shown word that overlaps a hidden
+// one ("main/dev/plan" holds "dev/plan"), the overlapping words replaced
+// as one (hiddenSpans). But a hidden word of no store wholly inside a
+// shown word, or starting in a URL whose addresses of the wiki the reader
+// all sees (urlWords), hides nothing (withoutNoStoreInsideShown). Where
+// the stores can't be told (HistoryKeys names none but "", as of a git
+// wiki whose store couldn't be opened), no URL is told apart: every word
+// of no store hides. On a store that keeps every space (store.OpenerInUse:
+// SQLite, its one store "") the stores are told: each word of a URL is
+// judged by the place it names (seesStoreWord), a URL of no place of the
+// wiki read as written, and a word of a space or user the settings have is
+// a store's. own: words of msg known to be user's to see, one of another
+// store inside it hidden to its own end alone
+// (place.StoreLayout.OwnWords).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, false
 	for _, k := range ac.HistoryKeys() {
@@ -1654,7 +1502,7 @@ func (ac *Access) ownFiles(user Asker, seen []string) []string {
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),
 // each shown only where the settings have the user and user sees their
-// place, as OneStore shows spaces/~/bob; its store none.
+// place; its store none.
 func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
 	var out []place.JudgedWord
 	for _, f := range ac.userFoldersIn(msg) {
@@ -1792,15 +1640,14 @@ func (ac *Access) SpaceTop(user Asker, folder string) bool {
 // the space is user's own: to anyone else that is a folder of a user's,
 // not there for them, so what they are answered is a missing folder's, as
 // for any other of it. False of a closed one, which is no one's, and to a
-// connection without user's Private. By the name's shape and the asker alone, under
-// either layout (SpaceTopByName is true of it too under SpaceStores).
+// connection without user's Private. By the name's shape and the asker
+// alone (SpaceTopByName is true of it too).
 func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
 	return ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
 // IsQuicknote: slug is a note (the layout's QuicknoteRE) at the top of a
-// user's private folder, their personal space's (~/alice/home/… under
-// SpaceStores).
+// user's private folder, their personal space's (~/alice/home/…).
 func (ac *Access) IsQuicknote(slug string) bool {
 	l := ac.Layout()
 	return l.QuicknoteRE().MatchString(slug) && l.InUserFolder(slug) && ac.PlaceOf(slug).Personal()

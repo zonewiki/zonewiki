@@ -8,7 +8,6 @@ import (
 	"context"
 	"io"
 	"slices"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -42,8 +41,7 @@ type CloneAnswer struct {
 //     change is in effect, even for a request already put under the set
 //     from before, and turning it on lets none through that was put under
 //     it off;
-//  1. the wiki is not on SpaceStores, or is kept in another store
-//     (store.OpenerInUse()): not there;
+//  1. the wiki is kept in another store (store.OpenerInUse()): not there;
 //  2. key is no place's store exactly as spelled (storePlace), user
 //     can't sign in (a visitor, no account, a disabled one: AccountGone)
 //     or doesn't find the place (Finds; a connection not given it falls
@@ -62,7 +60,7 @@ type CloneAnswer struct {
 func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	s, now := ac.SettingsUnder(user), ac.Settings()
 	user.Under = s
-	if s == nil || !s.Clone || now == nil || !now.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil {
+	if s == nil || !s.Clone || now == nil || !now.Clone || store.OpenerInUse() != nil {
 		return CloneAnswer{}
 	}
 	p, ok := ac.storePlace(s, key)

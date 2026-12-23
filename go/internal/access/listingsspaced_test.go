@@ -76,8 +76,8 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 // Under SpaceStores the users' stores are listed in ~ and in each user's
 // folder there: each a place's folder with its owner; the folder of no
 // user is stray (~/ghost), a private space's store never, with its file
-// or without (~/alice/trips), as OneStore tells admins no private space
-// names (round 1, M3).
+// or without (~/alice/trips), as admins are told no private space's
+// name (round 1, M3).
 func TestListingsSpacedUsersStores(t *testing.T) {
 	ac := listingsSpacedAccess(t)
 	want := []string{"attic", "dev", "main", "~/alice/home", "~/alice/journal", "~/alice/trips", "~/ghost/home"}

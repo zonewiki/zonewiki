@@ -104,7 +104,6 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/reformat/tasks.go", "TaskText"}:                 "the format's rewrite: a task's text read from its owner's top under the old layout, the new",
 	{"internal/reformat/uploads.go", "linkRewrite.upload"}:     "the format's rewrite: an upload link of a page's own space written relative under the new layout",
 	{"internal/access/place.go", "appendStoreFolder"}:          "a store's folder read back as its key",
-	{"internal/access/place.go", "inMainFolder"}:               "OneStore's main folder, called from guidePullable's OneStore arm alone",
 	{"transfer.go", "countPages"}:                              "an import's tree as the archive's layout keeps it on disk (design-R7, R7h's list)",
 	{"internal/spaces/spacetransfer.go", "SpaceFileOf"}:        "the file of an archive's repository, which only a wiki kept per space has",
 	{"transferstate.go", "spaceFiles.reposKnown"}:              "an archive's repositories in users' and spaces' folders, which only a wiki kept per space has (no wiki's Store yet)",

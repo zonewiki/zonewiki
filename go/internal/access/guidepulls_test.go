@@ -329,7 +329,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 // spelled otherwise, no store's own) leaves that user's places below it
 // unread, their personal space and a private space alike, as their folders
 // lie there (~/bob/home, ~/bob/proj), and no other user's: the reading
-// asks the folder of the layout it was read under, not OneStore's.
+// asks each place's folder.
 func TestGuideReadingKeepsWhatTheListingMissedOnSpaceStores(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", ""))
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
