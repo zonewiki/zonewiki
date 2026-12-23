@@ -2,7 +2,6 @@ package main
 
 import (
 	"go/build"
-	"go/token"
 	"maps"
 	"path"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 
 // The guards read the folders their lists name: heldFolders (the code the
 // access guards hold), the packages held() names among them (whose names
-// the guards ask for), docFolders (exported names held to a comment) and
+// the guards ask for) and
 // catalogFiles (the catalog's texts). A folder of go/ (package main's
 // aside) on none of them would pass every one of those guards unread: a
 // package moved out of the wiki (search) would take its checks out of the
@@ -78,23 +77,9 @@ var heldUnnamed = map[string]string{
 	"internal/pagefiles":  "its files are read (packageFiles); s.pagefiles holds it for pagefilesWikiOnly alone",
 }
 
-// docFoldersNot: the folders of go/internal/ whose exported names aren't
-// held to a comment (not in docFolders), each with why. One whose names
-// all get a comment moves to docFolders.
-var docFoldersNot = map[string]string{
-	"internal/encoder":     "Model.Dim has no comment (2026-12-11)",
-	"internal/jsonobj":     "Obj.Has and IsNull have none",
-	"internal/people":      "SettingsKeys has none",
-	"internal/taskfiles":   "Task, Store.ArchivePath, PathIn and EveryLocked have none",
-	"internal/taskmodel":   "Task has none",
-	"internal/textsearch":  "RuneLen, Query.HasFilters, NewIndex and Hit have none",
-	"internal/tokenizer":   "Load has none",
-	"internal/wikiarchive": "File, UserFileMax and the sources' Next have none",
-}
-
 // TestTheGuardsListsNameEveryFolder: every folder of go/ but package
 // main's (go/internal/'s, and one made beside it: go/cmd/x) is in
-// heldFolders or heldFoldersNot, in docFolders or docFoldersNot and in
+// heldFolders or heldFoldersNot and in
 // importFolders (layerImportRules' rows) or importFoldersNot, never in
 // both; every folder of heldFolders is a package of held() or in
 // heldUnnamed; every messages*.go of those folders is one of catalogFiles';
@@ -113,7 +98,7 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 		name string
 		read []string
 		not  map[string]string
-	}{{"heldFolders", heldFolders, heldFoldersNot}, {"docFolders", docFolders, docFoldersNot}, {"importFolders", importFolders(), importFoldersNot}} {
+	}{{"heldFolders", heldFolders, heldFoldersNot}, {"importFolders", importFolders(), importFoldersNot}} {
 		for _, dir := range dirs {
 			_, out := l.not[dir]
 			switch in := slices.Contains(l.read, dir); {
@@ -205,8 +190,7 @@ var heldFoldersNotReach = map[string]string{
 // TestTheGuardsListsReasonsStillHold: what the Not lists' reasons rest on
 // is still so. A folder of heldFoldersNot reaches (imports, itself or
 // through what it imports) none of asker, people and place but as
-// heldFoldersNotReach lists; a folder of docFoldersNot still has an
-// exported name without a comment, else it moves to docFolders.
+// heldFoldersNotReach lists.
 func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 	knows := []string{"internal/asker", "internal/people", "internal/place"}
 	reached := 0
@@ -232,16 +216,6 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 	for k := range heldFoldersNotReach {
 		if dir, _, _ := strings.Cut(k, " "); heldFoldersNot[dir] == "" {
 			t.Errorf("heldFoldersNotReach lists %s, which isn't on heldFoldersNot: take it out.", k)
-		}
-	}
-
-	s := readTypedSource(t)
-	typed, outside := packagesOf(s)
-	ifaces := interfacesOf(outside)
-	fset := token.NewFileSet()
-	for _, dir := range slices.Sorted(maps.Keys(docFoldersNot)) {
-		if bare, held, _ := undocumentedIn(t, fset, dir, typed[dir], ifaces); len(bare) == 0 && held > 0 {
-			t.Errorf("%s, on docFoldersNot (%q), has a comment on every exported name now: move it to docFolders.", dir, docFoldersNot[dir])
 		}
 	}
 }

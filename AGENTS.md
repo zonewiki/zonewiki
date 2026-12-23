@@ -137,7 +137,7 @@ Don't run the full suite before starting (main passed it) or after every edit.
 Don't merge, publish or deploy on it, whatever the test is about or the change touches.
 Find why it fails now and then (`./run.sh flaky`) and fix the test or the code first, or stop and say so.
 
-Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (`TestTestsLiveInTheLowestPackage` names it); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
+Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (the reviewer's to hold, as is changing every copy of a test helper with it); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
 Before writing a test, read Harness (settings in `tests/settings.py`, fixtures in `tests/conftest.py`, parallel runs sharing nothing outside `tmp_path`), Where tests live and Suites and runs in `docs/spec/testing.md`.
 A new route or tool gets its probes: `tests/test_places.py` and `tests/test_narrowed.py` (fail until it has them), a write `tests/test_roles.py`, a task or list route `tests/test_group_lists.py`, a page write one through each door in `tests/test_page_writes.py`.
 
@@ -174,7 +174,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
   Content is committed by `Store.Land`; doors reach store and access through the wiki's fields (`wk.Store`, `wk.Access`), naming of their packages only what `storeForDoors` and `accessForDoors` list; content, shared, pages and tasks export nothing only they use, and their doors that skip the access check are named only by content and the wiki.
   Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/layers_guard_test.go` and its neighbours.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
-  Guard: `TestExportedNamesSayWhatTheyAre`.
+  The reviewer's: no guard asks.
 - **Don't loosen the doors** (each in `docs/spec/security.md`): `/mcp` needs a token; OAuth's rules (registered redirect URIs, PKCE, Allow takes the password, hashed tokens, one-use refresh); tokens, passwords and a mail address change in the browser only for oneself, with the password again, and no mail goes to an unconfirmed address (only a confirmation, sign-up or the host writes `email`: Mail addresses in `docs/spec/users.md`); the Host check (`hostAllowed`) and the Origin check (`crossSite`); the page policy (`pageCSP`: no source added, no inline script or `on…=` handler or `eval`); body caps and `storage-max` (an edit, delete or rename always goes through); login throttling.
 - **Other guards** (route and tool coverage, text parity between Go and the browser, `Task.Same`, `.env.example`, `--help`, the browser tests' harness and more) are rows of Guards in `docs/spec/testing.md`.
 

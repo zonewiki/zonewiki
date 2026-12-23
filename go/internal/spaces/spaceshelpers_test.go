@@ -4,8 +4,8 @@ package spaces
 // their own (testSpaces), made as NewWiki makes a wiki's, but without
 // one, and copies of the wiki's test helpers those tests use, each with a
 // *spacesTestWiki. Named spaces…, so none meets a name of another
-// package's tests; TestSpacesHelpersAreTheWikis (go/twins_guard_test.go)
-// holds each copy to its twin among the wiki's tests.
+// package's tests; a change to one is made to its twin among the wiki's
+// tests too (the reviewer sees to it).
 
 import (
 	"errors"

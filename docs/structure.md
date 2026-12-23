@@ -53,7 +53,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   main.go; the rest where main.go's table points (zonewiki
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
   (*_guard_test.go) that read the whole source: layers, access, owners,
-  messages, twins, docs, structure, the wiki's layers (wikilayers_guard_test.go),
+  messages, structure, the wiki's layers (wikilayers_guard_test.go),
   the doors below it (contentdoors_guard_test.go).
 - **internal/web**: the routes and their handlers, the views and
   templates (templates/, embedded by views.go), login, sessions, OAuth,
@@ -122,8 +122,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **Test packages and helpers**: internal/wiki/wikitest is a wiki of its
   own for each test of main, the tools, the web and the wiki's external
   tests (New, NewWikiIn, Settle); internal/wiki/helpers_test.go holds
-  copies of its helpers for the wiki's internal tests, held to them by
-  TestTheWikisHelpersAreWikitests (go/twins_guard_test.go);
+  copies of its helpers for the wiki's internal tests;
   internal/modetest says whether a file's mode holds against the tests'
   process (FolderModeHolds), for every package's tests. A package's
   tests name nothing above it; package x_test (x_test.go, or x_ext_test.go

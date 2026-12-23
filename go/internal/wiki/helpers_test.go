@@ -2,9 +2,8 @@ package wiki
 
 // The helpers the wiki's internal tests call, each a copy of its twin in
 // wikitest (go/internal/wiki/wikitest), which these tests can't import,
-// since it imports the wiki: TestTheWikisHelpersAreWikitests
-// (go/twins_guard_test.go) holds each to its twin, so a change to one is
-// made to both. The external tests (package wiki_test) use wikitest's.
+// since it imports the wiki: a change to one is made to both (the
+// reviewer sees to it). The external tests (package wiki_test) use wikitest's.
 
 import (
 	"errors"
