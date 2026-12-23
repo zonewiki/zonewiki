@@ -28,6 +28,7 @@
 package spaces
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -547,8 +548,9 @@ func (ss sentences) String() string {
 // file under its lock, the lock the write is made under: another owner's
 // change written meanwhile, taken up yet or not, is never undone unasked.
 // It holds at the people's next request. That user manages the space is
-// asked again under that lock (as for its title, listed and archived):
-// they may have been lowered while this waited for it.
+// asked again under that lock (as for its title, listed and archived), of
+// that list too (spaceToEdit): they may have been lowered while this
+// waited for it.
 func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
@@ -560,7 +562,7 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 		return refusal.Refuse(msgSpaceKeepsOwner)
 	}
 	return sps.editSpaceMembers(user.Name, name, func(was people.Space) ([]people.SpaceEntry, error) {
-		if _, _, err := sps.spaceToManage(user, name); err != nil {
+		if err := sps.spaceToEdit(user, was); err != nil {
 			return nil, err
 		}
 		if asked := sps.membersAsked(was, entries); asked != nil && confirmed != asked.Digest() {
@@ -568,6 +570,34 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 		}
 		return entries, nil
 	})
+}
+
+// spaceToEdit: why user doesn't change the space whose file is being
+// written, nil where they do: spaceToManage, and asked of the space as its
+// file has it too (was), read under its lock: another's change written and
+// not in effect yet may have lowered them, taken them off or closed it. An
+// admin manages it whatever its list says (AdminAt).
+func (sps *Spaces) spaceToEdit(user access.Asker, was people.Space) error {
+	sp, p, err := sps.spaceToManage(user, was.Name)
+	switch {
+	case err != nil:
+		return err
+	case was.Ended:
+		return refusal.ErrNotFound
+	case sps.AdminAt(user, p), sps.inAsRead(user, was).Owns():
+		return nil
+	case sps.inAsRead(user, was).In():
+		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
+	}
+	return refusal.ErrNotFound
+}
+
+// inAsRead: how the list of the space was, as its file has it, takes user
+// in, whether it is ended or not; which limits a connection has is asked of
+// the settings in effect (spaceToManage, reopens).
+func (sps *Spaces) inAsRead(user access.Asker, was people.Space) people.Membership {
+	was.Ended = false
+	return people.ListOf(was).MembershipIn(sps.Settings(), user.Name, false)
 }
 
 // membersAsked: the question of changing the space was's member list to
@@ -591,10 +621,7 @@ func (sps *Spaces) SpaceTitleOp(user access.Asker, name, title string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
 	}
-	return sps.SetSpaceTitle(user.Name, name, title, func() error {
-		_, _, err := sps.spaceToManage(user, name)
-		return err
-	})
+	return sps.SetSpaceTitle(user.Name, name, title, func(was people.Space) error { return sps.spaceToEdit(user, was) })
 }
 
 // OwnsSpace: user is one of the owners of the made space name (OwnedBy),
@@ -633,7 +660,11 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 			refused = refusal.ErrNotFound
 			return
 		}
-		if refused = sps.listedRefused(user, name); refused != nil {
+		if refused = cmp.Or(sps.spaceToEdit(user, was), sps.listedRefused(user, name)); refused != nil {
+			return
+		}
+		if !sps.inAsRead(user, was).Owns() { // an admin
+			refused = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceListedOwners, was.Title)
 			return
 		}
 		if listed {
@@ -679,11 +710,7 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 	}
 	var refused error
 	err = sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if was.Ended {
-			refused = refusal.ErrNotFound
-			return
-		}
-		if _, _, refused = sps.spaceToManage(user, name); refused != nil {
+		if refused = sps.spaceToEdit(user, was); refused != nil {
 			return
 		}
 		if archived {

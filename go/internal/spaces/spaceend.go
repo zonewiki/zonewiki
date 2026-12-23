@@ -68,7 +68,12 @@ func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, file, conf
 	if _, err := sps.spaceToClose(user, c); err != nil {
 		return err // no lock taken for a space that isn't there to manage
 	}
-	return sps.changeClosing(user, c, func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) error {
+	return sps.changeClosing(user, c, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+		if c.user == "" {
+			if err := sps.spaceToEdit(user, was); err != nil {
+				return err
+			}
+		}
 		end, err := sps.planClose(user, c)
 		if err == nil {
 			err = sps.unfinishedRefused(c, end.space.Title)
@@ -317,7 +322,8 @@ func (sps *Spaces) restoreRefused(user access.Asker, c closing, was people.Space
 		return closedForGoodRefused(was)
 	case !was.Ended:
 		return nil
-	case !sps.reopens(user, c): // a right lost while the locks were waited for
+	case !sps.reopens(user, c), // a right lost while the locks were waited for, in effect or in the file alone
+		c.user == "" && !sps.AdminAt(user, sps.closingPlace(c)) && !sps.inAsRead(user, was).Owns():
 		return refusal.ErrNotFound
 	}
 	if err := sps.unfinishedRefused(c, c.called(user, was)); err != nil {

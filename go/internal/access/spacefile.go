@@ -132,9 +132,9 @@ func MemberWords(entries []people.SpaceEntry) ([]string, error) {
 // empty), written into its file with a line in .zone/spaces.log, as
 // SetSpaceMembers writes a list. Refused: a name that is no space's, a
 // title over a line, and a file that is there and can't be read. may (nil
-// for the host) is asked under the file's lock, who may retitle it being
+// for the host) is asked under the file's lock with the space as its file has it, who may retitle it being
 // the caller's to say: its error is why nothing is written.
-func (ac *Access) SetSpaceTitle(by, name, title string, may func() error) error {
+func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Space) error) error {
 	title = strings.TrimSpace(title)
 	switch {
 	case !place.SpaceName(name) && name != place.MainSpaceFile:
@@ -143,9 +143,9 @@ func (ac *Access) SetSpaceTitle(by, name, title string, may func() error) error 
 		return refusal.Refuse(MsgSpaceTitleBad)
 	}
 	var refused error
-	err := ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
+	err := ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		if may != nil {
-			refused = may()
+			refused = may(was)
 		}
 		if refused != nil {
 			return
