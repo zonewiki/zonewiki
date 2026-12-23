@@ -114,19 +114,17 @@ func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 	if sets[0] == nil {
 		sets[0] = now
 	}
-	had := false // an account, in a set before
 	for i, s := range sets {
 		if i > 0 && s == sets[i-1] {
 			continue
 		}
-		if s == nil || had && AccountGone(s, user.Name) {
+		if s == nil || accountLost(s, user) {
 			return false
 		}
 		user.Under = s
 		if !asks(user) {
 			return false
 		}
-		had = had || s.Users[user.Name] != nil
 	}
 	return true
 }
@@ -145,6 +143,16 @@ func since(user Asker) *people.Settings {
 func AccountGone(s *people.Settings, name string) bool {
 	u := s.Users[name]
 	return u == nil || u.Disabled
+}
+
+// accountLost: user had an account as their request was let in (Asker.Since)
+// and can't sign in under s (AccountGone): in a request running across
+// their removal they are no visitor, whom an entry for everyone takes in,
+// but no one (Member, UnderBoth). Never who had none then, nor an asker
+// of no request.
+func accountLost(s *people.Settings, user Asker) bool {
+	was := since(user)
+	return was != nil && was.Users[user.Name] != nil && AccountGone(s, user.Name)
 }
 
 // hasAccount: user names an account that isn't disabled (AccountGone),

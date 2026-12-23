@@ -410,7 +410,7 @@ Zonewiki looks at the file at most once a second and takes a change without a re
 A new user signs in at once;
 a removed or disabled user is signed out with their next request (the session must name a current user, not disabled);
 a new role applies from the user's next request, a lowered one to their writes at once (How reloading works, below);
-a changed MCP token takes effect at once, the old one refused.
+a changed MCP token takes effect at once, the old one refused, also in a call or an upload whose body is still on its way (How reloading works, below).
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
 The naming signs out a session of an old wiki `password`, as `SignedIn` checks.
 A new `git-remote` is said in the log to be ignored (`pointRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
@@ -456,6 +456,8 @@ The settings are held behind an atomic pointer (`Settings()`, `Settings`); what 
 Where they can't all be read, or keep changing while they are (`rescanStores`, five tries), only the log says so and the change is answered as made: a new space's store may be missing until the stores are read again, with the next change or at a start.
 The change made in Zonewiki takes itself up (`ChangeSettings`, `TakeSpacesNow`), or finds that another request's look did, and answers after.
 A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
+Whoever had an account when their request was let in and can't sign in any more (removed, disabled) is in no place for the rest of it, their own neither (`accountLost`, asked by `Member` and `UnderBoth`): it reads and writes nothing more, in the main space too, whose list may take in everyone.
+At `/mcp` and for an upload with a bearer token the token is asked again once the body is read (`mcpAuthorized`), and the call goes on as the asker it gives then: a token replaced or a connection revoked meanwhile is a 401, a connection given less has less.
 What such a request can meet:
 
 | Under a running request | What it finds |

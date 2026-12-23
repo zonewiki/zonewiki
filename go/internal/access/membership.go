@@ -134,6 +134,10 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 // TaskPrivateSpaces; PlaceSeers, Losers, ListMembers), so the rule is said
 // once.
 //
+// Who had an account as their request was let in and can't sign in any more
+// (accountLost) is in no place, their own neither: what they still read
+// would be let out by no settings in effect.
+//
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
 // place (HasPrivate), only some of their spaces, by name, the main space's
@@ -150,6 +154,8 @@ func (ac *Access) Member(p place.Place, user Asker) people.Membership {
 	list, ok := s.MembersIn(p)
 	given := limitReaches(p, user)
 	switch {
+	case accountLost(s, user):
+		return people.NotIn
 	case !ok:
 		if q := ac.listedAs(p, user); q != p {
 			return ac.Member(q, user)

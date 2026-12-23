@@ -116,6 +116,14 @@ func byToken(r *http.Request) bool {
 	return ok
 }
 
+const wrongToken = "Unauthorized: wrong bearer token"
+
+// tokenRefused: the file routes' answer to a token that is no one's, or no more.
+func tokenRefused(w http.ResponseWriter, msg string) {
+	w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
+}
+
 // tokenRequest: r as its token's user, as /mcp takes the token (mcpEndpoint),
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
@@ -136,12 +144,11 @@ func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Re
 		return r, false
 	}
 	if !ok {
-		msg := "Unauthorized: wrong bearer token"
+		msg := wrongToken
 		if strings.HasPrefix(bearerOf(r), shared.TicketPrefix) {
 			msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
 		}
-		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
+		tokenRefused(w, msg)
 		return r, false
 	}
 	r = withAsker(r, user, via)

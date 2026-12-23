@@ -105,13 +105,32 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	serveOpened(w, r, f, filename, disposition)
 }
 
-func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
+// uploadForm: r with its form read (ParseMultipartForm). A bearer token is
+// asked again then, as the file may have come slowly (mcpEndpoint): one
+// replaced or a connection revoked meanwhile is refused. ok false: answered.
+func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
 			tooLargeError(w, sv.wk.Store.Settings().UploadLimit())
-			return
+			return r, false
 		}
 		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return r, false
+	}
+	if _, ticketed := ticketOf(r); ticketed || !byToken(r) {
+		return r, true
+	}
+	user, via, _, ok := sv.mcpAuthorized(r)
+	if !ok {
+		tokenRefused(w, wrongToken)
+		return r, false
+	}
+	return withAsker(r, user, via), true
+}
+
+func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
+	r, ok := sv.uploadForm(w, r)
+	if !ok {
 		return
 	}
 	f, header, err := r.FormFile("file")

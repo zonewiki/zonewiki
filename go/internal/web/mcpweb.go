@@ -140,6 +140,12 @@ func (sv *Server) mcpOn() bool {
 // a few at most (initialize and its notification).
 const mcpBatchMost = 20
 
+// mcpRefused: the answer to a token that is no one's, or no more.
+func mcpRefused(w http.ResponseWriter, challenge string) {
+	w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
+	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
+}
+
 // mcpEndpoint: MCP over HTTP, one JSON-RPC message (or a batch) per POST,
 // answered with JSON. GET (a server-sent event stream) and DELETE (ending
 // a session) aren't offered: there are no notifications and no sessions.
@@ -174,12 +180,9 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
+		mcpRefused(w, challenge)
 		return
 	}
-	r = withAsker(r, user, via)
-	r = r.WithContext(context.WithValue(r.Context(), handedKey{}, by))
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -190,6 +193,14 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		tooLargeError(w, bodyMax)
 		return
 	}
+	// Asked again, as the body may have come slowly: a token replaced or a
+	// connection revoked meanwhile is refused, one given less has less.
+	if user, via, by, ok = sv.mcpAuthorized(r); !ok {
+		mcpRefused(w, challenge)
+		return
+	}
+	r = withAsker(r, user, via)
+	r = r.WithContext(context.WithValue(r.Context(), handedKey{}, by))
 	if !json.Valid(body) {
 		writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32700, "Parse error"))
 		return

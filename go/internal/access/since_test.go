@@ -5,6 +5,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/said"
+	"zonewiki/internal/store"
 )
 
 // sinceUsers: a settings file of alice, bob with bobs, and dana, an admin.
@@ -164,5 +165,48 @@ func TestWhyARequestRunningAcrossAChangeIsRefused(t *testing.T) {
 		if got := ac.WriteRefused(bob, c.p); got.String() != c.want.String() {
 			t.Errorf("%s: bob is told %q", name, got.String())
 		}
+	}
+}
+
+// A request let in while its user had an account reads nothing once they
+// can't sign in (removed, disabled), wherever the list takes in everyone
+// or names them: not the main space, the wiki's guide, their space or
+// their own place. Who else is asked about is answered as ever.
+func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
+	t.Parallel()
+	for name, users := range map[string]string{
+		"removed":  entriesUser("alice", "") + entriesUser("dana", "role = admin\n"),
+		"disabled": sinceUsers("disabled = yes\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ac, main := sinceWiki(t, "", "bob:writes"), place.Everyone()
+			places := []place.Place{main, {Kind: place.OfGuide}, SpacePlace("recipes"), ac.PlaceOf(place.SpaceStores.UserFolder("bob") + "/notes")}
+			for _, p := range places {
+				if !ac.Member(p, AsUser("bob")).In() {
+					t.Fatalf("bob isn't in %+v before the change", p)
+				}
+			}
+			before := ac.Settings()
+			since := func(name string) Asker { a := AsUser(name); a.Since = before; return a }
+			visitor, ghost := ac.Member(main, since(store.Visitor)), ac.Member(main, since("ghost"))
+			bob := sinceBefore(t, ac, func() { configAccessTake(t, ac, users) })
+			for _, p := range places {
+				if ac.Member(p, bob) != people.NotIn || ac.Sees(p, bob) {
+					t.Errorf("bob is still in %+v", p)
+				}
+			}
+			under := bob
+			under.Under = before
+			if !ac.Member(main, under).In() {
+				t.Error("under the settings from before bob isn't in the main space")
+			}
+			if ac.Member(main, since(store.Visitor)) != visitor || ac.Member(main, since("ghost")) != ghost || !visitor.In() || !ghost.In() {
+				t.Error("a visitor, or a name that never had an account, is answered otherwise")
+			}
+			if !ac.Member(main, since("alice")).In() {
+				t.Error("alice, who stays, isn't in the main space")
+			}
+		})
 	}
 }
