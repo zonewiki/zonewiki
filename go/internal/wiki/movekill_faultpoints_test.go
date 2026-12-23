@@ -66,6 +66,173 @@ func TestMoveKilledAtEachWriteIsBeforeOrAfterAtTheNextStart(t *testing.T) {
 	}
 }
 
+// moveKillEdits: what each kind of move has edited at its old place while
+// its first part is half placed: the text, on the page (none: a task's
+// title), and a file of ops its first part writes, which a folder in its
+// place keeps a start from judging.
+var moveKillEdits = map[string]struct{ text, page, hinder string }{
+	"list":   {"Task on the list", "", "ops/_tasks/lists.json"},
+	"page":   {"Text of the page", "dev/plan", "ops/links.md"},
+	"folder": {"Text of the second", "dev/f/two", "ops/links.md"},
+}
+
+// A move killed at each write before its first commit and at that commit,
+// and what it takes
+// edited at the old place before a start can finish it: by hand while
+// Zonewiki is stopped, or in Zonewiki after a start that couldn't judge the
+// first part and kept the intent. The start then leaves everything at the
+// old place, whole and with the edit, whatever copies lie in the new one,
+// and no intent.
+func TestMoveKilledThenItsOldPlaceEditedStaysThere(t *testing.T) {
+	wk := namingWiki(t, true)
+	wk.Settle()
+	seeded := wk.Store.Cfg.Data
+	if out, err := moveKillProcess(seeded, "seed", ""); err != nil {
+		t.Fatalf("the seed: %v\n%s", err, out)
+	}
+	commits := func(dir string) string {
+		out, err := exec.Command("git", "-C", filepath.Join(dir, "ops"), "rev-list", "--count", "HEAD").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	for _, kind := range []string{"list", "page", "folder"} {
+		t.Run(kind, func(t *testing.T) {
+			for n := 0; ; n++ {
+				at := "write:" + strconv.Itoa(n)
+				if n == 0 { // the first part whole, not committed
+					at = "commit:1"
+				}
+				killed := t.TempDir()
+				moveKillCopy(t, seeded, killed)
+				out, err := moveKillProcess(killed, kind, at+":kill")
+				if !strings.Contains(out, "fault point ") {
+					t.Fatalf("%s not reached: %v\n%s", at, err, out)
+				}
+				if commits(killed) != commits(seeded) {
+					if n < 3 {
+						t.Errorf("%s is after the first commit, want a kill with its part half placed", at)
+					}
+					return
+				}
+				for _, way := range []string{"by hand", "in Zonewiki"} {
+					dir := t.TempDir()
+					moveKillCopy(t, killed, dir)
+					if way == "by hand" {
+						moveKillEditByHand(t, dir, moveKillEdits[kind].text)
+					} else {
+						moveKillEditInside(t, dir, kind)
+					}
+					out, err := moveKillProcess(dir, "lists", "")
+					if err != nil {
+						t.Fatalf("killed at %s, edited %s, the start: %v\n%s", at, way, err, out)
+					}
+					moveKillLookEdited(t, dir, kind, out, fmt.Sprintf("killed at %s, edited %s", at, way))
+				}
+			}
+		})
+	}
+}
+
+// moveKillEditByHand: text, in a file of dev in the wiki in dir, with
+// ", edited" after it.
+func moveKillEditByHand(t *testing.T, dir, text string) {
+	t.Helper()
+	edited := 0
+	for path, b := range moveKillTexts(t, filepath.Join(dir, "dev")) {
+		if strings.Contains(b, text) {
+			edited++
+			if err := os.WriteFile(path, []byte(strings.Replace(b, text, text+", edited", 1)), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if edited != 1 {
+		t.Fatalf("%q edited in %d files, want one", text, edited)
+	}
+}
+
+// moveKillEditInside: the wiki in dir started while a folder lies where the
+// move kind's first part writes a file, what it moves edited in it, then
+// the folder taken away again. An open intent is still there after.
+func moveKillEditInside(t *testing.T, dir, kind string) {
+	t.Helper()
+	intents := func() int {
+		es, _ := os.ReadDir(filepath.Join(dir, ".zone", "sequences"))
+		return len(es)
+	}
+	open := intents()
+	file, away := filepath.Join(dir, filepath.FromSlash(moveKillEdits[kind].hinder)), filepath.Join(t.TempDir(), "away")
+	had := os.Rename(file, away) == nil
+	if err := os.MkdirAll(file, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := moveKillProcess(dir, "edit "+kind, ""); err != nil {
+		t.Fatalf("the edit in Zonewiki: %v\n%s", err, out)
+	}
+	if n := intents(); n != open {
+		t.Fatalf("%d intents after the start that couldn't judge, %d before", n, open)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if had {
+		if err := os.Rename(away, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// moveKillLookEdited: the wiki in dir holds all kind moves in dev, with the
+// edit, which ops has no copy of; its list, which out says (moveKillRun's
+// lists), with both tasks; no intent. when says after what.
+func moveKillLookEdited(t *testing.T, dir, kind, out, when string) {
+	t.Helper()
+	all := func(space string) string {
+		return strings.Join(slices.Sorted(maps.Values(moveKillTexts(t, filepath.Join(dir, space)))), "\n")
+	}
+	dev, edited := all("dev"), moveKillEdits[kind].text+", edited"
+	for _, mark := range append(slices.Clone(moveKillFiles[kind]), edited) {
+		if !strings.Contains(dev, mark) {
+			t.Errorf("%s: dev lost %q", when, mark)
+		}
+	}
+	if strings.Contains(all("ops"), edited) {
+		t.Errorf("%s: ops holds the edit", when)
+	}
+	if want := "dev holds: board: Second on the list, Task on the list, edited;"; kind == "list" && !strings.Contains(out, want) {
+		t.Errorf("%s: want %q in\n%s", when, want, out)
+	}
+	if es, err := os.ReadDir(filepath.Join(dir, ".zone", "sequences")); len(es) > 0 || err != nil && !os.IsNotExist(err) {
+		t.Errorf("%s: intents %v, %v; want none", when, es, err)
+	}
+}
+
+// moveKillTexts: the files under dir, .git and the temp files of a write
+// cut off aside (no reader is shown them), by their paths.
+func moveKillTexts(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	texts := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case e.IsDir() && e.Name() == ".git":
+			return filepath.SkipDir
+		case e.IsDir() || atomicfile.IsTemp(e.Name()):
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		texts[path] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return texts
+}
+
 // A list renamed inside its space, killed at each write and commit in
 // turn: after the next start its two tasks are on it, each once, under the
 // name lists.json has, whichever of the two names comes first in the
@@ -96,6 +263,9 @@ func TestMoveKilledRenamingAListKeepsItWhole(t *testing.T) {
 			const tasks = " Second on the list, Task on the list;"
 			if held != "board:"+tasks && held != name+":"+tasks || !reached && held != name+":"+tasks {
 				t.Errorf("%s, killed at %s %d (%v): dev holds %q, want both tasks on one list", name, step, n, reached, held)
+			}
+			if left, err := exec.Command("git", "-C", filepath.Join(dir, "dev"), "status", "--porcelain").Output(); err != nil || len(left) > 0 {
+				t.Errorf("%s, killed at %s %d: dev's repository: %q, %v; want it clean", name, step, n, left, err)
 			}
 			if !reached {
 				if n == 1 {
@@ -174,31 +344,17 @@ func moveKillAt(t *testing.T, seeded, kind, step string, n int) bool {
 }
 
 // moveKillLook: the wiki in dir holds what kind moves in one space alone,
-// is clean and has no intent (the temp files of a write cut off aside,
-// which no reader is shown); when says after what.
+// is clean and has no intent (moveKillTexts); when says after what.
 func moveKillLook(t *testing.T, dir, kind, when string) {
 	t.Helper()
 	in := map[string][]string{}
 	for _, space := range []string{"dev", "ops"} {
-		err := filepath.WalkDir(filepath.Join(dir, space), func(path string, e fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				return err
-			case e.IsDir() && e.Name() == ".git":
-				return filepath.SkipDir
-			case e.IsDir() || atomicfile.IsTemp(e.Name()):
-				return nil
-			}
-			b, err := os.ReadFile(path)
+		for _, b := range moveKillTexts(t, filepath.Join(dir, space)) {
 			for _, mark := range moveKillFiles[kind] {
-				if strings.Contains(string(b), mark) {
+				if strings.Contains(b, mark) {
 					in[space] = append(in[space], mark)
 				}
 			}
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
 		out, err := exec.Command("git", "-C", filepath.Join(dir, space), "status", "--porcelain").Output()
 		if err != nil || len(out) > 0 {
@@ -233,8 +389,8 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 }
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
-// names: the seed, a move, a list's rename, dev's lists said, or nothing
-// more (start).
+// names: the seed, a move, an edit of what one moves, a list's rename,
+// dev's lists said, or nothing more (start).
 func moveKillRun(t *testing.T, do string) {
 	wk := NewWiki()
 	wk.MakeReady(wk.StartFromSettings(wk.OpenFolder(false)))
@@ -252,6 +408,19 @@ func moveKillRun(t *testing.T, do string) {
 			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", digestOf(asked), "")
 		case "rename renamed", "rename ahead":
 			_, err = wk.Tasks.RenameListOp(ph, alice, "dev/board", strings.TrimPrefix(do, "rename "), "")
+		case "edit list":
+			for _, x := range wk.Tasks.TaskFiles.Open(alice) {
+				if text := moveKillEdits["list"].text; x.Title == text {
+					data := jsonobj.Obj{}
+					data.Set("title", text+", edited")
+					_, err = wk.Tasks.UpdateTask(alice, x.ID, data, "")
+				}
+			}
+		case "edit page", "edit folder":
+			at := moveKillEdits[strings.TrimPrefix(do, "edit ")]
+			_, _, _, err = wk.Pages.ChangePageOp(ph, alice, at.page, "Edit", "", func(old string) (string, error) {
+				return strings.Replace(old, at.text, at.text+", edited", 1), nil
+			})
 		case "lists":
 			fmt.Printf("dev holds: %s\n", moveKillLists(wk, alice))
 		case "page":

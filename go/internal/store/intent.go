@@ -626,10 +626,11 @@ var errLogged = errors.New("logged")
 // or judged by its files (judgePart): in place, noted landed with its
 // commit (placedVersion; a git error there is "can't tell": the walk
 // stops, nothing after it lands), or where it has none, with the one
-// its files are taken into now (replayPart); part 1 judged not in place,
-// each of its files judged, with every part pending: half placed, landed
-// as recorded where each file is as read or as put, else nothing taken
-// away, the folder removed, the count placed logged (finishFirst); a later part
+// its files are taken into now (replayPart); part 1 with every part
+// pending (stopped before its commit was noted): landed as recorded where
+// each of its files is as read or as put and every part after it can
+// still land, else nothing taken away, the folder removed, what was
+// placed logged (finishFirst); a later part
 // as its expects read: landed now as recorded (its user, message and
 // trailer), a loss only where every file a gain before it put is there
 // now (replayLoss); one whose landing fails stays pending, tried
@@ -708,45 +709,94 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
-	case j.placed == j.of:
-		v, moved, err := placedVersion(ctx, pages, in, i)
-		switch {
-		case err != nil:
-			return false, fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", p.Store, err)
-		case v != "":
-			return false, in.note(i, partLanded, v, nil, "")
-		case moved: // its Also, never judged by bytes, may hold another's draft since
-			f.Also = nil
-		}
-		return false, st.replayPart(ctx, in, i, f, j) // its files committed, where a kill left them uncommitted
 	case i == 0 && !slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return p.State != partPending }):
-		return st.finishFirst(ctx, pages, in, f, j)
+		return st.finishFirst(ctx, pages, in, files, keys, j)
+	case j.placed == j.of:
+		return false, st.finishPlaced(ctx, pages, in, i, f, j)
 	case i == 0 || j.expect == nil:
 		return false, in.leave(i, files, j.why)
-	case f.loses():
-		return false, st.replayLoss(ctx, in, i, files, pages, j)
 	}
-	return false, st.replayPart(ctx, in, i, f, j)
+	return false, st.finishAsRead(ctx, pages, in, i, files, j)
 }
 
-// finishFirst: part 1 of in (its file f, judged j), stopped before it was
-// all in place, every part pending. Where some of its files are placed
-// and every other is as the part read it, it is landed now as recorded
-// (replayPart), in its user's name with its message, and the walk goes
-// on to the parts after it; a second stop meanwhile leaves the same case,
-// or the part all in place, to the next start. Where firstStays says
-// why not, nothing is taken away nor put: the intent's folder is removed
-// (true), the count placed logged. An error, the intent kept for the next
-// start, where the part's commit can't be told or it doesn't land. No open
+// finishPlaced: part i of in (its file f), all in place (j): noted with
+// its commit (placedVersion), or its files taken into one now where a kill
+// left them uncommitted; an error where the commit can't be told.
+func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, j judged) error {
+	v, moved, err := placedVersion(ctx, pages, in, i)
+	switch {
+	case errors.Is(err, storage.ErrNoVersion): // its history rewritten: no text is put again, only what is uncommitted taken in
+		moved = true
+	case err != nil:
+		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
+	case v != "":
+		return in.note(i, partLanded, v, nil, "")
+	}
+	if moved { // its Also, never judged by bytes, may hold another's draft since
+		f.Also = nil
+	}
+	return st.replayPart(ctx, in, i, f, j)
+}
+
+// finishAsRead: part i of in after the first, its files as read or as it
+// leaves them (j), landed: a loss behind its gains (replayLoss). The part
+// after the first with nothing of it in place, so the old place whole, is
+// left where the move goes into a space closed since (intoClosed).
+func (st *Store) finishAsRead(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, j judged) error {
+	if i == 1 && j.placed == 0 {
+		switch why, err := st.intoClosed(files); {
+		case err != nil:
+			return err
+		case why != "":
+			return in.leave(i, files, why)
+		}
+	}
+	if files[i].loses() {
+		return st.replayLoss(ctx, in, i, files, pages, j)
+	}
+	return st.replayPart(ctx, in, i, files[i], j)
+}
+
+// finishFirst: part 1 of in (files[0], judged j), every part pending: a
+// stop before it was noted landed. Committed already, it is noted so and
+// the walk goes on. Else it is landed as recorded (replayPart), in its
+// user's name with its message, only where some of its files are placed,
+// every other is as the part read it (firstStays) and every part after it
+// can still land (restStays), so no text goes to the new place whose old
+// copy then has to stay; a second stop meanwhile leaves the same case, or
+// the part all in place, to the next start. Where one of these says why
+// not, nothing is put nor taken away: the intent's folder is removed
+// (true), the files placed logged as copies left. An error, the intent
+// kept for the next start, where a part or the part's commit can't be
+// told or it doesn't land. Nothing of Zonewiki's writes between that
+// judging and the landing: the start holds the page writes' and the task
+// files' lock and serves no one yet (MakeReady); a file changed by hand in
+// that moment fails its expect (replayPart). No open
 // deletion of a space names its store: neither is begun while the other is
 // open (WriteSpaceIntent, sequenceStores).
-func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceIntent, f partFile, j judged) (bool, error) {
+func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, keys []storage.StoreKey, j judged) (bool, error) {
+	f, whole, why := files[0], j.placed == j.of, ""
 	v, moved, err := placedVersion(ctx, pages, in, 0)
-	if err != nil {
-		return false, fmt.Errorf("its first part in the store %q is half placed, whether it was committed can't be told: %w", f.Store, err)
+	switch {
+	case errors.Is(err, storage.ErrNoVersion): // its history rewritten since
+		if moved = true; !whole {
+			why = "whether it was committed can't be told, its store's history no longer has the version before it"
+		}
+	case err != nil:
+		return false, fmt.Errorf("its first part in the store %q has %d of its %d files placed, its commit can't be told: %w", f.Store, j.placed, j.of, err)
+	case whole && v != "":
+		return false, in.note(0, partLanded, v, nil, "")
 	}
-	if why := f.firstStays(j, v); why != "" {
-		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed; %s): nothing taken away", in.f.ID, j.placed, j.of, why)
+	if why == "" && !whole {
+		why = f.firstStays(j, v)
+	}
+	if why == "" {
+		if why, err = st.restStays(ctx, pages, in, files, keys); err != nil {
+			return false, err
+		}
+	}
+	if why != "" {
+		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed; %s): nothing taken away%s", in.f.ID, j.placed, j.of, why, f.copiesLeft(j))
 		return true, in.remove()
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
@@ -754,6 +804,74 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 	}
 	oplog.Logf("A sequence %s stopped while its first part was being placed (%d of its %d files): landing the rest", in.f.ID, j.placed, j.of)
 	return false, st.replayPart(ctx, in, 0, f, j)
+}
+
+// copiesLeft: what the log says of the files f, judged j, put: left where
+// they are, beside the ones they are copies of; "" where it put none.
+func (f partFile) copiesLeft(j judged) string {
+	end, rels := partEnds(f)
+	rels = slices.DeleteFunc(rels, func(rel string) bool { return end[rel].gone || !j.done[rel] })
+	if len(rels) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", copies left in the store %q: %s", f.Store, strings.Join(rels, ", "))
+}
+
+// restStays: why the parts after the first can't all follow it now: the
+// move goes into a closed space (intoClosed), or one's store is no longer
+// the wiki's or a file of it neither as read nor as it leaves it (the
+// page at the old place edited since). "" where each is in place or still
+// as read; an error where one can't be told.
+func (st *Store) restStays(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, keys []storage.StoreKey) (string, error) {
+	if why, err := st.intoClosed(files); why != "" || err != nil {
+		return why, err
+	}
+	for i, f := range files[1:] {
+		p := in.f.Parts[i+1]
+		if _, err := toJudge(in.f.ID, p, f); err != nil {
+			return "", err
+		}
+		why := st.leftWhy(p, f, keys)
+		if why == "" {
+			j, err := judgePart(ctx, pages, f)
+			switch {
+			case err != nil:
+				return "", fmt.Errorf("its part in the store %q can't be judged: %w", p.Store, err)
+			case j.placed == j.of || j.expect != nil:
+				continue
+			}
+			why = cmp.Or(j.why, "a file there changed since")
+		}
+		return fmt.Sprintf("its part in the store %q can't follow, %s", p.Store, why), nil
+	}
+	return "", nil
+}
+
+// intoClosed: why a sequence that takes files out of one store isn't
+// finished into another: that one's space is closed or deleted for good
+// (ended, by hand while Zonewiki was stopped: Zonewiki's own closing waits
+// for the sequence), where no one would see them. An archived one takes
+// them. An error where its file can't be read and may say it is closed.
+func (st *Store) intoClosed(files []partFile) (string, error) {
+	s := st.Settings()
+	for _, f := range files {
+		if s == nil || f.loses() || !slices.ContainsFunc(files, func(l partFile) bool { return l.loses() && l.Store != f.Store }) {
+			continue
+		}
+		k := keyFolder(f.Store)
+		sp := s.Spaces().Space(k.key)
+		if k.user != "" {
+			sp = s.Spaces().PrivateKept(k.user, k.name)
+		}
+		switch {
+		case sp == nil:
+		case sp.Ended:
+			return fmt.Sprintf("the space of the store %q is closed", f.Store), nil
+		case sp.MayBeErased:
+			return "", fmt.Errorf("whether the space of the store %q is closed can't be told: %s", f.Store, sp.Broken)
+		}
+	}
+	return "", nil
 }
 
 // firstStays: why f, a first part judged j, isn't landed by the start:
@@ -845,17 +963,17 @@ func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 	return in.note(i, partLanded, "", nil, "")
 }
 
-// placedVersion: the version of part i of in, judged in place by its
-// files: its store's head where that has moved past the store's last
-// commit the intent knows of (the version noted by the latest earlier
-// part in the same store, Before where there is none) and its message
-// marks the sequence (Zone-Move or Zone-Step: the part's own commit, as
-// nothing of the sequence lands after it before the start); "" where it
-// doesn't (placed without a commit of its own, the head still an
-// earlier part's, or a commit made by hand since: replayPart then takes
-// its files into a version); moved where the head isn't that last
-// commit. An error where the head or its message can't be read: the
-// walk stops.
+// placedVersion: the version of part i of in, looked for in its store's
+// commits after the last one the intent knows of (the version noted by the
+// latest earlier part in the same store, Before where there is none), up
+// to the head: the newest whose message marks the sequence (Zone-Move or
+// Zone-Step: the part's own commit, as nothing of the sequence lands after
+// it before the start), others' commits after it or not; "" where none
+// does (placed without a commit of its own, or taken into one made by hand
+// since: replayPart then takes what is uncommitted into a version); moved
+// where the head isn't that last commit. An error where the head or the
+// commits can't be read, storage.ErrNoVersion where the history no longer
+// has the known one: never "not committed".
 func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
 	p := in.f.Parts[i]
 	known := p.Before
@@ -869,19 +987,24 @@ func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) 
 		return "", false, err
 	}
 	head, err := h.Head(ctx)
-	if err != nil {
+	switch {
+	case err != nil:
 		return "", false, err
+	case string(head) == known:
+		return "", false, nil
+	case head == "":
+		return "", true, fmt.Errorf("no version there, %s known: %w", known, storage.ErrNoVersion)
 	}
-	if moved = string(head) != known; moved && head != "" {
-		c, err := h.Change(ctx, head)
-		if err != nil {
-			return "", false, err
-		}
+	err = h.Log(ctx, storage.LogAsk{In: storage.Whole(), After: storage.Version(known), Upto: head}, func(c storage.Change) bool {
 		if m := history.CommitMarkOfMessage(c.Message); m.Move == in.f.ID || m.Step == in.f.ID {
-			v = head
+			v = c.ID
 		}
+		return v == ""
+	})
+	if err != nil {
+		return "", true, err
 	}
-	return v, moved, nil
+	return v, true, nil
 }
 
 // toJudge: whether part p (its file f) of the sequence id is to be

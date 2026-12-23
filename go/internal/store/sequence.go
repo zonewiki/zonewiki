@@ -682,7 +682,8 @@ func (p seqPart) endAtBarrier() { p.l.Writes[len(p.l.Writes)-1].Durable = true }
 // bytes alone gain nothing a stop could lose where they land first;
 // refused where they touch what the others or an earlier round write.
 // In their part the bytes are placed before its other files, in their
-// order: a stop among these finds every upload in place, and the start
+// order (refused where one of these writes or moves an upload's name:
+// bytesTouched): a stop among these finds every upload in place, and the start
 // lands the rest from the intent, which holds the texts but no bytes
 // (finishFirst); one among the uploads finds no page or task placed. The
 // part ends at a barrier (endAtBarrier), so a crash of the host
@@ -707,9 +708,21 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 			return nil, errors.New("an upload's bytes in a later round of a sequence, at a name written or moved before them: refused, nothing written")
 		}
 	}
+	if bytesTouched(parts[at].l.Writes) {
+		return nil, errors.New("an upload's bytes at a name another write of its part writes or moves: refused, nothing written")
+	}
 	slices.SortStableFunc(parts[at].l.Writes, func(a, b storage.Write) int { return textsLast(a) - textsLast(b) })
 	parts[at].endAtBarrier()
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
+}
+
+// bytesTouched: a write of ws without a Body writes, or moves a file
+// from, a name one with a Body puts: placed before it, the bytes would be
+// written over or moved where they weren't meant to.
+func bytesTouched(ws []storage.Write) bool {
+	return slices.ContainsFunc(ws, func(b storage.Write) bool {
+		return b.Body != nil && slices.ContainsFunc(ws, func(w storage.Write) bool { return w.Body == nil && (w.Rel == b.Rel || w.From == b.Rel) })
+	})
 }
 
 // bytesApart: parts with the writes of parts[at] that hold a Body in a

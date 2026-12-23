@@ -1,0 +1,218 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
+)
+
+// finishRestAll: every file of finishFirstKilled's first part placed.
+var finishRestAll = map[string]string{"dev/_uploads/p.png": "png", "dev/moved.md": "# main\n", "dev/b.md": "b\n"}
+
+// finishRestStays: a start of st leaves both stores as they are, no intent
+// left; its log says each of says and names each file of placed as a copy
+// left.
+func finishRestStays(t *testing.T, st *Store, main, dev *repo, placed map[string]string, says ...string) {
+	t.Helper()
+	before := routedRepoState(t, main) + routedRepoState(t, dev)
+	log := finishStderr(t, func() { finishStart(t, st) })
+	if after := routedRepoState(t, main) + routedRepoState(t, dev); after != before {
+		t.Errorf("the start changed\n%s\nto\n%s", before, after)
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+	_, copies, _ := strings.Cut(log, `copies left in the store "dev": `)
+	for rel := range placed {
+		if !strings.Contains(copies, rel) {
+			t.Errorf("the log %q doesn't name the copy %s", log, rel)
+		}
+	}
+	for _, say := range says {
+		if !strings.Contains(log, say) {
+			t.Errorf("the log %q doesn't say %q", log, say)
+		}
+	}
+}
+
+// A first part placed in half or whole, not committed, and the page
+// edited at its old place before the start: nothing more is put, nothing
+// taken away, the intent goes, and the log says where it changed and
+// which copies are left.
+func TestFinishFirstStaysWhereTheOldPlaceChanged(t *testing.T) {
+	for name, placed := range map[string]map[string]string{"half": finishFirstHalf, "whole": finishRestAll} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishFirstKilled(t, st, dev, SequenceMove, placed)
+			finishFirstPut(t, main, "main/index.md", "# edited\n")
+			finishRestStays(t, st, main, dev, placed, `its part in the store "main" can't follow, a file there changed since`)
+		})
+	}
+}
+
+// Where a file of a later part can't be read, the first one isn't landed
+// either: the intent is kept, both stores as they were, and the start
+// after it can be read lands the whole.
+func TestFinishFirstWaitsForALaterPartItCantRead(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+	page := filepath.Join(main.dir(), "index.md")
+	if err := os.Rename(page, page+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(page, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(dev, "dev/b.md") != "" || len(sequenceIntentDirs(t, st)) != 1 {
+		t.Errorf("dev/b.md %q, intents %v; want nothing put and the intent kept", sequenceFile(dev, "dev/b.md"), sequenceIntentDirs(t, st))
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(page+".away", page); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	finishFirstWhole(t, st, main, dev)
+}
+
+// finishRestCommitted: finishFirstKilled with its first part whole and
+// committed in its own words, as a kill before the note leaves it.
+func finishRestCommitted(t *testing.T, st *Store, dev *repo) {
+	t.Helper()
+	finishFirstKilled(t, st, dev, SequenceMove, finishRestAll)
+	f, err := readPartFile(sequenceIntentDirs(t, st)[0], 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishRestCommit(t, dev, f.Message)
+}
+
+// finishRestCommit: all of r committed by hand with message, by alice.
+func finishRestCommit(t *testing.T, r *repo, message string) {
+	t.Helper()
+	r.RunGit("add", "-A")
+	if c := r.RunGit("-c", "user.name=alice", "commit", "-q", "-m", message); c.Code != 0 {
+		t.Fatal(c.Stderr)
+	}
+}
+
+// A first part committed, then a commit by hand after it, both before the
+// start: its commit is found below the head. Where that hand took a file
+// of it away, it isn't put again; where it didn't touch the part, the move
+// goes on, the part committed once.
+func TestFinishFirstFindsItsCommitBelowAnother(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishRestCommitted(t, st, dev)
+	if err := os.Remove(filepath.Join(dev.dir(), "b.md")); err != nil {
+		t.Fatal(err)
+	}
+	finishRestCommit(t, dev, "By hand")
+	finishRestStays(t, st, main, dev, finishFirstHalf, "it was committed, and a file of it put back since")
+
+	st, main, dev, _ = routedStore(t)
+	finishRestCommitted(t, st, dev)
+	part := movePairingHead(dev)
+	finishFirstPut(t, dev, "dev/hand.md", "hand\n")
+	finishRestCommit(t, dev, "By hand")
+	finishStart(t, st)
+	if n := strings.Count(dev.RunGit("log", "--format=%B").Stdout, "dev gains"); n != 1 || sequenceFile(main, "main/index.md") != "" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("%d commits of the part, main/index.md %q, intents %v; want the move ended", n, sequenceFile(main, "main/index.md"), sequenceIntentDirs(t, st))
+	}
+	if p, ok := st.MovePairingOf("dev", part, finishMoveID(t, dev, part)); !ok || p.To.Version != part {
+		t.Errorf("the pairing %+v, %v; want the part's own commit %s in it", p, ok, part)
+	}
+}
+
+// finishMoveID: the id the Zone-Move trailer of r's commit v has.
+func finishMoveID(t *testing.T, r *repo, v storage.Version) string {
+	t.Helper()
+	return strings.TrimSpace(r.RunGit("log", "-1", "--format=%(trailers:key=Zone-Move,valueonly)", string(v)).Stdout)
+}
+
+// Where the store's history no longer has the version the intent knew,
+// whether the half placed part was committed can't be told: it isn't
+// landed again.
+func TestFinishFirstStaysWhereTheHistoryWasRewritten(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+	dev.RunGit("checkout", "-q", "--orphan", "new")
+	if c := dev.RunGit("commit", "-q", "-m", "All anew", "--", "index.md"); c.Code != 0 {
+		t.Fatal(c.Stderr)
+	}
+	finishRestStays(t, st, main, dev, finishFirstHalf, "whether it was committed can't be told")
+}
+
+// finishRestSpace: dev's file says text, read as at a start.
+func finishRestSpace(t *testing.T, st *Store, text string) {
+	t.Helper()
+	path := st.StatePath(people.SpaceFilesDir, "dev")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(&Settings{})
+}
+
+// A move into a space whose file says it is closed, or deleted for good,
+// isn't finished, the first part placed in half or whole: the source stays
+// whole. With its first commit made the rest is left for an admin. An
+// archived space takes it; a file that may say it is closed and can't be
+// read keeps the intent.
+func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
+	const members = "members = alice:owns\n"
+	for _, ended := range []string{"yes", "private", "erased"} {
+		for name, placed := range map[string]map[string]string{"half": finishFirstHalf, "whole": finishRestAll} {
+			t.Run(ended+" "+name, func(t *testing.T) {
+				st, main, dev, _ := routedStore(t)
+				finishFirstKilled(t, st, dev, SequenceMove, placed)
+				finishRestSpace(t, st, members+"ended = "+ended+"\n")
+				finishRestStays(t, st, main, dev, placed, `the space of the store "dev" is closed`)
+			})
+		}
+	}
+	t.Run("committed", func(t *testing.T) {
+		st, main, dev, _ := routedStore(t)
+		finishRestCommitted(t, st, dev)
+		finishRestSpace(t, st, members+"ended = yes\n")
+		finishStart(t, st)
+		if _, f := sequenceIntentOf(t, st); sequenceFile(main, "main/index.md") != "# main\n" || f.Parts[1].State != partLeft || !strings.Contains(f.Parts[1].Why, "is closed") {
+			t.Errorf("main/index.md %q, parts %+v; want it there, its part left", sequenceFile(main, "main/index.md"), f.Parts)
+		}
+	})
+	t.Run("archived", func(t *testing.T) {
+		st, main, dev, _ := routedStore(t)
+		finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+		finishRestSpace(t, st, members+"archived = yes\n")
+		finishStart(t, st)
+		finishFirstWhole(t, st, main, dev)
+	})
+	t.Run("can't be read", func(t *testing.T) {
+		st, _, dev, _ := routedStore(t)
+		finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+		finishRestSpace(t, st, members+"ended = maybe\n")
+		finishStart(t, st)
+		if len(sequenceIntentDirs(t, st)) != 1 || sequenceFile(dev, "dev/b.md") != "" {
+			t.Errorf("intents %v, dev/b.md %q; want the intent kept, nothing put", sequenceIntentDirs(t, st), sequenceFile(dev, "dev/b.md"))
+		}
+	})
+}
+
+// An upload's bytes at a name another write of their part writes or moves
+// a file from are refused in the first round as in a later one: placed
+// before it, they would be moved or written over.
+func TestSequenceRefusesBytesAtANameItsPartMoves(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	for name, w := range map[string]storage.Write{"moved": {Rel: "dev/c.png", From: "dev/p.png"}, "written": routedText("dev/p.png", "text")} {
+		_, err := st.cutSequence(Landing{User: "alice", Writes: []storage.Write{w, sequenceUpload("dev/p.png"), {Rel: "main/index.md"}}})
+		if err == nil || !strings.Contains(err.Error(), "nothing written") {
+			t.Errorf("%s: %v, want it refused", name, err)
+		}
+	}
+}
