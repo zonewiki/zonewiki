@@ -72,7 +72,7 @@ var adminStillRoutes = []adminStillRoute{
 	{"/groups/includes", "group=all&includes=dev&new=1", nil},
 	{"/admin/users/carl/disable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
 	{"/admin/users/carl/enable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
-	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.userRemoveRoute }},
+	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.writesPages(sv.userRemoveRoute) }},
 	{"/admin/users/carl/reset", "", func(sv *Server) http.HandlerFunc { return sv.resetRoute }},
 	{"/admin/users/dan/revoke", "", func(sv *Server) http.HandlerFunc { return sv.revokeRoute }},
 }
