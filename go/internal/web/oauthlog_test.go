@@ -39,6 +39,8 @@ func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
 		return q
 	}
 	const page = "/oauth/authorize"
+	allow := ask("answer", "allow")
+	allow.Set("password", "alice-pw")
 	for _, c := range []struct {
 		method, target string
 		session        bool
@@ -56,6 +58,7 @@ func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
 		{"GET", page + "?" + ask("redirect_uri", "https://other.example/cb").Encode(), true, nil,
 			`GET /oauth/authorize 400 client="C" agent="" refused="This request asks for its answer at an address its client didn't register. Nothing was allowed."`},
 		{"POST", page, true, ask("answer", "deny"), `POST /oauth/authorize 200 client="C" agent="" refused="The user answered Deny."`},
+		{"POST", page, true, allow, `POST /oauth/authorize 200 client="C" agent=""`},
 		{"POST", page, true, ask("answer", "allow"), `POST /oauth/authorize 403 client="C" agent="" refused="Incorrect password: nothing was allowed."`},
 		{"POST", "/oauth/token", false, oauthFlowExchange(client, "not-a-code"),
 			`POST /oauth/token 400 client="C" agent="" refused="invalid_grant: The code is wrong, used or older than a minute."`},
@@ -69,6 +72,33 @@ func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
 		oauthFlowDo(h, c.method, c.target, "192.0.2.77", cookie, c.form)
 		if !slices.Equal(*lines, []string{c.want}) {
 			t.Errorf("%s %.40s:\n got %q\nwant %q", c.method, c.target, *lines, c.want)
+		}
+	}
+}
+
+// A registration's line names the client; a JSON-RPC refusal at /mcp says
+// why, but not what the client's version header held.
+func TestOAuthLogOfJSONBodies(t *testing.T) {
+	wk, sv, h, _, client := oauthFlowSetup(t)
+	tokens := oauthFlowJSON(t, oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.78", nil, oauthFlowExchange(client, oauthFlowCode(sv, client))))
+	access, _ := tokens["access_token"].(string)
+	wk.Store.Settings().OAuthLog = true
+	lines := logged(t)
+	for _, c := range []struct{ target, body, want string }{
+		{"/oauth/register", `{"client_name":"Claude","redirect_uris":["https://client.example/cb"]}`, `POST /oauth/register 201 client="Claude" agent=""`},
+		{"/mcp", `{bad`, `POST /mcp 400 client="" agent="" refused="-32700: Parse error"`},
+		{"/mcp", "[" + strings.Repeat("1,", mcpBatchMost) + "1]",
+			`POST /mcp 400 client="" agent="" refused="-32600: Invalid Request: a batch holds at most 20 messages"`},
+		{"/mcp", `{"jsonrpc":"2.0","id":"s3cret","method":"server/discover"}`, `POST /mcp 400 client="" agent="" refused="-32000"`},
+	} {
+		*lines = nil
+		r := httptest.NewRequest("POST", c.target, strings.NewReader(c.body))
+		r.Host = oauthFlowHost
+		r.Header.Set("Authorization", "Bearer "+access)
+		r.Header.Set("MCP-Protocol-Version", "s3cret")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if !slices.Equal(*lines, []string{c.want}) {
+			t.Errorf("%s %.40s:\n got %q\nwant %q", c.target, c.body, *lines, c.want)
 		}
 	}
 }

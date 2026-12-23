@@ -7,8 +7,9 @@
 //
 // It names no secret, as it writes nothing of what a client sent but the
 // method, the path's known words (oauthLogPath), the User-Agent and the name
-// a client registered: no parameter, no other header, no body. Nothing
-// serves the log.
+// a client registered: no parameter, no other header, no body. The one
+// exception is the name in a refused Host, which its refusal quotes
+// (hostRefused). Nothing serves the log.
 
 package web
 
@@ -22,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
 )
 
@@ -110,17 +112,30 @@ func (o *oauthLogWriter) Write(b []byte) (int, error) {
 }
 
 // refusal: why the answer refuses, in Zonewiki's words: a JSON error's code
-// and description, or a plain text. Never a success's body: it holds the
+// and description, or a plain text. Of a JSON-RPC error the message only
+// where it is fixed words (-32700, -32600), else its code alone:
+// laterVersion's quotes a header. Never a success's body: it holds the
 // tokens.
 func (o *oauthLogWriter) refusal() string {
 	switch mt, _, _ := mime.ParseMediaType(o.Header().Get("Content-Type")); mt {
 	case "application/json":
 		var e struct {
-			Code        string `json:"error"`
-			Description string `json:"error_description"`
+			Error       json.RawMessage `json:"error"`
+			Description string          `json:"error_description"`
 		}
-		if json.Unmarshal(o.body, &e) == nil {
-			return strings.TrimSuffix(e.Code+": "+e.Description, ": ")
+		_ = json.Unmarshal(o.body, &e) // not JSON: no reason
+		if code, ok := jsonobj.As[string](e.Error); ok {
+			return strings.TrimSuffix(code+": "+e.Description, ": ")
+		}
+		rpc, ok := jsonobj.As[struct {
+			Code    int
+			Message string
+		}](e.Error)
+		switch {
+		case rpc.Code == -32700, rpc.Code == -32600:
+			return fmt.Sprintf("%d: %s", rpc.Code, rpc.Message)
+		case ok:
+			return fmt.Sprint(rpc.Code)
 		}
 	case "text/plain":
 		return strings.TrimSpace(string(o.body))
