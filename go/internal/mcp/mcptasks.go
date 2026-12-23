@@ -1373,7 +1373,7 @@ func (tl *Tools) createTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 		return "", err
 	}
 	seen := ""
-	if by := tl.wk.Access.ListSeenBy(owner); by != "" {
+	if by := tl.wk.Access.ListSeenBy(owner, user); by != "" {
 		seen = ", seen with its tasks by " + by
 	}
 	// The embed names it with its space, so it shows this list on a page of any space.

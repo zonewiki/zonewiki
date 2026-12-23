@@ -193,7 +193,7 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 	if got := ac.WhoOpens(place.Everyone()); !strings.Contains(got, "only who is in it") {
 		t.Errorf("WhoOpens: %q", got)
 	}
-	if got := ac.PageSeenBy("main/plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
+	if got := ac.pageSeenBy("main/plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
 		t.Errorf("PageSeenBy: %q", got)
 	}
 	msg := "Rename main/notes/idea-b to main/notes/idea-c"
@@ -204,7 +204,7 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 		t.Errorf("alice reads %q", got)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if ac.PlaceWho(place.Everyone()).String() != "everyone who uses this wiki" || ac.PageSeenBy("main/plans") != "" {
+	if ac.PlaceWho(place.Everyone()).String() != "everyone who uses this wiki" || ac.pageSeenBy("main/plans") != "" {
 		t.Error("a main space everyone is in isn't said as everyone's")
 	}
 }
@@ -341,7 +341,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		"~/bob/home/x":    {},
 		"main/wiki-guide": {},
 	} {
-		if got := ac.PageMark(slug, AsUser("alice")); got != want {
+		if got := ac.pageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
 		}
 	}
@@ -357,7 +357,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
 	stderrOf(t, func() { writeSpace(t, ac, place.MainSpaceFile, "members alice\n") })
-	if got := ac.PageMark("main/plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
+	if got := ac.pageMark("main/plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
 		t.Errorf("a main space whose file can't be read: %+v", got)
 	}
 }

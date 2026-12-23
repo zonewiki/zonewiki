@@ -300,15 +300,13 @@ const notYourSpace = "That names a space that isn't one of yours."
 // one title are told apart): the main space first where they are in it,
 // then the made spaces they are in, A–Z.
 func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
-	if sv.wk.Access.Sees(place.Everyone(), user) {
-		names, titles = append(names, place.MainSpaceName), append(titles, sv.wk.Access.SpaceLabel(place.Everyone()))
+	if main := sv.wk.Access.SpaceTitleTo(place.Everyone(), user); main != "" {
+		names, titles = append(names, place.MainSpaceName), append(titles, main)
 	}
-	for _, name := range sv.wk.Access.SpacesFor(user) {
-		title := name
-		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
-			title = sv.wk.Access.SpaceLabel(p)
-		}
-		names, titles = append(names, name), append(titles, title)
+	in := sv.wk.Access.SpacesFor(user)
+	labels := sv.spaceLabels(user, in)
+	for _, name := range labelled(in, labels) {
+		names, titles = append(names, name), append(titles, labels[name])
 	}
 	return names, titles
 }

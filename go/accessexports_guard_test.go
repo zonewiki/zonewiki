@@ -51,6 +51,7 @@ var accessExports = []string{
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.PagesUnopened", "Access.SpaceListNames", "Access.SpaceFileNow", "Access.SpaceWords", "Access.RemoveHeldSpaceFile", "Access.LogSpaceDeleted", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnderOneSet",
+	"Access.ListMembers", "Access.SpaceLabel", // doors ask what user is told of them: ListMembersTo, SpaceLabelTo
 	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
@@ -111,7 +112,7 @@ var accessForDoors = []string{
 	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupHomeSlug", "Access.GroupKept",
 	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose",
 	"Access.HomeGoing", // why an assistant's user has no private folder: it is being deleted
-	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",
+	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembersTo",
 	"Access.ListedAround", // the pages a tool judges a link by, and what of them the asker sees that could not be listed
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
@@ -123,8 +124,8 @@ var accessForDoors = []string{
 	"Access.PublicMode", "Access.PublicModeIn", "Access.ReachGrant", "Access.ReachSaid", "Access.ReadGrants", "Access.ReadOnly",
 	"Access.ReadOnlyWhy", "Access.RefreshGrant", "Access.RevokeGrants", "Access.RevokeGrantsOf", "Access.SafePath", "Access.SafeSlug", "Access.SeenPagesStrict",
 	"Access.SetSpaceMembers", "Access.SetSpaceTitle", "Access.SharedNewOffer", "Access.SortedPages", "Access.Space",
-	"Access.SpaceGuidesReading", "Access.SpaceLabel", "Access.SpaceNames", "Access.SpaceOrder", "Access.SpacePlaces",
-	"Access.SpaceTitle", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StartWalk", "Access.StrayMarks",
+	"Access.SpaceGuidesReading", "Access.SpaceLabelTo", "Access.SpaceNames", "Access.SpaceOrder", "Access.SpacePlaces",
+	"Access.SpaceTip", "Access.SpaceTitle", "Access.SpaceTitleTo", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StartWalk", "Access.StrayMarks",
 	"Access.StrayMarksLine", "Access.StrayPrivate", "Access.StraySpaces", "Access.TaskFiles", "Access.UserGrant",
 	"Access.VisiblePages", "Access.VisibleSlugs", "Access.WhoOpens", "Access.WhoSees", "Access.WikiGuideReading",
 	"Access.WritablePagesStrict", "Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",

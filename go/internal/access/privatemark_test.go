@@ -59,7 +59,7 @@ func TestAMadeSpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 		"two/x":  {Label: "two", Href: "/groups/two", Title: "two: alice and bob see this page"},
 		"lost/x": {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
 	} {
-		if got := ac.PageMark(slug, AsUser("alice")); got != want {
+		if got := ac.pageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
 		}
 	}

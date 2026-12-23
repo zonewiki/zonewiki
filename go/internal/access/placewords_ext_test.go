@@ -20,7 +20,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		"main/private/alice/x", "main/groups/dev/x",
 		"main/_tasks/files/t1/_assets/a.png"}
 	// Not named yet, a space's folder is said as one, whom no one is in.
-	if title := ac.PageMark("dev/x", AsUser("alice")).Title; title != "dev: nobody sees this page" {
+	if title := ac.pageMark("dev/x", AsUser("alice")).Title; title != "dev: nobody sees this page" {
 		t.Errorf("not named yet: %q", title)
 	}
 
@@ -48,7 +48,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		}
 	}
 	for _, slug := range slugs {
-		if got := [2]string{ac.PageSeenBy(slug), ac.PageMark(slug, AsUser("alice")).Title}; got != want[slug] {
+		if got := [2]string{ac.pageSeenBy(slug), ac.pageMark(slug, AsUser("alice")).Title}; got != want[slug] {
 			t.Errorf("with users, %s: %q, want %q", slug, got, want[slug])
 		}
 	}

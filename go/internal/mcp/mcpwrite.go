@@ -107,9 +107,9 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		}
 		pending = pages.PendingNote(slug, kept)
 	}
-	out := "Created page " + slug + ".\n" + tl.pageInfo(slug, base)
+	out := "Created page " + slug + ".\n" + tl.pageInfo(slug, base, user)
 	if existing != "" {
-		out = "Replaced page " + slug + "." + merged + "\n" + tl.pageInfo(slug, base)
+		out = "Replaced page " + slug + "." + merged + "\n" + tl.pageInfo(slug, base, user)
 	} else {
 		similar := tl.similarPages(slug, mdtext.PageTitle(content, slug), user)
 		named := map[string]bool{}
@@ -204,7 +204,7 @@ func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content, 
 		return "", err
 	}
 	return "Created note " + slug + " (in Notes, not yet in the wiki; file_note " +
-		"moves it there or appends it to a page).\n" + tl.pageInfo(slug, base) + tl.linkWarning(slug, "", content, user), nil
+		"moves it there or appends it to a page).\n" + tl.pageInfo(slug, base, user) + tl.linkWarning(slug, "", content, user), nil
 }
 
 // fileNote: the note's Move to wiki (name, folder,
@@ -269,7 +269,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	}
 	pending := pages.PendingNote(slug, kept) + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
-		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base) + pending, nil
+		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base, user) + pending, nil
 }
 
 // appendNote: file_note's page, the note slug appended to it as a
@@ -403,7 +403,7 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	if several {
 		done = fmt.Sprintf("applied %d edits, %s", len(edits), what)
 	}
-	return "Edited page " + slug + ": " + done + ".\n" + tl.pageInfo(slug, base) + pending + pointedNote(pointed) +
+	return "Edited page " + slug + ": " + done + ".\n" + tl.pageInfo(slug, base, user) + pending + pointedNote(pointed) +
 		tl.linkWarning(slug, content, text, user) + tl.guideNote(slug, user), nil
 }
 
@@ -460,7 +460,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 		return "", err
 	}
 	pending := pages.PendingNote(slug, kept)
-	return "Appended to page " + slug + where + ".\n" + tl.pageInfo(slug, base) + pending + pointedNote(pointed) +
+	return "Appended to page " + slug + where + ".\n" + tl.pageInfo(slug, base, user) + pending + pointedNote(pointed) +
 		tl.linkWarning(slug, content, text, user) + tl.guideNote(slug, user), nil
 }
 
@@ -694,7 +694,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if len(changed) > 0 {
 		refs = " Links to it were updated in " + history.Counted(len(changed), "file", "files") + "."
 	}
-	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + pages.PendingNote(slug, kept) + left, nil
+	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base, user) + pages.PendingNote(slug, kept) + left, nil
 }
 
 func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -791,7 +791,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 		oplog.Logf("restore_page: the restored %s couldn't be read: %v", slug, err)
 	}
 	return what + " " + slug + " as of version " + sha.ID.Short() + " (" + entries[i].Time + ").\n" +
-		tl.pageInfo(slug, base) + pages.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
+		tl.pageInfo(slug, base, user) + pages.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }
 
 // undoPageLines: how many pages put back undo_changes describes, a line
@@ -826,7 +826,7 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	}
 	var lines []string
 	for _, slug := range done.Back[:min(len(done.Back), undoPageLines)] {
-		lines = append(lines, tl.pageInfo(slug, base)+tl.guideNote(slug, user))
+		lines = append(lines, tl.pageInfo(slug, base, user)+tl.guideNote(slug, user))
 	}
 	if more := len(done.Back) - undoPageLines; more > 0 {
 		lines = append(lines, "… and "+strconv.Itoa(more)+" more pages (history lists them)")

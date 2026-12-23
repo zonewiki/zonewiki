@@ -378,8 +378,8 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"spacesLink":  "Access.MarkLabel Access.PlaceAt Access.SpaceLabel Access.WhoSees Store.Layout spaceLabels",
-		"spaceLabels": "Access.PlaceAt Access.SpaceLabel Store.Layout",
+		"spacesLink":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip Store.Layout spaceLabels",
+		"spaceLabels": "Access.PlaceAt Access.SpaceLabelTo Store.Layout",
 		"privateLink": "Access.HomeURL Access.MarkLabel",
 		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
 	} {

@@ -542,7 +542,7 @@ Every commit of pages goes through `Land` (a `store.Landing`), which reads `HEAD
 A commit that tells reads one thing more before it, `HEAD` (`git rev-parse`); after it, only a page whose text has an `@` is compared.
 A `Landing` with `Quiet` set is the commit that tells nobody (an import's, `PagesWrite.quiet`).
 `MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
-`MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`PlaceSeers`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
+`MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`SeersAmong`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
 Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/news/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
 
 ## Telling someone about a page

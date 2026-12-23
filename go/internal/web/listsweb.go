@@ -89,7 +89,7 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	v.List = list
 	v.Manage = sv.wk.Access.CanManageList(rq.Who(), *list)
 	v.WritesList, v.ReadsAlone = sv.wk.Access.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
-	v.Members = sv.wk.Access.ListMembers(*list)
+	v.Members = sv.wk.Access.ListMembersTo(*list, rq.Who())
 	sv.listPlaceDialogs(rq, q, v, list)
 	sv.listFollowAndPin(rq, v, list)
 	sv.listOpenCounts(rq, v, list)
@@ -260,8 +260,8 @@ func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 		out = append(out, listPlace{"", access.WhoSeesText(sv.wk.Access.MainLabel(user), false)})
 	}
 	groups := sv.wk.Access.NewListSpaces(user)
-	labels := sv.spaceLabels(groups)
-	for _, g := range groups {
+	labels := sv.spaceLabels(user, groups)
+	for _, g := range labelled(groups, labels) {
 		out = append(out, listPlace{"group:" + g, access.WhoSeesText(labels[g], false)})
 	}
 	if sv.wk.Access.PrivateFolder(user) != "" && !sv.wk.Access.LacksPrivate(user) && sv.wk.Access.MayPutAt(user, sv.wk.Tasks.InboxOwner(user)) == nil {

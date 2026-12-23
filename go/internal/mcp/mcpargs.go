@@ -277,8 +277,8 @@ func (tl *Tools) hostFile(slug string) string {
 	return filepath.Join(tl.wk.Store.Cfg.Data, filepath.FromSlash(slug+".md")) // a name the store can't judge
 }
 
-func (tl *Tools) pageInfo(slug, base string) string {
-	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + tl.hostFile(slug) + tl.wk.Access.PageSeenBy(slug)
+func (tl *Tools) pageInfo(slug, base string, user asker.Asker) string {
+	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + tl.hostFile(slug) + tl.wk.Access.PageSeenBy(slug, user)
 }
 
 // pageText: the text of the page slug, read through the store, undecodable

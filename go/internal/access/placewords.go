@@ -259,7 +259,7 @@ func (ac *Access) OfferedTitle(p place.Place) (title, sign string) {
 // where one is set and user is in it, as Move to space… says it (OfferedTitle),
 // else "The main space".
 func (ac *Access) MainLabel(user Asker) string {
-	if t := ac.mainTitle(); t != people.MainSpaceTitle && ac.Sees(place.Everyone(), user) {
+	if t := ac.SpaceTitleTo(place.Everyone(), user); t != "" && t != people.MainSpaceTitle {
 		return t
 	}
 	return "The main space"
@@ -400,13 +400,63 @@ func mainTitleIn(s *people.Settings) string {
 	return people.MainSpaceTitle
 }
 
-// PageSeenBy: a line saying who sees the page slug, when it isn't everyone
+// toldOfOneSet: what say says of a place its asker user sees (sees), both
+// asked of one set of settings (UnderOneSet), so who was just taken off it
+// is told none of what came after; the zero T where they don't see it.
+// What names a place's people or its title asks here, though the door asked
+// before who sees the place.
+func toldOfOneSet[T any](ac *Access, user Asker, sees func() bool, say func() T) (told T) {
+	ac.UnderOneSet(user, func(*people.Settings) {
+		var none T
+		if told = none; sees() {
+			told = say()
+		}
+	})
+	return told
+}
+
+// toldOf: what say says of the place p to user, who sees it, of one set of
+// settings (toldOfOneSet).
+func (ac *Access) toldOf(p place.Place, user Asker, say func() string) string {
+	return toldOfOneSet(ac, user, func() bool { return ac.Sees(p, user) }, say)
+}
+
+// SpaceTitleTo: the title of the space p (SpaceTitle) as user is told it:
+// "" where they don't see it (any more: toldOf).
+func (ac *Access) SpaceTitleTo(p place.Place, user Asker) string {
+	return ac.toldOf(p, user, func() string { return ac.SpaceTitle(p) })
+}
+
+// SpaceLabelTo: SpaceLabel as user is told it, as SpaceTitleTo.
+func (ac *Access) SpaceLabelTo(p place.Place, user Asker) string {
+	return ac.toldOf(p, user, func() string { return ac.SpaceLabel(p) })
+}
+
+// SpaceTip: the space p by its label and who sees its pages ("dev: anna and
+// bo see its pages"), for the tip of a link to it; "" where user doesn't see
+// it (any more: toldOf).
+func (ac *Access) SpaceTip(p place.Place, user Asker) string {
+	return ac.toldOf(p, user, func() string { return ac.SpaceLabel(p) + ": " + ac.WhoSees(p) + " its pages" })
+}
+
+// ListMembersTo: the members of the list l (ListMembers) as user is told
+// them: none where they don't see the list (any more: toldOfOneSet).
+func (ac *Access) ListMembersTo(l tasksyntax.ListInfo, user Asker) []string {
+	return toldOfOneSet(ac, user, func() bool { return ac.CanSeeList(user, l) }, func() []string { return ac.ListMembers(l) })
+}
+
+// PageSeenBy: a line saying to user who sees the page slug, when it isn't everyone
 // (a made space's by its title and its member list as written, with the
 // people it comes to, and its folder as the wiki's layout keeps it)
 // ("" for a page of a main space everyone is in): what an assistant must
 // know before it quotes the page elsewhere, or links to it from a page more
-// people read.
-func (ac *Access) PageSeenBy(slug string) string {
+// people read. "" for a page user doesn't see (any more: toldOfOneSet).
+func (ac *Access) PageSeenBy(slug string, user Asker) string {
+	return toldOfOneSet(ac, user, func() bool { return ac.CanSee(user, slug) }, func() string { return ac.pageSeenBy(slug) })
+}
+
+// pageSeenBy: PageSeenBy's words, whoever asks.
+func (ac *Access) pageSeenBy(slug string) string {
 	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone:
 		if !ac.everyoneIn(p) {
@@ -433,12 +483,18 @@ func (ac *Access) folderSaid(p place.Place, lead string) string {
 	return ""
 }
 
-// ListSeenBy: who sees a list of owner and its tasks, by its space, as
+// ListSeenBy: who sees a list of owner and its tasks, said to user, by its space, as
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~/alice/)", ~/alice/home/ in format 4.
-func (ac *Access) ListSeenBy(owner Owner) string {
+// private list, in spaces/~/alice/)", ~/alice/home/ in format 4; "" where
+// user doesn't see its tasks (any more: toldOfOneSet).
+func (ac *Access) ListSeenBy(owner Owner, user Asker) string {
+	return toldOfOneSet(ac, user, func() bool { return ac.SeesTasksAt(user, ac.OwnerPlace(owner)) }, func() string { return ac.listSeenBy(owner) })
+}
+
+// listSeenBy: ListSeenBy's words, whoever asks.
+func (ac *Access) listSeenBy(owner Owner) string {
 	p := ac.OwnerPlace(owner)
 	who := strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see")
 	switch p.Kind {
@@ -455,10 +511,16 @@ func (ac *Access) ListSeenBy(owner Owner) string {
 	return ""
 }
 
-// ListSpaceSaid: the space of a list of owner in a few words, for a line
+// ListSpaceSaid: the space of a list of owner in a few words, said to user, for a line
 // of lists: "the space Wiki, the main space", "the space Recipes"
-// (SpaceLabel), "private: only the user sees it".
-func (ac *Access) ListSpaceSaid(owner Owner) string {
+// (SpaceLabel), "private: only the user sees it"; "" where user doesn't see
+// its tasks (any more: toldOfOneSet).
+func (ac *Access) ListSpaceSaid(owner Owner, user Asker) string {
+	return toldOfOneSet(ac, user, func() bool { return ac.SeesTasksAt(user, ac.OwnerPlace(owner)) }, func() string { return ac.listSpaceSaid(owner) })
+}
+
+// listSpaceSaid: ListSpaceSaid's words, whoever asks.
+func (ac *Access) listSpaceSaid(owner Owner) string {
 	switch p := ac.OwnerPlace(owner); p.Kind {
 	case place.OfEveryone:
 		return "the space " + ac.mainTitle() + ", the main space"
@@ -654,11 +716,16 @@ type Mark struct{ Label, Href, Title, Tip string }
 // name where the title is another space's too, in the words as well, so a
 // space made to look like another is told apart where it says who sees
 // the page) and leading to its home; none for any other page (the
-// personal space's lock stands alone). Asked only for a page its asker
-// user reads, which is in the space. A made space whose list so far takes
+// personal space's lock stands alone), nor for a page user doesn't see (any
+// more: toldOfOneSet). A made space whose list so far takes
 // in user alone says so ("Recipes: only you so far"), from who it takes in
 // (PlaceSeers), however the list is written.
 func (ac *Access) PageMark(slug string, user Asker) Mark {
+	return toldOfOneSet(ac, user, func() bool { return ac.CanSee(user, slug) }, func() Mark { return ac.pageMark(slug, user) })
+}
+
+// pageMark: PageMark, whether or not user sees the page.
+func (ac *Access) pageMark(slug string, user Asker) Mark {
 	p := ac.PlaceOf(slug)
 	icon, _, who, tip := ac.placeWho(p)
 	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
@@ -772,10 +839,11 @@ type Crumb struct {
 // space they are in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
 func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
-	if sign := PlaceSign(p); sign != "" && ac.Sees(p, user) {
-		return Crumb{Label: ac.MarkLabel(p, user), Sign: sign}, true
-	}
-	return Crumb{}, false
+	sign := PlaceSign(p)
+	c := toldOfOneSet(ac, user, func() bool { return sign != "" && ac.Sees(p, user) }, func() Crumb {
+		return Crumb{Label: ac.MarkLabel(p, user), Sign: sign}
+	})
+	return c, c != Crumb{}
 }
 
 // HomeText: what a place's home page (StoreLayout.Home) holds when Zonewiki

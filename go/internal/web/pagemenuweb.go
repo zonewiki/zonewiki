@@ -418,7 +418,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		private, group, in := access.MarkedAs(sv.wk.Access.PlaceOf(p.Slug))
 		space := ""
 		if group != "" {
-			space = sv.wk.Access.SpaceTitle(sv.wk.Access.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
+			space = sv.wk.Access.SpaceTitleTo(sv.wk.Access.PlaceOf(p.Slug), rq.Who()) // the 👥's tooltip names it by its title
 		}
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
 			"group": group, "space": space, "in": in, // the search modal's Where

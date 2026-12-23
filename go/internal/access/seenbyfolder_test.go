@@ -20,9 +20,9 @@ func TestSeenByFolderSaysTheLayoutsFolder(t *testing.T) {
 			ac.SplitStores(place.OneStore, []storage.StoreKey{""})
 		}
 		for _, c := range []struct{ said, want string }{
-			{ac.PageSeenBy(dev + "/x"), "its folder is " + dev + "/)"},
-			{ac.PageSeenBy(own + "/x"), "(a private page, in " + own + "/)"},
-			{ac.ListSeenBy(taskmodel.UserOwner("alice")), "(a private list, in " + own + "/)"},
+			{ac.pageSeenBy(dev + "/x"), "its folder is " + dev + "/)"},
+			{ac.pageSeenBy(own + "/x"), "(a private page, in " + own + "/)"},
+			{ac.listSeenBy(taskmodel.UserOwner("alice")), "(a private list, in " + own + "/)"},
 		} {
 			if !strings.Contains(c.said, c.want) {
 				t.Errorf("spaced %v: %q, want %q in it", spaced, c.said, c.want)

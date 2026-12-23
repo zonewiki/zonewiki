@@ -40,13 +40,13 @@ func TestLayoutWordsNameTheLayoutsFolders(t *testing.T) {
 			if got := ac.HomeURL(journal); got != c.journalURL {
 				t.Errorf("HomeURL(journal) = %q, want %q", got, c.journalURL)
 			}
-			if got, want := ac.PageSeenBy(c.personalFolder+"/notes"), "(a private page, in "+c.personalFolder+"/)"; !strings.Contains(got, want) {
+			if got, want := ac.pageSeenBy(c.personalFolder+"/notes"), "(a private page, in "+c.personalFolder+"/)"; !strings.Contains(got, want) {
 				t.Errorf("PageSeenBy of alice's page = %q, want it to hold %q", got, want)
 			}
-			if got, want := ac.PageSeenBy(c.devPage), "; its folder is "+c.devFolder+"/)"; !strings.Contains(got, want) {
+			if got, want := ac.pageSeenBy(c.devPage), "; its folder is "+c.devFolder+"/)"; !strings.Contains(got, want) {
 				t.Errorf("PageSeenBy(%s) = %q, want it to hold %q", c.devPage, got, want)
 			}
-			if got, want := ac.ListSeenBy(taskmodel.UserOwner("alice")), "only alice (a private list, in "+c.personalFolder+"/)"; got != want {
+			if got, want := ac.listSeenBy(taskmodel.UserOwner("alice")), "only alice (a private list, in "+c.personalFolder+"/)"; got != want {
 				t.Errorf("ListSeenBy(alice) = %q, want %q", got, want)
 			}
 			for _, f := range []struct {

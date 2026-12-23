@@ -467,14 +467,24 @@ func (l moduleLink) LineTitle() string {
 const menuFindFrom = 10
 
 // spaceLabels: what each of the spaces named is called where it is
-// offered among others, its title and its name (SpaceLabel), by its name.
-func (sv *Server) spaceLabels(names []string) map[string]string {
+// offered among others, its title and its name (SpaceLabel), by its name;
+// those user is in alone, asked again of the set of settings the titles are
+// of (SpaceLabelTo), as names may have been listed under one before.
+func (sv *Server) spaceLabels(user access.Asker, names []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range names {
-		p, _ := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name))
-		out[name] = sv.wk.Access.SpaceLabel(p)
+		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
+			if label := sv.wk.Access.SpaceLabelTo(p, user); label != "" {
+				out[name] = label
+			}
+		}
 	}
 	return out
+}
+
+// labelled: those of the spaces names that labels has (spaceLabels).
+func labelled(names []string, labels map[string]string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return labels[name] == "" })
 }
 
 // spacesLink: the Spaces link of the sidebar, for the made spaces the
@@ -482,19 +492,22 @@ func (sv *Server) spaceLabels(names []string) map[string]string {
 // menu of them, and lines for some (shownOf), at's among them. In sharing
 // mode, which names no space around the page, neither: the word Spaces,
 // leading to their list, as several do without the menu. at: the place of
-// the view, one the user sees (currentPlace), or none.
+// the view, one the user sees (currentPlace), or none. One of spaces the
+// user was taken off since is left out (spaceLabels).
 func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, at wiki.Place) {
+	labels := sv.spaceLabels(rq.Who(), spaces)
+	spaces = labelled(spaces, labels)
 	here := access.SpaceKey(at)
 	switch {
-	case rq.Sharing:
+	case rq.Sharing || len(spaces) == 0:
 		link.Tip = "Your spaces"
 	case len(spaces) == 1:
 		link.Href = access.GroupHomeURL(spaces[0])
-		p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(spaces[0]))
-		if ok {
-			link.Tip = sv.wk.Access.SpaceLabel(p) + ": " + sv.wk.Access.WhoSees(p) + " its pages"
+		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(spaces[0])); ok {
+			link.Tip = sv.wk.Access.SpaceTip(p, rq.Who())
+			crumb, _ := sv.wk.Access.PlaceCrumb(p, rq.Who())
+			link.Name = crumb.Label // the name too where titles meet, as on the lines below
 		}
-		link.Name = sv.wk.Access.MarkLabel(p, rq.Who()) // the name too where titles meet, as on the lines below
 		link.NotHere = here != "" && here != spaces[0]
 	default:
 		var recent []string
@@ -503,7 +516,6 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 				recent = recentSpaces(value)
 			}
 		}
-		labels := sv.spaceLabels(spaces)
 		choice := func(name string) access.Choice {
 			return access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]}
 		}
@@ -513,7 +525,9 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 		for _, name := range shownOf(spaces, recent, here) {
 			line := choice(name)
 			if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
-				line.Label = sv.wk.Access.MarkLabel(p, rq.Who()) // as its crumb: the name too only where titles meet
+				if crumb, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok {
+					line.Label = crumb.Label // the name too only where titles meet
+				}
 			}
 			link.Lines = append(link.Lines, placeLine{line, name == here})
 		}
@@ -529,14 +543,12 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 // personal space's home (Server.home), with no line and no tab. In sharing
 // mode, which names no space around the page, the line says Wiki.
 func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
-	if !sv.wk.Access.Sees(place.Everyone(), rq.Who()) {
-		link.LogoOnly = true
+	title := sv.wk.Access.SpaceTitleTo(place.Everyone(), rq.Who())
+	link.LogoOnly = title == "" // they don't see it
+	if link.LogoOnly || rq.Sharing {
 		return
 	}
-	if rq.Sharing {
-		return
-	}
-	link.Name = sv.wk.Access.SpaceTitle(place.Everyone())
+	link.Name = title
 	link.Tip = link.Name // the whole title, where the line cuts a long one
 }
 
@@ -854,10 +866,10 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 	if rq.User.Name == "" {
 		return
 	}
-	sh.SpaceLabels = sv.spaceLabels(spaces)
+	sh.SpaceLabels = sv.spaceLabels(rq.User, spaces)
 	sh.MainLabel = sv.wk.Access.MainLabel(rq.User)
 	if !rq.Sharing {
-		sh.Groups = spaces
+		sh.Groups = labelled(spaces, sh.SpaceLabels)
 		sh.SpaceOrder = strings.Join(sv.wk.Access.SpaceOrder(rq.User), " ")
 		sh.PrivateWhere = sv.wk.Access.PrivateWhere(rq.Who())
 	}
@@ -1422,7 +1434,7 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 	if m.Discuss {
 		m.ListHome = sv.wk.Tasks.ListHomeOf(slug)
 		if group != "" {
-			m.GroupTitle = sv.wk.Access.SpaceTitle(at)
+			m.GroupTitle = sv.wk.Access.SpaceTitleTo(at, rq.Who())
 		}
 	}
 	if !rq.Sharing && !sv.wk.Access.IsQuicknote(slug) {

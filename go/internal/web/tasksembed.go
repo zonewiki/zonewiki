@@ -380,7 +380,7 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 // user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
-		SpaceTitle: sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.Access.ListMembers(l), Following: following,
+		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(sv.wk.Store.Layout(), l.Owner)}
 }

@@ -35,13 +35,14 @@ type TellGroup struct {
 // with someone of those in them, each with those of its people (by its
 // member list: SeersAmong, the names A–Z as MentionableOn gives them).
 // Nothing for a page user doesn't see, for an asker of no name, for a
-// visitor.
+// visitor. All of one set of settings, that user is asked under (SettingsUnder).
 func (nw *News) Tellables(user access.Asker, slug string) (names []string, groups []TellGroup) {
+	s := nw.SettingsUnder(user)
+	user.Under = s
 	names = nw.MentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	s := nw.Settings()
 	for _, g := range nw.SpacesFor(user) {
 		p, _ := nw.PlaceAt(nw.Layout().SpaceFolder(g))
 		if who := nw.SeersAmong(s, p, names); len(who) > 0 {

@@ -687,10 +687,12 @@ type WritersOf struct {
 // where some of its people read alone, who writes there
 // (WritersOf): who its tasks can be given to (WritesIn), for the browser's
 // menus and its rule of whose a task is (TasksCore.assigneeGone). A space
-// where all who see it write is left out.
+// where all who see it write is left out. The spaces and their people are
+// of one set of settings, that user is asked under (SettingsUnder).
 func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
-	s := ac.Settings()
-	places := ac.SpacePlaces(user)
+	s := ac.SettingsUnder(user)
+	user.Under = s
+	places := ac.spacePlacesIn(s, user, false)
 	if ac.Sees(place.Everyone(), user) {
 		places = append(places, place.Everyone())
 	}

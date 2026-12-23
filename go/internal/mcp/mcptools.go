@@ -97,7 +97,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	whole := content
 	// The whole page's hash, whatever part is read: write_page's base_hash.
-	head := said + "slug: " + slug + "\n" + tl.pageInfo(slug, base) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
+	head := said + "slug: " + slug + "\n" + tl.pageInfo(slug, base, user) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
 	heading, err := strArg(args, "heading", false)
 	if err != nil {
 		return "", err
@@ -792,7 +792,7 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	var lines []string
 	for _, ref := range tasksyntax.SortedKeys(lists) {
 		facts := []string{fmt.Sprintf("%d open", open[ref])}
-		if said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner); said != "" {
+		if said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner, user); said != "" {
 			facts = append(facts, said)
 		}
 		if lists[ref].LeftOut() && lists[ref].Private() && tl.wk.Tasks.HasMine(user) {

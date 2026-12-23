@@ -325,15 +325,15 @@ func TestAListsSpaceIsSaid(t *testing.T) {
 		{taskmodel.SpaceOwner("garden"), "the space The garden (garden) (alice, bob, frank, vera, carol: alice, bob, frank and vera)", "the space The garden (garden)"},
 		{taskmodel.UserOwner("bob"), "only bob (a private list, in ~/bob/home/)", "private: only the user sees it"},
 	} {
-		if got := ac.ListSeenBy(c.owner); got != c.said {
+		if got := ac.listSeenBy(c.owner); got != c.said {
 			t.Errorf("%q: ListSeenBy %q, want %q", c.owner, got, c.said)
 		}
-		if got := ac.ListSpaceSaid(c.owner); got != c.short {
+		if got := ac.listSpaceSaid(c.owner); got != c.short {
 			t.Errorf("%q: ListSpaceSaid %q, want %q", c.owner, got, c.short)
 		}
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "title = Home\nmembers = alice, admins:owns\n")
-	if got := ac.ListSeenBy(taskmodel.SharedOwner()); got != "the space Home, the main space (alice and dana)" {
+	if got := ac.listSeenBy(taskmodel.SharedOwner()); got != "the space Home, the main space (alice and dana)" {
 		t.Errorf("a narrowed main space: %q", got)
 	}
 }
