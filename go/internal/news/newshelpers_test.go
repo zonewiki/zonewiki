@@ -245,6 +245,8 @@ type newsSMTP struct {
 	mu       sync.Mutex
 	commands []string
 	data     string
+	taken    func() // run once, as the first mail's text has come, before it is answered; nil: nothing
+	once     sync.Once
 }
 
 // newsStartSMTP: a newsSMTP listening until the test ends.
@@ -298,6 +300,9 @@ func (s *newsSMTP) serve(conn net.Conn) {
 			s.mu.Lock()
 			s.data = b.String()
 			s.mu.Unlock()
+			if s.taken != nil {
+				s.once.Do(s.taken)
+			}
 			say("250 ok")
 		case "QUIT":
 			say("221 bye")

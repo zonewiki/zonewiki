@@ -41,6 +41,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"ApplyAssignee",  // the new assignee who doesn't write there: do they see the task's list
 		"canHaveNews",    // a user, by their seen-file: the tasks that can have news for them
 		"digestFor",      // who the morning's mail goes to: what is new for them, of what they see
+		"digestMail",     // whose turn it is in the round of those mails: a name of the settings
 		"followerTold",   // one follower, by the task's file: do they see the task
 		"logMentions",    // who is mentioned: do they see the task's list
 		"ownsListed",     // who asked to join, by an owner's watch file: is the space listed to them still, before their ask is shown

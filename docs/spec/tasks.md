@@ -1874,6 +1874,7 @@ How: the choice is kept as anyone's (How the choices are kept in `docs/spec/user
 
 `go/internal/news/digest.go`: `StartDigests` looks every minute, from the start on (`sendDigests`), for each user who `mails` the kind `digest` and wasn't looked into today.
 `.zone/digest.json` keeps, a user, the last day looked into and the moment up to which they were told (`{"alice": {"day": "2026-11-25", "at": 1764054000}}`, out of git, owner-only); it is written before the mail goes out, so a mail is rather lost than sent twice, and the first mail tells of the last 24 hours.
+A round can last, as each mail waits for the mail server: each user's mail and the address it goes to are worked out of the one set of settings in effect as their turn comes (`digestMail`), so who was removed or disabled since the round began gets none, and one whose address changed gets it at the new one.
 `digestFor` asks everything as the user the mail goes to (`AsUser`): `UpdatesFor` and `NewsAll` for the tasks (the rule of Updates), `WatchNewsFor` for the pages (the rule of the count), `MineFilter` for what is due; nothing in it that they don't see, and nothing of a task or page they see no longer.
 While the mails go out Zonewiki doesn't exit for being idle (`DigestsRunning`, `idleLongEnough`).
 After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`KickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).

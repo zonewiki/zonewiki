@@ -102,7 +102,10 @@ func (nw *News) Kicked() bool {
 // sendDigests sends the morning's mail of the day t is in to every user
 // who turned it on and wasn't looked into today, when t is in the morning.
 // A user is noted as looked into before their mail goes out: a mail is
-// rather lost than sent twice.
+// rather lost than sent twice. The round can last, each mail waiting for
+// the mail server, so each user is asked of the settings in effect as their
+// turn comes (digestMail): who was removed or disabled since it began gets
+// none.
 func (nw *News) sendDigests(t time.Time) {
 	s := nw.Current.Load()
 	if !nw.Cfg.Mail.On() || t.Hour() < digestFrom || t.Hour() >= digestUntil {
@@ -124,7 +127,7 @@ func (nw *News) sendDigests(t time.Time) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if !nw.Mails(s, name, "digest") {
+		if !nw.Mails(nw.Settings(), name, "digest") {
 			continue
 		}
 		nw.digestState.Lock()
@@ -150,15 +153,32 @@ func (nw *News) sendDigests(t time.Time) {
 		if last.At == 0 {
 			since = t.Add(-24 * time.Hour)
 		}
-		d := nw.digestFor(name, since, t)
-		if !d.worthSending() {
+		to, subject, body := nw.digestMail(name, since, t)
+		if to == "" {
 			continue
 		}
-		subject, body := d.mail(s)
-		if err := nw.SendMail(nw.Cfg.Mail, s.Users[name].Email, subject, body); err != nil {
+		if err := nw.SendMail(nw.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("the morning's mail to %s: %v", name, err)
 		}
 	}
+}
+
+// digestMail: the morning's mail for the user name at t (digestFor) and the
+// address it goes to, whole of one set of settings (UnderOneSet); to "" for
+// none: nothing worth sending, or name no longer gets it (Mails: removed,
+// disabled, without an address).
+func (nw *News) digestMail(name string, since, t time.Time) (to, subject, body string) {
+	nw.UnderOneSet(access.AsUser(name), func(s *people.Settings) {
+		to, subject, body = "", "", ""
+		if !nw.Mails(s, name, "digest") {
+			return
+		}
+		if d := nw.digestFor(name, since, t); d.worthSending() {
+			to = s.Users[name].Email
+			subject, body = d.mail(s)
+		}
+	})
+	return to, subject, body
 }
 
 // When to be started (.zone/wake; When to be started in
