@@ -170,7 +170,7 @@ def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
     more.tap()
     expect(more).to_have_attribute("aria-expanded", "true")
     expect(phone.locator("#page-menu [role=menuitem]:visible")).to_have_text(
-        ["Edit visually", "Rename…", "Delete…"])
+        ["On this page", "Edit visually", "Rename…", "Delete…"])
     phone.get_by_role("menuitem", name="Rename…").tap()
     expect(phone.locator("#page-rename-dialog")).to_be_visible()
     expect(phone.locator("#page-menu")).to_be_hidden()
