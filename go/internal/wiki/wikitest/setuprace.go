@@ -23,7 +23,10 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	unlock := setupLock(t, wk.Store.ConfigPath()+".lock")
 	done := make(chan struct{})
 	go func() { defer close(done); do() }()
-	setupWaitIn(t, "saveConfig", unlock, done)
+	if !setupWaitIn("saveConfig", done) {
+		unlock()
+		t.Fatal("the change never waited for a file's lock in saveConfig")
+	}
 	move()
 	unlock()
 	<-done
@@ -35,11 +38,13 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 func SetupReloadRace(t *testing.T, wk *wiki.Wiki, wrote string, do func(), move func() error) {
 	t.Helper()
 	moved := errors.New("the change was never in the file")
-	SetupFileRace(t, wk, do, func() {
+	returned, looked := make(chan struct{}), make(chan struct{})
+	SetupFileRace(t, wk, func() { defer close(returned); do() }, func() {
 		wk.Store.ReloadMu.Lock() // do has read the file; its reload waits here once it has written
 		go func() {
+			defer close(looked)
 			defer wk.Store.ReloadMu.Unlock()
-			for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(time.Millisecond) {
+			for ; !ended(returned); time.Sleep(time.Millisecond) {
 				if b, _ := os.ReadFile(wk.Store.ConfigPath()); strings.Contains(string(b), wrote) {
 					moved = move()
 					return
@@ -47,6 +52,7 @@ func SetupReloadRace(t *testing.T, wk *wiki.Wiki, wrote string, do func(), move 
 			}
 		}()
 	})
+	<-looked
 	if moved != nil {
 		t.Fatal(moved)
 	}
@@ -61,16 +67,25 @@ func setupLock(t *testing.T, path string) func() {
 	return unlock
 }
 
-// setupWaitIn: waits until a goroutine waits for a file lock in fn; past
-// 10 seconds, lets go (unlock), waits for done and fails.
-func setupWaitIn(t *testing.T, fn string, unlock func(), done chan struct{}) {
-	t.Helper()
-	for start := time.Now(); !waitsForALockIn(fn); time.Sleep(time.Millisecond) {
-		if time.Since(start) > 10*time.Second {
-			unlock()
-			<-done
-			t.Fatalf("the change never waited for a file's lock in %s", fn)
+// setupWaitIn: waits until a goroutine waits for a file lock in fn; false
+// where done came first. It has no time limit, which a slow machine would
+// run into, and looks seldom: each look stops every goroutine for a moment.
+func setupWaitIn(fn string, done chan struct{}) bool {
+	for ; !waitsForALockIn(fn); time.Sleep(20 * time.Millisecond) {
+		if ended(done) {
+			return false
 		}
+	}
+	return true
+}
+
+// ended: done is closed.
+func ended(done chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
 	}
 }
 

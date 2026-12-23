@@ -259,10 +259,11 @@ func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() 
 // settings lock, its goroutine's stack in the lock's take
 // (store.(*Store).takeSettingsLock): read from the stacks of all
 // goroutines, so no sleep guesses when it got there. False where the
-// maker ended first (done) or isn't seen there within ten seconds.
+// maker ended first (done); without a time limit, which a slow machine
+// would run into.
 func adoptRaceWaiting(done chan error) bool {
 	buf := make([]byte, 1<<20)
-	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+	for ; ; time.Sleep(20 * time.Millisecond) {
 		if len(done) > 0 {
 			return false
 		}
@@ -277,7 +278,6 @@ func adoptRaceWaiting(done chan error) bool {
 			}
 		}
 	}
-	return false
 }
 
 // Each maker of a made space asks again under the space file's lock
