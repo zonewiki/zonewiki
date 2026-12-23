@@ -196,7 +196,7 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 
 ### The Spaces line
 
-**With one made space the line is called by its title** ("Recipes", under the heading Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
+**With one made space the line is called by its title** ("Recipes", with its name where another space you are in, the main one or a private one, has that title, `MarkLabel`; under the heading Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
 **With several, up to five have a line each** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home:
 the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`, `linesMost`), in the order of their names, so a line keeps its place from one page to the next.
 **Under them All your spaces opens all of them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript and the phone's tab does; tooltip "Your spaces").

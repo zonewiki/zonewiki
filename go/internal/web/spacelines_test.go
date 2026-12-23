@@ -149,6 +149,12 @@ func TestALineHasTheNameWhereTitlesMeet(t *testing.T) {
 	if _, lines := get("alice", "/page/main/index", ""); lines != want {
 		t.Errorf("lines %q, want %q", lines, want)
 	}
+	// An only space too, beside the main one.
+	gitDoorSpaceFile(t, wk, "fir", "title = "+people.MainSpaceTitle+"\nmembers = carol:owns\n")
+	want = people.MainSpaceTitle + " (fir) · Private"
+	if _, lines := get("carol", "/page/main/index", ""); lines != want {
+		t.Errorf("an only space's line %q, want %q", lines, want)
+	}
 }
 
 // No page names a space its reader isn't in, whatever the cookie says: not a
@@ -372,7 +378,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"spacesLink":  "Access.MarkLabel Access.PlaceAt Access.SpaceLabel Access.SpaceTitle Access.WhoSees Store.Layout spaceLabels",
+		"spacesLink":  "Access.MarkLabel Access.PlaceAt Access.SpaceLabel Access.WhoSees Store.Layout spaceLabels",
 		"spaceLabels": "Access.PlaceAt Access.SpaceLabel Store.Layout",
 		"privateLink": "Access.HomeURL Access.MarkLabel",
 		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",

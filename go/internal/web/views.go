@@ -494,7 +494,7 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 		if ok {
 			link.Tip = sv.wk.Access.SpaceLabel(p) + ": " + sv.wk.Access.WhoSees(p) + " its pages"
 		}
-		link.Name = sv.wk.Access.SpaceTitle(p)
+		link.Name = sv.wk.Access.MarkLabel(p, rq.Who()) // the name too where titles meet, as on the lines below
 		link.NotHere = here != "" && here != spaces[0]
 	default:
 		var recent []string
