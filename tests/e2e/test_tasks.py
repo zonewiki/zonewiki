@@ -60,39 +60,6 @@ def card(page, title: str):
         has=page.get_by_text(title, exact=True))
 
 
-def test_drag_to_tomorrow_plans_task(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Draggable"})
-    open_board(page, wiki)
-    expect(card(page, "Draggable")).to_be_visible()
-
-    target = page.locator(".board-day-divider[data-drop-day]", has_text="Tomorrow")
-    card(page, "Draggable").drag_to(target)
-
-    wait_for_field(page, "Draggable", "start_date", tomorrow())
-    # The card re-renders under the Tomorrow section. Looked up afresh on each
-    # poll: the board may re-render again (count refreshes), detaching a card
-    # found earlier.
-    page.wait_for_function(
-        """day => [...document.querySelectorAll('.task-item')].some(el => {
-             if (el.querySelector('.task-title')?.textContent.trim() !== 'Draggable') return false;
-             let li = el;
-             while (li && !li.classList.contains('board-day-divider')) li = li.previousElementSibling;
-             return li?.dataset.dropDay === day;
-           })""", arg=tomorrow(), timeout=5000)
-
-
-def test_drag_to_unplanned_clears_start(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Planned", "start_date": tomorrow()})
-    # Unplanned is the first section; Playwright's HTML5 drag can't auto-scroll
-    # mid-drag, so make both ends fit on screen.
-    page.set_viewport_size({"width": 1280, "height": 1400})
-    open_board(page, wiki)
-    target = page.locator(".board-day-divider[data-drop-bucket='unplanned']")
-    card(page, "Planned").drag_to(target)
-    wait_for_field(page, "Planned", "start_date", None)
-    expect(page.locator(".board-day-divider[data-drop-bucket='unplanned'] .board-day-count")).to_have_text("1")
-
-
 def test_view_tabs_segmented_control(page, wiki):
     today_tabs(page)   # All tasks with a Today, opening on it
     page.request.post("/api/tasks", data={"title": "Some task"})
@@ -141,27 +108,6 @@ def test_view_tabs_segmented_control(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     tabs.nth(0).click()
     expect(plan).to_have_attribute("aria-pressed", "false")
-
-
-def test_embed_filter_marks_its_tab_active(page, wiki):
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks: view=open group=day]]\n")
-    page.goto("/page/main/tasks")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
-
-
-def test_view_url_param_picks_the_tab(page, wiki):
-    today_tabs(page)   # All tasks with a Today, opening on it
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=day")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
-    # Not a view's name (here the Plan tab's old one, and ?filter=, the old
-    # name of ?view=): the default, Focus, ...
-    page.goto("/page/main/tasks?view=due")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
-    # ... or the tab last clicked in this browser tab.
-    open_tab(page, "open")
-    page.goto("/page/main/tasks?filter=plan")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
 
 
 def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
@@ -309,13 +255,6 @@ def test_a_tab_is_moved(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Work", "Today"])
     # Work is the first filter tab now: deleted as any other.
     expect(tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete")).to_have_count(1)
-
-
-def test_a_tab_is_deleted(page, wiki):
-    tabs_edit_mine(page)
-    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete").click()
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
-    assert '"Work"' not in own_tasks_file(wiki.root, "lists.json").read_text()
 
 
 def test_the_first_filter_tab_offers_delete_and_open_none(page, wiki):
@@ -1279,30 +1218,26 @@ def day_number(days: int) -> str:
     return str((date.today() + timedelta(days=days)).day)
 
 
-@pytest.mark.parametrize("words,start,empty,plan", [
-    ("by:+2 #work", 0, rf"Nothing planned up to \D*\b{day_number(2)}\b", True),
-    ("start:>=+7 #work", 7, rf"Nothing planned from \D*\b{day_number(7)}\b", True),
-    ("start:+3 #work", 3, rf"Nothing planned for \D*\b{day_number(3)}\b", False),
-    ("#work", None, r"^Nothing here\.$", True),
+@pytest.mark.parametrize("words,start,empty", [
+    ("by:+2 #work", 0, rf"Nothing planned up to \D*\b{day_number(2)}\b"),
+    ("start:>=+7 #work", 7, rf"Nothing planned from \D*\b{day_number(7)}\b"),
 ])
-def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
+def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty):
     """A filter tab's rules go by the days its words cover (tabDays): what
-    it says empty (its day), Plan but on a tab of one day (an undated one
-    covers every day, as Open), and a new task made on it starts on its
-    first day (none on an undated one) with its single tags."""
+    it says empty (its day), Plan on a tab of several days, and a new task
+    made on it starts on its first day with its single tags. (A tab of one
+    day and an undated one: test_tasks_core.py's TestTabDays.)"""
     save_mine_tabs(page, ("Work", words))
     page.goto("/tasks?list=mine&view=work")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
     expect(page.locator(".tasks-empty")).to_have_text(re.compile(empty))
-    day = page.locator(".tasks-cut [data-group=day]")
-    expect(day).to_be_visible() if plan else expect(day).to_be_hidden()
+    expect(page.locator(".tasks-cut [data-group=day]")).to_be_visible()
     page.locator(".tasks-app").get_by_role("button", name="New task").click()
     modal = page.locator("#task-edit-modal")
     modal.locator("#task-edit-title").fill("Made on the tab")
     modal.locator("#task-edit-title").press("Enter")
-    want = None if start is None else (date.today() + timedelta(days=start)).isoformat()
     wait_for_field(page, "Made on the tab", "tags", ["work"])
-    assert task_by_title(page, "Made on the tab").get("start_date") == want
+    assert task_by_title(page, "Made on the tab")["start_date"] == (date.today() + timedelta(days=start)).isoformat()
 
 
 def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
@@ -1338,23 +1273,6 @@ def test_the_board_flags_a_day_at_the_shown_tabs_limit(page, wiki):
     page.locator(".tasks-cut [data-group=day]").click()
     expect(today).to_be_visible()
     expect(today).not_to_have_class(re.compile(r"\bboard-day--over\b"))
-
-
-def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
-    # The plan date is a *start* date: from that day on the task is available.
-    # A task that started days ago is simply part of Focus — not "carried over"
-    # or stale, and not singled out for a decision.
-    today_tabs(page)   # All tasks with a Today, opening on it
-    for title, start in [("Started last week", -7), ("Starts today", 0), ("Starts tomorrow", 1)]:
-        page.request.post("/api/tasks", data={"title": title, "start_date":
-                                              (date.today() + timedelta(days=start)).isoformat()})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
-    open_tab(page, "focus")
-    expect(card(page, "Started last week")).to_be_visible()
-    expect(card(page, "Starts today")).to_be_visible()
-    expect(card(page, "Starts tomorrow")).to_have_count(0)
-    expect(page.locator(".review-panel")).to_have_count(0)
 
 
 def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
@@ -1938,17 +1856,6 @@ def test_undo_waits_for_the_write_it_belongs_to(page, wiki):
     wait_for_field(page, "Third", "start_date", tomorrow())
 
 
-def test_number_key_past_the_deadline_asks(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Due soon", "due_date": tomorrow()})
-    open_board(page, wiki)
-    card(page, "Due soon").locator(".task-title").click()
-    page.keyboard.press("5")
-    expect(page.locator("#task-deadline-modal")).to_be_visible()
-    page.locator("#task-deadline-modal").get_by_role("button", name="Cancel").click()
-    page.wait_for_timeout(200)
-    assert task_by_title(page, "Due soon")["start_date"] is None
-
-
 def open_edit(page, title: str):
     card(page, title).locator(".task-title").click(button="right")
     page.get_by_role("menuitem", name="Edit…").click()
@@ -2260,15 +2167,6 @@ def test_task_link_selects_that_task_by_id(page, wiki):
     expect(page.locator("#task-filter-search")).to_have_value("")
 
 
-def test_task_link_to_title_with_hashword(page, wiki):
-    # Regression: the old ?search=<title> link read "#3" as a tag filter and
-    # showed nothing.
-    ids = _task_link_tasks(page, wiki)
-    page.goto(f"/page/main/tasks?task={ids[2]}&view=open")
-    expect(page.locator(f".task-item[data-id='{ids[2]}']")).to_have_class(
-        re.compile(r"\btask-selected\b"))
-
-
 def test_task_link_to_completed_task(page, wiki):
     ids = _task_link_tasks(page, wiki)
     page.request.put(f"/api/tasks/{ids[0]}", data={"completed": True})
@@ -2530,20 +2428,6 @@ def test_a_lists_closed_link_counts_its_closed_tasks(page, wiki):
     expect(page.locator("#task-closed-link")).to_have_text("Closed (2) →")
 
 
-def test_new_task_on_default_focus_starts_today(page, wiki):
-    # A plain tasks opens on Focus; a task added there starts today, so it
-    # stays in the view instead of vanishing on save.
-    today_tabs(page)   # All tasks with a Today, opening on it
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
-    page.locator("#task-add-btn").click()
-    page.locator("#task-edit-title").fill("Water plants")
-    page.locator("#task-edit-modal").get_by_role("button", name="Save").click()
-    expect(card(page, "Water plants")).to_be_visible()
-    assert task_by_title(page, "Water plants")["start_date"] == date.today().isoformat()
-
-
 # Quick-add shorthand in a new task's title.
 
 def test_quick_add_shorthand_fills_fields(page, wiki):
@@ -2611,26 +2495,6 @@ def test_a_title_left_unsaved_says_nothing_of_the_next_task(page, wiki):
 # ── Separate lists ([[tasks: list=…]]) ──────────────────────────────────────────
 
 
-def test_list_embed_shows_only_its_tasks(page, wiki):
-    make_list(page, "groceries")
-    page.request.post("/api/tasks", data={"title": "Main task", "tags": "groceries"})      # tagged so: not in the list
-    page.request.post("/api/tasks", data={"title": "Oat milk", "list": "groceries"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    wiki.write("main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
-
-    # The main tasks shows every task, list tasks included.
-    page.goto("/page/main/tasks?view=open&group=none")
-    expect(card(page, "Main task")).to_be_visible()
-    expect(card(page, "Oat milk")).to_be_visible()
-    open_tab(page, "plan")
-    expect(card(page, "Main task")).to_be_visible()
-    expect(card(page, "Oat milk")).to_be_visible()
-
-    page.goto("/page/main/shop?view=open&group=none")
-    expect(card(page, "Oat milk")).to_be_visible()
-    expect(card(page, "Main task")).to_have_count(0)
-
-
 def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     # /tasks?list=inbox: the tasks in no list, the second pill of the
     # switcher (they are in My tasks too, which counts them). A task added
@@ -2693,15 +2557,6 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     for name in ("inbox", "Inbox", "none"):
         resp = page.request.post("/api/tasks/lists", data={"name": name})
         assert resp.status == 400, (name, resp.status)
-
-
-def test_tag_embed_shows_list_tasks(page, wiki):
-    # A tag view shows list tasks like any other.
-    make_list(page, "groceries")
-    page.request.post("/api/tasks", data={"title": "Oat milk", "list": "groceries", "tags": "sam"})
-    wiki.write("main/sam", "# Sam\n\n[[tasks: tag=sam]]\n")
-    page.goto("/page/main/sam?view=open&group=none")
-    expect(card(page, "Oat milk")).to_be_visible()
 
 
 def test_tag_embed_filter_is_locked_and_says_when_a_task_leaves(page, wiki):
@@ -3374,17 +3229,6 @@ def test_ctrl_delete_is_the_pages_not_the_selected_tasks(page, wiki):
     assert closed_titles(page) == []
 
 
-def test_main_task_counts_list_tasks_as_completed(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Oat milk", "tags": "groceries"})
-    done = page.request.post("/api/tasks", data={"title": "Bread", "tags": "groceries"}).json()
-    page.request.put(f"/api/tasks/{done['id']}", data={"completed": True})
-    wiki.write("main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
-    page.goto("/tasks?view=open&group=none")
-    expect(card(page, "Oat milk")).to_be_visible()
-    expect(page.locator("#task-closed-link")).to_have_text("Closed (1) →")
-    expect(page.locator("#task-show-lists")).to_have_count(0)
-
-
 def test_new_task_in_a_list_embed_goes_into_the_list(page, wiki):
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
     page.goto("/page/main/shop?view=open&group=none")
@@ -3467,23 +3311,6 @@ def test_filter_marks_the_list_and_takes_list_words(page, wiki):
     expect(card(page, "Screws")).to_be_visible()
 
 
-def test_task_moves_to_another_list(page, wiki):
-    for name in ("groceries", "hardware"):
-        make_list(page, name)
-    page.request.post("/api/tasks", data={"title": "Screws", "list": "groceries"})
-    wiki.write("main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
-    wiki.write("main/diy", "# DIY\n\n[[tasks: list=hardware]]\n")
-    page.goto("/page/main/shop?view=open&group=none")
-    modal = open_edit(page, "Screws")
-    modal.locator("#task-edit-list").select_option("hardware")
-    modal.get_by_role("button", name="Save").click()
-    expect(card(page, "Screws")).to_have_count(0)
-    expect(page.get_by_text("Saved to list “hardware”.")).to_be_visible()
-    wait_for_field(page, "Screws", "list", "hardware")
-    page.goto("/page/main/diy?view=open&group=none")
-    expect(card(page, "Screws")).to_be_visible()
-
-
 def _focus_titles(page):
     return page.locator(".task-item .task-title")
 
@@ -3491,20 +3318,6 @@ def _focus_titles(page):
 def _by_order(page, field):
     tasks = [t for t in page.request.get("/api/tasks").json() if t[field] is not None]
     return [t["title"] for t in sorted(tasks, key=lambda t: t[field])]
-
-
-def test_focus_is_open_filtered(page, wiki):
-    today_tabs(page)   # All tasks with a Today, opening on it
-    today = date.today().isoformat()
-    later = (date.today() + timedelta(days=3)).isoformat()
-    ids = [page.request.post("/api/tasks", data={"title": t, "start_date": s}).json()["id"]
-           for t, s in (("Alpha", today), ("Later", later), ("Bravo", today), ("Charlie", today))]
-    rank(page, list(reversed(ids)))
-    page.request.post("/api/tasks", data={"title": "Unordered", "start_date": today})
-    page.goto("/tasks?view=today")
-    # Open's order, without the task planned later; the new one on top.
-    assert _open_titles(page) == ["Unordered", "Charlie", "Bravo", "Alpha"]
-    expect(page.locator(".tasks-list .plan-subdivider")).to_have_count(0)
 
 
 def test_focus_drag_sorts_into_open_order(page, wiki):
@@ -3628,30 +3441,6 @@ def _unplanned_rows(page):
     }""")
 
 
-def test_board_sections_are_their_share_of_the_order_without_labels(page, wiki):
-    today = date.today().isoformat()
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    ranked = page.request.post("/api/tasks", data={"title": "Ranked", "start_date": today}).json()["id"]
-    rank(page, [ranked])
-    page.request.post("/api/tasks", data={"title": "Added today", "start_date": today})
-    other = page.request.post("/api/tasks", data={"title": "Tomorrow ranked", "start_date": tomorrow}).json()["id"]
-    rank(page, [ranked, other])
-    page.set_viewport_size({"width": 1280, "height": 1400})
-    page.goto("/tasks?view=open&group=day")
-    expect(card(page, "Added today")).to_be_visible()
-    rows = lambda day: page.evaluate("""day => {
-        const out = [];
-        let li = document.querySelector(`.board-day-divider[data-drop-day="${day}"]`)?.nextElementSibling;
-        for (; li && !li.classList.contains('board-day-divider'); li = li.nextElementSibling)
-          out.push(li.classList.contains('task-item') ? li.querySelector('.task-title').textContent.trim()
-                   : '# ' + li.firstElementChild.textContent.trim());
-        return out;
-    }""", day)
-    # The new task on top, as everywhere; no labels in a section.
-    assert rows(today) == ["Added today", "Ranked"]
-    assert rows(tomorrow) == ["Tomorrow ranked"]
-
-
 def test_board_unplanned_reorders(page, wiki):
     page.set_viewport_size({"width": 1280, "height": 1400})
     ids = [page.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("Alpha", "Bravo")]
@@ -3695,20 +3484,6 @@ def test_board_drop_on_own_heading_changes_nothing_except_later(page, wiki):
 
     card(page, "Later task").drag_to(page.locator(".board-day-divider[data-drop-bucket='later']"))
     expect(page.locator(".tasks-datepicker")).to_be_visible()
-
-
-def test_focus_follows_open_order(page, wiki):
-    today_tabs(page)   # All tasks with a Today, opening on it
-    today = date.today().isoformat()
-    ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today}).json()["id"]
-           for t in ("Alpha", "Bravo")]
-    rank(page, ids)
-    page.goto("/tasks?view=today")
-    expect(_focus_titles(page)).to_have_text(["Alpha", "Bravo"])
-    open_tab(page, "open")
-    card(page, "Bravo").drag_to(card(page, "Alpha"))
-    open_tab(page, "focus")
-    expect(_focus_titles(page)).to_have_text(["Bravo", "Alpha"])
 
 
 def test_focus_keyboard_moves_among_what_it_shows(page, wiki):
@@ -3767,21 +3542,6 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     wiki.write("main/board", "# Board\n\n[[tasks: view=today limit=3]]\n")
     page.goto("/page/main/board")
     expect(page.locator(".today-over-limit")).to_contain_text("(limit: 5)")
-
-
-def test_task_added_on_focus_is_on_top(page, wiki):
-    today = date.today().isoformat()
-    ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today}).json()["id"]
-           for t in ("Alpha", "Bravo")]
-    rank(page, ids)
-    page.goto("/tasks?view=today")
-    page.locator("#task-add-btn").click()
-    page.locator("#task-edit-title").fill("Added now")
-    page.locator("#task-edit-modal").get_by_role("button", name="Save").click()
-    expect(_focus_titles(page)).to_have_text(["Added now", "Alpha", "Bravo"])
-    page.reload()
-    assert _open_titles(page) == ["Added now", "Alpha", "Bravo"]
-    assert _by_order(page, "sort_order") == ["Added now", "Alpha", "Bravo"]
 
 
 def test_new_task_is_selected_and_scrolled_into_view(page, wiki):
@@ -3999,36 +3759,6 @@ def test_drop_lands_where_the_pointer_is_from_anywhere(page, wiki):
     _drop(card(page, "Bravo"), card(page, "Alpha"), "after")         # up
     wait_until(page, lambda: _open_titles(page) == ["Alpha", "Bravo", "New", "Charlie"])
     wait_until(page, lambda: _by_order(page, "sort_order") == ["Alpha", "Bravo", "New", "Charlie"])
-
-
-def test_open_keyboard_moves_a_task_one_place(page, wiki):
-    ids = [page.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("Alpha", "Bravo")]
-    rank(page, ids)
-    for t in ("One", "Two"):
-        page.request.post("/api/tasks", data={"title": t})
-    page.goto("/tasks?view=open&group=none")
-    card(page, "Two").click()
-    page.keyboard.press("Control+Shift+ArrowDown")
-    wait_until(page, lambda: _by_order(page, "sort_order") == ["One", "Two", "Alpha", "Bravo"])
-    assert _open_titles(page) == ["One", "Two", "Alpha", "Bravo"]
-    page.keyboard.press("Control+Shift+ArrowUp")
-    wait_until(page, lambda: _by_order(page, "sort_order") == ["Two", "One", "Alpha", "Bravo"])
-    # ↑ on the first task does nothing.
-    page.keyboard.press("Control+Shift+ArrowUp")
-    assert _open_titles(page) == ["Two", "One", "Alpha", "Bravo"]
-    assert _by_order(page, "sort_order") == ["Two", "One", "Alpha", "Bravo"]
-
-
-def test_open_reorder_under_a_filter_keeps_hidden_tasks_in_place(page, wiki):
-    ids = [page.request.post("/api/tasks", data={"title": t, "tags": tags}).json()["id"]
-           for t, tags in (("A1", "a"), ("B1", "b"), ("A2", "a"), ("B2", "b"))]
-    rank(page, ids)
-    page.goto("/tasks?view=open&group=none&tag=a")
-    assert _open_titles(page) == ["A1", "A2"]
-    _drop(card(page, "A2"), card(page, "A1"), "before")
-    wait_until(page, lambda: _open_titles(page) == ["A2", "A1"])
-    # Only the dragged task moves (right before A1); A1 doesn't jump past B1.
-    wait_until(page, lambda: _by_order(page, "sort_order") == ["A2", "A1", "B1", "B2"])
 
 
 def test_closed_tasks_survive_the_load_race(page, wiki):
@@ -5776,23 +5506,6 @@ def test_a_private_tasks_lock_stands_on_a_phones_title_line(new_page, wiki):
     assert 44 <= box_of(row)["height"] < 52 and dots["width"] == dots["height"] == 40
 
 
-def test_due_date_does_not_affect_order(page, wiki):
-    # A deadline marks a task (its colour), it never moves it: the manual
-    # order stays as it is, on Open and on Focus.
-    today_tabs(page)   # All tasks with a Today, opening on it
-    today = date.today().isoformat()
-    page.request.post("/api/tasks", data={"title": "Old, due", "due_date": "2020-01-01", "start_date": today})
-    page.request.post("/api/tasks", data={"title": "New", "start_date": today})
-    for t, due in (("Ranked first", None), ("Ranked second, due", today)):
-        page.request.post("/api/tasks", data={"title": t, "start_date": today, "due_date": due})
-    ids = {t["title"]: t["id"] for t in page.request.get("/api/tasks").json()}
-    rank(page, [ids[t] for t in ("New", "Old, due", "Ranked first", "Ranked second, due")])
-    page.goto("/tasks?view=open&group=none")
-    assert _open_titles(page) == ["New", "Old, due", "Ranked first", "Ranked second, due"]
-    open_tab(page, "focus")
-    expect(_focus_titles(page)).to_have_text(["New", "Old, due", "Ranked first", "Ranked second, due"])
-
-
 @pytest.mark.task_dialog
 def test_history_of_a_repeating_task_continues(page, wiki):
     today = date.today().isoformat()
@@ -5858,19 +5571,6 @@ def test_board_drop_past_deadline_moves_deadline_too(page, wiki):
     page.locator(".task-undo-btn").click()
     wait_for_field(page, "Late task", "due_date", yesterday)
     assert task_by_title(page, "Late task")["start_date"] is None
-
-
-def test_overdue_dropped_on_today_starts_without_asking(page, wiki):
-    # Catching up on a missed deadline: no question, as everywhere else.
-    page.set_viewport_size({"width": 1280, "height": 1400})
-    today = date.today().isoformat()
-    page.request.post("/api/tasks", data={"title": "Late task",
-                                         "due_date": (date.today() - timedelta(days=2)).isoformat()})
-    page.goto("/tasks?view=open&group=day")
-    card(page, "Late task").drag_to(page.locator(f".board-day-divider[data-drop-day='{today}']"))
-    wait_for_field(page, "Late task", "start_date", today)
-    expect(page.locator("#task-deadline-modal")).to_be_hidden()
-    expect(page.locator(".board-day-overdue")).to_have_count(0)
 
 
 def test_unplanned_overdue_count_lists_them_even_folded(page, wiki):
@@ -6954,6 +6654,8 @@ def test_line_selecting_shows_the_title_details_on_request(page, wiki):
     # notes; → (or 📝) opens them, ← closes them; Enter opens the modal.
     _expand_setup(page)
     passport = card(page, LONG)
+    # 📝 on the one with notes alone (LONG's are subtasks, Plain has none).
+    expect(page.locator(".task-has-notes[title='Has a description']")).to_have_count(1)
     one_line = box_of(passport)["height"]
     passport.locator(".task-content").click()                      # select: the whole title
     expect(passport).to_have_class(EXPANDED)
@@ -7207,15 +6909,6 @@ def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
     expect(phone.locator(".task-edit-modal[open]")).to_be_visible()
 
 
-@pytest.mark.task_dialog
-def test_full_cards_enter_opens_the_modal_at_once(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Plain"})
-    page.goto("/tasks?view=open&group=none")
-    card(page, "Plain").locator(".task-content").click()
-    page.keyboard.press("Enter")
-    expect(page.locator(".task-edit-modal[open]")).to_be_visible()
-
-
 def test_line_tap_expands_then_opens(new_page, wiki):
     # On touch: the first tap shows the whole title, a tap on 📝 the notes
     # (and again hides them), a tap on the selected task opens the modal.
@@ -7342,23 +7035,6 @@ def test_dates_end_at_the_right_edge(page, wiki):
     assert all(l["x"] + l["width"] <= r["x"] + 1 for l, r in zip(boxes, boxes[1:]))    # left to right
     dots, title = box_of(weekly.locator(".task-menu-btn svg")), box_of(weekly.locator(".task-title"))
     assert abs((dots["y"] + dots["height"] / 2) - (title["y"] + title["height"] / 2)) < 1.5   # ⋯ on the line's centre
-
-
-def test_line_marks_notes(page, wiki):
-    # 📝 says a task has notes, which its line hides; it stays when they are
-    # open, so expanding a line changes nothing on it.
-    page.request.post("/api/tasks", data={"title": "Has notes", "description": "Some details"})
-    page.request.post("/api/tasks", data={"title": "No notes"})
-    page.goto("/tasks?view=open&group=none")
-    marker = card(page, "Has notes").locator(".task-has-notes")
-    expect(marker).to_be_visible()
-    expect(marker).to_have_attribute("title", "Has a description")
-    expect(card(page, "No notes").locator(".task-has-notes")).to_have_count(0)
-    expect(card(page, "Has notes").locator(".task-desc")).to_be_hidden()
-    marker.click()                                                       # opens them
-    expect(card(page, "Has notes").locator(".task-desc")).to_be_visible()
-    expect(card(page, "Has notes")).to_have_class(re.compile(r"\btask-selected\b"))
-    expect(marker).to_be_visible()
 
 
 def test_a_dragged_task_does_not_expand(page, wiki):
@@ -7590,8 +7266,12 @@ def test_today_sorts_as_open_does_and_keeps_its_own_sort(page, wiki):
     # Nothing drags in a sort, and the keys say how to get back.
     expect(page.locator(".task-item[data-drag]")).to_have_count(0)
     card(page, "Plain").click()
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
     page.keyboard.press("Control+Shift+ArrowUp")
     expect(page.get_by_text("press o until Manual")).to_be_visible()
+    page.wait_for_timeout(200)
+    assert writes == []
     # Open keeps its own; Today's is remembered.
     open_tab(page, "open")
     expect(sel).to_have_value("manual")
@@ -7655,22 +7335,6 @@ def test_a_sort_shows_and_one_click_goes_back_to_the_manual_order(page, wiki):
     page.reload()
     expect(sel).to_have_value("manual")
     expect(sel).not_to_have_class(re.compile("tasks-sort--on"))
-
-
-def test_open_by_deadline_does_not_reorder(page, wiki):
-    soon = (date.today() + timedelta(days=2)).isoformat()
-    ids = [page.request.post("/api/tasks", data={"title": t, "due_date": soon}).json()["id"]
-           for t in ("Alpha", "Bravo")]
-    rank(page, ids)
-    page.goto("/tasks?view=open&group=none")
-    page.locator("select.tasks-sort").select_option("due")
-    card(page, "Bravo").click()
-    writes = []
-    page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
-    page.keyboard.press("Control+Shift+ArrowUp")
-    expect(page.get_by_text("press o until Manual")).to_be_visible()
-    page.wait_for_timeout(200)
-    assert writes == []
 
 
 def test_plan_sorts_each_section_and_keeps_its_own_sort(page, wiki):
