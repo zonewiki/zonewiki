@@ -239,6 +239,7 @@ Its counts are of My tasks (Counts, below).
 Open a list from the list switcher, go to the wiki, click Tasks (the strip's icon, the phone's tab; where the sidebar shows its names, the list's line under My tasks): you are on that list again.
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
 It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
+In sharing mode it goes there too instead of to a made space's list or a private one, whose address names it (`linksPlace`); a list of the main space it still goes back to, and out of sharing mode to the one you were on.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
@@ -253,7 +254,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLines` in `go/internal/web/views.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
-In sharing mode a made space's list or a private one has no line there, only the main space's; the Tasks link still goes back to it.
+In sharing mode a made space's list or a private one has no line there, only the main space's, as the Tasks link doesn't go back to it either.
 On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`).
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 

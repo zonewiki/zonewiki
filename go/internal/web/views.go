@@ -212,9 +212,10 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 
 // tasksLinkHref: where the Tasks links go: back to the view of the list
 // switcher /tasks showed last in this browser (tasksPlaceCookie), while
-// the user still sees it there; else My tasks (/tasks?list=mine), or All
-// tasks (/tasks) to who has none (a viewer: HasMine). With no list in the
-// wiki /tasks, which is the same tasks.
+// the user still sees it there and the page may link to it (linksPlace);
+// else My tasks (/tasks?list=mine), or All tasks (/tasks) to who has none
+// (a viewer: HasMine). With no list in the wiki /tasks, which is the same
+// tasks.
 func (sv *Server) tasksLinkHref(rq *shared.Req) string {
 	_, href := sv.tasksLinkPlace(rq)
 	return href
@@ -232,7 +233,7 @@ func (sv *Server) tasksLinkPlace(rq *shared.Req) (place, href string) {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" {
+	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" && sv.linksPlace(rq, place) {
 		return place, href
 	}
 	if !sv.wk.Tasks.HasMine(rq.Who()) {
@@ -241,12 +242,23 @@ func (sv *Server) tasksLinkPlace(rq *shared.Req) (place, href string) {
 	return "mine", tasklogic.MineHref
 }
 
+// linksPlace: the page around may link to the view place. In sharing mode,
+// which names no space there, a list only if it is known to be the main
+// space's: its address has its space's name.
+func (sv *Server) linksPlace(rq *shared.Req, place string) bool {
+	ref, isList := strings.CutPrefix(place, "list:")
+	if !rq.Sharing || !isList {
+		return true
+	}
+	l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq))
+	return ok && l.Owner.Shared()
+}
+
 // tasksLines: the lines of the sidebar's section Tasks where the lists
 // themselves don't stand (every view but /tasks): My tasks (All tasks for who
 // has none, and in a wiki without lists) with the Tasks link's counts, which
 // are its, and the view the link goes back to (tasksLinkPlace) where that is
-// another, without a number. In sharing mode, which names no space around the
-// page, a list has its line only if it is the main space's.
+// another, without a number: in sharing mode no space's list but the main's.
 func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace {
 	all := TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
 	mine := TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
@@ -260,7 +272,7 @@ func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace
 	switch ref, isList := strings.CutPrefix(place, "list:"); {
 	case place == first.Key:
 	case isList:
-		if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok && (!rq.Sharing || l.Owner.Shared()) {
+		if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
 			out = append(out, sv.listPlace(rq.Who(), l))
 		}
 	case place == tasksyntax.InboxRef:

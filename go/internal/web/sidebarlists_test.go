@@ -147,6 +147,7 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		}
 	})
 	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
+	link := regexp.MustCompile(`<a href="([^"]*)"[^>]*data-module="tasks"|data-module="tasks"[^>]* href="([^"]*)"`)
 	for _, c := range []struct{ who, cookies, want string }{
 		{"bob", "", "My tasks"},
 		{"bob", "zone-tasks-place=mine", "My tasks"},
@@ -169,6 +170,20 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		under, _, _ = strings.Cut(under, `</nav>`)
 		if strings.Count(under, `class="module-counts"`) != 1 || strings.Contains(under, "aria-current") {
 			t.Errorf("%q: not one line with counts, or a current one, in\n%s", c.cookies, under)
+		}
+		// The Tasks links go to the line's view, so while sharing no address
+		// on the page names a list the lines don't.
+		if strings.Contains(c.cookies, "zone-sharing=1") {
+			to := "/tasks?list=mine"
+			if strings.Contains(c.cookies, "herbs") {
+				to = "/tasks?list=herbs"
+			}
+			if m := link.FindStringSubmatch(body); m == nil || m[1]+m[2] != to {
+				t.Errorf("%q: the Tasks link is %q, want %s", c.cookies, m, to)
+			}
+			if named := regexp.MustCompile(`(diary|plum|list=team)[^"]*`).FindString(body); named != "" {
+				t.Errorf("%q: the page names %q while sharing", c.cookies, named)
+			}
 		}
 	}
 }
