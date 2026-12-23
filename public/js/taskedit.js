@@ -331,14 +331,14 @@ async function saveOpening() {
   // comment whose save began in the dialog is saved all the same).
   if (mine.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return false; }
   if (app.outsideStops()) return false;
-  let yes = false, again = false;
+  let ready = false, yes = false, again = false;
   try {
     // The dialog closes with the save: a comment begun meanwhile is saved first.
     do {
-      yes = await waitedFor(mine, again) && await upToDate(mine);
-      again = yes && !mine.host.keeps && app.commentTyped();
+      ready = await waitedFor(mine, again) && await upToDate(mine);
+      again = ready && !mine.host.keeps && app.commentTyped();
     } while (again);
-    yes &&= await sendOpening(mine);
+    yes = ready && await sendOpening(mine);
   } finally {
     mine.saving = false;
     saveEnded(mine, yes);
