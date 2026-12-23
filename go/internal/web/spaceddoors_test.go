@@ -129,7 +129,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 		return url.Values{"slug": {wikitest.DoorsGarden}, "on": {a.Rel}, "target": {wikitest.DoorsGarden}}
 	}),
 	"POST /relink#target": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {wikitest.DoorsPage}, "on": {a.Main}, "target": {a.Rel}}
+		return url.Values{"slug": {place.MainSpaceName + "/" + wikitest.DoorsLost}, "on": {a.Main}, "target": {a.Rel}}
 	}),
 	"GET /import": spacedDoorsGet(func(a spacedDoorsAim) string { return "/import?for=" + url.QueryEscape(spacedDoorsFor(a)) }),
 	"POST /import": func(a spacedDoorsAim) spacedDoorsReq {
@@ -178,7 +178,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"GET /help/{name...}":          spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/" + a.Rel }),
 	"GET /help/screenshots/{file}": spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/screenshots/" + url.PathEscape(a.Rel) + ".png" }),
 	"GET /help":                    spacedDoorsGet(func(a spacedDoorsAim) string { return "/help?q=" + url.QueryEscape(a.Word) }),
-	"POST /api/editor-choice":      spacedDoorsForm("/api/editor-choice", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}} }),
+	"POST /api/editor-choice":      spacedDoorsForm("/api/editor-choice", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}, "editor": {"markdown"}} }),
 
 	// The task doors, at the place's task (its id, or one no task has)
 	// and list (its space's address).
@@ -784,7 +784,8 @@ func TestSpacedUndoTellsNoVersion(t *testing.T) {
 // at dev is refused for its link to garden, which names the main space's
 // page from the top ([[/main/garden]]): a link that is to that page on
 // purpose and stays (pointLinksOp), and whose page offers no /link-new
-// (its href holds no on).
+// (its href holds no on). Her /relink of main's link to its missing page
+// lost/quillon points it at dev's quillon.
 func TestSpacedDoorsAskSomething(t *testing.T) {
 	wk, _ := wikitest.DoorsWikis(t)
 	side, aims := spacedDoorsSideOf(t, wk), wikitest.DoorsAims()
@@ -794,11 +795,16 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 		{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
 		{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
 		{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"}, {"POST /link-new", "alice", "dev"},
+		{"POST /relink#target", "alice", "dev"},
 	} {
 		w, _ := side.ask(t, c.route, c.who, aims[c.at])
 		if c.route == "GET /private/{space}" { // her space's home, made at the first visit
 			if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+aims[c.at].Folder+"/index" {
 				t.Errorf("her private space journal: %d %q", w.Code, w.Header().Get("Location"))
+			}
+		} else if c.route == "POST /relink#target" {
+			if w.Code != http.StatusSeeOther {
+				t.Errorf("alice's /relink to dev's page: %d %.300s", w.Code, w.Body.String())
 			}
 		} else if c.route == "POST /link-new" {
 			if w.Code != http.StatusBadRequest {

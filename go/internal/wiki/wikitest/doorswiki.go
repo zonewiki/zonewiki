@@ -45,6 +45,11 @@ const DoorsPage = "quillon"
 // links to.
 const DoorsGarden = place.MainSpaceName + "/garden"
 
+// DoorsLost: a missing page of DoorsPage's name in the space of each
+// place's page, which links to it: what /relink offers the pages of that
+// name for.
+const DoorsLost = "lost/" + DoorsPage
+
 // DoorsAims: the probe's places by name: main, dev, home (~/alice/home)
 // and journal (~/alice/journal, her private space), and DoorsNoOnes's.
 func DoorsAims() map[string]DoorsAim {
@@ -74,8 +79,8 @@ func DoorsAims() map[string]DoorsAim {
 // ~/alice/home and ~/alice/journal, and bare as wk but without the files
 // of no one's places, both with git: in each the page DoorsPage and the
 // upload _assets/x.png of every place of DoorsAims, holding its word, and
-// its task (DoorsAim.Task), committed, and its draft (DoorsAim.Draft) not
-// (no one's put there after, by hand: no store keeps them); alice in the
+// its task (DoorsAim.Task), tagged with its word, and its list general,
+// committed, and its draft (DoorsAim.Draft) not (no one's put there after, by hand: no store keeps them); alice in the
 // group dev with her private space journal, bob in none. What a door
 // answers of a no one's place is held to bare's answer, which can't tell
 // what it holds. Skipped without git, or where the wiki is kept in
@@ -108,18 +113,23 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 			}
 			file, text := a.Rel, "# X "+a.Word+"\n\n"+a.Word+"\n"
 			if path.Ext(file) == "" {
-				// a link to the missing page garden, which /link-new and
-				// /relink take from the page it is on
-				file, text = file+".md", text+"\n[[/"+DoorsGarden+"]]\n"
+				// links to the missing pages lost/quillon of its space and
+				// garden, which /link-new and /relink take from the page
+				// they are on
+				file, text = file+".md", text+"\n[["+DoorsLost+"]]\n\n[[/"+DoorsGarden+"]]\n"
 			}
 			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(file)), text)
 			if doorsTopFile(name) {
 				continue
 			}
 			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_assets", "x.png"))), a.Word)
+			if !byHand {
+				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "lists.json"))),
+					`{"lists":[{"name":"general"}]}`)
+			}
 			if a.Task != "" {
 				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "tasks.json"))),
-					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
+					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","tags":["`+a.Word+`"],"created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
 			}
 		}
 		if byHand {

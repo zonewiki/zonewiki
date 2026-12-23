@@ -161,7 +161,7 @@
     {"door": "POST /api/commit-file", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "400 refused"},
     {"door": "POST /api/commit-file", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
     {"door": "POST /api/commit-file", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere"},
-    {"door": "POST /api/editor-choice", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "400 refused"},
+    {"door": "POST /api/editor-choice", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "204 answered"},
     {"door": "POST /api/editor-choice", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
     {"door": "POST /api/editor-choice", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere"},
     {"door": "POST /api/page-hash/{slug...}", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "404 not there"},

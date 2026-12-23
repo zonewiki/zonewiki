@@ -39,6 +39,12 @@ var spacedToolsRows = []spacedToolsRow{
 	{"search_wiki", func(a spacedToolsAim) map[string]any { return map[string]any{"query": a.Word} }},
 	{"search_wiki", func(a spacedToolsAim) map[string]any { return map[string]any{"query": a.Word, "under": a.Folder} }},
 	{"search_tasks", func(a spacedToolsAim) map[string]any { return map[string]any{"query": a.Word, "list": a.Addr} }},
+	{"search_tasks", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"query": a.Word, "list": spacedToolsList(a)}
+	}},
+	{"search_tasks", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"query": a.Word, "list": spacedToolsPrivate}
+	}},
 	{"grep_wiki", func(a spacedToolsAim) map[string]any { return map[string]any{"pattern": a.Word} }},
 	{"grep_wiki", func(a spacedToolsAim) map[string]any { return map[string]any{"pattern": "X", "under": a.Folder} }},
 	{"read_page", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Rel} }},
@@ -84,11 +90,41 @@ var spacedToolsRows = []spacedToolsRow{
 	{"rename_task_tag", func(a spacedToolsAim) map[string]any { return map[string]any{"tag": a.Word, "new_tag": "sneaked"} }},
 	{"create_task_list", func(a spacedToolsAim) map[string]any { return map[string]any{"name": "sneaked", "space": a.Addr} }},
 	{"rename_task_list", func(a spacedToolsAim) map[string]any { return map[string]any{"list": a.Addr, "new_name": "sneaked"} }},
+	{"rename_task_list", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"list": spacedToolsList(a), "new_name": "sneaked"}
+	}},
 	{"create_task", func(a spacedToolsAim) map[string]any { return map[string]any{"title": "Sneaked", "list": a.Addr} }},
-	{"update_task", func(a spacedToolsAim) map[string]any { return map[string]any{"id": a.Word, "title": "Sneaked"} }},
+	{"create_task", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"title": "Sneaked", "list": spacedToolsList(a)}
+	}},
+	{"update_task", func(a spacedToolsAim) map[string]any {
+		return map[string]any{"id": spacedToolsTask(a), "title": "Sneaked"}
+	}},
 	{"watch_page", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Rel} }},
 	{"tell", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Rel, "to": []string{"alice"}} }},
 }
+
+// spacedToolsTask: the place's task's id, one no task has where it has
+// none.
+func spacedToolsTask(a spacedToolsAim) string {
+	if a.Task == "" {
+		return "d0000000-0000-4000-8000-000000000000"
+	}
+	return a.Task
+}
+
+// spacedToolsList: the address of the place's list general, by its space's
+// address. No one names alice's own lists by hers: she says
+// spacedToolsPrivate.
+func spacedToolsList(a spacedToolsAim) string {
+	if a.Addr == "main" {
+		return "general"
+	}
+	return a.Addr + "/general"
+}
+
+// spacedToolsPrivate: the address of the asker's own list general.
+const spacedToolsPrivate = "private/general"
 
 // Every tool has a probe in spacedToolsRows, and every probe a tool and
 // its answer in the table, for each asker at each place they may not see
@@ -177,16 +213,13 @@ type spacedToolsAnswer struct {
 }
 
 // spacedToolsSaid: text with what is the probe's own (a's version with its
-// store, bare or short, a's rel, its folder and address as asked, the
-// folders of the probe's places and of bob's, NotYours' words for where
-// the spaces' and users' folders are) each put as a placeholder, longest
-// first, so that a refusal reads as the table has it, whatever the place.
-// The refusal of a bare hash, which names no store, reads as no change,
-// which the table has from a wiki of one repository; it is said of every
-// hash (TestSpacedToolsAskSomething).
+// store, bare or short, a's rel, its task's id, its folder and
+// address as asked, the folders of the probe's places and of bob's,
+// NotYours' words for where the spaces' and users' folders are) each put
+// as a placeholder, longest first, so that a refusal reads as the table has it, whatever the place.
 func spacedToolsSaid(text string, a spacedToolsAim) string {
 	w := notYoursWordsOf(place.SpaceStores)
-	subs := map[string]string{a.At: "<version>", a.Head: "<version>", a.Head[:7]: "<version>", a.Rel: "<rel>",
+	subs := map[string]string{a.At: "<version>", a.Head: "<version>", a.Head[:7]: "<version>", a.Rel: "<rel>", spacedToolsTask(a): "<task>",
 		strconv.Quote(a.Folder): `"<place>"`, strconv.Quote(a.Addr): `"<place>"`, w.main: "<main>/", w.spaces: "<folders>", w.users: "<folders>",
 		"~/bob/home/": "<bob>/"}
 	for name, p := range wikitest.DoorsAims() {
@@ -201,7 +234,7 @@ func spacedToolsSaid(text string, a spacedToolsAim) string {
 			text = strings.ReplaceAll(text, old, subs[old])
 		}
 	}
-	return strings.ReplaceAll(text, spacedToolsNoStore("<version>"), `No change "<version>"; history lists them.`)
+	return text
 }
 
 // spacedToolsNoStore: the refusal of the bare hash v.
@@ -250,7 +283,8 @@ func spacedToolsAsk(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToo
 
 // spacedToolsTableJSON: what each tool answers who may not see a place, written
 // down from the answers of a wiki kept in one repository, the layout
-// before a repository per space.
+// before a repository per space; those to a bare hash, a task's id and a
+// list by its address, from a wiki of a repository per space.
 //
 //go:embed testdata/tools.json
 var spacedToolsTableJSON []byte
@@ -373,8 +407,9 @@ func spacedToolsUnderMain(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spa
 	}
 }
 
-// Alice reads each of her places' page and its history: the probe's
-// refusals are refusals of what she could read.
+// Alice reads each of her places' page and its history, changes its task
+// and searches the lists: the probe's refusals are refusals of what she
+// could read.
 func TestSpacedToolsAskSomething(t *testing.T) {
 	wk, _ := wikitest.DoorsWikis(t)
 	alice, aims := access.AsUser("alice"), spacedToolsAims(t, wk)
@@ -389,6 +424,17 @@ func TestSpacedToolsAskSomething(t *testing.T) {
 		hist, failed := spacedToolsCall(t, wk, "history", map[string]any{"slug": a.Rel}, alice)
 		if failed || !strings.Contains(hist, a.Head[:7]) {
 			t.Errorf("alice reads %s's history as %q", a.Rel, hist)
+		}
+		if a.Task == "" {
+			continue
+		}
+		if said, failed := spacedToolsCall(t, wk, "update_task", map[string]any{"id": a.Task, "title": "Hers"}, alice); failed {
+			t.Errorf("alice changes %s's task: %q", name, said)
+		}
+	}
+	for _, list := range []string{spacedToolsList(aims["main"]), spacedToolsList(aims["dev"]), spacedToolsPrivate} {
+		if found, failed := spacedToolsCall(t, wk, "search_tasks", map[string]any{"list": list}, alice); failed {
+			t.Errorf("alice searches the list %s: %q", list, found)
 		}
 	}
 	main := aims["main"]
