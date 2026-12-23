@@ -123,8 +123,8 @@ func TestManyTaskListsAreFoldedInTheSidebar(t *testing.T) {
 
 // Away from /tasks the sidebar has My tasks with the Tasks link's counts, and
 // the view the link goes back to where that is another, without a number:
-// one its reader sees now, called as on the Tasks page, none hidden while
-// sharing. On /tasks without a list the first line is the view's.
+// one its reader sees now, called as on the Tasks page; while sharing none
+// hidden, and no list but the main space's. On /tasks without a list the first line is the view's.
 func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 	wk, _ := brokenPastWeb(t)
 	h := web(wk).NewHandler()
@@ -137,9 +137,12 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		t.Errorf("without a list /tasks has %q", got)
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for name, private := range map[string]bool{"team": false, "diary": true} {
-			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), name, private, false, "", ""); err != nil {
-				t.Fatal(name, err)
+		for _, l := range []struct {
+			name, group string
+			private     bool
+		}{{"team", "", false}, {"herbs", "", false}, {"diary", "", true}, {"plum", "dev", false}} {
+			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l.name, l.private, false, l.group, ""); err != nil {
+				t.Fatal(l.name, err)
 			}
 		}
 	})
@@ -152,6 +155,11 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		{"bob", "zone-tasks-place=list%3Ateam", "My tasks · team"},
 		{"bob", "zone-tasks-place=list%3Ateam; zone-sharing=1", "My tasks"},
 		{"bob", "zone-tasks-place=list%3Anope", "My tasks"},
+		{"bob", "zone-tasks-place=list%3Aherbs; zone-sharing=1", "My tasks · herbs"},
+		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary", "My tasks · Private / diary*"},
+		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary; zone-sharing=1", "My tasks"},
+		{"bob", "zone-tasks-place=list%3Adev%2Fplum", "My tasks · dev / plum+"},
+		{"bob", "zone-tasks-place=list%3Adev%2Fplum; zone-sharing=1", "My tasks"},
 	} {
 		got, body := at(c.who, "/page/main/p", c.cookies)
 		if got != c.want {

@@ -330,6 +330,23 @@ def test_many_lists_are_folded_and_found_by_name(new_page, wiki):
     expect(page.locator(".lists-rail-rest [aria-current]")).to_be_visible()     # open: it shows one of them
 
 
+def test_folding_tasks_empties_the_find_field_and_keeps_the_current_line(new_page, wiki):
+    page = new_page(viewport=BIG)
+    _many_lists(page)
+    page.goto("/tasks?list=list0")
+    tasks = page.locator('.nav-section[data-section="tasks"]')
+    names, heading = tasks.locator(".lists-rail-name:visible"), tasks.locator(".sidebar-heading")
+    field = page.locator(".lists-rail-filter")
+    before = names.all_inner_texts()
+    field.fill("list3")
+    expect(page.locator(".lists-rail-rest [aria-current]")).to_be_hidden()
+    heading.click()
+    expect(names).to_have_text(["list0"])
+    heading.click()
+    expect(field).to_have_value("")
+    expect(names).to_have_text(before)
+
+
 def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
     page = new_page(viewport=BIG)
     make_list(page, "list0")

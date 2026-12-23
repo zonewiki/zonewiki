@@ -245,7 +245,8 @@ func (sv *Server) tasksLinkPlace(rq *shared.Req) (place, href string) {
 // themselves don't stand (every view but /tasks): My tasks (All tasks for who
 // has none, and in a wiki without lists) with the Tasks link's counts, which
 // are its, and the view the link goes back to (tasksLinkPlace) where that is
-// another, without a number.
+// another, without a number. In sharing mode, which names no space around the
+// page, a list has its line only if it is the main space's.
 func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace {
 	all := TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
 	mine := TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
@@ -256,17 +257,16 @@ func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace
 	}
 	first.Counts = counts
 	out := []TaskPlace{first}
-	if place != first.Key {
-		last := all
-		switch ref, isList := strings.CutPrefix(place, "list:"); {
-		case isList:
-			if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
-				last = sv.listPlace(rq.Who(), l)
-			}
-		case place == tasksyntax.InboxRef:
-			last = sv.inboxPlace(rq.Who())
+	switch ref, isList := strings.CutPrefix(place, "list:"); {
+	case place == first.Key:
+	case isList:
+		if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok && (!rq.Sharing || l.Owner.Shared()) {
+			out = append(out, sv.listPlace(rq.Who(), l))
 		}
-		out = append(out, last)
+	case place == tasksyntax.InboxRef:
+		out = append(out, sv.inboxPlace(rq.Who()))
+	default:
+		out = append(out, all)
 	}
 	for i := range out {
 		out[i].Current = rq.TasksPlace == out[i].Key
@@ -577,7 +577,7 @@ func labelled(names []string, labels map[string]string) []string {
 // spacesLink: the Spaces link of the sidebar, for the made spaces the
 // user is in (MenuSpaces). One space: its home, under its title. Several: a
 // menu of them, and lines for some (shownOf), at's among them. In sharing
-// mode, which names no space around the page, neither: the word Spaces,
+// mode, which names no space around the page, neither: All your spaces,
 // leading to their list, as several do without the menu. at: the place of
 // the view, one the user sees (currentPlace), or none. One of spaces the
 // user was taken off since is left out (spaceLabels).

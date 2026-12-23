@@ -253,6 +253,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLines` in `go/internal/web/views.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
+In sharing mode a made space's list or a private one has no line there, only the main space's; the Tasks link still goes back to it.
 On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`).
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
@@ -359,7 +360,7 @@ The strip has no headings and shows every icon, whatever is folded.
 - **Remembered** in the cookie `zone-nav-folded` (`foldCookie`; The preference cookies in `docs/spec/security.md`), for a year: the folded sections' keys (`private`, `spaces`, `tasks`) joined by dots, cleared when none is.
   The server reads it (`navFolded`) and draws the sections folded, so the first paint is right.
 - A section the view doesn't have (Private spaces in sharing mode) keeps its place in the cookie.
-- More lists, shut by hand over the list on screen, opens as Tasks is folded, so that list's line stays.
+- More lists, shut by hand over the list on screen, opens as Tasks is folded, and its find field is emptied, so that list's line stays.
 - Without scripts a heading does nothing; the sections go by the cookie.
 
 #### Collapsing the sidebar
@@ -707,7 +708,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces line says Spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the row above its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 
