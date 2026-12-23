@@ -22,7 +22,11 @@ import (
 // refuses a folder holding the SQLite store's database, whatever else it
 // holds (OtherStoreError), and passes a git wiki's folder.
 func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
-	st := testStore(t, map[string]string{"index": "# Home\n"})
+	// Never started: the subject is the start's check of the folder.
+	st, err := NewIn(t.TempDir(), map[string]string{"main/index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.WriteWikiFormat(WikiFormat); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +89,7 @@ func openStoreFaked(t *testing.T) (*Store, *openStoreFake) {
 	var db string
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(path string, _ storage.NameRules, _ bool) (storage.Store, error) { db = path; return fake, nil }})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	if db != filepath.Join(st.Cfg.Data, DBName) {
@@ -159,7 +163,11 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 // _assets, the database not taken for a new wiki's files.
 func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
-	st := testStore(t, nil)
+	// Never started: the subject is the start's check of the folder.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	data := t.TempDir()
 	st.Cfg.Data = data
 	for _, name := range append([]string{".zone/", "_assets/", FormatFileName}, DBFiles()...) {
@@ -263,7 +271,11 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 			}
 			return fake, nil
 		}})
-	st := testStore(t, nil)
+	// Never started: the subject is the reads before the pages are opened.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666)) // the fake's database: there
 	broken := io.ErrUnexpectedEOF
@@ -309,7 +321,11 @@ func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	fake := &openStoreReads{topErr: io.ErrUnexpectedEOF}
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) { return fake, nil }})
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666))
 	openStoreMust(t, WriteUnnamedIn(st.Cfg.Data))
@@ -348,11 +364,21 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 			opened = append(opened, s)
 			return s, nil
 		}})
-	if testStore(t, nil); len(opened) != 0 {
+	// Never started (here and below): the subject is the handles NewIn and
+	// OpenPages open and close, counted.
+	newStore := func(pages map[string]string) *Store {
+		t.Helper()
+		st, err := NewIn(t.TempDir(), pages, "", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if newStore(nil); len(opened) != 0 {
 		t.Fatalf("no pages, yet %d stores opened", len(opened))
 	}
-	st := testStore(t, map[string]string{"a": "# A\n"})
-	if len(opened) != 1 || opened[0].closed != 1 || len(opened[0].landings) != 1 || len(opened[0].landings[0].Writes) != 1 || opened[0].landings[0].Writes[0].Rel != "a.md" {
+	st := newStore(map[string]string{"main/a": "# A\n"})
+	if len(opened) != 1 || opened[0].closed != 1 || len(opened[0].landings) != 1 || len(opened[0].landings[0].Writes) != 1 || opened[0].landings[0].Writes[0].Rel != "main/a.md" {
 		t.Fatalf("NewIn's pages: %d opened, %+v", len(opened), opened[0])
 	}
 	if st.Cfg.Caps != openStore.Caps {
@@ -368,10 +394,10 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 		t.Errorf("%d opened; closed %d and %d times, want once each", len(opened), opened[1].closed, opened[2].closed)
 	}
 	set(t, &openStore, nil)
-	git := testStore(t, nil)
+	git := newStore(nil)
 	git.OpenPages(rules)
 	git.ClosePages()
-	if _, err := storage.Exists(context.Background(), git.OpenPages(rules), "a"); err != nil {
+	if _, err := storage.Exists(context.Background(), git.OpenPages(rules), "main/a"); err != nil {
 		t.Errorf("the git store after ClosePages: %v", err)
 	}
 }
@@ -382,23 +408,23 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 // opened, is an error, never "no writer".
 func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	st, fake := openStoreFaked(t)
-	st.repoOf("").drafts.NoteDraft(st.Cfg.Data, "p.md", "mallory", nil)
+	st.repoOf("").drafts.NoteDraft(st.Cfg.Data, "main/p.md", "mallory", nil)
 	since := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writers: []string{"alice"}, Since: since}, {Rel: "h.md", How: storage.Changed}}
-	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
+	fake.unversioned = []storage.Unversioned{{Rel: "main/p.md", How: storage.Changed, Writers: []string{"alice"}, Since: since}, {Rel: "main/h.md", How: storage.Changed}}
+	if w, err := st.Writer("main/p.md"); w != "alice" || err != nil {
 		t.Errorf("p's writer: %q, %v", w, err)
 	}
-	if w, err := st.Writer("h.md"); w != "" || err != nil {
+	if w, err := st.Writer("main/h.md"); w != "" || err != nil {
 		t.Errorf("a hand edit's writer: %q, %v", w, err)
 	}
-	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"p.md": "alice"}) {
+	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"main/p.md": "alice"}) {
 		t.Errorf("writers: %v, %v", ws, err)
 	}
-	if ds, err := st.Drafts(); err != nil || !maps.EqualFunc(ds, map[string]storage.Unversioned{"p.md": {Rel: "p.md", Writers: []string{"alice"}, Since: since}}, func(a, b storage.Unversioned) bool { return reflect.DeepEqual(a, b) }) {
+	if ds, err := st.Drafts(); err != nil || !maps.EqualFunc(ds, map[string]storage.Unversioned{"main/p.md": {Rel: "main/p.md", Writers: []string{"alice"}, Since: since}}, func(a, b storage.Unversioned) bool { return reflect.DeepEqual(a, b) }) {
 		t.Errorf("drafts: %v, %v", ds, err)
 	}
 	fake.unErr = errors.New("the history failed")
-	if _, err := st.Writer("p.md"); err == nil {
+	if _, err := st.Writer("main/p.md"); err == nil {
 		t.Error("a failed history's writer read as none")
 	}
 	if _, err := st.Writers(); err == nil {
@@ -407,13 +433,17 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	if _, err := st.Drafts(); err == nil {
 		t.Error("a failed history's drafts read as none")
 	}
-	unopened := testStore(t, nil)
+	// Never started: a store never opened.
+	unopened, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	unopened.Cfg.Caps = openStore.Caps
 	if _, err := unopened.Writers(); err == nil {
 		t.Error("the writers of a store not opened read as none")
 	}
-	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
-	if w, _, _ := st.repoOf("").drafts.DraftOf(st.Cfg.Data, "q.md"); len(w) != 0 {
+	st.NoteDraft(filepath.Join(st.Cfg.Data, "main", "q.md"), "bob")
+	if w, _, _ := st.repoOf("").drafts.DraftOf(st.Cfg.Data, "main/q.md"); len(w) != 0 {
 		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
 	}
 }
@@ -463,7 +493,7 @@ func TestAStoreOtherThanGitsUsageIsItsFilesOnDisk(t *testing.T) {
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			return &openStoreSized{openStoreFake: &openStoreFake{}, size: 10}, nil
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	for name, n := range map[string]int{DBName: 5000, DBName + "-wal": 700} {
 		if err := os.WriteFile(filepath.Join(st.Cfg.Data, name), make([]byte, n), 0o666); err != nil {

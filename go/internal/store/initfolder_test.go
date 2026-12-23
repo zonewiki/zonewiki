@@ -21,7 +21,12 @@ func initFolderStore(t *testing.T, files ...string) *Store {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	// Never started: --init takes the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	st.Cfg.Init = true
 	for _, e := range startFolderRoot(t, st) {

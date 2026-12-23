@@ -14,7 +14,7 @@ import (
 // that sorts by its time; the 501st is dropped and said so.
 func TestSpoolMail(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
 	set(t, &st.Clock, func() time.Time { return at })
 	if err := st.SpoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {

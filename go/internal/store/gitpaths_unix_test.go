@@ -53,7 +53,7 @@ func storeLongNamedFiles(t *testing.T, root, rel string, text func(i int) string
 
 // tracked: how many files git has under rel.
 func tracked(st *Store, rel string) int {
-	return strings.Count(st.RunGit("ls-files", "-z", "--", rel).Stdout, "\x00")
+	return strings.Count(st.repoOf("main").RunGit("ls-files", "-z", "--", rel).Stdout, "\x00")
 }
 
 // A commit of more files than fit on git's command line (the upgrade's
@@ -61,13 +61,11 @@ func tracked(st *Store, rel string) int {
 // git is handed the paths on its standard input or in shares that fit.
 func TestACommitTakesMoreFilesThanACommandLine(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Skip("no git")
-	}
-	dir := filepath.Join(st.Cfg.Data, "many")
-	paths := storeLongNamedFiles(t, st.Cfg.Data, "many", func(i int) string { return fmt.Sprintf("# Page %d\n", i) })
+	root := filepath.Join(st.Cfg.Data, "main") // the repository: git is handed paths from it
+	dir := filepath.Join(root, "many")
+	paths := storeLongNamedFiles(t, root, "many", func(i int) string { return fmt.Sprintf("# Page %d\n", i) })
 	if err := st.GitCommit("", "Add many pages", paths...); err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +99,8 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			st := testStore(t, nil)
+			st := startedGitStore(t, nil)
 			st.Cfg.Caps.History = true
-			if err := st.GitSetup(); err != nil {
-				t.Skip("no git")
-			}
 			names := slices.Clone(odd)
 			for i := range c.filler {
 				names = append(names, fmt.Sprintf("filler-%03d.md", i))
@@ -119,7 +114,7 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 			}
 			var paths []string
 			for _, name := range append(slices.Clone(names), "a.md", "x.md", "-.md") {
-				p := filepath.Join(st.Cfg.Data, name)
+				p := filepath.Join(st.Cfg.Data, "main", name)
 				if err := os.WriteFile(p, []byte("# "+name+"\n"), 0o666); err != nil {
 					t.Fatal(err)
 				}
@@ -129,7 +124,7 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 			if err := st.GitCommit("", "Add odd pages", paths[:len(names)]...); err != nil {
 				t.Fatal(err)
 			}
-			out := st.RunGit("show", "-z", "--name-only", "--format=", "HEAD").Stdout
+			out := st.repoOf("main").RunGit("show", "-z", "--name-only", "--format=", "HEAD").Stdout
 			got := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 			for _, name := range odd {
 				if !slices.Contains(got, name) {

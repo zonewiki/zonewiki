@@ -46,7 +46,7 @@ func TestLockFolderOfAMissingFolderIsNoRefusal(t *testing.T) {
 // store (a test's second start), keeps the one it has; another store of
 // the same folder is refused.
 func TestTakeFolderLockKeepsItOnTheStore(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	if err := st.TakeFolderLock(); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestTakeFolderLockKeepsItOnTheStore(t *testing.T) {
 	if err := st.TakeFolderLock(); err != nil {
 		t.Errorf("the same store again: %v", err)
 	}
-	other := testStore(t, nil)
+	other := startedStore(t, nil)
 	other.Cfg = st.Cfg
 	if err := other.TakeFolderLock(); !errors.Is(err, ErrFolderTaken) {
 		t.Errorf("another store of the folder: %v", err)

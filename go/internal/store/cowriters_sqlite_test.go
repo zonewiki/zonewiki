@@ -42,7 +42,7 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 			}
 			return s, nil
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
 	rules := storage.NameRules{Page: func(string) bool { return true }}
 	st.OpenPages(rules)

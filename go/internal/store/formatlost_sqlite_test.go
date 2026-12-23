@@ -36,7 +36,11 @@ func TestFormatRefusalOnAnotherStoreNamesTheGitBuild(t *testing.T) {
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	for format, says := range map[string]string{"3\n": "run zonewiki format of the build with the git store", "2\n": runsOn08} {
 		dir := formatRefusalWiki(t, format, "", false)
-		st := testStore(t, nil)
+		// Never started: the subject is the folder before its start.
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
 		cfg := *st.Cfg
 		cfg.Data = dir
 		for who, err := range map[string]error{"TakeFolder": st.TakeFolder(&cfg), "FormatRefusalIn": FormatRefusalIn(dir)} {

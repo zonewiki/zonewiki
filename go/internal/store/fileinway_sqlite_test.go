@@ -26,7 +26,7 @@ func TestASQLitePagePastAFileIsNoName(t *testing.T) {
 			}
 			return s, err
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	pages := st.OpenPages(storage.NameRules{Page: all, File: all})
 	raw := "raw"
 	if _, err := st.LandWrites(context.Background(), Landing{Message: "Add raw", Writes: []storage.Write{{Rel: "main/raw", Text: &raw}}}); err != nil {

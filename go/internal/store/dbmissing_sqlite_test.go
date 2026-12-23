@@ -26,7 +26,11 @@ func dbMissingStore(t *testing.T) *Store {
 			}
 			return s, err
 		}})
-	st := testStore(t, nil)
+	// Never started: the subject is a new wiki's first start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Caps = openStore.Caps
 	return st
 }

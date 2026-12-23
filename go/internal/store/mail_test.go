@@ -100,7 +100,7 @@ func (e envMap) get(k string) string { return e[k] }
 
 func TestSendMail(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	s := startStoreSMTP(t, false)
 	if err := st.SendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestSendMail(t *testing.T) {
 
 func TestSendMailWantsSTARTTLS(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	s := startStoreSMTP(t, false)
 	err := st.SendMail(s.config("starttls"), "ann@example.org", "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "doesn't offer STARTTLS") {
@@ -138,7 +138,7 @@ func TestSendMailWantsSTARTTLS(t *testing.T) {
 }
 
 func TestSendMailServerDown(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	ln.Close()

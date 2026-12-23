@@ -281,7 +281,11 @@ func TestFormatCutOffOneCheck(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := formatRefusalWiki(t, c.format, c.journal, c.key)
 			want := FormatRefusalIn(dir)
-			st := testStore(t, nil)
+			// Never started: the subject is the folder before its start.
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			if err != nil {
+				t.Fatal(err)
+			}
 			st.FormatRefusal = FormatRefusalIn
 			cfg := *st.Cfg
 			cfg.Data = dir
@@ -325,7 +329,11 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "home.md, spaces/") {
 		t.Fatalf("FormatRefusalIn = %v, want %q", err, want)
 	}
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, newErr := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if newErr != nil {
+		t.Fatal(newErr)
+	}
 	st.FormatRefusal = FormatRefusalIn
 	cfg := *st.Cfg
 	cfg.Data = dir
@@ -442,7 +450,11 @@ func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st := testStore(t, nil)
+		// Never started: the subject is the folder before its start.
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
 		cfg := *st.Cfg
 		cfg.Data = dir
 		for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg), "FormatCutOffIn": FormatCutOffIn(dir)} {
@@ -475,7 +487,11 @@ func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
 			if err := os.WriteFile(FormatPathIn(dir), []byte(n+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			st := testStore(t, nil)
+			// Never started: the subject is the folder before its start.
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			if err != nil {
+				t.Fatal(err)
+			}
 			cfg := *st.Cfg
 			cfg.Data = dir
 			for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg)} {
@@ -516,7 +532,11 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(zone, "secret_key")); !os.IsPermission(err) {
 		t.Skip("a folder without permissions can still be looked into (root)")
 	}
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Data = dir
 	if err := st.NewWikiError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
 		t.Errorf("NewWikiError = %v, want refused: the session key can't be looked for", err)
@@ -541,7 +561,11 @@ func TestFormatRefusalInLostFormatFile(t *testing.T) {
 	if !formatRefusalSame(err, want) {
 		t.Fatalf("FormatRefusalIn = %v, want %v", err, want)
 	}
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.FormatRefusal = FormatRefusalIn
 	cfg := *st.Cfg
 	cfg.Data = dir
@@ -573,7 +597,11 @@ func TestNewWikiErrorFormatStageFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "home.md"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Data = dir
 	if err := st.NewWikiError(); err == nil {
 		t.Errorf("NewWikiError = nil, want refused: a folder at .zone/format is no format file")

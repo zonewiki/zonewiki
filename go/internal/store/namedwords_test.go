@@ -185,7 +185,11 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 		want  bool
 		fails bool
 	}{{"", true, false}, {"1\n", false, true}, {"2\n", false, true}, {"3\n", false, true}, {"4\n", false, false}, {"4 unnamed\n", true, false}, {"4 un\n", false, true}} {
-		st := testStore(t, nil)
+		// Never started: the subject is the folder before its start.
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if c.text != "" {
 			namedWordsWrite(t, st, FormatFileName, c.text)
 		}
@@ -201,7 +205,11 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 // never --init, which refuses such a folder. A .git alone gets it from
 // the root's own check; one that can't be looked at is an error.
 func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
-	st := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(st.Cfg.Data); err != nil || os.Mkdir(st.Cfg.Data, 0o777) != nil {
 		t.Fatal("the folder isn't empty")
 	}

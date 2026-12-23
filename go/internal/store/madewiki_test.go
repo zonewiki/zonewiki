@@ -29,7 +29,12 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 		if kind, err := st.StartKind(); kind != NameNow || err != nil {
 			t.Errorf("%v: StartKind %v, %v; want NameNow", files, kind, err)
 		}
-		again := testStore(t, nil)
+		// Never started: the next start's store, on the folder before that start.
+		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { settleStore(again) })
 		again.Cfg = st.Cfg
 		withUsers(t, again, "alice")
 		if err := again.TakeFolder(again.Cfg); err != nil {
@@ -89,7 +94,12 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 		if err := os.Remove(filepath.Join(st.Cfg.Data, OldFormatFileName)); err != nil {
 			t.Fatal(err)
 		}
-		again := testStore(t, nil)
+		// Never started: the next start's store, on the folder before that start.
+		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { settleStore(again) })
 		again.Cfg = st.Cfg
 		withUsers(t, again, "alice")
 		if err := again.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {

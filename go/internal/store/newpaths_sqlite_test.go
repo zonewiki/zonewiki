@@ -88,7 +88,11 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 			t.Errorf("%s made on a SQLite wiki", git)
 		}
 	}
-	old := testStore(t, nil)
+	// Never started: the subject is the folder before its start.
+	old, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(oldFormatPathIn(old.Cfg.Data), []byte("3\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
