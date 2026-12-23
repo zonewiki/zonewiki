@@ -110,7 +110,7 @@ func newSpaceNameOf(text string) (string, error) {
 // SpaceNameTaken: no new space may have the name, for good: a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
 // spaces/ (FolderLies: in a store per space anything at its place on the
-// disk), the history holds anything under spaces/<name>/, a connection's
+// disk), the history holds anything under <name>/, a connection's
 // limit or a watch names it, or an open intent or an adopt cut off holds
 // it (keyHeld). What the history holds there is read by who is in the
 // space of that name (HistoryPlaceOf), so a new space on such a name would
@@ -787,7 +787,7 @@ func (sps *Spaces) LeaveSpaceOp(user access.Asker, name string) error {
 // naming a user or group there is; refused for a name no space can have,
 // or one that is taken (SpaceNameTaken), and while the spaces' files can't
 // be listed (spaceFilesAwayOnHost). With folderExists the space is
-// made on its folder in spaces/, which lies there without a space's file
+// made on its folder, which lies there without a space's file
 // (FoldersNoSpace): what is in it, and its history, become the members';
 // refused where there is no such folder or the name is taken otherwise
 // (FolderFreeToTake). Without it, such a folder takes the name as any
@@ -819,7 +819,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	return name, sps.writeNewSpace("", name, "", entries, nil)
 }
 
-// spaceFolderHolds: the space's folder (SpaceFolder: spaces/<name>, or <name> alone) lies there as a folder, as
+// spaceFolderHolds: the space's folder (SpaceFolder: <name>/) lies there as a folder, as
 // the store tells: holding something (FolderUse), or empty where a disk
 // keeps one, which takes the name (FolderLies, the store's Taken) and so
 // is one to take (docs/spec/users.md). Taken folds case, so an empty one
@@ -870,7 +870,7 @@ func (sps *Spaces) spacePathOtherCase(rel string) bool {
 	return false
 }
 
-// FolderFreeToTake: the space's folder (SpaceFolder: spaces/<name>, or <name> alone) lies there, exactly so, and
+// FolderFreeToTake: the space's folder (SpaceFolder: <name>/) lies there, exactly so, and
 // nothing but it and its history takes the name (nameFreeButFolder).
 func (sps *Spaces) FolderFreeToTake(name string) bool {
 	return sps.spaceFolderHolds(name) && sps.nameFreeButFolder(name) == nil
