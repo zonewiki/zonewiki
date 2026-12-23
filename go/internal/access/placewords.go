@@ -307,19 +307,22 @@ func (ac *Access) privateTitle(p place.Place) string {
 }
 
 // MarkLabel: what the space p is called in a page's mark, its crumb and
-// the Private menu, for user: its title (SpaceTitle), and where that is
-// also the main space's or another space's user is in (a made or a private
-// one, the personal space's Private among them) its name too ("The garden
+// the menus, for user: its title (SpaceTitle), and where that is also the
+// title of another space user is in (the main one, a made or a private one,
+// the personal space's Private among them) its name too ("The garden
 // (garden)", "Private (work)"), as a title is anyone's to give and a space
 // made to look like another is seen for what it is; and where it is
-// another's title and name (namedLabel), so no two show one label.
+// another's title and name (namedLabel), so no two show one label. A space
+// they aren't in counts for nothing, the main one too: the name added
+// would tell them its title.
 func (ac *Access) MarkLabel(p place.Place, user Asker) string {
 	label := ac.SpaceTitle(p)
 	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || p.Space == "") {
 		return label
 	}
 	others := append(ac.SpacePlaces(user), ac.PrivatePlaces(user)...)
-	if !strings.EqualFold(label, ac.mainTitle()) && !slices.ContainsFunc(others, func(q place.Place) bool {
+	asMain := ac.Sees(place.Everyone(), user) && strings.EqualFold(label, ac.mainTitle())
+	if !asMain && !slices.ContainsFunc(others, func(q place.Place) bool {
 		return q != p && (strings.EqualFold(label, ac.SpaceTitle(q)) || strings.EqualFold(label, ac.namedLabel(q)))
 	}) {
 		return label

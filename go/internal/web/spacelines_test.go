@@ -3,10 +3,12 @@ package web
 import (
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -226,6 +228,106 @@ func TestASpaceThatCantBeReadHasNoLine(t *testing.T) {
 	}
 }
 
+// Whose a line is, asked in each view: a space just ended or that just
+// dropped its reader is gone from the next one, a viewer has the lines of
+// the spaces they are in, an admin none of those they aren't in, and who is
+// outside the main space isn't told its title, by a line of theirs either.
+func TestALineIsThereForWhoIsInTheSpaceNow(t *testing.T) {
+	const apple, cedar = "title = Apple tree\nmembers = ", "title = Merger plans\nmembers = alice:owns\n"
+	const rest = "beech · cedar · douglas · elm · fir · All your spaces" + spaceLinesPrivate
+	for _, c := range []struct {
+		what, who, space, file, want string
+		not                          []string
+	}{
+		{"ended", "alice", "apple", apple + "alice:owns, bob:writes\nended = yes\n", rest, []string{"Apple", "/groups/apple"}},
+		{"taken off", "alice", "apple", apple + "bob:owns\n", rest, []string{"Apple", "/groups/apple"}},
+		{"a viewer in two", "vera", "apple", apple + "alice:owns, vera:reads\n", "Apple tree · elm · All your spaces", []string{"gum", "quince", "beech", "/groups/fir"}},
+		{"an admin outside", "root", "apple", apple + "alice:owns\n", "Private", []string{"/groups/apple", "Apple", "quince", "beech"}},
+		{"outside the main space", "alice", "main", "title = Merger plans\nmembers = bob:owns\n", "Apple tree · beech · Merger plans · douglas · elm · All your spaces" + spaceLinesPrivate, []string{"(cedar)</span>"}},
+	} {
+		wk, get := spaceLinesAndRoles(t)
+		if _, before := get("alice", "/notes", "zone-recent-spaces=apple"); !strings.HasPrefix(before, "Apple tree · ") {
+			t.Fatalf("%s: before it %s", c.what, before)
+		}
+		if c.space == "main" {
+			gitDoorSpaceFile(t, wk, "cedar", cedar)
+		}
+		gitDoorSpaceFile(t, wk, c.space, c.file)
+		path := "/page/main/index"
+		if c.space == "main" {
+			path = "/notes" // no page of the main space is theirs
+		}
+		page, got := get(c.who, path, "zone-recent-spaces=apple.gum")
+		if got != c.want {
+			t.Errorf("%s: %s\nwant %s", c.what, got, c.want)
+		}
+		nav, _, _ := strings.Cut(page, "<main")
+		for _, not := range c.not {
+			if strings.Contains(nav, not) {
+				t.Errorf("%s: %s is around the page", c.what, not)
+			}
+		}
+	}
+}
+
+// spaceLinesAndRoles: spaceLines with vera, a viewer in elm, and root, an
+// admin in no space.
+func spaceLinesAndRoles(t *testing.T) (*wiki.Wiki, func(user, path, cookies string) (page, lines string)) {
+	t.Helper()
+	wk, get := spaceLines(t)
+	s := wk.Store.Settings()
+	s.Users["vera"] = &wiki.User{Name: "vera", Role: people.RoleViewer}
+	s.Users["root"] = &wiki.User{Name: "root", Role: people.RoleAdmin}
+	gitDoorSpaceFile(t, wk, "elm", "members = alice:owns, vera:reads\n")
+	return wk, get
+}
+
+// A page, a folder or a history address of a space its reader isn't in, or
+// that has ended, is as one of a name that doesn't exist: the whole answer,
+// a 404 without a sidebar, and the sidebar as it is drawn for the address,
+// should an answer there come with one (as sharing mode's Hidden page does):
+// the wiki's, as for a page of the main space.
+func TestAHiddenSpacesAddressIsAsNoSpaces(t *testing.T) {
+	wk, _ := spaceLinesAndRoles(t)
+	gitDoorSpaceFile(t, wk, "fir", "title = Shut quince\nmembers = alice:owns, vera:reads\nended = yes\n")
+	sv := web(wk)
+	h := sv.NewHandler()
+	gatesDo(t, h, "GET", "localhost:5000", "/login", nil, nil) // fir's file taken up
+	at := func(who, path string) (answer, drawn string) {
+		cookies := gateSession(t, wk, who).String() + "; zone-recent-spaces=gum.fir.apple"
+		w := gatesDo(t, h, "GET", "localhost:5000", path, http.Header{"Cookie": {cookies}}, nil)
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "localhost:5000"
+		r.Header.Set("Cookie", cookies)
+		page := httptest.NewRecorder()
+		rq := sv.newReq(r)
+		rq.User = access.AsUser(who)
+		sv.hiddenPageView(page, rq)
+		return strconv.Itoa(w.Code) + " " + w.Body.String(), page.Body.String()
+	}
+	for who, theirs := range map[string]string{"alice": "All your spaces", "vera": "elm", "root": "Private"} {
+		_, wikis := at(who, "/page/main/index")
+		for _, path := range []string{"/page/NAME/index", "/page/NAME/sub/p", "/history/NAME/index", "/folder/NAME", "/folder/NAME/sub"} {
+			answer, drawn := at(who, strings.ReplaceAll(path, "NAME", "nope"))
+			if !strings.HasPrefix(answer, "404 ") || !strings.Contains(drawn, `<div class="sidebar-places">`) || !strings.Contains(drawn, `<span class="module-label">`+theirs+"</span>") {
+				t.Errorf("%s at %s of no space: %.40q, or not their sidebar", who, path, answer)
+			}
+			if drawn != wikis {
+				t.Errorf("%s at %s of no space: the sidebar isn't the wiki's", who, path)
+			}
+			for _, name := range []string{"gum", "fir"} {
+				gotAnswer, gotDrawn := at(who, strings.ReplaceAll(path, "NAME", name))
+				if gotAnswer != answer {
+					t.Errorf("%s at %s of %s: %.40q, want %.40q", who, path, name, gotAnswer, answer)
+				}
+				if gotDrawn != drawn {
+					t.Errorf("%s at %s of %s: the sidebar differs from that of no space", who, path, name)
+				}
+			}
+		}
+	}
+}
+
 // Sharing mode names no space around the page, made or private, one or
 // several, on a page of one either: the words Spaces and Private alone.
 func TestSharingModeHasNoSpacesLine(t *testing.T) {
@@ -259,9 +361,10 @@ func TestSharingModeHasNoSpacesLine(t *testing.T) {
 	}
 }
 
-// The lines cost a view nothing more: what draws them asks the access code
-// what it asked before them (whose spaces, where a place is, its words) and
-// the store nothing but its layout: no page, list or count is read for one.
+// What draws the lines asks the access code alone (whose spaces, where a
+// place is, its words) and the store nothing but its layout: no page, list
+// or count is read for one. They aren't free: MarkLabel gathers the user's
+// other spaces anew for each line, and for each private space in its menu.
 // The test reads the source, function by function.
 func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 	text, err := os.ReadFile("views.go")

@@ -1,9 +1,12 @@
 package access
 
 import (
+	"os"
 	"strings"
 	"testing"
 
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/textsearch"
 )
 
@@ -108,5 +111,65 @@ func TestNoTitleMakesTwoSpacesShowOneLabel(t *testing.T) {
 			t.Errorf("%s and %s both show %q", other, slug, label)
 		}
 		labels[label] = slug
+	}
+}
+
+// The main space's title counts among the titles a label is told apart from
+// only for who is in it: with a space of the same title someone outside it
+// would learn that it is right. So for one its list leaves out, with it off
+// for all but its owners, through a connection not given it, and where its
+// file can't be read or isn't there, which takes in no one.
+func TestALabelTellsTheMainSpacesTitleToItsPeopleOnly(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "plans", "title = Merger plans\nmembers = alice, bob, dana\n")
+	for _, who := range []string{"alice", "bob", "dana"} {
+		writeSpace(t, ac, "~"+who+"/own", "title = merger Plans\n")
+	}
+	alice, bob, dana := AsUser("alice"), AsUser("bob"), AsUser("dana")
+	for _, c := range []struct {
+		main string
+		user Asker
+		in   bool
+	}{
+		{"title = Merger plans\nmembers = everyone, admins:owns\n", bob, true},
+		{"title = Merger plans\nmembers = @dev, admins:owns\n", alice, true},
+		{"title = Merger plans\nmembers = @dev, admins:owns\n", bob, false},
+		{"title = Merger plans\nmembers = admins:owns\n", dana, true},
+		{"title = Merger plans\nmembers = admins:owns\n", alice, false},
+		{"title = Merger plans\nmembers = everyone, admins:owns\n", bob.WithSpaces([]string{"plans"}), false},
+		{"title = Merger plans\nmembers = everyone\nmembers = what is this\n", bob, false},
+	} {
+		writeSpace(t, ac, place.MainSpaceFile, c.main)
+		if got := ac.Sees(place.Everyone(), c.user); got != c.in {
+			t.Fatalf("%q: %s is in the main space: %v", c.main, c.user.Name, got)
+		}
+		// Each space asked while the other isn't there: they have one title.
+		for slug, other := range map[string]string{"plans/x": "~" + c.user.Name + "/own", "~/" + c.user.Name + "/own/x": "plans"} {
+			text, err := os.ReadFile(ac.StatePath(people.SpaceFilesDir, other))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, members, _ := strings.Cut(string(text), "\n")
+			writeSpace(t, ac, other, "title = Other\n"+members)
+			p := ac.PlaceOf(slug)
+			want := ac.SpaceTitle(p)
+			if c.in {
+				want = ac.namedLabel(p)
+			}
+			crumb, _ := ac.PlaceCrumb(p, c.user)
+			if got := ac.MarkLabel(p, c.user); got != want || ac.PageMark(slug, c.user).Label != want || ac.Sees(p, c.user) && crumb.Label != want {
+				t.Errorf("main %q, %s at %s: label %q, mark %q, crumb %q, want %q", c.main, c.user.Name, slug, got, ac.PageMark(slug, c.user).Label, crumb.Label, want)
+			}
+			writeSpace(t, ac, other, string(text))
+		}
+	}
+	// Without its file it is called Wiki, and is no one's.
+	if err := os.Remove(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, ac, "plans", "title = Wiki\nmembers = bob\n")
+	if got := ac.MarkLabel(ac.PlaceOf("plans/x"), bob); ac.Sees(place.Everyone(), bob) || got != "Wiki" {
+		t.Errorf("without the main space's file: %q", got)
 	}
 }

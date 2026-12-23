@@ -261,7 +261,7 @@ A page says in the row above its title who sees it (`.page-seen`, the file row's
 **The lock means a private space, and only that**, and is drawn from what the place is (`PlaceSign`), never read out of its title: a shared space titled "🔒 Team" keeps those characters as text beside its own sign, or beside none where shared spaces have none (Move to space…, a section of By list).
 A made space whose list so far takes in only you keeps the people, and says so ("Recipes: only you so far"), as its row on **Spaces** does.
 A made space and a private one are named by their title, their name where they have none.
-Where its title is also the main space's, or that of another space you are in, the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
+Where another space you are in has that title too, the main space's counting only if you are in it (the name would tell you its title), the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
 The words lead to the space's home.
 After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
