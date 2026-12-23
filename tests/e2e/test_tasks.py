@@ -1388,7 +1388,7 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
 def test_list_switcher_is_a_capsule_of_pills(page, wiki):
     # One capsule with a border holding pills without one, the current pill
     # shaded. More, the last pill, is one of them.
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     make_list(page, "shop", pin=True)
     make_list(page, "work")
     page.goto("/tasks?list=shop")
@@ -1409,7 +1409,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     # /tasks opens with the switcher above the heading: the lists by name
     # pinned lists as pills, then More with the others and All tasks; its
     # counts follow the task app's writes.
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     list_page(page, wiki, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=shop view=today pin=1]]\n")
     today_tabs(page, "task")
@@ -2635,7 +2635,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     # /tasks?list=inbox: the tasks in no list, the second pill of the
     # switcher (they are in My tasks too, which counts them). A task added
     # there is in no list, and one filed into a list leaves.
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     make_list(page, "groceries", pin=True)
     page.request.post("/api/tasks", data={"title": "Loose end", "due_date": date.today().isoformat()})
     page.request.post("/api/tasks", data={"title": "Oat milk", "list": "groceries"})
@@ -4508,7 +4508,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     # With users, c t starts in the user's Inbox, whatever she pinned: a task
     # nobody chose a place for is not everyone's, and the dialog says who
     # sees it. It is in her My tasks and on her Inbox's pill; bob sees nothing of it.
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team", pin=True)
@@ -7862,7 +7862,7 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
     """A pinned list's pill dragged to another place in the row: the pins in
     that order, kept without the page loading again (the order is all a pin
     has)."""
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     for name in ("a", "b", "c"):
         make_list(page, name, pin=True)
     make_list(page, "quiet")
@@ -7897,7 +7897,7 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
 def test_more_finds_a_list_by_name_and_marks_new_ones(page, wiki):
     """With many lists More has a field that filters them by name; a list
     this browser hasn't shown before is marked new until More is opened."""
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     for i in range(8):
         make_list(page, f"list{i}")
     make_list(page, "garden")

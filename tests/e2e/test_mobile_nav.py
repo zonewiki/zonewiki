@@ -664,7 +664,7 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
 def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     # Tasks, a list from the switcher, the wiki, Tasks again: the list, not
     # My tasks; on the phone's tab bar and with g t as well.
-    page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
+    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
     make_list(page, "shop", pin=True)
     make_list(page, "work")
     wiki.write("main/garden", "# Garden\n")

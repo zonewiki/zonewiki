@@ -62,8 +62,8 @@ func draftNoteAutoSave(t *testing.T, sv *Server, user, slug, text string) {
 	}
 }
 
-// draftNoteRow: sv's file row of slug for rq, in the view (commits) or
-// the editor.
+// draftNoteRow: what sv says of slug's file for rq (fileRow), in the view
+// (commits) or the editor.
 func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRowView {
 	return sv.fileRow(rq, pageFrame{Slug: slug}, sv.wk.Access.PagePathKey(slug), "# "+slug+"\n", commits)
 }
