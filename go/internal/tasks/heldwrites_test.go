@@ -1,12 +1,11 @@
 package tasks
 
-// A task's files under a change of the settings held back by a request
-// running (whileHeld).
+// A task's files under a change of the settings a request runs across
+// (acrossChange).
 
 import (
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -20,26 +19,23 @@ func heldWiki(t *testing.T) (*Tasks, string) {
 	return cn, path
 }
 
-// whileHeld: change is made while a request is held open (BeginRequest),
-// so it waits for that request; check is asked then, before it ends. As it
-// returns the change is in effect; it gives the settings from before, those
-// a request running across the change was let in under (Asker.Since).
-func whileHeld(t *testing.T, cn *Tasks, change, check func()) (before *people.Settings) {
+// acrossChange: change is made and in effect as this returns, whatever
+// runs; across gives an asker of a request let in before it (Asker.Since).
+func acrossChange(t *testing.T, cn *Tasks, change func()) (across func(access.Asker) access.Asker) {
 	t.Helper()
-	before = cn.Settings()
-	cn.BeginRequest()
-	defer cn.EndRequest()
+	before := cn.Settings()
 	change()
-	if cn.Settings() != before || cn.LatestSettings() == before {
-		t.Fatal("the change isn't waiting for the request held open")
+	if cn.Settings() == before {
+		t.Fatal("the change isn't in effect")
 	}
-	check()
-	return before
+	return func(user access.Asker) access.Asker {
+		user.Since = before
+		return user
+	}
 }
 
-// A task's files follow its place under a change waiting: bob, taken off
-// recipes, uploads to a task of its list no more, while he still sees the
-// files until the swap.
+// A task's files follow its place at once: bob, taken off recipes, uploads
+// to a task of its list no more and sees its files no more.
 func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	t.Parallel()
 	cn, _ := heldWiki(t)
@@ -53,15 +49,13 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	if cn.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}
-	bob.Since = whileHeld(t, cn, func() { writeSpace(t, cn, "recipes", "members = alice:owns\n") }, func() {
+	across := acrossChange(t, cn, func() { writeSpace(t, cn, "recipes", "members = alice:owns\n") })
+	for _, bob := range []access.Asker{bob, across(bob)} {
 		if cn.MayUpload(bob, files) == nil {
 			t.Error("bob, taken off recipes, uploads to a task of its list")
 		}
-		if !cn.Sees(files, bob) {
-			t.Error("what bob reads changed before the swap")
+		if cn.Sees(files, bob) {
+			t.Error("bob, taken off recipes, sees the files of a task of its list")
 		}
-	})
-	if cn.MayUpload(bob, files) == nil {
-		t.Error("bob, taken off recipes, uploads in a request let in before the swap")
 	}
 }

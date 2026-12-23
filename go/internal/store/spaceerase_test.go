@@ -572,7 +572,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
 	must(0, os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("journal"))), []byte("title = Journal\n"), 0o600))
 	s := st.Settings().WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), st.Settings().Spaces()))
-	st.tookSettings(st.swapSettings(s), s)
+	st.PutInEffect(s)()
 	for _, rel := range []string{"~/alice/journal/j.md", "journal/x.md"} {
 		if _, err := firstWriteLand(t, st, rel, "# j\n"); err != nil {
 			t.Fatal(err)

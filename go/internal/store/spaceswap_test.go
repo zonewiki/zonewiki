@@ -6,10 +6,8 @@ package store
 
 import (
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -24,29 +22,20 @@ func spaceSwapNow(st *Store) error {
 	return err
 }
 
-// SwapSpacesNow puts the change waiting for a request in flight in effect
-// now, with the spaces' files as they are, and the request's end puts
-// nothing back: not a deleted space's file the change was read with.
-func TestSwapSpacesNowTakesTheWaitingChange(t *testing.T) {
+// SwapSpacesNow puts the spaces' files as they are in effect, with the
+// rest of the settings in effect.
+func TestSwapSpacesNowTakesTheSpacesFiles(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if st.Settings().Spaces().Space("dev") == nil {
+	before := st.Settings()
+	if before.Spaces().Space("dev") == nil {
 		t.Fatal("dev has no file")
 	}
-	st.BeginRequest()
-	users := maps.Clone(st.Settings().Users)
-	users["dave"] = &User{Name: "dave"}
-	st.BetweenRequests(st.Settings().WithUsers(users))
 	must(0, os.WriteFile(st.StatePath(people.SpaceFilesDir, "dev"), []byte("ended = erased\nlists = todo\n"), 0o600))
 	if err := spaceSwapNow(st); err != nil {
 		t.Fatal(err)
 	}
-	now := st.Settings()
-	if now.Users["dave"] == nil || st.LatestSettings() != now || !now.Spaces().Space("dev").Erased {
-		t.Error("the waiting change, or the space's file, isn't in effect")
-	}
-	st.EndRequest()
-	if st.Settings() != now {
-		t.Error("the request's end put the change waiting in effect")
+	if now := st.Settings(); !now.Spaces().Space("dev").Erased || !now.SameFile(before) {
+		t.Error("the space's file isn't in effect, or the settings file's settings changed")
 	}
 }
 
@@ -163,34 +152,5 @@ func TestALostListOfRepositoriesFinishesNoDeletion(t *testing.T) {
 	must(0, errors.Join(os.WriteFile(list, whole, 0o600), os.Rename(away, dev)))
 	if err := st.EraseSpaceStore(si.ID); err != nil || spaceEraseThere(dev) {
 		t.Errorf("with both back: %v", err)
-	}
-}
-
-// SwapGoingNow puts the change waiting for a request in flight in effect
-// with its stores: a user added by hand while a deletion runs has the home
-// the wiki keeps of theirs, not only their name.
-func TestSwapGoingNowReadsTheStoresOfTheWaitingChange(t *testing.T) {
-	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
-		t.Fatal(err)
-	}
-	with, without := st.Settings(), maps.Clone(st.Settings().Users)
-	delete(without, "alice")
-	if _, err := st.StartStores(with.WithUsers(without)); err != nil {
-		t.Fatal(err)
-	}
-	has := func() bool { return slices.Contains(must(st.storeKeys()), "~/alice/home") }
-	if has() {
-		t.Fatal("no user's home is a store")
-	}
-	st.BeginRequest()
-	defer st.EndRequest()
-	st.BetweenRequests(with)
-	st.ReloadMu.Lock()
-	rest := st.SwapGoingNow()
-	st.ReloadMu.Unlock()
-	rest()
-	if st.Settings().Users["alice"] == nil || !has() {
-		t.Errorf("alice in effect %v, her home a store %v", st.Settings().Users["alice"] != nil, has())
 	}
 }

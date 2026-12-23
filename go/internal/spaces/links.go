@@ -200,8 +200,8 @@ func ResetMailable(u *people.User) bool {
 // good: made admin again, they don't bring them back. At start and with
 // every change of the settings (settingsTaken), whoever made it. With a
 // change, an admin in s who wasn't in old loses theirs too: else a link
-// left by a sweep that couldn't read the file opened again (an admin new
-// in s made none yet: MakeLink asks the set before until s is in effect).
+// left by a sweep that couldn't read the file opened again (one an admin
+// new in s made just before the sweep goes with it, and is made again).
 // At start there is no old. A failure is logged, and returned.
 func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }

@@ -31,8 +31,8 @@ type Asker struct {
 	OnlySpaces bool
 	Spaces     []string
 	// Under: the settings it is asked under where they aren't those in
-	// effect, opaque here (nil: those in effect): a write is asked again
-	// under a change that waits for the requests running (go/internal/wiki:
+	// effect, opaque here (nil: those in effect): a write is asked
+	// under Since's and under those in effect (go/internal/access:
 	// SettingsUnder, UnderBoth).
 	Under any
 	// Since: the settings its request was let in under, opaque as Under

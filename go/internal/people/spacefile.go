@@ -10,7 +10,7 @@
 //
 // This file reads and keeps the files: what each says (Space), and the
 // lookups made of them when one changes (spaceBook), which the settings in
-// effect carry (Settings.Spaces), so a change is taken up between requests
+// effect carry (Settings.Spaces), so a change is taken up once
 // (the wiki's TakeSpaces) and no request reads a file or walks the spaces.
 // Who an entry takes in, and as what, is membership.go's; a file is written
 // under the wiki's lock (internal/access/spacefile.go).

@@ -1,10 +1,9 @@
-"""A change that takes a write away holds for writes at once (A write
-follows a change at once in docs/spec/security.md). A request held open
-holds the settings in effect back for up to 10 s (DrainWait): while one of
-alice's is, bob, who writes in the space hiring, is refused a write of its
-open task within the second Zonewiki takes to look at a file, through the
-web and through his assistant, whatever took the write from him. What he
-reads, and a write given to him, wait for the swap."""
+"""A change takes effect at once (A change takes effect at once in
+docs/spec/security.md), whatever requests run: while one of alice's is held
+open, bob, who writes in the space hiring, is refused a write of its open
+task within the second Zonewiki takes to look at a file, through the web and
+through his assistant, whatever took the write from him; taken off the
+space he reads it no more, and a write given to him is his as soon."""
 
 import copy
 import json
@@ -22,7 +21,7 @@ from tests.test_oauth import change, mcp_error
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
-SOON = 3    # seconds: within Zonewiki's look at a file, well inside DrainWait's 10
+SOON = 3    # seconds: within Zonewiki's look at a file, where a change once waited 10 for a request
 
 
 def signed_in(client, who):
@@ -46,8 +45,8 @@ def members(wiki, text):
 
 
 def held(client):
-    """A request of alice's held open, its body never ending: the settings
-    in effect wait for it. Closing the socket ends it."""
+    """A request of alice's held open, its body never ending: no change waits
+    for it. Closing the socket ends it."""
     alice = signed_in(client, "alice")
     server = client.live.ensure()
     s = socket.create_connection((server.host, server.port))
@@ -88,8 +87,7 @@ def test_a_write_is_refused_at_once_while_a_request_is_held(client, wiki, what):
         assert until(lambda: not writes(bob), timeout=SOON), "bob still writes"
         assert time.monotonic() - start < SOON + 1
         if what == "taken off":
-            # What he reads waits for the swap: the request is still held.
-            assert IDS["open"] in [t["id"] for t in bob.get("/api/tasks", headers=HOST).get_json()]
+            assert IDS["open"] not in [t["id"] for t in bob.get("/api/tasks", headers=HOST).get_json()]
     finally:
         sock.close()
 
@@ -125,15 +123,13 @@ def test_a_narrowed_connection_writes_no_more_at_once(client, wiki):
         sock.close()
 
 
-def test_a_write_given_waits_for_the_swap(client, wiki):
+def test_a_write_given_is_theirs_at_once(client, wiki):
     members(wiki, "alice:owns, bob:reads")
     bob = signed_in(client, "bob")
     assert until(lambda: not writes(bob))
     sock = held(client)
     try:
         members(wiki, "alice:owns, bob:writes")
-        time.sleep(1.5)
-        assert not writes(bob), "a raise wrote within a request begun before it"
+        assert until(lambda: writes(bob), timeout=SOON), "bob doesn't write while a request is held"
     finally:
         sock.close()
-    assert until(lambda: writes(bob))

@@ -15,25 +15,22 @@ import (
 // journalOwner: alice's private space journal's tasks and lists.
 var journalOwner = taskmodel.PrivateSpaceOwner("alice", "journal")
 
-// A space made in a request is an owner to that request (its asker under
-// the settings it wrote), and to no other until the change is in effect.
-func TestAPrivateSpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
+// A private space made is an owner at once, not under the settings from
+// before.
+func TestAPrivateSpaceMadeIsAnOwnerAtOnce(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
-	whileHeld(t, wk, func() {
-		if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File, people.Space) bool { return true }); err != nil {
-			t.Fatal(err)
-		}
-	}, func() {
-		under := access.AsUser("alice")
-		under.Under = wk.LatestSettings()
-		if !slices.Contains(wk.TaskFiles.Owners(under), journalOwner) || !wk.CanSeeTask(under, &access.Task{Owner: journalOwner}) {
-			t.Error("the request that made the journal hasn't its tasks")
-		}
-		if slices.Contains(wk.TaskFiles.Owners(access.AsUser("alice")), journalOwner) {
-			t.Error("another request has the journal before the change is in effect")
-		}
-	})
+	alice, under := access.AsUser("alice"), access.AsUser("alice")
+	under.Under = wk.Settings()
+	if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File, people.Space) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || !wk.CanSeeTask(alice, &access.Task{Owner: journalOwner}) {
+		t.Error("the journal, just made, hasn't its tasks")
+	}
+	if slices.Contains(wk.TaskFiles.Owners(under), journalOwner) {
+		t.Error("the journal is there under the settings from before")
+	}
 }
 
 // journalList: alice's private space journal with the list name of its

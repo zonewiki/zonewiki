@@ -1,7 +1,7 @@
 // A space's file as the wiki writes it (docs/spec/users.md, A space's
 // member list): a change of its members or title under the file's lock,
 // the main space's and the groups' files made, and a change taken up
-// between requests (TakeSpaces). What a file says, and the space book it
+// (TakeSpaces). What a file says, and the space book it
 // is read into, are package people's (internal/people/spacefile.go).
 
 package access
@@ -91,7 +91,7 @@ func (ac *Access) SpaceNames() []string { return ac.Settings().Spaces().Names() 
 // SetSpaceMembers: the space name's member list is entries (main: the
 // main space's), written into its file (made when it isn't there: the space is made) with a line in
 // .zone/spaces.log by by ("" for Zonewiki or the host), and taken up
-// between requests, the next one at the latest. Refused: a name that is no
+// as this returns (TakeSpacesNow). Refused: a name that is no
 // space's, an entry that is none or names one twice, and a file that is
 // there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
@@ -518,28 +518,31 @@ func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
 	})
 }
 
-// TakeSpacesNow: what changed in the spaces' files taken up between
-// requests now, not at the next look (TakeSpaces).
+// TakeSpacesNow: what changed in the spaces' files taken up now, not at the
+// next look (TakeSpaces): in effect as this returns, whoever took it up.
 func (ac *Access) TakeSpacesNow() {
-	ac.ReloadMu.Lock()
-	defer ac.ReloadMu.Unlock()
-	ac.TakeSpaces()
+	take := func() func() {
+		ac.ReloadMu.Lock()
+		defer ac.ReloadMu.Unlock()
+		return ac.TakeSpaces()
+	}
+	take()()
 }
 
 // TakeSpaces: the spaces' files, and which spaces are going, that changed since the settings in effect
-// (or the change waiting) read them, read again and put in effect between
-// requests (BetweenRequests) with the settings as they are: the settings
-// file isn't read for it. Called with ReloadMu held.
-func (ac *Access) TakeSpaces() {
-	base := ac.LatestSettings()
+// read them, read again and put in effect (PutInEffect) with the settings
+// as they are: the settings file isn't read for it. Called with ReloadMu
+// held; rest, never nil, is PutInEffect's.
+func (ac *Access) TakeSpaces() (rest func()) {
+	base := ac.Settings()
 	if base == nil || ac.Cfg == nil {
-		return
+		return func() {}
 	}
 	s := ac.WithSpacesOf(base, base)
 	if s.Spaces() == base.Spaces() {
-		return
+		return func() {}
 	}
-	ac.BetweenRequests(s)
+	return ac.PutInEffect(s)
 }
 
 // GroupSpaceEntries: the member list the space of the group g's folder

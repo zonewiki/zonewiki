@@ -229,7 +229,7 @@ type Settings struct {
 	memo *peopleMemo
 	// from: the settings file these settings were read from (LoadSettings),
 	// which a change of the spaces' files alone keeps (TakeSpaces), so its
-	// log line doesn't say the settings changed (tookSettings).
+	// log line doesn't say the settings changed (tookRest).
 	from *settingsfile.File
 }
 
@@ -915,15 +915,8 @@ func TokenMatches(given, kept string) bool {
 // never locks everyone out or opens the wiki; health() reports it.
 var ReloadEvery = time.Second
 
-// A request sees one set of settings from its checks to its answer: else
-// one whose session was checked against the users before a change could
-// be judged by the ones after (a user removed or disabled, a role
-// changed, for a session that no longer has them). So
-// the checks count the requests running (BeginRequest, EndRequest; not
-// those needing no login, which take one set themselves), and a
-// change takes effect only when none is (BetweenRequests): at once if none
-// is, else when the last one ends, at most DrainWait later. Until then the
-// requests go on with the settings before, nothing waits for the change.
+// DrainWait: how long a change of the settings once waited for the
+// requests running. Nothing waits any more (the store's PutInEffect).
 var DrainWait = 10 * time.Second
 
 // SettingsChange: what changed, for the log ("Change settings: add user

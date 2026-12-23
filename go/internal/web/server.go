@@ -748,10 +748,8 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
 		sv.wk.Spaces.ReloadSettings()
 		if !authExempt(r) || r.URL.Path == "/mcp" {
-			// What needs no login isn't counted: a change doesn't wait
-			// for it (an anonymous login whose body never ends held
-			// every change back DrainWait), and it reads one set itself
-			// (login, signedIn). /mcp acts as its token's user.
+			// Counted, but for what needs no login; nothing waits for
+			// the count.
 			sv.wk.Store.BeginRequest()
 			defer sv.wk.Store.EndRequest()
 		}
@@ -873,9 +871,8 @@ func dotSegments(p string) bool {
 // files may be fetched without the session cookie, and the healthcheck
 // asks without one. So do an MCP client's OAuth calls (oauthOpen), but not
 // /oauth/authorize, where its user allows it. /git/ takes a token alone
-// (gitAsker), never a session; not counted either (BeginRequest), so a
-// clone of minutes doesn't hold a settings change back: it is judged
-// under the settings it read at its start.
+// (gitAsker), never a session; a clone is judged under the
+// settings it read at its start.
 func authExempt(r *http.Request) bool {
 	switch p := r.URL.Path; {
 	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":

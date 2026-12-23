@@ -524,8 +524,9 @@ func (ac *Access) RevokeGrantsOf(user string) (int, error) {
 // connection of "" (made while the wiki had no users) is ended too.
 // With a change, a user new in s against old (made, or back) counts as
 // gone too: one ended while the file couldn't be read lives on, and the
-// name's return let it in again; a user new in s has none yet (NewGrant
-// asks the set before until s is in effect). At start there is no old.
+// name's return let it in again. The sweep runs just after s is in effect,
+// so a connection a user new in s made in between ends too: they connect
+// again. At start there is no old.
 // A failure is logged, and returned.
 func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) error {
 	gone := func(g Grant) bool {

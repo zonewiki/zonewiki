@@ -97,22 +97,20 @@ func (ac *Access) Writes(p place.Place, user Asker) bool {
 }
 
 // UnderBoth: the write question asks holds for user under the settings
-// their request was let in under (Asker.Since), under those in effect and,
-// while a change of them waits for the requests running (BetweenRequests),
-// under that change too (LatestSettings): someone whose role was lowered,
-// who left a space or whose account went writes nothing from the change
-// on, while what they read follows at the swap; a role raised writes in
-// the requests let in after the swap, not in one running across it; who
-// had an account in an earlier of the sets and can't sign in under a later
-// one (AccountGone) writes nowhere. All of them, so it fails closed. Asked
-// once where they are one set, the usual case; asked as it is for an asker
+// their request was let in under (Asker.Since) and under those in effect:
+// someone whose role was lowered, who left a space or whose account went
+// writes nothing from the change on, in a request running across it
+// neither; a role raised writes in the requests let in after the change,
+// not in one running across it; who had an account when let in and can't
+// sign in now (AccountGone) writes nowhere. Both, so it fails closed.
+// Asked once where they are one set, the usual case; asked as it is for an asker
 // already under a set (SettingsUnder).
 func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 	now := ac.Settings()
 	if user.Under != nil || now == nil { // no settings yet: a text function's test, where no one is in a place
 		return asks(user)
 	}
-	sets := [...]*people.Settings{since(user), now, ac.LatestSettings()}
+	sets := [...]*people.Settings{since(user), now}
 	if sets[0] == nil {
 		sets[0] = now
 	}
@@ -175,7 +173,7 @@ func (ac *Access) SettingsUnder(user Asker) *people.Settings {
 // space, noshare, each file of a commit): of two sets it could show what
 // both hide. answer starts from nothing each time and only reads: what
 // writes would write twice. A set is told from another by its pointer
-// (swapSettings in package store).
+// (PutInEffect in package store).
 func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
 	for {
 		s := ac.SettingsUnder(user)
@@ -188,8 +186,7 @@ func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
 
 // AdminWrites: user changes what only an admin changes (the web's admin
 // routes, an import keeping the file's names), an admin under the settings
-// its request was let in under, those in effect and a change waiting
-// (UnderBoth).
+// its request was let in under and those in effect (UnderBoth).
 func (ac *Access) AdminWrites(user Asker) bool {
 	return ac.UnderBoth(user, func(u Asker) bool { return ac.SettingsUnder(u).IsAdmin(u.Name) })
 }
@@ -635,8 +632,8 @@ func (ac *Access) NewListSpaces(user Asker) []string {
 // is asked beside who sees the place (CanWriteList asks both), by every
 // door that writes tasks there or offers to; its refusal is MayWriteTasks'.
 // No one writes the tasks of a private space without its file (SpaceGoneIn),
-// under the settings in effect nor under a change waiting (UnderBoth), so
-// nothing goes in once Remove's settings are swapped in; a task written in
+// under the settings in effect or those the request was let in under
+// (UnderBoth), so nothing goes in once Remove's settings are swapped in; a task written in
 // the instant before, after its file went (TakeSpacesNow not yet run),
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
@@ -773,8 +770,8 @@ func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 // page whose history holds it): each file asked as ever (seesPathIn), but
 // who finds what is kept at a place (Finds), the same for every file
 // kept there, asked of the place once under the settings in effect
-// (under: those it was asked under; others put in effect, as they are
-// once a request is held up past DrainWait, are asked anew).
+// (under: those it was asked under; others put in effect
+// while the request runs are asked anew).
 type PastSeer struct {
 	Ac    *Access
 	Seer  Asker

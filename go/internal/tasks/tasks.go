@@ -852,7 +852,7 @@ func (tk *Tasks) noteBrought(user string, ids []string) {
 // its space's owners any of its tasks (OwnsTasksAt; an admin only as one of
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
-// seen it. Asked under a change waiting too (UnderBoth).
+// seen it. Asked as a write is (UnderBoth).
 func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 	if tk.UnderBoth(user, func(u access.Asker) bool {
 		return t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || tk.OwnsTasksAt(u, tk.OwnerPlace(t.Owner))

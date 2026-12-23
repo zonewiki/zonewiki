@@ -49,7 +49,7 @@ func TestSpaceStraySkippedByEveryReader(t *testing.T) {
 }
 
 // A stray file is said in the log once, not at every landing; again
-// after a reload (tookSettings).
+// after a reload (PutInEffect).
 func TestSpaceStrayLoggedOnce(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	spaceStrayFile(t, st, "notes.txt")
@@ -64,7 +64,7 @@ func TestSpaceStrayLoggedOnce(t *testing.T) {
 		t.Errorf("said %d times in three landings:\n%s", n, out)
 	}
 	out = finishStderr(t, func() {
-		st.tookSettings(st.Settings(), st.Settings())
+		st.PutInEffect(st.Settings())()
 		if err := spaceIntentLand(t, st, "main/d.md"); err != nil {
 			t.Fatal(err)
 		}

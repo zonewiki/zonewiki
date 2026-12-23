@@ -161,23 +161,20 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 	}
 }
 
-// A made space whose file is written in a request is among that request's
-// owners (Groups under the settings it runs under).
-func TestASpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
+// A made space whose file is written is an owner at once, not under the
+// settings from before (Groups under the settings asked under).
+func TestASpaceMadeIsAnOwnerAtOnce(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
-	whileHeld(t, ac, func() {
-		writeSpaceFile(t, ac, "garden", "members = alice:owns\n")
-	}, func() {
-		under := AsUser("alice")
-		under.Under = ac.LatestSettings()
-		if !slices.Contains(ac.TaskFiles.Owners(under), taskmodel.SpaceOwner("garden")) {
-			t.Error("the request that made garden hasn't its tasks")
-		}
-		if slices.Contains(ac.TaskFiles.Owners(AsUser("alice")), taskmodel.SpaceOwner("garden")) {
-			t.Error("another request has garden before the change is in effect")
-		}
-	})
+	under := AsUser("alice")
+	under.Under = ac.Settings()
+	writeSpaceFile(t, ac, "garden", "members = alice:owns\n")
+	if !slices.Contains(ac.TaskFiles.Owners(AsUser("alice")), taskmodel.SpaceOwner("garden")) {
+		t.Error("garden, just made, hasn't its tasks")
+	}
+	if slices.Contains(ac.TaskFiles.Owners(under), taskmodel.SpaceOwner("garden")) {
+		t.Error("garden is there under the settings from before")
+	}
 }
 
 func ptr[T any](v T) *T { return &v }

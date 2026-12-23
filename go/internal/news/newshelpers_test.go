@@ -171,7 +171,7 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wk.BetweenRequests(after)
+		wk.PutInEffect(after)()
 		if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
 			t.Errorf("bob, gone, keeps his connections: %+v (%v)", grants, err)
 		}

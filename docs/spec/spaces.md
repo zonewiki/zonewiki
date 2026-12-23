@@ -162,8 +162,8 @@ The box to add one completes as a task's tags do: a user's name as you type (one
 **A role lowered to reads, or raised from it, is asked too**, after who gains and loses the space, of the people it comes to: "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it".
 Who only reads counts among who gains and loses the space; a viewer, who changes nothing anyway, is never said to be lowered or raised; a role changed between writes and owns asks nothing.
 **Yes, do it** makes the change; the yes is to that space and that list alone, so another owner's change meanwhile asks again (Making and managing a space in `docs/spec/users.md`).
-**A write is refused as soon as the role is lowered; what is read follows within 10 seconds.**
-That holds for a member taken off the list entirely and for an owner lowered, who manages nothing there from the change on: every question a write asks is asked under the settings in effect and, while a change waits, under that change too, and must hold under both; what they read, and a role raised, follow once no request holds the change back, within 10 seconds, and a request that needs no login (a login, a welcome link, sign-up) holds none back (A write follows a change at once in `docs/spec/security.md`, How reloading works in `docs/spec/users.md`).
+**A role lowered or a member taken off holds as soon as the change is made, for what they write and what they read.**
+That holds for a member taken off the list entirely and for an owner lowered, who manages nothing there from the change on: a request already running reads by the settings in effect, and writes only what those it was let in under allow too, so a role raised writes from the next request on (A change takes effect at once in `docs/spec/security.md`, How reloading works in `docs/spec/users.md`).
 Someone named in the list leaves by **Leave…**, a reader too, unless theirs is the last entry that owns; a viewer doesn't leave; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
 
 | Action | Who may | Where |
@@ -353,7 +353,7 @@ A task written in the instant of the Close, before the settings change, still go
 How it is done: both kinds go through `EndSpaceOp` and `RestoreSpaceOp` (`go/internal/spaces/spaceend.go`), which name a space by its file (`garden`, `~alice/journal`); what differs by the kind is in `spaceclosing.go`.
 Close's door holds the page lock, as every door that makes a list does, so no list is made while it runs; what the task folder holds is read strictly (`OwnerHolds`), and what can't be read refuses Close naming it, never "no lists".
 The yes is a digest of the question and the space's file, so a yes given for another state, or for another space of the same title, asks again.
-Until the change is in effect a request already running refuses to write the space's tasks too (`MayWriteTasksAt` asks the change waiting: `UnderBoth`).
+A request already running when the space closes writes its tasks no more either (`MayWriteTasksAt` asks the settings in effect too: `UnderBoth`).
 
 ### Where private spaces appear
 

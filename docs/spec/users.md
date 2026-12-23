@@ -403,7 +403,7 @@ A user's MCP token is optional: without one they have no MCP access.
 
 ### Reloading
 
-Zonewiki looks at the file at most once a second and takes a change without a restart; a change takes effect between requests, so a request sees one set of settings from start to end, but for its writes, which a change takes away at once (How reloading works, below).
+Zonewiki looks at the file at most once a second and takes a change without a restart; a change is in effect as soon as it is seen, whatever requests run (How reloading works, below).
 
 #### What a reload changes
 
@@ -448,17 +448,21 @@ No file watcher.
 The `noshare` cache holds the answers of one set of settings and remembers which (`noshareKeptFor` in `go/internal/pages/pages.go`): asked under the set in effect and filled under another, it is cleared; a question still running under an older set neither reads nor fills it.
 So no page is judged by the old tags under the new settings, whenever they are swapped in, and the whole question whether a page is shown, who sees it and whether it is noshare by its folder or a tag, is answered by one set (`ShownTo`, behind `HiddenPage`, `refusePage` and `ShownAt`): asked again where the settings were swapped meanwhile (`UnderOneSet`).
 Changes, a page's history and whether a user sees all of a commit they undo are each worked out of one set the same way, so a commit isn't told with its message where each set hides another of its files.
-The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user and the links of who is no admin) runs outside the lock (`TakeSettings`), so the other requests don't wait for it.
+The work after a change (`tookRest`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user and the links of who is no admin) runs once `ReloadMu` is let go and before the change is answered, so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
-**A change takes effect between requests**: the checks count the requests running (`BeginRequest`, `EndRequest`),
-and a change takes effect only while none is running (`BetweenRequests`): at once when none is,
-else when the last one ends (`EndRequest` takes it under the lock `BeginRequest` takes, so no request begins in between and holds it up again; a goroutine only sees to the time limit below);
-until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
-So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a user removed or disabled, a role lowered, for a session that no longer has them).
-A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
-A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`UnderBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
-What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
+**A change takes effect at once**: whoever takes it up puts it in effect there and then, whatever requests run (`PutInEffect`), under `ReloadMu`, which keeps two changes apart; the stores are read again with it, so a space made has its store before the answer.
+The change made in Zonewiki takes itself up (`ChangeSettings`, `TakeSpacesNow`), or finds that another request's look did, and answers after.
+A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
+What such a request can meet:
+
+| Under a running request | What it finds |
+|------|--------|
+| a page being shown | a menu may name a space whose page is refused; a reload mends it |
+| a user removed on the Admin page while a page moves out of their space, or into it | the removal waits for the page lock, so the move ends first |
+| a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and the start keeps the note of it for an admin, never trying again, also once the user is added again |
+
+A route that needs no login (`authExempt` but `/mcp`, which acts as its token's user) takes its settings itself.
 Such a route takes the settings once as it begins and answers from that one set (`login`, `SignedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, an old password's session after the naming) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it names no user yet, and a password it has is the one the session signed in with), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
 A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `Store.StartKind`: nothing is ended before the refusal, so restored from a backup, it finds its users' connections, and its admins' links, as they were); a start that names the wiki (`zonewiki user add` while it was down) ends every user's connection and admin link it finds, as a naming at /setup does, since the wiki had no user before, and where that fails (a file that can't be read or written) stops before the format is noted, so the next start ends them again; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
@@ -1800,7 +1804,7 @@ To anyone who isn't in a space and isn't an admin it isn't there: every refusal 
 A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage… (`listed = yes` in its file; a line of `.zone/spaces.log`, which Changes shows as "listed it", "stopped listing it").
 Then every signed-in user who isn't in it, but an admin, who sees it under Other spaces as every space, finds it on Spaces under **Listed spaces**: its title, its name where the two differ, and its owners: the users its owning entries name who can sign in, each once, then "admins" and "a group" once each where such an entry owns, never whom a group or `admins` takes in, which no other user sees (`ListedSpaces`, `listedOwners`), and nothing else: no member, no count, no page, no date, no link into it.
 Everywhere else it stays as hidden as any space they aren't in: the Spaces menu, search and its Where, the page list, folders, the task app, Move to space… and moves, the mark, refusals, every MCP tool, Changes and History; and in sharing mode no space is listed.
-Who owns it is asked as a write is (`OwnsSpace`): under the settings in effect and a change waiting too, so an owner lowered lists nothing from the change on; a member who doesn't own, one who reads and an admin outside it are refused (403), anyone else as for a space that isn't (404); the main space is never listed (400), whatever its file says.
+Who owns it is asked as a write is (`OwnsSpace`, `UnderBoth`), so an owner lowered lists nothing from the change on; a member who doesn't own, one who reads and an admin outside it are refused (403), anyone else as for a space that isn't (404); the main space is never listed (400), whatever its file says.
 A closed space and one whose file can't be read are listed to no one; an archived one neither while it is, whatever its `listed` says, which stays in its file: there is nothing to join in it, and an outsider tells it from an unlisted space by no answer. Unarchived, it is listed again as before. Its owners still switch Listed under Archived, which holds once it is unarchived.
 
 **Ask to join**, in each row of Listed spaces, tells the space's owners who asks (`POST /spaces/<name>/ask`, `AskToJoin` in `go/internal/spaces/spaceask.go`); the row then says **Asked** in its place.
@@ -1808,7 +1812,7 @@ It is a message, not a request that waits: no list of asks, no accept or decline
 
 | | |
 |---|---|
-| Who may ask | a signed-in user the space is listed to (`listedTo`): not in it, no admin, the space listed, not ended, not archived, its file read, `listed-spaces` on; under the settings in effect and the newest. A viewer too: it changes nothing of the wiki (`viewerWrites`) |
+| Who may ask | a signed-in user the space is listed to (`listedTo`): not in it, no admin, the space listed, not ended, not archived, its file read, `listed-spaces` on; asked as a write is (`UnderBoth`). A viewer too: it changes nothing of the wiki (`viewerWrites`) |
 | Refused | anything else (a space that isn't listed, isn't there, has ended, is archived, the asker in it, an admin, listing off, a visitor, sharing mode, the main space): 404, in the same words as a space that isn't there |
 | Who is told | each owner under the newest settings: every user its owning entries take in (`PlacePeople`), the people of a group that owns and the admins where `admins` owns too, whom Listed spaces doesn't name: a row on their Updates (**Asks to join**: "**carol** asks to join", the space's title, leading to Spaces) and, for who turned on **someone mentions me (@name)**, a mail that names who asks and the space and links to Spaces |
 | Once | one ask a person and space until the space's member list changes (its entries, each who and role, in their order: not a group's people, its title or Listed) or a day has passed (24 hours by the server's clock; a clock set back holds an ask that much longer); a second meanwhile tells nobody and is answered as the first. At most 10 spaces a person a day (`askDayMost`) |

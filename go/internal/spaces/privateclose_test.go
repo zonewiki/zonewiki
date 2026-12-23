@@ -234,33 +234,33 @@ func TestNoListIsMadeInAClosedPrivateSpace(t *testing.T) {
 	dir := journalWithLists(t, ph, wk)
 	alice := access.AsUser("alice")
 	tasksFile := strings.TrimPrefix(filepath.Join(dir, "tasks.json"), wk.Cfg.Data+"/")
-	refused := func(when string) {
+	refused := func(when string, alice access.Asker) {
 		t.Helper()
-		_, err := wk.CreateListOp(ph, access.AsUser("alice"), "late", true, false, "journal", "")
-		_, never := wk.CreateListOp(ph, access.AsUser("alice"), "late", true, false, "nospace", "")
+		_, err := wk.CreateListOp(ph, alice, "late", true, false, "journal", "")
+		_, never := wk.CreateListOp(ph, alice, "late", true, false, "nospace", "")
 		if err == nil || never == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 			t.Errorf("%s: making a list in the closed journal: %v (one never made: %v)", when, err, never)
 		}
-		if err := wk.MayWriteTasksAt(access.AsUser("alice"), wk.OwnerPlace(journalOwner)); err == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
+		if err := wk.MayWriteTasksAt(alice, wk.OwnerPlace(journalOwner)); err == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 			t.Errorf("%s: writing the closed journal's tasks: %v", when, err)
 		}
 		if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
 			t.Errorf("%s: written into the journal's registry", when)
 		}
-		if _, err := wk.UndoFileRefusal(access.AsUser("alice"), "", "abc1234", history.FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
+		if _, err := wk.UndoFileRefusal(alice, "", "abc1234", history.FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
 			t.Errorf("%s: an undo writes the closed journal's task file", when)
 		}
 	}
 	if _, err := wk.UndoFileRefusal(alice, "", "abc1234", history.FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
 		t.Fatalf("the journal's task file isn't alice's to undo: %v", err)
 	}
-	whileHeld(t, wk, func() {
+	across := acrossChange(t, wk, func() {
 		if err := journalClosed(t, ph, wk); err != nil {
 			t.Fatal(err)
 		}
-	}, func() { refused("before the swap") })
-	wk.TakeSpacesNow()
-	refused("after the swap")
+	})
+	refused("a request running across the close", across(alice))
+	refused("the next request", alice)
 }
 
 // The start's filing writes nothing into a closed private space's task

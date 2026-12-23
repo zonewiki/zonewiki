@@ -242,20 +242,6 @@ func opsAccess(t *testing.T) *Access {
 	return ac
 }
 
-// whileHeld: change is made while a request is held open (BeginRequest),
-// so it waits for that request; check is asked then, before it ends.
-func whileHeld(t *testing.T, ac *Access, change, check func()) {
-	t.Helper()
-	before := ac.Settings()
-	ac.BeginRequest()
-	defer ac.EndRequest()
-	change()
-	if ac.Settings() != before || ac.LatestSettings() == before {
-		t.Fatal("the change isn't waiting for the request held open")
-	}
-	check()
-}
-
 // clock replaces now for a test.
 func clock(t *testing.T, ac *Access, at time.Time) *time.Time {
 	t.Helper()

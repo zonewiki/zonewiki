@@ -89,8 +89,8 @@ func (ac *Access) SpacesLog() (io.ReadCloser, error) {
 }
 
 // WithSpaceFiles: s with the spaces' files read into it (LoadSpaceBook),
-// those unchanged since the settings in effect (or the change waiting)
-// read them taken from those.
+// those unchanged since the settings in effect read them taken from
+// those.
 func (ac *Access) WithSpaceFiles(s *people.Settings) *people.Settings {
-	return ac.WithSpacesOf(s, ac.LatestSettings())
+	return ac.WithSpacesOf(s, ac.Settings())
 }

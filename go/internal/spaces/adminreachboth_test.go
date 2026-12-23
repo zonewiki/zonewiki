@@ -8,8 +8,8 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// While a change of the settings waits, a narrowed admin connection is an
-// admin at a space it reaches only under both: lowered in the change, or
+// In a request running across a change, a narrowed admin connection is an
+// admin at a space it reaches only under both settings: lowered in the change, or
 // raised only in it, it manages nothing.
 func TestANarrowedAdminConnectionManagesOnlyUnderBothSettings(t *testing.T) {
 	for _, raised := range []bool{false, true} {
@@ -28,12 +28,8 @@ func TestANarrowedAdminConnectionManagesOnlyUnderBothSettings(t *testing.T) {
 			before.Users["dana"] = &cur
 			d.Role = people.RoleAdmin
 		}
-		wk.BeginRequest()
-		wk.BetweenRequests(&after)
-		if wk.Settings() != before || wk.LatestSettings() != &after {
-			wk.EndRequest()
-			t.Fatal("the change isn't waiting")
-		}
+		wk.PutInEffect(&after)()
+		n.Since = before
 		if wk.ManagesSpace(n, "garden") {
 			t.Errorf("raised=%v: the narrowed connection manages garden while dana is admin under one settings only", raised)
 		}
@@ -43,6 +39,5 @@ func TestANarrowedAdminConnectionManagesOnlyUnderBothSettings(t *testing.T) {
 		if got := wk.EverySpace(&shared.Req{User: n}); len(got) != 0 {
 			t.Errorf("raised=%v: rows %v", raised, got)
 		}
-		wk.EndRequest()
 	}
 }

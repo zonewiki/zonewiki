@@ -111,7 +111,7 @@ func (sps *Spaces) reopens(user access.Asker, c closing) bool {
 // or an admin, each who may make private spaces (MayMakePrivateSpace: no
 // viewer, no connection that only reads or wasn't given Private), an admin
 // not through a connection that reaches less than they do (ReachesLess);
-// asked under the settings in effect and a change waiting (UnderBoth).
+// asked as a write is (UnderBoth).
 // False where it isn't closed, its file can't be read, or owner is no user
 // of the wiki: only a user added again gets theirs back.
 func (sps *Spaces) reopensPrivate(user access.Asker, owner, name string) bool {

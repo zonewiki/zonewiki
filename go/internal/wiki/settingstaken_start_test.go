@@ -11,7 +11,7 @@ import (
 )
 
 // A wiki NewWiki makes has its hook SettingsTaken: the call isn't
-// nil-guarded (tookSettings), so a wiki without it would panic at the
+// nil-guarded (tookRest), so a wiki without it would panic at the
 // first change of the settings rather than keep a gone user's connections
 // or a former admin's links.
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
@@ -62,7 +62,7 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	}
 }
 
-// Nor is a page asked between the swap and settingsTaken (tookSettings
+// Nor is a page asked between the swap and settingsTaken (tookRest
 // tells git of a new remote first, two git calls) answered by the old
 // tags: no hook has to run for them to go.
 func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {

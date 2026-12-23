@@ -147,7 +147,7 @@ func TestASpaceClosedForGoodKeepsItsNameAndIsToldToFew(t *testing.T) {
 	}
 }
 
-// While a change of the settings waits, who owns a space closed for good
+// In a request running across a change, who owns a space closed for good
 // under one of the two settings only (through a group) isn't told of it
 // (toldForGood): to them there is no such space.
 func TestClosedForGoodIsToldUnderBothSettings(t *testing.T) {
@@ -162,13 +162,12 @@ func TestClosedForGoodIsToldUnderBothSettings(t *testing.T) {
 			t.Fatalf("bob, an owner, is told %v", err)
 		}
 		writeSettings(t, wk, path, alice+c.now)
-		whileHeld(t, wk, func() { writeSettings(t, wk, path, alice+c.after+"\n") }, func() {
-			_, _, manage := wk.spaceToManage(bob, "recipes")
-			for op, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, bob, "recipes", "")} {
-				if !errors.Is(err, refusal.ErrNotFound) {
-					t.Errorf("%s, %s: %v", what, op, err)
-				}
+		bob = acrossChange(t, wk, func() { writeSettings(t, wk, path, alice+c.after+"\n") })(bob)
+		_, _, manage := wk.spaceToManage(bob, "recipes")
+		for op, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, bob, "recipes", "")} {
+			if !errors.Is(err, refusal.ErrNotFound) {
+				t.Errorf("%s, %s: %v", what, op, err)
 			}
-		})
+		}
 	}
 }

@@ -174,7 +174,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 }
 
 // settingsTaken: what changes with the settings beyond reading them and
-// the git remote (SettingsTaken, from tookSettings): the connections of who is no user any
+// the git remote (SettingsTaken, from tookRest): the connections of who is no user any
 // more, however they went (the admin page ends them too, at once), else
 // one came alive again for a user later made under that name; the links
 // of who is no admin; My tasks' tabs given to who has none yet

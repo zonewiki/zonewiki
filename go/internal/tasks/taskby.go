@@ -46,7 +46,7 @@ func (tk *Tasks) knownTask(t *access.Task) bool {
 // MayChangeComment: a comment on the task t is its author's:
 // only they edit or delete it, and its space's owners delete any
 // (OwnsTasksAt; an admin only as one of them). One by no one (from before
-// users) is anyone's. Asked under a change waiting too (UnderBoth).
+// users) is anyone's. Asked as a write is (UnderBoth).
 func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, deleting bool) bool {
 	return tk.UnderBoth(user, func(u access.Asker) bool {
 		return c.By == "" || c.By == u.Name || deleting && tk.OwnsTasksAt(u, tk.OwnerPlace(t.Owner))

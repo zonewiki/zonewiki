@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -42,7 +43,7 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/users/{name}/groups", sv.adminOnly(sv.userGroupsRoute))
 	mux.HandleFunc("POST /admin/users/{name}/disable", sv.adminOnly(sv.userDisableRoute))
 	mux.HandleFunc("POST /admin/users/{name}/enable", sv.adminOnly(sv.userDisableRoute))
-	mux.HandleFunc("POST /admin/users/{name}/remove", sv.adminOnly(sv.userRemoveRoute))
+	mux.HandleFunc("POST /admin/users/{name}/remove", sv.adminOnly(sv.writesPages(sv.userRemoveRoute)))
 	mux.HandleFunc("POST /admin/users/invite", sv.adminOnly(sv.inviteRoute))
 	mux.HandleFunc("POST /admin/users/{name}/reset", sv.adminOnly(sv.resetRoute))
 	mux.HandleFunc("POST /admin/users/{name}/revoke", sv.adminOnly(sv.revokeRoute))
@@ -54,8 +55,8 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /welcome/{token}", sv.welcomeRoute)
 }
 
-// adminOnly: the route answers admins only, under the settings in effect
-// and a change waiting too (AdminWrites: one demoted is refused at once);
+// adminOnly: the route answers admins only, as a write is asked
+// (AdminWrites: one demoted meanwhile is refused);
 // anyone else gets a 404, as for a page that isn't there. What the route
 // changes is asked again as it is made (adminChange, adminMade): the
 // request's body is read after this.
@@ -369,7 +370,10 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	sv.afterChange(w, r, done, u.Name)
 }
 
-func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
+// userRemoveRoute: POST /admin/users/{name}/remove. Under the page lock
+// (writesPages), as the user's stores leave the wiki with the change: a
+// page's move into or out of them ends first.
+func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return

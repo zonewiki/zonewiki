@@ -61,15 +61,17 @@ func (sps *Spaces) listedTo(s *people.Settings, user access.Asker, name string) 
 	return sp, p, sp.Listed && !sp.Ended && !sp.Archived && sp.Broken == "" && !sps.Sees(p, user)
 }
 
-// listedToBoth: listedTo under the settings in effect and the newest.
+// listedToBoth: listedTo under the settings user's request was let in under
+// and those in effect, as a write is asked (UnderBoth).
 func (sps *Spaces) listedToBoth(user access.Asker, name string) bool {
-	now, latest := sps.Settings(), sps.LatestSettings()
-	if now == nil || latest == nil {
-		return false
-	}
-	_, _, a := sps.listedTo(now, user, name)
-	_, _, b := sps.listedTo(latest, user, name)
-	return a && b
+	return sps.UnderBoth(user, func(u access.Asker) bool {
+		s := sps.SettingsUnder(u)
+		if s == nil {
+			return false
+		}
+		_, _, listed := sps.listedTo(s, u, name)
+		return listed
+	})
 }
 
 // askStands: a, at an owner's, stops a second ask of the space sp: made
@@ -104,9 +106,9 @@ func (sps *Spaces) asksToday(s *people.Settings, asker string) int {
 	return n
 }
 
-// AskToJoin: user asks to join the space name. Who may ask (listedTo,
-// under the settings in effect and the newest) is told nothing but nil:
-// each owner under the newest settings is told once (on Updates, and by
+// AskToJoin: user asks to join the space name. Who may ask
+// (listedToBoth) is told nothing but nil:
+// each owner under the settings in effect is told once (on Updates, and by
 // mail where they have the mail of mentions), unless an ask of theirs
 // stands (askStands), user asked askDayMost spaces today, or the owner's
 // watch file can't be read, which ChangeWatches never writes over. To anyone else
@@ -115,8 +117,11 @@ func (sps *Spaces) AskToJoin(user access.Asker, name string) error {
 	if !sps.listedToBoth(user, name) {
 		return refusal.ErrNotFound
 	}
-	s := sps.LatestSettings()
-	sp, p, _ := sps.listedTo(s, user, name)
+	s := sps.Settings()
+	sp, p, listed := sps.listedTo(s, user, name)
+	if !listed { // a change since the question above
+		return refusal.ErrNotFound
+	}
 	if sps.asksToday(s, user.Name) >= askDayMost {
 		return nil
 	}

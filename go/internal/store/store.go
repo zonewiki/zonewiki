@@ -87,7 +87,7 @@ type Store struct {
 
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
-	// Never scan (scanStores, tookSettings) holding pageStore, repos or a
+	// Never scan (scanStores, PutInEffect) holding pageStore, repos or a
 	// lock a scan's git could wait on.
 	scanMu sync.Mutex
 	// reposSeen: the list of the repositories Zonewiki made as the last
@@ -106,7 +106,7 @@ type Store struct {
 
 	// strays: the entries of .zone/sequences said in the log as no
 	// sequence (sequenceEntryStray) since the start or the last reload
-	// (tookSettings clears it), so each is said once, not at every
+	// (PutInEffect clears it), so each is said once, not at every
 	// landing; in memory alone, its own lock.
 	strays struct {
 		sync.Mutex
@@ -140,9 +140,8 @@ type Store struct {
 	}
 
 	// SettingsTaken: what a change of the settings put in effect does in
-	// the layers above (settingsTaken), called by tookSettings after
-	// FlightMu's unlock, under ReloadMu where the reload puts it in effect
-	// at once (reloadSettings, TakeSpacesNow). Handed to New; never nil.
+	// the layers above (settingsTaken), called by tookRest once
+	// ReloadMu is let go (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
@@ -174,16 +173,15 @@ type Store struct {
 	}
 
 	// SettingsAuthor: who made the settings change being reloaded, so its
-	// line in the log names them (tookSettings); "" for a change by hand or
+	// line in the log names them (swapSettings); "" for a change by hand or
 	// a command.
 	SettingsAuthor atomic.Pointer[string]
 
-	// The settings: those in effect, their reloading when the file
-	// changes, and the wait for the requests running before a change takes
-	// effect (configfile.go; the reload is in settingsedit.go).
+	// The settings: those in effect and their reloading when the file
+	// changes (configfile.go; the reload is in settingsedit.go).
 
 	// Current: the settings in effect, which Settings() reads; a change
-	// replaces them whole (BetweenRequests, EndRequest).
+	// replaces them whole (PutInEffect).
 	Current atomic.Pointer[Settings]
 	// ReloadMu locks what the reload (ReloadSettings, which looks at the
 	// file at most every ReloadEvery) keeps of the file: LastLook, its last
@@ -213,19 +211,11 @@ type Store struct {
 	// folder an import didn't finish in: TakeFolder takes that one for it
 	// alone (UnfinishedImport).
 	Importing bool
-	// The wait for the requests running (BeginRequest, EndRequest,
-	// BetweenRequests: a change takes effect only when none is): FlightMu
-	// locks InFlight, the requests running, waiting and waits; flightDone,
-	// on FlightMu, is broadcast when the last one ends or a wait's time is
-	// up.
-	FlightMu   sync.Mutex
-	flightDone *sync.Cond
-	InFlight   int
-	waiting    *Settings // a change waiting for the requests running; the newest
-	waits      int       // the waits begun (BetweenRequests): which one is current
-	// Draining: the waits running, each until it put its change in effect
-	// (or another did): a test's folder goes only after them (testWiki),
-	// since what a change does besides (tookSettings) reads cfg.
+	// FlightMu locks InFlight, the requests running (BeginRequest,
+	// EndRequest), which nothing waits for.
+	FlightMu sync.Mutex
+	InFlight int
+	// Draining: no wait runs any more; the tests' helpers still ask it.
 	Draining sync.WaitGroup
 
 	// Clock: the time a test wants it to be (now, clock.go); nil, as it
@@ -263,7 +253,6 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")
 	}
-	st.flightDone = sync.NewCond(&st.FlightMu)
 	return st
 }
 

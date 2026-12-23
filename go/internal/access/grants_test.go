@@ -343,7 +343,7 @@ func TestASettingsChangeEndsTheGoneUsersConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ac.BetweenRequests(without)
+	ac.PutInEffect(without)()
 	ac.Draining.Wait()
 	if grants, _ := ac.ReadGrants(); len(grants) != 0 {
 		t.Errorf("connections left after alice's removal: %+v", grants)

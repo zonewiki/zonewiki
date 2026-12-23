@@ -37,8 +37,7 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 
 // mayMakeGroup, managesGroup, mayLeave: the access layer's MayMakeGroup,
 // ManagesGroup and MayLeave as a write asks them, under the settings its
-// request was let in under, those in effect and a change waiting
-// (UnderBoth). Each write of a group asks again of the file it changes, as
+// request was let in under and those in effect (UnderBoth). Each write of a group asks again of the file it changes, as
 // read for it.
 func (sps *Spaces) mayMakeGroup(user access.Asker) bool {
 	return sps.UnderBoth(user, func(u access.Asker) bool { return sps.MayMakeGroup(sps.SettingsUnder(u), u) })

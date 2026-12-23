@@ -229,18 +229,18 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"Ask Writes(place, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")
 }
 
-// A write is asked under the settings in effect and under a change that
-// waits for the requests running (UnderBoth): each question a write asks
+// A write is asked under the settings its request was let in under and those
+// in effect (UnderBoth): each question a write asks
 // of the settings asks through it, and a function that reads the settings
 // its asker is put under (SettingsUnder) reads no other set beside them
-// (Wiki.Settings), which a question asked again under the change would
-// read the old way halfway.
+// (Wiki.Settings), which a question asked of the other set would
+// answer halfway.
 func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "UnderBoth") })
 	for _, q := range []string{"Writes", "ChangesNothing", "CapRefused", "GuideRefused", "MayRestore", "AdminWrites", "OwnsTasksAt"} {
 		if both["internal/access/access.go "+q] == nil {
-			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, which a change waits behind", q)
+			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, whatever its request was let in under", q)
 		}
 	}
 	for _, q := range []string{"internal/spaces/spaceops.go ManagesSpace", "internal/spaces/groupops.go mayMakeGroup", "internal/spaces/groupops.go managesGroup",
@@ -1128,6 +1128,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 	copiesToday := map[string]int{
 		"internal/store/config.go SettingsAt":             1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
 		"internal/store/configfile.go Store.WithSpacesOf": 1, // WithSpaceBook: the spaces' files, and which spaces are going, read again with the settings of a start, a reload or a deletion for good, before they are in effect
+		"internal/store/configfile.go Store.PutInEffect":  1, // WithSpaceBook: a copy of the settings with their own spaces' files, so that no set is in effect twice
 		"internal/shared/watchfile.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":      1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/spaces/settingsedit.go SettingsOf":      1, // Settings{}: empty settings, where the text has an error
@@ -1169,7 +1170,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		return false
 	})
 	instead := "Make new settings (LoadSettings, or a copy with its own memo where one is made today: WithSpaceBook, WithUsers) and put them in effect " +
-		"(BetweenRequests); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before."
+		"(PutInEffect); never change the users, groups or spaces of settings in effect, which Settings.people would answer from before."
 	holdTo(t, []string{"no file"}, found, today, "a write to what decides who is in what, on settings that may be in effect", instead)
 	copies := s.outside(nil, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -1532,7 +1533,7 @@ var peopleForAnyone = map[string]string{
 	"ParseSize":             "a size as written",
 	"LoadZone":              "a timezone by its name",
 	"ReloadEvery":           "how often the settings are read again",
-	"DrainWait":             "how long a reload waits for requests to end",
+	"DrainWait":             "how long a reload once waited for requests to end",
 	"WarnReadable":          "a file is readable by others",
 	"SettingsChange":        "what a change of the settings changed, for the log",
 	"peopleChange.MovesAny": "whether a change moves anyone; its value comes from NewPeopleChange alone, which is wiki-only",

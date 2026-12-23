@@ -1,7 +1,7 @@
 // The settings in effect (docs/spec/users.md, docs/spec/deployment.md):
 // the settings file, .zone/config, read again when it changes and put in
-// effect between requests (BetweenRequests), so adding a user or changing a
-// password needs no restart. What the file says and how it is parsed is
+// effect at once (PutInEffect), so adding a user or changing a password
+// needs no restart. What the file says and how it is parsed is
 // package people's (internal/people/configfile.go).
 
 package store
@@ -180,9 +180,10 @@ func (h *SettingsLock) Remove() error { return os.Remove(h.path) }
 // Unlock lets the next holder have the settings file.
 func (h *SettingsLock) Unlock() { h.unlock() }
 
-// Settings: the settings in effect. A new set takes effect only between
-// requests (BetweenRequests), so a request sees one set from its checks to
-// its answer. What it returns is shared by every request: read, never
+// Settings: the settings in effect. A new set takes effect whatever
+// requests run (PutInEffect), so a request running across a change may be
+// given two: an answer that must be of one set reads it once, or asks
+// UnderOneSet. What it returns is shared by every request: read, never
 // changed.
 func (st *Store) Settings() *Settings { return st.Current.Load() }
 
@@ -224,176 +225,91 @@ func (st *Store) SettingsError() string {
 }
 
 // BeginRequest: a request starts, counted under FlightMu until its
-// EndRequest, which every BeginRequest is paired with: a change of the
-// settings waits for it.
+// EndRequest, which every BeginRequest is paired with. Nothing waits for
+// the count.
 func (st *Store) BeginRequest() {
 	st.FlightMu.Lock()
 	st.InFlight++
 	st.FlightMu.Unlock()
 }
 
-// EndRequest: the last request to end puts a change waiting in effect
-// itself, under FlightMu, so no request begins in between: one that began
-// before a goroutine got to it would hold the change up again (an admin's
-// next page, right after the one that demoted them, still saw them admin).
+// EndRequest: a request counted by BeginRequest has ended.
 func (st *Store) EndRequest() {
 	st.FlightMu.Lock()
 	st.InFlight--
-	var old, s *Settings
-	if st.InFlight == 0 {
-		if st.waiting != nil {
-			s, st.waiting = st.waiting, nil
-			old = st.swapSettings(s)
-		}
-		st.flightDone.Broadcast()
-	}
 	st.FlightMu.Unlock()
-	if s != nil {
-		st.tookSettings(old, s)
-	}
 }
 
-// BetweenRequests puts s in effect once no request is running: now if
-// none is, else when the last one ends (EndRequest). A goroutine sees to
-// it that a request that doesn't end holds it up at most DrainWait (it
-// then sees the change, as the log says). A change while one waits
-// replaces it.
-func (st *Store) BetweenRequests(s *Settings) {
-	st.FlightMu.Lock()
-	if st.InFlight == 0 && st.waiting == nil {
-		old := st.swapSettings(s)
-		st.FlightMu.Unlock()
-		st.tookSettings(old, s)
-		return
-	}
-	already := st.waiting != nil
-	st.waiting = s
-	if !already {
-		st.waits++
-	}
-	wait := st.waits
-	st.FlightMu.Unlock()
-	if already {
-		return
-	}
-	st.Draining.Add(1)
-	go func() {
-		defer st.Draining.Done()
-		// The timer says when the wait is over (expired, under FlightMu),
-		// not a deadline read from the clock: a timer that fired a moment
-		// before such a deadline woke the loop to find time left, and it
-		// slept again with nothing left to wake it, so a request that
-		// didn't end held the change up for good.
-		expired := false
-		timer := time.AfterFunc(people.DrainWait, func() {
-			st.FlightMu.Lock()
-			expired = true
-			st.flightDone.Broadcast()
-			st.FlightMu.Unlock()
-		})
-		defer timer.Stop()
-		st.FlightMu.Lock()
-		// Until EndRequest took the change: then this wait is over, also
-		// when a later change already started a wait of its own.
-		for st.waiting != nil && st.waits == wait && st.InFlight > 0 && !expired {
-			st.flightDone.Wait()
-		}
-		if st.waiting == nil || st.waits != wait {
-			st.FlightMu.Unlock()
-			return
-		}
-		if st.InFlight > 0 {
-			oplog.Logf("a request still running after %s sees the settings change", people.DrainWait)
-		}
-		s := st.waiting
-		st.waiting = nil
-		old := st.swapSettings(s)
-		st.FlightMu.Unlock()
-		st.tookSettings(old, s)
-	}()
-}
-
-// swapSettings: s in effect, under FlightMu; the settings before.
-// tookSettings runs after the unlock and a request may run meanwhile, so
-// what a layer above keeps of the settings it keeps by the set it was
-// judged by (Pages.NoshareCache), not until it is told of the change.
-// A set is put in effect once and never again, not even to take a change
-// back (that is a new copy): an answer is known to be of one set by the
-// same pointer before and after it (Access.UnderOneSet), which a set gone
-// and come back would pass for.
-func (st *Store) swapSettings(s *Settings) *Settings { return st.Current.Swap(s) }
-
-// tookSettings: what a change in effect does besides (the remote, then
-// what the layers above do: SettingsTaken), and its lines in the log
-// (require-email's where why it does nothing changed:
-// WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored);
-// for a change of the spaces' files alone (the settings file read as
-// before) that line alone. First of all the stores read again by the
-// registry now in effect (rescanStores), so the layers above see them.
-func (st *Store) tookSettings(old, s *Settings) {
+// PutInEffect: s in effect now, whatever requests run, and the stores read
+// again by the registry it brings (rescanStores), so a space it makes has
+// its store. Called with ReloadMu held, which keeps two changes apart;
+// rest, always run by the caller once it let ReloadMu go and before the
+// change is answered, is what else a change in effect does (tookRest), as
+// that waits for the task files' and the commits' locks.
+//
+// What a layer above keeps of the settings it keeps by the set it was
+// judged by (Pages.NoshareCache), as requests run across the swap. A set
+// is put in effect once and never again, so what goes in is a copy of s,
+// also where s was in effect before: an answer is known to be of one set
+// by the same pointer before and after it (Access.UnderOneSet), which a
+// set gone and come back would pass for.
+func (st *Store) PutInEffect(s *Settings) (rest func()) {
+	rest = st.swapSettings(s.WithSpaceBook(s.Spaces()))
 	st.straysForgotten()
 	st.rescanStores()
-	st.tookRest(old, s)
+	return rest
 }
 
-// SwapSpacesNow: the spaces' files read again and put in effect now with
-// the settings in effect or the change waiting (LatestSettings), not
-// between requests: the waiting change is dropped, as it is in effect with
-// them (its drain ends on its own), so that it can't put back a space's
-// file read before. Then the stores read again (scanStores), also where the
-// files read as before: a space's deletion changed its folder and the list
-// of the repositories. For a deletion for good, with ReloadMu and the task
-// lock held; rest, always run by the caller once it let the task lock go,
-// is what else a change in effect does (tookRest: SettingsTaken takes that
-// lock). err: the stores couldn't be read; the settings are swapped still.
-func (st *Store) SwapSpacesNow() (rest func(), err error) {
-	base := st.LatestSettings()
-	if base == nil {
-		_, err := st.scanStores()
-		return func() {}, err
+// swapSettings: s, a set never in effect before (PutInEffect), in effect;
+// rest is PutInEffect's. Who made a change of the settings file is taken
+// here, under ReloadMu, so its log line names no later change's.
+func (st *Store) swapSettings(s *Settings) (rest func()) {
+	old := st.Current.Swap(s)
+	by := ""
+	if old == nil || !s.SameFile(old) {
+		if a := st.SettingsAuthor.Swap(nil); a != nil && *a != "" {
+			by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
+		}
 	}
-	rest, _ = st.swapSpaces(base)
+	return func() { st.tookRest(old, s, by) }
+}
+
+// SwapSpacesNow: the spaces' files read again and put in effect with the
+// settings in effect, then the stores read again (scanStores), also where
+// the files read as before: a space's deletion changed its folder and the
+// list of the repositories. For a deletion for good, with ReloadMu and the
+// task lock held; rest, always run by the caller once it let the task lock
+// go, is PutInEffect's. err: the stores couldn't be read; the settings are
+// swapped still.
+func (st *Store) SwapSpacesNow() (rest func(), err error) {
+	rest = st.SwapGoingNow()
 	st.straysForgotten()
 	_, err = st.scanStores()
 	return rest, err
 }
 
 // SwapGoingNow: which spaces are going (WithSpacesOf) read again and in
-// effect now, as SwapSpacesNow puts the spaces' files: once a deletion's
-// intent is written, before anyone is answered, and once it is removed.
-// The stores are left as they are, but where a change was waiting: rest
-// reads them again by it, as its own swap would have (tookSettings), or a
-// user it adds has no home until the next change. With ReloadMu held; rest
-// as SwapSpacesNow's.
+// effect now, with the spaces' files: once a deletion's intent is written,
+// before anyone is answered, and once it is removed. The stores are left
+// as they are. With ReloadMu held; rest as SwapSpacesNow's.
 func (st *Store) SwapGoingNow() (rest func()) {
-	base := st.LatestSettings()
+	base := st.Settings()
 	if base == nil {
 		return func() {}
 	}
-	took, waited := st.swapSpaces(base)
-	if !waited {
-		return took
-	}
-	return func() {
-		st.rescanStores()
-		took()
-	}
+	return st.swapSettings(st.WithSpacesOf(base, base))
 }
 
-// swapSpaces: base with the spaces' files read again (WithSpacesOf) in
-// effect now, a waiting change dropped (waited: there was one); rest is
-// SwapSpacesNow's.
-func (st *Store) swapSpaces(base *Settings) (rest func(), waited bool) {
-	s := st.WithSpacesOf(base, base)
-	st.FlightMu.Lock()
-	waited, st.waiting = st.waiting != nil, nil
-	old := st.swapSettings(s)
-	st.FlightMu.Unlock()
-	return func() { st.tookRest(old, s) }, waited
-}
-
-// tookRest: tookSettings after the stores are read again.
-func (st *Store) tookRest(old, s *Settings) {
+// tookRest: what a change in effect does besides, once its stores are read
+// again (the remote, then what the layers above do: SettingsTaken), and
+// its lines in the log (require-email's where why it does nothing changed:
+// WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored),
+// by saying who made it; for a change of the spaces' files alone (the
+// settings file read as before) that line alone. Run with ReloadMu let
+// go: two changes' may cross, and a late one's sweeps only end more
+// connections and links, which the settings refuse by then or their user
+// makes again.
+func (st *Store) tookRest(old, s *Settings, by string) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
 	}
@@ -409,25 +325,13 @@ func (st *Store) tookRest(old, s *Settings) {
 	// Not nil-guarded: NewWiki sets it, and a wiki without it panics here
 	// rather than keep a gone user's connections or a former admin's links.
 	st.SettingsTaken(old, s)
-	by := ""
-	if a := st.SettingsAuthor.Swap(nil); a != nil && *a != "" {
-		by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
-	}
 	// The file isn't in git (ExcludeState): the log is its history, names
 	// and keys only, never a value.
 	oplog.Logf("%s%s", people.SettingsChange(old, s), by)
 }
 
-// LatestSettings: the settings in effect, or the change waiting for the
-// requests running.
-func (st *Store) LatestSettings() *Settings {
-	st.FlightMu.Lock()
-	defer st.FlightMu.Unlock()
-	if st.waiting != nil {
-		return st.waiting
-	}
-	return st.Current.Load()
-}
+// LatestSettings: the settings in effect (Settings): no change waits.
+func (st *Store) LatestSettings() *Settings { return st.Settings() }
 
 // TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was or has an error (and
 // the error). The stores read again first where the list of the

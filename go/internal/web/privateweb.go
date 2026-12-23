@@ -73,9 +73,8 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := sv.wk.Access.GroupHomeSlug(group)
 	if p, ok := sv.wk.Access.GroupPlace(group); !ok || !sv.wk.Access.Sees(p, user) {
-		// Just made (?made, after Make the space): a space's file is taken
-		// up between requests, so with another request still running the
-		// maker may not be in it yet. Spaces then says it was made, of a
+		// Just made (?made, after Make the space), and the maker taken off
+		// it, or it closed, since. Spaces then says it was made, of a
 		// space they are in only (spacesDone), and nothing of its pages.
 		if r.URL.Query().Has("made") && place.GroupNameRE.MatchString(group) {
 			http.Redirect(w, r, "/spaces?done=made&space="+url.QueryEscape(group), http.StatusSeeOther)

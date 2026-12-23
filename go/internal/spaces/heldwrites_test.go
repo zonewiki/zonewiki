@@ -26,21 +26,19 @@ func userSection(name, more string) string {
 	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
-// whileHeld: change is made while a request is held open (BeginRequest),
-// so it waits for that request; check is asked then, before it ends. As it
-// returns the change is in effect; it gives the settings from before, those
-// a request running across the change was let in under (Asker.Since).
-func whileHeld(t *testing.T, wk *spacesTestWiki, change, check func()) (before *people.Settings) {
+// acrossChange: change is made and in effect as this returns, whatever
+// runs; across gives an asker of a request let in before it (Asker.Since).
+func acrossChange(t *testing.T, wk *spacesTestWiki, change func()) (across func(access.Asker) access.Asker) {
 	t.Helper()
-	before = wk.Settings()
-	wk.BeginRequest()
-	defer wk.EndRequest()
+	before := wk.Settings()
 	change()
-	if wk.Settings() != before || wk.LatestSettings() == before {
-		t.Fatal("the change isn't waiting for the request held open")
+	if wk.Settings() == before {
+		t.Fatal("the change isn't in effect")
 	}
-	check()
-	return before
+	return func(user access.Asker) access.Asker {
+		user.Since = before
+		return user
+	}
 }
 
 // writeSettings: the settings file is text, read as a running Zonewiki
@@ -55,13 +53,14 @@ func writeSettings(t *testing.T, wk *spacesTestWiki, path, text string) {
 	}
 }
 
-// A change that takes a write from someone holds for their writes at once,
-// while a request running holds the settings in effect back: lowered to
+// A change that takes a write from someone holds at once, for a request
+// running across it as for their next one: lowered to
 // read in a space, removed from it, the space ended or its file broken,
 // their role lowered to viewer, their account removed or disabled (then
-// nowhere, their own place neither), users given up for a password. A page, a task, a task's files, an upload and the guide are
-// each refused; what they read follows at the swap, as before.
-func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
+// nowhere, their own place neither). A page, a task, a task's files and an
+// upload are each refused, and who isn't in the space any more reads
+// nothing of it.
+func TestAWriteIsRefusedAtOnceByAChange(t *testing.T) {
 	t.Parallel()
 	bob := access.AsUser("bob")
 	page := place.SpaceStores.SpaceFolder("recipes") + "/soup"
@@ -106,73 +105,76 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				if wk.MayUpload(bob, recipes) == nil {
 					t.Error("bob uploads to recipes")
 				}
-				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "main/soup") || wk.CanWrite(bob, layouttest.Own("bob", "notes"))) {
+				if gone := name == "deleted" || name == "disabled"; gone && (wk.CanWrite(bob, "main/soup") || wk.CanWrite(bob, layouttest.Own("bob", "notes"))) {
 					t.Error("bob, whose account went, writes in the main space or his own")
 				}
 			}
-			before := whileHeld(t, wk, func() { change(t, wk, path) }, func() {
-				refused(bob)
-				if name != "a password" && !wk.CanSee(bob, page) {
-					t.Error("what bob reads changed before the swap")
-				}
-			})
-			across := bob
-			across.Since = before
-			refused(across) // the change in effect, his request let in before it
+			across := acrossChange(t, wk, func() { change(t, wk, path) })
+			refused(across(bob))
+			if wk.CanWrite(bob, page) || wk.MayWriteTasksAt(bob, recipes) == nil {
+				t.Error("bob writes in recipes in his next request")
+			}
+			reads := name == "lowered to read" || name == "a viewer"
+			if wk.CanSee(bob, page) != reads || wk.CanSee(across(bob), page) != reads {
+				t.Errorf("bob reads recipes: %v, not %v at once", !reads, reads)
+			}
 		})
 	}
 }
 
-// Who was a viewer and is raised writes from the swap on, not in the
-// request running before it; an admin demoted writes the wiki's guide and
-// passes the admin's gates no more at once, and a viewer or a read-only
-// connection is capped at once too (CapRefused).
-func TestARaiseWaitsAndADemotionHoldsAtOnce(t *testing.T) {
+// Who was a viewer and is raised writes from their next request on, not in
+// one running across the change; an admin demoted writes the wiki's guide
+// and passes the admin's gates no more in either, and a viewer is capped
+// in both too (CapRefused).
+func TestARaiseIsForTheNextRequestAndADemotionForAll(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
 	bob, dana := access.AsUser("bob"), access.AsUser("dana")
 	if wk.CanWrite(bob, "main/soup") || !wk.CanWrite(dana, "main/"+access.GuideSlug) || !wk.AdminWrites(dana) {
 		t.Fatal("before the change: bob writes, or dana doesn't")
 	}
-	whileHeld(t, wk, func() {
+	across := acrossChange(t, wk, func() {
 		writeSettings(t, wk, path, userSection("alice", "role = viewer\n")+userSection("bob", "")+userSection("dana", ""))
-	}, func() {
-		if wk.CanWrite(bob, "main/soup") {
-			t.Error("bob writes before the swap")
-		}
-		if wk.CanWrite(dana, "main/"+access.GuideSlug) || wk.AdminWrites(dana) {
+	})
+	if wk.CanWrite(across(bob), "main/soup") {
+		t.Error("bob writes in a request let in before he was raised")
+	}
+	if !wk.CanWrite(bob, "main/soup") {
+		t.Error("bob doesn't write in his next request")
+	}
+	for _, let := range []func(access.Asker) access.Asker{across, func(user access.Asker) access.Asker { return user }} {
+		if wk.CanWrite(let(dana), "main/"+access.GuideSlug) || wk.AdminWrites(let(dana)) {
 			t.Error("dana writes the guide or passes the admin's gates")
 		}
-		if wk.MayWriteTasks(access.AsUser("alice")) == nil {
+		if wk.MayWriteTasks(let(access.AsUser("alice"))) == nil {
 			t.Error("alice, a viewer now, writes tasks")
 		}
-	})
-	if !wk.CanWrite(bob, "main/soup") {
-		t.Error("bob doesn't write after the swap")
 	}
 }
 
-// A write is asked once where no change waits, twice while one does.
-func TestAWriteIsAskedOnceWhereNoChangeWaits(t *testing.T) {
+// A write is asked once where its request was let in under the settings in
+// effect, twice where a change came since.
+func TestAWriteIsAskedOnceWhereNoChangeCame(t *testing.T) {
 	t.Parallel()
 	wk, path := heldWiki(t)
 	asks := 0
 	count := func(access.Asker) bool { asks++; return true }
-	wk.UnderBoth(access.AsUser("bob"), count)
+	bob := access.AsUser("bob")
+	bob.Since = wk.Settings()
+	wk.UnderBoth(bob, count)
 	if asks != 1 {
-		t.Errorf("asked %d times with no change waiting", asks)
+		t.Errorf("asked %d times with no change", asks)
 	}
-	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("bob", "")) }, func() {
-		asks = 0
-		wk.UnderBoth(access.AsUser("bob"), count)
-		if asks != 2 {
-			t.Errorf("asked %d times with a change waiting", asks)
-		}
-	})
+	across := acrossChange(t, wk, func() { writeSettings(t, wk, path, userSection("bob", "")) })
+	asks = 0
+	wk.UnderBoth(across(bob), count)
+	if asks != 2 {
+		t.Errorf("asked %d times across a change", asks)
+	}
 }
 
-// An owner lowered to writes while a request holds the change back owns
-// nothing from then on: no list of the space to manage, no task to delete
+// An owner lowered to writes owns nothing from then on, in a request
+// running across it neither: no list of the space to manage, no task to delete
 // for good, no comment of another's to remove (OwnsTasksAt), and the space
 // not to manage either.
 func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
@@ -182,7 +184,8 @@ func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 	if !wk.OwnsTasksAt(alice, recipes) {
 		t.Fatal("alice doesn't own recipes' tasks before the change")
 	}
-	whileHeld(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = alice:writes, bob:owns\n") }, func() {
+	across := acrossChange(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = alice:writes, bob:owns\n") })
+	for _, alice := range []access.Asker{alice, across(alice)} {
 		if wk.OwnsTasksAt(alice, recipes) {
 			t.Error("alice, lowered to writes, still owns the tasks and lists of recipes")
 		}
@@ -192,11 +195,14 @@ func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 		if err := wk.SpaceListedOp(alice, "recipes", true); err == nil || wk.OwnsSpace(alice, "recipes") {
 			t.Errorf("alice, lowered to writes, still lists recipes: %v", err)
 		}
-	})
+	}
+	if bob := access.AsUser("bob"); wk.OwnsSpace(across(bob), "recipes") || !wk.OwnsSpace(bob, "recipes") {
+		t.Error("bob, made an owner, owns recipes in a request let in before, or not in his next one")
+	}
 }
 
-// Listing turned off while a request holds the change back holds at once:
-// no space is listed, and its owner marks it listed no more.
+// Listing turned off holds at once: no space is listed, and its owner marks
+// it listed no more, in a request running across the change neither.
 func TestListingTurnedOffHoldsAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := heldWiki(t)
@@ -205,61 +211,58 @@ func TestListingTurnedOffHoldsAtOnce(t *testing.T) {
 	if !wk.ListingOn() || !wk.OwnsSpace(alice, "recipes") {
 		t.Fatal("listing is off, or alice doesn't own recipes, before the change")
 	}
-	whileHeld(t, wk, func() {
+	across := acrossChange(t, wk, func() {
 		writeSettings(t, wk, path, "listed-spaces = no\n"+userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
-	}, func() {
-		if wk.ListingOn() {
-			t.Error("listing is on under the change waiting")
-		}
-		if err := wk.SpaceListedOp(alice, "recipes", false); err == nil {
-			t.Error("alice unlisted recipes with listing off under the change waiting")
-		}
 	})
+	if wk.ListingOn() {
+		t.Error("listing is on after the change")
+	}
+	if err := wk.SpaceListedOp(across(alice), "recipes", false); err == nil {
+		t.Error("alice unlisted recipes with listing off")
+	}
 }
 
-// A wiki given users while a request holds the change back: another's
-// task for good and another's comment are asked under the users from then
-// on, where alice owns nothing.
+// A wiki given users while a request runs: another's task for good and
+// another's comment are asked under the users from then on, where alice
+// owns nothing.
 func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, "")
 	alice := access.AsUser("alice")
 	task := &access.Task{Owner: taskmodel.SharedOwner(), CreatedBy: "bob"}
 	comment := tasks.Comment{By: "bob"}
-	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) }, func() {
-		if wk.MayDeleteTask(alice, task) {
-			t.Error("alice deletes bob's task for good under the users given")
-		}
-		if wk.MayChangeComment(alice, task, comment, true) {
-			t.Error("alice deletes bob's comment under the users given")
-		}
-	})
+	alice = acrossChange(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) })(alice)
+	if wk.MayDeleteTask(alice, task) {
+		t.Error("alice deletes bob's task for good under the users given")
+	}
+	if wk.MayChangeComment(alice, task, comment, true) {
+		t.Error("alice deletes bob's comment under the users given")
+	}
 }
 
-// A space closed while a request holds the change back is managed by no
-// one from then on: an admin who isn't in it renames it no more.
+// A space closed is managed by no one from then on, in a request running
+// across it neither: an admin who isn't in it renames it no more.
 func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, _ := heldWiki(t)
 	dana := access.AsUser("dana")
-	whileHeld(t, wk, func() {
+	dana = acrossChange(t, wk, func() {
 		spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
-	}, func() {
-		if wk.ManagesSpace(dana, "recipes") {
-			t.Error("dana manages recipes, ended under the change waiting")
-		}
-		if err := wk.SpaceTitleOp(dana, "recipes", "Renamed"); err == nil {
-			t.Error("dana renamed recipes, ended under the change waiting")
-		}
-	})
+	})(dana)
+	if wk.ManagesSpace(dana, "recipes") {
+		t.Error("dana manages recipes, ended")
+	}
+	if err := wk.SpaceTitleOp(dana, "recipes", "Renamed"); err == nil {
+		t.Error("dana renamed recipes, ended")
+	}
 }
 
-// A write refused by a change waiting alone is told why in that change's
-// words: bob, lowered to viewer, that he changes nothing; recipes, ended,
+// A write refused by a change its request runs across is told why in that
+// change's words: bob, lowered to viewer, that he changes nothing; recipes, ended,
 // that it has ended; taken off it (and it ended too), that he reads it
-// alone, as he does until the swap, not that his connection only reads,
+// alone, as he did when let in, not that his connection only reads,
 // nor that a space he is leaving has ended.
-func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
+func TestAWriteRefusedByAChangeSaysItsReason(t *testing.T) {
 	t.Parallel()
 	bob, recipes := access.AsUser("bob"), access.SpacePlace("recipes")
 	for name, c := range map[string]struct {
@@ -280,20 +283,16 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 		}, access.MsgSpaceReadsOnly.With("recipes")},
 	} {
 		wk, path := heldWiki(t)
-		told := func(bob access.Asker) {
-			if got := wk.WriteRefused(bob, recipes); got.String() != c.want.String() {
-				t.Errorf("%s: bob is told %q", name, got.String())
-			}
+		across := acrossChange(t, wk, func() { c.change(t, wk, path) })
+		if got := wk.WriteRefused(across(bob), recipes); got.String() != c.want.String() {
+			t.Errorf("%s: bob is told %q", name, got.String())
 		}
-		across := bob
-		across.Since = whileHeld(t, wk, func() { c.change(t, wk, path) }, func() { told(bob) })
-		told(across)
 	}
 }
 
-// An admin who owns a space and is lowered while a request holds the
-// change back still manages it, as an admin, but lists it no more: who
-// lists is asked under the change waiting too (OwnsSpace).
+// An admin who owns a space and is lowered still manages it, as an admin,
+// but lists it no more, in a request running across the change neither
+// (OwnsSpace).
 func TestAnAdminOwnerLoweredListsNothingAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, _ := heldWiki(t)
@@ -302,9 +301,8 @@ func TestAnAdminOwnerLoweredListsNothingAtOnce(t *testing.T) {
 	if !wk.OwnsSpace(dana, "recipes") {
 		t.Fatal("dana doesn't own recipes before the change")
 	}
-	whileHeld(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = dana:writes, bob:owns\n") }, func() {
-		if err := wk.SpaceListedOp(dana, "recipes", true); err == nil {
-			t.Error("dana, lowered to writes, listed recipes under the change waiting")
-		}
-	})
+	dana = acrossChange(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = dana:writes, bob:owns\n") })(dana)
+	if err := wk.SpaceListedOp(dana, "recipes", true); err == nil {
+		t.Error("dana, lowered to writes, listed recipes")
+	}
 }

@@ -46,8 +46,8 @@ type Shared struct {
 	// hands its callback a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:
 	// code under it never takes it again. Lock order: pagesMu, then
 	// TaskFiles' lock (a rename's links in tasks), then CommitMu; the
-	// store's ReloadMu before TaskFiles' lock (a reload's settingsTaken
-	// seeds My tasks' tabs under it), never under it, and never pagesMu
+	// store's ReloadMu before TaskFiles' lock (a deletion for good holds
+	// both), never under it, and never pagesMu
 	// under ReloadMu (a page write takes ReloadMu under pagesMu).
 	pagesMu sync.Mutex
 	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),

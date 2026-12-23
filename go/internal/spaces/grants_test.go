@@ -22,7 +22,7 @@ func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 	before := wk.Settings()
 	after := *before
 	after.Users = map[string]*people.User{"bob": before.Users["bob"]}
-	wk.BetweenRequests(&after)
+	wk.PutInEffect(&after)()
 	if _, err := wk.MakeLink(before, "invite", "carol", people.RoleEditor, "alice"); err == nil {
 		t.Error("a link of who is no admin any more was made")
 	}

@@ -1811,7 +1811,7 @@ func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.BetweenRequests(after.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.Settings().Spaces())))
+	wk.PutInEffect(after.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.Settings().Spaces())))()
 	if finds() {
 		t.Error("sharing mode still finds a page whose tag the new settings keep from sharing")
 	}

@@ -235,8 +235,9 @@ func (sps *Spaces) MayMakeSpace(user access.Asker) bool {
 // a name no new space can have (newSpaceNameOf) and one taken (SpaceNameTaken:
 // "taken" is all that is said), and for entries that can't be a list.
 // The file is all: the folder and its home come after, at the first visit
-// of someone in the space who writes (SpaceHomeText), since a change of a
-// space's file is taken up between requests. Returns the name.
+// of someone in the space who writes (SpaceHomeText), as this request
+// was let in before the space was, so writes nothing in it (UnderBoth).
+// Returns the name.
 func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entries []people.SpaceEntry) (string, error) {
 	if !sps.MayMakeSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
@@ -382,8 +383,8 @@ func spaceHomeText(title string) string {
 // ends it: one of its owners (OwnedBy), or an admin, who manages every
 // space without being in it, through a connection only the spaces it
 // reaches (AdminAt). An ended space is managed by no one: its
-// list stays as it stood until it is reopened (RestoreSpaceOp), and one
-// a change waiting closes is managed by no one from then on (UnderBoth).
+// list stays as it stood until it is reopened (RestoreSpaceOp), and
+// asked as a write is (UnderBoth).
 func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := sps.spaceOf(name)
@@ -597,8 +598,7 @@ func (sps *Spaces) SpaceTitleOp(user access.Asker, name, title string) error {
 }
 
 // OwnsSpace: user is one of the owners of the made space name (OwnedBy),
-// under the settings in effect and a change waiting too (UnderBoth), and
-// it isn't ended: who marks it listed. An admin outside it doesn't.
+// asked as a write is (UnderBoth), and it isn't ended: who marks it listed. An admin outside it doesn't.
 func (sps *Spaces) OwnsSpace(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := sps.spaceOf(name)

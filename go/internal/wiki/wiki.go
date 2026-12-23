@@ -253,8 +253,7 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 }
 
 // Settle: what the wiki still has running ended, so that its folder can
-// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started in any repository (packSoon, PackingNow), waited for up to ten seconds, and
-// a settings change waiting for the requests running; the mark that
+// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started in any repository (packSoon, PackingNow), waited for up to ten seconds; the mark that
 // follows a commit of task files (NoteTaskCommit) is not written; and a
 // store that holds its database open (the SQLite store's) closed
 // (ClosePages: the next use opens it again).

@@ -43,7 +43,7 @@ func closeWhileKept(t *testing.T, what, path, text string, gone bool) {
 	}
 }
 
-// While a change of the settings waits, an admin under one of the two
+// In a request running across a change, an admin under one of the two
 // settings only reopens no one's private space, and nobody one whose user
 // is in the wiki under one of them only (reopensPrivate): there is none.
 func TestReopeningAPrivateSpaceIsAskedUnderBothSettings(t *testing.T) {
@@ -63,11 +63,10 @@ func TestReopeningAPrivateSpaceIsAskedUnderBothSettings(t *testing.T) {
 			t.Fatalf("dana, an admin, is told %v", err)
 		}
 		writeSettings(t, wk, path, c.now)
-		whileHeld(t, wk, func() { writeSettings(t, wk, path, c.after+"\n") }, func() {
-			if err := restoreLocked(wk, dana, "~alice/journal", ask.Digest()); err != refusal.ErrNotFound {
-				t.Errorf("%s: %v", what, err)
-			}
-		})
+		dana = acrossChange(t, wk, func() { writeSettings(t, wk, path, c.after+"\n") })(dana)
+		if err := restoreLocked(wk, dana, "~alice/journal", ask.Digest()); err != refusal.ErrNotFound {
+			t.Errorf("%s: %v", what, err)
+		}
 		closeWhileKept(t, what, wk.StatePath(people.SpaceFilesDir, "~alice", "journal"), "title = Quillwort\nended = yes\n", false)
 	}
 }

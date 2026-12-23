@@ -16,13 +16,12 @@ import (
 )
 
 // rescanSpacesChanged: the spaces' files of st read again from its
-// folder and put in effect as a reload puts them (BetweenRequests, so
-// tookSettings runs); the log meanwhile.
+// folder and put in effect as a reload puts them (PutInEffect); the log meanwhile.
 func rescanSpacesChanged(t *testing.T, st *Store) string {
 	t.Helper()
 	old := st.Settings()
 	s := old.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), old.Spaces()))
-	return finishStderr(t, func() { st.BetweenRequests(s) })
+	return finishStderr(t, func() { st.PutInEffect(s)() })
 }
 
 // rescanRules: every name a page, for the reads of these tests.
@@ -30,7 +29,7 @@ var rescanRules = storage.NameRules{Page: func(string) bool { return true }}
 
 // A space made by a command from outside (its file and its repository
 // there, the settings reloaded) is a key once the change is in effect:
-// tookSettings rescans (F7).
+// PutInEffect rescans (F7).
 func TestRescanOnSettingsTaken(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := takeFolderScan(t, st); err != nil {
@@ -209,7 +208,7 @@ func TestRescanOlderPutAfterNewerRefused(t *testing.T) {
 	}
 	at, _ := st.scanBegins()
 	older := storesOnDisk(at, st.Settings())
-	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	finishStderr(t, func() { st.PutInEffect(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}}))() })
 	if err := st.scanPut(at, older); err == nil {
 		t.Error("the older scan put its table after the newer one's: nil error")
 	}
@@ -233,7 +232,7 @@ func TestRescanRemovedUnreadableGitLeaves(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".git")); err == nil {
 		t.Skip("a folder without search permission is read here (root with CAP_DAC_OVERRIDE)")
 	}
-	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	finishStderr(t, func() { st.PutInEffect(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}}))() })
 	if keys := takeFolderKeys(st); slices.Contains(keys, "~/carol/home") {
 		t.Errorf("keys after carol was removed %v, want none of hers though her .git can't be looked at", keys)
 	}
@@ -285,7 +284,7 @@ func TestRescanUnlistableFolderStillDropsRemoved(t *testing.T) {
 	if _, err := os.ReadDir(alice); err == nil {
 		t.Skip("a folder without permissions is read here (root with CAP_DAC_OVERRIDE)")
 	}
-	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	finishStderr(t, func() { st.PutInEffect(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}}))() })
 	if keys := takeFolderKeys(st); !slices.Equal(keys, []storage.StoreKey{"main", "~/alice/home"}) {
 		t.Errorf("keys after the rescan %v, want [main ~/alice/home]: carol removed, alice's kept", keys)
 	}

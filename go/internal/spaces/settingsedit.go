@@ -271,8 +271,8 @@ func LeftGroup(before, now *people.Settings, group string) []string {
 
 // ChangeSettings applies edit to the settings file and saves it as the
 // commands do (SaveConfig), then has Zonewiki take it now instead of within
-// the second (it takes effect once the requests running end, this one
-// too). The log names user as who made it.
+// the second: it is in effect as this returns, whatever requests run. The
+// log names user as who made it.
 func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
 	return sps.changeSettings(user, nil, edit)
 }
@@ -342,11 +342,7 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 	} else if err != nil {
 		return err
 	}
-	sps.SettingsAuthor.Store(&user)
-	sps.ReloadMu.Lock()
-	sps.LastLook = time.Time{}
-	sps.ReloadMu.Unlock()
-	if err := sps.reloadSettings(); err != nil {
+	if err := sps.takeSettingsNow(user); err != nil {
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
 		if back := sps.settingsChangeTakenBack(f, existed); back != nil {
@@ -391,7 +387,7 @@ func (sps *Spaces) settingsChangeTakenBack(f *settingsfile.File, existed bool) e
 }
 
 // ReloadSettings: if the settings file changed (looked at no more often than
-// ReloadEvery), its settings take effect between requests (BetweenRequests).
+// ReloadEvery), its settings are put in effect (PutInEffect).
 // A file with an error, or one that is gone, keeps the settings from before,
 // and the log says why (SettingsFailed).
 func (sps *Spaces) ReloadSettings() { _ = sps.reloadSettings() }
@@ -402,24 +398,60 @@ func (sps *Spaces) ReloadSettings() { _ = sps.reloadSettings() }
 // are taken up with the settings as they are (TakeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
 // nothing changed. Only settings TakeSettings checked are put in effect,
-// the first users after the wiki is named (nameAtReload).
+// the first users after the wiki is named (nameAtReload). What else a
+// change does (PutInEffect's rest) runs with ReloadMu let go.
 func (sps *Spaces) reloadSettings() error {
-	sps.ReloadMu.Lock()
-	defer sps.ReloadMu.Unlock()
+	look := func() (func(), error) {
+		sps.ReloadMu.Lock()
+		defer sps.ReloadMu.Unlock()
+		return sps.lookAtSettings()
+	}
+	rest, err := look()
+	rest()
+	return err
+}
+
+// takeSettingsNow: reloadSettings at once, for a change user wrote to the
+// settings file: the reset of the last look and the look come under one
+// hold of ReloadMu, so no other request's look falls between them. One
+// before them may have taken the change, or refused it: then the file is
+// as it was looked at last, and why that look refused it is returned
+// (SettingsError).
+func (sps *Spaces) takeSettingsNow(user string) error {
+	look := func() (func(), error) {
+		sps.ReloadMu.Lock()
+		defer sps.ReloadMu.Unlock()
+		sps.LastLook = time.Time{}
+		sps.SettingsAuthor.Store(&user)
+		defer sps.SettingsAuthor.Store(nil) // taken already: no later change is theirs
+		rest, err := sps.lookAtSettings()
+		if why := sps.SettingsError(); err == nil && why != "" {
+			err = errors.New(why)
+		}
+		return rest, err
+	}
+	rest, err := look()
+	rest()
+	return err
+}
+
+// lookAtSettings: reloadSettings' look, with ReloadMu held; rest, never
+// nil, is PutInEffect's.
+func (sps *Spaces) lookAtSettings() (rest func(), err error) {
 	due := time.Since(sps.LastLook) >= people.ReloadEvery
 	s, err := sps.TakeSettings()
 	if s == nil {
+		rest = func() {}
 		if due {
-			sps.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
+			rest = sps.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
 		}
-		return err
+		return rest, err
 	}
-	if err := sps.nameAtReload(sps.LatestSettings(), s); err != nil {
+	if err := sps.nameAtReload(sps.Settings(), s); err != nil {
 		sps.SettingsFailed(err)
-		return err
+		return func() {}, err
 	}
-	sps.BetweenRequests(sps.WithSpaceFiles(s))
-	return nil
+	return sps.PutInEffect(sps.WithSpaceFiles(s)), nil
 }
 
 // takeBackFailed: why a change the reload refused couldn't be taken back

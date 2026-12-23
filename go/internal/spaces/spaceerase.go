@@ -101,8 +101,8 @@ func (sps *Spaces) DeletesSpace(user access.Asker, file string) bool {
 	return ok && sps.deletes(user, c)
 }
 
-// deletes: user deletes the space c for good, asked under the settings in
-// effect and a change waiting (UnderBoth): a closed made space its owner
+// deletes: user deletes the space c for good, asked as a write is
+// (UnderBoth): a closed made space its owner
 // or an admin, one closed for good too (ClosedTo), never the main space (a second lock:
 // it is never closed, so ClosedTo says no already); a
 // closed private one who reopens it (reopensPrivate); and one of a user

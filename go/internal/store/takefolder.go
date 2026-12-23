@@ -285,7 +285,7 @@ var errTableChanged = errors.New("the table of the wiki's stores changed while t
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them
-// (tookSettings: a command from outside, a hand edit, a space ended, a
+// (PutInEffect: a command from outside, a hand edit, a space ended, a
 // user removed). A scan that fails is said in the log, with what became
 // of the table (scanStores' rules): never no stores.
 func (st *Store) rescanStores() {

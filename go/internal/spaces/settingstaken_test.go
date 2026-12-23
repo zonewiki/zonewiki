@@ -12,7 +12,7 @@ import (
 
 // A change of the settings that lowers an admin ends the links they made,
 // and the morning's mail looks again: both through the hook SettingsTaken
-// (settingsTaken), which tookSettings calls.
+// (settingsTaken), which tookRest calls.
 func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
@@ -37,7 +37,7 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.BetweenRequests(after)
+	wk.PutInEffect(after)()
 	if after.IsAdmin("alice") {
 		t.Fatal("alice is still admin in the new settings")
 	}

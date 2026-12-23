@@ -400,7 +400,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go LockSpaceFile":            2, // its own lock under the settings lock, shared (ShareSettings)
 	"internal/access/spacefile.go MainSpaceFileThere":       1,
 	"internal/access/spacefile.go SpaceFileCutOff":          2,
-	"internal/access/spacefile.go TakeSpaces":               2, // BetweenRequests: the stores read again (store.tookSettings rescans)
+	"internal/access/spacefile.go TakeSpaces":               2, // PutInEffect: the stores read again (rescanStores)
 	"internal/access/spacefile.go WriteGroupSpaces":         1,
 	"internal/access/spacefile.go WriteMainSpaceAtStart":    1,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":    1,
@@ -518,7 +518,7 @@ var storageReadsToday = map[string]int{
 	"internal/web/importsweb.go Server.readImportForm":        1,
 	"internal/web/security.go Server.setSessionHash":          1,
 	"internal/web/server.go Listen":                           1,
-	"internal/web/server.go Server.checks":                    2, // BetweenRequests: the stores read again (store.tookSettings rescans)
+	"internal/web/server.go Server.checks":                    1, // PutInEffect: the stores read again (rescanStores)
 	"internal/web/server.go Server.countRequests":             1,
 	"internal/web/server.go Server.exitWhenIdle":              1,
 	"internal/web/signout.go Server.signOut":                  1,
@@ -547,7 +547,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/naming.go nameWiki":                      2,
 	"internal/spaces/settingsedit.go WhileAdmin":              2,
 	"internal/spaces/settingsedit.go changeSettings":          1,
-	"internal/spaces/settingsedit.go reloadSettings":          2, // BetweenRequests: the stores read again (store.tookSettings rescans)
+	"internal/spaces/settingsedit.go lookAtSettings":          2, // PutInEffect: the stores read again (rescanStores)
 	"internal/spaces/settingsedit.go saveConfig":              3,
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": 3,
 	"internal/spaces/signup.go MailSignup":                    2,
