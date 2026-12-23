@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -214,5 +215,142 @@ func TestSequenceRefusesBytesAtANameItsPartMoves(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "nothing written") {
 			t.Errorf("%s: %v, want it refused", name, err)
 		}
+	}
+}
+
+// finishRestBeside: a sequence of kind that puts dev/moved.md, rewrites
+// main/links.md and takes main/index.md away, stopped with its first part
+// landed and noted: parts dev's gain, main's gain, main's loss.
+func finishRestBeside(t *testing.T, st *Store, kind string) {
+	t.Helper()
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	l := sequenceIntentMove(t, st)
+	l.Writes = append(l.Writes, routedText("main/links.md", "to dev\n"))
+	l.Expect = append(l.Expect, storage.Expect{Rel: "main/links.md"})
+	seq := sequenceSays(kind)
+	if kind == SequenceMove {
+		seq = sequenceIntentMoveSays()
+	}
+	_, _ = st.LandSequence(t.Context(), l, seq)
+	st.Steps = nil
+	if _, f := sequenceIntentOf(t, st); len(f.Parts) != 3 || f.Parts[0].State != partLanded || f.Parts[1].State != partPending {
+		t.Fatalf("parts %+v, want dev's landed and main's two pending", f.Parts)
+	}
+}
+
+// Its first part committed, a move whose old place can't be taken away
+// any more puts nothing at the old place either (a list's lists.json
+// there): the page there edited or deleted, the new space closed. The log
+// names the copy left, and no record keeps the old place from being
+// written, deleted or closed.
+func TestFinishBesideStaysWhereTheRestCantFollow(t *testing.T) {
+	for name, c := range map[string]struct {
+		hinder func(st *Store, main *repo)
+		say    string
+	}{
+		"edited":  {func(_ *Store, main *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "a file there changed since"},
+		"deleted": {func(_ *Store, main *repo) { finishRestRemove(t, main, "index.md") }, "is gone already"},
+		"closed":  {func(st *Store, _ *repo) { finishRestSpace(t, st, "members = alice:owns\nended = yes\n") }, "is closed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishRestBeside(t, st, SequenceMove)
+			c.hinder(st, main)
+			finishRestStays(t, st, main, dev, map[string]string{"dev/moved.md": ""}, c.say)
+			if losses, err := st.openLosses(); err != nil || len(losses) != 0 {
+				t.Errorf("losses still open: %v, %v", losses, err)
+			}
+		})
+	}
+}
+
+// Where the rest can follow it does; where a file of the last part can't
+// be read, the record is kept and nothing put, until it can.
+func TestFinishBesideGoesOnWhereTheRestCan(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishRestBeside(t, st, SequenceMove)
+	page := filepath.Join(main.dir(), "index.md")
+	if err := os.Rename(page, page+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(page, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(main, "main/links.md") != "" || len(sequenceIntentDirs(t, st)) != 1 {
+		t.Errorf("main/links.md %q, intents %v; want nothing put, the intent kept", sequenceFile(main, "main/links.md"), sequenceIntentDirs(t, st))
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(page+".away", page); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(main, "main/links.md") != "to dev\n" || sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("not landed whole: links %q, index %q, intents %v", sequenceFile(main, "main/links.md"), sequenceFile(main, "main/index.md"), sequenceIntentDirs(t, st))
+	}
+}
+
+// Moved tasks keep their record where the rest can't follow: it is what
+// has each of them read once.
+func TestFinishBesideKeepsMovedTasksRecord(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	finishRestBeside(t, st, SequenceTasks)
+	finishFirstPut(t, main, "main/index.md", "# edited\n")
+	finishStart(t, st)
+	if _, f := sequenceIntentOf(t, st); f.Parts[2].State != partLeft {
+		t.Errorf("parts %+v, want the loss noted left", f.Parts)
+	}
+}
+
+// finishRestRemove: r's file name taken away by hand.
+func finishRestRemove(t *testing.T, r *repo, name string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(r.dir(), name)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The page deleted at its old place before the first part has its commit:
+// it isn't put in the new space from the record.
+func TestFinishFirstStaysWhereTheOldPageIsDeleted(t *testing.T) {
+	for name, placed := range map[string]map[string]string{"half": finishFirstHalf, "whole": finishRestAll} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishFirstKilled(t, st, dev, SequenceMove, placed)
+			finishRestRemove(t, main, "index.md")
+			finishRestStays(t, st, main, dev, placed, "a file it was to take away is gone already")
+		})
+	}
+}
+
+// The log says of a copied task's file that both places have its id.
+func TestCopiesLeftSaysTheTasksIDs(t *testing.T) {
+	if said := copiesLeft("dev", []string{"dev/_tasks/lists/board/tasks.json"}); !strings.Contains(said, "has the id") {
+		t.Errorf("of a task file: %q", said)
+	}
+	if said := copiesLeft("dev", []string{"dev/a.md"}); strings.Contains(said, "id") {
+		t.Errorf("of a page: %q", said)
+	}
+}
+
+// A first part committed and every file of it taken away since: the log
+// says so, not that nothing happened.
+func TestFinishFirstSaysACommittedPartWasTakenAway(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishRestCommitted(t, st, dev)
+	for rel := range finishRestAll {
+		finishRestRemove(t, dev, strings.TrimPrefix(rel, "dev/"))
+	}
+	finishRestCommit(t, dev, "By hand")
+	log := finishStderr(t, func() { finishStart(t, st) })
+	if strings.Contains(log, "nothing happened") || sequenceFile(main, "main/index.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("the log %q, main/index.md %q", log, sequenceFile(main, "main/index.md"))
 	}
 }
