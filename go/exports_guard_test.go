@@ -100,6 +100,7 @@ var pagesNotUsedAbove = map[string]string{
 	"Pages.CommitOthersDraft":      forWikiTests,
 	"Pages.CommitOthersDrafts":     forOtherTests,
 	"Pages.GivenBases":             forWikiTests,
+	"Pages.IsNoshare":              forWikiTests,
 	"Pages.KeepPending":            forWikiTests,
 	"Pages.LastCommits.Wiki":       forOtherTests,
 	"Pages.ListDeletedPages":       forOtherTests,

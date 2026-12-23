@@ -2,7 +2,9 @@ package pages
 
 import (
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // noshareSwapTo: other settings than those in effect, which name these
@@ -87,5 +89,73 @@ func TestAnAnswerIsNotKeptAmongAnotherSetsAnswers(t *testing.T) {
 	cn.Current.Store(other)
 	if !cn.IsNoshare("main/a") {
 		t.Error("a's answer under the one set is given under the other, which names its tag")
+	}
+}
+
+// Every page asked under one set is kept, not the last alone: the answers
+// go when the settings do, not at each question.
+func TestTheAnswersOfOneSetAreAllKept(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/a": "---\ntags: x\n---\n# A\n", "main/b": "# B\n"})
+	cn.Current.Store(noshareSwapTo(cn, nil, "x"))
+	cn.IsNoshare("main/a")
+	cn.IsNoshare("main/b")
+	if a, b := cn.NoshareCache["main/a"], cn.NoshareCache["main/b"]; len(cn.NoshareCache) != 2 || !a.Hidden || b.Hidden {
+		t.Errorf("kept %+v, want a hidden and b for sharing", cn.NoshareCache)
+	}
+}
+
+// noshareSwapPair: two sets that both hide main/p from bob in sharing
+// mode, each its own way: under in he is in the main space, whose folder
+// is not for sharing; under out his account is disabled, and every page
+// is for sharing.
+func noshareSwapPair(cn *Pages) (in, out *people.Settings) {
+	in, out = noshareSwapTo(cn, []string{"main/"}), noshareSwapTo(cn, nil)
+	in.Users = map[string]*people.User{"bob": {Name: "bob", Role: people.RoleEditor}}
+	out.Users = map[string]*people.User{"bob": {Name: "bob", Role: people.RoleEditor, Disabled: true}}
+	return in, out
+}
+
+// Whether a page is shown is one question of one set, at the doors that
+// list pages (HiddenPage) and that read the history (ShownAt): asked
+// under one set while the other is in effect, a page both hide is hidden,
+// never seen by the one and for sharing by the other.
+func TestADoorAsksWhoSeesAndNoshareOfOneSet(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/p": "# P\n"})
+	in, out := noshareSwapPair(cn)
+	for name, c := range map[string]struct{ under, now *people.Settings }{"asked before the swap": {in, out}, "asked under the new set": {out, in}} {
+		cn.Current.Store(c.now)
+		bob := access.AsUser("bob")
+		bob.Under = c.under
+		if !cn.HiddenPage(&shared.Req{User: bob, Sharing: true}, "main/p") {
+			t.Errorf("%s: HiddenPage shows p", name)
+		}
+		if cn.ShownAt(cn.PastSeer(bob), true)("", "main/p.md") {
+			t.Errorf("%s: ShownAt shows p", name)
+		}
+	}
+}
+
+// Settings swapped inside the question, between its set taken and who
+// sees the page asked (whose place is read of the settings in effect): it
+// is asked again, whole, of the new ones.
+func TestAPageIsAskedAgainWhenTheSettingsAreSwappedMeanwhile(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/p": "# P\n"})
+	in, out := noshareSwapPair(cn)
+	bob := access.AsUser("bob")
+	for name, c := range map[string]struct {
+		from, to *people.Settings
+		seen     bool
+	}{"in": {out, in, true}, "out": {in, out, false}} {
+		cn.Current.Store(c.from)
+		seen, hidden := cn.ShownTo(bob, true, "main/p", func() bool {
+			cn.Current.Store(c.to)
+			return cn.CanSee(bob, "main/p")
+		})
+		if seen != c.seen || seen && !hidden {
+			t.Errorf("swapped %s: seen %v, hidden %v; want seen %v, and then hidden", name, seen, hidden, c.seen)
+		}
 	}
 }

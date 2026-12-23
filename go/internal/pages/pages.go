@@ -104,7 +104,8 @@ func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 	return notes
 }
 
-// IsNoshare: a page the noshare setting names: in a noshare folder, or with a
+// IsNoshare: a page the noshare setting names (for a test: a door asks it
+// with who sees the page, ShownTo): in a noshare folder, or with a
 // noshare tag in its frontmatter, read through the store and kept in
 // NoshareCache by the stamp of the text read. A page whose file can't be
 // read or stamped (any error but its not being there) is not known to be
@@ -199,13 +200,36 @@ func (pg *Pages) noshareKeptFor(s *people.Settings) bool {
 	return true
 }
 
+// ShownTo: whether a door shows user the page slug: seen, what sees says
+// (the door's question of who reads it: CanSee, CanFind, the past's), and
+// hidden, a page they see that sharing mode hides (noshareIn). One question
+// of one set of settings, else a page hidden before a swap by who is in its
+// space and after it by noshare would be shown in between: sees reads the
+// settings at several places (whose place the page is, who is in it), so
+// both are asked again where the settings were swapped meanwhile. Every
+// door that asks both asks here (TestNoshareIsAskedWithWhoSees).
+func (pg *Pages) ShownTo(user access.Asker, sharing bool, slug string, sees func() bool) (seen, hidden bool) {
+	for {
+		s := pg.SettingsUnder(user)
+		seen = sees()
+		hidden = seen && sharing && pg.noshareIn(s, pg.PageStore(), slug)
+		if pg.SettingsUnder(user) == s {
+			return seen, hidden
+		}
+	}
+}
+
 // HiddenPage: a page to leave out of this response: one the user doesn't
 // find (CanFind: a page of a space they aren't in, the wiki's guide to who
 // isn't in the main space), or sharing mode is on and the page is not for
 // sharing. A page they open by its name asks CanSee and sharing mode
 // alone (refusePage), as the wiki's guide is every user's to read.
 func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
-	return rq != nil && (!pg.CanFind(rq.User, slug) || rq.Sharing && pg.IsNoshare(slug))
+	if rq == nil {
+		return false
+	}
+	found, hidden := pg.ShownTo(rq.User, rq.Sharing, slug, func() bool { return pg.CanFind(rq.User, slug) })
+	return !found || hidden
 }
 
 // PageMovedTo: where the page of the address slug, one of before the wiki's
@@ -213,7 +237,10 @@ func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
 // mode hides, which its place wouldn't tell (refusePage's rule: the wiki's
 // guide is every user's to read).
 func (pg *Pages) PageMovedTo(rq *shared.Req, slug string) (string, bool) {
-	return pg.Access.OldSlug(rq.User, slug, func(to string) bool { return rq.Sharing && pg.IsNoshare(to) })
+	return pg.Access.OldSlug(rq.User, slug, func(to string) bool {
+		seen, hidden := pg.ShownTo(rq.User, rq.Sharing, to, func() bool { return pg.CanSee(rq.User, to) })
+		return !seen || hidden
+	})
 }
 
 // FolderMovedTo: PageMovedTo for the address of a folder's view, which shows what

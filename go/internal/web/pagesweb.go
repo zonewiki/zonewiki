@@ -16,11 +16,7 @@ import (
 // page the user reads but doesn't find there (CanFind: the wiki's guide,
 // whose history is the main space's, to who isn't in it).
 func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	if sv.wk.Access.CanSee(rq.User, slug) && !sv.wk.Access.CanFind(rq.User, slug) {
-		http.NotFound(w, r)
-		return true
-	}
-	return sv.refusePage(w, r, rq, slug)
+	return sv.refuseShown(w, r, rq, slug, func() bool { return sv.wk.Access.CanFind(rq.User, slug) })
 }
 
 // refusePage answers a request to open a page it may not: 404 for one the
@@ -28,15 +24,21 @@ func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
 func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	if !sv.wk.Access.CanSee(rq.User, slug) {
+	return sv.refuseShown(w, r, rq, slug, func() bool { return sv.wk.Access.CanSee(rq.User, slug) })
+}
+
+// refuseShown: refusePage's and refuseFound's answer, by who sees the page
+// there (sees), asked with noshare as one question (Pages.ShownTo).
+func (sv *Server) refuseShown(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string, sees func() bool) bool {
+	switch seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing, slug, sees); {
+	case !seen:
 		http.NotFound(w, r)
-		return true
-	}
-	if rq.Sharing && sv.wk.Pages.IsNoshare(slug) {
+	case hidden:
 		sv.hiddenPageView(w, rq)
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // leadsOn sends an address from before the wiki's format to where its page

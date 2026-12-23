@@ -446,7 +446,7 @@ Changes go to the log, not the history: each reload that took a change logs what
 The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
 The `noshare` cache holds the answers of one set of settings and remembers which (`noshareKeptFor` in `go/internal/pages/pages.go`): asked under the set in effect and filled under another, it is cleared; a question still running under an older set neither reads nor fills it.
-So no page is judged by the old tags under the new settings, whenever they are swapped in, and each question (`IsNoshare`) judges a page's folders and tags by one set.
+So no page is judged by the old tags under the new settings, whenever they are swapped in, and the whole question whether a page is shown, who sees it and whether it is noshare by its folder or a tag, is answered by one set (`ShownTo`, behind `HiddenPage`, `refusePage` and `ShownAt`): asked again where the settings were swapped meanwhile.
 The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user and the links of who is no admin) runs outside the lock (`TakeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 

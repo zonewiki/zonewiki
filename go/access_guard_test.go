@@ -958,6 +958,25 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
 
+// Whether a page is not for sharing is asked with who sees it, as one
+// question of one set of settings: in Pages.ShownTo alone, which every door
+// goes through. Asked beside CanSee, CanFind or the past's, each of the
+// settings of its moment, a page that the settings before and after a swap
+// both hide could be shown in between.
+func TestNoshareIsAskedWithWhoSees(t *testing.T) {
+	today := map[string]int{
+		"internal/pages/pages.go IsNoshare": 1, // noshareIn of the settings in effect, for tests: no door asks it
+		"internal/pages/pages.go ShownTo":   1, // the one question
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool {
+		x, ok := n.(*ast.SelectorExpr)
+		return ok && (x.Sel.Name == "IsNoshare" || x.Sel.Name == "noshareIn")
+	})
+	holdTo(t, []string{"ShownTo (pages.go)"}, found, today, "whether a page is not for sharing (IsNoshare, noshareIn)",
+		"Ask HiddenPage, or Pages.ShownTo with the door's own question of who sees the page.")
+}
+
 // Settings are never changed once they are in effect: who is in what is
 // worked out once for each set (Settings.people, membership.go), and it
 // checks only that the settings, their users map, groups of groups and

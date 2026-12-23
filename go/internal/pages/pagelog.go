@@ -321,14 +321,13 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 
 // ShownAt: whether a door shows the reader of past the file at path in
 // the commit sha: one they see there (CanSeeInHistoryAt), in sharing mode
-// no page that isn't shared (IsNoshare, as the page is now).
+// no page that isn't shared (as the page is now), both asked of one set of
+// settings (ShownTo).
 func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path string) bool {
 	return func(sha, path string) bool {
-		if !past.At(path, sha) {
-			return false
-		}
 		slug, isPage := strings.CutSuffix(path, ".md")
-		return !sharing || !isPage || !pg.IsNoshare(slug)
+		seen, hidden := pg.ShownTo(past.Seer, sharing && isPage, slug, func() bool { return past.At(path, sha) })
+		return seen && !hidden
 	}
 }
 
