@@ -325,7 +325,7 @@ func refusedPlain(words, dir string) string {
 
 // refusedDiff: the folders of the table that differ, each as kept and as now.
 func refusedDiff(want, got string) string {
-	was, now := strings.Split(want, "\n# "), strings.Split(got, "\n# ")
+	was, now := strings.Split("\n"+want, "\n# "), strings.Split("\n"+got, "\n# ")
 	out := ""
 	for i := range max(len(was), len(now)) {
 		var a, b string

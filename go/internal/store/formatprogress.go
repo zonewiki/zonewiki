@@ -158,7 +158,7 @@ func FormatRefusalIn(dir string) error {
 
 // newerFormat: why a wiki in format n, above ReposFormat, isn't opened:
 // a newer Zonewiki wrote it (FormatRefusalIn, and TakeFolder's
-// folderLayout for every command).
+// folderRefusal for every command).
 func newerFormat(n int) error {
 	return newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), ReposFormat)
 }

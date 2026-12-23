@@ -359,7 +359,7 @@ func (st *Store) CheckWikiFormat() (int, error) {
 
 // newerFormatError: the words of a wiki a newer Zonewiki wrote, its files
 // in what (a format, a layout), which this one, knowing format known,
-// refuses (CheckWikiFormat, folderLayout, newerFormat).
+// refuses (CheckWikiFormat, folderRefusal, newerFormat).
 func newerFormatError(what string, known int) error {
 	return fmt.Errorf("the wiki's files are in %s, which a newer Zonewiki wrote; this one (%s) knows "+
 		"format %d and would misread them. Start the newer Zonewiki", what, Version, known)

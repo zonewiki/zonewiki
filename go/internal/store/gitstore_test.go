@@ -1182,7 +1182,20 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st.Cfg.Data, st.Cfg.Caps.History = real, true
+		c := *st.Cfg
+		c.Data, c.Caps.History = real, true
+		if err := st.TakeFolder(&c); err != nil {
+			return err
+		}
+		if err := st.StartFolderError(); err != nil { // before anything is written there
+			return err
+		}
+		if err := st.StartFolder(st.Settings()); err != nil {
+			return err
+		}
+		if err := st.WikiFolderError(); err != nil { // once its stores are read
+			return err
+		}
 		return st.GitSetup()
 	}
 	outer, _ := filepath.EvalSymlinks(t.TempDir())
@@ -1198,11 +1211,11 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 		!strings.Contains(err.Error(), ".gitignore (docs/notes/)") {
 		t.Fatalf("not refused as it should be: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(notes, ".git")); err == nil {
-		t.Error("a nested repository was made all the same")
+	if left, err := os.ReadDir(notes); err != nil || len(left) != 0 {
+		t.Errorf("written in the refused folder: %v, %v", left, err)
 	}
 
-	// Ignored by the outer repository (the folder, or a folder above it): its own repository.
+	// Ignored by the outer repository (the folder, or a folder above it): its own repositories.
 	for _, ignore := range []string{"docs/notes/\n", "docs/\n", "*\n"} {
 		if err := os.WriteFile(filepath.Join(outer, ".gitignore"), []byte(ignore), 0o666); err != nil {
 			t.Fatal(err)
@@ -1210,10 +1223,14 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 		if err := start(notes); err != nil {
 			t.Fatalf("ignored as %q, refused: %v", ignore, err)
 		}
-		if _, err := os.Stat(filepath.Join(notes, ".git")); err != nil {
+		if _, err := os.Stat(filepath.Join(notes, "main", ".git")); err != nil {
 			t.Fatalf("ignored as %q, no repository made", ignore)
 		}
-		_ = os.RemoveAll(filepath.Join(notes, ".git"))
+		if ignore != "*\n" { // the last one's wiki stays
+			_ = os.RemoveAll(filepath.Join(notes, "main"))
+			_ = os.RemoveAll(filepath.Join(notes, ".zone"))
+			_ = os.Remove(filepath.Join(notes, OldFormatFileName))
+		}
 	}
 
 	// A folder whose name has glob characters is judged by that name alone.
@@ -1229,16 +1246,10 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 		t.Error("a*/x passed for ab/x, which is ignored")
 	}
 
-	// A repository already (made by hand, or by Zonewiki before): the wiki's, wherever it lies.
+	// A wiki already: it starts wherever it lies, no longer ignored too.
 	_ = os.Remove(filepath.Join(outer, ".gitignore"))
-	git(notes, "init", "-q")
 	if err := start(notes); err != nil {
-		t.Fatalf("an existing repository refused: %v", err)
-	}
-
-	// The outer repository's own top is no folder inside it: Zonewiki goes on with it.
-	if err := start(outer); err != nil {
-		t.Fatalf("the repository's top refused: %v", err)
+		t.Fatalf("a wiki made before refused: %v", err)
 	}
 }
 

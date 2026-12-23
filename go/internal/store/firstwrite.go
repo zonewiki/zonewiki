@@ -153,7 +153,7 @@ func (st *Store) acrossKeepsHistory(sl storage.Landing) error {
 // registry can't judge.
 func (st *Store) madeOnFirstWrite(key storage.StoreKey) (bool, error) {
 	st.repos.Lock()
-	table := st.repos.refused == nil && st.repos.found && st.repos.layout == place.SpaceStores
+	table := st.repos.refused == nil && st.repos.found
 	st.repos.Unlock()
 	if !table {
 		return false, nil
@@ -291,12 +291,12 @@ func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry *string) {
 }
 
 // storesMissing: the stores the rels of sl lie in that the table lacks,
-// under a table the wiki's folders give (TakeFolder: SpaceStores, found);
+// under a table the wiki's folders give (TakeFolder: found);
 // none where a rel lies in no store's folder, or, one, where the rels lie
 // in more than one store.
 func (st *Store) storesMissing(sl storage.Landing, one bool) []storage.StoreKey {
 	st.repos.Lock()
-	table := st.repos.refused == nil && st.repos.found && st.repos.layout == place.SpaceStores
+	table := st.repos.refused == nil && st.repos.found
 	have := slices.Clone(st.repos.keys)
 	st.repos.Unlock()
 	if !table {

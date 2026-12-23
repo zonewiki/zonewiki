@@ -578,7 +578,9 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.cloneWiki":                         2, // the attributes and excludes of the export's copy, not the wiki's
 	"transfer.go importRun.fetchRepo":                         1, // the attributes of a repository in the import's stage
 	"transfer.go exportRun.destination":                       1,
-	"transfer.go exportRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
+	"transfer.go exportRun.openWiki":                          3, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
+	"transfer.go reposWithHistory":                            1, // whether each repository to copy is there (NoRepository), openWiki's before
+	"transfer.go newFolder":                                   1, // the format file, for a folder that is no wiki yet: nothing to export, whatever its settings say
 	"transfer.go exportRun.writeArchive":                      1,
 	"transfer.go importRun.moveIntoPlace":                     1, // the settings lock
 	"transfermove.go importRun.toMove":                        2, // the stage listed, and its .zone, whose entries are moved one by one

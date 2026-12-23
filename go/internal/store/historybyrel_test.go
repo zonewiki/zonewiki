@@ -16,7 +16,7 @@ import (
 func TestEachStoreHasItsHistoryOnSeveralStores(t *testing.T) {
 	st, _, _ := perRepoStore(t, true)
 	rules := storage.NameRules{Page: func(string) bool { return true }}
-	st.SplitStores(place.OneStore, nil)
+	st.SplitStores(place.SpaceStores, []storage.StoreKey{""})
 	if keys := st.OpenPages(rules).Keys(); !slices.Equal(keys, []storage.StoreKey{""}) {
 		t.Fatalf("one store: %q", keys)
 	}

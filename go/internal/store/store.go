@@ -44,12 +44,12 @@ type Store struct {
 
 	// repos: the wiki's git repositories (repos.go), each made the first
 	// time it is asked for (repoOf), and how the wiki is split among them:
-	// layout (place.StoreOf's), and keys, those a start sets up and packs
-	// (none: the one ""), and whether a message naming another store's
+	// layout (place.StoreOf's), and keys, those a start sets up and packs,
+	// and whether a message naming another store's
 	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed),
 	// why each key that can't be opened can't (unopenable: listed, its
 	// folder without a repository; scanStores), why the table refuses
-	// every read and write (refused: the folder not taken, its stores not
+	// every read and write (refused: no folder taken, it refused, its stores not
 	// scanned yet, or its first scan failed), and how many times it was
 	// set or given a key made (gen: a scan begun before writes over no
 	// newer table), the gen at which each key entered (marks: another for
@@ -233,7 +233,8 @@ type Store struct {
 	Cfg *Config
 }
 
-// New: a store that keeps nothing yet, with its hooks: committed
+// New: a store that keeps nothing yet, its table of stores refusing until
+// it takes a folder (TakeFolder; errNotTaken), with its hooks: committed
 // hears of each commit git made, settingsTaken of each change of the
 // settings put in effect.
 // Neither may be nil (a hook is called without a look): a wiki passes its
@@ -246,6 +247,7 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")
 	}
+	st.setLayout(place.SpaceStores, nil, false, false, errNotTaken)
 	return st
 }
 

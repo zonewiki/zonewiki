@@ -23,14 +23,14 @@ func startKindStore(t *testing.T, format, text string) *Store {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	// A raw store: a folder before its start, as StartKind reads it.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
+	// A folder before its start, as StartKind reads it.
+	st := mainByHand(t)
+	if format == "" { // an old wiki's: its repository at the top
+		if r := st.RunGit("init", "-q"); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		_ = os.Remove(filepath.Join(st.Cfg.Data, "main"))
+	} else if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	if format != "" {
@@ -149,14 +149,14 @@ func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 	if kind, err := st.StartKind(); err != nil || kind != NameNow {
 		t.Errorf("no commit: %v %v", kind, err)
 	}
-	startKindCommit(t, st, "", "p.md")
-	startKindCommit(t, st, "", "groups/x.md") // a page, not a folder
+	startKindCommit(t, st, "", "main/p.md")
+	startKindCommit(t, st, "", "main/groups/x.md") // a page, not a folder
 	if kind, err := st.StartKind(); err != nil || kind != NameNow {
 		t.Errorf("Zonewiki's commits: %v %v", kind, err)
 	}
-	startKindCommit(t, st, "maria", "q.md")
+	startKindCommit(t, st, "maria", "main/q.md")
 	startKindRefusedHadUsers(t, st, "a user's commit")
-	if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	startKindRefusedHadUsers(t, st, "a user's commit no branch reaches")
@@ -171,7 +171,7 @@ func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 		writePage(t, st, dir+"/p.md")
 		startKindRefusedHadUsers(t, st, dir)
 		st.Cfg.Caps.History = false
-		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, ".git"))
+		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, "main", ".git"))
 		startKindRefusedHadUsers(t, st, dir+", no .git")
 	}
 }
@@ -207,7 +207,7 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 		t.Errorf("a format file without a number: %v", kind)
 	}
 	st = startKindStore(t, "4 unnamed\n", users)
-	startKindCommit(t, st, "", "p.md")
+	startKindCommit(t, st, "", "main/p.md")
 	st.Cfg.Caps.History = false // a .git, no git on the PATH
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("users, a history and no git: %v", kind)
@@ -319,10 +319,10 @@ func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
 // then taken away; the index's path.
 func startKindLonePack(t *testing.T, st *Store) string {
 	t.Helper()
-	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	idx, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+	idx, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.idx"))
 	if len(idx) != 1 {
 		t.Fatalf("packs: %v", idx)
 	}
@@ -337,7 +337,7 @@ func startKindLonePack(t *testing.T, st *Store) string {
 // again, and the start goes on.
 func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 	st := startKindStore(t, "4\n", startKindUsers(t))
-	startKindCommit(t, st, "alice", "a.md")
+	startKindCommit(t, st, "alice", "main/a.md")
 	idx := startKindLonePack(t, st)
 	if kind, err := st.StartKind(); err != nil || kind != Named {
 		t.Errorf("a named wiki with a lone pack: %v, %v", kind, err)
@@ -352,7 +352,7 @@ func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 // not written.
 func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
 	st := startKindStore(t, "4 unnamed\n", "")
-	startKindCommit(t, st, "", "a.md")
+	startKindCommit(t, st, "", "main/a.md")
 	idx := startKindLonePack(t, st)
 	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {
 		t.Errorf("a naming beside a lone pack: %v", err)

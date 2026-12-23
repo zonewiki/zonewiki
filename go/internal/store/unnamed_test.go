@@ -462,8 +462,13 @@ func TestUnnamedUnreadableIsAnError(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), says) {
 				t.Errorf("%s unreadable, --init %v: %v, want refused saying %q", what, init, err, says)
 			}
-			if _, err := next.StartKind(); what == "format" && (err == nil || !strings.Contains(err.Error(), says)) {
-				t.Errorf("%s unreadable: StartKind: %v, want an error saying %q", what, err, says)
+			if what == "format" { // StartKind, past the start's refusal, names nobody either
+				if _, err := next.StartKind(); err == nil {
+					t.Error("format unreadable: StartKind answered")
+				}
+				if _, err := next.NotNamedYet(); err == nil || !strings.Contains(err.Error(), says) {
+					t.Errorf("format unreadable: NotNamedYet: %v, want an error saying %q", err, says)
+				}
 			}
 			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "main")); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("%s unreadable, --init %v: main/ made (%v)", what, init, err)

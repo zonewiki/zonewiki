@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -38,7 +37,7 @@ func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 
 // madeOnFirstWrite fails closed: where the registry can't be read it
 // answers the error (the move refused with why), and without a table the
-// wiki's folders give (one store, or a table refused) a store the table
+// wiki's folders give (a test's, or a table refused) a store the table
 // lacks is none a first write makes.
 func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
 	st := firstWriteStore(t, true)
@@ -50,7 +49,6 @@ func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
 		t.Error("the registry unread: the move's check answers nil")
 	}
 	for name, off := range map[string]func(*Store){
-		"one store":       func(st *Store) { st.repos.layout = place.OneStore },
 		"a table refused": func(st *Store) { st.repos.refused = errors.New("refused") },
 		"not found":       func(st *Store) { st.repos.found = false },
 	} {

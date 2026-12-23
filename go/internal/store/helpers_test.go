@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 )
 
 // testStore gives the test a store of its own: a fresh folder with these
@@ -81,6 +82,20 @@ func startStore(t testing.TB, pages map[string]string, git bool) *Store {
 	if err := st.PagesByHand(pages); err != nil {
 		t.Fatal(err)
 	}
+	return st
+}
+
+// mainByHand: a raw store with git whose one store is main/, an empty
+// folder of the test's (its table set by hand: SplitStores): for what the
+// folder's check and git's setup do in a repository's folder.
+func mainByHand(t testing.TB) *Store {
+	t.Helper()
+	st := testStore(t, nil)
+	st.Cfg.Caps.History = true
+	if err := os.Mkdir(filepath.Join(st.Cfg.Data, string(mainStore)), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	st.SplitStores(place.SpaceStores, []storage.StoreKey{mainStore})
 	return st
 }
 

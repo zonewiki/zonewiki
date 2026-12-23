@@ -107,7 +107,7 @@ func TestAHostCommandOnABrokenSettingsFileIsRefused(t *testing.T) {
 		}
 		errs.Reset()
 		code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), &out, &errs)
-		if code == 0 || !strings.Contains(errs.String(), "mend it by hand first, then try again") {
+		if code == 0 || !strings.Contains(errs.String(), "not changed: "+people.ConfigName()) || !strings.Contains(errs.String(), "role boss isn't one") {
 			t.Errorf("%v on a broken settings file: %d %q", args, code, errs.String())
 		}
 		if now, _ := os.ReadFile(config); string(now) != broken {

@@ -343,12 +343,8 @@ func (st *Store) dropStoreTemps(kept map[string]bool) error {
 // older Zonewiki makes before the guard has it refuse, the users' folder
 // and the stores', and the database's own files where the store keeps the
 // wiki whole (openStore: DBFiles), are no such entry.
-// Nothing under any other layout; an error where the root can't be
-// listed.
+// An error where the root can't be listed.
 func (st *Store) logNoOnes(noOnes []string) error {
-	if st.Layout() != place.SpaceStores {
-		return nil
-	}
 	keys, err := st.storeKeys()
 	if err != nil {
 		return err

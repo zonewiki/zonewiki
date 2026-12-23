@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // The pages at the wiki's top a user doesn't see, in the layout before a
@@ -18,7 +19,7 @@ func TestUnseenAtTopRefusesPastASkippedPage(t *testing.T) {
 	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.SplitStores(place.OneStore, nil)
+	ac.SplitStores(place.OneStore, []storage.StoreKey{""})
 	withUsers(t, ac, "alice")
 	for _, page := range []string{"index.md", "spaces.md"} {
 		listingsSpacedWrite(t, ac, page, "# P\n")

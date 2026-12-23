@@ -91,18 +91,13 @@ func TestMakeSpaceRepoStoresFilesAsTheyAre(t *testing.T) {
 
 // So does the repository a start makes of a folder that has none.
 func TestGitSetupStoresFilesAsTheyAre(t *testing.T) {
-	// A raw store: a folder before its start, which has no repository.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
-	storedBytesWrite(t, st.Cfg.Data)
+	st := mainByHand(t)
+	dir := filepath.Join(st.Cfg.Data, "main")
+	storedBytesWrite(t, dir)
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	storedBytesHeld(t, st.Cfg.Data, nil)
+	storedBytesHeld(t, dir, nil)
 }
 
 // And the one an adopted history is staged in: a file whose stored form
@@ -170,19 +165,15 @@ func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
 		}
 		return
 	}
-	// A raw store: a folder before its start, which has no repository.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
-	storedBytesWrite(t, st.Cfg.Data)
+	st := mainByHand(t)
+	dir := filepath.Join(st.Cfg.Data, "main")
+	storedBytesWrite(t, dir)
+	var err error
 	said := finishStderr(t, func() { err = st.GitSetup() })
 	if err != nil || !strings.Contains(said, "so there is no history") {
 		t.Errorf("the start: %v, log %q", err, said)
 	}
-	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, ".git")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
 		t.Errorf("the repository is still there: %v", err)
 	}
 	if err := os.Remove(inTheWay); err != nil {
@@ -191,7 +182,7 @@ func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	storedBytesHeld(t, st.Cfg.Data, nil)
+	storedBytesHeld(t, dir, nil)
 }
 
 // A repository made by someone else between the look and Zonewiki's git init,
@@ -220,15 +211,10 @@ func TestGitSetupKeepsARepositoryMadeMeanwhile(t *testing.T) {
 
 // A repository that was there stays, whatever its attributes are.
 func TestGitSetupKeepsARepositoryThatWasThere(t *testing.T) {
-	// A raw store: a folder before its start, which has a repository.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
-	makeRepoGit(t, st.Cfg.Data, "init", "-q")
-	info := filepath.Join(st.Cfg.Data, ".git", "info")
+	st := mainByHand(t)
+	dir := filepath.Join(st.Cfg.Data, "main")
+	makeRepoGit(t, dir, "init", "-q")
+	info := filepath.Join(dir, ".git", "info")
 	if err := os.MkdirAll(filepath.Join(info, "attributes"), 0o777); err != nil {
 		t.Fatal(err)
 	}

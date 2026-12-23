@@ -6,6 +6,7 @@ zonewiki user add alice: goes on
     Added alice to .zone/config, as an admin: the first user manages the others.
     Password:
     Again:
+    took up the spaces' files in .zone/spaces/: main
 zonewiki group list: goes on
     No groups. Put a user in one with: zonewiki user group NAME +GROUP
 zonewiki space list: goes on
@@ -38,6 +39,7 @@ zonewiki user add alice: goes on
     Added alice to .zone/config, as an admin: the first user manages the others.
     Password:
     Again:
+    took up the spaces' files in .zone/spaces/: main
 zonewiki group list: goes on
     No groups. Put a user in one with: zonewiki user group NAME +GROUP
 zonewiki space list: goes on
@@ -68,6 +70,7 @@ zonewiki user add alice: goes on
     Added alice to .zone/config, as an admin: the first user manages the others.
     Password:
     Again:
+    took up the spaces' files in .zone/spaces/: main
 zonewiki group list: goes on
     No groups. Put a user in one with: zonewiki user group NAME +GROUP
 zonewiki space list: goes on
@@ -108,18 +111,10 @@ zonewiki format --dry-run: exit 3, writes nothing
     refused: settings: the wiki's settings can't be read (.zone/config line 1: not a setting (key = value), a [user NAME], a [group NAME] or a # comment.): mend them first
 
 # new, a setting refused
-zonewiki, zonewiki --init, zonewiki config check, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
+zonewiki, zonewiki --init, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
     .zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
-zonewiki config set notice X: exit 1, writes nothing
-    not changed: .zone/config line 3: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
-zonewiki user list: goes on
-    No users. Add one with: zonewiki user add NAME
-zonewiki user add alice: exit 1, writes .zone/config.lock .zone/spaces .zone/spaces.log .zone/spaces/.main.lock .zone/spaces/main
-    Password:
-    Again:
-    not changed: .zone/config line 3: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
-zonewiki group list: goes on
-    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list: exit 1, writes nothing
+    not changed: .zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
 zonewiki space adopt dev +alice:owns: exit 3, writes nothing
     adopt: refused, for the 1 reasons above; nothing was changed
     refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
@@ -322,6 +317,7 @@ zonewiki user add alice: goes on
     Added alice to .zone/config, as an admin: the first user manages the others.
     Password:
     Again:
+    took up the spaces' files in .zone/spaces/: main
 zonewiki group list: goes on
     No groups. Put a user in one with: zonewiki user group NAME +GROUP
 zonewiki space list: goes on

@@ -21,19 +21,13 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 	}
 	for _, name := range []string{"empty", "only HEAD"} {
 		for _, settings := range []bool{true, false} {
-			// A raw store: the folder's check, on a folder before its start.
-			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { settleStore(st) })
-			st.Cfg.Caps.History = true
+			st := mainByHand(t)
 			outer := st.Cfg.Data
 			if r := st.RunGit("init", "-q"); r.Code != 0 {
 				t.Fatal(r.Stderr)
 			}
 			st.Cfg.Data = filepath.Join(outer, "wiki")
-			git := filepath.Join(st.Cfg.Data, ".git")
+			git := filepath.Join(st.Cfg.Data, "main", ".git")
 			if err := os.MkdirAll(git, 0o777); err != nil {
 				t.Fatal(err)
 			}
@@ -57,6 +51,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 				t.Fatal("the git store has no Upkeep: the start would skip its folder's check")
 			}
 			ctx := context.Background()
+			var err error
 			atStart := func() error { _, err := up.AtStart(ctx); return err }
 			for _, step := range []func() error{func() error { return up.Check(ctx) }, atStart} { // the start's order
 				if err = step(); err != nil {
@@ -85,7 +80,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	}
 	check := func(what string, st *Store) {
 		t.Helper()
-		if err := st.WikiFolderError(); err != nil {
+		if err := st.repoOf("").folderError(); err != nil { // as of each repository's folder (WikiFolderError)
 			t.Errorf("%s: %v", what, err)
 		}
 	}
@@ -109,7 +104,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	check("a .git file", st)
 
 	st.Cfg.Data = main
-	st.SetCommitter()
+	st.repoOf("").setCommitter()
 	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -171,7 +166,7 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	st.SetCommitter()
+	st.repoOf("").setCommitter()
 	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -186,11 +181,11 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	st.Cfg.Data = mirror
 	// Its advice is a clone without --mirror, not core.bare set to false,
 	// which leaves the folder empty and the next commit deleting the pages.
-	if err := st.WikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
+	if err := st.repoOf("").folderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
 		t.Errorf("a bare repository as .git: %v", err)
 	}
 	st.Cfg.Data = linked
-	if err := st.WikiFolderError(); err != nil {
+	if err := st.repoOf("").folderError(); err != nil {
 		t.Errorf("a worktree of a bare repository: %v", err)
 	}
 }

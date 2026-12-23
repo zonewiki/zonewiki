@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -347,9 +348,8 @@ func TestRescanFolderCheckSkipsUnopenable(t *testing.T) {
 	}
 }
 
-// A wiki kept whole whose spaces' folders hold repositories of their own
-// (a formatted wiki whose format file was taken back to 3 by hand) gets
-// no repository at its root over them: GitSetup refuses.
+// A folder whose spaces' folders hold repositories of their own gets none
+// at its root over them: GitSetup refuses, whatever the table says.
 func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -358,9 +358,7 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", filepath.Join(st.Cfg.Data, "dev")).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	if err := st.TakeFolder(st.Cfg); err != nil {
-		t.Fatal(err)
-	}
+	st.SplitStores(place.SpaceStores, []storage.StoreKey{""})
 	if err := st.GitSetup(); err == nil || !strings.Contains(err.Error(), "dev") {
 		t.Errorf("GitSetup: %v, want a refusal naming dev", err)
 	}

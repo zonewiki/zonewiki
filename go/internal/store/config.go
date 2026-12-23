@@ -393,9 +393,10 @@ func (st *Store) UnfinishedImport() error {
 // store's own check (Upkeep's Check), asked before anything is written
 // there: the other store's wiki in it (OtherStoreError), a .git at the
 // root of a wiki kept in a repository per space (RootRepoError), an
-// import cut off (UnfinishedImport), a new wiki's files (NewWikiError).
+// import cut off (UnfinishedImport), a new wiki's files (NewWikiError), a
+// new wiki's folder git can't use (newFolderError).
 func (st *Store) StartFolderError() error {
-	for _, check := range []func() error{st.OtherStoreError, st.RootRepoError, st.UnfinishedImport, st.NewWikiError} {
+	for _, check := range []func() error{st.OtherStoreError, st.RootRepoError, st.UnfinishedImport, st.NewWikiError, st.newFolderError} {
 		if err := check(); err != nil {
 			return err
 		}

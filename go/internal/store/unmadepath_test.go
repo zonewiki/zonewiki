@@ -73,8 +73,8 @@ func TestUnmadePathNotListed(t *testing.T) {
 	unmadePathNothingMade(t, st, "plans")
 
 	old := takeFolderStore(t, "3\n", true, "main/.git")
-	if err := takeFolderScan(t, old); err != nil {
-		t.Fatal(err)
+	if err := old.TakeFolder(old.Cfg); err == nil {
+		t.Fatal("format 3 taken")
 	}
 	if got, err := old.unmadePath("plans"); !errors.Is(err, storage.ErrNotExist) || got != "" {
 		t.Errorf("unmadePath(plans) in format 3: %q, %v; want ErrNotExist", got, err)

@@ -12,39 +12,34 @@ import (
 )
 
 // The git store's Upkeep is the start's git work: AtStart makes the
-// repository with its first commit, .zone/ excluded and out of it; Soon
+// repository with its first commit, in main/ alone, .zone/ out of it; Soon
 // starts the start's pack in the background, which Busy says runs until
 // it ends.
 func TestTheGitStoresUpkeepIsTheStartsGitWork(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	// A raw store: a new wiki's folder, before its first start.
-	st, err := NewIn(t.TempDir(), map[string]string{"index.md": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
+	st := mainByHand(t)
+	writePage(t, st, "main/index.md")
 	up, ok := storage.UpkeepOf(st.Side())
 	if !ok {
 		t.Fatal("the git store has no Upkeep")
 	}
 	ctx := context.Background()
 	if err := up.Check(ctx); err != nil {
-		t.Fatalf("a new wiki's folder refused: %v", err)
+		t.Fatalf("the folder refused: %v", err)
 	}
 	if warnings, err := up.AtStart(ctx); err != nil || len(warnings) > 0 {
 		t.Fatalf("AtStart: %v, %v", warnings, err)
 	}
-	if r := st.RunGit("log", "-1", "--format=%s"); r.Code != 0 || strings.TrimSpace(r.Stdout) == "" {
+	if r := gitStoreMain(st).RunGit("log", "-1", "--format=%s"); r.Code != 0 || strings.TrimSpace(r.Stdout) == "" {
 		t.Errorf("no first commit: %q %s", r.Stdout, r.Stderr)
 	}
-	if b, _ := os.ReadFile(filepath.Join(st.Cfg.Data, ".git", "info", "exclude")); !strings.Contains(string(b), "/.zone/") {
-		t.Errorf(".zone/ isn't excluded:\n%s", b)
+	if r := gitStoreMain(st).RunGit("ls-files"); strings.TrimSpace(r.Stdout) != ".gitignore\nindex.md" {
+		t.Errorf("the first commit holds %q", r.Stdout)
 	}
-	if r := st.RunGit("ls-files", "--", ".zone/"); r.Stdout != "" {
-		t.Errorf("git tracks .zone/: %s", r.Stdout)
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, ".git")); err == nil {
+		t.Error("a repository was made at the wiki's top, over .zone/")
 	}
 	if up.Busy() {
 		t.Error("busy before any pack")

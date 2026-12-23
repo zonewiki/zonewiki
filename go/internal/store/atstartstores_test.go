@@ -117,24 +117,6 @@ func atStartStoresRefused(t *testing.T, st *Store, key, when string) {
 	}
 }
 
-// A wiki kept whole still gets its repository at its first start, its
-// files as the first commit: only SpaceStores' scanned keys are found or
-// skipped.
-func TestAtStartOneStoreStillInits(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := takeFolderStore(t, "3\n", true)
-	writePage(t, st, "p.md")
-	if err := st.TakeFolder(st.Cfg); err != nil {
-		t.Fatal(err)
-	}
-	atStartStores(t, st)
-	if got := gitIn(t, st, "ls-files", "--", "p.md"); got != "p.md" {
-		t.Errorf("p.md not in the first commit: %q", got)
-	}
-}
-
 // AtStart works in the spaces' repositories alone: one at the wiki's top
 // (which the start refuses before: RootRepoError) keeps what it tracks and
 // its excludes, and main's gets no exclude of .zone/, which lies in none,

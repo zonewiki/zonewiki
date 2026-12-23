@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -85,7 +84,7 @@ func (st *Store) putLost(key storage.StoreKey, why error) bool {
 	st.repos.Lock()
 	defer st.repos.Unlock()
 	was := st.repos.unopenable[key]
-	if st.repos.layout != place.SpaceStores || !st.repos.found || !slices.Contains(st.repos.keys, key) ||
+	if !st.repos.found || !slices.Contains(st.repos.keys, key) ||
 		was != nil && was.Error() == why.Error() {
 		return false
 	}

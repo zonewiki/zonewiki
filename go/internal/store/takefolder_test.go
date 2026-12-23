@@ -223,30 +223,32 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 	})
 }
 
-// A wiki in an older format stays one store, as before: its folders
-// aren't scanned, its one key is "". No format file is one store only
-// where the folder shows no store per space (a new wiki, or one kept
-// whole in its root repository); over a store's repository (main/.git, a
-// space's) or the users' folder ~/ it is refused, as are a newer
-// Zonewiki's format and a format file that can't be read: never one
-// store, whose start would make one repository of every space's files.
-func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
+// A folder in a format before 4 is refused, in formatNotServed's words
+// and as IsOlderFormat, whatever repositories lie in it; so are a newer
+// one's, one whose format file can't be read, and one without the file
+// that holds a store: the table refuses every read and write, for the
+// same why. A new folder is taken, its table refusing until its scan,
+// which finds no store: never the wiki's top as one.
+func TestTakeFolderRefusesAllButFormat4(t *testing.T) {
 	for _, c := range []struct {
 		name, format string
 		dirs         []string
 		refused      bool
+		older        int
 	}{
-		{"format 3", "3\n", []string{"main/.git", "dev/.git"}, false},
-		{"format 1", "1\n", []string{"main/.git"}, false},
-		{"no format file, a new folder", "", nil, false},
-		{"no format file, the root's repository", "", []string{".git", "dev"}, false},
-		{"no format file over main's repository", "", []string{".git", "main/.git"}, true},
-		{"no format file over a space's repository", "", []string{"dev/.git"}, true},
-		{"no format file over the users' folder", "", []string{"~/alice/home"}, true},
-		{"no format file, a store's .git can't be looked at", "", []string{"dev"}, true},
-		{"a newer Zonewiki's format", "5\n", []string{"main/.git"}, true},
-		{"a format file that says four", "four\n", nil, true},
-		{"a format file that can't be read", "loop", nil, true},
+		{"format 3", "3\n", []string{"main/.git", "dev/.git"}, true, 3},
+		{"format 3, the root's repository", "3\n", []string{".git"}, true, 3},
+		{"format 2", "2\n", nil, true, 2},
+		{"format 1", "1\n", []string{"main/.git"}, true, 1},
+		{"no format file, a new folder", "", nil, false, 0},
+		{"no format file, the root's repository", "", []string{".git"}, false, 0},
+		{"no format file over main's repository", "", []string{".git", "main/.git"}, true, 0},
+		{"no format file over a space's repository", "", []string{"dev/.git"}, true, 0},
+		{"no format file over the users' folder", "", []string{"~/alice/home"}, true, 0},
+		{"no format file, a store's .git can't be looked at", "", []string{"dev"}, true, 0},
+		{"a newer Zonewiki's format", "5\n", []string{"main/.git"}, true, 0},
+		{"a format file that says four", "four\n", nil, true, 0},
+		{"a format file that can't be read", "loop", nil, true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := takeFolderStore(t, c.format, true, c.dirs...)
@@ -262,24 +264,63 @@ func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
 				takeFolderLoop(t, filepath.Join(st.Cfg.Data, "dev", ".git"))
 			}
 			err := st.TakeFolder(st.Cfg)
+			if IsOlderFormat(err) != (c.older != 0) || c.older != 0 && err.Error() != formatNotServed(c.older).Error() {
+				t.Errorf("refused with %v", err)
+			}
 			if c.refused {
 				if err == nil {
-					t.Fatalf("taken, layout %v, keys %q; want refused", st.Layout(), takeFolderKeys(st))
+					t.Fatalf("taken, keys %q; want refused", takeFolderKeys(st))
 				}
 				takeFolderRefusesAll(t, st)
+				if _, err := st.StartStores(st.Settings()); err != nil || st.tableErr() == nil {
+					t.Errorf("a scan of a refused folder: %v, the table then %v", err, st.tableErr())
+				}
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
+			if keys, err := st.storeKeys(); !errors.Is(err, errNotScanned) || keys != nil {
+				t.Errorf("before the scan: keys %q, %v; want errNotScanned", keys, err)
+			}
 			st.StartSettings(st.Settings())
 			if _, err := st.scanStores(); err != nil {
 				t.Fatal(err)
 			}
-			if st.Layout() != place.OneStore || !slices.Equal(takeFolderKeys(st), []storage.StoreKey{""}) {
-				t.Errorf("layout %v, keys %q; want one store", st.Layout(), takeFolderKeys(st))
+			if keys, err := st.storeKeys(); err != nil || len(keys) != 0 {
+				t.Errorf("a new folder's stores: %q, %v; want none", keys, err)
 			}
 		})
+	}
+}
+
+// An import (Importing) isn't told that the folder it was cut off in is in
+// an older format, whose archive it lands (.zone-format there already):
+// it starts over. The table refuses all the same. Any other refusal it is
+// told.
+func TestTakeFolderOfAnImportPassesAnOlderFormat(t *testing.T) {
+	for format, passed := range map[string]bool{"1\n": true, "2\n": true, "3\n": true, "5\n": false, "four\n": false} {
+		st := takeFolderStore(t, format, true, ImportDirName, ".git")
+		st.Importing = true
+		if err := st.TakeFolder(st.Cfg); (err == nil) != passed {
+			t.Errorf("format %q: %v; passed should be %v", format, err, passed)
+		}
+		takeFolderRefusesAll(t, st)
+	}
+}
+
+// A store that took no folder yet answers with an error, never an empty
+// list of stores.
+func TestNewStoresTableRefuses(t *testing.T) {
+	st := New(func(Commit) {}, func(old, s *Settings) {})
+	if keys, err := st.storeKeys(); !errors.Is(err, errNotTaken) || keys != nil {
+		t.Errorf("keys %q, %v; want errNotTaken", keys, err)
+	}
+	if repos, err := st.Repositories(); err == nil || repos != nil {
+		t.Errorf("Repositories: %v, %v; want an error", repos, err)
+	}
+	if got, err := st.StoreFoldersOnDisk(); err == nil || got != nil {
+		t.Errorf("StoreFoldersOnDisk: %v, %v; want an error", got, err)
 	}
 }
 
@@ -519,19 +560,16 @@ func takeFolderKeys(st *Store) []storage.StoreKey {
 	return keys
 }
 
-// StoreFoldersOnDisk reads the stores' folders under SpaceStores alone:
-// under OneStore (format 3, its spaces' folders with a .git each) it
-// refuses with none, never a listing of folders no store of it has.
-func TestStoreFoldersOnDiskOtherLayoutRefuses(t *testing.T) {
+// StoreFoldersOnDisk reads the folder taken alone: of one refused (format
+// 3, its spaces' folders with a .git each) it answers none and an error,
+// never a listing of folders no store of it has.
+func TestStoreFoldersOnDiskRefusedFolder(t *testing.T) {
 	st := takeFolderStore(t, "3\n", true, "main/.git", "dev/.git")
-	if err := takeFolderScan(t, st); err != nil {
-		t.Fatal(err)
-	}
-	if st.Layout() != place.OneStore {
-		t.Fatalf("layout %v", st.Layout())
+	if err := st.TakeFolder(st.Cfg); !IsOlderFormat(err) {
+		t.Fatalf("format 3 taken: %v", err)
 	}
 	if got, err := st.StoreFoldersOnDisk(); err == nil || got != nil {
-		t.Errorf("under OneStore: %v, %v; want none and the error", got, err)
+		t.Errorf("of a refused folder: %v, %v; want none and the error", got, err)
 	}
 	spaced := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := takeFolderScan(t, spaced); err != nil {
@@ -539,6 +577,6 @@ func TestStoreFoldersOnDiskOtherLayoutRefuses(t *testing.T) {
 	}
 	got, err := spaced.StoreFoldersOnDisk()
 	if err != nil || !slices.ContainsFunc(got, func(f StoreFolderOnDisk) bool { return f.Key == "dev" && f.Folder }) {
-		t.Errorf("under SpaceStores: %v, %v; want dev among them", got, err)
+		t.Errorf("of a folder taken: %v, %v; want dev among them", got, err)
 	}
 }

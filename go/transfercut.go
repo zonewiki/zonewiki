@@ -17,7 +17,6 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -39,12 +38,8 @@ const (
 // who is in each space are copied at the start of each round
 // (copySettings): in the one that ends it no page came or went from before
 // they were read until all was compared, so nobody is let into a space who
-// was put in once a page had left it, or taken off before one came. A wiki
-// kept whole has one repository, which a clone reads at one moment.
+// was put in once a page had left it, or taken off before one came.
 func (r *exportRun) wholeCut(wk *wiki.Wiki) error {
-	if wk.Store.Layout() != place.SpaceStores {
-		return r.copySettings(wk)
-	}
 	for range cutRounds {
 		if err := r.copySettings(wk); err != nil {
 			return err

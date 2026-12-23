@@ -245,8 +245,8 @@ func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 // repository for, in a format this Zonewiki serves
 // (refuseFormatNotServed: no format cut off in its switch, which only
 // zonewiki format may open, nor format 3 and older). The wiki's folder is taken here (TakeFolder, as the
-// start: the other store's wiki refused, the layout its format file
-// says) and its stores read (takeStores), so a command run twice (the
+// start: the other store's wiki refused) and its stores read (takeStores;
+// a new folder has none, and nothing to export), so a command run twice (the
 // tests) works on the folder it was given the second time.
 func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	c, err := wk.Store.LoadWiki(getenv)
@@ -260,8 +260,14 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err := noSpaceUnderway(wk); err != nil { // before takeStores, which a space half moved would puzzle
 		return err
 	}
-	if err := takeStores(wk); err != nil {
+	fresh, err := newFolder(wk) // no wiki yet: its settings, if any, aren't asked
+	if err != nil {
 		return err
+	}
+	if !fresh {
+		if err := takeStores(wk); err != nil {
+			return err
+		}
 	}
 	if !wk.Store.Cfg.Caps.Transfer {
 		return errors.New("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
@@ -269,17 +275,12 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err := wk.Store.OwnerError(); err != nil { // before any git, as the start (WikiFolderError)
 		return err
 	}
-	repos, err := exportRepos(wk)
+	if fresh {
+		return noHistory(wk.Store.Cfg.Data)
+	}
+	repos, err := reposWithHistory(wk)
 	if err != nil {
 		return err
-	}
-	for _, repo := range repos {
-		if none, err := wk.Store.NoRepository(repo.key); err != nil {
-			return err
-		} else if none {
-			return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
-				"copy it, with Zonewiki stopped.", repo.dir)
-		}
 	}
 	if r.listed, err = listedRepos(wk, repos); err != nil {
 		return err
@@ -287,15 +288,45 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	return noMoveOpen(wk) // asked again once the copies are made (wholeCut), which may take an hour
 }
 
+// newFolder: the folder taken is no wiki yet: it has no format file, and
+// the git store keeps it (an export of any other is refused as git's).
+func newFolder(wk *wiki.Wiki) (bool, error) {
+	n, err := store.ReadFormatIn(wk.Store.Cfg.Data)
+	return n == 0 && store.OpenerInUse() == nil, err
+}
+
+// reposWithHistory: exportRepos, each with its history; an error where
+// one has none, or there is no repository: never an archive of none.
+func reposWithHistory(wk *wiki.Wiki) ([]exportRepo, error) {
+	repos, err := exportRepos(wk)
+	if err != nil {
+		return nil, err
+	}
+	if len(repos) == 0 {
+		return nil, noHistory(wk.Store.Cfg.Data)
+	}
+	for _, repo := range repos {
+		if none, err := wk.Store.NoRepository(repo.key); err != nil {
+			return nil, err
+		} else if none {
+			return nil, noHistory(repo.dir)
+		}
+	}
+	return repos, nil
+}
+
+// noHistory: why the folder dir isn't exported: it has no repository.
+func noHistory(dir string) error {
+	return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
+		"copy it, with Zonewiki stopped.", dir)
+}
+
 // listedRepos: the wiki's spaces (Store.ListedRepos), each that Zonewiki
 // made a repository for among repos, those to clone, or an error naming
 // it: it was made or moved since the stores were read, and the archive
 // would hold its file without its pages. One whose folder is away is among
-// repos, and refused before (NoRepository). None for a wiki kept whole.
+// repos, and refused before (NoRepository).
 func listedRepos(wk *wiki.Wiki, repos []exportRepo) ([]store.RepoMade, error) {
-	if wk.Store.Layout() != place.SpaceStores {
-		return nil, nil
-	}
 	listed, err := wk.Store.ListedRepos()
 	if err != nil {
 		return nil, err
@@ -322,19 +353,14 @@ func noSpaceUnderway(wk *wiki.Wiki) error {
 	return nil
 }
 
-// takeStores: a wiki kept in a store per space has its stores read from
-// its folders, judged by its settings put in effect (Store.StartStores;
+// takeStores: the wiki's stores read from its folders, judged by its settings put in effect (Store.StartStores;
 // the registry: which folders are its spaces). Settings that can't be
 // read refuse, as a scan that fails does, and so do folders holding a
 // repository no space or user in the settings has, or that isn't on
 // the list of those Zonewiki made (.zone/repos), which the archive
 // would leave out: never a wiki of fewer stores than it has; of a
-// removed user's it says who can delete them. A wiki kept whole needs
-// neither.
+// removed user's it says who can delete them.
 func takeStores(wk *wiki.Wiki) error {
-	if wk.Store.Layout() != place.SpaceStores {
-		return nil
-	}
 	s, err := store.SettingsIn(wk.Store.Cfg.Data)
 	if err != nil {
 		return fmt.Errorf("the wiki's settings can't be read (%v), and they say which of its folders are its spaces", err)
@@ -417,9 +443,8 @@ type exportRepo struct {
 	key         storage.StoreKey
 }
 
-// exportRepos: the wiki's repositories (store.Repositories): the one at
-// the top of a wiki kept whole, else each store's at its folder; an
-// error where the store can't tell them (never none).
+// exportRepos: the wiki's repositories (store.Repositories), each store's
+// at its folder; an error where the store can't tell them (never none).
 func exportRepos(wk *wiki.Wiki) ([]exportRepo, error) {
 	var out []exportRepo
 	repos, err := wk.Store.Repositories()
@@ -535,12 +560,10 @@ func (r *exportRun) checkSpaces(wk *wiki.Wiki, users []string) error {
 	if err := noSpaceUnderway(wk); err != nil {
 		return err
 	}
-	if wk.Store.Layout() == place.SpaceStores {
-		if now, err := wk.Store.ListedRepos(); err != nil {
-			return err
-		} else if !slices.Equal(now, r.listed) {
-			return errors.New("The spaces changed while the copy was made (one moved, was made or deleted, or got its first page): export again.")
-		}
+	if now, err := wk.Store.ListedRepos(); err != nil {
+		return err
+	} else if !slices.Equal(now, r.listed) {
+		return errors.New("The spaces changed while the copy was made (one moved, was made or deleted, or got its first page): export again.")
 	}
 	files := readSpaceFiles(r.clone, r.config)
 	r.closed = files.closed

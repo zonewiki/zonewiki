@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -16,23 +17,13 @@ import (
 // the layout is set. Opening the pipe to write waits for TakeFolder to
 // open it to read, so the read below falls in that window, no sleeps.
 func TestRescanTakeFolderWindowRefuses(t *testing.T) {
-	// A raw store: TakeFolder of a folder before its start.
-	st, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	if err := st.TakeFolder(st.Cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := st.OpenPages(rescanRules).Read(context.Background(), "index"); err != nil {
+	st := startedStore(t, map[string]string{"main/index": "# Home\n"})
+	if _, _, err := st.OpenPages(rescanRules).Read(context.Background(), "main/index"); err != nil {
 		t.Fatal(err)
 	}
 	next := t.TempDir()
-	for name, text := range map[string]string{"p.md": "# P\n", OldFormatFileName: "3\n"} {
-		if err := os.WriteFile(filepath.Join(next, name), []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+	if err := errors.Join(os.Mkdir(filepath.Join(next, "main"), 0o777), os.WriteFile(filepath.Join(next, "main", "p.md"), []byte("# P\n"), 0o666)); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Mkdir(StateDirIn(next), 0o777); err != nil {
 		t.Fatal(err)
@@ -57,7 +48,7 @@ func TestRescanTakeFolderWindowRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, readErr := st.OpenPages(rescanRules).Read(context.Background(), "p")
+	_, _, readErr := st.OpenPages(rescanRules).Read(context.Background(), "main/p")
 	_, _ = w.WriteString(`{"step":"` + FormatJournalStage + `"}`)
 	_ = w.Close()
 	if err := <-done; err != nil {

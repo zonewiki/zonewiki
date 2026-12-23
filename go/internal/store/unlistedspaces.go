@@ -22,13 +22,9 @@ import (
 // gone. A link or a file there is none. Where one store that is no
 // folder keeps the wiki (openStore), whose table lists no space, every
 // made space's folder that holds something in it, one whose file is gone
-// among them. None under a layout that keeps no space at the top; an
-// error where the table refuses or the top can't be listed, never read
+// among them. An error where the table refuses or the top can't be listed, never read
 // as none.
 func (st *Store) UnlistedSpaces() ([]string, error) {
-	if st.Layout() != place.SpaceStores {
-		return nil, nil
-	}
 	if openStore != nil {
 		return st.spacesInStore()
 	}
@@ -75,7 +71,7 @@ func (st *Store) spacesInStore() ([]string, error) {
 // through the router), for a link or a file at the folder or on its way,
 // and where it can't be looked at: never "not there".
 func (st *Store) UnlistedFiles(key storage.StoreKey, rules storage.NameRules) (storage.Files, error) {
-	if openStore != nil || st.Layout() != place.SpaceStores || !place.IsStoreKey(string(key)) {
+	if openStore != nil || !place.IsStoreKey(string(key)) {
 		return nil, fmt.Errorf("%q is no store of its own here", key)
 	}
 	keys, err := st.storeKeys()

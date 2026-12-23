@@ -199,9 +199,6 @@ func (r *repo) gitSetup() (bool, error) {
 	}
 	r.noteSetUp()
 	r.setCommitter()
-	if r.key == "" { // before the first add: .zone/ holds the session key
-		history.ExcludeState(dir)
-	}
 	gitignore := filepath.Join(dir, place.StoreIgnoreFile) // the store keeps it: place.StoreKeeps
 	if _, err := os.Stat(gitignore); err != nil {
 		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
@@ -299,10 +296,10 @@ func (r *repo) spacesReposError() error {
 
 // unopenableInPlace: why GitSetup makes no repository in the store
 // key's folder dir, which has none; nil where it makes one (git init,
-// its files as the first commit): in a wiki kept whole, and in a test's
-// split wiki (SplitStores, or its table set by hand), whose stores'
-// folders the test made. Never in a store of a folder taken in a store
-// per space (TakeFolder's SpaceStores, repos.found; F3): there the key
+// its files as the first commit): in a test's split wiki alone
+// (SplitStores, or its table set by hand), whose stores' folders the test
+// made. Never in a store of a folder taken (TakeFolder, repos.found; F3):
+// there the key
 // can't be opened from now on (lost), for the why the scan gave where it
 // found it so, else as a scan would find it (noRepositoryHere),
 // even where its .git went after the scan saw it, so its history isn't
@@ -311,7 +308,7 @@ func (r *repo) spacesReposError() error {
 // never served.
 func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 	st.repos.Lock()
-	made, why := st.repos.layout != place.SpaceStores || !st.repos.found, st.repos.unopenable[key]
+	made, why := !st.repos.found, st.repos.unopenable[key]
 	st.repos.Unlock()
 	if made || why != nil {
 		return why
@@ -428,6 +425,21 @@ func (st *Store) WikiFolderError() error {
 		}
 	}
 	return nil
+}
+
+// newFolderError: why a new wiki (no format file) isn't begun in the
+// wiki's folder, asked before anything is written there: it is another
+// user's, or lies in another repository (folderError of the folder
+// itself, whose main/ isn't there yet). Not asked on a store that keeps
+// the wiki whole (openStore), which makes no repository.
+func (st *Store) newFolderError() error {
+	if openStore != nil {
+		return nil
+	}
+	if n, err := st.ReadWikiFormat(); n != 0 || err != nil {
+		return err
+	}
+	return st.repoOf("").folderError()
 }
 
 // folderError: WikiFolderError of the repository's folder.
@@ -680,9 +692,6 @@ func (st *Store) PackAtStart() {
 	}()
 }
 
-// LooseObjects: how many loose objects the wiki's repository ("") has.
-func (st *Store) LooseObjects() int { return st.repoOf("").looseObjects() }
-
 // looseObjects: how many loose objects the repository has (git
 // count-objects: "12 objects, 48 kilobytes"); 0 when git doesn't say.
 func (r *repo) looseObjects() int {
@@ -711,10 +720,6 @@ func (st *Store) PackingNow() bool {
 	}
 	return false
 }
-
-// PackNow: packNow of the wiki's repository (""), whose pack the caller
-// marked running.
-func (st *Store) PackNow(atLeast int) { st.repoOf("").packNow(atLeast) }
 
 // packNow packs the repository (packSoon; PackAtStart: only with atLeast
 // loose objects, after the start's prune), and marks its pack done. The

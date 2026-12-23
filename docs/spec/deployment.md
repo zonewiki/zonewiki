@@ -1585,7 +1585,7 @@ A time in the future (a clock set back) counts as young.
 
 ### When Zonewiki packs
 
-`packSoon`, `PackNow` in `go/internal/store/gitstore.go`; `Repo.Pack` in package `gitrepo`.
+`packSoon`, `packNow` in `go/internal/store/gitstore.go`; `Repo.Pack` in package `gitrepo`.
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
@@ -1649,7 +1649,7 @@ Reached means named by a branch or other ref, a reflog entry, `HEAD` or the inde
 Zonewiki writes no ref but the branch, and expires no reflog: a commit left by a reset or a rewrite by hand stays as long as its reflog entry (`git reflog expire` by hand makes such old history prunable).
 The search for a lost settings file's users in commits no ref reaches (`userInObjects`, StartKind) finds what the reflogs keep, and less of what nothing does.
 
-It runs first in the start's packing (`PackAtStart`'s `PackNow`, so no pack or join runs beside it), in the background, and **while no commit runs** (`CommitMu`) from its first check to its end:
+It runs first in the start's packing (`PackAtStart`'s `packNow`, so no pack or join runs beside it), in the background, and **while no commit runs** (`CommitMu`) from its first check to its end:
 a save waits for it, and so do the requests queued behind that save's page or task lock; reads go on.
 It takes seconds, minutes on a wiki of GBs of uploads (it copies every object once: free disk about the repository's size), and has 10 minutes at most (`PruneTimeout`).
 

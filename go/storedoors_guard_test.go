@@ -73,6 +73,8 @@ var storeNotForDoors = []string{
 	// unlocked against it: data loss. A door uses the wiki's, wk.Store,
 	// without naming its type.
 	"New", "NewIn", "Store",
+	// What the start asks of TakeFolder's refusal, to tell a move cut off first.
+	"IsOlderFormat",
 	// The opener in use: a door holding it could open the wiki's database
 	// a second time (OpenerInUse().Open): data loss. wikitest and main's
 	// tests ask it which store they run on.

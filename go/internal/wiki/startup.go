@@ -29,7 +29,7 @@ import (
 // OpenFolder: the settings (the environment's and the wiki's settings
 // file), then the folder taken (TakeFolder, which only reads) and its
 // lock (lockFolder) before anything is said of it or written there, then
-// the folder checked (folderError); it returns the settings file.
+// the folder checked (startRefusal); it returns the settings file.
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
@@ -44,13 +44,24 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 		}
 		taken = wk.Store.TakeFolder(c)
 	}
-	if taken != nil {
-		Fatal(taken)
-	}
-	if err := wk.folderError(); err != nil {
+	if err := wk.startRefusal(taken); err != nil {
 		Fatal(err)
 	}
 	return s
+}
+
+// startRefusal: why the start doesn't open the folder: taken,
+// TakeFolder's refusal, then the start's own checks (folderError); a
+// taking refused for an older format (store.IsOlderFormat) after them, as
+// a move into spaces/ cut off there is told first.
+func (wk *Wiki) startRefusal(taken error) error {
+	if taken != nil && !store.IsOlderFormat(taken) {
+		return taken
+	}
+	if err := wk.folderError(); err != nil {
+		return err
+	}
+	return taken
 }
 
 // initAsk: InitFolder's question asked on out and answered on in, both
@@ -87,12 +98,11 @@ func (wk *Wiki) lockFolder() {
 // its lock before it writes anything there but the cut-off temp files of
 // .zone/format it drops (design-6e section 2, S3 and S4): a move into
 // spaces/ cut off (cutOffMove), then the format (store.FormatRefusalIn:
-// only format 4, or none for a new wiki, goes on), then for a new wiki,
-// one store until its start makes it format 4, the store's own check
-// (storesCheck; under SpaceStores once its stores are read,
-// StartFromSettings), then the start's (StartFolderError: the other
-// store's wiki there, a .git at the root, an import cut off, a new
-// wiki's files).
+// only format 4, or none for a new wiki, goes on), then the start's
+// (StartFolderError: a new wiki's folder git can't use, the other store's
+// wiki there, a .git at the root, an import cut off, a new wiki's files).
+// The store's own check (storesCheck) comes once its stores are read
+// (StartFromSettings).
 func (wk *Wiki) folderError() error {
 	wk.Store.DropFormatTemps()
 	if err := wk.cutOffMove(); err != nil {
@@ -101,17 +111,12 @@ func (wk *Wiki) folderError() error {
 	if err := store.FormatRefusalIn(wk.Store.Cfg.Data); err != nil {
 		return err
 	}
-	if wk.Store.Layout() != place.SpaceStores {
-		if err := wk.storesCheck(); err != nil {
-			return err
-		}
-	}
 	return wk.Store.StartFolderError()
 }
 
 // storesCheck: the store's own check of the wiki's folder (Upkeep's
 // Check: the git store's WikiFolderError, each of its repositories'),
-// asked before anything is written there.
+// asked before git is set up in them.
 func (wk *Wiki) storesCheck() error {
 	up, err := wk.upkeep()
 	if err != nil || up == nil {
@@ -139,10 +144,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	if err != nil {
 		Fatal(err)
 	}
-	if wk.Store.Layout() == place.SpaceStores { // its stores read now: folderError left them
-		if err := wk.storesCheck(); err != nil {
-			Fatal(err)
-		}
+	if err := wk.storesCheck(); err != nil { // its stores read now: folderError left them
+		Fatal(err)
 	}
 	// No set before here (nil): a name gone and back while Zonewiki was
 	// down, its sweep having failed, isn't seen as new. A wiki named now

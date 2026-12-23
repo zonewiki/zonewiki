@@ -1,6 +1,5 @@
 // The wiki's folder taken (TakeFolder): its config set, the folder
-// checked as the start checks it, and the layout its format file says;
-// then the table of its stores read from the folders, judged by the
+// checked as the start checks it (folderRefusal); then the table of its stores read from the folders, judged by the
 // registry (scanStores, design-6e section 3). A store listed whose folder
 // has no repository is a key that can't be opened (unopenableErr): never
 // read as an empty history.
@@ -25,12 +24,14 @@ import (
 )
 
 // TakeFolder: the wiki's folder cfg names taken by the store: Cfg set,
-// and the layout of its stores as its files say (folderLayout):
-// SpaceStores, its table refusing every read and write until the
-// settings are in effect and scanStores reads it (errNotScanned);
-// OneStore, as before. Where the folder is refused, its error, and the
+// its table refusing every read and write until the settings are in
+// effect and scanStores reads it (errNotScanned), a new wiki's too.
+// Where the folder is refused (folderRefusal), its error, and the
 // table refuses with it: nothing of a folder taken before stays with
-// the new Cfg. With SplitStores (a test's) the one setter of the layout.
+// the new Cfg. An import (Importing) is told nothing of an older format
+// (IsOlderFormat: one cut off left it there, or its own check of the
+// folder refuses it), but the table refuses it too. With SplitStores (a
+// test's) the one setter of the table's stores.
 // The pages opened before are closed first, so that ones still held keep
 // their keys and say so, never read the table that refuses or the new
 // one; then Cfg is set under both tables' locks (pageStore's first), the
@@ -49,26 +50,30 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	st.repos.Unlock()
 	st.pageStore.Unlock()
 	st.redirects.Store(nil)
-	layout, err := st.folderLayout()
-	if err == nil && openStore != nil {
-		// A store that keeps a wiki whole: its one store "" on the new
-		// paths (StoreOf), no scan, as no folder is a store.
-		st.setLayout(layout, []storage.StoreKey{""}, false, false, nil)
-		return nil
+	err := st.folderRefusal()
+	switch {
+	case err != nil:
+		st.setLayout(place.SpaceStores, nil, false, false, err)
+		if st.Importing && IsOlderFormat(err) {
+			return nil
+		}
+	case openStore != nil:
+		// A store that keeps a wiki whole: its one store "" (StoreOf), no
+		// scan, as no folder is a store.
+		st.setLayout(place.SpaceStores, []storage.StoreKey{""}, false, false, nil)
+	default:
+		st.setLayout(place.SpaceStores, nil, false, true, errNotScanned)
 	}
-	refused := err
-	if err == nil && layout == place.SpaceStores {
-		refused = errNotScanned
-	}
-	// found only in a store per space: a test's table set by hand over a
-	// folder taken whole (NewIn's) is a test's, as SplitStores' is.
-	st.setLayout(layout, nil, false, layout == place.SpaceStores, refused)
 	return err
 }
 
 // stepScanRead: a scan has read the folders and not yet put what it
 // read (scanStores): a test's write there makes a store meanwhile.
 const stepScanRead Step = "scan-read"
+
+// errNotTaken: why the table of a store that took no folder yet (New)
+// refuses every read and write: never an empty list of stores.
+var errNotTaken = errors.New("no wiki's folder is taken yet: its stores aren't told")
 
 // errNotScanned: why a wiki kept in a store per space refuses every read
 // and write between TakeFolder and its first scan (scanStores).
@@ -78,7 +83,17 @@ var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read
 // reads the folder it takes.
 var errTaking = errors.New("the wiki's folder is being taken: its stores aren't told yet")
 
-// folderLayout: the layout of the stores in the wiki's folder: an import
+// olderFormat: folderRefusal's refusal of a git wiki in format 1, 2 or 3,
+// in its own words (IsOlderFormat).
+type olderFormat struct{ error }
+
+// IsOlderFormat: err is TakeFolder's refusal of a git wiki in format 1, 2
+// or 3, which the start tells after a move cut off there (startRefusal)
+// and an import passes over (Importing). Not that of a store that keeps a
+// wiki whole: no wiki of its was ever kept so.
+func IsOlderFormat(err error) bool { return errors.As(err, new(olderFormat)) }
+
+// folderRefusal: why the wiki's folder isn't taken, nil where it is: an import
 // that didn't finish there refused first (UnfinishedImport; not for the
 // import that starts over, Importing), as every other check would judge
 // the half wiki it left for something else; the other store's wiki next
@@ -87,49 +102,44 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // its words come before any check that would speak of the .git the
 // switch moved away; a command's FormatRefusal (a format not served:
 // format 3 and older), so it refuses before it reads anything; then its
-// format file: SpaceStores in ReposFormat, OneStore in an older format or
-// none (a new wiki) where the folder shows no store per space
-// (splitWikiErrorIn); a format file that can't be read, or a newer
-// Zonewiki's format, refused, never read as one store. A build whose
-// store keeps a wiki whole (openStore: SQLite) reads SpaceStores' paths
-// alone, a new wiki's too, and refuses an older format (the old paths:
-// no SQLite wiki was ever kept so, so none is moved).
-func (st *Store) folderLayout() (place.StoreLayout, error) {
+// format file: ReposFormat is taken, and none (a new wiki) where the
+// folder shows no store per space (splitWikiErrorIn; not asked by a store
+// that keeps a wiki whole, openStore: SQLite); any other format, or a file
+// that can't be read, refused.
+func (st *Store) folderRefusal() error {
 	if !st.Importing {
 		if err := st.UnfinishedImport(); err != nil {
-			return place.OneStore, err
+			return err
 		}
 	}
 	if err := st.OtherStoreError(); err != nil {
-		return place.OneStore, err
+		return err
 	}
 	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
-		return place.OneStore, err
+		return err
 	}
 	if st.FormatRefusal != nil {
 		if err := st.FormatRefusal(st.Cfg.Data); err != nil {
-			return place.OneStore, err
+			return err
 		}
 	}
 	n, err := st.ReadWikiFormat()
 	switch {
 	case err != nil:
-		return place.OneStore, fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it "+
+		return fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it "+
 			"back from the history or a backup", FormatFileName, err)
-	case n > ReposFormat:
-		return place.OneStore, newerFormat(n)
-	case openStore != nil && n != 0 && n != ReposFormat:
-		return place.OneStore, formatNotServed(n)
-	case n == ReposFormat || openStore != nil:
-		return place.SpaceStores, nil
+	case n == ReposFormat, n == 0 && openStore != nil:
+		return nil
 	case n == 0:
-		return place.OneStore, splitWikiErrorIn(st.Cfg.Data)
+		return splitWikiErrorIn(st.Cfg.Data)
+	case n < ReposFormat && openStore == nil:
+		return olderFormat{formatNotServed(n)}
 	}
-	return place.OneStore, nil
+	return formatNotServed(n)
 }
 
 // splitWikiErrorIn: why the folder data, without a format file, isn't
-// taken as one store, the one check of it that the start's folderLayout
+// taken as one store, the one check of it that the start's folderRefusal
 // and the commands' FormatRefusalIn share: it holds the users' folder of a store per space (~/) or a
 // store's folder with its own repository (main/.git, a space's), as a
 // wiki in ReposFormat whose format file went away does (main/ alone too:
@@ -217,9 +227,9 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 }
 
 // scanStores: the table of the wiki's stores read from its folders
-// under SpaceStores (storesOnDisk), judged by the settings in effect
-// (the registry), and the folders of repositories no one's (noOnes);
-// nothing under any other layout, whose one store needs no scan. It runs once the settings are in effect, as the registry (the
+// (storesOnDisk), judged by the settings in effect (the registry), and
+// the folders of repositories no one's (noOnes); nothing where the table
+// isn't its (scanBegins). It runs once the settings are in effect, as the registry (the
 // spaces' files: StartSettings) is read with them, and again after
 // anything that makes or ends a store. A first scan that fails leaves
 // the table refusing, with its why. A later one never leaves no stores:
@@ -324,14 +334,14 @@ type scanRead struct {
 	whole      bool
 }
 
-// scanBegins: where a scan begins (scanStart); false where the layout
-// needs no scan (not SpaceStores) or the table is a test's, set by hand
-// (SplitStores: not found in the wiki's folders, repos.found), which no
-// scan replaces.
+// scanBegins: where a scan begins (scanStart); false where the table's
+// keys aren't found in the wiki's folders (repos.found), which no scan
+// replaces: the folder refused, a store that keeps the wiki whole, or a
+// test's table, set by hand (SplitStores).
 func (st *Store) scanBegins() (scanStart, bool) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	if st.repos.layout != place.SpaceStores || !st.repos.found {
+	if !st.repos.found {
 		return scanStart{}, false
 	}
 	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil,
@@ -601,16 +611,17 @@ type StoreFolderOnDisk struct {
 }
 
 // StoreFoldersOnDisk: the entries a scan of the folder st reads finds
-// under SpaceStores (storeFolders), listed or not: what no space or user
-// lists is told by them, never by the table, which leaves it out. An
-// error where any listing fails, or the layout is another: never none.
+// (storeFolders), listed or not: what no space or user lists is told by
+// them, never by the table, which leaves it out. An error where any
+// listing fails, or the folder was refused or none taken: never none.
 func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
 	st.repos.Lock()
-	data, spaced := st.Cfg.Data, st.repos.layout == place.SpaceStores
+	cfg, refused, scans := st.Cfg, st.repos.refused, st.repos.found
 	st.repos.Unlock()
-	if !spaced {
-		return nil, errors.New("the stores' folders are read under SpaceStores alone")
+	if refused != nil && !scans { // a scan that failed or is to come leaves the folder's to be told
+		return nil, fmt.Errorf("the stores' folders aren't read: %w", refused)
 	}
+	data := cfg.Data
 	found, err := storeFolders(data)
 	if err != nil {
 		return nil, fmt.Errorf("the stores' folders in %s can't all be listed: %w", data, err)

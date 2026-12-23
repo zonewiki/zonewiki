@@ -61,7 +61,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 					pinnedOwnerChown(t, st.Cfg.Data)
 				}
 			}
-			err = st.WikiFolderError()
+			err = st.repoOf("").folderError() // a new folder's (newFolderError) and each repository's
 			if err == nil || !strings.Contains(err.Error(), "another user") {
 				t.Errorf("the start goes on: %v", err)
 			}

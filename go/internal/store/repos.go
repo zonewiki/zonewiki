@@ -2,8 +2,7 @@
 // one repository's (repo: its drafts, its pack counters, its empty tree,
 // whether it was set up) and the table of them (repoAt, repoOf). A
 // wiki kept whole has the one repository "" at its folder; what the
-// store says of "the wiki's repository" (WikiRepo, RunGit, NoRepository,
-// LooseObjects, PackNow) is that one's, and what it does at a start
+// store says of "the wiki's repository" (WikiRepo, RunGit, NoRepository) is that one's, and what it does at a start
 // (GitSetup, SetCommitter, the Upkeep of gitSide) it does in each.
 //
 // Lock order (2.4 of the storage router's design): CommitMu first, then
@@ -146,7 +145,7 @@ func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) 
 // (OpenPages), in one step under pageStore's lock, so no OpenPages
 // between opens them on the table before; the router before is closed
 // first, so that pages held from before keep its keys and say they are
-// closed, never read the new table's. SplitStores and TakeFolder alone call it.
+// closed, never read the new table's. New, SplitStores and TakeFolder alone call it.
 func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused, found bool, refused error) {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
@@ -286,8 +285,8 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 }
 
 // Layout: the wiki's layout of paths (repos.layout), which StoreOf
-// reads too: place.SpaceStores in a wiki in ReposFormat and on SQLite,
-// place.OneStore in an older format's.
+// reads too: place.SpaceStores, but where a test set another
+// (SplitStores).
 func (st *Store) Layout() place.StoreLayout {
 	st.repos.Lock()
 	defer st.repos.Unlock()
@@ -295,10 +294,9 @@ func (st *Store) Layout() place.StoreLayout {
 }
 
 // storeKeys: the wiki's stores, a copy: those a test set or the scan
-// found (repos.keys), or the one "" of a wiki kept whole; under
-// SpaceStores none before the scan, never "" (the wiki's top, which no
-// store's repository is) but on a store that keeps a wiki whole
-// (TakeFolder's on SQLite); the table's error where it refuses
+// found (repos.keys), never "" (the wiki's top, which no store's
+// repository is) but on a store that keeps a wiki whole (TakeFolder's on
+// SQLite); none only where a scan found none; the table's error where it refuses
 // (tableErr), so no caller reads that as no stores. With StoreOf, the
 // one source of the repositories' table and the router's (listedStores).
 func (st *Store) storeKeys() ([]storage.StoreKey, error) {
@@ -311,9 +309,6 @@ func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 func (st *Store) storeKeysLocked() ([]storage.StoreKey, error) {
 	if st.repos.refused != nil {
 		return nil, st.repos.refused
-	}
-	if len(st.repos.keys) == 0 && st.repos.layout != place.SpaceStores {
-		return []storage.StoreKey{""}, nil
 	}
 	return slices.Clone(st.repos.keys), nil
 }
