@@ -1,5 +1,5 @@
-// The MCP tool replace_in_pages: a regex replacement over pages, with
-// Python's template syntax.
+// The MCP tool replace_in_pages: a replacement over pages, of a text
+// or a regex.
 
 package mcp
 
@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -29,8 +28,8 @@ import (
 // ── replace_in_pages ────────────────────────────────────────────────────────
 // A regex is Go's (RE2): no lookarounds or backreferences, but it can't
 // backtrack for hours, so it runs in the server (Python needed a process
-// of its own with a timeout). The replacement takes Python's \1 and
-// \g<name>, as before.
+// of its own with a timeout). The replacement names groups as \1 and
+// \g<name> (goTemplate).
 
 // changedLine is a line replace changed: its number, before and after,
 // and how many matches.
@@ -84,124 +83,57 @@ func replaceLines(content string, re *regexp.Regexp, repl func(body string, m []
 	return out.String(), changed, nil
 }
 
-// templatePart is a piece of a replacement: text, or a group (group ≥ 0).
-type templatePart struct {
-	text  string
-	group int
-}
+// templateEscape: a backslash in a replacement and what it escapes.
+var templateEscape = regexp.MustCompile(`(?s)\\(?:g<[^>]*>|[1-7][0-7]{2}|[1-9][0-9]?|.|$)`)
 
-var templateEscapes = map[byte]string{'a': "\a", 'b': "\b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t", 'v': "\v", '\\': `\`}
+// badEscape: what no backslash in a replacement may escape, of what goTemplate
+// gives no meaning: nothing, \0, three octal digits and ASCII letters.
+var badEscape = regexp.MustCompile(`^(?:|0|[0-7]{3}|[a-zA-Z])$`)
 
-func isOctal(c byte) bool { return c >= '0' && c <= '7' }
-
-// parseTemplate reads a replacement as Python's re does: \1 or \g<1> a
-// group by number, \g<name> by name, \n and the like, an unknown escape of
-// a letter an error, of anything else kept as written.
-func parseTemplate(t string, re *regexp.Regexp) ([]templatePart, error) {
-	var parts []templatePart
-	text := func(s string) { parts = append(parts, templatePart{s, -1}) }
-	group := func(n int) error {
-		if n > re.NumSubexp() {
-			return fmt.Errorf("invalid group reference %d", n)
+// goTemplate: a replacement as Regexp.Expand takes it: \1, \g<1> and
+// \g<name> are re's groups, \n, \r, \t and \\ what they are everywhere, and
+// a $ is itself. Another escape of a letter, a \0, three octal digits (a
+// character elsewhere, not a group and a digit) and a group re doesn't have
+// (Expand would drop it without a word) are errors; a backslash before
+// anything else stays as written.
+func goTemplate(t string, re *regexp.Regexp) (string, error) {
+	var bad error
+	group := func(name string) string {
+		n, err := strconv.Atoi(name)
+		if err != nil {
+			n = re.SubexpIndex(name)
 		}
-		parts = append(parts, templatePart{"", n})
-		return nil
+		if n < 0 || n > re.NumSubexp() {
+			bad = fmt.Errorf("find has no group %s", strconv.Quote(strings.ReplaceAll(name, "$$", "$")))
+		}
+		return fmt.Sprintf("${%d}", n)
 	}
-	for i := 0; i < len(t); i++ {
-		if t[i] != '\\' {
-			text(t[i : i+1])
-			continue
-		}
-		if i+1 == len(t) {
-			return nil, errors.New("bad escape (end of pattern)")
-		}
-		c := t[i+1]
-		i++
+	out := templateEscape.ReplaceAllStringFunc(strings.ReplaceAll(t, "$", "$$"), func(esc string) string {
+		c := esc[1:]
 		switch {
-		case c == 'g':
-			if i+1 >= len(t) || t[i+1] != '<' {
-				return nil, errors.New("missing <")
-			}
-			end := strings.IndexByte(t[i+2:], '>')
-			if end < 0 {
-				return nil, errors.New("missing >, unterminated name")
-			}
-			name := t[i+2 : i+2+end]
-			i += 2 + end
-			if n, err := strconv.Atoi(name); err == nil && n >= 0 {
-				if err := group(n); err != nil {
-					return nil, err
-				}
-			} else if n := re.SubexpIndex(name); n >= 0 {
-				parts = append(parts, templatePart{"", n})
-			} else {
-				return nil, fmt.Errorf("unknown group name %s", strconv.Quote(name))
-			}
-		case c == '0':
-			n := 0
-			for k := 0; k < 2 && i+1 < len(t) && isOctal(t[i+1]); k++ {
-				i++
-				n = n*8 + int(t[i]-'0')
-			}
-			text(string(rune(n)))
-		case c >= '1' && c <= '9':
-			if i+2 < len(t) && isOctal(c) && isOctal(t[i+1]) && isOctal(t[i+2]) {
-				n := int(c-'0')*64 + int(t[i+1]-'0')*8 + int(t[i+2]-'0')
-				if n > 0o377 {
-					return nil, fmt.Errorf(`octal escape value \%s outside of range 0-0o377`, t[i:i+3])
-				}
-				text(string(rune(n)))
-				i += 2
-				continue
-			}
-			n := int(c - '0')
-			if i+1 < len(t) && t[i+1] >= '0' && t[i+1] <= '9' {
-				n = n*10 + int(t[i+1]-'0')
-				i++
-			}
-			if err := group(n); err != nil {
-				return nil, err
-			}
-		case templateEscapes[c] != "":
-			text(templateEscapes[c])
-		case c < 0x80 && unicode.IsLetter(rune(c)):
-			return nil, fmt.Errorf(`bad escape \%c`, c)
-		default:
-			text(`\` + string(c))
+		case c == "n":
+			return "\n"
+		case c == "r":
+			return "\r"
+		case c == "t":
+			return "\t"
+		case c == `\`:
+			return `\`
+		case strings.HasPrefix(c, "g<"):
+			return group(c[2 : len(c)-1])
+		case badEscape.MatchString(c):
+			bad = errors.New("bad escape " + esc)
+		case c[0] >= '1' && c[0] <= '9':
+			return group(c)
 		}
-	}
-	return parts, nil
+		return esc
+	})
+	return out, bad
 }
 
-func expand(parts []templatePart, body string, m []int) string {
-	var b strings.Builder
-	for _, p := range parts {
-		if p.group < 0 {
-			b.WriteString(p.text)
-		} else if m[2*p.group] >= 0 { // a group that didn't take part is ""
-			b.WriteString(body[m[2*p.group]:m[2*p.group+1]])
-		}
-	}
-	return b.String()
-}
-
-// pyPattern: a Python regex as RE2 takes it, where the syntax differs but
-// the meaning doesn't: \Z (the end) is RE2's \z.
-func pyPattern(p string) string {
-	var b strings.Builder
-	for i := 0; i < len(p); i++ {
-		if p[i] == '\\' && i+1 < len(p) {
-			if p[i+1] == 'Z' {
-				b.WriteString(`\z`)
-			} else {
-				b.WriteString(p[i : i+2])
-			}
-			i++
-			continue
-		}
-		b.WriteByte(p[i])
-	}
-	return b.String()
+// goPattern: a regex with \Z, the end in other regex syntaxes, as RE2's \z.
+func goPattern(p string) string {
+	return strings.NewReplacer(`\\`, `\\`, `\Z`, `\z`).Replace(p)
 }
 
 type replaceHit struct {
@@ -249,7 +181,7 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	}
 	pattern := regexp.QuoteMeta(spec.find)
 	if spec.isRegex {
-		pattern = pyPattern(spec.find)
+		pattern = goPattern(spec.find)
 	}
 	if _, err := regexp.Compile(pattern); err != nil {
 		msg := "find is not a valid regex: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ")
@@ -285,20 +217,15 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 // hits: the pages under spec.under that user may write and the replacement
 // changes, each with its new text, and how many occurrences in all.
 func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
-	var parts []templatePart // parsed at the first match, as Python does
-	parsed := false
+	tmpl, bad := goTemplate(spec.replace, spec.re)
+	if bad != nil {
+		bad = ToolErr("replace: " + bad.Error() + ` (groups are \1 or \g<name>, the whole match \g<0>; a literal backslash is \\)`)
+	}
 	repl := func(body string, m []int) (string, error) {
 		if !spec.isRegex {
 			return spec.replace, nil
 		}
-		if !parsed {
-			var err error
-			if parts, err = parseTemplate(spec.replace, spec.re); err != nil {
-				return "", ToolErr("replace: " + err.Error() + ` (groups are \1 or \g<name>; a literal backslash is \\)`)
-			}
-			parsed = true
-		}
-		return expand(parts, body, m), nil
+		return string(spec.re.ExpandString(nil, tmpl, body, m)), bad
 	}
 	var hits []replaceHit
 	total := 0

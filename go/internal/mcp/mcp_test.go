@@ -234,33 +234,60 @@ func TestReplacementTemplates(t *testing.T) {
 	re := regexp.MustCompile(`BUG-(\d+)(?P<rest>x)?`)
 	m := re.FindStringSubmatchIndex("BUG-12")
 	for tmpl, want := range map[string]string{
-		`[[bug-\1]]`:    "[[bug-12]]",
-		`\g<1>\g<0>`:    "12BUG-12",
-		`<\g<rest>>`:    "<>", // a group that didn't take part
-		`a\nb\\c\-d`:    "a\nb\\c\\-d",
-		`\101`:          "A", // octal
-		`\10`:           "",  // group 10: an error below
-		`plain $1 text`: "plain $1 text",
+		`[[bug-\1]]`:      "[[bug-12]]",
+		`\g<1>\g<0>`:      "12BUG-12",
+		`\g<01>0`:         "120",
+		`<\g<rest>>`:      "<>", // a group that didn't take part
+		`a\nb\\c\-d`:      "a\nb\\c\\-d",
+		`\t|\r|\\1|\é\>`:  "\t|\r|\\1|\\é\\>",
+		`$1 $5 ${x} $$ $`: "$1 $5 ${x} $$ $", // a $ is no group
+		`\$1 \\$1 $\1`:    `\$1 \$1 $12`,
 	} {
-		parts, err := parseTemplate(tmpl, re)
-		if tmpl == `\10` {
-			if err == nil {
-				t.Error(`\10 isn't a group`)
-			}
-			continue
-		}
+		got, err := goTemplate(tmpl, re)
 		if err != nil {
 			t.Errorf("%s: %v", tmpl, err)
-			continue
-		}
-		if got := expand(parts, "BUG-12", m); got != want {
+		} else if got := string(re.ExpandString(nil, got, "BUG-12", m)); got != want {
 			t.Errorf("%s: got %q, want %q", tmpl, got, want)
 		}
 	}
-	for _, bad := range []string{`\2`, `\q`, `\g<nope>`, `\g<1`, `\`} {
-		if _, err := parseTemplate(bad, regexp.MustCompile(`(x)`)); err == nil {
-			t.Errorf("%s: no error", bad)
+	for _, bad := range []string{`\3`, `\10`, `\101`, `\0`, `\q`, `\a`, `\g<nope>`, `\g<>`, `\g<-1>`, `\g<3>`, `\g<1`, `\g`, `\`, `\q\1`} {
+		if got, err := goTemplate(bad, re); err == nil {
+			t.Errorf("%s: no error, but %q", bad, got)
 		}
+	}
+	if _, err := goTemplate(`\g<$x>`, re); err == nil || err.Error() != `find has no group "$x"` {
+		t.Errorf("a group's name with a $: %v", err)
+	}
+	ten := regexp.MustCompile(strings.Repeat("()", 9) + "(B)")
+	for tmpl, want := range map[string]string{`\10`: "B", `\109`: "B9", `\g<10>0`: "B0"} {
+		got, err := goTemplate(tmpl, ten)
+		if err != nil || ten.ReplaceAllString("B", got) != want {
+			t.Errorf("ten groups, %s: %q, %v, want %q", tmpl, got, err, want)
+		}
+	}
+	if got, err := goTemplate(`\100`, ten); err == nil {
+		t.Errorf("ten groups, \\100: no error, but %q", got)
+	}
+}
+
+// A replacement's $ reaches the page as it is written, with regex and
+// without; a bad one is refused.
+func TestReplaceKeepsADollar(t *testing.T) {
+	for _, regex := range []string{"false", "true"} {
+		wk := wikitest.New(t, map[string]string{"main/d": "# D\n\ncost: PRICE\n"})
+		args, _ := jsonobj.Parse([]byte(`{"find": "PRICE", "replace": "$5 ${x} $1 $0", "dry_run": false, "regex": ` + regex + `}`))
+		if out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{}); err != nil {
+			t.Fatalf("regex %s: %q, %v", regex, out, err)
+		}
+		content, _, err := wk.Access.PageStore().Read(context.Background(), "main/d")
+		if want := "# D\n\ncost: $5 ${x} $1 $0\n"; err != nil || content != want {
+			t.Errorf("regex %s: got %q, %v, want %q", regex, content, err, want)
+		}
+	}
+	wk := wikitest.New(t, map[string]string{"main/d": "# D\n\ncost: PRICE\n"})
+	args, _ := jsonobj.Parse([]byte(`{"find": "PRICE", "replace": "\\a", "regex": true}`))
+	if out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{}); err == nil || !strings.HasPrefix(err.Error(), `replace: bad escape \a (`) {
+		t.Errorf("a bad escape: %q, %v", out, err)
 	}
 }
 
@@ -275,8 +302,8 @@ func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
 	if got, _, _ := replaceLines(text, re, lit, true); strings.Contains(got, "BUG") {
 		t.Errorf("include code: %q", got)
 	}
-	if got := pyPattern(`a\Z\d`); got != `a\z\d` {
-		t.Errorf("pyPattern: %q", got)
+	if got := goPattern(`a\Z\d\\Z`); got != `a\z\d\\Z` {
+		t.Errorf("goPattern: %q", got)
 	}
 }
 

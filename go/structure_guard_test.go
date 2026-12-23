@@ -495,7 +495,6 @@ var complexFuncs = map[string]int{
 	"internal/mcp/mcpfiles.go Tools.uploadFileTool":         25,
 	"internal/mcp/mcpguides.go Tools.readGuides":            18,
 	"internal/mcp/mcpreplace.go Tools.replaceArgs":          20,
-	"internal/mcp/mcpreplace.go parseTemplate":              31,
 	"internal/mcp/mcptasks.go Tools.matchingTasks":          16,
 	"internal/mcp/mcptasks.go Tools.mcpTaskText":            30,
 	"internal/mcp/mcptasks.go Tools.taskFields":             35,

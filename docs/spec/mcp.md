@@ -550,7 +550,10 @@ Find and replace across pages, in one commit per space: a term, a name, a ticket
 Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the files and a commit by hand.
 
 - **`find`** is matched within a line (`replaceLines`), so it can't contain a line break (a passage spanning lines is edit_page's job).
-  Literal text, or with `regex` a regular expression (RE2's syntax, as Go has it: Perl's classes and groups, `(?P<name>…)` or `(?<name>…)`, `(?i)`; no lookarounds or backreferences, an error the model sees, and `\d`/`\w`/`\s` are ASCII) whose groups `replace` names as `\1` or `\g<name>`, as Python's `re` did.
+  Literal text, or with `regex` a regular expression (RE2's syntax, as Go has it: Perl's classes and groups, `(?P<name>…)` or `(?<name>…)`, `(?i)`; no lookarounds or backreferences, an error the model sees, and `\d`/`\w`/`\s` are ASCII) whose groups `replace` names as `\1` or `\g<name>` (`\g<0>` the whole match).
+  With `regex`, `\n`, `\r`, `\t` and `\\` in `replace` are a line break, a carriage return, a tab and a backslash; a `$` is itself (`$5`, `${x}`), and so is a backslash before a sign (`\-`).
+  A group `find` doesn't have and any other escape (`\q`, `\a`, `\0`, three octal digits as `\101`) are an error the model sees, once something matches.
+  Without `regex`, `replace` is put there as it is written.
 - **Code is left alone** (fenced blocks, inline code spans; a match touching one stays) unless `include_code`; frontmatter isn't code.
 - Pages only, not tasks, and only pages the user may change (where nothing matches and they read others there, the answer says "in pages you may change"); `under` limits it to a folder (an unknown one is an error).
 - Where a part of what the asker sees can't be listed (a folder that can't be read; with `under`, one in the space it lies in), it is refused, dry run or not, with nothing written and no place named, never a replace in the rest alone, and so it is where a guide that couldn't be read keeps the asker from a page there now (`WritablePagesStrict`); a folder named to search_wiki or list_pages (`under`), rename_page or read_guides is likewise not said to hold no page (`listedWhole`).
