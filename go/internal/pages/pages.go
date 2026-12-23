@@ -26,8 +26,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// IsProtected: the home page (where the layout keeps it: index, or
-// main/index with a repository per space), a user's private home and a
+// IsProtected: the home page (main/index), a user's private home and a
 // group's home, never renamed or deleted.
 func (pg *Pages) IsProtected(slug string) bool {
 	return slug == place.Everyone().Home() || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
@@ -251,8 +250,7 @@ func (pg *Pages) FolderMovedTo(rq *shared.Req, folder string) (string, bool) {
 
 // inNoshareFolder: slug is in a folder s says is not for sharing
 // (IsNoshare, its folders alone), both folded as PlaceOf folds a folder's name
-// (place.FoldName): ~/ſam/home/x is sam's, so noshare's ~/sam/
-// hides it. Or lowered as the folders are (strings.ToLower), so the dotted
+// (place.FoldName), so noshare's ~/sam/ hides ~/ſam/home/x too. Or lowered as the folders are (strings.ToLower), so the dotted
 // capital I, which only ToLower makes an i, hides a page as it always did.
 func (pg *Pages) inNoshareFolder(s *people.Settings, slug string) bool {
 	in := func(name, f string) bool { return strings.HasPrefix(name, f) || name == f[:len(f)-1] }
@@ -334,8 +332,7 @@ func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefile
 		ForReaders: pg.Kinds.ForReaders(text)}
 }
 
-// LinksFrom: the From the page slug's links resolve from, under the
-// wiki's layout as it is now (asked, never kept): the one source of it
+// LinksFrom: the From the page slug's links resolve from: the one source of it
 // for pages, web and mcp. The zero From, which resolves none, where the
 // slug is no one's.
 func (pg *Pages) LinksFrom(slug string) place.From {

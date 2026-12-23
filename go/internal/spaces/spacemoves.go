@@ -29,7 +29,7 @@ func pagesSaid(n int) said {
 // the move's question (MoveAsk), which the dialog shows beside it, so
 // that choosing it is the yes.
 type ShareTarget struct {
-	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
+	Slug  string // where the page goes ("dev/notes/x", "main/notes/x")
 	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")
 	Sign  string // the sign beside it (access.PlaceSign), a private space's alone
 	Ask   string // what the move asks: who will see it, who no longer will, the files it copies
@@ -90,7 +90,7 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 	return out
 }
 
-// pathInPlace: slug's path inside its place from's folder under l; ok
+// pathInPlace: slug's path inside its place from's folder; ok
 // false for no one's, which has no folder, and for a slug that is the
 // folder itself or outside it.
 func pathInPlace(from place.Place, slug string) (string, bool) {

@@ -141,7 +141,7 @@ func (sv *Server) nameUnusablePage(w http.ResponseWriter, typed string) {
 }
 
 // badPageName: 400 for a slug SafePath refuses, with the reason where it
-// is a name a person may have typed (NameRefusedIn under the store's layout).
+// is a name a person may have typed (NameRefusedIn).
 func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
 	why, _ := pagefiles.NameRefusedIn(slug)
 	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)

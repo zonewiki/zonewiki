@@ -348,8 +348,7 @@ func Fatal(err error) {
 }
 
 // ensureHomePage gives a wiki without its home page (a new one) one,
-// where the wiki's layout keeps it (index.md, or main/index.md with a
-// repository per space), committed: "/" opens it, and it can't be renamed or deleted. Made as
+// main/index.md, committed: "/" opens it, and it can't be renamed or deleted. Made as
 // any home (MakeHomeOp, by no one): whole or not at all, so a crash
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.

@@ -1,7 +1,7 @@
 // A space's file (docs/spec/users.md, A space's member list;
 // docs/spec/deployment.md, What is in .zone/): .zone/spaces/<name> holds
 // the member list and the title of the space whose folder is
-// spaces/<name>/, out of git with the settings file, and .zone/spaces.log
+// <name>/, out of git with the settings file, and .zone/spaces.log
 // a line for each change Zonewiki makes to one. A small INI of key = value
 // lines, no sections (package settingsfile):
 //

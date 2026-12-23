@@ -291,7 +291,7 @@ func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]
 // path part). The one page whose last path part is the link's comes
 // first, as for a page moved into a folder ([[foo]] for journal/foo);
 // with none or several, the closest slug, if one is close enough, among
-// the pages of the link's own space (its store under l, StoreOf),
+// the pages of the link's own space (its store, StoreOf),
 // measured by their names inside it (every rel starts with its space's
 // key, which alone would bring two names of a space close); a page of
 // another space is no close guess.

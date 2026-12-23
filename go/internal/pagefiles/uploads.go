@@ -53,8 +53,8 @@ func UploadURL(p place.Place, file string) string {
 	return mdtext.PathURL(parts...)
 }
 
-// PageUploadURLIn: the link the text of page (a page's slug or rel as the
-// layout l keeps it, as UploadHref takes it) is given to file in p's
+// PageUploadURLIn: the link the text of page (a page's slug or rel, as
+// UploadHref takes it) is given to file in p's
 // uploads, p being where UploadPlace keeps page's uploads: relative from
 // the page's file (UploadHref) where page is one of p's, so the space's
 // folder read as files shows it too; else UploadURL's address (no page, a

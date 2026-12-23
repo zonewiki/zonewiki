@@ -129,7 +129,7 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 }
 
 // importFrom: the From an import's pages and their index write their
-// links from under l: the space of the folder imported into
+// links from: the space of the folder imported into
 // (place.FromSpace); refused where the folder is in no space's store.
 func importFrom(folder string) (place.From, error) {
 	key, _, ok := place.StoreOf(folder)
@@ -140,7 +140,7 @@ func importFrom(folder string) (place.From, error) {
 }
 
 // importLink: the page part of the home page's line (ImportLine) to the
-// import's index, written from the home page under l; refused where
+// import's index, written from the home page; refused where
 // either is no one's.
 func importLink(home, index string) (string, error) {
 	f, ok := place.FromPage(home)

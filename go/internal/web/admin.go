@@ -568,7 +568,7 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // privateStoresNamed: the folder all of the user name's private spaces'
-// folders lie in under l (PrivateStoresFolder), else their personal
+// folders lie in (PrivateStoresFolder), else their personal
 // space's: what a removal names, never a private space's own name.
 func privateStoresNamed(name string) string {
 	if f, ok := place.PrivateStoresFolder(name); ok {

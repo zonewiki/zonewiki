@@ -770,7 +770,7 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 
 // linkToSaid: the action pointLinksOp's commit says before the page
 // on's name: LinkedTo, which names target, where target lies in on's
-// space (place.StoreOf under l: who reads on's history); else
+// space (place.StoreOf: who reads on's history); else
 // LinkedToOtherSpace, which names nothing: this commit names only rels
 // of the space it lands in, and where either's space can't be told,
 // nothing. A question of spaces, not of where bytes are kept: never the

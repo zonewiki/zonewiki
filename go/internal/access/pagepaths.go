@@ -167,8 +167,7 @@ func (ac *Access) PagePathKey(slug string) string {
 	return filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
 }
 
-// SafeSlug: SafePath's name rules under the wiki's layout, read on every
-// call (Layout): safeSlug's.
+// SafeSlug: SafePath's name rules (safeSlug's).
 func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(slug) }
 
 // safeSlug: SafePath's name rules, which ask nothing of
@@ -249,7 +248,7 @@ func fileOK(rel string) bool {
 	return ok && pagefiles.UploadNamed(name)
 }
 
-// taskFolderOwner: whose task files the folder holds under l, as the task
+// taskFolderOwner: whose task files the folder holds, as the task
 // store reads a folder (taskfiles.Store.FolderOwner): the shared owner's
 // folder (place.OwnerFolder, the main folder) the shared owner's, any other
 // place.FolderOwner's; the no one's folder (place.NoOwnersFolder) no one's.

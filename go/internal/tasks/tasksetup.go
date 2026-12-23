@@ -332,8 +332,8 @@ func tasksUnchangedSince(ctx context.Context, h storage.History, head storage.Ve
 // (once for the commits of a burst).
 var TaskMarkDelay = 3 * time.Second
 
-// taskFilesTouched: a task file is among the changed paths under the
-// layout l: in the shared tasks' folder (main/_tasks) or in a _tasks
+// taskFilesTouched: a task file is among the changed paths:
+// in the shared tasks' folder (main/_tasks) or in a _tasks
 // folder in a user's folder or a made space's (dev/_tasks).
 func taskFilesTouched(changed []string) bool {
 	shared := path.Join(place.MainFolder(), taskfiles.DirName)

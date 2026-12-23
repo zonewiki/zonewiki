@@ -1194,7 +1194,7 @@ func (ac *Access) EveryPart() ([]string, error) {
 	return out, err
 }
 
-// settingsParts: EveryPart's folders under l as the settings s name them, a page
+// settingsParts: EveryPart's folders as the settings s name them, a page
 // there or not: the main space's, each made space's and each user's
 // personal space's, and their private spaces' (PrivateFiles).
 func settingsParts(s *people.Settings) ([]string, error) {

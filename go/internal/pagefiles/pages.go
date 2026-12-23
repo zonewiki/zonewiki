@@ -221,7 +221,8 @@ type PageFile struct{ Path, Slug string }
 
 // WalkPagesFolder: whether WalkPages goes into the folder at p (rel, its
 // path in the wiki; name, its own): filepath.SkipDir
-// where it doesn't.
+// where it doesn't. A "~" where none belongs (place.UserMarkPlaced) isn't
+// gone into either, but marked where it holds a page.
 func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
 	switch {
 	case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):

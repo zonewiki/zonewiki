@@ -263,7 +263,7 @@ func TestStartNewWikiFileThenMain(t *testing.T) {
 
 // startNewWikiLeftChecked: every check the next start asks of st's
 // folder before it writes (the wiki's folderError: the format's, the
-// folder taken, the git store's of each repository, the start's) lets a
+// folder taken, the start's) lets a
 // new wiki's start that a stop cut off through.
 func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
 	t.Helper()

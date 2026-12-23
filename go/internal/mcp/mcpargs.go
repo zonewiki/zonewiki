@@ -590,7 +590,7 @@ type notYoursWords struct {
 	main, spaces, users string
 }
 
-// notYoursWordsOf: NotYours' words under l: the main space's folder, the
+// notYoursWordsOf: NotYours' words: the main space's folder, the
 // made spaces' at the wiki's top and the users' in ~/.
 func notYoursWordsOf() notYoursWords {
 	users, _, _ := strings.Cut(place.UserFolder(""), "/") // the first name of every user's folder

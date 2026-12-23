@@ -21,8 +21,8 @@
 // its lock for a copy: so the router is never called while that is held,
 // and a key made, moved or ended changes the table alone, the pages held
 // by a reader going on (router.ErrGone where a call loses a store). The
-// router is closed only where its folder or layout goes: TakeFolder,
-// setLayout, another folder (OpenPages) and, on a store that holds
+// router is closed only where its folder or stores go: TakeFolder,
+// setStores, another folder (OpenPages) and, on a store that holds
 // something open, ClosePages.
 
 package store

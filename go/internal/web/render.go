@@ -189,8 +189,7 @@ type RenderOpts struct {
 
 // renderMd renders a page's markdown: each kind's embeds masked by its view
 // before markdown and injected after it (maskEmbeds, injectEmbeds); its
-// links resolved from where o says under the wiki's layout as it is now
-// (renderFrom).
+// links resolved from where o says (renderFrom).
 func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 	return sv.renderMdFrom(rq, text, o, renderFrom(o))
 }

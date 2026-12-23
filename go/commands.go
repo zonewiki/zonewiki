@@ -781,7 +781,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	return 0
 }
 
-// userSpacesBeside: the folders of the user name's private spaces under l
+// userSpacesBeside: the folders of the user name's private spaces
 // that lie beside their personal space's folder (UserFolder), not in it,
 // and hold a page or a file, as folders (the store's Folders) lists the
 // folder they are in: ~/alice/journal beside ~/alice/home, each as
