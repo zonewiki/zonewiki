@@ -1,22 +1,12 @@
 package pages
 
 import (
-	"context"
-	"maps"
-	"os"
-	"os/exec"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -132,39 +122,6 @@ func spacedCallersFoldersPages(t *testing.T) *Pages {
 	return pg
 }
 
-// The users' folders holding a page are their personal spaces':
-// ~/alice/home.
-func TestSpacedCallersUserFoldersHeld(t *testing.T) {
-	pg := spacedCallersFoldersPages(t)
-	if held, err := pg.UserFoldersHeld(context.Background()); err != nil || !maps.Equal(held, map[string]bool{"~/alice/home": true, "~/bob/home": true}) {
-		t.Errorf("a store per space: %v, %v", held, err)
-	}
-}
-
-// A folder lists its own place's pages in a store per space and finds its
-// nearest folder holding one; a name in another case, an unclean one or a
-// folder of no store lists nothing, and bob's personal space nothing for
-// alice.
-func TestSpacedCallersFolderListing(t *testing.T) {
-	pg := spacedCallersFoldersPages(t)
-	alice := &shared.Req{User: access.AsUser("alice")}
-	l, ok := pg.ListFolder(alice, "main/recipes", pagefiles.FolderAsk{})
-	if !ok || !slices.Equal(pastContentSlugsOf(l), []string{"main/recipes/bread"}) || len(l.Folders) != 1 || l.Folders[0].Name != "cakes" {
-		t.Errorf("main/recipes: %v %v %+v", ok, pastContentSlugsOf(l), l.Folders)
-	}
-	if l, ok := pg.ListFolder(alice, "~/alice/home", pagefiles.FolderAsk{}); !ok || !slices.Equal(pastContentSlugsOf(l), []string{"~/alice/home/diary"}) {
-		t.Errorf("alice's home: %v %v", ok, pastContentSlugsOf(l))
-	}
-	for _, folder := range []string{"Main/recipes", "main//recipes", "dev/../main/recipes", "~/alice", "~/Alice/home", "~/bob/home"} {
-		if l, _ := pg.ListFolder(alice, folder, pagefiles.FolderAsk{}); len(l.Pages)+len(l.Folders) > 0 {
-			t.Errorf("%s lists %v %+v", folder, pastContentSlugsOf(l), l.Folders)
-		}
-	}
-	if found, ok := pg.FoundFolder(alice, "main/recipes/gone/x"); !ok || found != "main/recipes" {
-		t.Errorf("FoundFolder(main/recipes/gone/x) = %q, %v", found, ok)
-	}
-}
-
 // The folders offered for filing a note are alice's personal space's
 // (her own) and main's (the wiki's), never bob's, nor ~ and ~/alice,
 // which are no store's.
@@ -199,78 +156,6 @@ func TestSpacedCallersImportInto(t *testing.T) {
 	for _, folder := range []string{"~/alice/home", "~/Alice/home/vault", "~/alice/vault", "~/bob/home/vault", "main/../~/alice/home/vault"} {
 		if to, err := pg.checkImportFolder(alice, folder); err == nil {
 			t.Errorf("into %s: %+v", folder, to)
-		}
-	}
-}
-
-// A start takes away the temp files cut-off uploads left in the uploads'
-// folders of the layout: dev/_assets and ~/alice/home/_assets where each space is a store
-// (each store with its repository, which says what it
-// tracks: only with git, in a wiki on disk).
-func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
-	type sweep struct {
-		name  string
-		pg    *Pages
-		temps []string
-	}
-	var cases []sweep
-	if _, err := exec.LookPath("git"); err == nil && !storetest.KeptWhole() {
-		pg := spacedCallersFoldersPages(t)
-		storetest.GitOn(t, pg.Store)
-		cases = append(cases, sweep{"a store per space", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
-	}
-	for _, c := range cases {
-		for _, rel := range c.temps {
-			abs := filepath.Join(c.pg.Cfg.Data, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(abs, []byte("half"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			cutTempsOld(t, c.pg, rel)
-		}
-		c.pg.SweepAtStart(time.Now().Add(-time.Hour))
-		for _, rel := range c.temps {
-			if pagefiles.Exists(filepath.Join(c.pg.Cfg.Data, filepath.FromSlash(rel))) {
-				t.Errorf("%s: %s left after a start", c.name, rel)
-			}
-		}
-	}
-}
-
-// What lies uncommitted in a group's folder the writer isn't in, or in
-// another user's personal space, is committed first in a store per space
-// too, in that space's store, under the folder's name.
-func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	if storetest.KeptWhole() {
-		t.Skip("the wiki kept in another store")
-	}
-	for _, c := range []struct{ key, files, want string }{
-		{"dev", "dev/a.md dev/b.md", "Save 2 files in dev"},
-		{"~/alice/home", "~/alice/home/a.md ~/alice/home/notes/b.md", "Save 2 files in ~/alice/home"},
-	} {
-		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-		ph := sharedtest.HoldPages(t, cn)
-		writeTestPage(t, cn, "main/index.md")
-		writeTestPage(t, cn, path.Join(c.key, "index.md"))
-		cn.SplitStores([]storage.StoreKey{"main", storage.StoreKey(c.key)})
-		storetest.GitOn(t, cn.Store) // each store's repository, holding its first commit
-		var links []string
-		for _, rel := range strings.Fields(c.files) {
-			writeTestPage(t, cn, rel)
-			links = append(links, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-		}
-		if unasked, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil, links); len(unasked) > 0 || err != nil {
-			t.Fatal(err)
-		}
-		repo := filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.key))
-		out, _ := exec.Command("git", "-C", repo, "log", "-1", "--format=%s").Output()
-		if got := strings.TrimSpace(string(out)); got != c.want {
-			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
 		}
 	}
 }

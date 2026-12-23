@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // cutTempsSpaceGit: git run in the store key's repository of pg (its
@@ -53,10 +55,12 @@ func TestCutPacksInSpaceRepo(t *testing.T) {
 
 // On a wiki of space stores, each store's folder is the wiki's own, not a
 // person's repository inside it: a start takes away a temp file of a
-// write cut off there, and leaves one the store's git tracks.
+// write or an upload cut off there, and leaves one the store's git tracks.
 func TestCutTempsSpaceStoreSwept(t *testing.T) {
 	pg := r5SplitPages(t)
-	gone := []string{"main/.x.md.tmp-1", "main/notes/.p.md.tmp-2", "dev/.y.md.tmp-3"}
+	pg.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
+	storetest.GitOn(t, pg.Store, "~/alice/home")
+	gone := []string{"main/.x.md.tmp-1", "main/notes/.p.md.tmp-2", "dev/.y.md.tmp-3", "dev/_assets/.a.png.tmp-4", "~/alice/home/_assets/.b.png.tmp-6"}
 	tracked := "main/.tracked.md.tmp-5"
 	for _, rel := range append([]string{tracked}, gone...) {
 		putFile(t, pg, rel, []byte("half"))

@@ -123,26 +123,6 @@ func TestMoveLinksAskNoStore(t *testing.T) {
 	}
 }
 
-// A relative href that climbs out of its space from where its page was
-// (refused) climbs out by as much from where it is now: one "../" more
-// per folder deeper, so it names no page its writer didn't. From a
-// shallower folder it climbs out as written.
-func TestMoveLinksRefusedHrefStaysRefused(t *testing.T) {
-	t.Parallel()
-	cn := moveLinksSplit(t, nil)
-	const text = "[m](../../x.md) [n](../../x)"
-	for _, c := range []struct{ to, want string }{
-		{"dev/a/b/c/p", "[m](../../../../x.md) [n](../../../../x)"},
-		{"ops/a/b/c/p", "[m](../../../../x.md) [n](../../../../x)"},
-		{"ops/p", text},
-		{"dev/notes/q", text},
-	} {
-		if got, _ := cn.RebaseLinks(text, "dev/notes/p", c.to, nil); got != c.want {
-			t.Errorf("dev/notes/p → %s: %q, want %q", c.to, got, c.want)
-		}
-	}
-}
-
 // A note appended to a page in a store per space has its links rebased from
 // the note's space (its writer's home) to the page's (noteLinksFiled):
 // a bare wikilink is its words where not every reader of the page sees

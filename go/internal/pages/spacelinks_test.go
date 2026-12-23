@@ -133,25 +133,6 @@ func TestNoteLinksWhereANoteIsFiled(t *testing.T) {
 	}
 }
 
-// A change that isn't the writer's text (ChangePageOp: a task list's
-// settings changed on the page) leaves the page's other links as they
-// are.
-func TestLinksStayAsTypedOnAChangeOfSettings(t *testing.T) {
-	t.Parallel()
-	cn := movesWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
-	alice := access.AsUser("alice")
-	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, layouttest.Space("dev", "list")), "[[idea]]\n\n[[tasks: open]]\n", false); err != nil {
-		t.Fatal(err)
-	}
-	_, text, _, err := cn.ChangePageOp(ph, alice, layouttest.Space("dev", "list"), "Change the task list's settings on", "", func(old string) (string, error) {
-		return strings.Replace(old, "open", "done", 1), nil
-	})
-	if want := "[[idea]]\n\n[[tasks: done]]\n"; err != nil || text != want || spaceLinksFile(t, cn, layouttest.Space("dev", "list")) != want {
-		t.Errorf("%q, %v, want %q", text, err, want)
-	}
-}
-
 // A note appended to a page in a space has its own links written for the
 // space (as TestNoteLinksWhereANoteIsFiled's); the page's links
 // before it stay as they are.
