@@ -56,7 +56,7 @@ type searchWiki struct {
 // fails the test at once; pages under main/secret/ are not for sharing),
 // and the main space's first list written.
 // Of the store's hooks, a commit does nothing (no git), and a change of
-// the settings does access's and content's parts of the wiki's
+// the settings does access's part of the wiki's
 // settingsTaken; a task written tells no one. When the test ends, what it still had running has ended, as
 // Wiki.Settle waits for it.
 func testSearch(t testing.TB, pages map[string]string) *searchWiki {
@@ -71,7 +71,6 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		// Nothing to note: NewIn keeps no git, so no commit has the sha
 		// the wiki's hook (NoteTaskCommit) needs.
 		func(store.Commit) {},
-		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 		},

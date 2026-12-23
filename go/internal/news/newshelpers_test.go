@@ -89,7 +89,6 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 			}
 			nw.TellCommit(c)
 		},
-		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 			nw.KickDigests()
@@ -131,8 +130,8 @@ func newsStoresOf(pages map[string]string, keys []storage.StoreKey) []storage.St
 // testNews's hooks are NewWiki's, each doing its part: one left out of
 // testNews fails its part here. A commit of task files moves the task
 // files' mark to it (NoteTaskCommit); a change of the settings ends a gone
-// user's connections (EndGoneUsersGrants), forgets the pages' noshare tags
-// (ForgetSettingsCaches) and kicks the morning's mail (KickDigests). Not
+// user's connections (EndGoneUsersGrants)
+// and kicks the morning's mail (KickDigests). Not
 // in parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
 func TestTestNewsHasNewWikisHooks(t *testing.T) {
 	newsSet(t, &tasks.TaskMarkDelay, 10*time.Millisecond)

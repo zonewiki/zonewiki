@@ -16,7 +16,7 @@ import (
 // clear the total.
 func TestNamesSprayedCountTogether(t *testing.T) {
 	t.Parallel()
-	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	at := clock(t, st, time.Unix(1_000_000, 0))
 	th := NewThrottle()
 	for i := range 20 {
@@ -49,7 +49,7 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 
 func TestLoadConfig(t *testing.T) {
 	t.Parallel()
-	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	dir := t.TempDir()
 	env := func(kv ...string) func(string) string {
 		m := map[string]string{"ZONE_DATA": dir}

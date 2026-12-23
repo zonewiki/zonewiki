@@ -313,17 +313,11 @@ func (st *Store) BetweenRequests(s *Settings) {
 	}()
 }
 
-// swapSettings: s in effect, under FlightMu, and what the layers above
-// keep of the old settings forgotten in the same step (SettingsSwapped):
-// tookSettings runs after the unlock, a request may run meanwhile, and
-// must not be answered from the old settings' caches (a page a new
-// noshare tag hides shown while git is told of a new remote). The
-// settings before.
-func (st *Store) swapSettings(s *Settings) *Settings {
-	old := st.Current.Swap(s)
-	st.SettingsSwapped()
-	return old
-}
+// swapSettings: s in effect, under FlightMu; the settings before.
+// tookSettings runs after the unlock and a request may run meanwhile, so
+// what a layer above keeps of the settings it keeps by the set it was
+// judged by (Pages.NoshareCache), not until it is told of the change.
+func (st *Store) swapSettings(s *Settings) *Settings { return st.Current.Swap(s) }
 
 // tookSettings: what a change in effect does besides (the remote, then
 // what the layers above do: SettingsTaken), and its lines in the log

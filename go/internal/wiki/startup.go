@@ -173,13 +173,6 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	return kind
 }
 
-// settingsSwapped: what goes with the old settings, forgotten in the step
-// that puts new ones in effect (SettingsSwapped, from swapSettings, under
-// the store's FlightMu): content's caches (ForgetSettingsCaches), else a
-// page asked before settingsTaken ran (while git is told of a new remote)
-// was answered by the old noshare tags.
-func (wk *Wiki) settingsSwapped() { wk.Pages.ForgetSettingsCaches() }
-
 // settingsTaken: what changes with the settings beyond reading them and
 // the git remote (SettingsTaken, from tookSettings): the connections of who is no user any
 // more, however they went (the admin page ends them too, at once), else

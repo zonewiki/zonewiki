@@ -14,7 +14,7 @@ func TestNoshareFolderHidesEverySpellingPlaceOfReadsAsIt(t *testing.T) {
 	cn.Settings().NoshareFolder = []string{layouttest.Own("sam") + "/", layouttest.Space("kiln") + "/"}
 	for slug, in := range map[string]bool{layouttest.Own("sam", "x"): true, layouttest.Own("SAM", "x"): true, layouttest.Own("ſam", "x"): true, "~/sam/HOME/x": true,
 		layouttest.Space("Kiln", "x"): true, layouttest.Own("samuel", "x"): false, layouttest.Own("ſamuel", "x"): false, layouttest.Space("kİln", "x"): true} {
-		if got := cn.inNoshareFolder(slug); got != in {
+		if got := cn.inNoshareFolder(cn.Settings(), slug); got != in {
 			t.Errorf("%s: in a noshare folder %v, want %v", slug, got, in)
 		}
 	}

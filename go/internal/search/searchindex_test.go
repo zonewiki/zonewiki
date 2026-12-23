@@ -14,7 +14,7 @@ import (
 // its own, as search's tests make one: placesKey reads nothing of a wiki.
 func TestSearchsPlacesKeyIsKeptWithoutUsers(t *testing.T) {
 	t.Parallel()
-	cn, err := content.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func() {}, func(_, _ *store.Settings) {},
+	cn, err := content.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {},
 		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)

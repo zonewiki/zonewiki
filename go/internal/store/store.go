@@ -3,8 +3,8 @@
 // store's files (gitstore.go, configfile.go, config.go, usage.go,
 // storage.go, ...) declare its methods; they reach no field of Wiki and
 // call none of its methods: what a commit or a change of the settings does
-// in the layers above, it hears through the hooks Committed,
-// SettingsSwapped and SettingsTaken, handed in when the store is made.
+// in the layers above, it hears through the hooks Committed and
+// SettingsTaken, handed in when the store is made.
 
 package store
 
@@ -144,14 +144,6 @@ type Store struct {
 	// FlightMu's unlock, under ReloadMu where the reload puts it in effect
 	// at once (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
-	// SettingsSwapped: what the layers above keep of the settings,
-	// forgotten in the step that puts new ones in effect (swapSettings,
-	// under FlightMu, so no request begins meanwhile; none is running
-	// either, but for one past DrainWait, which the log names): a request
-	// begun after the swap sees no answer of the old settings beside the
-	// new (content's noshare tags, ForgetSettingsCaches). Quick, and
-	// takes no lock of the store's. Handed to New; never nil.
-	SettingsSwapped func()
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
@@ -259,17 +251,16 @@ type Store struct {
 }
 
 // New: a store that keeps nothing yet, with its hooks: committed
-// hears of each commit git made, settingsSwapped of each swap of the
-// settings, settingsTaken of each change of the settings put in effect.
-// None may be nil (a hook is called without a look): a wiki passes its
+// hears of each commit git made, settingsTaken of each change of the
+// settings put in effect.
+// Neither may be nil (a hook is called without a look): a wiki passes its
 // own (NewWiki), a test of the store alone passes no-ops.
-func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) *Store {
+func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store {
 	st := &Store{
-		Committed:       committed,
-		SettingsSwapped: settingsSwapped,
-		SettingsTaken:   settingsTaken,
+		Committed:     committed,
+		SettingsTaken: settingsTaken,
 	}
-	if committed == nil || settingsSwapped == nil || settingsTaken == nil {
+	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")
 	}
 	st.flightDone = sync.NewCond(&st.FlightMu)
@@ -292,11 +283,11 @@ func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(ol
 // folder: a test's pages laid out as stores per space (~/alice/home/x)
 // are a test's, its table set by SplitStores, never read as a wiki
 // whose format file went away.
-func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) (*Store, error) {
+func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings)) (*Store, error) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
 		return nil, err
 	}
-	st := New(committed, settingsSwapped, settingsTaken)
+	st := New(committed, settingsTaken)
 	c, s, err := st.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
 	if err != nil {
 		return nil, err

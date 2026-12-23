@@ -10,25 +10,20 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-// A wiki NewWiki makes has its hooks SettingsSwapped and SettingsTaken:
-// the calls aren't nil-guarded (swapSettings, tookSettings), so a wiki
-// without one would panic at the first change of the settings rather than
-// keep an old noshare answer, a gone user's connections or a former
-// admin's links.
+// A wiki NewWiki makes has its hook SettingsTaken: the call isn't
+// nil-guarded (tookSettings), so a wiki without it would panic at the
+// first change of the settings rather than keep a gone user's connections
+// or a former admin's links.
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
-	if NewWiki().Store.SettingsSwapped == nil {
-		t.Fatal("NewWiki left SettingsSwapped nil")
-	}
 	if NewWiki().Store.SettingsTaken == nil {
 		t.Fatal("NewWiki left SettingsTaken nil")
 	}
 }
 
 // A tag the admin just made noshare hides its page from the moment the
-// new settings are in place: start's settingsSwapped forgets content's
-// noshare answers (ForgetSettingsCaches) in the step that swaps them in,
-// before settingsTaken ends gone users' connections, else a page asked
-// meanwhile (here: as the sweep reads the connections, whose expiry asks
+// new settings are in place: the noshare answers are kept by the settings
+// they were judged by, not until settingsTaken ends gone users'
+// connections, else a page asked meanwhile (here: as the sweep reads the connections, whose expiry asks
 // the wiki's clock) was answered from an entry the old tags judged, and
 // shown in sharing mode.
 func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
@@ -69,8 +64,7 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 
 // Nor is a page asked between the swap and settingsTaken (tookSettings
 // tells git of a new remote first, two git calls) answered by the old
-// tags: the answers went with the swap (settingsSwapped), not with
-// settingsTaken.
+// tags: no hook has to run for them to go.
 func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	wk, _ := configWiki(t, "noshare = #other\n"+alice)

@@ -41,8 +41,8 @@ func TestMain(m *testing.M) {
 // and the settings testContent writes, and the main space's first list
 // written, as testContent does. There are no tasks: the tasks' catch-up,
 // which the task store calls on a write of a task file, fails the test (a
-// test that writes task files needs tasks, and is content's). A commit and
-// a swap of the settings tell no one; a change of the settings ends the
+// test that writes task files needs tasks, and is content's). A commit
+// tells no one; a change of the settings ends the
 // grants of users gone, as access's part of the wiki's settingsTaken.
 // When the test ends, what it still had running has ended.
 func testShared(t testing.TB, pages map[string]string) *Shared {
@@ -55,7 +55,6 @@ func testShared(t testing.TB, pages map[string]string) *Shared {
 	var sh *Shared
 	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
-		func() {},
 		func(old, s *people.Settings) { sh.EndGoneUsersGrants(old, s) })
 	if err != nil {
 		t.Fatal(err)

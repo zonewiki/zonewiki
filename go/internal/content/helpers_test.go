@@ -95,7 +95,6 @@ func contentIn(t testing.TB, pages map[string]string, spaced bool) *Content {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
 			}
 		},
-		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
 			cn.EndGoneUsersGrants(old, s)
 		},

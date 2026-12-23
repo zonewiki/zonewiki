@@ -66,8 +66,7 @@ type spacesTestWiki struct {
 // (storetest.GitOn). Its hooks are NewWiki's, bound to the news and the spaces once
 // they are made (both need the content, the content its hooks): a commit
 // marks the task files (NoteTaskCommit) and tells who its pages name anew
-// (TellCommit); a swap of the settings forgets content's caches, as the
-// wiki's settingsSwapped (ForgetSettingsCaches); a change of the settings
+// (TellCommit); a change of the settings
 // is the wiki's settingsTaken (EndGoneUsersGrants, EndFormerAdminsLinks,
 // SeedMineTabs, KickDigests); a task written is news's (TaskWritten). When the test
 // ends, what it still had running has ended, as Wiki.Settle waits for it.
@@ -88,7 +87,6 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			}
 			nw.TellCommit(c)
 		},
-		func() { cn.Pages.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
 			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
@@ -289,8 +287,7 @@ func spacesMust[T any](v T, err error) T {
 // testSpaces fails its part here. A commit of task files moves the task
 // files' mark to it (NoteTaskCommit), and a commit of a page that names
 // someone anew tells them (TellCommit); a change of the settings ends a
-// gone user's connections (EndGoneUsersGrants), forgets the pages'
-// noshare tags (ForgetSettingsCaches), ends the links of an admin no
+// gone user's connections (EndGoneUsersGrants), ends the links of an admin no
 // longer one (EndFormerAdminsLinks) and kicks the morning's mail
 // (KickDigests); a task given to someone tells them (TaskWritten). Not in
 // parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
@@ -677,17 +674,16 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		return out
 	}
 	newWiki, mine := decl("../wiki/wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
-	// NewWiki: store.New(wk.committed, wk.settingsSwapped,
-	// wk.settingsTaken), then assemble's content.New(st, tasks.Hooks{…});
+	// NewWiki: store.New(wk.committed, wk.settingsTaken), then assemble's content.New(st, tasks.Hooks{…});
 	// testSpaces: content.NewIn(dir, pages, settings, committed,
-	// settingsSwapped, settingsTaken, tasks.Hooks{…}).
+	// settingsTaken, tasks.Hooks{…}).
 	storeNew, newIn := callOf(newWiki, "store", "New"), callOf(mine, "content", "NewIn")
 	type pair struct {
 		what       string
 		wiki, mine ast.Expr
 	}
 	var pairs []pair
-	fields := map[string]bool{"Committed": true, "SettingsSwapped": true, "SettingsTaken": true, "Hooks": true}
+	fields := map[string]bool{"Committed": true, "SettingsTaken": true, "Hooks": true}
 	for i, a := range storeNew.Args {
 		if 3+i >= len(newIn.Args)-1 {
 			t.Fatalf("NewWiki's store.New has a hook (%d) testSpaces' content.NewIn doesn't take", i)

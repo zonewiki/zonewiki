@@ -127,7 +127,7 @@ func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/notes/plain": "# Plain\n"})
-	if !cn.noshareIn(metaStampUnread{cn.PageStore()}, "main/notes/plain") {
+	if !cn.noshareIn(cn.Settings(), metaStampUnread{cn.PageStore()}, "main/notes/plain") {
 		t.Error("a page whose read failed is for sharing")
 	}
 	if _, kept := cn.NoshareCache["main/notes/plain"]; kept {
@@ -139,7 +139,7 @@ func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 }
 
 // An answer judged by the noshare tags of settings that were replaced
-// while the page was read (and the caches cleared) is not kept: the next
+// while the page was read is not kept: the next
 // ask judges by the new tags.
 func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
 	t.Parallel()
@@ -148,9 +148,8 @@ func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
 		s := *cn.Settings()
 		s.NoshareTags = map[string]bool{"private": true}
 		cn.Current.Store(&s)
-		cn.ForgetSettingsCaches()
 	}}
-	if cn.noshareIn(reads, "main/notes/a") {
+	if cn.noshareIn(cn.Settings(), reads, "main/notes/a") {
 		t.Fatal("hidden by the old settings' tags")
 	}
 	if !cn.IsNoshare("main/notes/a") {

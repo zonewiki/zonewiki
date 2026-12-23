@@ -215,7 +215,7 @@ type Wiki struct {
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
 	wk := &Wiki{}
-	wk.assemble(store.New(wk.committed, wk.settingsSwapped, wk.settingsTaken))
+	wk.assemble(store.New(wk.committed, wk.settingsTaken))
 	return wk
 }
 
@@ -244,7 +244,7 @@ func (wk *Wiki) assemble(st *store.Store) {
 // such a wiki still has running.
 func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, error) {
 	wk := &Wiki{}
-	st, err := store.NewIn(dir, pages, settings, wk.committed, wk.settingsSwapped, wk.settingsTaken)
+	st, err := store.NewIn(dir, pages, settings, wk.committed, wk.settingsTaken)
 	if err != nil {
 		return nil, err
 	}

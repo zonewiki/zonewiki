@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -116,15 +117,19 @@ func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 // a .git folder), which SafePath may take, is a page the store won't read:
 // true; so is a name the rules take whose file the store can't judge (a
 // link on the way, which the store's Stat reads as no page: PageNamed).
-func (pg *Pages) IsNoshare(slug string) bool { return pg.noshareIn(pg.PageStore(), slug) }
+func (pg *Pages) IsNoshare(slug string) bool {
+	return pg.noshareIn(pg.Settings(), pg.PageStore(), slug)
+}
 
-// noshareIn: IsNoshare, the page's tags read from pages (the wiki's store;
-// a test's whose reads fail). Outside a test pages must be cn.PageStore():
+// noshareIn: IsNoshare under s, the settings in effect when it was asked:
+// its folders and its tags are both of that one set, or a page hidden by a
+// folder before a swap and by a tag after it would be shown in between.
+// The page's tags are read from pages (the wiki's store; a test's whose
+// reads fail). Outside a test pages must be cn.PageStore():
 // what it reads fills NoshareCache, which every caller of IsNoshare is
 // answered from.
-func (pg *Pages) noshareIn(pages storage.Pages, slug string) bool {
-	s := pg.Settings()
-	if pg.inNoshareFolder(slug) {
+func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string) bool {
+	if pg.inNoshareFolder(s, slug) {
 		return true
 	}
 	if len(s.NoshareTags) == 0 {
@@ -148,8 +153,12 @@ func (pg *Pages) noshareIn(pages storage.Pages, slug string) bool {
 	if err != nil {
 		return !errors.Is(err, storage.ErrNotExist)
 	}
+	var cached pagefiles.NoshareEntry
+	ok := false
 	pg.noshareMu.Lock()
-	cached, ok := pg.NoshareCache[clean]
+	if pg.noshareKeptFor(s) {
+		cached, ok = pg.NoshareCache[clean]
+	}
 	pg.noshareMu.Unlock()
 	if ok && cached.At == pi.At {
 		return cached.Hidden
@@ -165,25 +174,29 @@ func (pg *Pages) noshareIn(pages storage.Pages, slug string) bool {
 			hidden = true
 		}
 	}
-	// Kept only under the settings it was judged by: new ones are in place
-	// before ForgetSettingsCaches clears (swapSettings, in the same step),
-	// so an answer of the old ones never stays past the clear.
+	// Asked again: the settings may have been swapped while the page was read.
 	pg.noshareMu.Lock()
-	if pg.Settings() == s {
+	if pg.noshareKeptFor(s) {
 		pg.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
 	}
 	pg.noshareMu.Unlock()
 	return hidden
 }
 
-// ForgetSettingsCaches: what content keeps of the settings forgotten, for
-// new ones (the store's hook SettingsSwapped, through the start's
-// settingsSwapped, in the step that swaps them in): the noshare tags of
-// every page, under noshareMu.
-func (pg *Pages) ForgetSettingsCaches() {
-	pg.noshareMu.Lock()
-	clear(pg.NoshareCache)
-	pg.noshareMu.Unlock()
+// noshareKeptFor: whether NoshareCache may be read and written for a
+// question under s, asked with noshareMu held at each use: only while s is
+// in effect, and what other settings judged goes first. So settings
+// swapped at any moment leave no answer of the old ones to the new, and a
+// question still running under the old ones takes none of the new.
+func (pg *Pages) noshareKeptFor(s *people.Settings) bool {
+	if pg.Settings() != s {
+		return false
+	}
+	if pg.noshareUnder != s {
+		clear(pg.NoshareCache)
+		pg.noshareUnder = s
+	}
+	return true
 }
 
 // HiddenPage: a page to leave out of this response: one the user doesn't
@@ -209,15 +222,15 @@ func (pg *Pages) FolderMovedTo(rq *shared.Req, folder string) (string, bool) {
 	return pg.Access.OldFolder(rq.User, folder, func(to string) bool { return pg.HiddenPage(rq, to) })
 }
 
-// inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
-// folders alone), both folded as PlaceOf folds a folder's name
+// inNoshareFolder: slug is in a folder s says is not for sharing
+// (IsNoshare, its folders alone), both folded as PlaceOf folds a folder's name
 // (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/
 // hides it. Or lowered as the folders are (strings.ToLower), so the dotted
 // capital I, which only ToLower makes an i, hides a page as it always did.
-func (pg *Pages) inNoshareFolder(slug string) bool {
-	in := func(s, f string) bool { return strings.HasPrefix(s, f) || s == f[:len(f)-1] }
+func (pg *Pages) inNoshareFolder(s *people.Settings, slug string) bool {
+	in := func(name, f string) bool { return strings.HasPrefix(name, f) || name == f[:len(f)-1] }
 	low, fold := strings.ToLower(slug), place.FoldName(slug)
-	for _, f := range pg.Settings().NoshareFolder {
+	for _, f := range s.NoshareFolder {
 		if in(low, f) || in(fold, place.FoldName(f)) {
 			return true
 		}

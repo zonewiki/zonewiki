@@ -129,7 +129,7 @@ func TestASpaceNoOneIsInIsSeenByNoOne(t *testing.T) {
 // main space's label would let everyone in.
 func TestNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 	t.Parallel()
-	ac := NewAccess(store.New(func(store.Commit) {}, func() {}, func(old, s *people.Settings) {}),
+	ac := NewAccess(store.New(func(store.Commit) {}, func(old, s *people.Settings) {}),
 		func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, nil })
 	if ac.Settings() != nil {
 		t.Fatal("a store with settings")

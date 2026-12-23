@@ -9,7 +9,7 @@ import (
 // asideKillLand: the store of the wiki in dir opened as a start opens
 // it, and the landing TestLandKilledAfterASetAsideKeepsItOutOfGit kills.
 func asideKillLand(t *testing.T, dir string) {
-	st, err := NewIn(dir, nil, "", func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st, err := NewIn(dir, nil, "", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

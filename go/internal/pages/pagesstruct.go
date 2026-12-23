@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -48,10 +49,12 @@ type Pages struct {
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
 	GivenBases, WrittenBases *baseList
-	// noshareCache: the noshare tags of each page, by the store's stamp of
-	// the text read, under noshareMu.
+	// NoshareCache: whether a noshare tag hides each page, by the store's
+	// stamp of the text read, all judged by the settings noshareUnder;
+	// both under noshareMu, and used only where noshareKeptFor says so.
 	noshareMu    sync.Mutex
 	NoshareCache map[string]pagefiles.NoshareEntry
+	noshareUnder *people.Settings
 	// metaCache: per page, by the store's stamp of the text read: title,
 	// link targets, task list embeds' params, and its summary once a folder
 	// lists it. Edits made outside the app show, as the stamp changes. A page that is gone (deleted, renamed, moved) leaves the

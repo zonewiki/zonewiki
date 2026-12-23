@@ -14,7 +14,7 @@ import (
 // is made for it.
 func TestTheWikiByDefault(t *testing.T) {
 	t.Parallel()
-	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	home := t.TempDir()
 	env := func(kv ...string) func(string) string {
 		m := map[string]string{"HOME": home}
@@ -61,7 +61,7 @@ func TestTheWikiByDefault(t *testing.T) {
 // refused, as a typo shouldn't leave the wiki unsynced.
 func TestZoneSyncIsOnUnlessOff(t *testing.T) {
 	t.Parallel()
-	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	dir := t.TempDir()
 	for v, want := range map[string]bool{"": true, "on": true, "1": true, " Yes ": true, "off": false, "no": false, "0": false, "FALSE": false} {
 		c, err := st.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SYNC": v}[k] })
@@ -82,7 +82,7 @@ func TestLoadWikiRefusesGit254(t *testing.T) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	st := New(func(Commit) {}, func() {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	data := t.TempDir()
 	env := func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }
 	for _, version := range []string{"2.54.1", "2.55.0"} {

@@ -55,9 +55,8 @@ func TestMain(m *testing.M) {
 // are content's to test, with tasks), and the tasks' catch-up, which the
 // task store calls on a write of a task file, fails the test (a scenario
 // with task files' text uncommitted needs tasks, and is content's). A
-// commit tells no one; a swap of the settings drops the pages' caches
-// and a change of them ends the grants of users gone, as the wiki's
-// hooks do. When the test ends, what it still had running has ended.
+// commit tells no one; a change of the settings ends the grants of users
+// gone, as the wiki's hook does. When the test ends, what it still had running has ended.
 func testPages(t testing.TB, pages map[string]string) *Pages {
 	t.Helper()
 	for rel := range pages {
@@ -68,7 +67,6 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 	var pg *Pages
 	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
-		func() { pg.ForgetSettingsCaches() },
 		func(old, s *people.Settings) { pg.EndGoneUsersGrants(old, s) })
 	if err != nil {
 		t.Fatal(err)
