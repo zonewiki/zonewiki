@@ -1,59 +1,20 @@
 package pages
 
-// The text walks split from a move's (design-6c, piece 6c0): WalkLinks
-// and walkUploads, called by rebaseLinks and TakenText with the same side
-// to read and to write, write what those wrote before the split, byte for
-// byte (textWalksRebaseBefore and textWalksTakenBefore: their bodies as
-// they were, frozen here).
+// The text walks split from a move's (design-6c, piece 6c0): walkUploads,
+// called by TakenText with the same side to read and to write, writes what
+// that wrote before the split, byte for byte (textWalksTakenBefore: its
+// body as it was, frozen here).
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
-
-// textWalksRebaseBefore: rebaseLinks as it was before its walk was split
-// out (WalkLinks).
-func textWalksRebaseBefore(pg *Pages, s *people.Settings, text, source, newSource string, moves map[string]string) string {
-	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
-	readers := pg.PlaceOf(newSource)
-	text, stash := mdtext.MaskCode(text)
-	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
-		l := mdtext.ParseWikilink(m)
-		page := strings.TrimSpace(l.Page)
-		rel, ok := rebasedRel(from, to, page, moves)
-		if !ok {
-			return m
-		}
-		written := page
-		if to.Layout() == place.OneStore {
-			written = strings.TrimPrefix(page, "/")
-		}
-		link := place.LinkFor(to, written, rel)
-		if link == "" {
-			return m
-		}
-		l.Page = rel
-		l = pg.keepWords(s, l, m, readers)
-		l.Page = link
-		return l.String()
-	})
-	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if href, ok, _ := pg.rebasedHref(s, from, to, source, newSource, m.href, moves); ok {
-			return m.prefix + href + m.rest
-		}
-		return text[m.start:m.end]
-	})
-	return mdtext.UnmaskCode(text, stash)
-}
 
 // textWalksTakenBefore: TakenText as it was before its edit list was
 // split out (walkUploads).
@@ -107,86 +68,6 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 	}
 	b.WriteString(masked[at:])
 	return mdtext.UnmaskCode(b.String(), stash), nil
-}
-
-// textWalksTableForms: every link, href and written name of
-// place/testdata/links.json (place/links_test.go's table), and every page
-// its rows are written from.
-func textWalksTableForms(t *testing.T) (links, sources []string) {
-	t.Helper()
-	data, err := os.ReadFile("../place/testdata/links.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	type row struct {
-		From struct {
-			Page *string `json:"page"`
-		} `json:"from"`
-		Link, Href, Written string
-	}
-	var table map[string]json.RawMessage
-	if err := json.Unmarshal(data, &table); err != nil {
-		t.Fatal(err)
-	}
-	for _, section := range []string{"links", "hrefs", "linkFor", "hrefFor", "refuses"} {
-		var rows []row
-		if err := json.Unmarshal(table[section], &rows); err != nil {
-			t.Fatal(section, err)
-		}
-		for _, r := range rows {
-			for _, l := range []string{r.Link, r.Href, r.Written} {
-				if l != "" && !slices.Contains(links, l) {
-					links = append(links, l)
-				}
-			}
-			if r.From.Page != nil && !slices.Contains(sources, *r.From.Page) {
-				sources = append(sources, *r.From.Page)
-			}
-		}
-	}
-	if len(links) < 50 || len(sources) < 3 {
-		t.Fatalf("the table's forms: %d links, %d sources", len(links), len(sources))
-	}
-	return links, sources
-}
-
-// Every link form of place's table, as a wikilink (bare, with words, with
-// an anchor) and as a markdown link (with an anchor and a title), in code
-// too, rebased under OneStore from every page the table writes from to
-// where pages move (deeper, to the top, into a space, beside it), with
-// and without its target moved: WalkLinks writes what the walk before it
-// wrote, byte for byte.
-func TestWalkLinksOneStoreBothSidesSameAsRebase(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	if cn.Layout() != place.OneStore {
-		t.Skip("OneStore's walk")
-	}
-	links, sources := textWalksTableForms(t)
-	var text strings.Builder
-	text.WriteString(moveLinksText)
-	for _, l := range links {
-		fmt.Fprintf(&text, "[[%s]] [[%s|w]] [[%s#h]] [t](%s) [t](%s#h \"T\") ![i](%s) `[[%s]]` `[c](%s)`\n", l, l, l, l, l, l, l, l)
-	}
-	sources = append(sources, "notes/p", "p", "spaces/dev/notes/p", "spaces/~/alice/x")
-	s := cn.Settings()
-	changed := 0
-	for _, source := range sources {
-		for _, newSource := range []string{source, "arch/deep/p", "top", "spaces/dev/q", "spaces/~/alice/deep/p", source + "-2"} {
-			for _, moves := range []map[string]string{nil, {source: newSource, "idea": "ideas/new", "dev/idea": "spaces/ops/idea", "spaces/dev/idea": "x/y"}} {
-				want := textWalksRebaseBefore(cn, s, text.String(), source, newSource, moves)
-				if got, _ := cn.rebaseLinks(s, text.String(), source, newSource, moves); got != want {
-					t.Errorf("%s → %s (moves %v):\n got %q\nwant %q", source, newSource, moves, got, want)
-				}
-				if want != text.String() {
-					changed++
-				}
-			}
-		}
-	}
-	if changed == 0 {
-		t.Error("no rebase changed a link: the table proves nothing")
-	}
 }
 
 // TakenText through walkUploads writes what its edit list wrote before,
@@ -244,56 +125,6 @@ func TestTakenTextEditsSameAsBefore(t *testing.T) {
 	}
 	if changed == 0 || refused == 0 {
 		t.Errorf("the table proves little: %d texts changed, %d refused", changed, refused)
-	}
-}
-
-// textWalksSpaceRel: a OneStore rel as SpaceStores names the same page
-// (the test's own mapping; the format step's is moved, design-6c).
-func textWalksSpaceRel(rel string) string {
-	if inner, ok := strings.CutPrefix(rel, "spaces/"); ok {
-		return inner
-	}
-	return "main/" + rel
-}
-
-// WalkLinks reads with the funcs' one side and writes with their other:
-// links of a page in dev read under OneStore (from the wiki's top) are
-// written under SpaceStores from the page's new rel (bare within dev,
-// "/main/…" into the main space), each in its form, the words, anchors
-// and titles kept; a link the funcs leave, an image and code stay.
-func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
-	t.Parallel()
-	oldRel, newRel := "spaces/dev/notes/p", "dev/notes/p"
-	from, _ := place.FromPage(place.OneStore, oldRel)
-	to, _ := place.FromPage(place.SpaceStores, newRel)
-	link := func(m string) string {
-		l := mdtext.ParseWikilink(m)
-		cands := place.LinkCandidates(from, strings.TrimSpace(l.Page))
-		if cands == nil {
-			return m
-		}
-		rel := textWalksSpaceRel(cands[0])
-		if l.Page = place.LinkFor(to, rel[strings.LastIndex(rel, "/")+1:], rel); l.Page == "" {
-			return m
-		}
-		return l.String()
-	}
-	href := func(h string) (string, bool) {
-		rel, form, ok := place.ResolveHref(from, h)
-		if !ok {
-			return "", false
-		}
-		out := place.HrefFor(to, textWalksSpaceRel(rel), form)
-		return out, out != "" && out != h
-	}
-	text := "[[idea]] [[spaces/dev/plan|p]] [[spaces/dev/plan#h]] [[https://x]]\n" +
-		"[a](../plan.md#h \"T\") [b](/page/idea) [c](/page/spaces/dev/plan) [d](https://example.com/x) ![i](../plan.md)\n" +
-		"`[[idea]]` `[e](/page/idea)`\n"
-	want := "[[/main/idea]] [[plan|p]] [[plan#h]] [[https://x]]\n" +
-		"[a](../plan.md#h \"T\") [b](/page/main/idea) [c](/page/dev/plan) [d](https://example.com/x) ![i](../plan.md)\n" +
-		"`[[idea]]` `[e](/page/idea)`\n"
-	if got := WalkLinks(text, link, href); got != want {
-		t.Errorf("read under OneStore, written under SpaceStores:\n got %q\nwant %q", got, want)
 	}
 }
 

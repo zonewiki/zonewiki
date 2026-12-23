@@ -1,6 +1,10 @@
 package pages
 
-import "testing"
+import (
+	"errors"
+	"testing"
+	"zonewiki/internal/access"
+)
 
 // A page moved into a space not all of whose readers see the space it
 // left keeps a relative href to its old space refused there, one "../"
@@ -44,6 +48,23 @@ func TestRebasedHrefEveryDestinationUnderSpaceStores(t *testing.T) {
 	} {
 		if got, _ := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
 			t.Errorf("%s → %s (%v):\n got %q\nwant %q", c.from, c.to, c.cn.Layout(), got, c.want)
+		}
+	}
+}
+
+// A part of the wiki that couldn't be listed is told to who sees its
+// place, and to nobody where which part it is can't be told (no folder).
+func TestTellsPartOnlyToWhoSeesIt(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	for _, c := range []struct {
+		folder, user string
+		want         bool
+	}{
+		{"dev", "alice", true}, {"dev", "bob", false}, {"main", "bob", true}, {"", "alice", false}, {"", "bob", false},
+	} {
+		if got := cn.tellsPart(access.AsUser(c.user), access.PartUnlisted{Folder: c.folder, Err: errors.New("unread")}); got != c.want {
+			t.Errorf("%q told to %s: %v, want %v", c.folder, c.user, got, c.want)
 		}
 	}
 }

@@ -1,9 +1,7 @@
 package content
 
-// Content's own tests of a write pointing a space's bare links to missing
-// pages into its space (PointIntoSpace): the editor's Done, an
-// assistant's new page and its change of a page get it; an auto-save, a
-// shared page and an import don't.
+// Content's own test that a draft committed for its author keeps its
+// links, as the editor holds them.
 
 import (
 	"path/filepath"
@@ -25,8 +23,8 @@ func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 // what the author's editor holds, so the other's save and the author's
 // next one go through, nothing refused as changed meanwhile; the author's
 // Done keeps its links as typed (a bare link is in its page's space
-// already on a wiki kept in a repository per space: pointIntoSpaceIn).
-func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
+// already: place.ResolveLink).
+func TestLinksStayAsTypedWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	storetest.GitOn(t, cn.Store)

@@ -104,8 +104,8 @@ func TestRenameLinksSpaceStoresFromTheirPage(t *testing.T) {
 	}
 }
 
-// renameLinksTask: the texts of a task of each owner after dev/idea (or
-// idea, OneStore) is renamed, by a note's append (taskReferences) and by
+// renameLinksTask: the texts of a task of each owner after dev/idea
+// is renamed, by a note's append (taskReferences) and by
 // a move (taskRewrite), which say the same.
 func renameLinksTask(t *testing.T, cn *Pages, old, to string, owner taskmodel.Owner, text string) string {
 	t.Helper()
@@ -164,17 +164,16 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 }
 
 // pointLinksOp's commit names its target where it lies in the store of
-// the page it links on (always under OneStore), else says "a page of
+// the page it links on, else says "a page of
 // another space", also where either's store can't be told.
 func TestLinkToSaidByStore(t *testing.T) {
 	t.Parallel()
-	ss, one := place.SpaceStores, place.OneStore
+	ss := place.SpaceStores
 	for _, c := range []struct {
 		l          place.StoreLayout
 		on, target string
 		want       string
 	}{
-		{one, "notes", "spaces/ops/real", "Link to spaces/ops/real on"},
 		{ss, "dev/notes", "dev/real", "Link to dev/real on"},
 		{ss, "dev/notes", "ops/real", "Link to a page of another space on"},
 		{ss, "~/alice/home/n", "~/alice/journal/j", "Link to a page of another space on"},

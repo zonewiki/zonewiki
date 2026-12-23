@@ -128,20 +128,17 @@ func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
 }
 
 // Which words re-point links is asked of the stores of the links' file
-// and of where the pages went: LinksRepointed where both lie in one
-// (always under OneStore), else MovedLinksPointed, also where either's
+// and of where the pages went: LinksRepointed where both lie in one, else MovedLinksPointed, also where either's
 // store can't be told.
 func TestRepointedSaidByStore(t *testing.T) {
 	t.Parallel()
-	ss, one := place.SpaceStores, place.OneStore
+	ss := place.SpaceStores
 	named, none := commitwords.LinksRepointed.Say, commitwords.MovedLinksPointed.Say()
 	for _, c := range []struct {
 		l       place.StoreLayout
 		rel, to string
 		want    string
 	}{
-		{one, "notes/p.md", "spaces/dev/new", named("spaces/dev/new")},
-		{one, "p.md", "recipes/", named("recipes/")},
 		{ss, "dev/p.md", "dev/new", named("dev/new")},
 		{ss, "dev/p.md", "dev/recipes/", named("dev/recipes/")},
 		{ss, "~/alice/home/p.md", "~/alice/home/x", named("~/alice/home/x")},

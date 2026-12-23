@@ -36,8 +36,8 @@ import (
 // not listed or a struct literal without its fields' names; a commit git
 // is asked for directly (RunGit "commit": the first import's, the
 // untrack's, both said with entries today); a ChangePageOp's action,
-// which ChangePageOp's changePage puts before the page's name (subjectsLeft: its
-// callers pass words of their own, "Update", "Append to"; the relink's linkToSaid says entries).
+// which it puts before the page's name (subjectsLeft: its callers pass
+// words of their own, "Update", "Append to"; the relink's linkToSaid says entries).
 
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
@@ -83,14 +83,13 @@ var subjectSayMakers = []string{"listMoveSays", "listOwnStoreSays"}
 var partWordsTakers = map[string]int{"WriteBothSaidLocked": 4, "landOrAlso": 2, "landAlso": 2}
 
 // subjectsLeft: the functions that build a subject of words given them,
-// which the guard doesn't read: ChangePageOp (through changePage, which
-// ChangePagePointsOp shares) puts its action before the page's name, and
+// which the guard doesn't read: ChangePageOp puts its action before the page's name, and
 // their callers (the tests among them) give it words of their own.
 // LandSequence says each part with its Sequence's Say (in sayParts),
 // read where the Sequence is made (subjectSayFields); replayPart (the
 // start's) lands again the message a part's file recorded, said so by
 // LandSequence.
-var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "sayParts", "replayPart"}
+var subjectsLeft = []string{"ChangePageOp", "LandSequence", "sayParts", "replayPart"}
 
 // subjectSayers: functions that return a said subject; subjectPassers:
 // those whose result is said when their argument at the index is (a

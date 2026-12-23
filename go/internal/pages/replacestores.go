@@ -24,13 +24,11 @@ type PageNewText struct {
 }
 
 // PagesReplaced: what ReplacePagesOp did: how many pages had text kept
-// first (KeepPendingPages), the pages their links were pointed at, and
-// the spaces' stores it landed in, one commit each (its kept text's
+// first (KeepPendingPages), and the spaces' stores it landed in, one commit each (its kept text's
 // aside).
 type PagesReplaced struct {
-	Kept    int
-	Pointed []string
-	Stores  int
+	Kept   int
+	Stores int
 }
 
 // ReplacePagesOp writes each page's new text, one commit per store the
@@ -50,12 +48,10 @@ func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []
 	if err := pg.CheckHeld(ph, "ReplacePagesOp"); err != nil {
 		return r, err
 	}
-	w := PagesWrite{Message: message, What: what, door: doorAssistant, pointed: &r.Pointed}
+	w := PagesWrite{Message: message, What: what, door: doorAssistant}
 	for _, p := range pages {
 		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
 	}
-	pg.pointPages(w)
-	w.asIs, w.pointed = true, nil
 	keys, byStore, err := pg.replaceStores(w)
 	if err != nil {
 		return r, err

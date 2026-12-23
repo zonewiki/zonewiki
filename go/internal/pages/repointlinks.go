@@ -206,8 +206,8 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug s
 
 // taskLinksFrom: the From a task's text of owner's files resolves its
 // links from: its owner's space (place.OwnerSpace), under the wiki's
-// layout as it is now; under OneStore the wiki's top, as before. The
-// zero From, which re-points none, for an owner of no space.
+// layout as it is now. The zero From, which re-points none, for an
+// owner of no space.
 func (pg *Pages) taskLinksFrom(owner access.Owner) place.From {
 	key, _ := place.OwnerSpace(owner)
 	return place.FromSpace(pg.Store.Layout(), key)
@@ -276,12 +276,9 @@ func (pg *Pages) relinkPages(into func(place.Place) bool, moved []string) (pages
 
 // tellsPart: whether user is told that u couldn't all be listed: where
 // they see its place (PlaceIn). Where which part it is can't be told (no
-// folder) nobody is, but under OneStore, whose wiki is one part.
+// folder) nobody is.
 func (pg *Pages) tellsPart(user access.Asker, u access.PartUnlisted) bool {
-	if u.Folder == "" {
-		return pg.Layout() == place.OneStore
-	}
-	return pg.Sees(pg.PlaceIn(u.Folder), user)
+	return u.Folder != "" && pg.Sees(pg.PlaceIn(u.Folder), user)
 }
 
 // errPagesUnlisted: a moved page that was never read (movedFiles), or a
@@ -497,34 +494,32 @@ func Partly(err error) (note string, _ error) {
 	return "", err
 }
 
-// RebaseLinks re-points the links in text, written by page source, for a
-// page now at newSource and for pages that moved (moves: old → new slug).
-// Links resolve from source and are written from newSource (LinksFrom:
-// place.ResolveHref, place.LinkCandidates; place.HrefFor, place.LinkFor).
-// Every link still reaches the same page or file from where the page is
-// now where every reader of where it is now sees the target's place
-// (seenFrom); wikilinks name pages from their space's top, so only their
-// targets change, and under SpaceStores a bare one of a page moved to
-// another space names its old space ("/dev/x"). Where they don't all see
-// it, a page that crosses writes no space's name (under SpaceStores; under
-// OneStore a wikilink keeps its words, keepWords, as before): a wikilink becomes its
-// words (plainLabel), a relative href leads to no page there (refusedAt),
-// both listed in plain, as written, in the order of the text, which the
-// move's question names and its yes is to (moveAsk, MoveWithLinks); a
-// page that stays keeps such a link as written. Relative links to uploads
-// stay as written: a moved page's are re-pointed by TakenText in the same
-// pass (uploadHrefLeft).
+// RebaseLinks re-points the links in text, written by page source, for
+// a page now at newSource and for pages that moved (moves: old → new
+// slug). Links resolve from source and are written from newSource
+// (LinksFrom: place.ResolveHref, place.LinkCandidates; place.HrefFor,
+// place.LinkFor). Every link still reaches the same page or file from
+// where the page is now where every reader of where it is now sees the
+// target's place (seenFrom); wikilinks name pages from their space's
+// top, so only their targets change, and a bare one of a page moved to
+// another space names its old space ("/dev/x"). Where they don't all
+// see it, a page that crosses writes no space's name: a wikilink
+// becomes its words (plainLabel), a relative href leads to no page
+// there (refusedAt), both listed in plain, as written, in the order of
+// the text, which the move's question names and its yes is to (moveAsk,
+// MoveWithLinks); a page that stays keeps such a link as written.
+// Relative links to uploads stay as written: a moved page's are
+// re-pointed by TakenText in the same pass (uploadHrefLeft).
 func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) (string, []string) {
 	return pg.rebaseLinks(pg.Settings(), text, source, newSource, moves)
 }
 
-// rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
-// its mover's, SettingsUnder). Under SpaceStores every destination the
-// render reads is walked (WalkFormatLinks: one in angle brackets, a
-// reference definition's, a raw-HTML link's; an escaped wikilink, words
-// there, left), so none keeps a relative href that names another page
-// from the new folder; under OneStore only inline links, as before
-// (WalkLinks).
+// rebaseLinks: RebaseLinks, who sees which place asked under s (a
+// move's: its mover's, SettingsUnder). Every destination the render
+// reads is walked (WalkFormatLinks: one in angle brackets, a reference
+// definition's, a raw-HTML link's; an escaped wikilink, words there,
+// left), so none keeps a relative href that names another page from the
+// new folder.
 func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) (string, []string) {
 	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
 	readers := pg.PlaceOf(newSource)
@@ -540,17 +535,10 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		if !ok {
 			return m, false
 		}
-		written := page
-		if to.Layout() == place.OneStore {
-			written = strings.TrimPrefix(page, "/") // written bare, as before: from the top either way there
-		}
-		link := place.LinkFor(to, written, rel)
+		link := place.LinkFor(to, page, rel)
 		switch {
 		case link == "":
 			return m, false
-		case to.Layout() != place.SpaceStores: // as before: its words kept where not all see it
-			l.Page = rel
-			l = pg.keepWords(s, l, m, readers)
 		case !seenFrom(s, readers, pg.PlaceOf(rel)) && source == newSource:
 			return m, false // a page that stays: its old name kept
 		case !seenFrom(s, readers, pg.PlaceOf(rel)):
@@ -567,9 +555,6 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 			plain = append(plain, href)
 		}
 		return out, ok
-	}
-	if pg.Layout() != place.SpaceStores {
-		return WalkLinks(text, func(m string) string { out, _ := link(m); return out }, href), plain
 	}
 	// An HTML attribute's href AttrHref can't write stays as written: a
 	// page's path with "../" or "/page/" before it always can be. An
@@ -624,25 +609,6 @@ func plainLabel(words string) string {
 	return b.String()
 }
 
-// WalkLinks: text with its links outside code re-pointed, the walk of
-// rebaseLinks with how a link is read and written left to its funcs (the
-// format step's, design-6c, read under one layout and write under
-// another): each wikilink, as written, is replaced by what link returns
-// for it (the wikilink itself to leave it); each markdown link's href (not
-// an image's; up to any #anchor, ?query or title) by what href returns
-// where ok, the link's words and the rest kept.
-func WalkLinks(text string, link func(wikilink string) string, href func(href string) (string, bool)) string {
-	text, stash := mdtext.MaskCode(text)
-	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, link)
-	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if h, ok := href(m.href); ok {
-			return m.prefix + h + m.rest
-		}
-		return text[m.start:m.end]
-	})
-	return mdtext.UnmaskCode(text, stash)
-}
-
 // WalkFormatLinks: text with its links outside code re-pointed, the
 // format step's walk (design-6c): each wikilink, as written, replaced by
 // what link returns for it, but one escaped by an odd run of backslashes
@@ -655,7 +621,7 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // in raw HTML percent-encoded where the attribute's syntax needs it
 // (render.EncodeAttrSyntax) and escaped for it (AttrHref), left as written and
 // handed to unwritten, as href had it, where it can't be. A move's walk
-// is WalkLinks, as before.
+// is walkFormatLinks (rebaseLinks).
 func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
 	return walkFormatLinks(text, func(m string, embed bool) (string, bool) {
 		if embed {
@@ -768,13 +734,12 @@ func LinksFromTop(text string) int {
 	return n
 }
 
-// keptRefused: href, a relative href refused in source's text (from:
-// under SpaceStores it climbs above its space's top), written for
-// newSource (to) so that it is refused there too: one "../" more per
-// folder newSource is deeper, so it climbs out by as much and names no
-// page the writer didn't (design-6b, 6b3a2 round 1). False where it
-// stays as written: from the top, not refused from source, refused from
-// newSource as it is (never under OneStore, where ResolveHref clamps).
+// keptRefused: href, a relative href refused in source's text (from: it
+// climbs above its space's top), written for newSource (to) so that it
+// is refused there too: one "../" more per folder newSource is deeper,
+// so it climbs out by as much and names no page the writer didn't
+// (design-6b, 6b3a2 round 1). False where it stays as written: from the
+// top, not refused from source, refused from newSource as it is.
 func keptRefused(from, to place.From, source, newSource, href string) (string, bool) {
 	if strings.HasPrefix(href, "/") || !place.RefusesHref(from, href) || place.RefusesHref(to, href) {
 		return "", false
@@ -794,7 +759,7 @@ func keptRefused(from, to place.From, source, newSource, href string) (string, b
 // with the fewest "../" before it that make it climb above to's space's
 // top, so that it names no page there as it named none to them before
 // (design-6b, 6b5 L1; keptRefused's way). False where it stays as
-// written: refused there already, or never refused (OneStore clamps).
+// written: refused there already.
 func refusedAt(to place.From, newSource, href string) (string, bool) {
 	inner, ok := place.InnerRel(to, newSource)
 	if !ok || place.RefusesHref(to, href) {
@@ -809,16 +774,10 @@ func refusedAt(to place.From, newSource, href string) (string, bool) {
 }
 
 // noteLinksFiled: section, the note's text as a section of the page
-// target, with its links pointed where it is filed: under OneStore each
-// bare wikilink to a page not there pointed into target's space, as
-// before (pointIntoSpace); under SpaceStores, where a bare link is its
-// space's, rebased from the note's space to target's (rebaseLinks: no
-// page moves; who sees which place asked under user's settings).
+// target, with its links rebased from the note's space to target's, as a
+// bare link is its space's (rebaseLinks: no page moves; who sees which
+// place asked under user's settings).
 func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string) (string, []string) {
-	if pg.Store.Layout() != place.SpaceStores {
-		section, _ = pg.pointIntoSpace(target, section)
-		return section, nil
-	}
 	return pg.rebaseLinks(pg.SettingsUnder(user), section, note, target, nil)
 }
 
@@ -830,8 +789,7 @@ func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string)
 // slug), which a "/"-led link names from anywhere as the bare one did
 // from from; no store is asked whether a page is there, so the written
 // form tells no reader of to what from's space holds. False where it
-// names the same from to (always under OneStore, where every link is
-// from the top) or nothing.
+// names the same from to or nothing.
 func rebasedRel(from, to place.From, page string, moves map[string]string) (string, bool) {
 	cands := place.LinkCandidates(from, page)
 	for _, c := range cands {
@@ -847,14 +805,14 @@ func rebasedRel(from, to place.From, page string, moves map[string]string) (stri
 
 // rebasedHref: a markdown link's href, written in source's text (whose
 // links resolve from from), re-pointed for newSource (to) and the moves
-// in its form (place.HrefFor: under SpaceStores "/page/rel" into another
-// space), one refused from source kept refused (keptRefused); false where
-// it stays as written: no page's (ResolveHref), an
-// upload's (uploadHrefLeft), one that names the same, or one that would
-// name a place not all newSource's readers see (seenFrom, asked under s;
-// under SpaceStores the main space's and the guide's as any), which is written refused
-// instead where as written it names a page from newSource (refusedAt):
-// unseen then, which the move's question lists.
+// in its form (place.HrefFor: "/page/rel" into another space), one
+// refused from source kept refused (keptRefused); false where it stays
+// as written: no page's (ResolveHref), an upload's (uploadHrefLeft),
+// one that names the same, or one that would name a place not all
+// newSource's readers see (seenFrom, asked under s; the main space's
+// and the guide's as any), which is written refused instead where as
+// written it names a page from newSource (refusedAt): unseen then,
+// which the move's question lists.
 func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (out string, ok, unseen bool) {
 	target, form, ok := place.ResolveHref(from, href)
 	if !ok {
@@ -879,11 +837,7 @@ func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, ne
 		return "", false, false
 	}
 	readers, there := pg.PlaceOf(newSource), pg.PlaceOf(newTarget)
-	seen := seenFrom(s, readers, there)
-	if to.Layout() != place.SpaceStores { // as before: a main page's path, or the guide's, names no space there
-		seen = there.Shared() || there.WikiGuide() || s.WithinIn(readers, there)
-	}
-	if pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") && !seen {
+	if pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") && !seenFrom(s, readers, there) {
 		// Moved to another place (not the upgrade's move to spaces/,
 		// which keeps a page in its place), re-based it would name a
 		// place not all its new readers see (../ops/sib, a main page's

@@ -109,6 +109,10 @@ func TestWikilinks(t *testing.T) {
 	got = render(t, "[[P|label]]\n", Env{Logf: noProblem(t)})
 	expectIn(t, got, "[[P|label]]")
 	expectNot(t, got, "<a")
+	// None in an indented block, nor an escaped one.
+	got = render(t, "text\n\n    [[P]]\n\n\\[[Q]]\n", Env{Wikilink: link, Logf: noProblem(t)})
+	expectIn(t, got, "[[P]]", "[[Q]]")
+	expectNot(t, got, "<a")
 }
 
 // @name is a chip for a user it tells, marked for the reader; else text,

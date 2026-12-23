@@ -1,7 +1,7 @@
 // Links resolved and written under the layout of the time: a wikilink's
 // page, a markdown link's href, from the text they are written in
 // (design-6b). Under OneStore every answer is the one the wiki gave
-// before (mdtext.LinkSlug, pagefiles.LinkTarget and RelHref); under
+// before (pagefiles.LinkTarget and RelHref for an href); under
 // SpaceStores a link is its space's: a bare one in the text's own space,
 // a "/"-led one in the space it names first.
 
@@ -115,10 +115,10 @@ func FromOwner(l StoreLayout, o taskmodel.Owner) From {
 	return FromSpace(l, key)
 }
 
-// LinkCandidates: the rels a wikilink's page part (trimmed, as LinkSlug
-// takes it) may name from f, in order: the name as written (a file synced
-// in, "Meeting Notes"), then its slug; once where they are one, none
-// where the link resolves to nothing (ResolveLink).
+// LinkCandidates: the rels a wikilink's page part (trimmed) may name
+// from f, in order: the name as written (a file synced in, "Meeting
+// Notes"), then its slug; once where they are one, none where the link
+// resolves to nothing (ResolveLink).
 func LinkCandidates(f From, page string) []string {
 	written, slug, ok := linkRels(f, page)
 	if !ok {
@@ -162,8 +162,8 @@ func InnerRel(f From, rel string) (string, bool) {
 }
 
 // ResolveLink: the page a wikilink's page part (trimmed) names from f:
-// the name as written where isPage has it, else its slug. Under OneStore
-// LinkSlug's answer, from the top; under SpaceStores a bare link is in
+// the name as written where isPage has it, else its slug (ToSlug). Under
+// OneStore from the wiki's top; under SpaceStores a bare link is in
 // f's space (from its top, not the page's folder), a "/"-led one in the
 // space its first names say (lowercased; the rest is slugged, never the
 // space's key); false where it names no space, f knows none for a bare

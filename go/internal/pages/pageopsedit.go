@@ -21,7 +21,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -291,22 +290,11 @@ func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, cont
 	if err := pg.CheckHeld(ph, "CreatePageOp"); err != nil {
 		return err
 	}
-	_, err := pg.CreatePagePointsOp(ph, user, slug, content, suffix)
-	return err
-}
-
-// CreatePagePointsOp: CreatePageOp, which also says which pages its links
-// were pointed at (PointIntoSpace): an assistant's write tells it.
-func (pg *Pages) CreatePagePointsOp(ph shared.PagesHeld, user access.Asker, slug, content, suffix string) (pointed []string, err error) {
-	if err := pg.CheckHeld(ph, "CreatePagePointsOp"); err != nil {
-		return nil, err
-	}
-	_, err = pg.WritePagesOp(ph, user, PagesWrite{
+	_, err := pg.WritePagesOp(ph, user, PagesWrite{
 		Pages:   []PageWrite{{Slug: slug, Text: content, IsNew: true}},
 		Message: commitwords.PageCreated.Say(slug) + suffix,
-		pointed: &pointed,
 	})
-	return pointed, err
+	return err
 }
 
 // PageWrite: a page WritePagesOp writes, the text it is to hold, and
@@ -324,8 +312,6 @@ type PagesWrite struct {
 	Pages   []PageWrite
 	Message string            // the commit's message, its suffix included
 	What    string            // names the pages in "Save <what>", the commit of text kept first
-	asIs    bool              // the texts written as given, their links not pointed into their space (pointPages): a rewrite of what pages name, not a writer's text
-	pointed *[]string         // where not nil, gets the pages the pages' links were pointed at (PointIntoSpace)
 	files   []shared.FileLand // other files written in the same landing, each new (an import's uploads)
 	quiet   bool              // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
 	door    writeDoor         // who is told of a page changed meanwhile (changedRefusal's words)
@@ -346,9 +332,7 @@ type PagesWrite struct {
 // (LandFiles): all or none; a page made or changed since it was looked
 // at (or read: At) refuses the whole of it (changedRefusal), and a
 // failure once they are in place says they are written, not committed.
-// Each page's links are pointed into its space (PointIntoSpace), but an
-// import's, which keep what the import wrote. Returns how many pages had
-// text kept.
+// Returns how many pages had text kept.
 func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWrite) (kept int, err error) {
 	if err := pg.CheckHeld(ph, "WritePagesOp"); err != nil {
 		return 0, err
@@ -358,7 +342,6 @@ func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWri
 	var there []string
 	var room int64
 	seen := map[string]bool{}
-	pg.pointPages(w)
 	for i, p := range w.Pages {
 		if files[i], err = pg.pageToWrite(user, p); err != nil {
 			return 0, err
@@ -401,22 +384,6 @@ func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWri
 		return kept, pg.changedRefusal(w.Pages, files, w.door)
 	}
 	return kept, err
-}
-
-// pointPages: each of w's pages' links pointed into its space
-// (PointIntoSpace), the pages pointed at put in w.pointed; an import's
-// keep what the import wrote.
-func (pg *Pages) pointPages(w PagesWrite) {
-	if w.door == doorImport || w.asIs {
-		return
-	}
-	for i, p := range w.Pages {
-		var pointed []string
-		w.Pages[i].Text, pointed = pg.pointIntoSpace(p.Slug, p.Text)
-		if w.pointed != nil {
-			*w.pointed = append(*w.pointed, pointed...)
-		}
-	}
 }
 
 // filesTaken: WritePagesOp's refusal of files (each to be new) where one
@@ -587,7 +554,7 @@ func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 // link to slug on that page points at the page it returns from now (one
 // commit, in on's space alone); the page itself is made when its editor
 // first saves. Where a link on on leads to the page in its space already
-// (a bare one does under SpaceStores) there is nothing to point; one that
+// (a bare one does) there is nothing to point; one that
 // names the shared page from the top stays (pointLinksOp).
 func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug string) (target string, err error) {
 	if err := pg.CheckHeld(ph, "LinkNewOp"); err != nil {
@@ -606,14 +573,12 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
 	}
-	if l == place.SpaceStores {
-		text, err := pg.ReadPage(context.Background(), on)
-		if err != nil {
-			return "", err
-		}
-		if pg.leadsThere(text, on, target) {
-			return target, nil
-		}
+	text, err := pg.ReadPage(context.Background(), on)
+	if err != nil {
+		return "", err
+	}
+	if pg.leadsThere(text, on, target) {
+		return target, nil
 	}
 	return target, pg.pointLinksOp(ph, user, on, slug, target)
 }
@@ -634,7 +599,7 @@ func (pg *Pages) LinkNewPoints(on, slug, target string) bool {
 		oplog.Logf("link new page: %s couldn't be read: %v", on, err)
 		return false
 	}
-	return pg.Layout() == place.SpaceStores && pg.leadsThere(text, on, target) || pg.pointedText(text, on, slug, target, maskedTop) != text
+	return pg.leadsThere(text, on, target) || pg.pointedText(text, on, slug, target, maskedTop) != text
 }
 
 // linkingPlace: the place of the page on, whose link to a missing page is
@@ -659,14 +624,13 @@ func (pg *Pages) linkingPlace(user access.Asker, on string) (place.Place, error)
 	return p, nil
 }
 
-// LinksInSpace: slug is a page of on's own space, where a bare link on on
-// leads under SpaceStores ("dev/idea" for [[idea]] on dev/notes), and on a
-// page whose links user may point elsewhere (linkingPlace): the new page's
-// editor says whose it will be. Never under OneStore, whose bare links
-// lead to the top.
+// LinksInSpace: slug is a page of on's own space, where a bare link on
+// on leads ("dev/idea" for [[idea]] on dev/notes), and on a page whose
+// links user may point elsewhere (linkingPlace): the new page's editor
+// says whose it will be.
 func (pg *Pages) LinksInSpace(user access.Asker, on, slug string) bool {
 	folder := pg.Layout().LinkedFolder(pg.PlaceOf(on))
-	if pg.Layout() != place.SpaceStores || folder == "" || !strings.HasPrefix(slug, folder+"/") {
+	if folder == "" || !strings.HasPrefix(slug, folder+"/") {
 		return false
 	}
 	_, err := pg.linkingPlace(user, on)
@@ -797,7 +761,7 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 	masked, stash := mask(text)
 	masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 		l := mdtext.ParseWikilink(m)
-		if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {
+		if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.LinkCandidates(f, page), slug) {
 			l.Label, l.HasLabel = page, true
 			return l.String()
 		}
@@ -806,14 +770,14 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 	return mdtext.UnmaskCode(pg.RewritePageLinks(masked, slug, target, on, ""), stash)
 }
 
-// linkToSaid: the action pointLinksOp's commit says before the page on's
-// name: LinkedTo, which names target, where target lies in on's space
-// (place.StoreOf under l: who reads on's history; always one under
-// OneStore); else LinkedToOtherSpace, which names nothing: this commit
-// names only rels of the space it lands in, and where either's space
-// can't be told, nothing. A question of spaces, not of where bytes are
-// kept: never the store's StoreOf, whose one SQLite store holds every
-// space (there a move's own commit is one for both: movedAcross).
+// linkToSaid: the action pointLinksOp's commit says before the page
+// on's name: LinkedTo, which names target, where target lies in on's
+// space (place.StoreOf under l: who reads on's history); else
+// LinkedToOtherSpace, which names nothing: this commit names only rels
+// of the space it lands in, and where either's space can't be told,
+// nothing. A question of spaces, not of where bytes are kept: never the
+// store's StoreOf, whose one SQLite store holds every space (there a
+// move's own commit is one for both: movedAcross).
 func linkToSaid(l place.StoreLayout, on, target string) string {
 	key, _, ok := place.StoreOf(l, on)
 	toKey, _, toOK := place.StoreOf(l, target)
@@ -823,61 +787,15 @@ func linkToSaid(l place.StoreLayout, on, target string) string {
 	return commitwords.LinkedToOtherSpace.Say()
 }
 
-// pointIntoSpace: text, the page slug's text as a write is to make it,
-// with each bare wikilink to a page that isn't there pointed into slug's
-// space (mdtext.PointLinksInto, place.LinkedFolder): on a user's or a
-// group's page [[idea]], with no shared page idea, is
-// [[spaces/dev/idea|idea]], so the page it leads to is made the space's,
-// never shared by mistake. A link to a page there (or one the store can't
-// say isn't, resolved as a page view resolves it: mdtext.LinkSlug), to a
-// place no space's, from the top ([[/idea]]: mdtext.TopLink) stays, and
-// so does one that renders as no link (render.RenderedWikilinks). A shared
-// page's text and a note's stay as they are: a note's links are pointed
-// where it is filed (MoveQuicknote, AppendQuicknote). Only a write of the
-// page's own text points it: LinkNewOp's pointLinksOp changes the one link
-// (ChangePageOp), never the page's others. Returns the pages pointed at.
-// Under the wiki's layout: pointIntoSpaceIn.
-func (pg *Pages) pointIntoSpace(slug, text string) (string, []string) {
-	return pg.pointIntoSpaceIn(pg.Layout(), slug, text)
-}
-
-// pointIntoSpaceIn: pointIntoSpace under the layout l. Under any but
-// OneStore (SpaceStores) the text stays as it is: a bare wikilink there is in its page's space
-// already (place.ResolveLink), so none is shared by mistake.
-func (pg *Pages) pointIntoSpaceIn(l place.StoreLayout, slug, text string) (string, []string) {
-	if l != place.OneStore {
-		return text, nil
-	}
-	folder := l.LinkedFolder(pg.PlaceOf(slug))
-	if folder == "" || pg.IsQuicknote(slug) || !strings.Contains(text, "[[") {
-		return text, nil
-	}
-	_, body := mdtext.ParseFrontmatter(text)
-	rendered := render.RenderedWikilinks(body)
-	there := func(name string) bool {
-		t, err := pg.PageInStore(context.Background(), name)
-		return t || err != nil
-	}
-	return mdtext.PointLinksInto(text, mdtext.LinkPointing{Folder: folder,
-		Rendered: func(i int, inner string) bool { return inner != "" && rendered[i] == inner },
-		Stays: func(page, link string) bool {
-			if !pg.PlaceOf(link).Shared() || !pg.PageNamed(folder+"/"+link) {
-				return true
-			}
-			return there(mdtext.LinkSlug(page, there))
-		}})
-}
-
 // WriteDraft writes the editor's text to the page s (s.Current: what it
 // holds, nil for none, read at its stamp: EditorRead; the same text isn't
 // written again): an auto-save or a ticked checkbox stays a draft, not
 // committed, the writer's (a draft Landing; one placed whose folder sync
 // failed is written all the same, logged; one of the text the page holds
 // writes nothing and notes the writer where nobody is noted, as after a
-// crash); Done's save (commit), its links pointed into the page's space
-// first (PointIntoSpace: a draft keeps the text as typed, so the
-// editor's textarea is what was sent), commits it as "Update <slug>",
-// also when only the file was dirty. s.Written: the text it writes.
+// crash); Done's save (commit) commits it as "Update <slug>", also when
+// only the file was dirty. The text is written as sent, which is what
+// the editor's textarea holds. s.Written: that text.
 // A save that rests on the text read joins the draft there, another
 // user's too: one draft, its writers named by the version that takes it
 // (store.Store.LandWrites); one that may not is kept from taking text
@@ -888,9 +806,6 @@ func (pg *Pages) pointIntoSpaceIn(l place.StoreLayout, slug, text string) (strin
 func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool) error {
 	if err := pg.CheckHeld(ph, "WriteDraft"); err != nil {
 		return err
-	}
-	if commit {
-		text, _ = pg.pointIntoSpace(s.Slug, text)
 	}
 	s.Written = text
 	return pg.writeDraft(ph, user, s, text, commit, nil)
@@ -1012,31 +927,12 @@ func (pg *Pages) doneAuthor(ph shared.PagesHeld, path, user string) (string, err
 // read: a page changed by hand between the two is read again and change
 // made once more of what it holds (so change may run twice); changed
 // again, it is refused (landPage), nothing written. What change makes
-// is written as it is, its other links not pointed into the space: a
-// change that isn't the writer's own text (a task list's settings) leaves
-// them, so an editor open on the page meets no change it didn't make
-// (ChangePagePointsOp points them). Returns the text before and after.
+// is written as it is, so an editor open on the page meets no change it
+// didn't make. Returns the text before and after.
 func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	if err := pg.CheckHeld(ph, "ChangePageOp"); err != nil {
 		return "", "", false, err
 	}
-	return pg.changePage(ph, user, slug, action, suffix, nil, change)
-}
-
-// ChangePagePointsOp: ChangePageOp of the writer's own text (an
-// assistant's write, a note filed), its links pointed into the page's
-// space (PointIntoSpace); it says which pages they were pointed at.
-func (pg *Pages) ChangePagePointsOp(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, pointed []string, kept bool, err error) {
-	if err := pg.CheckHeld(ph, "ChangePagePointsOp"); err != nil {
-		return "", "", nil, false, err
-	}
-	old, text, kept, err = pg.changePage(ph, user, slug, action, suffix, &pointed, change)
-	return old, text, pointed, kept, err
-}
-
-// changePage: ChangePageOp, the links pointed into the space where pointed
-// isn't nil, the pages pointed at put there.
-func (pg *Pages) changePage(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, pointed *[]string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	file, err := pg.WritablePage(user, slug)
 	if err != nil {
 		return "", "", false, err
@@ -1053,9 +949,6 @@ func (pg *Pages) changePage(ph shared.PagesHeld, user access.Asker, slug, action
 		}
 		if text, err = change(old); err != nil {
 			return old, "", kept, err
-		}
-		if pointed != nil {
-			text, *pointed = pg.pointIntoSpace(slug, text)
 		}
 		page := shared.FileLand{Path: file, Text: &text, At: at}
 		_, _, err = pg.LandFiles(ph, user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})

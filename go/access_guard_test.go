@@ -893,7 +893,6 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 
 	today := map[string]int{
 		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
-		"internal/pages/merge.go placesScope":            1, // what lies uncommitted in the folder (OneStore)
 		"internal/store/initfolder.go olderWikisFolders": 1, // --init and a plain start refuse an older wiki's spaces/ at the top, never moved into main/
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
@@ -1272,7 +1271,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsedit.go RestoreDeletedOp":          1, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go RestorePageOp":             2, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go pageToWrite":               1, // after nameRefusal and CanWrite of the same name
-		"internal/pages/pageopsedit.go pointIntoSpaceIn":          2, // a link on a moved page, after PlaceOf(link).Shared(): the main space, which every reader sees
 		"internal/pages/pageopsimport.go importHome":              1, // the home of a folder checkImportFolder judged (nameRefusal)
 		"internal/pages/pageopsrename.go CheckRename":             1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
 		"internal/pages/emptiedspace.go EmptiedSpace":             1, // the home of the asker's own private space (OwnPrivateTop), its name the layout's

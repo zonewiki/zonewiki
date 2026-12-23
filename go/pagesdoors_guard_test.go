@@ -60,7 +60,7 @@ var pagesNotForDoors = []string{
 	// format step (design-6c, 6c0), what they hand their funcs, how a
 	// raw-HTML link is escaped, and the overlap they refuse; the walk that
 	// finds every link the format rewrites and which hrefs may name a page (6c2a).
-	"WalkLinks", "WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
+	"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
 	// A draft a user left, as its file holds it, which the format re-keys (6c4b).
 	"LeftDraft",
 	// The first of two errors.

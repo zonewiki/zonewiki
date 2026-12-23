@@ -158,7 +158,7 @@ func linksRoundTripCases(t *testing.T) []linksRoundTripCase {
 // for, in every form, with the rel a page (a written name, "Meeting
 // Notes", is found only as one). Under OneStore a link written from the
 // top as a written name is today's exception: [[/Meeting Notes]] is
-// slugged, as LinkSlug always did.
+// slugged, as it always was.
 func TestLinkRoundTrips(t *testing.T) {
 	t.Parallel()
 	for _, c := range linksRoundTripCases(t) {
@@ -373,42 +373,6 @@ func TestAWikilinkNeverClimbsOutOfItsSpace(t *testing.T) {
 	for link, want := range map[string]string{"../x": "dev/x", "../../main/x": "dev/main/x", "./../~/alice/home/x": "dev/alice/home/x", "/dev/../main/x": "dev/main/x"} {
 		if rel, ok := place.ResolveLink(f, link, every); rel != want || !ok {
 			t.Errorf("ResolveLink(dev/notes/p, %q): %q, %v; want %q", link, rel, ok, want)
-		}
-	}
-}
-
-// Under OneStore a wikilink resolves as mdtext.LinkSlug resolved it, from
-// the top, whatever page it is on, and a writer writes the rel, "/"-led
-// where the link it replaces was (pages/repointlinks.go before 6b).
-func TestOneStoreWikilinksAnswerAsLinkSlug(t *testing.T) {
-	t.Parallel()
-	sources := []string{"", "p", "a/b/p", "spaces/dev/notes/p", "spaces/~/alice/x", "../a/p", "/p", "Meeting Notes/x"}
-	pages := []string{"", "x", "/x", "idea", "Idea", "Meeting Notes", "/Meeting Notes", "spaces/~/Alice/x", "~/alice/x", "a/../b", "%%", " x ",
-		"Spaces/Dev/Idea", "/spaces/dev/x", "a_b", "über", "a/b/", " /x"}
-	rels := []string{"", "x", "a/x", "../x", "/x", "Meeting Notes", "a//x", "./x"}
-	for _, source := range sources {
-		f, ok := place.FromPage(place.OneStore, source)
-		if !ok {
-			t.Fatalf("FromPage(OneStore, %q) not ok", source)
-		}
-		for _, page := range pages {
-			for _, isPage := range []func(string) bool{
-				func(string) bool { return false }, func(string) bool { return true }, func(r string) bool { return r == page },
-			} {
-				want := mdtext.LinkSlug(page, isPage)
-				if rel, ok := place.ResolveLink(f, page, isPage); rel != want || ok != (want != "") {
-					t.Errorf("ResolveLink(OneStore %q, %q): %q, %v; was %q", source, page, rel, ok, want)
-				}
-			}
-			for _, rel := range rels {
-				want := rel
-				if mdtext.TopLink(page) {
-					want = "/" + rel
-				}
-				if got := place.LinkFor(f, page, rel); got != want {
-					t.Errorf("LinkFor(OneStore %q, %q, %q): %q; was %q", source, page, rel, got, want)
-				}
-			}
 		}
 	}
 }

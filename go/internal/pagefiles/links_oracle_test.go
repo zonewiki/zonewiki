@@ -78,7 +78,7 @@ var (
 // RelHref's or "/page/rel"; and the four wrappers give what they gave,
 // ResolveMdLink for an href that ends in .md and ResolveBareLink for
 // one that doesn't, as their callers route them (pages/repointlinks.go;
-// a wikilink's answers: place's TestOneStoreWikilinksAnswerAsLinkSlug).
+// a wikilink's answers: place's TestLinksTable).
 func TestOneStoreLinksAnswerAsBefore(t *testing.T) {
 	t.Parallel()
 	for _, source := range linksOracleSources {

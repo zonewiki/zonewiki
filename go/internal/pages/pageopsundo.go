@@ -823,7 +823,7 @@ func (pg *Pages) UndoLookups(key storage.StoreKey, shas, files []string) (histor
 
 // undoScope: the spaces the files rels lie in, whole, so that one that
 // can't be read refuses no undo elsewhere; the whole wiki where it is one
-// part (OneStore), or for a file in none, which is never passed over.
+// part, or for a file in none, which is never passed over.
 func (pg *Pages) undoScope(rels []string) storage.Scope {
 	var parts []string
 	for _, rel := range rels {

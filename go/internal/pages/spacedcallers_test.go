@@ -22,8 +22,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// R7f: the pages' folder questions under SpaceStores, the OneStore
-// answers unchanged beside them.
+// R7f: the pages' folder questions under SpaceStores.
 
 func TestSpacedCallersGuideKind(t *testing.T) {
 	for _, c := range []struct {
@@ -31,8 +30,6 @@ func TestSpacedCallersGuideKind(t *testing.T) {
 		folder, slug string
 		want         int
 	}{
-		{place.OneStore, "", "wiki-guide", 1},
-		{place.OneStore, "main", "main/wiki-guide", 0},
 		{place.SpaceStores, "main", "main/wiki-guide", 1},
 		{place.SpaceStores, "", "wiki-guide", 0}, // the top is no space's: no guide there
 		{place.SpaceStores, "dev", "dev/wiki-guide", 0},
@@ -46,19 +43,16 @@ func TestSpacedCallersGuideKind(t *testing.T) {
 
 func TestSpacedCallersDeletedPageName(t *testing.T) {
 	for _, c := range []struct {
-		slug       string
-		one, split bool
+		slug string
+		want bool
 	}{
-		{"spaces/~/alice/x", true, false},
-		{"~/alice/home/x", false, true},
-		{"main/x", true, true},
-		{"main/~x", false, false},
+		{"spaces/~/alice/x", false},
+		{"~/alice/home/x", true},
+		{"main/x", true},
+		{"main/~x", false},
 	} {
-		if got := deletedPageName(place.OneStore, c.slug); got != c.one {
-			t.Errorf("OneStore: deletedPageName(%q) = %v, want %v", c.slug, got, c.one)
-		}
-		if got := deletedPageName(place.SpaceStores, c.slug); got != c.split {
-			t.Errorf("SpaceStores: deletedPageName(%q) = %v, want %v", c.slug, got, c.split)
+		if got := deletedPageName(place.SpaceStores, c.slug); got != c.want {
+			t.Errorf("deletedPageName(%q) = %v, want %v", c.slug, got, c.want)
 		}
 	}
 }
@@ -68,8 +62,8 @@ func TestSpacedCallersTakesUploads(t *testing.T) {
 	if !takesUploads(place.SpaceStores, place.Everyone(), dev) {
 		t.Error("SpaceStores: a page from main to dev takes no uploads")
 	}
-	if takesUploads(place.SpaceStores, task, dev) || !takesUploads(place.OneStore, task, dev) {
-		t.Error("a task's place keeps uploads under SpaceStores, or none under OneStore")
+	if takesUploads(place.SpaceStores, task, dev) {
+		t.Error("a task's place keeps uploads")
 	}
 }
 
@@ -309,8 +303,8 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 	}
 }
 
-// Others' drafts are looked for outside main's folder under SpaceStores
-// (main's uncommitted files are no others'), in spaces/ under OneStore.
+// Others' drafts are looked for outside main's folder (main's uncommitted
+// files are no others').
 func TestSpacedCallersPlacesScope(t *testing.T) {
 	for _, c := range []struct {
 		l    place.StoreLayout
@@ -321,8 +315,6 @@ func TestSpacedCallersPlacesScope(t *testing.T) {
 		{place.SpaceStores, "main/notes/draft.md", false},
 		{place.SpaceStores, "dev/draft.md", true},
 		{place.SpaceStores, "~/alice/home/draft.md", true},
-		{place.OneStore, "draft.md", false},
-		{place.OneStore, "spaces/dev/draft.md", true},
 	} {
 		if got := placesScope(c.l).Covers(c.rel); got != c.want {
 			t.Errorf("placesScope(%v) covers %q: %v, want %v", c.l, c.rel, got, c.want)
@@ -358,8 +350,8 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 }
 
 // A note moved into a folder of alice's personal space under SpaceStores
-// lands there, the space's key kept as written ("~/alice/home/notes"),
-// as spaces/~/alice/notes does under OneStore (place.PromotedSlug).
+// lands there, the space's key kept as written ("~/alice/home/notes":
+// place.PromotedSlug).
 func TestSpacedCallersMoveQuicknoteIntoAPrivateFolder(t *testing.T) {
 	note := "~/alice/home/2026-01-02_10-00-00_idea"
 	pg := spacedCallersPages(t, map[string]string{"main/x": "# X\n", note: "# Idea\n"}, "main", "~/alice/home")

@@ -5,14 +5,13 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
 
 // Every door's write of a page keeps its links as typed: a bare [[idea]]
 // names a page of the page's own space already, there or not
 // (place.ResolveLink), so none is pointed anywhere else.
-func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
+func TestLinksStayAsTypedOnEveryWrite(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -41,7 +40,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	if got := spaceLinksFile(t, cn, layouttest.Own("alice", "plan")); got != "[[todo|To do]]\n" {
 		t.Errorf("a new page: %q", got)
 	}
-	_, text, _, _, err := cn.ChangePagePointsOp(ph, alice, layouttest.Space("dev", "x"), "Update", "", func(old string) (string, error) {
+	_, text, _, err := cn.ChangePageOp(ph, alice, layouttest.Space("dev", "x"), "Update", "", func(old string) (string, error) {
 		return old + "\n[[idea#Top]]\n", nil
 	})
 	if err != nil || !strings.HasSuffix(text, "\n[[idea#Top]]\n") || spaceLinksFile(t, cn, layouttest.Space("dev", "x")) != text {
@@ -49,7 +48,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	}
 
 	// A shared page's links stay as written.
-	if _, text, _, _, err := cn.ChangePagePointsOp(ph, alice, "main/x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
+	if _, text, _, err := cn.ChangePageOp(ph, alice, "main/x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
 		t.Errorf("a shared page: %q, %v", text, err)
 	}
 }
@@ -58,7 +57,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 // LinkNewOp) changes that link alone: the page's other missing links stay
 // as they are. One that names main's page from the top names it on
 // purpose: pointing it into the space is refused, nothing written.
-func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
+func TestLinkNewOpLeavesTheOtherLinks(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -78,7 +77,7 @@ func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 // A link to a page whose name is no slug ("Meeting Notes", synced in)
 // stays as typed, as do one to a page not there and one in an indented
 // block. The text Done wrote is the editor's base.
-func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
+func TestLinksStayAsTypedWhateverTheyName(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -97,7 +96,7 @@ func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
 // page) or moved into its folder (Move to wiki), one to a page of the
 // note's own space, which the group doesn't see, is its words alone: no
 // link into the group's space, and no name of the note's.
-func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
+func TestNoteLinksWhereANoteIsFiled(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -108,7 +107,7 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, _, err := cn.ChangePagePointsOp(ph, alice, note, "Update", "", func(old string) (string, error) { return old + "\nAnd [[more]].\n", nil }); err != nil {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, note, "Update", "", func(old string) (string, error) { return old + "\nAnd [[more]].\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := spaceLinksFile(t, cn, note); !strings.Contains(got, "See [[idea]].") || !strings.Contains(got, "And [[more]].") {
@@ -136,8 +135,8 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 
 // A change that isn't the writer's text (ChangePageOp: a task list's
 // settings changed on the page) leaves the page's other links as they
-// are; only a write of the writer's own text points them.
-func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
+// are.
+func TestLinksStayAsTypedOnAChangeOfSettings(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -154,9 +153,9 @@ func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
 }
 
 // A note appended to a page in a space has its own links written for the
-// space (as TestPointIntoSpaceWhereANoteIsFiled's); the page's links
+// space (as TestNoteLinksWhereANoteIsFiled's); the page's links
 // before it stay as they are.
-func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
+func TestNoteLinksOfTheAppendedNoteAlone(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -179,17 +178,5 @@ func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 	got := spaceLinksFile(t, cn, layouttest.Space("dev", "log"))
 	if !strings.HasPrefix(got, "# Log\n\n[[old]]\n") || !strings.Contains(got, "See idea.\n") {
 		t.Errorf("appended: %q", got)
-	}
-}
-
-// TestPointIntoSpaceLeavesTextUnderSpaceStores: under SpaceStores a
-// page's bare link is its space's already, so the text stays as written
-// and nothing is pointed at.
-func TestPointIntoSpaceLeavesTextUnderSpaceStores(t *testing.T) {
-	t.Parallel()
-	cn := movesWiki(t)
-	slug, text := layouttest.Space("dev", "n"), "[[idea]]\n"
-	if got, to := cn.pointIntoSpaceIn(place.SpaceStores, slug, text); got != text || to != nil {
-		t.Errorf("SpaceStores: %q, %v; want the text as it is", got, to)
 	}
 }

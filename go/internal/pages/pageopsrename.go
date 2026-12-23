@@ -75,14 +75,14 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 
 // historyAcrossRefused: the refusal of a move of old (a page's slug, a
 // folder's) to new where they lie in different stores and one of them
-// keeps no history (store.SequenceHistoryRefused): asked with the move's
-// other checks, before its question, so the dialog says it; a refusal
-// too where either is in no store (store.MsgSequenceNoStore, on SQLite
-// as on git, before anything is committed); nil within one store. On
-// SQLite every space is in the one store, so a move between spaces
-// passes and lands as one commit (movedAcross: the store takes the
-// spaces' names out of its words, and the doors hide what a reader may
-// not see, as under format 1-3's OneStore).
+// keeps no history (store.SequenceHistoryRefused): asked with the
+// move's other checks, before its question, so the dialog says it; a
+// refusal too where either is in no store (store.MsgSequenceNoStore, on
+// SQLite as on git, before anything is committed); nil within one
+// store. On SQLite every space is in the one store, so a move between
+// spaces passes and lands as one commit (movedAcross: the store takes
+// the spaces' names out of its words, and the doors hide what a reader
+// may not see).
 func (pg *Pages) historyAcrossRefused(old, new string) error {
 	a := pg.movedAcross(false, old, new)
 	if !a.oldOK || !a.newOK {
@@ -156,7 +156,7 @@ func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes stri
 	}
 	// The target through the gate: a name refused, or one the store gives
 	// no file, is said so; a folder of a place user doesn't see isn't
-	// refused here (spaces/ under OneStore holds places they write in), but
+	// refused here (it may hold places they write in), but
 	// each page's target is, by folderMoveTarget, which asks CanWrite
 	// before the store.
 	if err := pg.nameRefusal(user, pg.FolderNameFor(user, newFolder), newFolder+"/page", newFolder, true, nil); err != nil {

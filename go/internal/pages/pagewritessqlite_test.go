@@ -183,8 +183,7 @@ func TestOnSQLiteAHomeIsMadeAndAViewerToldReadOnly(t *testing.T) {
 }
 
 // On SQLite a missing page's link is pointed at the page of its name in
-// a space, and a space's page's bare link to a page not there stays as
-// it is: on a repository per space it is in the page's space already.
+// a space (Did you mean).
 func TestOnSQLiteLinksArePointed(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -192,9 +191,6 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [[plan]].\n", false)
 	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "main/notes", "main/plan", layouttest.Space("garden", "plan")); err != nil || !strings.Contains(pageWritesText(t, cn, "main/notes"), layouttest.Space("garden", "plan")) {
 		t.Errorf("relink: %v, %q", err, pageWritesText(t, cn, "main/notes"))
-	}
-	if text, _ := cn.pointIntoSpace(layouttest.Space("garden", "notes"), "# Notes\n\nSee [[idea]].\n"); text != "# Notes\n\nSee [[idea]].\n" {
-		t.Errorf("a space page's link to a page not there: %q", text)
 	}
 }
 

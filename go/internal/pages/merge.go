@@ -41,12 +41,11 @@ import (
 // set) is committed first as the draft's ("Save <slug>": its last writer
 // the author, the others co-writers), so it is in git under its writers
 // whatever user's write (a rename re-pointing links, a move) does to it,
-// and not in that write's commit. It is committed as typed, its links not
-// pointed into the space (PointIntoSpace): the file stays what the
-// writers' editors hold; their Done points them. A draft user's alone
-// stays uncommitted; an editor's save never comes here, it joins the
-// draft (writeDraft). A commit that fails stops the write, as
-// keepPending's does.
+// and not in that write's commit. It is committed as typed: the file
+// stays what the writers' editors hold. A draft user's alone stays
+// uncommitted; an editor's save never comes here, it joins the draft
+// (writeDraft). A commit that fails stops the write, as keepPending's
+// does.
 func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug, path string) error {
 	if err := pg.CheckHeld(ph, "CommitOthersDraft"); err != nil {
 		return err
@@ -123,7 +122,7 @@ func (pg *Pages) pendingIn(ph shared.PagesHeld, user access.Asker, part string, 
 		}
 	}
 	var unknown []string
-	if main := pg.Layout().MainFolder(); main == "" || part != main {
+	if part != pg.Layout().MainFolder() {
 		in := placesScope(pg.Layout())
 		if part != "" {
 			in = storage.Under(part)
@@ -271,14 +270,10 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 }
 
 // placesScope: the folders of the places others' files may lie in
-// uncommitted (CommitOthersDrafts) under the layout l: spaces/ where the
-// main space's folder is the top (OneStore), else all but the main
+// uncommitted (CommitOthersDrafts) under the layout l: all but the main
 // space's folder.
 func placesScope(l place.StoreLayout) storage.Scope {
-	if main := l.MainFolder(); main != "" {
-		return storage.Whole().But(main)
-	}
-	return storage.Under(place.SpacesFolder())
+	return storage.Whole().But(l.MainFolder())
 }
 
 // CommitFile commits the uncommitted file at rel (from the wiki's folder)

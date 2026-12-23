@@ -213,8 +213,7 @@ func TestWithLine(t *testing.T) {
 }
 
 // TestImportLinksAreWrittenFromTheSpaceImportedInto: an import's pages
-// link each other, and the home page links its index, as the rel under
-// OneStore (as before) and inside the space under SpaceStores, by its
+// link each other, and the home page links its index, inside the space, by its
 // space where the home page is another's; a folder or page no space's
 // writes none.
 func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
@@ -224,7 +223,6 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 		folder, home, index string
 		page, line          string
 	}{
-		{place.OneStore, "spaces/dev/v", "spaces/dev/index", "spaces/dev/v/index", "spaces/dev/v/a", "spaces/dev/v/index"},
 		{place.SpaceStores, "dev/v", "dev/index", "dev/v/index", "v/a", "v/index"},
 		{place.SpaceStores, "dev/v", "main/index", "dev/v/index", "v/a", "/dev/v/index"},
 	} {
@@ -249,10 +247,7 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 // link inside the space can write ("%2e" climbs in a browser) is refused
 // with nothing made, the space's home not created either (fix 2's order;
 // 6b3b review). The converter's Link (ImportOptions) answers false for
-// such a name and for one in no space, true for one inside the space
-// (its OneStore twin, which writes the rel, is importFrom's row in
-// TestImportLinksAreWrittenFromTheSpaceImportedInto: no wiki is made on
-// one store any more).
+// such a name and for one in no space, true for one inside the space.
 func TestImportOnSpaceStoresAsksTheLinkBeforeTheHome(t *testing.T) {
 	t.Parallel()
 	ss := linksReadersWiki(t)

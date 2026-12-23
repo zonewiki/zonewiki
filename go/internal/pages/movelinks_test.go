@@ -53,7 +53,7 @@ func moveLinksSplit(t *testing.T, pages map[string]string) *Pages {
 
 // moveLinksDevWiki, Abs and Rel: links of each kind in a text of
 // dev/notes/p under SpaceStores; every wikilink has its words, so no
-// access answer is asked of (keepWords; design-6b: 6b5's).
+// access answer is asked of (design-6b: 6b5's).
 const (
 	moveLinksDevWiki = "[[plan|a]] [[Meeting Notes|b]] [[Some Idea|c]] [[idea|d]] [[/ops/x|e]] [[/dev/plan|f]] [[ ../plan |g]] [[/main/x|h]]\n"
 	moveLinksDevAbs  = "[k](/page/dev/plan) [l](/page/dev/idea) [m](../../x.md)"

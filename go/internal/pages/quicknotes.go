@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -185,16 +184,6 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, across, yes)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
-	}
-	// Filed into a space: its links pointed there, as a save of the page
-	// points them (a commit of its own; a page there changed meanwhile
-	// keeps them as they are, the move made).
-	if text, _ := pg.ReadPage(context.Background(), newSlug); text != "" {
-		if _, to := pg.pointIntoSpace(newSlug, text); to != nil {
-			if _, _, _, _, perr := pg.ChangePagePointsOp(ph, user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
-				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
-			}
-		}
 	}
 	return newSlug, kept, err // moved, links left or not
 }

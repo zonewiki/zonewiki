@@ -487,17 +487,13 @@ func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, er
 }
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
-// whoever asks, by its name alone (KeptNowhere): the name of spaces/
-// itself, where nothing is kept, or under SpaceStores a path of no
+// whoever asks, by its name alone (KeptNowhere): a path of no
 // space's store. It tells nothing of whether anything lies there. ok
 // false for any other slug, which is a user's or a group's folder to the
 // refusal.
 func (pg *Pages) NoOnesFolder(slug string) (why said, ok bool) {
 	if !pg.KeptNowhere(slug) {
 		return why, false
-	}
-	if spaces, kept := pg.Layout().SpacesFolderKept(); kept {
-		return msgFolderSpacesItself.With(spaces), true
 	}
 	return msgFolderOfNoSpace.With(), true
 }
@@ -531,7 +527,7 @@ func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
 		case !kept, p.WikiGuide():
-			// no one's (spaces/ itself): what is put there no one sees;
+			// no one's: what is put there no one sees;
 			// the wiki's guide's, which an admin writes, offered to none.
 		default:
 			own = append(own, pagefiles.FolderChoice{Path: f})
@@ -559,10 +555,6 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 		for _, p := range pg.SpacePlaces(rq.User) {
 			set[pg.Layout().LinkedFolder(p)] = true
 		}
-	}
-	// spaces/ itself is no place for a page: what is put there no one sees.
-	if spaces, kept := pg.Layout().SpacesFolderKept(); kept {
-		delete(set, spaces)
 	}
 	return slices.Sorted(maps.Keys(set))
 }

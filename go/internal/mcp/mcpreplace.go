@@ -425,7 +425,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	pending := pages.PendingPagesNote(replaced.Kept, what) + pointedNote(replaced.Pointed)
+	pending := pages.PendingPagesNote(replaced.Kept, what)
 	listed, added := tl.linkPages(user), map[string]string{}
 	for _, h := range hits {
 		maps.Copy(added, tl.newMissing(h.Slug, h.old, h.Text, user, listed))
