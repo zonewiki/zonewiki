@@ -628,8 +628,11 @@ def _noguards_stubs(repo, env, tmp_path):
         (stubs / name).chmod(0o755)
     (tmp_path / "bin" / "podman").write_text(RUNNING_ENGINE)
     (repo / "go").mkdir()
+    (repo / "scripts").mkdir(exist_ok=True)
+    shutil.copy(REPO / "scripts" / "gocache.sh", repo / "scripts")
     stub_log = tmp_path / "stub.log"
-    return {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": "nothing fails"}, stub_log
+    return {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": "nothing fails",
+            "GOCACHE": str(tmp_path / "gocache")}, stub_log
 
 
 def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
