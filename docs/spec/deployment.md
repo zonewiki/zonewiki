@@ -345,7 +345,7 @@ Each `v*` tag's GitHub release carries Zonewiki as one file per platform, for a 
 How to use one is in the manual (With the binary in `docs/manual/self-hosting.md`): download, `chmod +x`, run, open `http://localhost:5080`.
 
 A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/internal/store/config.go` (so the tagged commit is the one without `-dev`).
-CI's test job fails a `v*` tag that isn't (`./run.sh test`, from `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
+CI's test job fails a `v*` tag that isn't (`scripts/check-release-tag.sh`, which `./run.sh test` runs for the tag in `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
 A release's notes are its tag's message: the tag is annotated (`git tag -a`), and the release job makes the GitHub release with them (`gh release create --notes-from-tag`), since there are no pull requests to generate notes from.
 The release job fetches the tag as GitHub has it first, since `actions/checkout` leaves a lightweight tag of its own, and `gh` would then take the release commit's message as the notes (0.7.0's release had only "Release Zonewiki 0.7.0" until its notes were set by hand).
 GitHub reads a bare `@word` in a release's notes as a mention of the account of that name, notifies it and lists it among the release's contributors, so the test job refuses a `v*` tag that isn't annotated or whose message mentions anyone outside code (`scripts/check-tag-message.sh`, which also checks a tag before it is pushed: `scripts/check-tag-message.sh v0.7.0`).
@@ -450,6 +450,7 @@ Updates: over SSH, `docker compose pull && docker compose up -d` in the project 
 runs go one at a time in the order they came, whatever their branch or tag, and none is cancelled (`concurrency: ci`, One run at a time, below).
 Its **checks** are a job per `run.sh` command, as on your machine, all in the tools image (`Containerfile.tools`),
 so CI keeps no package lists or test commands of its own.
+A tag's run takes the checks' result from main's run on the same commit, where that passed them all (A tag after main's run, below).
 
 ### One run at a time
 
@@ -465,11 +466,32 @@ So `run.sh` marks the container of a CI run with its run (the label `zonewiki-ci
 and each job first removes the containers another run of the repository left (`in_image`).
 That is safe because runs don't overlap; with the queue turned off on the server (`CONCURRENCY_GROUP_QUEUE_ENABLED = false`) a run would remove its neighbour's.
 
+### A tag after main's run
+
+A release pushes main and its `v*` tag together, on one commit, and the tag's run comes after main's.
+Its checks would only repeat main's, so each check's job (`scripts/ci-check.sh`) first asks Forgejo for main's result (`scripts/main-checked.mjs`),
+and leaves `./run.sh <check>` out when a run has all of this:
+
+- it is a run of `ci.yml` for a push to `main` (the pushed ref, `refs/heads/main`), on exactly the commit checked out;
+- it has ended, passed or failed (the bench may fail after the checks passed), not cancelled;
+- every check in the workflow's `matrix` has one job in it, and that job was successful. The list is read from `ci.yml` itself, so a new check counts at once.
+
+The job is then successful, its log names the run it relied on, and the jobs after the checks run as ever: retrieval, the image, the bench and the push to GitHub.
+The tag itself is still checked, as main's run couldn't: its version and its message (`scripts/check-release-tag.sh`).
+
+On any doubt the check runs: no answer, an error, an answer that can't be read or lists only some of the runs, a check that is missing, skipped, cancelled or still running.
+A push to main, a pull request and a run started by hand never ask.
+The script and not an `if:` on the step decides, so nothing Forgejo reads differently in an expression can leave a check out.
+
+It asks with the run's own token (`github.token`), which may read the runs of its own repository, at the address the runner uses (`GITHUB_SERVER_URL`); there is nothing to set up.
+GitHub's workflow has none of this: its tag's run does every check.
+Tests: `tests/test_ci_check.py`.
+
 ### Forgejo's jobs
 
 | Job | Runs | When |
 |-----|------|------|
-| **test** | gofmt, go vet, go test, the unit/API tests (`./run.sh test`) | Every run but a pull request from another repository (Forgejo's runner, below) |
+| **test** | gofmt, go vet, go test, the unit/API tests (`./run.sh test`) | Every run but a pull request from another repository (Forgejo's runner, below); a tag's takes main's result where it can (A tag after main's run, above) |
 | **e2e** | The browser and Node tasks-core tests (`./run.sh e2e`) | The same |
 | **leaks** | gitleaks over every commit (`./run.sh leaks`) | The same |
 | **bench** | `./run.sh bench` with `ZONE_BENCH_SLACK=3` | After the checks, retrieval and the image (whatever those two end in) |
@@ -569,7 +591,7 @@ Tests: `tests/test_image.py` (the job's shape: after the checks, a push only, ne
 
 | Job | Runs | When |
 |-----|------|------|
-| **test**, **e2e**, **leaks** | The checks, as on Forgejo | Every run |
+| **test**, **e2e**, **leaks** | The checks, as on Forgejo | Every run, a tag's too |
 | **image** | Builds the `Containerfile` once per architecture, pushes it by digest | Not a pull request's run, once the checks pass |
 | **manifest** | Joins the two digests under the tags | After **image** |
 | **release** | `./run.sh binaries`, the files attached to the tag's GitHub release (Release binaries) | A `v*` tag, once the checks pass |

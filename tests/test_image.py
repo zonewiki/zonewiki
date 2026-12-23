@@ -404,14 +404,16 @@ def test_a_tag_releases_the_binaries():
     run_sh = (REPO / "run.sh").read_text(encoding="utf-8")
     # The tag is the version the binary says: the checks, which the image,
     # the binaries and Forgejo's push to GitHub wait for, fail a v* tag that
-    # isn't (run.sh test), and the version is where that looks for it.
+    # isn't (run.sh test, by scripts/check-release-tag.sh), and the version is
+    # where that looks for it.
     tests = run_sh[run_sh.index("\n  test)\n"):run_sh.index("\n  bench)\n")]
-    assert 'grep -qxF "const Version = \\"${GITHUB_REF#refs/tags/v}\\"" go/internal/store/config.go' in tests
-    assert tests.index("refs/tags/v*)") < tests.index("build_image")
+    assert tests.index('refs/tags/v*) scripts/check-release-tag.sh "${GITHUB_REF#refs/tags/}" ;;') < tests.index("build_image")
+    tag = (REPO / "scripts" / "check-release-tag.sh").read_text(encoding="utf-8")
+    version = tag.index('grep -qxF "const Version = \\"${1#v}\\"" go/internal/store/config.go')
     # Its message, the release's notes, mentions no one (tests/test_tag_message.py),
     # read from the tag as it is, since actions/checkout may leave it lightweight.
-    fetch = tests.index('git fetch -q --no-tags origin "+$GITHUB_REF:$GITHUB_REF"')
-    assert fetch < tests.index('scripts/check-tag-message.sh "${GITHUB_REF#refs/tags/}"') < tests.index("build_image")
+    fetch = tag.index('git fetch -q --no-tags origin "+refs/tags/$1:refs/tags/$1"')
+    assert version < fetch < tag.index('scripts/check-tag-message.sh "$1"')
     assert re.search(r'^const Version = "\d+\.\d+\.\d+(-dev)?"$', (REPO / "go" / "internal" / "store" / "config.go").read_text(encoding="utf-8"), re.M)
     for workflow in (ci, (REPO / ".forgejo" / "workflows" / "ci.yml").read_text(encoding="utf-8")):
         assert "check: [test, e2e, leaks]" in workflow

@@ -771,6 +771,7 @@ A rename changes identifiers only: the guards' lists that name functions as text
 
 Forgejo and GitHub run the same `run.sh` commands in the image `Containerfile.tools` builds (CI in `docs/spec/deployment.md`): the checks (`test`, `e2e`, `leaks`), the retrieval floor (`./run.sh retrieval`), and the image;
 the bench (`./run.sh bench` with `ZONE_BENCH_SLACK=3`) only Forgejo, on the same runner every time (Forgejo's jobs in `docs/spec/deployment.md`).
+On Forgejo a `v*` tag's run leaves the checks out where main's run on the same commit passed them all (A tag after main's run in `docs/spec/deployment.md`).
 A dependency or a test command changes in one place, `run.sh` or the tools image.
 
 ## Phones, by hand

@@ -72,7 +72,10 @@ jobs:
       - name: ./run.sh ${{ matrix.check }}
         env:
           ZONE_COPY_REPO: 1
-        run: ./run.sh ${{ matrix.check }}
+          CHECKS_TOKEN: ${{ github.token }}
+        # ./run.sh CHECK, except on a v* tag whose commit passed every check
+        # of this matrix in main's run: then the log names that run.
+        run: scripts/ci-check.sh ${{ matrix.check }}
 
   bench:
     # The tasks at a team's size against their budgets, then under the race

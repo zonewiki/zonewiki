@@ -480,22 +480,11 @@ case "${1:-up}" in
     # package's own coverage from the race run against go/owncoverage.txt,
     # scripts/owncoverage.sh, the other runs not counted), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
-    # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
-    # version the binary says (go/internal/store/config.go), or nothing is released, since
+    # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's) the tag is
+    # checked first (scripts/check-release-tag.sh), or nothing is released:
     # the image, the binaries and the push to GitHub all wait for the checks.
-    # And its message, the release's notes, mentions no one on GitHub
-    # (scripts/check-tag-message.sh). actions/checkout may leave the tag
-    # lightweight, without its message: it is fetched as it is first.
     case "${GITHUB_REF:-}" in
-      refs/tags/v*)
-        if ! grep -qxF "const Version = \"${GITHUB_REF#refs/tags/v}\"" go/internal/store/config.go; then
-          echo "The tag ${GITHUB_REF#refs/tags/} isn't the version in go/internal/store/config.go ($(grep '^const Version = ' go/internal/store/config.go)):" \
-               "raise the version in a commit, then tag that commit." >&2
-          exit 1
-        fi
-        git fetch -q --no-tags origin "+$GITHUB_REF:$GITHUB_REF" || true
-        scripts/check-tag-message.sh "${GITHUB_REF#refs/tags/}"
-        ;;
+      refs/tags/v*) scripts/check-release-tag.sh "${GITHUB_REF#refs/tags/}" ;;
     esac
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     # On a machine of 8 threads or more, go test -race and pytest run at the
