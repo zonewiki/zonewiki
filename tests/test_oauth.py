@@ -1129,7 +1129,7 @@ def test_no_way_in_of_a_removed_user_is_let_in(client, users, wiki_dir, monkeypa
     # otherwise (a 500, a wait).
     client.cookies.clear()
     resp = client.post(link, headers=from_(13), data={"password": "after the removal", "again": "after the removal"})
-    assert resp.status_code == 200 and "there is no user bob any more" in resp.data.decode(), "reset link"
+    assert resp.status_code == 404 and "This link doesn't work" in resp.data.decode(), "reset link"
     assert REMOVED_WORD not in resp.data.decode() and "Set-Cookie" not in resp.headers, "reset link"
     resp = client.post("/login", data={"username": "bob", "password": "after the removal"}, headers=from_(14))
     assert resp.status_code == 200 and "Incorrect user name or password." in resp.data.decode(), "sign-in"
