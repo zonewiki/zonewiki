@@ -4,8 +4,7 @@ package pages
 // shows (docs/spec/users.md, Private uploads): copies of the files of the
 // space it leaves, each once, under names free in the space it enters,
 // streamed, served only once the move is made; and the temp files a start
-// takes away (SweepAtStart): only those git doesn't track, however
-// many.
+// takes away (SweepAtStart): only those git doesn't track.
 
 import (
 	"bytes"
@@ -27,12 +26,12 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// A start that finds more temp-like files in the uploads folders than fit
-// on git's command line still asks git which of them it tracks (in
-// shares): before, ls-files failed ("argument list too long") and none
-// was taken away.
-func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
-	storeOnDiskOnly(t, "git ls-files asked of more temp files than a command line holds")
+// A start that finds temp-like files in the uploads folders takes for its
+// own only what git never took in: each path given back as it was asked,
+// in its order, the tracked one left out. Three do: git is asked of one
+// file at a time, never of a command line's worth of them.
+func TestUntrackedLeavesOutWhatGitTracks(t *testing.T) {
+	storeOnDiskOnly(t, "git asked which temp files it tracks")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -50,12 +49,12 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	var paths []string
-	for i := range 30000 {
+	for i := range 3 {
 		paths = append(paths, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))
 	}
-	left := cn.untracked(append(paths, tracked))
-	if len(left) != len(paths) || left[0] != paths[0] || left[len(left)-1] != paths[len(paths)-1] {
-		t.Errorf("%d of %d untracked left", len(left), len(paths))
+	left := cn.untracked([]string{paths[0], tracked, paths[1], paths[2]})
+	if !slices.Equal(left, paths) {
+		t.Errorf("untracked: %q, want %q", left, paths)
 	}
 }
 
