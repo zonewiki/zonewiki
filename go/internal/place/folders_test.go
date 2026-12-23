@@ -182,7 +182,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 	}
 }
 
-// Under SpaceStores an owner's folder is its space's store key, which
+// Where each space is a store, an owner's folder is its space's store key, which
 // FolderOwner reads back as that owner; a place's folder is the key of
 // the store StoreOf finds below it; and a folder FolderOwner reads is the
 // folder OwnerFolder gives its owner.

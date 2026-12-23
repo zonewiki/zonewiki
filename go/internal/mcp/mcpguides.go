@@ -385,8 +385,8 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// the name gate asks of the folder's probe page, and one in a place
 	// user doesn't see is refused as NotYours refuses that page, the
 	// folder quoted in its place, before the store is asked. (NotYours of
-	// the folder itself would call a store's root no one's under
-	// SpaceStores, where a store's root is no page's name.)
+	// the folder itself would call a store's root no one's, as a
+	// store's root is no page's name.)
 	if folder != "" {
 		probe := folder + "/page"
 		switch tl.wk.Access.FolderNameFor(user, folder) {

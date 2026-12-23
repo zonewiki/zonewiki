@@ -104,13 +104,13 @@ func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
 	if got := preview(); !strings.Contains(got, `wikilink-refused">x<`) || strings.Contains(got, `href="z"`) || strings.Contains(got, `/page/x`) {
 		t.Errorf("a bare preview:\n%s", got)
 	}
-	// What apiPreview renders from with no ?page=, under SpaceStores.
+	// What apiPreview renders from with no ?page=, in a store per space.
 	f := renderFrom(RenderOpts{})
 	if f != place.FromNowhere() {
-		t.Errorf("renderFrom(SpaceStores, no page) = %+v", f)
+		t.Errorf("renderFrom(no page) = %+v", f)
 	}
 	got := sv.renderMdFrom(&shared.Req{User: asker.User("alice")}, "[[x]] [z](z)", RenderOpts{}, f)
 	if !strings.Contains(got, `wikilink-refused">x<`) || strings.Contains(got, `href="z"`) || strings.Contains(got, `/page/x`) {
-		t.Errorf("SpaceStores, a bare preview:\n%s", got)
+		t.Errorf("a bare preview:\n%s", got)
 	}
 }

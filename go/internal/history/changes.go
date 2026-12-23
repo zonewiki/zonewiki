@@ -449,7 +449,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 
 // MayNameHidden: msg may name what a file user doesn't see holds, which
 // HideNames takes out: a user's or a group's folder, or a task's file
-// (NamesKeptDir of the layout l, the store's), or a list
+// (place.NamesKeptDir), or a list
 // (listChangeHidden).
 func MayNameHidden(msg string) bool {
 	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")

@@ -126,7 +126,7 @@ func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
 	}
 	held := make(map[string]bool, len(folders))
 	for _, f := range folders {
-		held[place.UserFolder(path.Base(f))] = true // under SpaceStores ~/alice holds for ~/alice/home, as spaces/~/alice its private spaces
+		held[place.UserFolder(path.Base(f))] = true // ~/alice holds for her home, ~/alice/home
 	}
 	return held, nil
 }

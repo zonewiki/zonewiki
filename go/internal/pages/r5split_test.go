@@ -17,7 +17,7 @@ import (
 )
 
 // r5SplitPages: test pages on two roots, the stores main and dev
-// (Data/main, Data/dev under place.SpaceStores, each its own repository
+// (Data/main, Data/dev in a store per space, each its own repository
 // holding its first commit) with two pages in each; alice in the groups
 // dev and main, bob in main alone. Skipped without git, or where the wiki
 // is kept in another store.

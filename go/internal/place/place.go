@@ -432,7 +432,7 @@ func UploadSpaceName(folder string) string {
 	return name
 }
 
-// uploadIn: UploadIn over the globs a layout keeps uploads in.
+// uploadIn: UploadIn over the globs uploads are kept in.
 func uploadIn(globs []string, rel string, starOK func(part string) bool) (name string, ok bool) {
 	i := strings.LastIndex(rel, "/")
 	if i < 0 {

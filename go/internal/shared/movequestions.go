@@ -195,7 +195,7 @@ func questionDigest(question string) string {
 }
 
 // ConfirmValue: the yes a door sends back to the question of a move to the
-// name to: the name, # and the question's digest ("spaces/dev/plans#3fa1c2d4e5f6").
+// name to: the name, # and the question's digest ("dev/plans#3fa1c2d4e5f6").
 // A question with facts beyond its words is digested with them
 // (AskError.Confirm).
 func ConfirmValue(to, question string) string { return to + "#" + questionDigest(question) }

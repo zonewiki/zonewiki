@@ -664,7 +664,7 @@ func TestMoveTo(t *testing.T) {
 	}
 }
 
-// Under SpaceStores each task's links resolve from its owner's space: a
+// Where each space is a store, each task's links resolve from its owner's space: a
 // bare [[x]] of dev's task names dev/x, not main's; "/main/x" and
 // /page/main/x name main's from anywhere; a link of a task whose owner has
 // no space names nothing.

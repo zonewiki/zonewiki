@@ -54,7 +54,7 @@ func TestStrayFoldersCantBeListed(t *testing.T) {
 	}
 }
 
-// Under SpaceStores the strays are read from the stores' folders on disk:
+// Where each space is a store, the strays are read from the stores' folders on disk:
 // a user's folder there that can't be listed is the error of both, never
 // "none stray".
 func TestStrayFoldersSpacedCantBeListed(t *testing.T) {

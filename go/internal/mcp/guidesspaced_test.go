@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Under SpaceStores the AGENTS.md at the top of the main space's folder
+// Where each space is a store, the AGENTS.md at the top of the main space's folder
 // (main/AGENTS) is the wiki's guide's: an assistant is given it with what
 // it pulls in, as the write check reads it (the wiki's guide's reading),
 // never the bare line; dev's own guide stays a space's, read as the

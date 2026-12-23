@@ -9,8 +9,8 @@ import (
 	"zonewiki/internal/store"
 )
 
-// hidePrivateNamesCommit: a commit made by hand in main's store under
-// SpaceStores, whose message the tests below read per reader.
+// hidePrivateNamesCommit: a commit made by hand in main's store
+// where each space is a store, whose message the tests below read per reader.
 var hidePrivateNamesCommit = storage.VersionAt{Store: "main", ID: "0123456789abcdef0123456789abcdef01234567"}
 
 // A hand commit in main's store whose message names dev/plan, alice's
@@ -40,7 +40,7 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a word is hidden, from a reader who reads every place
+// Where each space is a store, a word is hidden, from a reader who reads every place
 // it could be in too, where its store isn't one of the wiki's (ops has
 // none; a spelling found only as another store's word), or it isn't a
 // clean rel; a word overlapping a hidden one is hidden with it, as one;
@@ -79,7 +79,7 @@ func TestHidePrivateNamesFailsClosed(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a hidden file of a made space's store is said to be
+// Where each space is a store, a hidden file of a made space's store is said to be
 // a group's page, a private space's a private page, a task's file as
 // such: hiddenAs reads the layout, and the folders of a hidden file are
 // those below its store's key (FoldersWithin).
@@ -138,7 +138,7 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 	}
 }
 
-// A Source trailer is read per reader under SpaceStores as a message is
+// A Source trailer is read per reader in a store per space as a message is
 // (HideSourceNames): a URL from outside, whose host and path are words of
 // no store, is shown whole; a store's word in a URL is judged as anywhere
 // ("https://host/dev/plan" shown to alice, in dev, hidden from bob, a

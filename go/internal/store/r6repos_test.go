@@ -10,7 +10,7 @@ import (
 // NoRepository asks the store key's repository: none before a start
 // where its folder has no .git, there where one was made by hand or by
 // GitSetup; none for a key not among the wiki's stores (the wiki's
-// folder's "" under SpaceStores, ops).
+// folder's "" in a store per space, ops).
 func TestR6NoRepositoryOfEachStore(t *testing.T) {
 	st, _, dev := perRepoStore(t, false)
 	has := func(key storage.StoreKey) bool {

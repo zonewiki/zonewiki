@@ -13,7 +13,7 @@ import (
 )
 
 // watchProbeShared: a test's Shared holding the probe's places
-// (probetest.Lay) on SpaceStores, the probe's look set as its store's.
+// (probetest.Lay) in a store per space, the probe's look set as its store's.
 func watchProbeShared(t *testing.T) (*Shared, *probetest.Probe) {
 	t.Helper()
 	if storetest.KeptWhole() {

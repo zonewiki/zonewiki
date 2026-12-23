@@ -16,8 +16,8 @@ import (
 // 4g0: KeepPendingPages commits per store, one commit per author per
 // store.
 
-// keepPendingStoresWiki: a wiki with git, its pages committed, split on
-// SpaceStores (main, dev) where split; skipped without git or where the
+// keepPendingStoresWiki: a wiki with git, its pages committed, split where each space is a store
+// (main, dev) where split; skipped without git or where the
 // wiki is kept in another store.
 func keepPendingStoresWiki(t *testing.T, split bool, pages map[string]string) *Shared {
 	t.Helper()

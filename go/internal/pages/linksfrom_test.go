@@ -5,7 +5,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// LinksFrom: the From of the wiki's layout as it is now (SpaceStores on
+// LinksFrom: the From of the wiki's layout as it is now (a store per space on
 // a repository per space), from which a page's links resolve inside its
 // space; every door asks it here.
 func TestLinksFromIsTheWikisLayout(t *testing.T) {

@@ -48,7 +48,7 @@ func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 
 // guideKind: what the page slug in folder is of its guides (GuidesIn): 2
 // a folder's guide file, 1 the wiki's guide page in the main space's
-// folder under the layout l (the rest of access.GuideAtTop), 0 none.
+// folder (the rest of access.GuideAtTop), 0 none.
 func guideKind(folder, slug string) int {
 	name := path.Base(slug) + ".md"
 	switch {

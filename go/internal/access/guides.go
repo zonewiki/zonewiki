@@ -202,8 +202,7 @@ func (ac *Access) WikiGuideReading() GuideReading {
 }
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
-// over holding the text over gives (readGuidePulls), under the layout of
-// the time: its files at the top of the main space's folder (guideRootOf),
+// over holding the text over gives (readGuidePulls): its files at the top of the main space's folder (guideRootOf),
 // its pulls inside that folder (guidePullable). The pulled pages are kept
 // by their paths from the wiki (pulledSlugs), as PlaceOf asks them.
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {

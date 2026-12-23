@@ -348,7 +348,7 @@ func (ac *Access) namedLabel(p place.Place) string {
 
 // HomeURL: where the home of the space p is opened: the main space's /,
 // the personal space's /private, a made space's /groups/<name>, another
-// private space's home page (its home under the layout of the time).
+// private space's home page (its home).
 func (ac *Access) HomeURL(p place.Place) string {
 	switch {
 	case p.Kind == place.OfSpace:
@@ -488,9 +488,8 @@ func (ac *Access) pageSeenBy(slug string) string {
 	return ""
 }
 
-// folderSaid: p's folder as the wiki's layout keeps it (spaces/dev/ in
-// one repository, dev/ in format 4) after lead, for the seen-by words;
-// "" where the layout keeps no folder for p, never a bare "/".
+// folderSaid: p's folder (dev/) after lead, for the seen-by words; "" where
+// none is kept for p, never a bare "/".
 func (ac *Access) folderSaid(p place.Place, lead string) string {
 	if folder := p.LinkedFolder(); folder != "" {
 		return lead + folder + "/"
@@ -502,7 +501,7 @@ func (ac *Access) folderSaid(p place.Place, lead string) string {
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~/alice/)", ~/alice/home/ in format 4;
+// private list, in ~/alice/home/)";
 // notYoursSaid where user doesn't see its tasks (any more).
 func (ac *Access) ListSeenBy(owner Owner, user Asker) (said string) {
 	ac.UnderOneSet(user, func(*people.Settings) {

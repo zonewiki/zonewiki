@@ -11,7 +11,7 @@ import (
 )
 
 // historyByRelAccess: an Access whose wiki is on two roots, the stores
-// main and dev (Data/main, Data/dev under place.SpaceStores, each its own
+// main and dev (Data/main, Data/dev in a store per space, each its own
 // repository holding its first commit), with a page in each; then b's
 // second version landed in dev, whose version it answers. Users alice
 // and bob. Skipped without git, or where the wiki is kept in another

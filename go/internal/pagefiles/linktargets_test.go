@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// A page's targets under SpaceStores: a wikilink under each of its
+// A page's targets in a store per space: a wikilink under each of its
 // candidates, free of which pages are there (design-6b M2), a markdown
 // link under the rel its href leads to in the page's space, a refused one
 // under none.

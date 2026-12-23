@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// Under SpaceStores a page of the main space is told to the spaces the
+// Where each space is a store, a page of the main space is told to the spaces the
 // teller is in by their stores' folders (dev, not spaces/dev): dev with
 // bob, who is in it and reads the page (Tellables).
 func TestTellablesSpacedNameEachSpaceByItsStore(t *testing.T) {

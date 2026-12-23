@@ -16,7 +16,7 @@ import (
 // R7f: the uploads and task files' folders as the wiki's layout keeps
 // them.
 
-// spacedCallersShared: a test wiki on SpaceStores (main, dev), with files
+// spacedCallersShared: a test wiki in a store per space (main, dev), with files
 // written at their rels below Data.
 func spacedCallersShared(t *testing.T, files ...string) *Shared {
 	t.Helper()
@@ -40,11 +40,11 @@ func spacedCallersShared(t *testing.T, files ...string) *Shared {
 func TestSpacedCallersUploadOf(t *testing.T) {
 	sh := spacedCallersShared(t)
 	if p, name, ok := sh.UploadOf("main/_assets/a.png"); !ok || name != "a.png" || p != place.Everyone() {
-		t.Errorf("SpaceStores: UploadOf(main/_assets/a.png) = %v, %q, %v", p, name, ok)
+		t.Errorf("a store per space: UploadOf(main/_assets/a.png) = %v, %q, %v", p, name, ok)
 	}
 	for _, rel := range []string{"_assets/a.png", "Main/_assets/a.png", "main/x/../_assets/a.png", "ſpaces/_assets/a.png"} {
 		if p, _, ok := sh.UploadOf(rel); ok {
-			t.Errorf("SpaceStores: UploadOf(%q) is %v's", rel, p)
+			t.Errorf("a store per space: UploadOf(%q) is %v's", rel, p)
 		}
 	}
 }
@@ -60,7 +60,7 @@ func TestSpacedCallersCarryTaskFiles(t *testing.T) {
 	}
 }
 
-// A removed private space's task folder is found under SpaceStores too,
+// A removed private space's task folder is found in a store per space too,
 // in its store below ~/alice (a page in it too: the router lists a store
 // below ~/alice by what its top holds): its owner is a closed one, the
 // space still in the settings (home) and a folder of no task files are not.
@@ -87,7 +87,7 @@ func TestSpacedCallersClosedPrivateOwners(t *testing.T) {
 	}
 }
 
-// An upload is kept for a page in its place's folder under SpaceStores:
+// An upload is kept for a page in its place's folder in a store per space:
 // main's, a group's the user is in, their own private space's; never a
 // page another sees alone, of no one's (the top, another case).
 func TestSpacedCallersUploadPlaceAndPath(t *testing.T) {

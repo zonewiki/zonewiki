@@ -44,13 +44,13 @@ func TestLayoutRulesTopTasksAreMainsFolders(t *testing.T) {
 		file, fok := ac.TaskFiles.FileOwner(rel)
 		list, lok := ac.TaskFiles.ListsOwner(rel)
 		if got := fok && file == shared || lok && list == shared; got != want {
-			t.Errorf("SpaceStores: %q shared %v (file %q %v, lists %q %v)", rel, got, file, fok, list, lok)
+			t.Errorf("a store per space: %q shared %v (file %q %v, lists %q %v)", rel, got, file, fok, list, lok)
 		}
 		if !want && (fok || lok) {
-			t.Errorf("SpaceStores: %q has an owner", rel)
+			t.Errorf("a store per space: %q has an owner", rel)
 		}
 		if got := rules.FileOK(rel); got != want {
-			t.Errorf("SpaceStores: FileOK(%q) = %v", rel, got)
+			t.Errorf("a store per space: FileOK(%q) = %v", rel, got)
 		}
 	}
 	if o, ok := ac.TaskFiles.FileOwner("dev/_tasks/tasks.json"); !ok || o != taskmodel.SpaceOwner("dev") {
@@ -58,7 +58,7 @@ func TestLayoutRulesTopTasksAreMainsFolders(t *testing.T) {
 	}
 }
 
-// Under SpaceStores an upload's folder is a store's: spaces/_assets/x and
+// Where each space is a store, an upload's folder is a store's: spaces/_assets/x and
 // the top's _assets are refused, main's, dev's and a user's taken.
 func TestLayoutRulesRefuseUploadsInNoStore(t *testing.T) {
 	ac := placeSpacedAccess(t)
@@ -75,8 +75,8 @@ func TestLayoutRulesRefuseUploadsInNoStore(t *testing.T) {
 	}
 }
 
-// The task store keeps its files where the layout says (Folder): under
-// SpaceStores dev's in dev/_tasks, so its tasks' folder is judged by who
+// The task store keeps its files where the layout says (Folder): where each space is a store
+// dev's in dev/_tasks, so its tasks' folder is judged by who
 // sees its tasks (inPlaceTasks, SeesTasksAt): never by the place
 // alone; a closed space's owner reads none of it, nor its page.
 func TestLayoutRulesTaskFolderIsTheLayouts(t *testing.T) {
@@ -106,7 +106,7 @@ func TestLayoutRulesTaskFolderIsTheLayouts(t *testing.T) {
 	}
 }
 
-// A task's files under SpaceStores are seen in its own space's folder
+// A task's files in a store per space are seen in its own space's folder
 // alone: a main task's files in dev's folder are no one's, to a member of
 // both too; in main's they are.
 func TestLayoutRulesAnotherSpacesTaskFilesInDevAreNoOnes(t *testing.T) {

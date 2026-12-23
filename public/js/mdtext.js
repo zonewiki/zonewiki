@@ -120,14 +120,14 @@ function cut(s, sep) {
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + sep.length)];
 }
 
-// StoreLayout.MainHolds: rel is in the main space's folder, by its names
+// place.MainHolds: rel is in the main space's folder, by its names
 // alone: its store is main's and it is clean there.
 export function mainHolds(rel) {
   const s = storeOf(rel);
   return !!s && s.key === MAIN_SPACE && cleanRel(s.inner);
 }
 
-// StoreLayout.InUserFolder: p is in a user's folder, as spelled
+// place.InUserFolder: p is in a user's folder, as spelled
 // ("~/alice/…").
 export function inUserFolder(p) {
   const prefix = `${USER_MARK}/`;
@@ -135,7 +135,7 @@ export function inUserFolder(p) {
 }
 
 // The folder of the space the page rel is in where that is a user's or a
-// group's, as the editor's data-folder names it (StoreLayout.LinkedFolder):
+// group's, as the editor's data-folder names it (Place.LinkedFolder):
 // its store's key ("~/alice/journal", "dev"); '' for the main space's and
 // no one's.
 export function spaceFolderOf(rel) {
@@ -143,7 +143,7 @@ export function spaceFolderOf(rel) {
   return s && s.key !== MAIN_SPACE && cleanRel(s.inner) ? s.key : '';
 }
 
-// Whether the page rel is the wiki's home (StoreLayout.Home of the main
+// Whether the page rel is the wiki's home (Place.Home of the main
 // space) or a user's personal space's: what "/" and Private open.
 export function opensAsHome(rel) {
   return rel === `${MAIN_SPACE}/${INDEX_PAGE}` || isPersonalHome(rel);
@@ -220,7 +220,7 @@ export function linkCandidates(f, page) {
   return out;
 }
 
-// StoreLayout.Slug: the rel a page's typed name says: a space's key as
+// place.Slug: the rel a page's typed name says: a space's key as
 // written and the rest slugged; '' for a "~" name that is no private space's
 // or one with a part "." or "..".
 export function slugOf(name) {
@@ -231,7 +231,7 @@ export function slugOf(name) {
   return name.startsWith(USER_MARK) ? '' : toSlug(name);
 }
 
-// StoreLayout.PromotedSlug: where a note moved to the wiki goes, folder/name,
+// place.PromotedSlug: where a note moved to the wiki goes, folder/name,
 // date_ before the name where the date is kept; no folder is the main space's.
 export function promotedSlug(folder, name, date) {
   const n = toSlug(name.replace(/\//g, '-'));

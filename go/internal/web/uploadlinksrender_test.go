@@ -52,7 +52,7 @@ func uploadLinksRenderOnly(t *testing.T, what, html, want string) {
 // /uploads/ URL, the place's (PlaceOf of the page's rel), never another's:
 // a private space's file from its user's personal space and a folder of
 // the page's space named like another space stay as written; a link with
-// a ".." above its space (climbs) has no target on SpaceStores, its text
+// a ".." above its space (climbs) has no target in a store per space, its text
 // alone, as noteslinks and render_links have it (Env.Refuses). The wiki's
 // guide's links name the main space's uploads, where its files are kept.
 func TestUploadLinksRenderFromThePagesOwnSpace(t *testing.T) {

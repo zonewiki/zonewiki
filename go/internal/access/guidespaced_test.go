@@ -94,8 +94,8 @@ func TestGuideSpacedPullOutOfMainIsNone(t *testing.T) {
 	}
 }
 
-// The AGENTS.md at the top of the main space's folder (main/AGENTS under
-// SpaceStores) is the wiki's guide's, no space's guide: the spaces'
+// The AGENTS.md at the top of the main space's folder (main/AGENTS
+// where each space is a store) is the wiki's guide's, no space's guide: the spaces'
 // guides' reading doesn't start from it; it does from notes/AGENTS.md in
 // the main space's folder, a space's guide as before the layouts.
 func TestGuideSpacedMainAgentsIsNoSpacesGuide(t *testing.T) {
@@ -182,7 +182,7 @@ func TestGuideSpacedPullsRefusedAsksTheMainFolder(t *testing.T) {
 	}
 }
 
-// Under SpaceStores, where the wiki's guide's reading failed, writesUnread
+// Where each space is a store, where the wiki's guide's reading failed, writesUnread
 // itself refuses alice (a main writer who is no admin) every spelling of
 // a main page no store holds as spelled (unclean, another case, no one's),
 // not only because PlaceOf

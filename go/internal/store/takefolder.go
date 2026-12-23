@@ -155,7 +155,7 @@ func splitWikiErrorIn(data string) error {
 }
 
 // storeRepoIn: the first entry of the folder data that says it keeps a
-// store per space: the users' folder of SpaceStores (~/), or a store's
+// store per space: the users' folder (~/), or a store's
 // folder at its top with its own repository (main/.git, a space's); ""
 // where none does; the store except's folder ("": none) and a regular
 // file named as a store (a stray file) are not looked at. An error, with the entry, where one can't be looked at: never read
@@ -564,7 +564,7 @@ type storeFolder struct {
 
 // storeFolders: the entries at the wiki's top (data), in its users'
 // folder (UsersFolder: ~/) and in each user's there (PrivateStoresFolder)
-// whose names are a store's key under SpaceStores (place.IsStoreKey), A–Z
+// whose names are a store's key in a store per space (place.IsStoreKey), A–Z
 // within each listing, and a user's there that is no folder (a link, a
 // file: userNoFolder); an error where any of them can't be listed (a
 // users' folder not there: no user's stores).
@@ -634,7 +634,7 @@ func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
 }
 
 // StorePlaceOnDisk: whether something lies on the disk at the store key's
-// folder under SpaceStores, or at key, the folder a user's stores lie in
+// folder in a store per space, or at key, the folder a user's stores lie in
 // (~/alice: PrivateStoresFolder), its name and each on its way in any case
 // (strings.EqualFold, as a store's Taken folds them), whether a store
 // keeps it or not: there, and notFolder where all that lies there is no
@@ -668,7 +668,7 @@ func (st *Store) StorePlaceOnDisk(key string) (there, notFolder bool, err error)
 }
 
 // StorePlaceAt: what lies on the disk at exactly the store key's folder
-// under SpaceStores, by its path there, "" where nothing does: for what is
+// in a store per space, by its path there, "" where nothing does: for what is
 // left at a place, where StorePlaceOnDisk's any case is for whether its
 // name is free (a disk that ignores case finds the other case's here
 // too). An error where a folder on the way can't be entered or is none

@@ -44,15 +44,15 @@ func TestMoveLinksInOneSpaceByKind(t *testing.T) {
 	}
 }
 
-// moveLinksSplit: renameLinksSplit's wiki (main, dev, ops on
-// SpaceStores), with the pages given.
+// moveLinksSplit: renameLinksSplit's wiki (main, dev, ops
+// where each space is a store), with the pages given.
 func moveLinksSplit(t *testing.T, pages map[string]string) *Pages {
 	t.Helper()
 	return renameLinksSplit(t, testPages(t, pages))
 }
 
 // moveLinksDevWiki, Abs and Rel: links of each kind in a text of
-// dev/notes/p under SpaceStores; every wikilink has its words, so no
+// dev/notes/p in a store per space; every wikilink has its words, so no
 // access answer is asked of (design-6b: 6b5's).
 const (
 	moveLinksDevWiki = "[[plan|a]] [[Meeting Notes|b]] [[Some Idea|c]] [[idea|d]] [[/ops/x|e]] [[/dev/plan|f]] [[ ../plan |g]] [[/main/x|h]]\n"
@@ -60,7 +60,7 @@ const (
 	moveLinksDevRel  = " [i](../plan.md) [j](../idea.md) [n](plan)"
 )
 
-// Under SpaceStores a page moved to another space keeps where its links
+// Where each space is a store, a page moved to another space keeps where its links
 // point: a bare wikilink names its old space ("/dev/…", its written
 // name where that is clean, else its slug; ".." a name), a "/"-led one stays, one to a moved page follows
 // it, so does a "/page/" one; a relative href that climbs out of the
@@ -143,7 +143,7 @@ func TestMoveLinksRefusedHrefStaysRefused(t *testing.T) {
 	}
 }
 
-// A note appended to a page under SpaceStores has its links rebased from
+// A note appended to a page in a store per space has its links rebased from
 // the note's space (its writer's home) to the page's (noteLinksFiled):
 // a bare wikilink is its words where not every reader of the page sees
 // the home, listed; a "/"-led one stays.

@@ -163,7 +163,7 @@ const (
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
 	msgImportUploadUnwritable  message = "Nothing was imported: %q can't be written now (see Zonewiki's log)"
 	// msgImportNoHomeLink: the home page can't link the import's index
-	// under the layout (importLink): one of them is in no space.
+	// (importLink): one of them is in no space.
 	msgImportNoHomeLink message = "Nothing was imported: the home page “%s” can't link “%s”"
 	// msgImportChangedMeanwhile: a page the import replaces changed
 	// between its look and the write (storage.ErrChanged).

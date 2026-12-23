@@ -39,7 +39,7 @@ const TabsFormat = 3
 const WikiFormat = ReposFormat
 
 // ReposFormat: the format in which each space is its own repository at
-// the wiki's root under its key (place.SpaceStores), as zonewiki format
+// the wiki's root under its key (a store per space), as zonewiki format
 // (go/format.go, design-6c) leaves a wiki and a new wiki's start writes
 // it (StartFolder), with the word formatUnnamed until its naming.
 const ReposFormat = 4

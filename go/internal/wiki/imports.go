@@ -251,7 +251,7 @@ func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (string, err
 const ImportForPrivate = "private:"
 
 // importFolderNamed: the folder an import's name says, before its
-// place: the one typed, as a slug (the layout's Slug), else one named
+// place: the one typed, as a slug (place.Slug), else one named
 // after the zip, else imported-notes. A typed name that slugs to nothing
 // (a "~" that is no private space's, a climb, "!!!") is refused quoting
 // it, never the zip's folder instead.

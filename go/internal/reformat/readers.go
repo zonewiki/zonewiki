@@ -2,7 +2,7 @@
 // file of the old head, who reads it now (the wiki's settings, the old
 // layout's reading, oldPlaceOf) against who reads it where
 // the plan lays it out (Moved), under the settings the stage wrote, as a
-// running wiki under SpaceStores reads it (access.SettingsPlaceOf),
+// running wiki in a store per space reads it (access.SettingsPlaceOf),
 // for every user and a visitor.
 package reformat
 

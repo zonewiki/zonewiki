@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// grepStoresWiki: a git wiki on SpaceStores (main, alice's home, bob's
+// grepStoresWiki: a git wiki in a store per space (main, alice's home, bob's
 // home, each its store and folder) with users alice and bob, its pages
 // these rels and texts written on disk.
 func grepStoresWiki(t *testing.T, files map[string]string) *Pages {
@@ -58,7 +58,7 @@ func TestGrepOverStoresIsGitsOverWhatTheAskerSees(t *testing.T) {
 		"main/shared.md":           "zebracorn" + grepStoresLong,
 	})
 	if cn.GrepsWithGo() {
-		t.Fatal("a git wiki on SpaceStores greps with Go")
+		t.Fatal("a git wiki in a store per space greps with Go")
 	}
 	hits, err := cn.GrepPages(access.AsUser("alice"), "needle(?=!)", false)
 	if got := fmt.Sprint(hits); err != nil || got != "[{main/a 2 needle!} {~/alice/home/mine 1 needle! hers}]" {

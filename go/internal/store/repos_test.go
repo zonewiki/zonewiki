@@ -1,6 +1,6 @@
 package store
 
-// Two git repositories in one Store (place.SpaceStores, the keys main
+// Two git repositories in one Store (a store per space, the keys main
 // and dev, sibling folders of the wiki's): what is one repository's
 // (repo) stays its own, and what is the wiki's (CommitMu, the prune's
 // mark, the aside folder) is one.

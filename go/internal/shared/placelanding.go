@@ -458,7 +458,7 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // co-writers (the draft's Writers: its last the author, the rest, in any
 // order, the co-writers store.Store.LandWrites names, so no version names
 // one who wrote none of its pages), and per store (the store's StoreOf:
-// a commit lands in one store; on git's SpaceStores a store per space,
+// a commit lands in one store; on git a store per space,
 // on SQLite the one store for every space, so one commit there may hold
 // drafts of several spaces, naming no rel, and the doors that show it
 // say each reader its part: pages' CommitSaid), as "Save <what>". Returns how many were; a

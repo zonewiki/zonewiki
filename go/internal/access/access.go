@@ -737,11 +737,11 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 
 // CanSeePath: user may see the file rel (relative to the wiki, slash-
 // separated), as git names it in the history: a page by its slug, anything
-// else in spaces/ (a user's uploads and tasks in spaces/~/<user>/_assets/
+// else in the wiki (a user's uploads and tasks in ~/<user>/home/_assets/
 // and _tasks/ too) like a page there. What lies in a hidden folder no one
 // sees in Zonewiki: its own files in .zone/ (the settings file, with its
 // password hashes), and whatever else the history holds in one, in the
-// users' folder too (spaces/~/.x/). Nor does
+// users' folder too (~/.x/). Nor does
 // anyone see what isn't a clean path (cleanPath): a slip in reading git's
 // output hides a file rather than showing it.
 //
@@ -917,7 +917,7 @@ func (ac *Access) SeenFiles(user Asker, files []string) []string {
 // no control character or backslash in it (mdtext.BadNameRune) and no
 // double quote at its start. Without -z git quotes a name that holds a byte
 // outside ASCII, a quote, a backslash or a control character: in double
-// quotes, with backslashes ("spaces/~/alice/K\303\274ndigung.pdf"), and that
+// quotes, with backslashes ("~/alice/home/K\303\274ndigung.pdf"), and that
 // text, read as a path, starts with no private folder: Changes showed
 // other users' private files to everyone (2026-11).
 func cleanPath(rel string) bool {
@@ -1290,7 +1290,7 @@ func sameLength(s string) string {
 // as git gives them, which are taken out whole
 // whatever they hold (a space, a comma, a parenthesis), and with them the
 // folders such a file is in, inside its place, as a message writes a
-// folder, with its "/" ("Move spaces/~/alice/how to quit/ to notes/x/" reads
+// folder, with its "/" ("Move ~/alice/home/how to quit/ to notes/x/" reads
 // "Move a private page to notes/x/": a folder reads as a page does, and
 // tells no more) or, in a commit made by hand, without it, each in
 // whatever case the message has it (ReplaceName); then any other word of a
@@ -1394,7 +1394,7 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 		if !ac.isMainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
 			for _, folder := range place.FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
-				// as someone's own commit may ("moved spaces/~/alice/a b
+				// as someone's own commit may ("moved ~/alice/home/a b
 				// into notes").
 				names[folder], names[strings.TrimSuffix(folder, "/")] = as, as
 			}
@@ -1643,7 +1643,7 @@ func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
 	return ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
-// IsQuicknote: slug is a note (the layout's QuicknoteRE) at the top of a
+// IsQuicknote: slug is a note (place.QuicknoteRE) at the top of a
 // user's private folder, their personal space's (~/alice/home/…).
 func (ac *Access) IsQuicknote(slug string) bool {
 	return place.QuicknoteRE().MatchString(slug) && place.InUserFolder(slug) && ac.PlaceOf(slug).Personal()

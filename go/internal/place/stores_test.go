@@ -44,7 +44,7 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 		{"shared/x.md", none},
 	} {
 		if key, inner, ok := place.StoreOf(c.rel); (at{key, inner, ok}) != c.spaces {
-			t.Errorf("SpaceStores %q: %q, %q, %v; want %+v", c.rel, key, inner, ok, c.spaces)
+			t.Errorf("%q: %q, %q, %v; want %+v", c.rel, key, inner, ok, c.spaces)
 		}
 	}
 	for _, key := range []string{"", "dev", "~/alice/home"} {
@@ -74,7 +74,7 @@ func TestStoreKeepsItsIgnoreFileAlone(t *testing.T) {
 		{"~/alice/.gitignore", false},
 	} {
 		if got := place.StoreKeeps(c.rel); got != c.spaces {
-			t.Errorf("SpaceStores %s: %v, want %v", c.rel, got, c.spaces)
+			t.Errorf("%s: %v, want %v", c.rel, got, c.spaces)
 		}
 	}
 }
@@ -290,7 +290,7 @@ func TestIsStoreKeyNamesTheStoresFoldersAlone(t *testing.T) {
 	}
 }
 
-// A wiki kept whole on SpaceStores' paths (SQLite's) keeps every rel a
+// A wiki kept whole in a store per space' paths (SQLite's) keeps every rel a
 // space holds in the one store "", the rel itself; a rel StoreOf gives
 // no store is no one's there too.
 func TestKeptWholeOf(t *testing.T) {

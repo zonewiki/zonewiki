@@ -337,7 +337,7 @@ func landingRels(sl storage.Landing) []string {
 	return append(rels, sl.Also...)
 }
 
-// storeFolderOf: the storeFolder of the store key under SpaceStores, as
+// storeFolderOf: the storeFolder of the store key in a store per space, as
 // storeFolders lists it (in a user's folder, PrivateStoresFolder, the
 // user's name and the entry's), a folder or not (dir).
 func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {

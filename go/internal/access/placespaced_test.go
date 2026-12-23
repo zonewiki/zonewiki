@@ -14,8 +14,8 @@ import (
 )
 
 // placeSpacedAccess: spacesWiki (alice in dev, bob, a group dev) with
-// alice's private space journal (its file written), the wiki then put on
-// SpaceStores (main, dev, ~/alice/home, ~/alice/journal; a test's split,
+// alice's private space journal (its file written), the wiki then put where each space is a store
+// (main, dev, ~/alice/home, ~/alice/journal; a test's split,
 // as historybyrel_test.go makes one).
 func placeSpacedAccess(t *testing.T) *Access {
 	t.Helper()
@@ -25,7 +25,7 @@ func placeSpacedAccess(t *testing.T) *Access {
 	return ac
 }
 
-// placeSpacedNoOnes: section 2's rels that are no one's under SpaceStores
+// placeSpacedNoOnes: section 2's rels that are no one's in a store per space
 // (design-R7), never main's: unclean, at the top or in no store's folder,
 // a folded case, a user or a private space there isn't.
 var placeSpacedNoOnes = []string{
@@ -36,7 +36,7 @@ var placeSpacedNoOnes = []string{
 	"spaces/x", "~", "~/", "", ".", "..", "../main/x", "~/alice/../bob/home/x", "~alice/journal/x", "_visitor/x",
 }
 
-// Section 2's rel table under SpaceStores: each rel read as spelled, a
+// Section 2's rel table in a store per space: each rel read as spelled, a
 // store's only where clean and StoreOf answers, then its owner's place;
 // every other no one's, never the main space's.
 func TestPlaceSpacedRelTable(t *testing.T) {
@@ -135,7 +135,7 @@ func TestPlaceSpacedRuleOnEveryProbe(t *testing.T) {
 	}
 }
 
-// Before the settings load every rel is no one's under SpaceStores too,
+// Before the settings load every rel is no one's in a store per space too,
 // main's among them (and HistoryPlaceOf's, KeptNowhere says nothing).
 func TestPlaceSpacedNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 	t.Parallel()
@@ -155,7 +155,7 @@ func TestPlaceSpacedNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 	}
 }
 
-// The history under SpaceStores: a user's store is the user's, a private
+// The history in a store per space: a user's store is the user's, a private
 // space's while its file is there, no one's without it; a rename between two
 // stores starts a new history, alice's home and journal too, and a rel no
 // store holds is in one past with nothing.
@@ -193,7 +193,7 @@ func TestPlaceSpacedHistoryAndOnePast(t *testing.T) {
 }
 
 // What holds stores, a space's top, a private space's top and what
-// nothing is kept at, under SpaceStores, by the names as spelled.
+// nothing is kept at, in a store per space, by the names as spelled.
 func TestPlaceSpacedFoldersByName(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for folder, want := range map[string][3]bool{ // holdsFolders, SpaceTopByName, privateTop
@@ -219,8 +219,8 @@ func TestPlaceSpacedFoldersByName(t *testing.T) {
 	}
 }
 
-// Whose lists a page names, an address's and an owner's place under
-// SpaceStores: a private space by its own store; no one's lists on a
+// Whose lists a page names, an address's and an owner's place
+// where each space is a store: a private space by its own store; no one's lists on a
 // page of no one's (a private space whose file is gone among them),
 // never the shared ones; an address only of a space's store, "~alice/"
 // refused; the visitor's and a private space
@@ -277,7 +277,7 @@ func TestPlaceSpacedListsAddressesAndOwners(t *testing.T) {
 	}
 }
 
-// A task's file under SpaceStores: <key>/_tasks/files/<id>/… of any store
+// A task's file in a store per space: <key>/_tasks/files/<id>/… of any store
 // as spelled; the main space's only in main; a visitor's refusal of the
 // tasks' folders taken for any rel no store holds.
 func TestPlaceSpacedTaskFiles(t *testing.T) {
@@ -311,7 +311,7 @@ func TestPlaceSpacedTaskFiles(t *testing.T) {
 	}
 }
 
-// A commit message naming a path is never shown whole under SpaceStores
+// A commit message naming a path is never shown whole in a store per space
 // by NamesKeptDir's shortcut: every space's folder is at the top beside
 // main's, so a message holding "/" is read for the hidden names, to a
 // reader in the main space too.
@@ -326,8 +326,8 @@ func TestPlaceSpacedHideNamesTakesNoShortcut(t *testing.T) {
 	}
 }
 
-// A private space whose file can't be parsed names no one's lists under
-// SpaceStores (the zero Owner), never its user's nor the shared ones.
+// A private space whose file can't be parsed names no one's lists where each space is a store
+// (the zero Owner), never its user's nor the shared ones.
 func TestPlaceSpacedBrokenPrivateSpaceListsNoOnes(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	if got := ac.ListsOwnerAt("~/alice/journal/x"); got != taskmodel.PrivateSpaceOwner("alice", "journal") {

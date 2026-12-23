@@ -202,8 +202,8 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // Remote"); "" when none, or when user may not see it. An error where
 // whether a page user sees is there couldn't be told (Pages.Stat): neither
 // "there" nor "not there", which a write would go on from. The slug is
-// returned cleaned (path.Clean, as PageNamed judged it): "spaces/ops/../dev/a"
-// is spaces/dev/a to every tool after, its links and its commit too.
+// returned cleaned (path.Clean, as PageNamed judged it): "ops/../dev/a"
+// is dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = typedSlug(raw)
 	for _, slug := range []string{raw, place.Slug(raw)} {
@@ -583,7 +583,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	return q + ": " + w.users + " holds the users' private folders, which only their users see"
 }
 
-// notYoursWords: how NotYours names, under a layout, where the main
+// notYoursWords: how NotYours names where the main
 // space's pages are (main), the folder the made spaces' folders are in
 // (spaces) and the one the users' are in (users).
 type notYoursWords struct {
@@ -663,7 +663,7 @@ func (tl *Tools) reachedAs(user asker.Asker, p wiki.Place, name string) reached 
 }
 
 // rolesSaid: what the asker does in each of rs, in words: "writes in
-// spaces/dev/ (which they own) and only reads spaces/ops/", by the verbs
+// dev/ (which they own) and only reads ops/", by the verbs
 // of who is spoken of ("the user" or "you": writes or write, reads or
 // read, they or you); owners only where own.
 func rolesSaid(rs []reached, you, own bool) string {
@@ -732,9 +732,8 @@ func liesIn(name string) string {
 	return "at the wiki's top"
 }
 
-// foldersSaid: the spaces rs as a refusal names them: "spaces/dev/,
-// spaces/ops/" where the asker writes in each, else what they do in each
-// ("you write in spaces/dev/, and only read spaces/ops/").
+// foldersSaid: the spaces rs as a refusal names them: "dev/, ops/" where the asker writes in each, else what they do in each
+// ("you write in dev/, and only read ops/").
 func foldersSaid(rs []reached) string {
 	if allWrite(rs) {
 		return namesSaid(rs)

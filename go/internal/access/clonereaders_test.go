@@ -21,7 +21,7 @@ import (
 // of its own with history.
 var cloneReadersKeys = []storage.StoreKey{"main", "dev", "garden", "broken", "ops", "~/alice/home", "~/bob/home", "~/alice/journal"}
 
-// cloneReadersAccess: spacesWiki on SpaceStores with history and clone =
+// cloneReadersAccess: spacesWiki in a store per space with history and clone =
 // yes, its spaces as cloneJudgeAccess has them (dev made, garden ended,
 // broken unreadable, alice's private journal), and the group ops's space,
 // which has no file; each store's history two

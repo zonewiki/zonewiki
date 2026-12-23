@@ -41,7 +41,7 @@ import (
 )
 
 // New gives the test a wiki of its own, kept in a repository per space
-// (place.SpaceStores): a fresh folder made a wiki as a start makes a new
+// (a store per space): a fresh folder made a wiki as a start makes a new
 // one (StartFolder: main/ made and listed, the format file written, the
 // folder taken and its stores read by its settings), then these pages
 // put in it by hand (wiki rel without .md → text: main/x, dev/x,

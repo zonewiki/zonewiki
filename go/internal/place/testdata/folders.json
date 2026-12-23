@@ -1,5 +1,5 @@
 {
-  "about": "What each folder method of place.StoreLayout (place/folders.go; design-R7 section 2) answers for each probe, as a JSON array of its results (spaces). A place is kind|name|space, an owner its String (taskmodel.ParseOwner), UploadIn's star takes a part not empty and not starting with _ or .",
+  "about": "What each folder method of package place (place/folders.go; design-R7 section 2) answers for each probe, as a JSON array of its results (spaces). A place is kind|name|space, an owner its String (taskmodel.ParseOwner), UploadIn's star takes a part not empty and not starting with _ or .",
   "rows": [
     {"fn": "MainFolder", "in": [], "spaces": ["main"]},
     {"fn": "UploadFolderGlobs", "in": [], "spaces": [["*/_assets","*/_tasks/files/*/_assets","~/*/*/_assets","~/*/*/_tasks/files/*/_assets"]]},

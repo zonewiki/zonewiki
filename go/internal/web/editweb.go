@@ -31,7 +31,7 @@ type editView struct {
 	pageFrame                   // the saved page's frame (frameLinked); a new page's only frameOf's
 	PageTitle, Content          string
 	OnlyTitle                   bool   // nothing but the title yet: the cursor starts after it
-	Folder                      string // its place's folder where that is a user's or a group's ("spaces/~/alice/journal"), "" elsewhere: where `[[` offers a new page (completion.js)
+	Folder                      string // its place's folder where that is a user's or a group's ("~/alice/journal"), "" elsewhere: where `[[` offers a new page (completion.js)
 	HasSection                  bool   // one section (Section, its heading line, its range StartChar–EndChar)
 	Section, StartChar, EndChar int
 	SectionHeading              string
@@ -368,8 +368,8 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 		}
 		return o
 	}
-	// The page a bare link on a page of the same space names under
-	// SpaceStores: made here, the link as it is; the shared page a click away.
+	// The page a bare link on a page of the same space names
+	// where each space is a store: made here, the link as it is; the shared page a click away.
 	if sv.wk.Pages.LinksInSpace(rq.User, on, slug) {
 		o.spaceNew, o.sameName = slug, sv.sameNameOf(rq, slug, on)
 		_, o.group, _ = access.MarkedAs(sv.wk.Access.PlaceOf(on))
@@ -468,7 +468,7 @@ func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 }
 
 // pointMadeLink: the save s that makes a page from a missing link, made in
-// the space of the page the link is on or, under SpaceStores, shared
+// the space of the page the link is on or, in a store per space, shared
 // instead of there (the editor's link_on and link_slug: spaceNewOf,
 // sharedNewOf), first points that link at it (LinkNewOp), so a
 // stop between leaves a link to the page not made yet, never a page the

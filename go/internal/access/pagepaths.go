@@ -171,7 +171,7 @@ func (ac *Access) PagePathKey(slug string) string {
 // call (Layout): safeSlug's.
 func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(slug) }
 
-// safeSlug: SafePath's name rules under the layout l, which ask nothing of
+// safeSlug: SafePath's name rules, which ask nothing of
 // the disk: slug cleaned, and whether a page may have that name. The store
 // holds the wiki's pages to them on every method (pageRules), and keeps
 // the disk's rules itself (no link on the way, the name read as written).

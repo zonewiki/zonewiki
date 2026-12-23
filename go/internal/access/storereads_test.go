@@ -304,7 +304,7 @@ func TestSeenFoldersRefusesPastAnUnlistedPlace(t *testing.T) {
 	}
 }
 
-// Under SpaceStores the folders a user sees are the store table's: while
+// Where each space is a store, the folders a user sees are the store table's: while
 // it refuses (a start's TakeFolder before its scan), its error, never no
 // folders (the grep would answer no hits).
 func TestSeenFoldersRefusedStoreTable(t *testing.T) {

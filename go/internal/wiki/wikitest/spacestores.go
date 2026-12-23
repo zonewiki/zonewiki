@@ -1,4 +1,4 @@
-// A test's wiki on the stores of place.SpaceStores (OnStores), for
+// A test's wiki on the stores of a store per space (OnStores), for
 // the tests of every package, doors too.
 
 package wikitest
@@ -12,8 +12,8 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// OnStores: wk kept from now on in the stores keys under
-// place.SpaceStores (store.Store's SplitStores: "main", "dev",
+// OnStores: wk kept from now on in the stores keys where each space is a store
+// (store.Store's SplitStores: "main", "dev",
 // "~/alice/home", "~/alice/journal"), each store's folder made in the
 // wiki's folder where it isn't there; skipped where the wiki is kept in
 // another store, which is never split. Called before the test's first

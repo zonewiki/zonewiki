@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// Under SpaceStores (a From handed in) a markdown link resolves in its
+// Where each space is a store, (a From handed in) a markdown link resolves in its
 // page's space: a rel the reader may not see is left out with no page
 // asked of, an href above the space's top or naming no space is reported
 // by its text (→ ""), the skip rules stay (an extension, a folder,

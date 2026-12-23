@@ -31,7 +31,7 @@ func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 }
 
 // A move re-points a relative href to a page wherever the render reads
-// one under SpaceStores, not only in an inline link: in angle brackets
+// one in a store per space, not only in an inline link: in angle brackets
 // (kept around it), in a reference definition and in raw HTML; refused
 // where the new space's readers don't all see the old one (ops), "/page/"
 // where they do (alice's home).

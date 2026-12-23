@@ -34,8 +34,8 @@ func rawJSON6b2c(t *testing.T, v any) json.RawMessage {
 	return b
 }
 
-// A note's links resolve from its From, as a page's from its own: under
-// SpaceStores a bare wikilink is in the task's space, a "/"-led one in
+// A note's links resolve from its From, as a page's from its own: where each space is a store
+// a bare wikilink is in the task's space, a "/"-led one in
 // the space it names, and a markdown link or a raw HTML href that climbs
 // out of the space has no target; from no space a bare link resolves to
 // nothing.

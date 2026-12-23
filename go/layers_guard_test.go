@@ -506,7 +506,7 @@ var reformatImports = map[string]string{
 var adoptImports = map[string]string{
 	"zonewiki/internal/atomicfile": "adopt's journal written whole (.zone/adopt.json), as the format's is",
 	"zonewiki/internal/people":     "the state folder's name (StateDirName), under which the journal names its archive",
-	"zonewiki/internal/place":      "the journal's key and folder checked as a store of format 4 (StoreOf, SpaceStores), and a key's owner and names (FolderOwner, SpaceName, the reserved names)",
+	"zonewiki/internal/place":      "the journal's key and folder checked as a store of format 4 (StoreOf), and a key's owner and names (FolderOwner, SpaceName, the reserved names)",
 	"zonewiki/internal/reformat":   "a refusal's word and text, and all of a run's together (Refusal, Refused), as the format says them",
 	"zonewiki/internal/storage":    "the name a store keeps for itself at a folder's top (.zone in any spelling: CleanRel)",
 	"zonewiki/internal/store":      "the free room, the mount and whether Zonewiki's user may write (FreeBytes, SameMount, CanWrite), and the format file's name",
@@ -730,7 +730,7 @@ var storageLayerTestImports = map[string]map[string]string{
 	"internal/router": {
 		"zonewiki/internal/gitstore": "the stores of the router's tests on two roots, real repositories",
 		"zonewiki/internal/gitrepo":  "git run in those repositories, which the git store lands through",
-		"zonewiki/internal/place":    "the wiki's layout of stores the router is handed (place.StoreOf under SpaceStores)",
+		"zonewiki/internal/place":    "the wiki's layout of stores the router is handed (place.StoreOf in a store per space)",
 	},
 	"internal/gitstore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",

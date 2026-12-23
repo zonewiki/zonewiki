@@ -1325,8 +1325,8 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 }
 
 // pasteLink: the wikilink to the page slug, titled title, copied to be
-// pasted anywhere: written from no space (place.FromNowhere), so under
-// SpaceStores it names its space ("/dev/x"); "" where slug is no one's.
+// pasted anywhere: written from no space (place.FromNowhere), so where each space is a store
+// it names its space ("/dev/x"); "" where slug is no one's.
 func pasteLink(slug, title string) string {
 	page := place.LinkFor(place.FromNowhere(), "", slug)
 	if page == "" {

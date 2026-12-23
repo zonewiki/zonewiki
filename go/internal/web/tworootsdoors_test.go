@@ -15,8 +15,8 @@ import (
 )
 
 // twoRootsDoors: a wiki on two roots behind its doors: main/a and dev/b
-// kept in the stores main and dev (Data/main, Data/dev under
-// place.SpaceStores, each its own repository), alice an admin in the
+// kept in the stores main and dev (Data/main, Data/dev
+// where each space is a store, each its own repository), alice an admin in the
 // group dev, bob in none; the whole handler, through which do sends a
 // request as user. Skipped without git, or where the wiki is kept in
 // another store.

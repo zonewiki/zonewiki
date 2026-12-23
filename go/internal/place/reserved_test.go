@@ -22,14 +22,14 @@ func TestPlaceReservedSpaceNames(t *testing.T) {
 		}
 	}
 	if _, _, ok := place.StoreOf("spaces/x.md"); ok {
-		t.Error("spaces/x.md is in a store under SpaceStores: a space spaces would have one")
+		t.Error("spaces/x.md is in a store in a store per space: a space spaces would have one")
 	}
 	for _, name := range place.ReservedPrivateSpaceNames {
 		if !place.PrivateSpaceName(name) {
 			t.Errorf("%s: a private space may not have it today (PrivateSpaceName)", name)
 		}
 		if _, ok := place.PrivateSpaceFolder("alice", name); ok {
-			t.Errorf("private space %s has a folder of its own under SpaceStores", name)
+			t.Errorf("private space %s has a folder of its own in a store per space", name)
 		}
 	}
 }

@@ -237,7 +237,7 @@ func (c pageCounts) said(name string) said {
 }
 
 // spacePages: how many pages each space holds, by its name: a made
-// space's folder under the layout (spaces/dev, dev), the main space
+// space's folder (dev), the main space
 // (main) the pages of the main space's place; from rq's list of the pages
 // (PagesApart), walked once for the request: a space that couldn't be
 // listed has no count, and takes no other's away.

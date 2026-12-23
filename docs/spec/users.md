@@ -1541,7 +1541,7 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 ### Private uploads
 
-Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `~/<you>/home/_assets/` (`StoreLayout.Uploads`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
+Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `~/<you>/home/_assets/` (`Place.Uploads`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
 a shared page's uploads go to `main/_assets/`.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `main/_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveUpload`, the one handler of every upload's address, takes the `~` as written or as `%7E`), and so do the same files' `/uploads/~<user>/<file>` and `/uploads/~<user>/<name>/<file>` (Uploads in `docs/spec/routes.md`).
@@ -1582,7 +1582,7 @@ a page is opened only by the path it was judged by, never through a symlink nor 
 **The users' folders are in `~/`**: `~/alice/` holds the user alice's spaces, a folder and repository each, her personal space's in `~/alice/home/`; `alice/` is the folder of a made space alice (Group pages, below), never the user's: no space's name starts with `~`, so the two are never taken for each other.
 In formats 1 to 3 the whole wiki is one repository, and they are in `spaces/~/`, beside the made spaces' folders in `spaces/` (How big a wiki can be in `docs/spec/deployment.md` says why).
 `~` itself is no place: what lies straight in it (`~/x.md`), or in a folder of no user, is no one's, and so is what lies in a user's folder outside their spaces (`~/alice/x.md`); the folders offered for a page (Move to wiki, New page) show only the asker's own there.
-A page's name holds `~` nowhere else: it stands only first, as the whole of that name, with a user's name after it (`UserMarkPlaced` in `go/internal/place/folders.go`); `StoreLayout.Slug` (and `slugOf` in `public/js/mdtext.js`) keeps it only in the name of a user's space, `SafePath` opens no other such name, and `IterPages` lists none.
+A page's name holds `~` nowhere else: it stands only first, as the whole of that name, with a user's name after it (`UserMarkPlaced` in `go/internal/place/folders.go`); `place.Slug` (and `slugOf` in `public/js/mdtext.js`) keeps it only in the name of a user's space, `SafePath` opens no other such name, and `IterPages` lists none.
 So `~alice/x` names no page: it is refused by its name alone, the same to everyone and whatever lies there, as `notes/~x` is; no spelling of it leads to `~/alice/`.
 The refusal says so, of the name alone (`NameRefusedIn`, `msgPageNameTilde`): a page or folder can't have a `~` in its name, and a personal space's pages are in `~/<name>/home/`; a page's routes (its view, history, versions and their diffs: a 400 before whose the page is is asked), a rename or a folder's move, and an assistant's tools say it alike.
 Nor does the users' folder hide a name that would be refused without it: a name in `~/` that starts with `_` or `.` is no user's, so `~/_visitor/x` is no page's name, no file in a hidden folder in it is seen (`CanSeePath`), and the task store reads no such folder as a user's.
@@ -1968,7 +1968,7 @@ To the others the link is its words.
 
 ### A group's uploads
 
-Uploads for a group's page are the group's: the file is kept in `<group>/_assets/` (`UploadPlace`, `StoreLayout.Uploads`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, also as `/uploads/<group>/<file>`, 404 for anyone else and for any other subfolder (`serveUpload`);
+Uploads for a group's page are the group's: the file is kept in `<group>/_assets/` (`UploadPlace`, `Place.Uploads`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, also as `/uploads/<group>/<file>`, 404 for anyone else and for any other subfolder (`serveUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
 A page that leaves the folder takes copies of the group's uploads it shows with it (`PlanUploads`, `MoveWithLinks`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).

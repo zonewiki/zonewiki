@@ -4,7 +4,7 @@
 // changes a function there rather than every test that reads or writes a
 // file.
 //
-// The layout is a repository per space (place.SpaceStores), each space's
+// The layout is a repository per space (a store per space), each space's
 // folder its store's: Own(user) for a personal space (~/alice/home),
 // Private(user, name) for a private one (~/alice/journal), Space(name) for
 // a made one (dev), Main (main) for the main space. The functions for what

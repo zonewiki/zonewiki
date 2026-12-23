@@ -155,7 +155,7 @@ func TestSafeSlugVerdicts(t *testing.T) {
 }
 
 // TestSpaceStoreRulesJudgeBelowTheKey: the rules a space's store is held
-// to under SpaceStores, asked of the names inside the space (as adopt's
+// to in a store per space, asked of the names inside the space (as adopt's
 // report asks them of a folder's head), are the wiki's rules of the rel
 // the key's folder leads: a page, a file in a page's folder and an
 // upload are shown; a dot or underscore folder, a name no page may have

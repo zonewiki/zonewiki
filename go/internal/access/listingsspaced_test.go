@@ -20,7 +20,7 @@ import (
 var listingsSpacedKeys = []storage.StoreKey{"main", "dev", "attic", "~/alice/home", "~/alice/journal", "~/alice/trips", "~/ghost/home"}
 
 // listingsSpacedAccess: spacesWiki with a page in each of
-// listingsSpacedKeys' folders on disk, then put on SpaceStores through
+// listingsSpacedKeys' folders on disk, then put in a store per space through
 // the split hook (as placeSpacedAccess). Skipped where the wiki is kept
 // in another store: its sibling roots are folders on disk.
 func listingsSpacedAccess(t *testing.T) *Access {
@@ -44,7 +44,7 @@ func listingsSpacedWrite(t *testing.T, ac *Access, rel, text string) {
 	mustDo(t, os.WriteFile(p, []byte(text), 0o644))
 }
 
-// Under SpaceStores the places' folders at the top are the stores' (main,
+// Where each space is a store, the places' folders at the top are the stores' (main,
 // dev, attic) as the router lists them: each one's tasks' files folder,
 // its owner, the made spaces among them, attic stray (no space's file);
 // the main space's pages are main's folder's alone.
@@ -73,7 +73,7 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	}
 }
 
-// Under SpaceStores the users' stores are listed in ~ and in each user's
+// Where each space is a store, the users' stores are listed in ~ and in each user's
 // folder there: each a place's folder with its owner; the folder of no
 // user is stray (~/ghost), a private space's store never, with its file
 // or without (~/alice/trips), as admins are told no private space's
@@ -100,7 +100,7 @@ func TestListingsSpacedUsersStores(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a private space is listed and its home is in its own
+// Where each space is a store, a private space is listed and its home is in its own
 // store, beside the personal one: never the personal folder joined with
 // its name. A note is one at the top of the personal space's store.
 func TestListingsSpacedPrivateSpaces(t *testing.T) {
@@ -203,7 +203,7 @@ func TestListingsSpacedTaskOfDevKeptInDev(t *testing.T) {
 
 // A task whose owner no store keeps (the visitor's, a private space
 // home's, the zero Owner: place.OwnerSpace's refusal, NoOwnersFolder)
-// keeps its files in no folder under SpaceStores, never
+// keeps its files in no folder in a store per space, never
 // spaces/~/_tasks/files/<id> (round 1, L2).
 func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	const id = "0a1b2c3d-0000-4000-8000-00000000cccc"
@@ -217,7 +217,7 @@ func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a list of dev's is named to no one outside dev in a
+// Where each space is a store, a list of dev's is named to no one outside dev in a
 // commit message: its registry, dev/_tasks/lists.json, is read (round 1,
 // M1), never taken for "no lists".
 func TestListingsSpacedDevListNameHidden(t *testing.T) {

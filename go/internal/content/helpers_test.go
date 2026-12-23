@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 }
 
 // testContent gives the test a content of its own, kept in a repository
-// per space (place.SpaceStores): a fresh folder made a wiki as a start
+// per space (a store per space): a fresh folder made a wiki as a start
 // makes a new one (StartFolder: main/ made and listed, the format file
 // written, its stores read by its settings), the settings testWiki
 // writes (NewIn; pages under main/secret/ are not for sharing), the main

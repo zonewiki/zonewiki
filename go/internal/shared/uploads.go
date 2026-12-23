@@ -238,9 +238,8 @@ func (sh *Shared) KeptRel(p place.Place, file string) string {
 }
 
 // UploadOf: the place and name of the upload at rel (a path in the wiki,
-// as git names it), as pagefiles.UploadRel makes one: a file straight in the shared
-// _assets/, a user's spaces/~/<user>/_assets/ or a group's
-// spaces/<group>/_assets/, by a name an upload can have. ok false for any
+// as git names it), as pagefiles.UploadRel makes one: a file straight in main/_assets/,
+// a user's ~/<user>/home/_assets/ or a group's <group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
 func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)

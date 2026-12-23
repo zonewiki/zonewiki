@@ -662,7 +662,7 @@ func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, e
 
 // LinkNewTarget: the page in the folder of the page on that a link there to
 // the missing page slug, which would be a shared one, makes instead
-// ("spaces/dev/idea" for [[idea]] on spaces/dev/notes), and the group whose
+// ("dev/idea" for [[idea]] on dev/notes), and the group whose
 // it is ("" the user's own): on is a page whose links they may point
 // elsewhere (linkingPlace), and they may make the page in its folder, on's
 // own (SharedNewOffer). Refused for anything else.

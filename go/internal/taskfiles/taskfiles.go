@@ -4,7 +4,7 @@
 // The shared tasks are in _tasks/ (tasks.json: the open ones;
 // closed.json: this month's closed; closed-YYYY-MM.json: an earlier
 // month's), a user's private ones in the same files under
-// spaces/~/<user>/_tasks/: private because they lie in their folder, like
+// ~/<user>/home/_tasks/: private because they lie in their folder, like
 // their pages. A task's file says whose it is (Task.Owner: the shared
 // owner, a user's, a group's), and a write files it there.
 //

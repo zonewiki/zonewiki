@@ -237,7 +237,7 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 // goes for user: the list its address names ("list", ListRef; a plain name
 // with "space" is that space's, as a snapshot from before addresses wrote
 // it; not where "space" is "main" or a user's own, "~/u/home", which a
-// snapshot under SpaceStores carries (APITask): the main space's and a
+// snapshot in a store per space carries (APITask): the main space's and a
 // private task's, as before; and with "private" the user's own), when user sees that list and it
 // is as private as the snapshot says it was. A private task whose list is
 // gone (or that was in none) goes to user's Inbox. A shared one whose list

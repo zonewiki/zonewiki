@@ -15,7 +15,7 @@ func TestProtectedHomesAreTheLayouts(t *testing.T) {
 		protected []string
 		not       []string
 	}{
-		{"SpaceStores", movedLinksSaidPages,
+		{"a store per space", movedLinksSaidPages,
 			[]string{"main/index", "~/alice/home/index", "dev/index", "~/alice/journal/index"},
 			[]string{"index", "main/x", "~/alice/home/x", "dev/x", "~/alice/journal/x", "~/Alice/home/index", "~/alice/Home/index"}},
 	} {

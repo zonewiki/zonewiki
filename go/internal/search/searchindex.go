@@ -461,7 +461,7 @@ func (c *IndexCache) elsewhere(sr *Search, p DocPlace, keys map[textsearch.DocKe
 func (c *IndexCache) hasFiles(sr *Search) bool { return sr.Cfg.Data != "" && c.File != "" }
 
 // groupIndexes: the folder of the groups' index files, a folder a group
-// (.zone/index/spaces/<group>/, as its pages are in spaces/<group>/).
+// (.zone/index/spaces/<group>/, as its pages are in <group>/).
 const groupIndexes = "spaces"
 
 // groupIndexDirs: the names of the folders among the groups' index files.

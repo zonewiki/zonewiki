@@ -89,8 +89,7 @@ const (
 	msgSpaceLeaveLast     message = "You are the last owner of %s: name another owner under Manage… before you leave."
 )
 
-// A made space whose name has no folder under the layout (spaces under
-// SpaceStores): never closed or reopened, as no folder of
+// A made space whose name has no folder ("spaces"): never closed or reopened, as no folder of
 // its is there to read (endOf, restoreAsk).
 const msgSpaceNoFolder message = "The space %s has no folder in this wiki, so this can't be done to it: ask an admin."
 

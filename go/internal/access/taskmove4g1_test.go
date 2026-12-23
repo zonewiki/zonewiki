@@ -19,7 +19,7 @@ import (
 )
 
 // taskMove4g1Access: an Access on two roots, the stores main and dev
-// (Data/main, Data/dev under place.SpaceStores, each its own repository),
+// (Data/main, Data/dev in a store per space, each its own repository),
 // alice in the group dev, bob in none; the shared tasks s1 and m1 kept in
 // main's file, written by alice. Skipped without git, or where the wiki
 // is kept in another store (one store whole).

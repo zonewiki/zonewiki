@@ -1,6 +1,6 @@
 // Package reformat: the format step's pure parts (design-6c): the plan
 // that says where each path of a wiki in the old layout (oldlayout.go)
-// goes in the new one (place.SpaceStores), and the rewrites of texts and
+// goes in the new one (a store per space), and the rewrites of texts and
 // state files made by it. It reads no tree itself: the command
 // (go/format.go) hands it the settings and the old head's files.
 package reformat
@@ -142,7 +142,7 @@ func (pl *Plan) checkRenames(places []place.Place) Refused {
 // is another's, case folded: the stores' folders sit side by side at the
 // root (the main space's main among them), and a file system that folds
 // case would take two such for one. What else the new root holds (.zone,
-// .zone-format) no key can be: SpaceStores has no folder for a name
+// .zone-format) no key can be: a store per space has no folder for a name
 // with a dot or a capital (key). The main space's folders and the rest
 // the switch moves into the archive are gone from the root by then: no
 // key is held against them.
@@ -279,7 +279,7 @@ func (pl *Plan) moved(rel string) (key, folder, rest string, ok bool) {
 }
 
 // key: the store's key of the space p under the new layout, renamed as
-// the run says; false where SpaceStores has no folder for it (a space
+// the run says; false where a store per space has no folder for it (a space
 // spaces, a private space home). Not what stops a reserved name: groups
 // and home have keys; table refuses those not renamed.
 func (pl *Plan) key(p place.Place) (string, bool) {

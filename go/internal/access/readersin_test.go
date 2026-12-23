@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/store"
 )
 
-// SettingsPlaceOf reads every rel as PlaceOf does under SpaceStores,
+// SettingsPlaceOf reads every rel as PlaceOf does in a store per space,
 // but for the wiki's guide, which it reads as the main space's.
 func TestSettingsPlaceSameAsPlaceOf(t *testing.T) {
 	ac := placeSpacedAccess(t)

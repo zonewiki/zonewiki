@@ -2,8 +2,8 @@ package web
 
 // A render's links resolve through place/links.go from a From of the
 // text's page (design-6b, 6b2a): wikilinks, their missing links, the
-// sources, and the hrefs a browser would take out of the space. Under
-// SpaceStores only where the From is handed in: no access answer of that
+// sources, and the hrefs a browser would take out of the space. where each space is a store
+// only where the From is handed in: no access answer of that
 // layout is asked here (6b5).
 
 import (
@@ -20,13 +20,13 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// renderLinksFrom: FromPage of rel under SpaceStores, failing the test
+// renderLinksFrom: FromPage of rel in a store per space, failing the test
 // where it is no one's.
 func renderLinksFrom(t *testing.T, rel string) place.From {
 	t.Helper()
 	f, ok := place.FromPage(rel)
 	if !ok {
-		t.Fatalf("FromPage(SpaceStores, %q): no one's", rel)
+		t.Fatalf("FromPage(%q): no one's", rel)
 	}
 	return f
 }
@@ -39,7 +39,7 @@ func renderLinksWiki(t *testing.T, pages map[string]string) (*Server, *shared.Re
 	return web(wk), &shared.Req{User: asker.User("alice")}
 }
 
-// Under SpaceStores a wikilink resolves from its page's space: a bare one
+// Where each space is a store, a wikilink resolves from its page's space: a bare one
 // in it ([[../x]] a name there, never a climb), a "/"-led one in the
 // space it names; one that names no space, or a bare one from no space
 // or from no one's page, is its label alone.
@@ -88,7 +88,7 @@ func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
 
 // renderFrom: the From of o's page's file (Rel) over its name (Page),
 // else of Folder's space at its top, else FromNowhere; the zero From for
-// a page or a folder no one's under SpaceStores.
+// a page or a folder no one's in a store per space.
 func TestRenderLinksRenderFrom(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -104,12 +104,12 @@ func TestRenderLinksRenderFrom(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := renderFrom(c.o); got != c.want {
-			t.Errorf("renderFrom(SpaceStores, %+v) = %+v; want %+v", c.o, got, c.want)
+			t.Errorf("renderFrom(%+v) = %+v; want %+v", c.o, got, c.want)
 		}
 	}
 }
 
-// renderMd from a From handed in (renderMdFrom), under SpaceStores: the
+// renderMd from a From handed in (renderMdFrom), in a store per space: the
 // text's wikilinks resolve from it and refused hrefs (a markdown link's,
 // a raw HTML one's) have no target; from a page no one's (the zero From)
 // every page's href is refused.

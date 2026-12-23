@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// moveChangedWiki: a linksDoors wiki on SpaceStores with history, whose
+// moveChangedWiki: a linksDoors wiki in a store per space with history, whose
 // next sequence finds ops/o changed by hand once its intent is written:
 // a move from dev into ops, which re-points ops/o in its first part, is
 // then refused as changed meanwhile, nothing moved.
@@ -61,8 +61,8 @@ func TestRenameDialogSaysAMoveChangedMeanwhile(t *testing.T) {
 }
 
 // A folder's move refused likewise sends the folder back to its Move
-// folder… dialog with the code, which the folder view offers under
-// SpaceStores too (FolderTargets asks the layout's folder of each
+// folder… dialog with the code, which the folder view offers where each space is a store
+// too (FolderTargets asks the layout's folder of each
 // space) and says the refusal in the same fixed words.
 func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 	d := moveChangedWiki(t, map[string]string{"dev/f/c": "# C\n", "ops/o": "[[{dev/f/c}]]\n"})

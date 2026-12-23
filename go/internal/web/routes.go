@@ -117,7 +117,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 
 func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.StatusBadRequest) }
 
-// typedSlug: the slug a page's typed name says (the layout's Slug); "" too
+// typedSlug: the slug a page's typed name says (place.Slug); "" too
 // for a space's key followed by nothing a slug keeps ("dev/!!!"), which
 // Slug gives as the key alone: a space's folder, no page's name.
 func (sv *Server) typedSlug(typed string) string {
@@ -861,7 +861,7 @@ func (sv *Server) noteTasks(rq *shared.Req, n int, ids json.RawMessage) ([]*acce
 // one) is going that refs names (a JSON list of a list ref or null per
 // text, or null or nothing: none): for a ref, the From of the owner the
 // task put in that list by the user would have (Tasks.ListOwner, as Save
-// reads it, a new task's general not made yet too) under the layout l,
+// reads it, a new task's general not made yet too),
 // from no space where it names no list they see; nil for null. False
 // where refs is not such a list.
 func (sv *Server) noteLists(rq *shared.Req, tasks []*access.Task, refs json.RawMessage) ([]*place.From, bool) {
@@ -888,7 +888,7 @@ func (sv *Server) noteLists(rq *shared.Req, tasks []*access.Task, refs json.RawM
 
 // notesOf: texts as renderNotes takes them, each from the From its list
 // gives (lists, noteLists; nil or none: not given), else from the owner's
-// space of its task under the layout l (place.FromOwner), from no space
+// space of its task (place.FromOwner), from no space
 // where it has none (nil).
 func notesOf(texts []string, tasks []*access.Task, lists []*place.From) []noteText {
 	out := make([]noteText, len(texts))

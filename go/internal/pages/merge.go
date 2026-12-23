@@ -269,7 +269,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 }
 
 // placesScope: the folders of the places others' files may lie in
-// uncommitted (CommitOthersDrafts) under the layout l: all but the main
+// uncommitted (CommitOthersDrafts): all but the main
 // space's folder.
 func placesScope() storage.Scope {
 	return storage.Whole().But(place.MainFolder())

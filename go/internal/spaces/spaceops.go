@@ -9,8 +9,7 @@
 // the space from anyone, or shows it to anyone new, is asked first
 // (AskError), and so are closing it and reopening it.
 //
-// A space's name is its folder (dev/, a repository of its own; spaces/dev/
-// in a wiki kept whole) and the path its history is read under, so
+// A space's name is its folder (dev/, a repository of its own where each space is a store) and the path its history is read under, so
 // it is taken for good (SpaceNameTaken): a closed space keeps its file,
 // with ended = yes, its list as it stood (ListOf) and everything in it, and
 // nobody opens it, until an owner of it or an admin reopens it
@@ -62,7 +61,7 @@ func peopleSaid(names []string) fmt.Stringer {
 }
 
 // managedPlace: the place of the space name as managing it asks: the main
-// space's for main (the wiki outside spaces/), a made space's for a name
+// space's for main (main/), a made space's for a name
 // one can have (SpaceName); ok false for any other name.
 func managedPlace(name string) (place.Place, bool) {
 	switch {
@@ -108,9 +107,8 @@ func newSpaceNameOf(text string) (string, error) {
 }
 
 // SpaceNameTaken: no new space may have the name, for good: a space has it
-// or had it (its file, which an end keeps), a folder lies under it in
-// spaces/ (FolderLies: in a store per space anything at its place on the
-// disk), the history holds anything under <name>/, a connection's
+// or had it (its file, which an end keeps), a folder lies under it
+// (FolderLies: in a store per space anything at its place on the disk), the history holds anything under <name>/, a connection's
 // limit or a watch names it, or an open intent or an adopt cut off holds
 // it (keyHeld). What the history holds there is read by who is in the
 // space of that name (HistoryPlaceOf), so a new space on such a name would
@@ -850,7 +848,7 @@ func (sps *Spaces) spaceFolderHolds(name string) bool {
 func (sps *Spaces) TakesFolders() bool { return sps.KeptWhole() }
 
 // spacePathOtherCase: a folder holding something, or a file, lies at a
-// part of the path rel in another case (spaces/Barn for spaces/barn), as
+// part of the path rel in another case (Barn for barn), as
 // the store lists them; a listing that fails is one.
 func (sps *Spaces) spacePathOtherCase(rel string) bool {
 	ctx, parent := context.Background(), ""

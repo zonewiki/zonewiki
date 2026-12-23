@@ -15,7 +15,7 @@ func typedClimbSaid(typed string) string {
 	return strconv.Quote(strings.TrimSpace(typed)) + " can't be a page's or folder's name"
 }
 
-// Under SpaceStores a folder's move to a typed path the layout slugs to
+// Where each space is a store, a folder's move to a typed path the layout slugs to
 // nothing (a climb, "." or "..", or "!!!") is a 400 saying so, quoting
 // the path, and moves nothing: never slugged into another folder (x/../g
 // as x/g).

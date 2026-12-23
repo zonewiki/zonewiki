@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Under SpaceStores the Users tab marks a user Private where any of their
+// Where each space is a store, the Users tab marks a user Private where any of their
 // private stores holds a page (their home or another private space), as
 // the users' folders' keys UserFoldersHeld gives (~/alice/home); the
 // Remove dialog names the folder all their private stores lie in (~/bob/,

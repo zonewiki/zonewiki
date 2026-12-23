@@ -15,7 +15,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// lastChangeTableSplit: pages on the stores main and dev (place.SpaceStores,
+// lastChangeTableSplit: pages on the stores main and dev (a store per space,
 // each its own repository whose first commit, Zonewiki's, holds its pages,
 // their files' time lastChangeTableOld, as the format's stage keeps it),
 // alice and bob its users. Skipped without git, or where the wiki is kept

@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// On two roots (Data/main, Data/dev under place.SpaceStores, each its
+// On two roots (Data/main, Data/dev in a store per space, each its
 // own repository) a task file at head is read from its own store's
 // newest version; one in no store is new since, never "can't say"; a
 // commit's task files are read in the store that has the commit.
@@ -54,8 +54,8 @@ func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
 	}
 }
 
-// r5MarkSplit: test tasks on two roots (Data/main, Data/dev under
-// place.SpaceStores), each store holding its first commit. Skipped
+// r5MarkSplit: test tasks on two roots (Data/main, Data/dev
+// where each space is a store), each store holding its first commit. Skipped
 // without git, or where the wiki is kept in another store.
 func r5MarkSplit(t *testing.T) *Tasks {
 	t.Helper()

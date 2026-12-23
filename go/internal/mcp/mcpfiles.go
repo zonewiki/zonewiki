@@ -144,8 +144,8 @@ func (tl *Tools) uploadData(isBase64 bool, text, encoded string) ([]byte, error)
 	return data, nil
 }
 
-// UploadMarkdown: the markdown that links the upload name of owner under
-// the layout l: an image shown, any other file linked; written for page's
+// UploadMarkdown: the markdown that links the upload name of owner:
+// an image shown, any other file linked; written for page's
 // text, where the link is relative from page's file when owner keeps
 // page's uploads (PageUploadURLIn), else the file's address (a task's file: page is its
 // id, which no page's link is written for; no page).

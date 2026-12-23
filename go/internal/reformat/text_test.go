@@ -43,7 +43,7 @@ func reformatLinksFound(text string) (wikilinks, hrefs []string) {
 }
 
 // The property of settled 1 over every link form: moved(resolve(oldFrom,
-// old)) == resolve(SpaceStores, new), from a page of each space; a link
+// old)) == resolve(as kept, new), from a page of each space; a link
 // left is one whose old side resolves to nothing or to an orphan, and its
 // text is as written.
 func TestReformatLinksResolveToMoved(t *testing.T) {

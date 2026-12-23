@@ -115,7 +115,7 @@ func x3GrepRefusesWhereTheStoreCantList(t *testing.T) {
 	*fail = ""
 }
 
-// Under SpaceStores a search while the store table refuses (a start's
+// Where each space is a store, a search while the store table refuses (a start's
 // TakeFolder before its scan) is refused, never "no hits": what it would
 // read can't be listed.
 func TestGrepRefusedStoreTable(t *testing.T) {

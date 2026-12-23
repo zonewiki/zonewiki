@@ -241,7 +241,7 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 	}
 }
 
-// An import under SpaceStores asks the home's link (importLink) before
+// An import in a store per space asks the home's link (importLink) before
 // it makes the home (importHome, its own commit): an index whose name no
 // link inside the space can write ("%2e" climbs in a browser) is refused
 // with nothing made, the space's home not created either (fix 2's order;
@@ -279,7 +279,7 @@ func TestImportAsksTheLinkBeforeTheHome(t *testing.T) {
 	}
 	for slug, want := range map[string]string{"dev/v/a": "v/a", "dev/v/a%2eb": "", "x": "", "ops/x": "/ops/x"} {
 		if got, ok := opts.Link(slug); got != want || ok != (want != "") {
-			t.Errorf("SpaceStores Link(%q) = %q, %v; want %q", slug, got, ok, want)
+			t.Errorf("a store per space: Link(%q) = %q, %v; want %q", slug, got, ok, want)
 		}
 	}
 }

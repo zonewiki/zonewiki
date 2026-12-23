@@ -33,7 +33,7 @@ type DeletedPage struct {
 
 // movedOut: the page p went away from its place: deleted, or renamed into
 // another place, as the history reads the two names (HistoryPlaceOf: a
-// page of private/<user>/ moved to spaces/~/<user>/ left the main space);
+// page of ~/<user>/home/ renamed into main/ left the user's space);
 // judged as it is asked, so a change of the users counts at once.
 func (pg *Pages) movedOut(p DeletedPage) bool {
 	return p.to == "" || pg.HistoryPlaceOf(p.Slug) != pg.HistoryPlaceOf(p.to)

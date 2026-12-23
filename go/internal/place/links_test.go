@@ -214,7 +214,7 @@ func TestLinkCandidatesInOrder(t *testing.T) {
 	}
 }
 
-// The space an owner's tasks are in under SpaceStores, their text's From:
+// The space an owner's tasks are in in a store per space, their text's From:
 // the shared ones main, a user's their personal space, a private space's
 // and a group's their own; none for the zero Owner or an owner no space
 // is.
@@ -272,7 +272,7 @@ func TestFromOwnerIsTheOwnersSpace(t *testing.T) {
 	}
 }
 
-// A wikilink is a name, never a path that climbs: under SpaceStores its
+// A wikilink is a name, never a path that climbs: in a store per space its
 // ".." names are slugged away and it stays in the from's space (its
 // written name, holding them, is no candidate), even where a page of
 // the climbed-to rel exists. Decided in round 1 of 6b1's review: only a

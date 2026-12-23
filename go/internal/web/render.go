@@ -34,7 +34,7 @@ import (
 // slugs: the wiki's pages (nil: the request's, MayBeThere: a page that
 // couldn't be listed is linked as one there, never as missing). f: where the text's links
 // resolve from (place.ResolveLink: the written name where it is a page,
-// else its slug); a link it names no page by (under SpaceStores a space
+// else its slug); a link it names no page by (in a store per space a space
 // no one's, a bare link from no space; the zero From) is its label alone.
 // markFrom: the page the text is on, for what is marked ("" for none, a
 // task's notes, a page's sources): a link to a missing page carries it as
@@ -174,7 +174,7 @@ type RenderOpts struct {
 	TOC                *[]render.TOCEntry // where the ## and ### headings go, for the side column (railToc); nil: not wanted
 	Links              *[]string          // where the page's link and image targets go, for its Files (pageFiles); nil: not wanted
 	// Rel: the file whose text is rendered, as it was named at that version
-	// ("spaces/dev/x.md"; a revision's the rel it had then), whose own
+	// ("dev/x.md"; a revision's the rel it had then), whose own
 	// space's uploads its relative upload links name (uploadLinks); "": no
 	// page's text, every relative link left as written. Not derived from
 	// Page: a revision's text has a Rel and no Page (its rel then, not the
@@ -219,8 +219,8 @@ func hrefRefuser(from place.From) func(href string) bool {
 	return func(href string) bool { return place.RefusesHref(from, href) }
 }
 
-// renderFrom: where the links of o's text resolve from under the layout
-// l, read of the store by the caller for this render: the page of its
+// renderFrom: where the links of o's text resolve from:
+// the page of its
 // file (o.Rel, "dev/x.md"), else of its name (o.Page); else the space of
 // o.Folder, at its top; else FromNowhere. The zero From for a page or
 // folder no one's, which resolves nothing.
@@ -341,7 +341,7 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool)
 
 // taskTexts: the notes (comments: the comments) of tasks as renderNotes
 // takes them, in the tasks' order, each from its task's owner's space
-// under the layout l (place.FromOwner).
+// (place.FromOwner).
 func taskTexts(tasks []*access.Task, comments bool) []noteText {
 	var out []noteText
 	for _, t := range tasks {

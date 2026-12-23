@@ -17,7 +17,7 @@ import (
 )
 
 // ResolveUploadIn: the file of p's uploads that href, a link's target on the
-// page kept at pageRel (its path in the wiki as the layout l keeps it,
+// page kept at pageRel (its path in the wiki,
 // "dev/recipes/soup.md", a main page's "main/…")
 // whose place is p, reaches: ok only where href, walked from the page's
 // folder, ends in p's own uploads' folder (UploadRel(p, name)) with name

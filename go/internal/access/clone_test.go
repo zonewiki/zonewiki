@@ -17,7 +17,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// cloneJudgeAccess: spacesWiki on SpaceStores with clone = yes: dev made
+// cloneJudgeAccess: spacesWiki in a store per space with clone = yes: dev made
 // (alice owns, bob writes, frank reads, vera, a viewer, and carol,
 // disabled, write), garden ended (alice owns, bob writes), broken a space
 // file that can't be read, alice's private space journal with its file;

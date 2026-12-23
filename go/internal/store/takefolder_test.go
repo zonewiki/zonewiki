@@ -66,7 +66,7 @@ func takeFolderScan(t *testing.T, st *Store) error {
 	return err
 }
 
-// Under SpaceStores the keys are read from the folders and judged by the
+// Where each space is a store, the keys are read from the folders and judged by the
 // registry, one row per line of design-6e's section 3.
 func TestTakeFolderKeysFromFolders(t *testing.T) {
 	for _, c := range []struct {

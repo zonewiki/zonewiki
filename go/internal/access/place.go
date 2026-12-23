@@ -172,7 +172,7 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 // l (TaskFilesFolder's _assets); ok false for an id that is no folder's
 // name, and for an owner no store keeps (OwnerFolder's NoOwnersFolder: the
 // visitor's, a private space home's), which keeps none: never
-// spaces/~/_tasks/files/<id>.
+// ~/_tasks/files/<id>.
 func taskFilesKept(owner Owner, id string) (string, bool) {
 	folder, named := place.TaskFilesFolder(owner, id)
 	if place.OwnerFolder(owner) == place.NoOwnersFolder {
@@ -625,7 +625,7 @@ func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool)
 }
 
 // addressedFolder: the folder of the space an address names (the
-// layout's AddressedFolder): false where it is no space's store ("main",
+// place.AddressedFolder): false where it is no space's store ("main",
 // "~alice/home", "Dev"), and for a name ending in "/" ("~alice/" would
 // read as ~/alice/home), never taken for another address.
 func (ac *Access) addressedFolder(name string) (string, bool) {
@@ -695,7 +695,7 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	if g, ok := owner.Group(); ok {
 		return SpacePlace(g)
 	}
-	// The layout's OwnerFolder: also the visitor's ("_visitor"), an "@" name and a private space home, which no store
+	// place.OwnerFolder: also the visitor's ("_visitor"), an "@" name and a private space home, which no store
 	// keeps, are no one's (the zero Place), never a user's.
 	if place.OwnerFolder(owner) == place.NoOwnersFolder {
 		return place.Place{}

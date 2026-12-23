@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// Under SpaceStores the API's task says the space its texts' links
+// Where each space is a store, the API's task says the space its texts' links
 // resolve from (place.OwnerSpace) for every task that has one: the main
 // space's and a user's own too; none for an owner of no space.
 func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
@@ -59,7 +59,7 @@ func TestTasksByID6b2c(t *testing.T) {
 	}
 }
 
-// A snapshot of a task as the API gave it under SpaceStores names its
+// A snapshot of a task as the API gave it in a store per space names its
 // links' space ("main", "~/u/home"), not the space its task is in: a task
 // whose list is gone goes to the main space for those, as a snapshot
 // without "space" does (a user's own task where the user has no private

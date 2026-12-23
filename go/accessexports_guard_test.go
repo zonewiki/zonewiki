@@ -137,7 +137,7 @@ var accessForDoors = []string{
 	// space's link leads to is the layout's, so asked of Access, not of
 	// the place alone): the switcher's menu of private spaces.
 	"Access.HomeURL",
-	// The rules a space's store is held to under SpaceStores, by which zonewiki
+	// The rules a space's store is held to in a store per space, by which zonewiki
 	// space adopt's report judges the paths a space would never show (design-8 4.6).
 	"Access.SpaceStoreRules",
 	// Methods of place.Place and people.Settings at 49b92dcc moved onto

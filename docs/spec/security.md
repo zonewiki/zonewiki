@@ -452,7 +452,7 @@ A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/internal/access/place.go` with package place, `go/internal/place` (what a place is), `go/internal/access/membership.go` (who is in one) and `go/internal/access/placewords.go` (how a place is said and shown); `go/internal/access/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
 Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`Place.Shared`, `Place.Personal`, `Place.ForMembers`), who sees it (`Sees`, `Own`, `Theirs`, `Within`),
-where it keeps its pages, its home page, its uploads and its search index (the layout's `Folder`, `Home`, `Uploads`: `Layout().Folder(p)`; `Place.IndexName`),
+where it keeps its pages, its home page, its uploads and its search index (`Place.Folder`, `Home`, `Uploads`; `Place.IndexName`),
 who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`Place.Author`, `Place.ListsOwner`, `EveryReaderAsk`).
 It says a place in words or marks with a function of `go/internal/access/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `PlaceSign`, `SignedText`, `PlaceMark`, `GroupTitle`, `LinkMark`, `FolderLabel`, `PlaceCrumb`, `HomeText`, `NewFrom` for a link to a new page),
 and hands it to the templates and the browser's code, which draw the marks themselves, as `MarkedAs` tells it.
@@ -1065,7 +1065,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/store/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
-Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"spaces/~/alice/_assets/K\303\274ndigung.pdf"`).
+Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"~/alice/home/_assets/K\303\274ndigung.pdf"`).
 That text, read as a path, starts with no private folder, so Changes would show other users' private files, groups' files and the folders of lists for some so named to everyone.
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
@@ -1090,7 +1090,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   Where each space has its repository, so is one of a space the wiki still has whose repository is missing or can't be opened, but for the URL, which is hidden: "main/dev/Plan (x)" and "main/x dev/Plan (x)" are read whole by who isn't in dev.
   That is so on reading alone: a message lands judged by the settings, which still name the space.
   What stands before the name stays, also where it tells the page's title: `[Plan (wombat)](dev/plan)`, "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
-  Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.StoreLayout.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, in the message and in its Source, through `CommitSaid`.
+  Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, in the message and in its Source, through `CommitSaid`.
   In such a name a word of another space ("dev/plan" in `main/dev/plan`, a page of the main space) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.
   A folder reads as a page does, so the words tell nothing of what moved: "Move ~/alice/home/how to quit/ to main/notes/x/" reads "Move a private page to main/notes/x/", as "Rename ~/alice/home/how to quit to main/notes/plan" reads "Rename a private page to main/notes/plan".
   A user's or a group's own folder (`dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
@@ -1100,7 +1100,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   Tests: `TestHideNames` in `go/internal/access/access_test.go` (the names, the folders, several in one message);
   `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
   `TestLogOfFoldersKnowsTheOtherFiles` and `TestLogInAFolderTakesAFolderOnly` in `go/internal/store/gitstore_test.go` (the files listed for some paths, held against git's own).
-- **Where a wiki is kept in a store per space, a message names no other place's page as it lands** (`otherStoresNamed` in `go/internal/store/land.go`, `place.StoreLayout.HideOtherStores`).
+- **Where a wiki is kept in a store per space, a message names no other place's page as it lands** (`otherStoresNamed` in `go/internal/store/land.go`, `place.HideOtherStores`).
   A summary someone wrote, and an assistant's `Source` trailer, land with each path of a place the settings name other than the landing store (a space, one made but not written yet too, a user's private space or folder, `~/bob` alone too), and each URL holding an address of one, replaced as the read side shows it to a reader who sees that store alone ("a private page", "a group's page").
   Each word is judged by itself and as its path reads cleaned, so `main/../dev/x` is dev's, and `dev/plan` in `main/dev/plan` or `~/alice/home/x` inside a path of main is hidden as anywhere.
   The rest of the line goes with it, as on the read side, so nothing of an odd name lands ("Taken from ops/Plan (wombat) (MCP)" lands as "Taken from a group's page"); but for a word inside the name of a file the commit itself writes, moves or commits, or of a folder of one.

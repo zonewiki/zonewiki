@@ -202,7 +202,7 @@ func ArchivePath(key string, at int64) string {
 	return archiveDir + "/" + strings.ReplaceAll(key, "/", "-") + "-" + strconv.FormatInt(at, 10)
 }
 
-// storeKey: whether key is a store's key under SpaceStores, read as
+// storeKey: whether key is a store's key in a store per space, read as
 // place reads one (main, a space, ~/<user>/<private space>).
 func storeKey(key string) bool {
 	k, inner, ok := place.StoreOf(key + "/x")

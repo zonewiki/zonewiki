@@ -1,7 +1,7 @@
 package store
 
 // The wiki's landings through the router (OpenPages, LandWrites' For) on
-// two repositories, main and dev (perRepoStore: place.SpaceStores,
+// two repositories, main and dev (perRepoStore: a store per space,
 // sibling folders): a landing reaches its space's repository, its hook
 // hears the wiki's rels and the repository; one across the two is
 // refused whole; drafts and their co-writers stay each repository's.

@@ -25,9 +25,9 @@ import (
 // ---- where the files are ----
 
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
-// wiki itself for the shared tasks, taskmodel.SharedOwner()), such as
-// spaces/~/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
-// and spaces/<group>/_tasks/ for a group's (taskmodel.SpaceOwner).
+// main/ for the shared tasks, taskmodel.SharedOwner()), such as
+// ~/<user>/home/_tasks/ for a user's private ones (taskmodel.UserOwner)
+// and <group>/_tasks/ for a group's (taskmodel.SpaceOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
 func (s *Store) Dir(owner Owner) string {
 	return filepath.Join(s.Root(), s.Folder(owner), DirName)

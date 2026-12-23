@@ -424,7 +424,7 @@ var CommittedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 // --name-only's names), each a field of its own. With -z a name is the
 // file's own, whatever it holds; without it git quotes a name with a byte
 // outside ASCII, a quote, a backslash or a control character
-// ("spaces/~/alice/K\303\274ndigung.pdf"), which read as a path is another
+// ("~/alice/home/K\303\274ndigung.pdf"), which read as a path is another
 // one: it named no private folder, and Changes showed it to everyone.
 type LogRecord struct {
 	Head   string

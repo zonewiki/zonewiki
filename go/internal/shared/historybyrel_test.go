@@ -15,7 +15,7 @@ import (
 )
 
 // historyByRelShared: a wiki on two roots, the stores main and dev
-// (Data/main, Data/dev under place.SpaceStores, each its own repository
+// (Data/main, Data/dev in a store per space, each its own repository
 // holding its first commit), with a page in each and a file at the top,
 // in no store; then b's second version landed in dev; and the head of
 // each store. Skipped without git, or where the wiki is kept in another
@@ -121,7 +121,7 @@ func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 	}
 }
 
-// A file in no store (at the top, under SpaceStores) answers as a page
+// A file in no store (at the top, in a store per space) answers as a page
 // that isn't there: never committed, no diff to tell.
 func TestHistoryByRelSharedAnswersNoOnesRelAsNoPage(t *testing.T) {
 	sh, _, _ := historyByRelShared(t)

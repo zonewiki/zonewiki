@@ -29,7 +29,7 @@ func linkMissesAsked6b2b(seen, pages []string) (sees, isPage func(string) bool, 
 	return sees, isPage, asked
 }
 
-// Under SpaceStores (a From handed in) a link's rel is asked of sees
+// Where each space is a store, (a From handed in) a link's rel is asked of sees
 // before anything else: one the reader may not see is never reported and
 // no page there is asked of. A wikilink is missing where no candidate is
 // a page; one that names no space, an href above the space's top, is

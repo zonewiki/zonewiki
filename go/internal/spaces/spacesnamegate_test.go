@@ -20,7 +20,7 @@ import (
 )
 
 // spacesNameGateWiki: test spaces holding the probe's places
-// (probetest.Lay) on SpaceStores with git, and the probe's look set as
+// (probetest.Lay) in a store per space with git, and the probe's look set as
 // their store's, as pages' nameRefusalPages.
 func spacesNameGateWiki(t *testing.T) (*spacesTestWiki, *probetest.Probe) {
 	t.Helper()

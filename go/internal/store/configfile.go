@@ -382,7 +382,7 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
 // taken over old, those in effect. A wiki with users is named
-// and stays so: its users' spaces/~/ and the made spaces stay theirs,
+// and stays so: its users' ~/ folders and the made spaces stay theirs,
 // whatever the file says besides (a wiki password). One not named yet
 // keeps its password until it is named: without it, whoever reaches
 // /setup first would name it, which only a restart takes, on purpose,

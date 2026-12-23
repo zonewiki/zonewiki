@@ -23,12 +23,9 @@ type UnsavedFile struct {
 // UnsavedKept: how long a folder stays its uploader's without a task.
 const UnsavedKept = 30 * 24 * time.Hour
 
-// UploadRel: file in a place's uploads under the layout l, as its path
-// in the wiki ("spaces/dev/_assets/a.png", under SpaceStores
-// "dev/_assets/a.png"), and as its address: a task's files' at the wiki's
-// top whichever space keeps them (keptRel says where), under SpaceStores
-// none (its files' one rel is their owner's, KeptFolder); "" for no
-// one's, which keeps none.
+// UploadRel: file in a place's uploads, as its path in the wiki
+// ("dev/_assets/a.png"); none for a task's (its files' one rel is their
+// owner's, KeptFolder); "" for no one's, which keeps none.
 func UploadRel(p place.Place, file string) string {
 	folder, ok := p.Uploads()
 	if !ok {
@@ -41,7 +38,7 @@ func UploadRel(p place.Place, file string) string {
 // it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
 // link and a bracket may ("My Deck (v2).pdf"); a personal space's by its
 // name (/spaces/~alice/_assets/…, AddressFolder), where it is kept in
-// spaces/~/alice/_assets/. "" for no one's, which keeps none. It builds
+// ~/alice/home/_assets/. "" for no one's, which keeps none. It builds
 // the older form, which the writers keep until 6c moves them to the
 // /uploads/ form (UploadAddressURL).
 func UploadURL(p place.Place, file string) string {

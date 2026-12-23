@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// R7f: the uploads' rels and links read under SpaceStores.
+// R7f: the uploads' rels and links read in a store per space.
 
 func TestSpacedCallersUploadRel(t *testing.T) {
 	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
@@ -63,17 +63,17 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 	} {
 		name, ok := ResolveUploadIn(c.p, c.pageRel, c.href)
 		if ok != c.ok || ok && name != "x.png" {
-			t.Errorf("SpaceStores: ResolveUploadIn(%v, %q, %q) = %q, %v; want ok %v", c.p, c.pageRel, c.href, name, ok, c.ok)
+			t.Errorf("a store per space: ResolveUploadIn(%v, %q, %q) = %q, %v; want ok %v", c.p, c.pageRel, c.href, name, ok, c.ok)
 		}
 		if c.href != "_assets/x.png" {
 			continue // a link written from the page's folder: its own, below
 		}
 		if href, ok := UploadHref(c.p, c.pageRel, "x.png"); ok != c.ok || ok && href != "_assets/x.png" {
-			t.Errorf("SpaceStores: UploadHref(%v, %q) = %q, %v; want ok %v", c.p, c.pageRel, href, ok, c.ok)
+			t.Errorf("a store per space: UploadHref(%v, %q) = %q, %v; want ok %v", c.p, c.pageRel, href, ok, c.ok)
 		}
 	}
 	if got := PageUploadURLIn(dev, "dev/sub/a", "x.png"); got != "../_assets/x.png" {
-		t.Errorf("SpaceStores: PageUploadURLIn = %q", got)
+		t.Errorf("a store per space: PageUploadURLIn = %q", got)
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// linksReadersWiki: a wiki on SpaceStores (main, dev, ops, alice's home,
+// linksReadersWiki: a wiki in a store per space (main, dev, ops, alice's home,
 // each its store and folder) with alice in dev and ops, carol in dev, bob
 // in ops, for the readers rule of the links a move writes.
 func linksReadersWiki(t *testing.T) *Pages {
@@ -27,8 +27,8 @@ func linksReadersWiki(t *testing.T) *Pages {
 }
 
 // A page moved to another space, its links rebased under the readers
-// rule with who sees which place asked (design-6b, Moves; 6b5): under
-// SpaceStores a bare wikilink names its old space ("/dev/plan") where
+// rule with who sees which place asked (design-6b, Moves; 6b5): where each space is a store
+// a bare wikilink names its old space ("/dev/plan") where
 // everyone who sees the new space sees the old one (alice's home), and
 // is its words alone where not (ops: bob; main: everyone), naming no
 // space (rebaseLinks); a relative href into the old space

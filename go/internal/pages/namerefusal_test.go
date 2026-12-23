@@ -20,7 +20,7 @@ import (
 )
 
 // nameRefusalPages: a test's Pages holding the probe's places
-// (probetest.Lay) on SpaceStores with git, a folder main/sub with a page
+// (probetest.Lay) in a store per space with git, a folder main/sub with a page
 // to move, and the probe's look set as its store's.
 func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 	t.Helper()

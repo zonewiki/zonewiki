@@ -78,7 +78,7 @@ func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 	}
 }
 
-// user remove on a wiki kept under SpaceStores names alice's personal
+// user remove on a wiki kept in a store per space names alice's personal
 // space's folder and each private space's beside it that holds a page,
 // as the store lists them (the glue around userSpacesBeside): none of
 // bob's.

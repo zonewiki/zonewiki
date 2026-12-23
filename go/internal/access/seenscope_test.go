@@ -32,7 +32,7 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	}
 }
 
-// Under SpaceStores the places whose pages user sees are the stores at
+// Where each space is a store, the places whose pages user sees are the stores at
 // the top they see (main, dev) and their own below ~ (SeenFolders), and
 // the pages listed for them (SeenPagesStrict) are those of these alone,
 // each store's top pages too: never attic's, nor ghost's; for a
@@ -69,7 +69,7 @@ func TestSeenPagesStrictAcrossStores(t *testing.T) {
 	}
 }
 
-// Under SpaceStores every page of a store whose place user sees is one
+// Where each space is a store, every page of a store whose place user sees is one
 // they find, whatever its name (a page named spaces, a guide, one a guide
 // pulls in): so SeenScope takes each such store whole, with no list of
 // pages to leave out.

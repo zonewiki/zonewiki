@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Under SpaceStores an import into alice's private space journal goes
+// Where each space is a store, an import into alice's private space journal goes
 // into its own store, ~/alice/journal: ImportFolder names the folder
 // there, the import is taken and its pages land in that store's folder,
 // none at the top or in main. A space spelled otherwise (Journal) or a
@@ -88,7 +88,7 @@ func importR7hLand(t *testing.T, wk *wiki.Wiki, user access.Asker, folder string
 	}
 }
 
-// Under SpaceStores a typed folder with a climb ("." or "..") or one
+// Where each space is a store, a typed folder with a climb ("." or "..") or one
 // that slugs to nothing ("!!!") is refused, quoting what was typed: never
 // the zip's folder instead, nor the name slugged without the climb
 // (main/dev/notes).

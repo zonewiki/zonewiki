@@ -13,7 +13,7 @@ import (
 // R7f: the task files' folders and paths as the wiki's layout files
 // them.
 
-// spacedCallersTasks: a test wiki on SpaceStores (main, dev,
+// spacedCallersTasks: a test wiki in a store per space (main, dev,
 // ~/alice/home), with files written at their rels below Data.
 func spacedCallersTasks(t *testing.T, files ...string) *Tasks {
 	t.Helper()
@@ -63,10 +63,10 @@ func TestSpacedCallersTaskFilesHome(t *testing.T) {
 	dev := &access.Task{ID: id, Owner: taskmodel.SpaceOwner("dev")}
 	tk := spacedCallersTasks(t)
 	if got, ok := tk.taskFilesHome(id, "", dev); !ok || got != "dev/_tasks/files/t1" {
-		t.Errorf("SpaceStores: dev's task's files home %q, %v", got, ok)
+		t.Errorf("a store per space: dev's task's files home %q, %v", got, ok)
 	}
 	if _, ok := tk.taskFilesHome("../x", "", &access.Task{ID: "../x", Owner: taskmodel.SharedOwner()}); ok {
-		t.Error("SpaceStores: an id no folder is named has a home")
+		t.Error("a store per space: an id no folder is named has a home")
 	}
 }
 
@@ -82,7 +82,7 @@ func TestSpacedCallersTaskFolderElsewhere(t *testing.T) {
 
 func TestSpacedCallersMayCarryTaskFiles(t *testing.T) {
 	// A file where dev's _assets folder would go: the carry is refused,
-	// which it is only where both folders are read as SpaceStores files them.
+	// which it is only where both folders are read as a store per space files them.
 	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "dev/_tasks/files/t1/_assets")
 	task := &access.Task{ID: "t1", Owner: taskmodel.SharedOwner()}
 	if err := tk.mayCarryTaskFiles(task, taskmodel.SpaceOwner("dev"), "general"); err == nil {

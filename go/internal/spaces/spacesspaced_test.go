@@ -14,7 +14,7 @@ import (
 )
 
 // spacesSpacedWiki: testSpaces' wiki of pages (by their rels) on the
-// stores main, dev, ~/alice/home and ~/alice/journal under SpaceStores,
+// stores main, dev, ~/alice/home and ~/alice/journal in a store per space,
 // each store's folder made; the wiki's guide's reading forgotten, so it is
 // read under that layout. Skipped where the wiki is kept in another store.
 func spacesSpacedWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
@@ -41,7 +41,7 @@ func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.S
 	return w
 }
 
-// Under SpaceStores the wiki's guide's own files are at the top of main
+// Where each space is a store, the wiki's guide's own files are at the top of main
 // (main/wiki-guide, main/AGENTS), not counted among the pages it pulls
 // in where one pulls in another; a page it pulls in there is
 // (TestTheGuidesPulledPagesAreCountedOnEveryStore).
@@ -53,7 +53,7 @@ func TestSpacedGuidePulledPagesLeaveOutMainsTop(t *testing.T) {
 	}
 }
 
-// Under SpaceStores the pages a space holds are counted by its store's
+// Where each space is a store, the pages a space holds are counted by its store's
 // folder (dev/...), the main space's by main/; none of a user's folder is
 // a made space's (spacePages).
 func TestSpacedSpacePagesCountEachStoresPages(t *testing.T) {
@@ -65,7 +65,7 @@ func TestSpacedSpacePagesCountEachStoresPages(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a space's name is taken by its store's folder: dev
+// Where each space is a store, a space's name is taken by its store's folder: dev
 // is, ops (no store, no file) isn't, and Dev, no store's key, is taken:
 // a folder the store can't answer for is never free (FolderLies).
 func TestSpacedSpaceNameTakenByTheFolderAsSpelled(t *testing.T) {
@@ -77,7 +77,7 @@ func TestSpacedSpaceNameTakenByTheFolderAsSpelled(t *testing.T) {
 	}
 }
 
-// Under SpaceStores Move to space… of dev/notes offers the same path in
+// Where each space is a store, Move to space… of dev/notes offers the same path in
 // main's folder (main/notes) and in alice's personal space's
 // (~/alice/home/notes), never at the wiki's top (ShareTargets,
 // pathInPlace).
@@ -108,7 +108,7 @@ func spacesSpacedPagesStay(t *testing.T, w *spacesTestWiki, pages map[string]str
 	}
 }
 
-// Under SpaceStores a made space whose name is no store's key (spaces:
+// Where each space is a store, a made space whose name is no store's key (spaces:
 // a space's name, but no folder there) has no folder, never read as the
 // wiki's top: Close of it is refused, nor is a closed one of that name
 // reopened (planClose, restoreAsk).
@@ -128,7 +128,7 @@ func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 	spacesSpacedPagesStay(t, w, pages)
 }
 
-// Under SpaceStores Close of dev plans from dev's own store, and Reopen of
+// Where each space is a store, Close of dev plans from dev's own store, and Reopen of
 // it closed asks without refusing (planClose, restoreAsk).
 func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
 	pages := map[string]string{"dev/x": "# X\n", "dev/sub/y": "# Y\n", "main/z": "# Z\n", "~/alice/home/h": "# H\n"}

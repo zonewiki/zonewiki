@@ -51,7 +51,7 @@ func TestMain(m *testing.M) {
 }
 
 // testTasks gives the test tasks of their own, kept in a repository per
-// space (place.SpaceStores): a fresh folder made a wiki as a start makes
+// space (a store per space): a fresh folder made a wiki as a start makes
 // a new one (StartFolder), the settings testContent writes (pages under
 // main/secret/ are not for sharing) and the main space's first list
 // written, then these pages put in it by hand (wiki rel without .md →

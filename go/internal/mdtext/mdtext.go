@@ -87,9 +87,9 @@ func TopLink(page string) bool {
 
 // ToSlug slugifies a name, keeping "/" between folders: each part
 // lowercased, runs of other characters a hyphen. A "~" stays only first in
-// the part after spaces at the top: the whole of it where the users'
-// folder has it ("Spaces/~/Alice/Notes" is spaces/~/alice/notes, as the
-// wiki's UserFolder spells it: place.go), and first in a name there that
+// the part after spaces at the top: the whole of it, as an old path of the
+// users' folder has it ("Spaces/~/Alice/Notes" is spaces/~/alice/notes),
+// and first in a name there that
 // no folder has ("spaces/~Alice" is spaces/~alice, a path SafePath opens
 // none of, rather than another folder's); anywhere else it is a character
 // like the others.

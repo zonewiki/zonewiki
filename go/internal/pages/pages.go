@@ -251,7 +251,7 @@ func (pg *Pages) FolderMovedTo(rq *shared.Req, folder string) (string, bool) {
 
 // inNoshareFolder: slug is in a folder s says is not for sharing
 // (IsNoshare, its folders alone), both folded as PlaceOf folds a folder's name
-// (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/
+// (place.FoldName): ~/ſam/home/x is sam's, so noshare's ~/sam/
 // hides it. Or lowered as the folders are (strings.ToLower), so the dotted
 // capital I, which only ToLower makes an i, hides a page as it always did.
 func (pg *Pages) inNoshareFolder(s *people.Settings, slug string) bool {
@@ -558,10 +558,10 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 }
 
 // NameUnusable: the refusal of a typed page's or folder's name that the
-// layout's Slug slugs to nothing (a climb, a "~" that is no private
+// place.Slug slugs to nothing (a climb, a "~" that is no private
 // space's, "!!!"), quoting it, spaces trimmed: said where the doors that
 // slug a typed name would otherwise fall back to another name or say
-// nothing. One led by "~" that is in no user's space under the layout l
+// nothing. One led by "~" that is in no user's space
 // (~alice/x) is told where a user's pages are.
 func NameUnusable(typed string) error {
 	typed = strings.TrimSpace(typed)

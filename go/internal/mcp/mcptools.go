@@ -300,7 +300,7 @@ func linkGuess(name string, all []string, byBase map[string][]string) string {
 		return same[0]
 	}
 	// A name in no store (a key with nothing slugged after it) has key
-	// "", no page's under SpaceStores: no candidate, no guess.
+	// "", no page's in a store per space: no candidate, no guess.
 	key, inner, _ := place.StoreOf(name)
 	byInner := map[string]string{}
 	var inners []string

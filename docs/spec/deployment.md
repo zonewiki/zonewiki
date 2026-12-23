@@ -1485,7 +1485,7 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 
 `exportMain` in `go/transfer.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so each repository is copied whole whatever the server does meanwhile, and the export takes none of its locks.
-The repositories are the store's (`Store.Repositories`): the wiki's one at the top, or under `place.SpaceStores` each store's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit`, `go/transferr6_test.go`).
+The repositories are the store's (`Store.Repositories`): the wiki's one at the top, or, with a store per space, each store's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit`, `go/transferr6_test.go`).
 **All the repositories are copied as they stood at one moment** (`wholeCut` in `go/transfercut.go`), so that a page moved from one space to another meanwhile, a commit in each repository, is in the archive once, at its old place or its new one (`TestExportHoldsAPageMovedMeanwhileOnce`).
 Once all are cloned, a round first looks for a change across spaces still open in `.zone/sequences/` (What is in `.zone/`, above), then holds the last commit of each repository against its copy's.
 None open and all as copied: so they stood when the comparing began, as a move begun after the look shows as a new commit, and one begun before it as open.

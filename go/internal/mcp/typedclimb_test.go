@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Under SpaceStores a typed name with a climb ("." or "..") is refused
+// Where each space is a store, a typed name with a climb ("." or "..") is refused
 // in the tools' words, quoting what was typed, never slugged into another
 // page's name (ops/../dev/diary as ops/dev/diary): a write, a page's
 // rename and a folder's rename to one write nothing.

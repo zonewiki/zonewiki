@@ -12,7 +12,7 @@ import (
 )
 
 // watchKeyProbe: a test's news wiki holding the probe's places
-// (probetest.Lay) on SpaceStores, the probe's look set as its store's.
+// (probetest.Lay) in a store per space, the probe's look set as its store's.
 func watchKeyProbe(t *testing.T) (*newsWiki, *probetest.Probe) {
 	t.Helper()
 	var keys []storage.StoreKey

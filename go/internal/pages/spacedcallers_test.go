@@ -21,7 +21,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// R7f: the pages' folder questions under SpaceStores.
+// R7f: the pages' folder questions in a store per space.
 
 func TestSpacedCallersGuideKind(t *testing.T) {
 	for _, c := range []struct {
@@ -58,15 +58,15 @@ func TestSpacedCallersDeletedPageName(t *testing.T) {
 func TestSpacedCallersTakesUploads(t *testing.T) {
 	dev, task := place.Place{Kind: place.OfSpace, Name: "dev"}, place.PlaceOfTask("t1")
 	if !takesUploads(place.Everyone(), dev) {
-		t.Error("SpaceStores: a page from main to dev takes no uploads")
+		t.Error("a store per space: a page from main to dev takes no uploads")
 	}
 	if takesUploads(task, dev) {
 		t.Error("a task's place keeps uploads")
 	}
 }
 
-// spacedCallersPages: a test wiki of pages (testPages), split on
-// SpaceStores into the stores keys (each holding a page in pages).
+// spacedCallersPages: a test wiki of pages (testPages), split where each space is a store
+// into the stores keys (each holding a page in pages).
 // Skipped where the wiki is kept in another store (one store whole).
 func spacedCallersPages(t *testing.T, pages map[string]string, keys ...storage.StoreKey) *Pages {
 	t.Helper()
@@ -79,7 +79,7 @@ func spacedCallersPages(t *testing.T, pages map[string]string, keys ...storage.S
 }
 
 // The guides of the main space's folder are main/wiki-guide first, then
-// its guide files, under SpaceStores; dev's are its own; the top, no
+// its guide files, in a store per space; dev's are its own; the top, no
 // space's, has no wiki's guide.
 func TestSpacedCallersGuidesIn(t *testing.T) {
 	pg := spacedCallersPages(t, map[string]string{"main/wiki-guide": "# G\n", "main/AGENTS": "# A\n", "dev/AGENTS": "# D\n"}, "main", "dev")
@@ -91,11 +91,11 @@ func TestSpacedCallersGuidesIn(t *testing.T) {
 		{"dev", []string{"dev/AGENTS"}},
 	} {
 		if got, err := pg.GuidesIn(c.folder); err != nil || !slices.Equal(got, c.want) {
-			t.Errorf("SpaceStores: %s's guides %v, %v; want %v", c.folder, got, err, c.want)
+			t.Errorf("a store per space: %s's guides %v, %v; want %v", c.folder, got, err, c.want)
 		}
 	}
 	if got, _ := pg.GuidesIn(""); slices.Contains(got, "wiki-guide") || slices.Contains(got, "main/wiki-guide") {
-		t.Errorf("SpaceStores: the top's guides %v name the wiki's guide", got)
+		t.Errorf("a store per space: the top's guides %v name the wiki's guide", got)
 	}
 }
 
@@ -112,15 +112,15 @@ func TestSpacedCallersLinkNewTarget(t *testing.T) {
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	if target, group, err := pg.LinkNewTarget(alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" || group != "dev" {
-		t.Errorf("SpaceStores: %q for %q, %v", target, group, err)
+		t.Errorf("a store per space: %q for %q, %v", target, group, err)
 	}
 	if target, _, err := pg.LinkNewTarget(alice, "dev/notes", "idea"); err == nil {
-		t.Errorf("SpaceStores: the top's idea, no one's, offered %q", target)
+		t.Errorf("a store per space: the top's idea, no one's, offered %q", target)
 	}
 }
 
 // spacedCallersFoldersPages: recipes in main, a roadmap in dev, alice's
-// diary and bob's plan in their personal spaces, under SpaceStores
+// diary and bob's plan in their personal spaces, in a store per space
 // (stores main, dev, ~/alice/home, ~/bob/home); alice and bob users.
 func spacedCallersFoldersPages(t *testing.T) *Pages {
 	t.Helper()
@@ -137,11 +137,11 @@ func spacedCallersFoldersPages(t *testing.T) *Pages {
 func TestSpacedCallersUserFoldersHeld(t *testing.T) {
 	pg := spacedCallersFoldersPages(t)
 	if held, err := pg.UserFoldersHeld(context.Background()); err != nil || !maps.Equal(held, map[string]bool{"~/alice/home": true, "~/bob/home": true}) {
-		t.Errorf("SpaceStores: %v, %v", held, err)
+		t.Errorf("a store per space: %v, %v", held, err)
 	}
 }
 
-// A folder lists its own place's pages under SpaceStores and finds its
+// A folder lists its own place's pages in a store per space and finds its
 // nearest folder holding one; a name in another case, an unclean one or a
 // folder of no store lists nothing, and bob's personal space nothing for
 // alice.
@@ -204,8 +204,8 @@ func TestSpacedCallersImportInto(t *testing.T) {
 }
 
 // A start takes away the temp files cut-off uploads left in the uploads'
-// folders of the layout: dev/_assets and ~/alice/home/_assets under
-// SpaceStores (each store with its repository, which says what it
+// folders of the layout: dev/_assets and ~/alice/home/_assets where each space is a store
+// (each store with its repository, which says what it
 // tracks: only with git, in a wiki on disk).
 func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
 	type sweep struct {
@@ -217,7 +217,7 @@ func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
 	if _, err := exec.LookPath("git"); err == nil && !storetest.KeptWhole() {
 		pg := spacedCallersFoldersPages(t)
 		storetest.GitOn(t, pg.Store)
-		cases = append(cases, sweep{"SpaceStores", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
+		cases = append(cases, sweep{"a store per space", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
 	}
 	for _, c := range cases {
 		for _, rel := range c.temps {
@@ -240,7 +240,7 @@ func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
 }
 
 // What lies uncommitted in a group's folder the writer isn't in, or in
-// another user's personal space, is committed first under SpaceStores
+// another user's personal space, is committed first in a store per space
 // too, in that space's store, under the folder's name.
 func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -297,7 +297,7 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 		}
 	}
 	if got := pg.AppendHeading("~/alice/home/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
-		t.Errorf("SpaceStores: AppendHeading %q", got)
+		t.Errorf("a store per space: AppendHeading %q", got)
 	}
 }
 
@@ -319,7 +319,7 @@ func TestSpacedCallersPlacesScope(t *testing.T) {
 	}
 }
 
-// Under SpaceStores no folder is spaces/: what is kept nowhere ("notes"
+// Where each space is a store, no folder is spaces/: what is kept nowhere ("notes"
 // at the top, "Dev/x", "~/alice", "spaces/x") is said without naming
 // spaces/, the slug read as spelled.
 func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
@@ -346,7 +346,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 	}
 }
 
-// A note moved into a folder of alice's personal space under SpaceStores
+// A note moved into a folder of alice's personal space in a store per space
 // lands there, the space's key kept as written ("~/alice/home/notes":
 // place.PromotedSlug).
 func TestSpacedCallersMoveQuicknoteIntoAPrivateFolder(t *testing.T) {

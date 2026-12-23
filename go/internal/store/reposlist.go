@@ -186,7 +186,7 @@ func repoHowOK(how string) bool {
 	return slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt, RepoByImport}, how)
 }
 
-// repoKeyOK: key names a store under SpaceStores.
+// repoKeyOK: key names a store in a store per space.
 func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsStoreKey(key) }
 
 // ListRepos: made put on the list of the wiki's folder data, each in

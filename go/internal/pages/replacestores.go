@@ -32,7 +32,7 @@ type PagesReplaced struct {
 }
 
 // ReplacePagesOp writes each page's new text, one commit per store the
-// pages lie in (the store's StoreOf: on git's SpaceStores a store per
+// pages lie in (the store's StoreOf: on git a store per
 // space, on SQLite the one store), in the stores' keys' order, each with
 // message, which names no page and no count, so that no store's commit
 // tells of another's pages. Each landing is WritePagesOp's of its

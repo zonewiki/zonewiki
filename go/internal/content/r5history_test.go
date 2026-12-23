@@ -13,7 +13,7 @@ import (
 )
 
 // r5History: the history of the main space's store on a wiki kept in a
-// repository per space (place.SpaceStores), of the store "" on one kept
+// repository per space (a store per space), of the store "" on one kept
 // whole; a test of another store's asks HistoryIn itself. storeHead,
 // storeHeadFiles and storeBack read it.
 func (cn *Content) r5History() storage.History {

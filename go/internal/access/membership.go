@@ -442,7 +442,7 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // where Private isn't there for user (no user of that name, a visitor, a
 // connection not given it: HasPrivate). The others are those the space
 // book has a file of (PrivateSpaces, A–Z by title), each its folder's
-// place as PlaceOf finds it (PlaceAt of the layout's PrivateSpaceFolder:
+// place as PlaceOf finds it (PlaceAt of place.PrivateSpaceFolder:
 // ~/alice/journal), so a book that can't be read leaves the personal space
 // alone; the personal space not while its deletion for good is certain,
 // which the others outlive.
@@ -724,10 +724,10 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 }
 
 // PrivateFolder: user's private folder, their personal space's (the
-// layout's UserFolder of their name: "~/alice/home"),
+// place.UserFolder of their name: "~/alice/home"),
 // "" for Zonewiki itself, which has no user, and for a visitor. A private
-// space's folder is never this one's joined with its name: the layout's
-// PrivateSpaceFolder is.
+// space's folder is never this one's joined with its name:
+// place.PrivateSpaceFolder is.
 func (ac *Access) PrivateFolder(user Asker) string {
 	if user.Name == "" || user.Name == store.Visitor {
 		return ""

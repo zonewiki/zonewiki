@@ -738,7 +738,7 @@ func (b *spaceBook) PrivateKept(user, name string) *keptSpace {
 
 // PrivateSpace: user has a private space name that is open, its file
 // there, read and not closed (Ended), nor going (WithGoing): what makes
-// spaces/~/<user>/<name>/ a space (PlaceOf). By the names as the file's are written: PlaceOf folds a
+// ~/<user>/<name>/ a space (PlaceOf). By the names as the file's are written: PlaceOf folds a
 // path's case first.
 func (b *spaceBook) PrivateSpace(user, name string) bool {
 	k := b.PrivateKept(user, name)

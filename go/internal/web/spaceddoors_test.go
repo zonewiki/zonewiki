@@ -843,7 +843,7 @@ func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 }
 
 // spacedDoorsListKey: the address of a's list "general" by the store's
-// key of alice's spaces (~alice, ~/alice/journal), as SpaceStores names
+// key of alice's spaces (~alice, ~/alice/journal), as their stores' keys name
 // them on disk; bob's ask by it is as of a list that isn't there
 // (TestSpacedListKeysTellNoList). Others' as spacedDoorsList.
 func spacedDoorsListKey(a spacedDoorsAim) string {

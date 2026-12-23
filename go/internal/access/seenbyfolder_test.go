@@ -5,7 +5,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// A place with no folder under SpaceStores (a private space named home,
+// A place with no folder in a store per space (a private space named home,
 // whose folder would be the personal space's; no slug or owner reads
 // as one, PlaceOf and OwnerPlace give no one's) is said without one,
 // never "in /".

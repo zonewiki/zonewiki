@@ -15,7 +15,7 @@ import (
 )
 
 // nameForProbe: a test's Access holding the probe's places (probetest)
-// on SpaceStores with git, and the probe's look set as its store's;
+// in a store per space with git, and the probe's look set as its store's;
 // skipped without git, or where the wiki is kept in another store.
 func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 	t.Helper()

@@ -20,7 +20,7 @@ import (
 )
 
 // Triple: one kind of place in the probe's three states, each as its
-// folder under place.SpaceStores.
+// folder in a store per space.
 type Triple struct{ Made, Unmade, Absent string }
 
 // States: the triple's folders, made first.
@@ -69,7 +69,7 @@ func SpaceFiles() map[string]string {
 	}
 }
 
-// Stores: the stores the probe's wiki is kept in under place.SpaceStores,
+// Stores: the stores the probe's wiki is kept in in a store per space,
 // each holding Page: the main space's, the made places' and ReadOnly's.
 func Stores() []string {
 	return []string{"main", Spaces.Made, ReadOnly, Homes.Made, Private.Made}

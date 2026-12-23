@@ -88,7 +88,7 @@ func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
 		return st, gitStoreMain(st)
 	}
 	split := func() (*Store, *repo) { st, main, _, _ := routedStore(t); return st, main }
-	for name, open := range map[string]func() (*Store, *repo){"a started wiki": oneStore, "SpaceStores, main alone": split} {
+	for name, open := range map[string]func() (*Store, *repo){"a started wiki": oneStore, "a store per space, main alone": split} {
 		prefix := "main/"
 		st, r := open()
 		twin, tr := open()

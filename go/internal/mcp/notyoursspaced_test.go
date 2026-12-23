@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Under SpaceStores NotYours names the folders as that layout keeps them
+// Where each space is a store, NotYours names the folders as that layout keeps them
 // (main/, the spaces' at the wiki's top, the users' in ~/), never spaces/,
 // and reads the slug as spelled: Dev/x, an unclean main/a/../x, a rel at
 // the top and ~/Carol/x are no one's, answered as NoOnesFolder says,

@@ -325,7 +325,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a guides listing that skipped a user's folder (~/Bob,
+// Where each space is a store, a guides listing that skipped a user's folder (~/Bob,
 // spelled otherwise, no store's own) leaves that user's places below it
 // unread, their personal space and a private space alike, as their folders
 // lie there (~/bob/home, ~/bob/proj), and no other user's: the reading

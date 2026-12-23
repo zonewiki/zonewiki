@@ -322,7 +322,7 @@ func TestStartMainWithGitNotFolderRefuses(t *testing.T) {
 }
 
 // startNewWikiCompletes: the start of st (StartFolder, StartKind)
-// leaves main/ a repository, a key of SpaceStores, a wiki not named, and
+// leaves main/ a repository, a store's key, a wiki not named, and
 // .zone/tmp empty.
 func startNewWikiCompletes(t *testing.T, st *Store) {
 	t.Helper()

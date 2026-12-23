@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// renameLinksSplit: cn on SpaceStores, its pages kept in the stores main,
+// renameLinksSplit: cn in a store per space, its pages kept in the stores main,
 // dev and ops (SplitStores: a test's), each with its folder (Data/main
 // ...), so that every store opens and the guides are listed (a listing
 // that fails refuses who writes no guide there), for the links a rename
@@ -64,7 +64,7 @@ func TestRenameLinksByKind(t *testing.T) {
 	}
 }
 
-// Under SpaceStores a rename's links resolve from the page they are in
+// Where each space is a store, a rename's links resolve from the page they are in
 // and are written from it (place.LinkFor, place.HrefFor): a bare one in
 // its space, "/<space>/…" kept where written so and wherever the page is
 // now in another space; a wikilink's ".." is a name, not a climb; an href

@@ -27,7 +27,7 @@ import (
 // (dropStoreTemps).
 const storeTempPrefix = "store-"
 
-// mainStore: the main space's store key under SpaceStores.
+// mainStore: the main space's store key in a store per space.
 const mainStore = storage.StoreKey(place.MainSpaceName)
 
 // RootRepoError: why a start won't take a wiki in ReposFormat, or a new
