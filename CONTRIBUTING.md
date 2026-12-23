@@ -43,7 +43,9 @@ something that won't be merged. Then:
    the difference.
 3. Add tests for the new behaviour; a bug fix comes with a test that fails
    without it.
-4. Run the checks before you open a pull request. CI runs the same commands:
+4. Run the checks before you open a pull request. CI runs the same commands,
+   but leaves out the guards (the tests that read the source), so only your
+   own run has them:
 
    ```bash
    ./run.sh test     # unit and API tests
