@@ -33,14 +33,14 @@ internal/router 814/868 93.8%
 internal/router/routertest 0/52 0.0%
 internal/said 0/2 0.0%
 internal/search 953/1106 86.2%
-internal/semantic 640/709 90.3%
+internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 907/1393 65.1%
 internal/shared/sharedtest 42/43 97.7%
 internal/spaces 1999/2285 87.5%
 internal/storage 373/378 98.7%
 internal/storage/storagetest 0/1543 0.0%
-internal/store 3164/3523 89.8%
+internal/store 3161/3523 89.7%
 internal/store/storetest 51/80 63.8%
 internal/taskfiles 1875/1978 94.8%
 internal/tasklogic 430/601 71.5%
