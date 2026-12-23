@@ -302,6 +302,16 @@ func TestRanking(t *testing.T) {
 	if got := ranked(docs, "the quasar"); got[0] != "rare" {
 		t.Errorf("the rarer word wins: %q", got)
 	}
+	// Neither a stopword: the rare word said once outweighs the common one
+	// said often, in a page without it.
+	docs = nil
+	for i := 0; i < 5; i++ {
+		docs = append(docs, testDoc{"common" + strconv.Itoa(i), "Doc", "garden garden garden plain text"})
+	}
+	docs = append(docs, testDoc{"rare", "Doc", "one quasar in plain text"})
+	if got := ranked(docs, "garden quasar"); got[0] != "rare" {
+		t.Errorf("a rare word outweighs a common one: %q", got)
+	}
 	one := []testDoc{{"a", "Alpha", "some content"}}
 	expectRanked(t, one, "zzzznomatch")
 	expectRanked(t, one, "   ")
