@@ -312,9 +312,12 @@ body {
     .tasks-filter-btn[aria-expanded="true"], .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
     .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
-    .sidebar :is(.module-link, .top-updates)[aria-current], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
+    .sidebar :is(.module-link, .nav-space, .top-updates)[aria-current="page"], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
     .task-item.task-selected, .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
     outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px);
+  }
+  @container nav not (min-width: 12rem) {
+    .sidebar .module-link[aria-current="true"] { outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px); }
   }
   :is(.tasks-place-view, .lists-rail-item, .chip-input-save, .tag-chip-list, .task-tag-list)::before,
   :is(.view-tabs button.active, .zv-style-btn, .board-day-fold)::after { background: CanvasText !important; }
@@ -572,14 +575,14 @@ main {
     display: block; position: fixed; z-index: 940; inset: var(--notice-h) 0 0 var(--nav-w); background: rgba(0, 0, 0, .35);
   }
   .sidebar-places { display: flex; flex-direction: column; gap: 2px; margin-top: .75rem; }
-  .sidebar-heading { display: none; }
-  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user) {
+  :is(.sidebar-heading, .nav-spaces) { display: none; }
+  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
     position: relative; box-sizing: border-box; min-height: 2.125rem;
     border-radius: var(--radius-m); color: var(--muted); text-decoration: none; cursor: pointer;
   }
-  .sidebar :is(.sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user):hover, .sidebar .top-user[aria-expanded="true"] { background: var(--btn-bg); color: var(--fg); }
-  .sidebar :is(.module-link, .top-updates)[aria-current] { background: var(--picked); color: var(--fg); font-weight: 600; }
+  .sidebar :is(.sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user):hover, .sidebar .top-user[aria-expanded="true"] { background: var(--btn-bg); color: var(--fg); }
+  .sidebar :is(.module-link, .nav-space, .top-updates)[aria-current="page"] { background: var(--picked); color: var(--fg); font-weight: 600; }
   /* Inside: the box they scroll in would cut it off. */
   .sidebar :is(a, button, summary):focus-visible { outline: var(--frame, 2px solid var(--accent)); outline-offset: var(--frame-in, -2px); }
   .sidebar svg { flex: none; width: 1.125rem; height: 1.125rem; }
@@ -613,7 +616,7 @@ main {
      the sidebar's. */
   .sidebar :is(.module-link, .top-updates) { --ground: var(--nav-bg); --tint: transparent; }
   .sidebar :is(.module-link, .top-updates):hover { --ground: var(--btn-bg); }
-  .sidebar :is(.module-link, .top-updates)[aria-current] { --ground: var(--nav-bg); --tint: var(--picked); }
+  .sidebar :is(.module-link, .top-updates)[aria-current="page"] { --ground: var(--nav-bg); --tint: var(--picked); }
   .sidebar .module-label ~ :is(.module-lock, .module-counts) {
     position: absolute; background: var(--ground); box-shadow: inset 0 0 0 1rem var(--tint);
   }
@@ -630,11 +633,16 @@ main {
   }
 }
 @media screen and (min-width: 641px) and (pointer: coarse) {
-  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user) { min-height: 2.5rem; }
+  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { min-height: 2.5rem; }
+}
+/* On the strip Spaces and Private stand for the spaces' lines too: shaded
+   where one of those is the view's (aria-current="true"), as in High contrast. */
+@container nav not (min-width: 12rem) {
+  .sidebar .module-link[aria-current="true"] { background: var(--picked); color: var(--fg); }
 }
 @container nav (min-width: 12rem) {
   .sidebar > * { margin-inline: .25rem; }
-  .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .top-signin, .top-user) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
+  .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
   .sidebar svg { width: 1rem; height: 1rem; }
   .sidebar-top { flex-direction: row; align-items: center; margin-bottom: .5rem; }
   .sidebar .sidebar-toggle { width: 2.125rem; }
@@ -642,6 +650,7 @@ main {
   .sidebar :is(.sidebar-label, .module-label) { position: static; width: auto; min-width: 0; height: auto; clip-path: none; text-overflow: ellipsis; }
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
   .nav-lists { display: block; flex: none; }
+  .nav-spaces { display: flex; flex-direction: column; gap: 2px; }
   .sidebar .sidebar-heading { display: block; padding: .5rem .625rem .375rem; font-size: var(--text-xs); font-weight: 600; color: var(--muted); }
   .sidebar .module-label ~ :is(.module-lock, .module-counts) { position: static; background: none; box-shadow: none; }
   .sidebar .module-label ~ .module-lock { padding: 0; }

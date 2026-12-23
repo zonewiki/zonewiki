@@ -416,16 +416,18 @@ if (tasksLinks.length) {
 // A menu rendered hidden, opened as a popover under the button that was
 // pressed. ↑/↓ move, Esc closes and returns focus. The user button
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
-// who is signed in, Sign out); for who is in several spaces the sidebar's Spaces line opens
+// who is signed in, Sign out); for who is in several spaces the sidebar's All your spaces opens
 // another (.spaces-menu: each space's home), where a click on the link
 // itself would go to the list of them (/spaces, which is what a phone's tab
 // and a browser without JavaScript get); for who has a private space
-// besides the personal one the Private line and tab open the same menu of
-// them, the link going to /private without JavaScript. A menu with a find
+// besides the personal one the strip's Private and the tab open the same menu of
+// them, the link going to /private without JavaScript; so does All private
+// spaces, where there are more than have a line. A menu with a find
 // field (many spaces) opens on it, empty: typing hides the items without
 // what is typed (All your spaces stays), ↓ goes to the first left, Enter
-// opens it.
-function popoverMenu(menu, backdrop, buttons) {
+// opens it. opens(button): whether it opens the menu now; else it is the link
+// it says (Private, where the private spaces have their own lines).
+function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
   let opener = null;
   const find = menu.querySelector('input[type="search"]');
@@ -476,6 +478,7 @@ function popoverMenu(menu, backdrop, buttons) {
   }
   buttons.forEach(btn => {
     btn.addEventListener('click', e => {
+      if (!opens(btn)) return;
       // A link that opens a menu: with Ctrl, Shift or the middle button it is a link.
       if (btn.tagName === 'A') {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -487,7 +490,7 @@ function popoverMenu(menu, backdrop, buttons) {
     });
     // ↓ on the button opens it too.
     btn.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' && menu.hidden) { e.preventDefault(); open(btn); }
+      if (e.key === 'ArrowDown' && menu.hidden && opens(btn)) { e.preventDefault(); open(btn); }
     });
   });
   backdrop.addEventListener('click', () => close(false));
@@ -497,11 +500,18 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
-  const lines = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"]'
+  const lines = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"], .nav-spaces-all'
     : `.module-switch .module-link[data-module="${key}"]`)];
-  lines.forEach(line => {
+  // Beside the private spaces' own lines Private is the link to the personal
+  // one; on the strip, which hides them, it opens the menu, as a phone's tab.
+  const own = key === 'private' && document.querySelector('.nav-spaces[data-of="private"]');
+  const opens = line => !(own && own.getClientRects().length && line.matches('.sidebar .module-link'));
+  const mark = () => lines.forEach(line => {
+    if (!opens(line)) { line.removeAttribute('aria-haspopup'); line.removeAttribute('aria-expanded'); return; }
     line.setAttribute('aria-haspopup', 'menu');
-    line.setAttribute('aria-expanded', 'false');
+    if (!line.hasAttribute('aria-expanded')) line.setAttribute('aria-expanded', 'false');
   });
-  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines);
+  mark();
+  if (own) new ResizeObserver(mark).observe(own);
+  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines, opens);
 });

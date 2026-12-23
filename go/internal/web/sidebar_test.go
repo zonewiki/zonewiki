@@ -35,8 +35,8 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
-		{who: "bob", lines: "Wiki / · Tasks /tasks · Notes /notes · Spaces /spaces · Private /private",
-			menu: "/groups/dev /groups/zeta /spaces", has: `class="module-counts"`, not: `class="sidebar-heading"`},
+		{who: "bob", lines: "Wiki / · Tasks /tasks · Notes /notes · All your spaces /spaces · Private /private",
+			menu: "/groups/dev /groups/zeta /spaces", has: `<div class="sidebar-heading">Spaces</div>`, not: "nav-spaces-all"},
 		{who: "alice", lines: "Wiki / · Tasks /tasks · zeta /groups/zeta", has: `<div class="sidebar-heading">Spaces</div>`, not: "quince|/groups/dev|spaces-menu"},
 		{who: "dana", lines: "Wiki / · Tasks /tasks · Notes /notes · Private /private", not: "quince|/groups/|sidebar-heading|spaces-menu"},
 		{who: "bob, sharing", lines: "Wiki / · Tasks /tasks · Notes /notes · Spaces /spaces · Private /private", not: "quince|/groups/|sidebar-heading|spaces-menu"},
@@ -104,6 +104,8 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{moduleLink{Key: "wiki", Label: "Wiki"}, []string{`title="Wiki"`, `aria-label="Wiki (Zonewiki home)"`}},
 		{moduleLink{Key: "wiki", Label: "Wiki", Name: "<Shed>", Tip: "<Shed>", Current: true}, []string{`title="&lt;Shed&gt;"`, `aria-current="page"`, `<span class="module-label">&lt;Shed&gt;</span>`}},
 		{moduleLink{Key: "spaces", Label: "Spaces", Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}},
+		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, NotHere: true, Name: "dev"}, []string{`>dev</span>`}},
+		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}},
 		{moduleLink{Key: "notes", Label: "Notes"}, []string{`title="Notes"`}},
 		{moduleLink{Key: "notes", Label: "Notes", Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}},
 	} {
@@ -113,7 +115,7 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 				t.Errorf("no %s in\n%s", want, got)
 			}
 		}
-		if !c.link.Own && strings.Contains(got, "module-lock") || !c.link.Current && strings.Contains(got, "aria-current") {
+		if !c.link.Own && strings.Contains(got, "module-lock") || (!c.link.Current || c.link.NotHere) && strings.Contains(got, "aria-current") {
 			t.Errorf("a lock, or current:\n%s", got)
 		}
 	}

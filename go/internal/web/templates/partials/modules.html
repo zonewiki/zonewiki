@@ -60,16 +60,33 @@
 {{define "nav_item" -}}
 {{- $l := .link -}}
 {{- if .app -}}
-<a href="{{$l.Href}}" class="module-link" data-module="{{$l.Key}}" title="{{$l.LineTitle}}"{{if $l.Current}} aria-current="page"{{end}}{{if eq $l.Key "wiki"}} aria-label="{{or $l.Name $l.Label}} ({{.app}} home)"{{end}}>
+<a href="{{$l.Href}}" class="module-link" data-module="{{$l.Key}}" title="{{$l.LineTitle}}"{{with $l.LineCurrent}} aria-current="{{.}}"{{end}}{{if eq $l.Key "wiki"}} aria-label="{{or $l.Name $l.Label}} ({{.app}} home)"{{end}}>
 {{- if eq $l.Key "private"}}<span class="module-lock">{{template "icon_module" $l.Key}}</span>
 {{- else if and (eq $l.Key "spaces") $l.Name}}{{template "sign_people" "Shared"}}
 {{- else}}{{template "icon_module" $l.Key}}{{end -}}
-<span class="module-label">{{or $l.Name $l.Label}}</span>
+<span class="module-label">{{$l.LineLabel}}</span>
 {{- if and $l.Own (ne $l.Key "private")}}<span class="module-lock">{{template "sign_private" "Private"}}</span>{{end}}
 {{- with $l.Counts}}{{template "module_counts" .}}{{end}}</a>
 {{- else -}}
 <a href="{{$l.Href}}" class="action-module module-link" data-module="{{$l.Key}}"{{with $l.Counts}} title="{{.Title}}"{{end}}{{with $l.Tip}} title="{{.}}"{{end}}{{if $l.Current}} aria-current="page"{{end}}>{{template "icon_module" $l.Key}}{{if and (eq $l.Key "notes") $l.Own}}<span class="action-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}<span class="action-label">{{$l.Label}}</span>{{with $l.Counts}}{{template "module_counts" .}}{{end}}</a>
 {{- end -}}
+{{- end}}
+
+{{- /* The lines of single spaces (moduleLink.Lines) of the link given, Spaces
+    or Private: plain links, without the data-module by which the scripts
+    find the link itself (js/chrome.js, js/shortcuts.js). Only where the
+    sidebar shows its names (style.css). The last, where there are more, opens
+    Private's menu. */}}
+{{define "nav_spaces" -}}
+{{- $private := eq .Key "private" -}}
+<div class="nav-spaces" data-of="{{.Key}}">
+{{- range .Lines}}
+<a href="{{.Value}}" class="nav-space" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{if $private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people" "Shared"}}{{end}}<span class="module-label">{{.Label}}</span></a>
+{{- end}}
+{{- if .More}}
+<a href="/spaces" class="nav-space nav-spaces-all" title="{{.MenuLabel}}">{{template "icon_module" "private"}}<span class="module-label">All private spaces</span></a>
+{{- end}}
+</div>
 {{- end}}
 
 {{- /* The phone's bottom tab bar in three groups, each set apart by a

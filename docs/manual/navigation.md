@@ -21,7 +21,8 @@ Click a line to go there; the one you're in is shaded.
 A viewer has neither.
 
 If you're in one space, its line carries the space's title and goes to its home page.
-In several, the line says **Spaces** and opens a menu of them, the ones you opened last first, ending with **All your spaces**.
+In several, up to five have a line each: the one you're in and the ones you opened last.
+**All your spaces** under them opens a menu of every one, the ones you opened last first.
 
 The button beside the logo, or `b`, collapses the sidebar to a strip of icons, and opens it again.
 Zonewiki remembers it in this browser.
@@ -33,7 +34,8 @@ The button then opens it over the page: `Esc` or a click beside it closes it.
 With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
 On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
 
-Once you have a private space besides your private pages, **Private** opens a menu of them too, your private home first.
+Once you have private spaces besides your private pages, up to five have a line each under **Private**; with more, **All private spaces** opens a menu of them.
+On the strip and on a phone, the icons **Spaces** and **Private** stand for all of these.
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 
 [Teams](teams.md) explains private pages and spaces.

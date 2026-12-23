@@ -856,8 +856,9 @@ def test_the_place_is_named_not_the_path(client, wiki):
         "/page/main/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">Spaces</span>' in switch              # several: the line says Spaces, and has them as a menu
-    assert "sidebar-heading" not in switch                                  # no heading that says it again
+    # Several: a line each under the heading, none the scripts take for the link to Spaces, and that link, which has them as a menu.
+    assert '<span class="module-label">All your spaces</span>' in switch and '<div class="sidebar-heading">Spaces</div>' in switch
+    assert re.findall(r'<a href="([^"]*)" class="nav-space" title="([^"]*)">', switch) == [("/groups/dev", "dev"), ("/groups/ops", "ops"), ("/groups/product", "product")]
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
@@ -913,7 +914,7 @@ def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):
             hiring="members = carol:owns\n", ops="members = dana:owns\n")
     sign_in(client, "alice")
     pill, has_filter = _switcher(client)
-    assert pill == ("Spaces", [("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
+    assert pill == ("All your spaces", [("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
     assert not has_filter                                     # ten or fewer: no find field
     _spaces(wiki, garden="title = The garden\nmembers = bob:owns\n")        # taken out
     sign_in(client, "alice")

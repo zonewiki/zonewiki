@@ -197,23 +197,29 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 ### The Spaces line
 
 **With one made space the line is called by its title** ("Recipes", under the heading Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
-**With several it says Spaces and opens them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript and the phone's tab does; tooltip "Your spaces").
-The menu lists exactly the spaces you are in (`SpacesFor`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those).
+**With several, up to five have a line each** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called as in the menu below and going to its home:
+the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`, `linesMost`), in the order of their names, so a line keeps its place from one page to the next.
+**Under them All your spaces opens all of them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript and the phone's tab does; tooltip "Your spaces").
+The strip has one icon for them, Spaces, which opens the menu.
+The menu lists exactly the spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a line is always one of the menu's.
+An archived space is named by the breadcrumb of its pages alone, on those too.
 **The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `moduleLinks`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
 How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberSpace` in `go/internal/web/views.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
-The cookie is the browser's word, not the server's: it only orders spaces `SpacesFor` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
+The cookie is the browser's word, not the server's: it only orders, and chooses for a line, spaces `MenuSpaces` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu or the lines and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**In sharing mode the line names no space**: it says Spaces, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
+**In sharing mode no line names a space**: one says Spaces, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
 **With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
 ### The Private line
 
-**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
-The phone's Private tab opens the same menu, as the line does; without JavaScript both go to `/private`.
-**In sharing mode it opens no menu**, so no private space's title is in the markup; a page of one still shows its own mark.
+**Private goes to `/private`, and once you have private spaces besides the personal one, up to five have a line each under it** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the first by title, and always the one on screen.
+With more than five a last line, **All private spaces**, opens the menu of all (`/spaces`, which lists them too, without JavaScript).
+On the strip, which has no such lines, Private itself opens it: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
+The phone's Private tab opens the same menu; without JavaScript both go to `/private`.
+**In sharing mode there is neither a line nor a menu**, so no private space's title is in the markup; a page of one still shows its own mark.
 
 ### The Tasks link
 
@@ -295,9 +301,12 @@ The server decides who may do what anyway; the flag only hides doors.
 
 ### Current module
 
-`currentModule()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page in your own private folder, the private home included → private; `/search` and `/login` → none; everything else → wiki.
+`currentModule()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page or folder in one of your private spaces, the private home included → private; one in a made space, and `/spaces` → spaces; `/search` and `/login` → none; everything else, a place you don't see too → wiki.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`moduleLinks`), so the highlight is there at first paint.
+Among the lines of spaces it is the line of the space on screen (`currentPlace`), and **All your spaces** or **Private** above or below it is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
+**All your spaces** is current itself on `/spaces` and on a page of an archived space; the line called by your one space is current on its pages and on `/spaces`, and no line is on a page of an archived one.
+The phone's tab, which only says Spaces, is current for all of these.
 
 ### The sidebar
 

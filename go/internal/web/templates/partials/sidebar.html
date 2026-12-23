@@ -3,7 +3,8 @@
     collapses and opens it (js/sidebar.js shows it), Search, Updates with
     how many things are new, a line per module (moduleLinks), under Tasks on
     /tasks its lists (nav_lists, which tasks_page.html defines), then the
-    places: Spaces, for who is in a made space, and Private; at its foot the
+    places: the made spaces (a line for the one, or for some and one for all),
+    for who is in one, and Private with the private spaces; at its foot the
     button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     each named by its hidden label and its tooltip. A page before a login has
@@ -32,10 +33,17 @@
 {{- range $shell.ModuleLinks}}{{if .IsPlace}}
 {{- if not $open}}{{$open = true}}
 <div class="sidebar-places">
-{{- /* A heading over the space's own title; the line Spaces needs none. */}}
-{{- if .Name}}<div class="sidebar-heading">Spaces</div>{{end}}
+{{- /* A heading over the spaces' titles; the line Spaces needs none. */}}
+{{- if and (eq .Key "spaces") (or .Name .Lines)}}<div class="sidebar-heading">Spaces</div>{{end}}
+{{- end}}
+{{- /* The made spaces' lines stand before the link to them all, the private ones' after Private. */}}
+{{- if and .Lines (eq .Key "spaces")}}
+{{template "nav_spaces" .}}
 {{- end}}
 {{template "nav_item" (dict "link" . "app" $app)}}
+{{- if and .Lines (eq .Key "private")}}
+{{template "nav_spaces" .}}
+{{- end}}
 {{- end}}{{end}}
 {{- if $open}}
 </div>

@@ -1476,7 +1476,7 @@ Signed out it goes to the login; a viewer has no private home (404); a wiki not 
 
 **Private** is a module (Modules in `docs/spec/navigation.md`): a line of the sidebar under the modules, its icon a lock, as Notes has one (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
 Private views (a page in your folder, the home included, and a page of any of your private spaces) make it current, notes make Notes current.
-With a private space besides the personal one the line opens a menu of them, the personal space first (Where private spaces appear in `docs/spec/spaces.md`).
+Private spaces besides the personal one have lines under it (Where private spaces appear in `docs/spec/spaces.md`).
 
 **The user menu** holds who is signed in and **Sign out**, on every screen.
 It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the sidebar's foot; on a phone at the right end of the breadcrumb's row, after the bell.
@@ -1657,7 +1657,7 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 
 ### A group's home
 
-The way in (`go/internal/web/privateweb.go`) is a line of the sidebar, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces line in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
+The way in (`go/internal/web/privateweb.go`) is a line of the sidebar, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, for who is in several a line for up to five of them (The Spaces line in `docs/spec/navigation.md`), and **All your spaces** with a menu of them all, which leads to Spaces.
 `/groups/<name>` opens the home of the made space of that name, `<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create dev/index`; `SpaceHomeText`).
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`IsGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.

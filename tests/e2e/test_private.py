@@ -294,10 +294,12 @@ def with_private_spaces(wiki):
 
 
 def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeypatch):
-    """With a private space besides the personal one the Private pill opens
-    a menu of them, Private first, then by title; a page of one is marked
-    🔒 and its title, its crumb too, and is in Private. In sharing mode the
-    pill is the link to /private alone."""
+    """With a private space besides the personal one each has a line under
+    Private, which goes to its home, as Private does to the personal one's;
+    on the strip, which hides them, Private opens a menu of them, Private
+    first, then by title. A page of one is marked 🔒 and its title, its
+    crumb too, and is in its line. In sharing mode Private is the link to
+    /private alone, on the strip too."""
     with_private_spaces(wiki)
     alice = page
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
@@ -307,6 +309,15 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     menu = alice.locator('.spaces-menu[data-module="private"]')
     expect(pill).to_have_text("Private")
     expect(menu).to_be_hidden()
+    lines = alice.locator(".sidebar .nav-space")
+    expect(lines).to_have_text(["Journal", "Papers"])
+    expect(pill).not_to_have_attribute("aria-haspopup", "menu")
+    pill.click()
+    alice.wait_for_url("**/page/~/alice/home/index")
+    expect(pill).to_have_attribute("aria-current", "page")
+    alice.keyboard.press("b")                                              # the strip
+    expect(lines.first).to_be_hidden()
+    expect(pill).to_have_attribute("aria-haspopup", "menu")
     pill.click()
     expect(menu).to_be_visible()
     expect(pill).to_have_attribute("aria-expanded", "true")
@@ -321,13 +332,50 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     expect(alice.locator("a.page-seen")).to_have_text("Journal: only you see this page.")
     expect(alice.locator("a.page-seen")).to_have_attribute("href", f"/page/{layout.private('alice', 'journal', 'index')}")
     expect(alice.locator(".breadcrumb").get_by_role("link", name="Journal")).to_be_visible()
-    expect(pill).to_have_attribute("aria-current", "page")
+    # The strip shades Private for the line it hides; with the lines, that line alone.
+    ground = "e => getComputedStyle(e).backgroundColor"
+    expect(pill).to_have_attribute("aria-current", "true")
+    shaded, clear = pill.evaluate(ground), alice.locator('.sidebar .module-link[data-module="wiki"]').evaluate(ground)
+    assert shaded != clear
+    alice.keyboard.press("b")
+    expect(lines.first).to_be_visible()
+    alice.mouse.move(700, 500)
+    assert (pill.evaluate(ground), lines.first.evaluate(ground)) == (clear, shaded)
+    expect(lines.first).to_have_attribute("aria-current", "page")
+    expect(pill).not_to_have_attribute("aria-haspopup", "menu")
+    alice.keyboard.press("g"); alice.keyboard.press("p")
+    alice.wait_for_url("**/page/~/alice/home/index")
+    lines.first.click()
+    alice.wait_for_url(re.compile(r"/(page|edit)/~/alice/journal/index$"))
+    alice.goto(f"/page/{layout.private('alice', 'journal', 'diary')}")
+    alice.keyboard.press("b")
     alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
     alice.reload()
-    expect(alice.locator(".spaces-menu")).to_have_count(0)
+    expect(alice.locator(".spaces-menu, .nav-space")).to_have_count(0)
     expect(alice.locator("a.page-seen")).to_contain_text("Journal")     # the page still shows its own space
     pill.click()
     alice.wait_for_url("**/page/~/alice/home/index")
+
+
+def test_more_private_spaces_than_lines_open_from_the_last(page, wiki, monkeypatch):
+    """Five private spaces have a line; with more, All private spaces under
+    them opens the menu of all, beside it, and the keyboard with it."""
+    with_private_spaces(wiki)
+    for i in range(4):
+        (wiki.root / layout.private_space_file("alice", f"s{i}")).write_text(f"title = Shelf {i}\n")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/page/main/index")
+    lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="private"]')
+    expect(lines).to_have_text(["Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2", "All private spaces"])
+    lines.last.click()
+    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2", "Shelf 3"])
+    expect(lines.last).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape")
+    expect(lines.last).to_be_focused()
+    expect(menu).to_be_hidden()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
 
 
 def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):

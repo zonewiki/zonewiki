@@ -104,7 +104,7 @@ Files you upload to a private page are private too.
 ### A space's pages
 
 A folder `<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
-The space you are in has a line in the sidebar (`g g`) that opens its home page; with several, one line says **Spaces** and opens a menu of them.
+The space you are in has a line in the sidebar (`g g`) that opens its home page; with several, the ones you opened last have a line each, and **All your spaces** opens a menu of them all.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
 - A space's pages say, after two people, the space's title and who sees them above their title, such as **Dev team: anna and bo see this page.** With more than three people it says how many (**Dev team: 8 people see this page.**); hold the pointer over it for their names.
@@ -174,7 +174,7 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
   Its home page is `~/<you>/<name>/index`.
 - A folder of that name in your Private stays there, with its pages; to bring them into the space, move the folder (**Move folder…**).
 - It has task lists of its own, seen by you alone; on its pages `[[tasks: list=todo]]` means the space's own list `todo`.
-- Once you have one, **Private** in the sidebar opens a menu of your private spaces.
+- It has a line in the sidebar, under **Private**.
 - Viewers have no private spaces.
 
 **Settings › Spaces** lists your private spaces under **Only you**, each with **Manage…** to change its title or **Close…** it.

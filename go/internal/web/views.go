@@ -273,10 +273,11 @@ func forgetRemembered(w http.ResponseWriter, r *http.Request) {
 
 // recentSpacesCookie: the made spaces this browser opened last (a page or
 // folder of theirs, or their home), by name, the latest first, at most
-// recentSpacesMost, joined by dots: the Spaces menu lists them first. A
+// recentSpacesMost, joined by dots: the Spaces menu lists them first, and
+// they have the sidebar's lines (shownOf). A
 // long-lived cookie, as the space one works in is the same from one
-// session to the next. It is the browser's word: it orders only the spaces
-// the asker is in (SpacesFor), a name of none of theirs counts for nothing
+// session to the next. It is the browser's word: it orders and chooses only
+// among the spaces the asker is in (MenuSpaces), a name of none of theirs counts for nothing
 // and is never said back, and a cookie with a name no space can have, or
 // too many, counts for nothing whole.
 const recentSpacesCookie = "zone-recent-spaces"
@@ -388,6 +389,60 @@ type moduleLink struct {
 	Items     []access.Choice
 	MenuLabel string
 	Find      bool
+	// Lines: those of Items the sidebar shows beside this link where its
+	// names stand, at most linesMost, in the order of their names. More:
+	// there are others, and a last line opens the menu (Private; the Spaces
+	// line does it itself).
+	Lines []placeLine
+	More  bool
+	// NotHere: the view is of a space the sidebar doesn't name (an archived
+	// one), so the line called by another isn't current; the tab is.
+	NotHere bool
+}
+
+// placeLine: a space's own line in the sidebar, one of its link's Items;
+// Current: the view is of that space.
+type placeLine struct {
+	access.Choice
+	Current bool
+}
+
+// linesMost: the most made spaces, and the most private spaces besides the
+// personal one, with a line of their own in the sidebar.
+const linesMost = 5
+
+// shownOf: which of names, at most linesMost, have a line in sight: the one
+// on screen (current), then those in recent, then the first of the others;
+// in names' own order, so a line keeps its place. current and recent only
+// choose: what isn't among names is in no line.
+func shownOf(names, recent []string, current string) []string {
+	first := byRecent(names, append([]string{current}, recent...))
+	first = first[:min(len(first), linesMost)]
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !slices.Contains(first, name) })
+}
+
+// LineCurrent: the aria-current of its line in the sidebar: "page", "true"
+// where one of its Lines is the view's (the strip, which hides those, shades
+// this one), "" where it isn't the view's.
+func (l moduleLink) LineCurrent() string {
+	switch {
+	case !l.Current || l.NotHere:
+		return ""
+	case slices.ContainsFunc(l.Lines, func(line placeLine) bool { return line.Current }):
+		return "true"
+	}
+	return "page"
+}
+
+// LineLabel: what its line in the sidebar is called.
+func (l moduleLink) LineLabel() string {
+	switch {
+	case l.Name != "":
+		return l.Name
+	case l.Key == "spaces" && len(l.Lines) > 0:
+		return "All your spaces"
+	}
+	return l.Label
 }
 
 // IsPlace: a place of pages beside the wiki's, under the modules in the sidebar.
@@ -423,10 +478,13 @@ func (sv *Server) spaceLabels(names []string) map[string]string {
 }
 
 // spacesLink: the Spaces link of the sidebar, for the made spaces the
-// user is in. One space: its home, under its title. Several: a menu of
-// them. In sharing mode, which names no space around the page, neither:
-// the word Spaces, leading to their list, as several do without the menu.
-func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) {
+// user is in (MenuSpaces). One space: its home, under its title. Several: a
+// menu of them, and lines for some (shownOf), at's among them. In sharing
+// mode, which names no space around the page, neither: the word Spaces,
+// leading to their list, as several do without the menu. at: the place of
+// the view, one the user sees (currentPlace), or none.
+func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, at wiki.Place) {
+	here := access.SpaceKey(at)
 	switch {
 	case rq.Sharing:
 		link.Tip = "Your spaces"
@@ -437,15 +495,23 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) 
 			link.Tip = sv.wk.Access.SpaceLabel(p) + ": " + sv.wk.Access.WhoSees(p) + " its pages"
 		}
 		link.Name = sv.wk.Access.SpaceTitle(p)
+		link.NotHere = here != "" && here != spaces[0]
 	default:
+		var recent []string
 		if rq.Asked != nil {
 			if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
-				spaces = byRecent(spaces, recentSpaces(value)) // the ones opened last first
+				recent = recentSpaces(value)
 			}
 		}
 		labels := sv.spaceLabels(spaces)
-		for _, name := range spaces {
-			link.Items = append(link.Items, access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]})
+		choice := func(name string) access.Choice {
+			return access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]}
+		}
+		for _, name := range byRecent(spaces, recent) { // the ones opened last first
+			link.Items = append(link.Items, choice(name))
+		}
+		for _, name := range shownOf(spaces, recent, here) {
+			link.Lines = append(link.Lines, placeLine{choice(name), name == here})
 		}
 		link.Tip, link.MenuLabel, link.Find = "Your spaces", "Your spaces", len(spaces) > menuFindFrom
 	}
@@ -475,19 +541,34 @@ func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
 // the personal space a menu of them, each leading to its home and called
 // by 🔒 (modules.html) and its label (MarkLabel), as the Spaces line's; without, or in
 // sharing mode, which names no space around the page, the link to
-// /private alone.
-func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place) {
+// /private alone. The others have lines too, the first by title and at's,
+// the place of the view (shownOf).
+func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place, at wiki.Place) {
 	if rq.Sharing || len(places) < 2 {
 		return
 	}
-	for _, p := range places {
-		link.Items = append(link.Items, access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())})
+	var names []string
+	for _, p := range places[1:] {
+		names = append(names, p.Space)
 	}
+	here := ""
+	if slices.Contains(places, at) {
+		here = at.Space
+	}
+	shown := shownOf(names, nil, here)
+	for _, p := range places {
+		choice := access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())}
+		link.Items = append(link.Items, choice)
+		if slices.Contains(shown, p.Space) {
+			link.Lines = append(link.Lines, placeLine{choice, p == at})
+		}
+	}
+	link.More = len(names) > linesMost
 	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }
 
 func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
-	current := sv.currentModule(rq)
+	current, at := sv.currentPlace(rq)
 	private := sv.wk.Access.PrivatePlaces(rq.Who())
 	users := len(private) > 0 // a user with Private: the pages and their tools apart
 	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
@@ -517,10 +598,10 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 			sv.wikiLink(rq, &link)
 		}
 		if m[0] == "spaces" {
-			sv.spacesLink(rq, &link, spaces)
+			sv.spacesLink(rq, &link, spaces, at)
 		}
 		if m[0] == "private" {
-			sv.privateLink(rq, &link, private)
+			sv.privateLink(rq, &link, private, at)
 		}
 		if m[0] == "tasks" {
 			counts := sv.taskCountsOnce(rq)
@@ -535,47 +616,68 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 	return out
 }
 
-var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
+var moduleViewRE = regexp.MustCompile(`^/(page|history|folder)/(.+)$`)
 
 // currentModule: the module the request's view belongs to: "tasks",
-// "notes", "private" (a page in one of your private spaces), "wiki", or ""
-// for views of none (search results, login).
+// "notes", "private" (a page or folder in one of your private spaces),
+// "spaces" (in a made space), "wiki", or "" for views of none (search
+// results, login).
 func (sv *Server) currentModule(rq *shared.Req) string {
+	module, _ := sv.currentPlace(rq)
+	return module
+}
+
+// currentPlace: currentModule, and for a page or folder in one of the user's
+// private spaces or in a made space they see that place, which the sidebar
+// marks; no place for any other view, one they don't see included.
+func (sv *Server) currentPlace(rq *shared.Req) (module string, at wiki.Place) {
 	if rq == nil || rq.Asked == nil {
-		return ""
+		return "", at
 	}
 	p := rq.Asked.Path
 	switch p {
 	case "/tasks":
-		return "tasks"
+		return "tasks", at
 	case "/notes":
-		return "notes"
+		return "notes", at
 	case "/spaces":
-		return "spaces"
+		return "spaces", at
 	case "/groups", "/search", "/login", "/assistant", "/password", "/notifications", "/oauth/authorize", "/updates":
-		return ""
+		return "", at
 	}
 	if p == "/admin" || strings.HasPrefix(p, "/admin/") { // in no module
-		return ""
+		return "", at
 	}
-	m := moduleViewRE.FindStringSubmatch(p)
 	if rq.Who().Name == store.Visitor {
-		return "wiki" // a public wiki's visitor has the pages alone
+		return "wiki", at // a public wiki's visitor has the pages alone
 	}
-	// A place the asker doesn't see is told by nothing, its module neither:
-	// another's notes, a space made or not, are the wiki's alike.
-	if m == nil || !sv.wk.Access.CanSee(rq.Who(), m[1]) {
-		return "wiki"
+	return sv.placeViewed(rq.Who(), p)
+}
+
+// placeViewed: currentPlace of the view at path, a page's, its history's or
+// a folder's. A place user doesn't see is told by nothing, its module
+// neither: another's notes, a space made or not, are the wiki's alike.
+func (sv *Server) placeViewed(user access.Asker, path string) (module string, at wiki.Place) {
+	m := moduleViewRE.FindStringSubmatch(path)
+	if m == nil {
+		return "wiki", wiki.Place{}
 	}
-	switch place := sv.wk.Access.PlaceOf(m[1]); {
-	case sv.wk.Access.IsQuicknote(m[1]):
-		return "notes"
-	case slices.Contains(sv.wk.Access.PrivatePlaces(rq.Who()), place):
-		return "private"
-	case place.ForMembers():
-		return "spaces"
+	folder := m[1] == "folder"
+	if folder {
+		at = sv.wk.Access.PlaceIn(m[2])
+	} else {
+		at = sv.wk.Access.PlaceOf(m[2])
 	}
-	return "wiki"
+	switch {
+	case !sv.wk.Access.Sees(at, user):
+	case !folder && sv.wk.Access.IsQuicknote(m[2]):
+		return "notes", wiki.Place{}
+	case slices.Contains(sv.wk.Access.PrivatePlaces(user), at):
+		return "private", at
+	case at.ForMembers():
+		return "spaces", at
+	}
+	return "wiki", wiki.Place{}
 }
 
 // breadcrumbView: what the breadcrumb template shows.

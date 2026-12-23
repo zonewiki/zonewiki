@@ -269,11 +269,11 @@ The breadcrumb starts with people and the **title** in a space you are in, a loc
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the tooltip of the people sign there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** line above Private.
-**Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
-With one space the line is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
+**Private** goes to `/private`, and your other private spaces have lines under it (Where private spaces appear, below).
+With one space the line is named by its title and goes to its home; with several, up to five have a line each and **All your spaces** opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
 In sharing mode no space is named around the page: the line says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
-Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
+Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in and chooses which of them have a line, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
 The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Move to space… and Make shared… offer only the spaces you write in, while the **Spaces** line and search's Where list the spaces you only read too.
@@ -357,7 +357,8 @@ Until the change is in effect a request already running refuses to write the spa
 
 ### Where private spaces appear
 
-**The Private line opens a menu once you have a private space besides the personal one**, as the Spaces line does: **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten; without one it goes to `/private`.
+**Private spaces besides the personal one have lines in the sidebar under Private**, up to five, by title, and always the one on screen; Private itself goes to `/private`.
+A menu has them all, **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten: **All private spaces** opens it where there are more than five, the strip's and the phone's Private always (The Private line in `docs/spec/navigation.md`).
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
