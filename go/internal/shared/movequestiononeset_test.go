@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
@@ -59,5 +60,24 @@ func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 		if rf, ok := refusal.RefusalOf(err); ask != nil || !ok || rf.Kind != refusal.RefusedReadOnly || strings.Contains(rf.Text(), "Secret") || strings.Contains(rf.Text(), "frank") {
 			t.Errorf("%s: bob, not in one, gets %v, %v, want it refused, naming nothing", name, ask, err)
 		}
+	}
+}
+
+// A question worked out while the settings change is asked again, whole, of
+// those in effect after it: bob, taken off the space meanwhile, is refused,
+// and the words read of the new set go nowhere.
+func TestAMovesQuestionIsAskedAgainWhereTheSettingsChange(t *testing.T) {
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "left", "title = Team\nmembers = alice:owns, bob:writes\n")
+	left, runs := access.SpacePlace("left"), 0
+	ask, err := cn.questionOfOneSet(access.AsUser("bob"), []place.Place{left}, func(*people.Settings) *AskError {
+		if runs++; runs == 1 {
+			writeSpace(t, cn, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
+		}
+		title, _, _ := cn.SpaceWords(left)
+		return &AskError{Said: msgMoveAskThen.With(title, "")}
+	})
+	if rf, ok := refusal.RefusalOf(err); ask != nil || !ok || strings.Contains(rf.Text(), "Secret") || runs != 1 {
+		t.Errorf("bob gets %v, %v after %d runs, want it refused after one", ask, err, runs)
 	}
 }
