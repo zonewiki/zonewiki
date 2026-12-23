@@ -9,6 +9,8 @@ import (
 	"go/types"
 	"io/fs"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"path"
 	"path/filepath"
 	"slices"
@@ -262,21 +264,27 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // (Server.adminChange, Spaces.WhileAdmin): adminOnly asks before the body
 // is read. So what writes the settings, the links and the removed users
 // without that question is called in web where it is listed, each with why
-// it needs none, and a new admin route goes the asked way.
+// it needs none, and a new admin route goes the asked way. An operation of
+// another package that writes for the route isn't seen by name, so every
+// route registered with adminOnly but a GET has a row in the test that runs
+// them with the admin lost meanwhile (adminStillRoutes in
+// internal/web/adminstill_test.go).
 func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	today := map[string]int{
-		"internal/web/admin.go Server.userRemoveRoute":   3, // NoteRemoved in adminChange's edit; RevokeLink and RevokeGrantsOf follow a removal made
-		"internal/web/assistant.go Server.setToken":      1, // a user's own MCP token
-		"internal/web/email.go Server.emailConfirmRoute": 1, // a user's own address, by its mailed link
-		"internal/web/email.go Server.emailRoute":        1, // a user's own address
-		"internal/web/linksweb.go Server.linkRoute":      1, // in WhileAdmin
-		"internal/web/linksweb.go Server.revokeRoute":    1, // in WhileAdmin
-		"internal/web/password.go Server.passwordRoute":  1, // a user's own password
-		"internal/web/setup.go Server.setLogin":          2, // the first user: there is no admin yet
+		"internal/web/admin.go Server.userRemoveRoute":              3, // NoteRemoved in adminChange's edit; RevokeLink and RevokeGrantsOf follow a removal made
+		"internal/web/assistant.go Server.assistantDisconnectRoute": 1, // a user's own connection
+		"internal/web/oauth.go Server.endCopied":                    1, // Zonewiki's own: a connection whose code was used twice
+		"internal/web/assistant.go Server.setToken":                 1, // a user's own MCP token
+		"internal/web/email.go Server.emailConfirmRoute":            1, // a user's own address, by its mailed link
+		"internal/web/email.go Server.emailRoute":                   1, // a user's own address
+		"internal/web/linksweb.go Server.linkRoute":                 1, // in WhileAdmin
+		"internal/web/linksweb.go Server.revokeRoute":               1, // in WhileAdmin
+		"internal/web/password.go Server.passwordRoute":             1, // a user's own password
+		"internal/web/setup.go Server.setLogin":                     2, // the first user: there is no admin yet
 	}
 	s, found := readSource(t), map[string][]string{}
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		return s.of(n, "Spaces", "ChangeSettings", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrantsOf")
+		return s.of(n, "Spaces", "ChangeSettings", "SaveConfig", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrants", "RevokeGrantsOf")
 	}) {
 		if strings.HasPrefix(where, "internal/web/") {
 			found[where] = at
@@ -284,6 +292,77 @@ func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	}
 	holdTo(t, nil, found, today, "writes what an admin changes without asking whether they still are one",
 		"In an admin route change the settings with adminChange, and anything else in Spaces.WhileAdmin.")
+
+	mux, unrun, uses := http.NewServeMux(), map[string]bool{}, 0
+	for name, f := range s.files {
+		if !strings.HasPrefix(name, "internal/web/") {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if s.of(n, "Server", "adminOnly") {
+				uses++
+			}
+			reg, ok := n.(*ast.CallExpr)
+			if !ok || len(reg.Args) != 2 {
+				return true
+			}
+			by, ok := reg.Args[1].(*ast.CallExpr)
+			if !ok || !s.of(by.Fun, "Server", "adminOnly") {
+				return true
+			}
+			lit, ok := reg.Args[0].(*ast.BasicLit)
+			if !ok {
+				return true // counted in uses, and not taken off
+			}
+			uses--
+			if pattern, _ := strconv.Unquote(lit.Value); !strings.HasPrefix(pattern, "GET ") {
+				unrun[pattern] = true
+				mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
+			}
+			return true
+		})
+	}
+	if uses != 0 {
+		t.Errorf("adminOnly is used %d times other than as mux.HandleFunc(\"METHOD /path\", sv.adminOnly(…)): this guard doesn't see which route that is", uses)
+	}
+	if len(unrun) == 0 {
+		t.Error("no route registered with adminOnly was found: the guard sees nothing")
+	}
+	for _, path := range adminStillPaths(t) {
+		_, pattern := mux.Handler(httptest.NewRequest(http.MethodPost, path, nil))
+		if pattern == "" {
+			t.Errorf("adminStillRoutes has a row for %s, which no route registered with adminOnly takes", path)
+		}
+		delete(unrun, pattern)
+	}
+	for _, pattern := range slices.Sorted(maps.Keys(unrun)) {
+		t.Errorf("%s is registered with adminOnly and has no row in adminStillRoutes (internal/web/adminstill_test.go): add one, which runs it with its admin demoted, disabled and removed meanwhile", pattern)
+	}
+}
+
+// adminStillPaths: the paths of the rows of web's adminStillRoutes, read
+// from its test's source.
+func adminStillPaths(t *testing.T) (paths []string) {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "internal/web/adminstill_test.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		v, ok := n.(*ast.ValueSpec)
+		if !ok || v.Names[0].Name != "adminStillRoutes" {
+			return true
+		}
+		for _, row := range v.Values[0].(*ast.CompositeLit).Elts {
+			path, err := strconv.Unquote(row.(*ast.CompositeLit).Elts[0].(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, path)
+		}
+		return false
+	})
+	return paths
 }
 
 // readsBothSets: the functions that read the settings in effect (Settings)

@@ -219,8 +219,14 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 
 // showUsers renders the Users tab, with what was done or refused. It
 // lists the users as the latest settings have them: a change made by this
-// admin a moment ago may still wait for the requests running.
+// admin a moment ago may still wait for the requests running. A 404 for who
+// is no admin any more: a form is refused after its body, which may come
+// slowly, is read.
 func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
+	if !sv.wk.Access.AdminWrites(userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
 	v := sv.usersData(r)
 	v.Done, v.Error = done, refused
 	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
@@ -454,7 +460,13 @@ func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 	sv.showAdminWiki(w, r, http.StatusOK, done, "", "")
 }
 
+// showAdminWiki renders the Wiki tab, with what was done or refused; a 404
+// for who is no admin any more, as showUsers.
 func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
+	if !sv.wk.Access.AdminWrites(userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
 	s := sv.wk.Store.LatestSettings()
 	loc := store.ServerZone()
 	if s.Zone != nil {

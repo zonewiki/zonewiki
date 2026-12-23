@@ -52,26 +52,35 @@ var adminStillLosses = map[string]func(f *settingsfile.File){
 
 // adminStillRoute: an admin route that changes something. noForm: it reads
 // no form, so its window is its own time: run with the loss between
-// adminOnly's question and the route itself.
+// adminOnly's question and the route itself. refused: the form is refused
+// before any change, with the admin's page, which who is no admin any more
+// isn't shown.
 type adminStillRoute struct {
 	path, form string
 	noForm     func(sv *Server) http.HandlerFunc
+	refused    bool
 }
 
+// adminStillRoutes: each POST registered with adminOnly has a row here
+// (TestAnAdminRouteAsksAgainAsItWrites reads them).
 var adminStillRoutes = []adminStillRoute{
-	{"/admin/users/carl/role", "role=admin", nil},
-	{"/admin/users/carl/groups", "groups=", nil},
-	{"/admin/users/carl/email", "email=carl@example.org", nil},
-	{"/admin/users/invite", "name=eve&role=admin", nil},
-	{"/admin/wiki/timezone", "timezone=Europe/Vienna", nil},
-	{"/admin/wiki/listed-spaces", "listed=no", nil},
-	{"/admin/wiki/editor", "editor=visual", nil},
-	{"/groups/includes", "group=all&includes=dev&new=1", nil},
-	{"/admin/users/carl/disable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
-	{"/admin/users/carl/enable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
-	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.userRemoveRoute }},
-	{"/admin/users/carl/reset", "", func(sv *Server) http.HandlerFunc { return sv.resetRoute }},
-	{"/admin/users/dan/revoke", "", func(sv *Server) http.HandlerFunc { return sv.revokeRoute }},
+	{"/admin/users/carl/role", "role=admin", nil, false},
+	{"/admin/users/carl/groups", "groups=", nil, false},
+	{"/admin/users/carl/email", "email=carl@example.org", nil, false},
+	{"/admin/users/invite", "name=eve&role=admin", nil, false},
+	{"/admin/wiki/timezone", "timezone=Europe/Vienna", nil, false},
+	{"/admin/wiki/listed-spaces", "listed=no", nil, false},
+	{"/admin/wiki/editor", "editor=visual", nil, false},
+	{"/groups/includes", "group=all&includes=dev&new=1", nil, false},
+	{"/admin/users/carl/groups", "groups=nosuch", nil, true},
+	{"/admin/users/carl/email", "email=zz", nil, true},
+	{"/admin/wiki/timezone", "timezone=zz", nil, true},
+	{"/admin/wiki/editor", "editor=zz", nil, true},
+	{"/admin/users/carl/disable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }, false},
+	{"/admin/users/carl/enable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }, false},
+	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.userRemoveRoute }, false},
+	{"/admin/users/carl/reset", "", func(sv *Server) http.HandlerFunc { return sv.resetRoute }, false},
+	{"/admin/users/dan/revoke", "", func(sv *Server) http.HandlerFunc { return sv.revokeRoute }, false},
 }
 
 // adminStillPost: bob posts to rt, and meanwhile runs after adminOnly has
@@ -104,14 +113,22 @@ func adminStillPost(t *testing.T, wk *wiki.Wiki, rt adminStillRoute, meanwhile f
 func TestAnAdminNoMoreChangesNothing(t *testing.T) {
 	password := people.HashPassword("a-password-1")
 	for _, rt := range adminStillRoutes {
-		t.Run(strings.TrimPrefix(rt.path, "/"), func(t *testing.T) {
+		t.Run(strings.TrimPrefix(rt.path, "/")+" "+rt.form, func(t *testing.T) {
 			wk := adminStillWiki(t, password, rt)
 			before := adminStillFiles(t, wk)
-			if w := adminStillPost(t, wk, rt, func() {}); w.Code != http.StatusSeeOther && w.Code != http.StatusOK || adminStillFiles(t, wk) == before {
-				t.Fatalf("an admin's own change: %d, made %v", w.Code, adminStillFiles(t, wk) != before)
+			w := adminStillPost(t, wk, rt, func() {})
+			answered := w.Code == http.StatusSeeOther || w.Code == http.StatusOK
+			if rt.refused {
+				answered = w.Code == http.StatusBadRequest
+			}
+			if made := adminStillFiles(t, wk) != before; !answered || made == rt.refused {
+				t.Fatalf("an admin's own change: %d, made %v", w.Code, made)
 			}
 			for how, lose := range adminStillLosses {
 				for _, inFileOnly := range []bool{false, true} {
+					if inFileOnly && rt.refused {
+						continue // a page, shown by the settings Zonewiki has taken
+					}
 					wk := adminStillWiki(t, password, rt)
 					after := ""
 					w := adminStillPost(t, wk, rt, func() {
