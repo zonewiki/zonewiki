@@ -454,7 +454,7 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
-    assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -cover -coverprofile=\"$prof\" -timeout 180m ./..." in run and "--ignore=tests/e2e" in run
+    assert "gofmt -l ." in run and "go vet ./..." in run and "$gotest -race -cover -coverprofile=\"$prof\" -timeout 180m ./..." in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
     assert '-timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
     # Every Go test run (race, no-simd, faultpoints' three: the packages, the
@@ -463,9 +463,82 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     # skip; pytest keeps them.
     assert 'nodac="setpriv --bounding-set=-dac_override,-dac_read_search"' in run
     assert run.count("setpriv") == 1
-    runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run (or a heading's "==>")
-    assert runs.count("$nodac") == 8 and set(runs) == {"$nodac", "\"==>"}, runs
+    assert run.count('gotest="$nodac go test $skip"') == 1 and run.count("$gotest ") == 8
+    runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run not through $gotest: a heading's "==>"
+    assert set(runs) == {"\"==>"}, runs
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
+
+
+GUARDS_LEFT_OUT = "In CI the guards are left out"
+
+
+def _test_stubs(sandbox, tmp_path, go_files):
+    """test's commands run for real on stub tools, over a go/ of go_files."""
+    repo, env, _ = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    shutil.copy(REPO / "scripts" / "guardnames.sh", repo / "scripts")
+    for name in ("owncoverage.sh", "released-modules.sh"):
+        (repo / "scripts" / name).write_text("#!/bin/sh\nexit 0\n")
+        (repo / "scripts" / name).chmod(0o755)
+    for name, text in go_files.items():
+        (repo / "go" / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / "go" / name).write_text(text)
+    return repo, env, stub_log
+
+
+@pytest.mark.parametrize("ci", [True, False])
+def test_test_leaves_the_guards_out_in_ci_alone(sandbox, tmp_path, ci):
+    repo, env, stub_log = _test_stubs(sandbox, tmp_path, {
+        "a_guard_test.go": "package main\n\nfunc TestB(t *testing.T) {\n}\n",
+        "internal/x/x_guard_test.go": "package x\n\nfunc TestA(t *testing.T) {\n}\n",
+        "main_test.go": "package main\n\nfunc TestBoth(t *testing.T) {\n}\n"})
+    r = subprocess.run(["./run.sh", "test"], cwd=repo, env={**env, **({"CI": "true"} if ci else {})},
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert (GUARDS_LEFT_OUT in r.stderr) == ci, r.stderr
+    calls = stub_log.read_text().splitlines()
+    tests = [c for c in calls if c.startswith("go test ")]
+    assert len(tests) == 8, tests
+    # Every Go run, those with tags too, by the guards' whole names.
+    assert [c for c in tests if c.startswith("go test -skip=^(TestA|TestB)$ -")
+            or c == "go test -skip=^(TestA|TestB)$ ./internal/encoder"] == (tests if ci else [])
+    assert ci or not any("-skip" in c for c in tests), tests
+    (pytest_run,) = [c for c in calls if c.startswith("pytest ")]
+    assert ("-m not guard" in pytest_run) == ci, pytest_run
+
+
+def test_test_in_ci_stops_where_it_finds_no_guard(sandbox, tmp_path):
+    # Never on with an empty pattern: nothing is tested, and the run is red.
+    repo, env, stub_log = _test_stubs(sandbox, tmp_path, {"main_test.go": "package main\n\nfunc TestBoth(t *testing.T) {\n}\n"})
+    r = subprocess.run(["./run.sh", "test"], cwd=repo, env={**env, "CI": "true"}, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "no test in a *_guard_test.go file" in r.stderr, r.stderr
+    assert not [c for c in stub_log.read_text().splitlines() if c.startswith(("go test", "pytest"))]
+
+
+def _guardnames(*args):
+    return subprocess.run([str(REPO / "scripts" / "guardnames.sh"), *map(str, args)], capture_output=True, text=True)
+
+
+def test_the_guards_names_are_told_from_every_other_test():
+    # On the source itself, here rather than first in CI: a guard's name is
+    # no other test's.
+    r = _guardnames()
+    assert r.returncode == 0, r.stderr
+    names = re.fullmatch(r"\^\((Test\w+(?:\|Test\w+)*)\)\$\n", r.stdout).group(1).split("|")
+    assert "TestNoFunctionGetsLonger" in names and "TestNoTemplateTextSpellsAFolderUnderSpaces" in names
+    store = "".join(p.read_text() for p in (REPO / "go" / "internal" / "store").glob("formatguard*_test.go"))
+    product = re.findall(r"^func (Test\w+)\(", store, re.M)
+    assert product and not set(product) & set(names)
+
+
+def test_a_guards_name_on_another_test_is_refused(tmp_path):
+    (tmp_path / "a_guard_test.go").write_text("func TestA(t *testing.T) {\n")
+    (tmp_path / "a_test.go").write_text("func TestAB(t *testing.T) {\n")
+    assert _guardnames(tmp_path).stdout == "^(TestA)$\n"
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "x_test.go").write_text("func TestA(t *testing.T) {\n")
+    r = _guardnames(tmp_path)
+    assert r.returncode == 1 and r.stdout == "" and "x/x_test.go" in r.stderr, r
 
 
 def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):

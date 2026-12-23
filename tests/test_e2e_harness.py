@@ -20,6 +20,7 @@ import pytest
 E2E = Path(__file__).resolve().parent / "e2e"
 
 
+@pytest.mark.guard
 def test_browser_tests_measure_with_box_of():
     raw = [f"{path.name}:{n}: {line.strip()}"
            for path in sorted(E2E.glob("*.py"))
@@ -41,6 +42,7 @@ FIELD_IDS_ALLOWED = {
 }
 
 
+@pytest.mark.guard
 def test_browser_tests_reach_the_markdown_fields_through_the_driver():
     """The page editor, a task's notes and its comment field are textareas
     now; a visual editor surface is to take their place, and the same

@@ -8,6 +8,7 @@ import re
 import pytest
 
 from tests.conftest import HOST, rendered, write_page
+from tests.settings import REPO
 
 
 def main_preview(client, text):
@@ -353,3 +354,10 @@ class TestExternalLinks:
         out = main_preview(client, "[me](http://localhost:5000/page/main/y) [other](http://other:5000/)\n")
         assert '<a href="http://localhost:5000/page/main/y">me</a>' in out
         assert '<a href="http://other:5000/" target="_blank"' in out
+
+
+def test_a_diagram_keeps_no_attribute_a_page_may_not_have():
+    """What the renderer defuses in a page's raw HTML (defuseHTML in
+    go/internal/render/markdown.go) is taken out of a diagram too."""
+    [attrs] = re.findall(r"^const DIAGRAM_ATTRS = \[(.*)\];$", (REPO / "public" / "js" / "figures.js").read_text(encoding="utf-8"), re.M)
+    assert {"srcdoc", "ping", "attributionsrc"} <= set(re.findall(r"'(\w+)'", attrs)), attrs

@@ -3,6 +3,11 @@
 import re
 from pathlib import Path
 
+import pytest
+
+# Left out of ./run.sh test in CI (Guards in docs/spec/testing.md).
+pytestmark = pytest.mark.guard
+
 REPO = Path(__file__).resolve().parent.parent
 
 # Set by run.sh or the build, not by the user, or said to a test run or the

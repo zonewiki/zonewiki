@@ -145,6 +145,7 @@ def request_for(route, wiki):
     return method or "POST", path
 
 
+@pytest.mark.guard
 def test_the_lists_are_the_servers():
     """VISITOR and EDITS are go/internal/web/server.go's visitorRoutes and visitorEdits,
     and every route on a list exists."""

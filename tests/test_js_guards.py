@@ -42,6 +42,9 @@ import pytest
 
 from tests.settings import REPO
 
+# Left out of ./run.sh test in CI (Guards in docs/spec/testing.md).
+pytestmark = pytest.mark.guard
+
 PUBLIC = REPO / "public"
 SOURCES = (sorted(PUBLIC.glob("*.js")) + sorted((PUBLIC / "js").glob("*.js"))
            + sorted((PUBLIC / "js" / "visual").glob("*.js")))
@@ -304,13 +307,6 @@ def _surface_field_reaches(name: str, text: str) -> list[str]:
         if not (SURFACE_FIELD_IDS.search(line) and line in allowed and not SURFACE_FIELD_AS_TEXTAREA.search(line)):
             found[n] = f"{name}:{n + 1}: {line}"
     return [found[n] for n in sorted(found)]
-
-
-def test_a_diagram_keeps_no_attribute_a_page_may_not_have():
-    """What the renderer defuses in a page's raw HTML (defuseHTML in
-    go/internal/render/markdown.go) is taken out of a diagram too."""
-    [attrs] = re.findall(r"^const DIAGRAM_ATTRS = \[(.*)\];$", (PUBLIC / "js" / "figures.js").read_text(encoding="utf-8"), re.M)
-    assert {"srcdoc", "ping", "attributionsrc"} <= set(re.findall(r"'(\w+)'", attrs)), attrs
 
 
 def test_the_markdown_fields_are_reached_through_the_surface():

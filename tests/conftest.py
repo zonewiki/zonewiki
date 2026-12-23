@@ -23,6 +23,8 @@ HOST = {"Host": "localhost:5000"}
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "guard: reads the source and says how it is written; left out of ./run.sh test in CI "
+                                       "(Guards in docs/spec/testing.md)")
     # Not an xdist worker: build the server once for all (without Go, the
     # tests that need it fail; run.sh's tools image has it).
     if not hasattr(config, "workerinput") and shutil.which("go"):

@@ -360,6 +360,7 @@ MCP_WRITES = [
 
 # ── Every route and tool is covered ──────────────────────────────────────────
 
+@pytest.mark.guard
 def test_every_tool_is_covered():
     tools = {t["name"] for t in json.loads((REPO / "go/internal/mcp/mcp_tools.json").read_text())}
     covered = {t[0] for t in MCP_READS} | {t[0] for t in MCP_WRITES} | {"zone_help"}
@@ -420,6 +421,7 @@ EXEMPT = {
 }
 
 
+@pytest.mark.guard
 def test_every_route_is_covered():
     source = "".join(p.read_text() for p in (REPO / "go" / "internal" / "web").glob("*.go") if not p.name.endswith("_test.go"))
     routes = set(re.findall(r'HandleFunc\("([^"]+)"', source))

@@ -514,6 +514,7 @@ def test_an_upload_ticket_asks_her_role_again_when_spent(client, member):
     assert not (member / layout.uploads(layout.MAIN, "late.txt")).exists()
 
 
+@pytest.mark.guard
 def test_every_write_route_is_probed():
     source = "".join(p.read_text() for p in (REPO / "go" / "internal" / "web").glob("*.go") if not p.name.endswith("_test.go"))
     routes = {r for r in re.findall(r'HandleFunc\("([^"]+)"', source)
@@ -523,6 +524,7 @@ def test_every_write_route_is_probed():
     assert covered - routes == set(), "probes of routes that don't exist"
 
 
+@pytest.mark.guard
 def test_every_write_tool_is_probed():
     tools = {t["name"] for t in json.loads((REPO / "go/internal/mcp/mcp_tools.json").read_text())}
     reads = {"search_wiki", "search_tasks", "grep_wiki", "read_page", "list_pages", "check_links", "list_tags",

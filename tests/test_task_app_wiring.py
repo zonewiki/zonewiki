@@ -12,6 +12,11 @@ uses is one tasks.js puts there or a part returns.
 import re
 from pathlib import Path
 
+import pytest
+
+# Left out of ./run.sh test in CI (Guards in docs/spec/testing.md).
+pytestmark = pytest.mark.guard
+
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 PARTS = sorted((PUBLIC / "js").glob("task*.js"))
 

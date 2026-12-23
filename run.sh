@@ -51,7 +51,8 @@ Moving a wiki:
 
 Only in a checkout:
   build                    build the container image only
-  test                     gofmt, go vet, go test -race, the unit/API tests
+  test                     gofmt, go vet, go test -race, the unit/API tests;
+                           in CI without the guards
   api                      the unit/API tests alone, for narrowed runs
                            (-k, a file); a change lands after test
   quick [go/PKG…|go/FILE.go…] [tests/FILE…] [-run RE] [-k EXPR]
@@ -483,6 +484,9 @@ case "${1:-up}" in
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's) the tag is
     # checked first (scripts/check-release-tag.sh), or nothing is released:
     # the image, the binaries and the push to GitHub all wait for the checks.
+    # In CI the guards are left out (docs/spec/testing.md, Guards): they read
+    # the source, not what runs, and the run before landing had them. Go's by
+    # their names (scripts/guardnames.sh), pytest's by their mark.
     case "${GITHUB_REF:-}" in
       refs/tags/v*) scripts/check-release-tag.sh "${GITHUB_REF#refs/tags/}" ;;
     esac
@@ -503,6 +507,11 @@ case "${1:-up}" in
     else
       say "Running the tests in the tools image: gofmt, go vet, go test -race, then pytest…"
     fi
+    pyguards=()
+    if [[ -n "${CI:-}" ]]; then
+      say "In CI the guards are left out: ./run.sh test runs them where CI isn't set, before a change lands."
+      pyguards=(-m "not guard")
+    fi
     # Each run of the Go tests goes without the capabilities that let the
     # image's user, root, read and write past a file's mode (setpriv drops
     # DAC_OVERRIDE and DAC_READ_SEARCH), so the tests of a file or folder
@@ -515,13 +524,17 @@ case "${1:-up}" in
       'echo "==> gofmt, go vet" >&2
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
          go vet ./...) || exit 1
+       # -skip=^(TestA|TestB)$ in CI, unquoted below as $nodac is: no space, no * ? [ in it.
+       skip=
+       if [ -n "$CI" ]; then skip=$(scripts/guardnames.sh) || exit 1; skip="-skip=$skip"; fi
        gotests() {
          nodac="setpriv --bounding-set=-dac_override,-dac_read_search"
+         gotest="$nodac go test $skip"
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
-           CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&
-           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
-           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints . ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '"'"'^(TestNamingKilled|TestMoveKilled)'"'"' ./internal/wiki && $nodac go test -tags faultpoints -run '"'"'^(TestFormatKillLoop|TestAdoptSwitchKillLoop)'"'"' . &&
-           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki ./internal/wiki/wikitest ./internal/web && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $nodac go test -tags sqlitestore -run SQLite . ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/wiki ./internal/web && $nodac go test -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
+           CGO_ENABLED=1 $gotest -race -cover -coverprofile="$prof" -timeout 180m ./... && ../scripts/owncoverage.sh "$prof" &&
+           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $gotest ./internal/encoder &&
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints . ./internal/atomicfile ./internal/store ./internal/pages ./internal/wiki && $gotest -tags faultpoints ./internal/atomicfile ./internal/store && $gotest -tags faultpoints -run '"'"'^(TestNamingKilled|TestMoveKilled)'"'"' ./internal/wiki && $gotest -tags faultpoints -run '"'"'^(TestFormatKillLoop|TestAdoptSwitchKillLoop)'"'"' . &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki ./internal/wiki/wikitest ./internal/web && $gotest -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest && $gotest -tags sqlitestore -run SQLite . ./internal/store ./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks ./internal/content ./internal/mcp ./internal/wiki ./internal/web && $gotest -tags sqlitestore -run 'OnEveryStore/^sqlite$' ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then
@@ -541,7 +554,7 @@ case "${1:-up}" in
        grc=$?
        cat "$goout"
        if [ "$grc" -ne 0 ]; then echo "go test failed (exit $grc)" >&2; exit "$grc"; fi
-       exit "$prc"' -- "${@:2}"
+       exit "$prc"' -- "${pyguards[@]}" "${@:2}"
     ;;
   api)
     needs_checkout api
