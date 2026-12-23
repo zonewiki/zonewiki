@@ -14,24 +14,32 @@ import (
 // A public wiki's visitor, who sees no task, reads a page as without its
 // [[tasks: …]]: no list, no placeholder, no embed's text, and no task's
 // title in a [[task:…]]'s place; a signed-in reader of the same page gets
-// the list and the chip.
+// the list and the chip, but of another member's private task no title:
+// alice gets hers, bob not.
 func TestAVisitorsPageShowsNoList(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
-	wikitest.WithUsers(t, wk, "alice")
-	var task *access.Task
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	var task, private *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Zzvisible title", false)
+		private = wikitest.NewTask(ph, t, wk, "alice", "Zzprivate title", true)
 	})
-	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n"
+	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n\n[[task:" + private.ID[:8] + "]]\n"
 	for _, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x"}} {
 		got := web(wk).renderMd(&shared.Req{User: access.AsUser(store.Visitor)}, text, o)
-		for _, no := range []string{`class="tasks-app"`, "ZONETASKSPLACEHOLDER", "[[tasks", "Zzvisible title", "list=team"} {
+		for _, no := range []string{`class="tasks-app"`, "ZONETASKSPLACEHOLDER", "[[tasks", "Zzvisible title", "Zzprivate title", "list=team"} {
 			if strings.Contains(got, no) {
 				t.Errorf("%+v: a visitor's page has %q:\n%s", o, no, got)
 			}
 		}
-		if got := web(wk).renderMd(&shared.Req{User: access.AsUser("alice")}, text, o); !strings.Contains(got, `class="tasks-app"`) || !strings.Contains(got, "Zzvisible title") {
-			t.Errorf("%+v: alice's page has no list or chip:\n%s", o, got)
+		for _, user := range []string{"alice", "bob"} {
+			got := web(wk).renderMd(&shared.Req{User: access.AsUser(user)}, text, o)
+			if !strings.Contains(got, `class="tasks-app"`) || !strings.Contains(got, "Zzvisible title") {
+				t.Errorf("%+v: %s's page has no list or chip:\n%s", o, user, got)
+			}
+			if has := strings.Contains(got, "Zzprivate title"); has != (user == "alice") {
+				t.Errorf("%+v: %s's page has the title of alice's private task: %v\n%s", o, user, has, got)
+			}
 		}
 	}
 }
