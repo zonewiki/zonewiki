@@ -744,6 +744,38 @@ func TestSizeOfTheWikisFolder(t *testing.T) {
 	}
 }
 
+// SizeBeside counts what lies in the wiki's folder beside its stores: not
+// what is named to it as kept, no history, a folder's in it too, nor
+// Zonewiki's own; a folder it can't read is an error.
+func TestSizeBesideTheStores(t *testing.T) {
+	wiki, ctx := t.TempDir(), context.Background()
+	for rel, text := range map[string]string{"main/index.md": "12345", "main/.git/HEAD": "ref", "gone/a.md": "123", "gone/.git/HEAD": "ref",
+		"top.md": "12", "guard": "4", ".git/HEAD": "ref", ".zone/config": "secret"} {
+		p := filepath.Join(wiki, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(rel string) bool { return rel == "main" || rel == "guard" }
+	if n, err := SizeBeside(ctx, wiki, kept); err != nil || n != 5 {
+		t.Errorf("%d, %v; want 5: gone/a.md and top.md", n, err)
+	}
+	if n, err := SizeBeside(ctx, filepath.Join(wiki, "none"), kept); err == nil {
+		t.Errorf("a folder not there: %d, no error", n)
+	}
+	gone := filepath.Join(wiki, "gone")
+	if err := os.Chmod(gone, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(gone, 0o755) })
+	if n, err := SizeBeside(ctx, wiki, kept); err == nil {
+		t.Errorf("a folder it can't read: %d, no error", n)
+	}
+}
+
 // A Body whose folder can't be made (its parent read-only) refuses the
 // Landing before the Body is called; the text beside it is not placed
 // and the folders made for it are taken away.

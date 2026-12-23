@@ -18,11 +18,15 @@ func freshUsage(t *testing.T, st *Store) {
 
 func TestUsageCountsWhatTheUserHas(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, map[string]string{"index": "12345", "notes/a": "123"})
+	st := startedStore(t, nil)
 	freshUsage(t, st)
 	for name, size := range map[string]int{
+		"main/index.md": 5, "main/notes/a.md": 3,
 		layouttest.Uploads(layouttest.Main, "photo.png"): 100, layouttest.TasksFile(layouttest.Main): 10, layouttest.Own("alice", "b.md"): 7, ".obsidian/app.json": 2,
-		// Not the user's: git's history, Zonewiki's own folder.
+		// Not the user's: git's history, a space's no store is kept in
+		// (alice is no user) too, Zonewiki's own folder
+		// (and, there since the start, .zone-format).
+		"main/.git/objects/pack/x.pack": 1000, layouttest.Own("alice", ".git/objects/pack/x.pack"): 1000,
 		".git/objects/pack/x.pack": 1000, ".zone/index/cache": 5000,
 	} {
 		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(name))
@@ -33,7 +37,7 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// testStore's settings file is in .zone/ too.
+	// The store's settings file is in .zone/ too.
 	if got, err := st.UsedBytes(false); err != nil || got != 5+3+100+10+7+2 {
 		t.Errorf("%d bytes, %v; want %d", got, err, 5+3+100+10+7+2)
 	}

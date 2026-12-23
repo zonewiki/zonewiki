@@ -8,11 +8,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/router"
+	"zonewiki/internal/storage"
 )
 
 // FormatSize: n bytes for a message: "100 MB", "1.5 GB", "512 bytes".
@@ -58,10 +60,12 @@ func (st *Store) UsedBytes(fresh bool) (int64, error) {
 	return st.used.bytes, nil
 }
 
-// contentSize: what the wiki's stores hold now (router.Size, the sum):
-// OpenPages' router's; before OpenPages opened it, one opened on
-// readRules for this question alone (openBare) and closed after it, as
-// the store's own reads do (openedStore). The store openStore names
+// contentSize: what the wiki holds now: its stores (storesSize), and what
+// lies in its folder beside them (gitstore.SizeBeside), as a removed
+// user's spaces do, which no store is kept in any more. A store's folder
+// is skipped there only where the table lists it before and after the
+// stores were asked: one that came or went meanwhile is counted twice
+// rather than not at all. The store openStore names
 // (SQLite, a wiki kept whole: D5) is its files' size on disk, as before
 // the router: its database keeps every old version and a deleted page's
 // bytes, so a delete doesn't lower the figure and delete and upload
@@ -70,6 +74,33 @@ func (st *Store) contentSize(ctx context.Context) (int64, error) {
 	if openStore != nil {
 		return gitstore.SizeOf(ctx, st.Cfg.Data)
 	}
+	before, err := st.storeKeys()
+	if err != nil { // not a size of 0: no stores read as nothing kept
+		return 0, err
+	}
+	kept, err := st.storesSize(ctx)
+	if err != nil {
+		return 0, err
+	}
+	after, err := st.storeKeys()
+	if err != nil {
+		return 0, err
+	}
+	if slices.Contains(after, "") { // the one store is the wiki's folder
+		return kept, nil
+	}
+	beside, err := gitstore.SizeBeside(ctx, st.Cfg.Data, func(rel string) bool {
+		key := storage.StoreKey(rel)
+		return rel == OldFormatFileName || slices.Contains(before, key) && slices.Contains(after, key)
+	})
+	return kept + beside, err
+}
+
+// storesSize: what the wiki's stores hold now (router.Size, the sum):
+// OpenPages' router's; before OpenPages opened it, one opened on
+// readRules for this question alone (openBare) and closed after it, as
+// the store's own reads do (openedStore).
+func (st *Store) storesSize(ctx context.Context) (int64, error) {
 	st.pageStore.Lock()
 	r := st.pageStore.router
 	if st.pageStore.data != st.Cfg.Data {

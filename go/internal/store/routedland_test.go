@@ -198,9 +198,9 @@ func TestRoutedDraftsAndCoWritersPerStore(t *testing.T) {
 	}
 }
 
-// What the wiki holds (UsedBytes) is its stores' sum (router.Size): each
-// repository's files, not what lies outside them.
-func TestRoutedUsageIsTheStoresSum(t *testing.T) {
+// What the wiki holds (UsedBytes) is its stores' sum (router.Size), each
+// repository's files, and what lies outside them, each counted once.
+func TestRoutedUsageIsTheStoresSumAndTheRest(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	freshUsage(t, st)
 	var want int64
@@ -214,8 +214,8 @@ func TestRoutedUsageIsTheStoresSum(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "outside.md"), make([]byte, 1000), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := st.UsedBytes(true); err != nil || got != want || want == 0 {
-		t.Errorf("UsedBytes = %d, %v; want main's and dev's %d", got, err, want)
+	if got, err := st.UsedBytes(true); err != nil || got != want+1000 || want == 0 {
+		t.Errorf("UsedBytes = %d, %v; want main's and dev's %d and 1000 outside", got, err, want)
 	}
 }
 

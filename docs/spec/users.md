@@ -228,12 +228,12 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 A refusal (`CheckRoom`, `RefusedFull`) is 507 Insufficient Storage, "The wiki is full: 5.0 GB of 5 GB used. Delete pages or files to make room.", and an MCP tool's error.
 The browser shows the refusal of an upload or a new note (`alert`); the editor never opens on a new page, so nothing typed is refused.
 
-What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache): the user's pages, uploads (`_assets/`, `~/<user>/home/_assets/`), tasks and any other files there.
+What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache) with `.zone-format`: the user's pages, uploads (`_assets/`, `~/<user>/home/_assets/`), tasks and any other files there, also what no space is kept in any more (a removed user's spaces, left on the disk).
 Not the history: a deleted file still in git frees its space, and the history, mostly text, is the host's to plan for.
 
 #### How storage is counted
 
-Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`, the git store's `Size`; a walk reads names and sizes, no contents);
+Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`: each space's store's `Size`, and `gitstore.SizeBeside` for what lies beside them; a walk reads names and sizes, no contents);
 an upload or a new page adds its size at once (`added`), so uploads in a row can't slip past.
 A figure that says full is walked again first, but at most every 5 seconds (`usageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
 a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`ForgetUsage`).
