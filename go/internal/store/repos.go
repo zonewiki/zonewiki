@@ -281,7 +281,7 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 	if openStore != nil {
 		storeOf = place.KeptWholeOf
 	}
-	key, inner, ok := storeOf(st.Layout(), rel)
+	key, inner, ok := storeOf(rel)
 	return storage.StoreKey(key), inner, ok
 }
 

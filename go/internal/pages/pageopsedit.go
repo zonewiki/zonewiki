@@ -678,7 +678,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	}
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
-	_, name, _ := place.StoreOf(pg.Layout(), slug) // its name in main's store: SharedNewOffer's
+	_, name, _ := place.StoreOf(slug) // its name in main's store: SharedNewOffer's
 	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || pg.Layout().LinkedFolder(p) == "" || target != pg.Layout().LinkedFolder(p)+"/"+name {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
@@ -779,8 +779,8 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 // store's StoreOf, whose one SQLite store holds every space (there a
 // move's own commit is one for both: movedAcross).
 func linkToSaid(l place.StoreLayout, on, target string) string {
-	key, _, ok := place.StoreOf(l, on)
-	toKey, _, toOK := place.StoreOf(l, target)
+	key, _, ok := place.StoreOf(on)
+	toKey, _, toOK := place.StoreOf(target)
 	if ok && toOK && key == toKey {
 		return commitwords.LinkedTo.Say(target)
 	}

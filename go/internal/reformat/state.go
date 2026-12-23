@@ -223,7 +223,7 @@ func config(in StateIn, out *StateOut) error {
 			changed = true
 		}
 	}
-	link := linkConverter{oldFromTop(), place.FromNowhere(place.SpaceStores), in.Plan.Moved}
+	link := linkConverter{oldFromTop(), place.FromNowhere(), in.Plan.Moved}
 	for _, key := range []string{"imprint", "privacy"} {
 		v, set := f.Top[key]
 		if !set {

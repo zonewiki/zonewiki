@@ -537,7 +537,7 @@ func (sh *Shared) PartOf(path string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	key, _, ok := place.StoreOf(sh.Layout(), filepath.ToSlash(rel))
+	key, _, ok := place.StoreOf(filepath.ToSlash(rel))
 	return place.StoreFolder(key), ok
 }
 

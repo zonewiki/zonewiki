@@ -1329,7 +1329,7 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 // pasted anywhere: written from no space (place.FromNowhere), so under
 // SpaceStores it names its space ("/dev/x"); "" where slug is no one's.
 func pasteLink(l place.StoreLayout, slug, title string) string {
-	page := place.LinkFor(place.FromNowhere(l), "", slug)
+	page := place.LinkFor(place.FromNowhere(), "", slug)
 	if page == "" {
 		return ""
 	}

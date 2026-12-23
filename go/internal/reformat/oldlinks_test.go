@@ -83,9 +83,9 @@ func TestConverterRewritesThroughMoved(t *testing.T) {
 		return "main/" + rel, true
 	}
 	oldDev := oldFromPage("spaces/dev/notes/p")
-	newDev, _ := place.FromPage(place.SpaceStores, "dev/notes/p")
+	newDev, _ := place.FromPage("dev/notes/p")
 	oldMain := oldFromPage("recipes/soup")
-	newMain, _ := place.FromPage(place.SpaceStores, "main/recipes/soup")
+	newMain, _ := place.FromPage("main/recipes/soup")
 	pages := func(rel string) bool { return rel == "Meeting Notes" }
 	for _, c := range []struct {
 		from        oldFrom

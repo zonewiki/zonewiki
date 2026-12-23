@@ -328,7 +328,7 @@ func noPageMeta(slug string) pagefiles.PageMetaEntry {
 func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
 	text = strings.ToValidUTF8(text, "�")
 	// A clone: the title is a piece of the text, and would keep all of it in memory.
-	f, _ := place.FromPage(pg.Store.Layout(), slug)
+	f, _ := place.FromPage(slug)
 	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
 		Targets: pagefiles.PageLinkTargets(text, f, pg.Kinds), Refs: pg.Kinds.Refs(text),
 		ForReaders: pg.Kinds.ForReaders(text)}
@@ -339,7 +339,7 @@ func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefile
 // for pages, web and mcp. The zero From, which resolves none, where the
 // slug is no one's.
 func (pg *Pages) LinksFrom(slug string) place.From {
-	f, _ := place.FromPage(pg.Store.Layout(), slug)
+	f, _ := place.FromPage(slug)
 	return f
 }
 
@@ -566,7 +566,7 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 // (~alice/x) is told where a user's pages are.
 func NameUnusable(l place.StoreLayout, typed string) error {
 	typed = strings.TrimSpace(typed)
-	if _, _, kept := place.StoreOf(l, strings.TrimRight(typed, "/")+"/."); !kept && strings.HasPrefix(typed, place.UserMark) {
+	if _, _, kept := place.StoreOf(strings.TrimRight(typed, "/") + "/."); !kept && strings.HasPrefix(typed, place.UserMark) {
 		return refusal.Refuse(msgNameUnusableUsers, typed)
 	}
 	return refusal.Refuse(msgNameUnusable, typed)

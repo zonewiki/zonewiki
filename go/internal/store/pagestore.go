@@ -104,7 +104,7 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 // hands it the options of now (lander).
 func (st *Store) newRouter(rules storage.NameRules) *router.Router {
 	return router.New(st.StoreOf, st.listedStores, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.servedWay).
-		WithKeeps(func(rel string) bool { return place.StoreKeeps(st.Layout(), rel) })
+		WithKeeps(func(rel string) bool { return place.StoreKeeps(rel) })
 }
 
 // openKept: the store of key opened on rules: the git store of its

@@ -76,7 +76,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 		t.Skip("the wiki kept in another store is never split")
 	}
 	for rel := range pages {
-		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+		if _, _, ok := place.StoreOf(rel); !ok {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
@@ -121,7 +121,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 func newsStoresOf(pages map[string]string, keys []storage.StoreKey) []storage.StoreKey {
 	stores := append([]storage.StoreKey{place.MainSpaceName}, keys...)
 	for rel := range pages {
-		k, _, _ := place.StoreOf(place.SpaceStores, rel)
+		k, _, _ := place.StoreOf(rel)
 		stores = append(stores, storage.StoreKey(k))
 	}
 	return stores

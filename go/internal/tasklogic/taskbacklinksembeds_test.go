@@ -21,7 +21,7 @@ func TestFindTaskBacklinksLeaveTaskEmbeds(t *testing.T) {
 		{ID: "list", Title: "See [[tasks: list=todo]]", Owner: taskmodel.SharedOwner()},
 		{ID: "abc", Description: "See [[task:abc]]", Owner: taskmodel.SharedOwner()},
 	}
-	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(t.Owner) }
 	for slug, want := range map[string][]string{"main/task-abcd1234": nil, "main/tasks-list-todo": {"list"}, "main/task-abc": {"abc"}} {
 		var got []string
 		for _, l := range FindTaskBacklinks(open, slug, from, embed) {

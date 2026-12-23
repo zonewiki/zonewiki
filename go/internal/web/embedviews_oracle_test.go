@@ -73,7 +73,7 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 }
 
 func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	from := place.FromNowhere(place.SpaceStores)
+	from := place.FromNowhere()
 	links, chips := sv.wikilinker(rq, nil, from, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
@@ -181,7 +181,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 				}
 			}
 			for _, lb := range []bool{false, true} {
-				got, want := sv.renderNotes(rq(), notesFrom6b2c(place.FromNowhere(place.SpaceStores), text, text+"x"), lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
+				got, want := sv.renderNotes(rq(), notesFrom6b2c(place.FromNowhere(), text, text+"x"), lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
 				compared++
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("notes %s %q:\n got %q\nwant %q", name, text, got, want)

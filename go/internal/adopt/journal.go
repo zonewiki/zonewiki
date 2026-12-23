@@ -205,6 +205,6 @@ func ArchivePath(key string, at int64) string {
 // storeKey: whether key is a store's key under SpaceStores, read as
 // place reads one (main, a space, ~/<user>/<private space>).
 func storeKey(key string) bool {
-	k, inner, ok := place.StoreOf(place.SpaceStores, key+"/x")
+	k, inner, ok := place.StoreOf(key + "/x")
 	return ok && k == key && inner == "x"
 }

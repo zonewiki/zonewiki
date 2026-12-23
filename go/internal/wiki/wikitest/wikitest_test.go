@@ -180,7 +180,7 @@ func TestSemanticPagesAreMainsPages(t *testing.T) {
 	wk := New(t, pages)
 	for rel := range SemanticPages {
 		got, _, err := wk.Access.PageStore().Read(context.Background(), rel)
-		if k, _, _ := place.StoreOf(place.SpaceStores, rel); k != place.MainSpaceName || err != nil || got != SemanticPages[rel] {
+		if k, _, _ := place.StoreOf(rel); k != place.MainSpaceName || err != nil || got != SemanticPages[rel] {
 			t.Errorf("%s: in store %q, read %q, %v; want main's page", rel, k, got, err)
 		}
 	}

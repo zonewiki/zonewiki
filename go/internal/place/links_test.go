@@ -55,12 +55,12 @@ var linksTableForms = map[string]place.HrefForm{"md": place.RelMd, "bare": place
 func linksTableMakeFrom(f linksTableFrom) place.From {
 	switch {
 	case f.Page != nil:
-		from, _ := place.FromPage(place.SpaceStores, *f.Page)
+		from, _ := place.FromPage(*f.Page)
 		return from
 	case f.Space != nil:
-		return place.FromSpace(place.SpaceStores, *f.Space)
+		return place.FromSpace(*f.Space)
 	case f.Nowhere:
-		return place.FromNowhere(place.SpaceStores)
+		return place.FromNowhere()
 	}
 	return place.From{}
 }
@@ -123,14 +123,14 @@ func TestLinksTable(t *testing.T) {
 func TestLinkRoundTrips(t *testing.T) {
 	t.Parallel()
 	page := func(rel string) place.From {
-		f, ok := place.FromPage(place.SpaceStores, rel)
+		f, ok := place.FromPage(rel)
 		if !ok {
 			t.Fatalf("FromPage(%q) not ok", rel)
 		}
 		return f
 	}
 	for _, f := range []place.From{page("dev/p"), page("dev/notes/deep/p"), page("main/x"), page("~/alice/home/a/p"),
-		place.FromSpace(place.SpaceStores, "~/alice/journal"), place.FromNowhere(place.SpaceStores)} {
+		place.FromSpace("~/alice/journal"), place.FromNowhere()} {
 		for _, rel := range []string{"dev/idea", "dev/notes/x", "main/idea", "main/a/b/c", "~/alice/home/x", "~/alice/journal/a/b", "dev/Meeting Notes", "main/a_b/c-d"} {
 			isPage := func(r string) bool { return r == rel }
 			for _, written := range []string{"old", "/old/x"} {
@@ -172,7 +172,7 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 			t.Errorf("ResolveHref(From{}, %q): %q, %v", href, rel, ok)
 		}
 	}
-	if !place.RefusesHref(zero, "a.md") || !place.RefusesHref(place.FromNowhere(place.SpaceStores), "a.md") {
+	if !place.RefusesHref(zero, "a.md") || !place.RefusesHref(place.FromNowhere(), "a.md") {
 		t.Error("a relative href not refused from no space")
 	}
 	for _, form := range []place.HrefForm{place.RelMd, place.RelBare, place.Abs} {
@@ -181,11 +181,11 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"x", "dev/../p", "dev/a//p", "dev/./p", "dev/a/", "dev/%2e%2e/p", "dev/a%2Eb/p", "dev/a\\b/p"} {
-		if f, ok := place.FromPage(place.SpaceStores, rel); ok || f != zero {
+		if f, ok := place.FromPage(rel); ok || f != zero {
 			t.Errorf("FromPage(%q), no one's or a name inside the space unclean: %+v, %v", rel, f, ok)
 		}
 	}
-	if place.FromSpace(place.SpaceStores, "spaces") != zero {
+	if place.FromSpace("spaces") != zero {
 		t.Error("no space's key made a From")
 	}
 }
@@ -194,7 +194,7 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 // once where they are one.
 func TestLinkCandidatesInOrder(t *testing.T) {
 	t.Parallel()
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
+	dev, _ := place.FromPage("dev/p")
 	for _, c := range []struct {
 		f    place.From
 		link string
@@ -206,7 +206,7 @@ func TestLinkCandidatesInOrder(t *testing.T) {
 		{dev, "idea", []string{"dev/idea"}},
 		{dev, "../x", []string{"dev/x"}},
 		{dev, "/x", nil},
-		{place.FromNowhere(place.SpaceStores), "idea", nil},
+		{place.FromNowhere(), "idea", nil},
 	} {
 		if got := place.LinkCandidates(c.f, c.link); !slices.Equal(got, c.want) {
 			t.Errorf("LinkCandidates(%+v, %q): %q; want %q", c.f, c.link, got, c.want)
@@ -242,7 +242,7 @@ func TestOwnerSpaceNamesTheTasksSpace(t *testing.T) {
 		if key != c.key || ok != (c.key != "") {
 			t.Errorf("OwnerSpace(%v): %q, %v; want %q", c.o, key, ok, c.key)
 		}
-		if ok && place.FromSpace(place.SpaceStores, key) == (place.From{}) {
+		if ok && place.FromSpace(key) == (place.From{}) {
 			t.Errorf("OwnerSpace(%v) is %q, which FromSpace refuses", c.o, key)
 		}
 	}
@@ -262,12 +262,12 @@ func TestFromOwnerIsTheOwnersSpace(t *testing.T) {
 		{taskmodel.SharedOwner(), "main/x"},
 		{taskmodel.Owner{}, ""},
 	} {
-		f := place.FromOwner(place.SpaceStores, c.o)
+		f := place.FromOwner(c.o)
 		if rel, ok := place.ResolveLink(f, "x", never); rel != c.want && (ok || c.want != "") {
 			t.Errorf("FromOwner(%v): [[x]] is %q, %v; want %q", c.o, rel, ok, c.want)
 		}
 	}
-	if f := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")); !place.RefusesHref(f, "../main/x") || place.RefusesHref(f, "y") {
+	if f := place.FromOwner(taskmodel.SpaceOwner("dev")); !place.RefusesHref(f, "../main/x") || place.RefusesHref(f, "y") {
 		t.Error(`FromOwner(dev): "../main/x" not refused or "y" refused`)
 	}
 }
@@ -279,7 +279,7 @@ func TestFromOwnerIsTheOwnersSpace(t *testing.T) {
 // markdown href's ".." climbs, and above the space's top it is refused.
 func TestAWikilinkNeverClimbsOutOfItsSpace(t *testing.T) {
 	t.Parallel()
-	f, _ := place.FromPage(place.SpaceStores, "dev/notes/p")
+	f, _ := place.FromPage("dev/notes/p")
 	every := func(string) bool { return true }
 	for link, want := range map[string]string{"../x": "dev/x", "../../main/x": "dev/main/x", "./../~/alice/home/x": "dev/alice/home/x", "/dev/../main/x": "dev/main/x"} {
 		if rel, ok := place.ResolveLink(f, link, every); rel != want || !ok {

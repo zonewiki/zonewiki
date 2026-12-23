@@ -33,7 +33,7 @@ func (cn *Content) r5History() storage.History {
 // names it; the test fails where the rel is in no store.
 func r5StoreOf(t testing.TB, cn *Content, rel string) (key, inner string) {
 	t.Helper()
-	key, inner, ok := place.StoreOf(cn.Layout(), rel)
+	key, inner, ok := place.StoreOf(rel)
 	if !ok {
 		t.Fatalf("%q is in no store of the wiki's", rel)
 	}

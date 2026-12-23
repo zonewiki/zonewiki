@@ -827,7 +827,7 @@ func (sr *Search) inPartOrder(stats []pagefiles.PageStat) []pagefiles.PageStat {
 	last := ""
 	part := func(p pagefiles.PageStat) string {
 		if last == "" || !strings.HasPrefix(p.Slug, last+"/") {
-			last, _, _ = place.StoreOf(sr.Layout(), p.Slug)
+			last, _, _ = place.StoreOf(p.Slug)
 		}
 		return last
 	}

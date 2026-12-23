@@ -113,8 +113,8 @@ func TestPlaceSpacedRuleOnEveryProbe(t *testing.T) {
 	l := place.SpaceStores
 	somebody := 0
 	for _, rel := range placeSpacedProbeRels(t) {
-		_, clean := place.FromPage(l, rel)
-		key, _, stored := place.StoreOf(l, rel)
+		_, clean := place.FromPage(rel)
+		key, _, stored := place.StoreOf(rel)
 		if p := ac.PlaceOf(rel); p.Kind != place.OfNoOne {
 			somebody++
 			folder, ok := l.Folder(p)

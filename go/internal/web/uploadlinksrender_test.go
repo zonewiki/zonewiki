@@ -112,7 +112,7 @@ func TestUploadLinksRenderNothingWithoutAPage(t *testing.T) {
 	t.Parallel()
 	wk := uploadLinksRenderWiki(t)
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
-	for _, html := range append(sv.renderNotes(rq, notesFrom6b2c(place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")), "![i](_assets/a.png)", "[l](../_assets/a.png)"), true),
+	for _, html := range append(sv.renderNotes(rq, notesFrom6b2c(place.FromOwner(taskmodel.SpaceOwner("dev")), "![i](_assets/a.png)", "[l](../_assets/a.png)"), true),
 		sv.renderMd(rq, "![i](_assets/a.png)\n", RenderOpts{Page: "dev/x"})) {
 		uploadLinksRenderOnly(t, "no page", html, "")
 	}

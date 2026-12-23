@@ -57,7 +57,7 @@ func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 // left as the test made it (one with no repository is the test's case).
 func spacesByHandRepo(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
-	key, _, ok := place.StoreOf(wk.Layout(), rel)
+	key, _, ok := place.StoreOf(rel)
 	if !ok || key == "" || !wk.Cfg.Caps.History {
 		return
 	}

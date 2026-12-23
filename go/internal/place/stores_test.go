@@ -43,7 +43,7 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 		{"private/x.md", none},
 		{"shared/x.md", none},
 	} {
-		if key, inner, ok := place.StoreOf(place.SpaceStores, c.rel); (at{key, inner, ok}) != c.spaces {
+		if key, inner, ok := place.StoreOf(c.rel); (at{key, inner, ok}) != c.spaces {
 			t.Errorf("SpaceStores %q: %q, %q, %v; want %+v", c.rel, key, inner, ok, c.spaces)
 		}
 	}
@@ -73,7 +73,7 @@ func TestStoreKeepsItsIgnoreFileAlone(t *testing.T) {
 		{"spaces/.gitignore", false},
 		{"~/alice/.gitignore", false},
 	} {
-		if got := place.StoreKeeps(place.SpaceStores, c.rel); got != c.spaces {
+		if got := place.StoreKeeps(c.rel); got != c.spaces {
 			t.Errorf("SpaceStores %s: %v, want %v", c.rel, got, c.spaces)
 		}
 	}
@@ -106,8 +106,8 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		"Tickets/BUG 1234":      "tickets/bug-1234",
 		"spaces/~/alice/home/x": "spaces/~/alice/home/x",
 	} {
-		if got := place.SpaceStores.Slug(name); got != want {
-			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
+		if got := place.Slug(name); got != want {
+			t.Errorf("place.Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
 }
@@ -119,17 +119,17 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"ops/../dev/diary", "main/./a", "~/bob/home/../../alice/home/diary", " .. /a", "..", ".", "dev/x/ . ", "main/a/../../~/bob/home/x"} {
-		if got := place.SpaceStores.Slug(name); got != "" {
-			t.Errorf("SpaceStores.Slug(%q) = %q, want \"\" (refused)", name, got)
+		if got := place.Slug(name); got != "" {
+			t.Errorf("place.Slug(%q) = %q, want \"\" (refused)", name, got)
 		}
 	}
 	for name, want := range map[string]string{"main/a..b": "main/a-b", "main/...": "main", "dev/.x": "dev/x", "dev/": "dev"} {
-		if got := place.SpaceStores.Slug(name); got != want {
-			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
+		if got := place.Slug(name); got != want {
+			t.Errorf("place.Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
-	if got := place.SpaceStores.PromotedSlug("ops/../dev", "N", ""); got != "" {
-		t.Errorf("SpaceStores.PromotedSlug(ops/../dev) = %q, want \"\" (refused)", got)
+	if got := place.PromotedSlug("ops/../dev", "N", ""); got != "" {
+		t.Errorf("place.PromotedSlug(ops/../dev) = %q, want \"\" (refused)", got)
 	}
 }
 
@@ -147,8 +147,8 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 		{"~/alice/home", "", "", ""},
 		{"~/Alice/home", "N", "", ""},
 	} {
-		if got := place.SpaceStores.PromotedSlug(c[0], c[1], c[2]); got != c[3] {
-			t.Errorf("SpaceStores.PromotedSlug(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
+		if got := place.PromotedSlug(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("place.PromotedSlug(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
 		}
 	}
 }
@@ -164,7 +164,6 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 // exist are found as those.
 func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 	t.Parallel()
-	l := place.SpaceStores
 	type w = [2]string // a word and its store's key
 	for _, c := range []struct {
 		text string
@@ -208,7 +207,7 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 		{"no rel here: dev, main, ~/alice, spaces/, index.md, dev / plan", nil},
 		{"", nil},
 	} {
-		got := l.StoreWords(c.text)
+		got := place.StoreWords(c.text)
 		if len(got) != len(c.want) {
 			t.Errorf("%q: got %v, want %v", c.text, got, c.want)
 			continue
@@ -225,7 +224,7 @@ func TestStoreWordsFindsEachStoresRels(t *testing.T) {
 // "%2F" and a backslash read as "/", without "spaces/" or its last "/".
 func TestStoreWordsSayWhereAndWhichRel(t *testing.T) {
 	t.Parallel()
-	got := place.SpaceStores.StoreWords(`Move Dev%2FPlan.md, spaces/main/x/ and ~/alice\home\y`)
+	got := place.StoreWords(`Move Dev%2FPlan.md, spaces/main/x/ and ~/alice\home\y`)
 	want := []place.StoreWord{
 		{Word: "Dev%2FPlan.md", Store: "dev", At: 5, Rel: "dev/plan.md"},
 		{Word: "spaces/main/x/", Store: "main", At: 20, Rel: "main/x"},
@@ -267,7 +266,7 @@ func TestOtherStoresWordsJudgedWhereTheyStand(t *testing.T) {
 		{"Edit plan", "dev", nil},
 	} {
 		var got []string
-		for _, w := range place.SpaceStores.OtherStoresWords(c.text, c.key) {
+		for _, w := range place.OtherStoresWords(c.text, c.key) {
 			got = append(got, w.Word)
 		}
 		if !slices.Equal(got, c.want) {
@@ -296,12 +295,12 @@ func TestIsStoreKeyNamesTheStoresFoldersAlone(t *testing.T) {
 // no store is no one's there too.
 func TestKeptWholeOf(t *testing.T) {
 	for _, rel := range []string{"main/x", "~/a/home/x", "dev/x"} {
-		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); !ok || key != "" || inner != rel {
+		if key, inner, ok := place.KeptWholeOf(rel); !ok || key != "" || inner != rel {
 			t.Errorf("KeptWholeOf(%q) = %q, %q, %v; want \"\", %q", rel, key, inner, ok, rel)
 		}
 	}
 	for _, rel := range []string{"top.md", "~/a/home", "spaces/x", "~/A!/home/x", "main", ".zone/config"} {
-		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); ok {
+		if key, inner, ok := place.KeptWholeOf(rel); ok {
 			t.Errorf("KeptWholeOf(%q) = %q, %q; want no one's", rel, key, inner)
 		}
 	}

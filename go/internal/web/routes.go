@@ -123,7 +123,7 @@ func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.S
 func (sv *Server) typedSlug(typed string) string {
 	l, typed := sv.wk.Store.Layout(), strings.TrimRight(strings.TrimSpace(typed), "/")
 	slug := l.Slug(typed)
-	if key, _, ok := place.StoreOf(l, typed+"/."); ok && slug == key && typed != key {
+	if key, _, ok := place.StoreOf(typed + "/."); ok && slug == key && typed != key {
 		return ""
 	}
 	return slug
@@ -581,8 +581,7 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 		}
 	}
 	var tasks []wiki.TaskLink
-	l := sv.wk.Store.Layout()
-	ownerFrom := func(t *access.Task) place.From { return place.FromOwner(l, t.Owner) }
+	ownerFrom := func(t *access.Task) place.From { return place.FromOwner(t.Owner) }
 	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug, ownerFrom, func(l string) bool { return sv.wk.Pages.Kinds.IsEmbed(l, true) }) {
 		if inline[t.ID] {
 			continue
@@ -878,9 +877,9 @@ func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, tasks []*access
 		if ref == nil {
 			continue
 		}
-		f := place.FromNowhere(l)
+		f := place.FromNowhere()
 		if owner, ok := sv.wk.Tasks.ListOwner(rq.Who(), *ref, tasks[i] == nil); ok {
-			f = place.FromOwner(l, owner)
+			f = place.FromOwner(owner)
 		}
 		out[i] = &f
 	}
@@ -894,12 +893,12 @@ func (sv *Server) noteLists(rq *shared.Req, l place.StoreLayout, tasks []*access
 func notesOf(l place.StoreLayout, texts []string, tasks []*access.Task, lists []*place.From) []noteText {
 	out := make([]noteText, len(texts))
 	for i, text := range texts {
-		out[i] = noteText{text, place.FromNowhere(l)}
+		out[i] = noteText{text, place.FromNowhere()}
 		switch {
 		case i < len(lists) && lists[i] != nil:
 			out[i].From = *lists[i]
 		case tasks[i] != nil:
-			out[i].From = place.FromOwner(l, tasks[i].Owner)
+			out[i].From = place.FromOwner(tasks[i].Owner)
 		}
 	}
 	return out

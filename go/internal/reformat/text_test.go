@@ -75,7 +75,7 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 	for _, src := range sources {
 		newSrc, _ := pl.Moved(src)
 		from := oldFromPage(src)
-		to, ok := place.FromPage(place.SpaceStores, newSrc)
+		to, ok := place.FromPage(newSrc)
 		if !ok {
 			t.Fatalf("no From for %q", newSrc)
 		}
@@ -188,7 +188,7 @@ func TestReformatLinkAboveSpaceTopAbsolute(t *testing.T) {
 			t.Errorf("%s: %q became %q (%+v), want %q", c.src, c.href, out, report, want)
 		}
 		newSrc, _ := pl.Moved(c.src)
-		to, _ := place.FromPage(place.SpaceStores, newSrc)
+		to, _ := place.FromPage(newSrc)
 		if !place.RefusesHref(to, c.href) {
 			t.Errorf("%s: %q isn't refused under the new layout: not a case of climbing out", c.src, c.href)
 		}

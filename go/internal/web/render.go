@@ -227,13 +227,13 @@ func hrefRefuser(from place.From) func(href string) bool {
 func renderFrom(l place.StoreLayout, o RenderOpts) place.From {
 	switch {
 	case o.Rel != "" || o.Page != "":
-		f, _ := place.FromPage(l, cmp.Or(o.Rel, o.Page))
+		f, _ := place.FromPage(cmp.Or(o.Rel, o.Page))
 		return f
 	case o.Folder != "":
-		key, _, _ := place.StoreOf(l, path.Join(o.Folder, place.IndexPage))
-		return place.FromSpace(l, key)
+		key, _, _ := place.StoreOf(path.Join(o.Folder, place.IndexPage))
+		return place.FromSpace(key)
 	}
-	return place.FromNowhere(l)
+	return place.FromNowhere()
 }
 
 // uploadLinks: render.Env.Uploads for the text of the page kept at rel:
@@ -345,7 +345,7 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool)
 func taskTexts(l place.StoreLayout, tasks []*access.Task, comments bool) []noteText {
 	var out []noteText
 	for _, t := range tasks {
-		from := place.FromOwner(l, t.Owner)
+		from := place.FromOwner(t.Owner)
 		if !comments && t.Description != "" {
 			out = append(out, noteText{t.Description, from})
 		}

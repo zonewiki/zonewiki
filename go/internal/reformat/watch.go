@@ -159,7 +159,7 @@ func watchedBound(raw []byte, firstShas map[string]string) ([]byte, error) {
 		return nil, err
 	}
 	seen := func(slug string, v shared.SeenAt) (string, shared.SeenAt, error) {
-		key, _, ok := place.StoreOf(place.SpaceStores, slug)
+		key, _, ok := place.StoreOf(slug)
 		if !ok {
 			return "", v, fmt.Errorf("%s is in no space's repo", slug)
 		}

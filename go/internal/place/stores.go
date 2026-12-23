@@ -12,24 +12,13 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// StoreLayout: how a wiki's files are split among its stores.
-type StoreLayout int
-
-const (
-	// SpaceStores: one store per space, a rel's first names say which:
-	// "~", a user's name and a private space's name, or a made space's
-	// name (or "main"), each followed by the rel inside it. The paths of
-	// a wiki kept whole in one store too (SQLite's: KeptWholeOf).
-	SpaceStores StoreLayout = iota
-)
-
 // StoreOf: the store a wiki rel is kept in (its key, a space's folder
 // as written), and the rel inside it; false where it is no one's: a rel at
 // the top, in no space's folder (spaces is reserved, a name no space may
 // have is none), or that is a space's folder itself. Read from the rel's
 // names alone, as spelled: whether such a space exists is the router's
 // question, never place's.
-func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
+func StoreOf(rel string) (key, inner string, ok bool) {
 	first, rest, _ := strings.Cut(rel, "/")
 	if first == UserMark {
 		user, rest, _ := strings.Cut(rest, "/")
@@ -49,8 +38,8 @@ func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 // one store "" and the rel itself, where StoreOf gives the rel a store;
 // false where it is no one's, as there. A space's folder says
 // who sees a page, not where it is kept.
-func KeptWholeOf(l StoreLayout, rel string) (key, inner string, ok bool) {
-	if _, _, ok := StoreOf(l, rel); !ok {
+func KeptWholeOf(rel string) (key, inner string, ok bool) {
+	if _, _, ok := StoreOf(rel); !ok {
 		return "", "", false
 	}
 	return "", rel, true
@@ -64,8 +53,8 @@ const StoreIgnoreFile = ".gitignore"
 // StoreKeeps: rel is a file the store holding it keeps for itself, no
 // content of the space whose store it is: the StoreIgnoreFile at a
 // store's top (made with its history: store's GitSetup).
-func StoreKeeps(l StoreLayout, rel string) bool {
-	_, inner, ok := StoreOf(l, rel)
+func StoreKeeps(rel string) bool {
+	_, inner, ok := StoreOf(rel)
 	return ok && inner == StoreIgnoreFile
 }
 
@@ -82,12 +71,12 @@ func StoreFolder(key string) string { return key }
 // ~/alice/home /x, ~alice/journal/x) is "", refused, never slugged into another space's
 // names (alice/home/x); so is one with a part "." or ".." (climbs), never
 // slugged into another page's name (ops/../dev/diary as ops/dev/diary).
-func (l StoreLayout) Slug(name string) string {
+func Slug(name string) string {
 	if climbs(name) {
 		return ""
 	}
 	name = strings.TrimSpace(name)
-	if key, inner, ok := StoreOf(l, strings.TrimRight(name, "/")+"/."); ok {
+	if key, inner, ok := StoreOf(strings.TrimRight(name, "/") + "/."); ok {
 		if s := mdtext.ToSlug(inner); s != "" {
 			return key + "/" + s
 		}
@@ -114,15 +103,15 @@ func climbs(name string) bool {
 // folder's space key stays as written (Slug), and no folder is the main
 // space's (MainFolder). "" where the name slugs to nothing. Its twin is
 // promotedSlug in public/js/mdtext.js.
-func (l StoreLayout) PromotedSlug(folder, name, date string) string {
+func PromotedSlug(folder, name, date string) string {
 	inner := mdtext.PromotedSlug("", name, date)
 	if inner == "" {
 		return ""
 	}
 	if strings.Trim(folder, " /") == "" {
-		folder = l.MainFolder()
+		folder = MainFolder()
 	}
-	return l.Slug(strings.TrimRight(folder, " /") + "/" + inner)
+	return Slug(strings.TrimRight(folder, " /") + "/" + inner)
 }
 
 // StoreWord: a word of a text that is a rel of a store, as it was spelt.
@@ -165,7 +154,7 @@ type StoreWord struct {
 // Look-alikes are not read: letters that fold to no ASCII letter (a
 // fullwidth "～" or "ｄ"), other slashes ("／", "∕", "⁄"), "&#47;" and
 // "%252F".
-func (l StoreLayout) StoreWords(text string) []StoreWord {
+func StoreWords(text string) []StoreWord {
 	var found []StoreWord
 	prev := ' '
 	for i, r := range text {
@@ -189,7 +178,7 @@ func storeWordAt(text string, at int) (n int, key, rel string, ok bool) {
 		return 0, "", "", false
 	}
 	rel = strings.TrimRight(strings.TrimPrefix(rel, SpacesDir+"/"), "/")
-	if key, _, ok = StoreOf(SpaceStores, rel+"/."); !ok {
+	if key, _, ok = StoreOf(rel + "/."); !ok {
 		return 0, "", "", false
 	}
 	return nameWordsEnd(text, at+len(path)) - at, key, rel, true
@@ -221,8 +210,8 @@ func storePathLen(text string) int {
 // "~/alice/home/x", "dev/plan" of "main/dev/plan" in main) and is not
 // one, while the same text anywhere else is ("dev/x" in "main/a then
 // dev/x", though main's word goes on over it, NameGoesOn).
-func (l StoreLayout) OtherStoresWords(text, key string) []StoreWord {
-	words, own := l.StoreWords(text), FoldName(key)
+func OtherStoresWords(text, key string) []StoreWord {
+	words, own := StoreWords(text), FoldName(key)
 	var other []StoreWord
 	for _, w := range words {
 		inside := slices.ContainsFunc(words, func(o StoreWord) bool {
@@ -251,11 +240,11 @@ func nameLetter(r rune) bool {
 // at the read side (access) and the write side (HideOtherStores) alike: "a
 // task's file", one in a made space's folder "a group's page", any other
 // "a private page".
-func (l StoreLayout) HiddenAs(name string) string {
+func HiddenAs(name string) string {
 	if _, _, ok := SpacedTaskFile(name); ok {
 		return "a task's file"
 	}
-	if l.InSpaceFolder(name) {
+	if InSpaceFolder(name) {
 		return "a group's page"
 	}
 	return "a private page"
@@ -266,10 +255,10 @@ func (l StoreLayout) HiddenAs(name string) string {
 // that), so that what PlaceOf reads and what the router opens are one
 // string. Its false is no one's to every caller, never main's.
 func SpacedStore(rel string) (key, inner string, ok bool) {
-	if _, ok := FromPage(SpaceStores, rel); !ok {
+	if _, ok := FromPage(rel); !ok {
 		return "", "", false
 	}
-	return StoreOf(SpaceStores, rel)
+	return StoreOf(rel)
 }
 
 // SpacedTaskFile: the store key of rel and the id of the task whose file
@@ -319,11 +308,11 @@ type JudgedWord struct {
 // would be hidden from its own reader. files: those the text's reader
 // may know. A word in one of a store the reader doesn't see hides it all
 // the same, but no more of the line than itself (hiddenToLineEnd).
-func (l StoreLayout) OwnWords(text string, files []string) []JudgedWord {
+func OwnWords(text string, files []string) []JudgedWord {
 	var out []JudgedWord
 	asked := map[string]bool{} // each name once, however many files a folder holds
 	for _, f := range files {
-		for _, name := range append(l.FoldersWithin(f), f, strings.TrimSuffix(f, ".md")) {
+		for _, name := range append(FoldersWithin(f), f, strings.TrimSuffix(f, ".md")) {
 			if !asked[name] {
 				asked[name] = true
 				out = append(out, wholeWords(text, name)...)
@@ -539,10 +528,10 @@ type hiddenSpan struct {
 // that a shown word or a URL (urls) holds (withoutNoStoreInsideShown),
 // each other one with the rest of its line (hiddenToLineEnd), each part
 // hiddenSpans gives replaced by what stands for it.
-func (l StoreLayout) HideJudged(msg string, words []JudgedWord, isStore func(key string) bool, urls []URLSpan) string {
+func HideJudged(msg string, words []JudgedWord, isStore func(key string) bool, urls []URLSpan) string {
 	var out strings.Builder
 	last := 0
-	for _, span := range hiddenSpans(l, msg, hiddenToLineEnd(msg, withoutNoStoreInsideShown(words, isStore, urls))) {
+	for _, span := range hiddenSpans(msg, hiddenToLineEnd(msg, withoutNoStoreInsideShown(words, isStore, urls))) {
 		out.WriteString(msg[last:span.from] + span.as)
 		last = span.to
 	}
@@ -554,7 +543,7 @@ func (l StoreLayout) HideJudged(msg string, words []JudgedWord, isStore func(key
 // mark ("~/", "~", either after "spaces/") starts at the mark, and is a
 // user's path, named so: "~/alice/../bob/x" is "a private page", no "~/"
 // left of it; so is one after "%" whose rel starts "7e/" ("%7E/alice/x").
-func hiddenSpans(l StoreLayout, msg string, words []JudgedWord) []hiddenSpan {
+func hiddenSpans(msg string, words []JudgedWord) []hiddenSpan {
 	all := hiddenWithOverlaps(words)
 	var spans []hiddenSpan
 	for i, w := range words {
@@ -566,9 +555,9 @@ func hiddenSpans(l StoreLayout, msg string, words []JudgedWord) []hiddenSpan {
 			spans[n-1].to = max(spans[n-1].to, w.Word.At+len(w.Word.Word))
 			continue
 		}
-		span := hiddenSpan{w.Word.At, w.Word.At + len(w.Word.Word), l.HiddenAs(w.Word.Rel)}
+		span := hiddenSpan{w.Word.At, w.Word.At + len(w.Word.Word), HiddenAs(w.Word.Rel)}
 		if from, rel, ok := markedUserRel(msg, w.Word); ok && (n == 0 || from >= spans[n-1].to) {
-			span.from, span.as = from, l.HiddenAs(rel)
+			span.from, span.as = from, HiddenAs(rel)
 		}
 		spans = append(spans, span)
 	}
@@ -700,7 +689,7 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // another place; the read side still judges it per reader. And the
 // places hidden, each once, for the log. Where a summary lands, so a clone of key's
 // history gives no other place's names (store's Land).
-func (l StoreLayout) HideOtherStores(text, key string, files []string, names func(key string) bool) (string, []string) {
+func HideOtherStores(text, key string, files []string, names func(key string) bool) (string, []string) {
 	own := FoldName(key)
 	ownUser, _, _ := strings.Cut(strings.TrimPrefix(own, UserMark+"/"), "/")
 	if !strings.HasPrefix(own, UserMark+"/") {
@@ -729,13 +718,13 @@ func (l StoreLayout) HideOtherStores(text, key string, files []string, names fun
 			words, places[w] = append(words, JudgedWord{Word: w, Hidden: true, Placed: true}), at
 		}
 	}
-	for _, w := range l.StoreWords(text) {
+	for _, w := range StoreWords(text) {
 		// One starting in a URL is the URL's to judge (URLAddressHidden),
 		// unless its store, as spelled, is a place names knows: as the
 		// read side drops it (withoutNoStoreInsideShown).
 		judge(w, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }), wordReadings(text, w)...)
 	}
-	words = append(words, l.OwnWords(text, files)...)
+	words = append(words, OwnWords(text, files)...)
 	// In the read side's order (access's hideStoreWords), so a part is
 	// named by the same word.
 	slices.SortStableFunc(words, func(a, b JudgedWord) int { return a.Word.At - b.Word.At })
@@ -748,7 +737,7 @@ func (l StoreLayout) HideOtherStores(text, key string, files []string, names fun
 	if len(hidden) == 0 {
 		return text, nil
 	}
-	return l.HideJudged(text, words, names, urls), hidden
+	return HideJudged(text, words, names, urls), hidden
 }
 
 // wordReadings: the paths the word w of text may be read as: as its
@@ -779,7 +768,7 @@ func landHides(rel, own, ownUser string, names func(string) bool) (string, bool)
 // knows other than own, or any path in a user's folder names knows
 // outside own, that folder alone too where it isn't ownUser's ("~/bob").
 func pathHides(rel, own, ownUser string, names func(string) bool) (string, bool) {
-	if key, _, ok := StoreOf(SpaceStores, rel+"/."); ok && (key == own || names(key)) {
+	if key, _, ok := StoreOf(rel + "/."); ok && (key == own || names(key)) {
 		return key, key != own
 	}
 	rest, mine := strings.CutPrefix(rel, UserMark+"/")

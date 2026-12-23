@@ -95,7 +95,7 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 	if err := storeCommit(t, cn, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
-	key, _, _ := place.StoreOf(place.SpaceStores, rel)
+	key, _, _ := place.StoreOf(rel)
 	return storetest.HeadSHA(t, cn.Store, key)
 }
 

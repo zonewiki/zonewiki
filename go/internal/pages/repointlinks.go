@@ -210,7 +210,7 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug s
 // owner of no space.
 func (pg *Pages) taskLinksFrom(owner access.Owner) place.From {
 	key, _ := place.OwnerSpace(owner)
-	return place.FromSpace(pg.Store.Layout(), key)
+	return place.FromSpace(key)
 }
 
 // referenceWrites: what a note's append writes of the pages whose links to

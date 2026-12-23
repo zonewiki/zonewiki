@@ -49,9 +49,9 @@ func foldersStarOK(part string) bool {
 	return part != "" && !strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".")
 }
 
-// foldersAnswer: what the method row.Fn answers under l for row.In, as
-// JSON; false where the table names no method.
-func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawMessage, bool) {
+// foldersAnswer: what the function row.Fn answers for row.In, as
+// JSON; false where the table names no function.
+func foldersAnswer(t *testing.T, row foldersRow) (json.RawMessage, bool) {
 	t.Helper()
 	in := func(i int) string {
 		if i >= len(row.In) {
@@ -62,61 +62,61 @@ func foldersAnswer(t *testing.T, l place.StoreLayout, row foldersRow) (json.RawM
 	var out []any
 	switch row.Fn {
 	case "MainFolder":
-		out = []any{l.MainFolder()}
+		out = []any{place.MainFolder()}
 	case "UploadFolderGlobs":
-		out = []any{l.UploadFolderGlobs()}
+		out = []any{place.UploadFolderGlobs()}
 	case "MainHolds":
-		out = []any{l.MainHolds(in(0))}
+		out = []any{place.MainHolds(in(0))}
 	case "InUserFolder":
-		out = []any{l.InUserFolder(in(0))}
+		out = []any{place.InUserFolder(in(0))}
 	case "InSpaceFolder":
-		out = []any{l.InSpaceFolder(in(0))}
+		out = []any{place.InSpaceFolder(in(0))}
 	case "UserMarkPlaced":
-		out = []any{l.UserMarkPlaced(in(0))}
+		out = []any{place.UserMarkPlaced(in(0))}
 	case "NamesKeptDir":
-		out = []any{l.NamesKeptDir(in(0))}
+		out = []any{place.NamesKeptDir(in(0))}
 	case "FolderNames":
-		out = []any{l.FolderNames(in(0))}
+		out = []any{place.FolderNames(in(0))}
 	case "QuicknoteRE":
-		out = []any{l.QuicknoteRE().FindStringSubmatch(in(0))}
+		out = []any{place.QuicknoteRE().FindStringSubmatch(in(0))}
 	case "UploadIn":
-		name, ok := l.UploadIn(in(0), foldersStarOK)
+		name, ok := place.UploadIn(in(0), foldersStarOK)
 		out = []any{name, ok}
 	case "SpaceFolder":
-		out = []any{l.SpaceFolder(in(0))}
+		out = []any{place.SpaceFolder(in(0))}
 	case "UserFolder":
-		out = []any{l.UserFolder(in(0))}
+		out = []any{place.UserFolder(in(0))}
 	case "AddressedFolder":
-		f, ok := l.AddressedFolder(in(0))
+		f, ok := place.AddressedFolder(in(0))
 		out = []any{f, ok}
 	case "PrivateSpaceFolder":
-		f, ok := l.PrivateSpaceFolder(in(0), in(1))
+		f, ok := place.PrivateSpaceFolder(in(0), in(1))
 		out = []any{f, ok}
 	case "PrivateStoresFolder":
-		f, ok := l.PrivateStoresFolder(in(0))
+		f, ok := place.PrivateStoresFolder(in(0))
 		out = []any{f, ok}
 	case "UsersFolder":
-		f, ok := l.UsersFolder()
+		f, ok := place.UsersFolder()
 		out = []any{f, ok}
 	case "Folder":
-		f, ok := l.Folder(foldersPlace(t, in(0)))
+		f, ok := foldersPlace(t, in(0)).Folder()
 		out = []any{f, ok}
 	case "LinkedFolder":
-		out = []any{l.LinkedFolder(foldersPlace(t, in(0)))}
+		out = []any{foldersPlace(t, in(0)).LinkedFolder()}
 	case "Home":
-		out = []any{l.Home(foldersPlace(t, in(0)))}
+		out = []any{foldersPlace(t, in(0)).Home()}
 	case "Uploads":
-		f, ok := l.Uploads(foldersPlace(t, in(0)))
+		f, ok := foldersPlace(t, in(0)).Uploads()
 		out = []any{f, ok}
 	case "Lists":
-		out = []any{l.Lists(foldersPlace(t, in(0)), foldersPlace(t, in(1)))}
+		out = []any{foldersPlace(t, in(0)).Lists(foldersPlace(t, in(1)))}
 	case "OwnerFolder":
-		out = []any{l.OwnerFolder(taskmodel.ParseOwner(in(0)))}
+		out = []any{place.OwnerFolder(taskmodel.ParseOwner(in(0)))}
 	case "TaskFilesFolder":
-		f, ok := l.TaskFilesFolder(taskmodel.ParseOwner(in(0)), in(1))
+		f, ok := place.TaskFilesFolder(taskmodel.ParseOwner(in(0)), in(1))
 		out = []any{f, ok}
 	case "FolderOwner":
-		o, ok := l.FolderOwner(in(0))
+		o, ok := place.FolderOwner(in(0))
 		out = []any{o.String(), ok}
 	default:
 		return nil, false
@@ -161,7 +161,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 	table := foldersReadTable(t)
 	probed := map[string]int{}
 	for _, row := range table.Rows {
-		got, ok := foldersAnswer(t, place.SpaceStores, row)
+		got, ok := foldersAnswer(t, row)
 		if !ok {
 			t.Fatalf("the table names %q, no method", row.Fn)
 		}
@@ -189,9 +189,8 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 // folder OwnerFolder gives its owner.
 func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 	t.Parallel()
-	l := place.SpaceStores
 	isKey := func(f string) bool {
-		key, _, ok := place.StoreOf(l, f+"/x")
+		key, _, ok := place.StoreOf(f + "/x")
 		return ok && key == f
 	}
 	owners, kept := 0, 0
@@ -199,24 +198,24 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 		switch row.Fn {
 		case "OwnerFolder":
 			o := taskmodel.ParseOwner(row.In[0])
-			f := l.OwnerFolder(o)
+			f := place.OwnerFolder(o)
 			if f == place.NoOwnersFolder {
 				continue
 			}
 			owners++
-			if back, ok := l.FolderOwner(f); !ok || back != o || !isKey(f) {
+			if back, ok := place.FolderOwner(f); !ok || back != o || !isKey(f) {
 				t.Errorf("owner %q: folder %q, read back as %q, %v (a store's key: %v)", o, f, back, ok, isKey(f))
 			}
 		case "Folder":
 			p := foldersPlace(t, row.In[0])
-			if f, ok := l.Folder(p); ok {
+			if f, ok := p.Folder(); ok {
 				kept++
 				if !isKey(f) {
 					t.Errorf("%+v: folder %q is no store's key", p, f)
 				}
 				// A user's or a made space's folder is never main's key:
 				// that would read their pages as everyone's.
-				if (p.Kind == place.OfSpace || p.Kind == place.OfUser) && f == l.MainFolder() {
+				if (p.Kind == place.OfSpace || p.Kind == place.OfUser) && f == place.MainFolder() {
 					t.Errorf("%+v: folder %q, the main space's", p, f)
 				}
 			}
@@ -224,16 +223,16 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 			var f string
 			var ok bool
 			if row.Fn == "AddressedFolder" {
-				f, ok = l.AddressedFolder(row.In[0])
+				f, ok = place.AddressedFolder(row.In[0])
 			} else {
-				f, ok = l.PrivateSpaceFolder(row.In[0], row.In[1])
+				f, ok = place.PrivateSpaceFolder(row.In[0], row.In[1])
 			}
-			if ok && (!isKey(f) || f == l.MainFolder()) {
+			if ok && (!isKey(f) || f == place.MainFolder()) {
 				t.Errorf("%s %q: %q with ok, which is no space's store key", row.Fn, row.In, f)
 			}
 		case "FolderOwner":
-			if o, ok := l.FolderOwner(row.In[0]); ok && l.OwnerFolder(o) != row.In[0] {
-				t.Errorf("folder %q: owner %q, whose folder is %q", row.In[0], o, l.OwnerFolder(o))
+			if o, ok := place.FolderOwner(row.In[0]); ok && place.OwnerFolder(o) != row.In[0] {
+				t.Errorf("folder %q: owner %q, whose folder is %q", row.In[0], o, place.OwnerFolder(o))
 			}
 		}
 	}
@@ -253,7 +252,7 @@ func TestSpaceAt(t *testing.T) {
 		"~/alice/journal": {Kind: place.OfUser, Name: "alice", Space: "journal"},
 		"main":            {}, "": {}, "~/alice": {}, "dev/x": {},
 	} {
-		if p, ok := place.SpaceStores.SpaceAt(folder); p != want || ok != (want != place.Place{}) {
+		if p, ok := place.SpaceAt(folder); p != want || ok != (want != place.Place{}) {
 			t.Errorf("%q: %+v, %v", folder, p, ok)
 		}
 	}

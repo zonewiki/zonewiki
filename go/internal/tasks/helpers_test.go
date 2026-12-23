@@ -65,7 +65,7 @@ func TestMain(m *testing.M) {
 func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	t.Helper()
 	for rel := range pages {
-		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+		if _, _, ok := place.StoreOf(rel); !ok {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
@@ -945,7 +945,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 		var keys []string
 		byKey := map[string][]string{}
 		for _, p := range paths {
-			key, _, ok := place.StoreOf(place.SpaceStores, storeRel(cn, p))
+			key, _, ok := place.StoreOf(storeRel(cn, p))
 			if !ok {
 				t.Fatalf("storeCommit: %s is in no store", p)
 			}
@@ -1559,8 +1559,8 @@ func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 	if store.OpenerInUse() == nil {
 		var b strings.Builder
 		for _, rel := range rels {
-			key, inner, ok := place.StoreOf(place.SpaceStores, rel)
-			if k, _, whole := place.StoreOf(place.SpaceStores, rel+"/x"); !ok && whole && k == rel {
+			key, inner, ok := place.StoreOf(rel)
+			if k, _, whole := place.StoreOf(rel + "/x"); !ok && whole && k == rel {
 				key, inner, ok = k, ".", true // a store's whole folder
 			}
 			if !ok {
@@ -1620,7 +1620,7 @@ func x1Subjects(t *testing.T, cn *Tasks) string {
 func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+		key, inner, ok := place.StoreOf(rel)
 		if !ok {
 			t.Fatalf("x1SubjectsOf: %q is in no store", rel)
 		}

@@ -193,7 +193,7 @@ func pagesOutsideStores(st *store.Store, pages map[string]string) []string {
 	}
 	var out []string
 	for rel := range pages {
-		if k, _, _ := place.StoreOf(place.SpaceStores, rel); !keys[k] {
+		if k, _, _ := place.StoreOf(rel); !keys[k] {
 			out = append(out, rel)
 		}
 	}

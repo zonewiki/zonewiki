@@ -188,7 +188,7 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 		if renamed, ok := renamedKey[want]; ok {
 			want, renamedSeen[renamed] = renamed, true
 		}
-		if key, _, in := place.StoreOf(place.SpaceStores, moved); !in || key != want {
+		if key, _, in := place.StoreOf(moved); !in || key != want {
 			t.Errorf("%s → %s: in store %q (%v), want %q", old, moved, key, in, want)
 		}
 	}

@@ -180,7 +180,7 @@ func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string
 		t.Fatal(err)
 	}
 	storeCommitByStore(t, cn, user, msg, p)
-	key, _, _ := place.StoreOf(place.SpaceStores, rel)
+	key, _, _ := place.StoreOf(rel)
 	return storetest.HeadSHA(t, cn.Store, key)
 }
 
@@ -210,7 +210,7 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		storeCommitByStore(t, cn, "alice", "Delete "+f, p)
-		key, _, _ := place.StoreOf(place.SpaceStores, f)
+		key, _, _ := place.StoreOf(f)
 		gone := storetest.HeadSHA(t, cn.Store, key)
 		if sha := moveListedBy(cn, slug); sha != "" {
 			t.Errorf("Deleted Pages lists %s", slug)

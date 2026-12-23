@@ -89,7 +89,7 @@ func TestListDeletePrivateIntoMainNamesNoPrivateList(t *testing.T) {
 // neither the list nor its new place.
 func TestListMoveFromAStoreThatCantBeToldSaysTheMoveOnlyWhereItGoes(t *testing.T) {
 	storeOf := func(rel string) (storage.StoreKey, string, bool) {
-		key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+		key, inner, ok := place.StoreOf(rel)
 		return storage.StoreKey(key), inner, ok
 	}
 	say := listMoveSays(storeOf, "_tasks/lists.json", "dev/_tasks/lists.json", "board", "Move list #board to the space dev")

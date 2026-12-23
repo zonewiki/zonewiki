@@ -59,7 +59,7 @@ func TestLinksReadersMoveRebasesByWhoSees(t *testing.T) {
 // linksReadersFrom: FromPage of rel under l, failing where no one's.
 func linksReadersFrom(t *testing.T, l place.StoreLayout, rel string) place.From {
 	t.Helper()
-	f, ok := place.FromPage(l, rel)
+	f, ok := place.FromPage(rel)
 	if !ok {
 		t.Fatalf("FromPage(%v, %q): no one's", l, rel)
 	}

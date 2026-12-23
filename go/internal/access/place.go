@@ -86,7 +86,7 @@ func (ac *Access) holdsFolders(rel string) bool {
 // (Move folder…'s refusal, SpaceTop) is alike whether the space or user is
 // there or not.
 func (ac *Access) SpaceTopByName(folder string) bool {
-	key, _, ok := place.StoreOf(ac.Layout(), folder+"/x")
+	key, _, ok := place.StoreOf(folder + "/x")
 	return ac.holdsFolders(folder) || ok && key == folder
 }
 
@@ -302,7 +302,7 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 // appendStoreFolder: out with folder where it is a store's folder
 // (StoreOf reads it back as its key).
 func appendStoreFolder(out []string, folder string) []string {
-	if key, _, ok := place.StoreOf(place.SpaceStores, folder+"/x"); ok && key == folder {
+	if key, _, ok := place.StoreOf(folder + "/x"); ok && key == folder {
 		return append(out, folder)
 	}
 	return out

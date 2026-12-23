@@ -11,7 +11,7 @@ import (
 // every system builds, as the SQLite tests' files may not import place
 // (TestOnlyTheWikiAsksTheAccessLayer).
 func newPathsInMainSpace(st *Store, rel string) bool {
-	space, _, ok := place.StoreOf(st.Layout(), rel)
+	space, _, ok := place.StoreOf(rel)
 	return ok && space == place.MainSpaceName
 }
 

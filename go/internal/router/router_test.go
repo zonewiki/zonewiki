@@ -38,13 +38,13 @@ var routerRules = storage.NameRules{Page: func(string) bool { return true }, Fil
 
 // routerSpaces: the layout after the flip, place's.
 func routerSpaces(rel string) (Key, string, bool) {
-	key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+	key, inner, ok := place.StoreOf(rel)
 	return Key(key), inner, ok
 }
 
 // routerWhole: every rel in the one store "", as on SQLite, place's.
 func routerWhole(rel string) (Key, string, bool) {
-	key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel)
+	key, inner, ok := place.KeptWholeOf(rel)
 	return Key(key), inner, ok
 }
 

@@ -133,18 +133,18 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 // links from under l: the space of the folder imported into
 // (place.FromSpace); refused where the folder is in no space's store.
 func importFrom(l place.StoreLayout, folder string) (place.From, error) {
-	key, _, ok := place.StoreOf(l, folder)
+	key, _, ok := place.StoreOf(folder)
 	if !ok {
 		return place.From{}, refusal.Refuse(msgImportFolderNoSpace, folder)
 	}
-	return place.FromSpace(l, key), nil
+	return place.FromSpace(key), nil
 }
 
 // importLink: the page part of the home page's line (ImportLine) to the
 // import's index, written from the home page under l; refused where
 // either is no one's.
 func importLink(l place.StoreLayout, home, index string) (string, error) {
-	f, ok := place.FromPage(l, home)
+	f, ok := place.FromPage(home)
 	if link := place.LinkFor(f, "", index); ok && link != "" {
 		return link, nil
 	}

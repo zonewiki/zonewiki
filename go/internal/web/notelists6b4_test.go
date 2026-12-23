@@ -32,7 +32,7 @@ func TestNoteLists6b4(t *testing.T) {
 	sv, alice := web(wk), &shared.Req{User: asker.User("alice")}
 	// A shared list's From (main), the Inbox's (alice's home) and no list's
 	// (no space) differ, so a wrong owner fails.
-	if s, h, n := place.FromOwner(place.SpaceStores, taskmodel.SharedOwner()), place.FromOwner(place.SpaceStores, taskmodel.UserOwner("alice")), place.FromNowhere(place.SpaceStores); s == h || s == n || h == n {
+	if s, h, n := place.FromOwner(taskmodel.SharedOwner()), place.FromOwner(taskmodel.UserOwner("alice")), place.FromNowhere(); s == h || s == n || h == n {
 		t.Fatalf("SpaceStores Froms not told apart: %v %v %v", s, h, n)
 	}
 	l := place.SpaceStores
@@ -40,7 +40,7 @@ func TestNoteLists6b4(t *testing.T) {
 	if !ok || len(got) != 5 || got[4] != nil {
 		t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
 	}
-	for i, want := range []place.From{place.FromOwner(l, taskmodel.SharedOwner()), place.FromOwner(l, taskmodel.UserOwner("alice")), place.FromNowhere(l), place.FromNowhere(l)} {
+	for i, want := range []place.From{place.FromOwner(taskmodel.SharedOwner()), place.FromOwner(taskmodel.UserOwner("alice")), place.FromNowhere(), place.FromNowhere()} {
 		if got[i] == nil || *got[i] != want {
 			t.Errorf("%v, noteLists[%d] = %v; want %v", l, i, got[i], want)
 		}
@@ -48,7 +48,7 @@ func TestNoteLists6b4(t *testing.T) {
 	// A space's general not made yet is where a new task goes (no task
 	// given), never an existing one, as Save reads it.
 	if got, ok := sv.noteLists(alice, l, []*access.Task{nil, task}, rawJSON6b2c(t, []any{"dev/general", "dev/general"})); !ok || len(got) != 2 ||
-		got[0] == nil || *got[0] != place.FromOwner(l, taskmodel.SpaceOwner("dev")) || got[1] == nil || *got[1] != place.FromNowhere(l) {
+		got[0] == nil || *got[0] != place.FromOwner(taskmodel.SpaceOwner("dev")) || got[1] == nil || *got[1] != place.FromNowhere() {
 		t.Errorf("general not made, new and existing: %v, %v", got, ok)
 	}
 	l = wk.Store.Layout()
@@ -61,11 +61,11 @@ func TestNoteLists6b4(t *testing.T) {
 		}
 	}
 	// A list given wins over the task's space; null keeps it.
-	dev := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev"))
-	none := place.FromNowhere(place.SpaceStores)
+	dev := place.FromOwner(taskmodel.SpaceOwner("dev"))
+	none := place.FromNowhere()
 	tasks := []*access.Task{task, task, nil}
 	if got, want := notesOf(place.SpaceStores, []string{"a", "b", "c"}, tasks, []*place.From{&dev, nil, &none}),
-		[]noteText{{"a", dev}, {"b", place.FromOwner(place.SpaceStores, task.Owner)}, {"c", none}}; !slices.Equal(got, want) {
+		[]noteText{{"a", dev}, {"b", place.FromOwner(task.Owner)}, {"c", none}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 	// A note of no task and no list resolves from no space: its bare
@@ -108,7 +108,7 @@ func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
 	}
 	// What apiPreview renders from with no ?page=, under SpaceStores.
 	f := renderFrom(place.SpaceStores, RenderOpts{})
-	if f != place.FromNowhere(place.SpaceStores) {
+	if f != place.FromNowhere() {
 		t.Errorf("renderFrom(SpaceStores, no page) = %+v", f)
 	}
 	got := sv.renderMdFrom(&shared.Req{User: asker.User("alice")}, "[[x]] [z](z)", RenderOpts{}, f)

@@ -249,7 +249,7 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	v := &editView{pageFrame: pageFrame{Slug: slug},
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Store.Layout().LinkedFolder(sv.wk.Access.PlaceOf(slug)),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
-		LeftDraft: left, PrivateOffer: place.LinkFor(place.FromNowhere(sv.wk.Store.Layout()), "", offer.private), OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		LeftDraft: left, PrivateOffer: place.LinkFor(place.FromNowhere(), "", offer.private), OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		OldCopy:   sv.oldCopyNote(rq, q),
 		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
 		CanAssign: sv.canAssign(rq.Who().Name),

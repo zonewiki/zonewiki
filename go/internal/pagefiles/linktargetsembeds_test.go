@@ -32,7 +32,7 @@ func TestPageLinkTargetsLeaveTaskEmbeds(t *testing.T) {
 	ks := embeds.Of(linkTargetsEmbedsKind{tasksyntax.TasksRE}, linkTargetsEmbedsKind{tasksyntax.TaskRefRE})
 	text := "[[tasks: list=todo]] [[task:abcd1234]] [[task:abc]] [[ Tasks: x |y]] [[TASK: d]] [[plan]]"
 	want := []string{"dev/TASK: d", "dev/Tasks: x", "dev/plan", "dev/task-abc", "dev/task-d", "dev/task:abc", "dev/tasks-x"}
-	f, _ := place.FromPage(place.SpaceStores, "dev/p")
+	f, _ := place.FromPage("dev/p")
 	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, f, ks))); !slices.Equal(got, want) {
 		t.Errorf("from dev/p: %q; want %q", got, want)
 	}

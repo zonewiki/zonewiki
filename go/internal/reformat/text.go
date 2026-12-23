@@ -50,7 +50,7 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 		return text, TextReport{} // an orphan's: kept in the archive alone, never laid out
 	}
 	from := oldFromPage(oldRel)
-	to, _ := place.FromPage(place.SpaceStores, newRel) // the zero From where it can't be: every link left
+	to, _ := place.FromPage(newRel) // the zero From where it can't be: every link left
 	key, _, _ := strings.Cut(newRel, "/")
 	if sp, ok := pl.spaceOf(oldRel); ok {
 		key = sp.Key

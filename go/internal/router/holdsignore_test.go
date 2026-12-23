@@ -17,7 +17,7 @@ import (
 // fresh wiki folder holding files (by the wiki's rels), split as storeOf
 // does (place.StoreOf, or place.KeptWholeOf for one store "") and with
 // place.StoreKeeps, as the wiki hands them in. A file whose text is "-> " and a path is a link to that path.
-func routerHoldsIgnoreRouter(t *testing.T, storeOf func(place.StoreLayout, string) (string, string, bool), keys []Key, files map[string]string) *Router {
+func routerHoldsIgnoreRouter(t *testing.T, storeOf func(string) (string, string, bool), keys []Key, files map[string]string) *Router {
 	t.Helper()
 	data := t.TempDir()
 	for _, key := range keys {
@@ -45,11 +45,11 @@ func routerHoldsIgnoreRouter(t *testing.T, storeOf func(place.StoreLayout, strin
 		return gitstore.Open(dir, rules, gitstore.Options{Git: routerGit{gitrepo.Repo{Dir: dir}}})
 	}
 	layout := func(rel string) (Key, string, bool) {
-		key, inner, ok := storeOf(place.SpaceStores, rel)
+		key, inner, ok := storeOf(rel)
 		return Key(key), inner, ok
 	}
 	return New(layout, Fixed(keys...), open, routerRules).
-		WithKeeps(func(rel string) bool { return place.StoreKeeps(place.SpaceStores, rel) })
+		WithKeeps(func(rel string) bool { return place.StoreKeeps(rel) })
 }
 
 // A space's store holding only its own .gitignore (place.StoreIgnoreFile,

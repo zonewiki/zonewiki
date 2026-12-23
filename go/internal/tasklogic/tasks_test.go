@@ -421,7 +421,7 @@ func TestFindTaskBacklinks(t *testing.T) {
 		{ID: "t5", Title: "[[garden-plan|the plan]]", Owner: taskmodel.SharedOwner()},
 		{ID: "t6", Title: "Nothing", Owner: taskmodel.SharedOwner()},
 	}
-	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(t.Owner) }
 	got := FindTaskBacklinks(open, "main/garden-plan", from, func(string) bool { return false })
 	var ids []string
 	for _, l := range got {
@@ -678,7 +678,7 @@ func TestFindTaskBacklinksPerTaskSpace(t *testing.T) {
 		{ID: "md-bad", Description: "[x](/page/nospace)", Owner: taskmodel.SpaceOwner("dev")},
 		{ID: "none", Title: "[[x]]"},
 	}
-	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(t.Owner) }
 	ids := func(slug string) []string {
 		var out []string
 		for _, l := range FindTaskBacklinks(open, slug, from, func(string) bool { return false }) {

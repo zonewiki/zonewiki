@@ -161,7 +161,7 @@ func spacedToolsAims(t *testing.T, wk *wiki.Wiki) map[string]spacedToolsAim {
 	t.Helper()
 	out := map[string]spacedToolsAim{}
 	for name, a := range wikitest.DoorsAims() {
-		key, _, ok := place.StoreOf(place.SpaceStores, a.Rel)
+		key, _, ok := place.StoreOf(a.Rel)
 		if !ok {
 			key = "main"
 		}

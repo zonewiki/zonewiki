@@ -114,7 +114,7 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 		"~/bob/home/x.md": {"bob": true, "alice": false, "dana": false, "gus": false, "visitor": false},
 		".zone/config":    {"alice": false, "dana": false},
 	} {
-		key, _, _ := place.StoreOf(place.SpaceStores, rel)
+		key, _, _ := place.StoreOf(rel)
 		if key == "" { // in no store: asked at main's
 			key = place.MainSpaceName
 		}

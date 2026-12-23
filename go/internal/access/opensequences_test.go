@@ -15,7 +15,7 @@ import (
 func openSequencesWrite(t *testing.T, ac *Access, from, to string) {
 	t.Helper()
 	key := func(rel string) string {
-		k, _, _ := place.StoreOf(place.SpaceStores, rel)
+		k, _, _ := place.StoreOf(rel)
 		return k
 	}
 	dir := ac.StatePath("sequences", "0123456789abcdef")

@@ -15,7 +15,7 @@ func TestPageLinkTargetsKeepEveryCandidate(t *testing.T) {
 	t.Parallel()
 	text := "[[Meeting Notes]] [[/main/Idea]] [[/nowhere]] [a](sub/b.md) [c](../../x.md) " +
 		"[d](/page/main/d) [e](/page/x) `[[Code]]`"
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
+	dev, _ := place.FromPage("dev/p")
 	want := []string{"dev/Meeting Notes", "dev/meeting-notes", "dev/sub/b", "main/Idea", "main/d", "main/idea"}
 	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, dev, nil))); !slices.Equal(got, want) {
 		t.Errorf("PageLinkTargets: %q; want %q", got, want)

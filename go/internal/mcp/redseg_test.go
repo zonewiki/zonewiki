@@ -17,8 +17,8 @@ import (
 // sports/golf, close only by main/ both start with.
 func TestLinkGuessRedsEGStaysInTheLinksSpace(t *testing.T) {
 	t.Parallel()
-	main, _ := place.FromPage(place.SpaceStores, "main/a")
-	dev, _ := place.FromPage(place.SpaceStores, "dev/a")
+	main, _ := place.FromPage("main/a")
+	dev, _ := place.FromPage("dev/a")
 	for _, c := range []struct {
 		f    place.From
 		rel  string

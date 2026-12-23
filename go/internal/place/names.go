@@ -117,7 +117,7 @@ const SharedWord = "shared"
 // PathNameClass: the letters, digits and marks of a path's name in free
 // text (a commit message), with "_" (inside a regex's brackets), as
 // PathNameRune reads them. It, PathRune and NameGoesOn are the one
-// reading of a path's name in text: StoreLayout.StoreWords reads by them.
+// reading of a path's name in text: StoreWords reads by them.
 const PathNameClass = `\p{L}\p{N}\p{M}_`
 
 // PathNameRune: r is of PathNameClass: a letter, digit or mark of any

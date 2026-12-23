@@ -32,7 +32,7 @@ func settledWiki(t *testing.T) *wiki.Wiki {
 func TestSectionLinks(t *testing.T) {
 	t.Parallel()
 	wk := settledWiki(t)
-	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", place.FromSpace(place.SpaceStores, place.MainSpaceName), nil); !reflect.DeepEqual(got, map[string]bool{"main/Garden": true, "main/garden": true}) {
+	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", place.FromSpace(place.MainSpaceName), nil); !reflect.DeepEqual(got, map[string]bool{"main/Garden": true, "main/garden": true}) {
 		t.Errorf("targets %v", got)
 	}
 	if got := wk.Pages.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "main/garden", "main/yard", "main/x", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {

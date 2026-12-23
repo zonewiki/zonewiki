@@ -133,7 +133,7 @@ func TestGolden(t *testing.T) {
 		check("plain_task_title", text, mdtext.PlainTaskTitle(text), c["plain_task_title"])
 		check("slug_display_name", text, mdtext.SlugDisplayName(text), c["slug_display_name"])
 		targets := []string{}
-		from, _ := place.FromPage(place.SpaceStores, "main/"+slug)
+		from, _ := place.FromPage("main/" + slug)
 		inMain := goldenPageLinkRE.ReplaceAllString(text, "](/page/main/$1") // recorded on one store, where /page/x was main's x
 		linked := pagefiles.PageLinkTargets(inMain, from, nil)
 		for s := range linked {

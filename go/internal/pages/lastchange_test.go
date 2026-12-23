@@ -61,7 +61,7 @@ func commitPage(t *testing.T, cn *Pages, rel, user, msg string) string {
 func byHand(t *testing.T, cn *Pages, rel, author string) {
 	t.Helper()
 	writePageSaying(t, cn, rel, "by hand, "+author)
-	key, in, _ := place.StoreOf(place.SpaceStores, rel)
+	key, in, _ := place.StoreOf(rel)
 	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

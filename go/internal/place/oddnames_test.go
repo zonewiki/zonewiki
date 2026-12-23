@@ -20,11 +20,11 @@ func TestOddNameHidesToTheLinesEnd(t *testing.T) {
 			"Append to main/plans: Taken from dev/" + name + " (MCP)": "Append to main/plans: Taken from a group's page",
 			"Edit main/a\n\nSource: dev/" + name:                      "Edit main/a\n\nSource: a group's page",
 		} {
-			got, hidden := SpaceStores.HideOtherStores(text, "main", []string{"main/plans.md", "main/a.md"}, hideOtherStoresNames)
+			got, hidden := HideOtherStores(text, "main", []string{"main/plans.md", "main/a.md"}, hideOtherStoresNames)
 			if got != want || !slices.Equal(hidden, []string{"dev"}) {
 				t.Errorf("%q: %q, %q, want %q", text, got, hidden, want)
 			}
-			if again, _ := SpaceStores.HideOtherStores(got, "main", nil, hideOtherStoresNames); again != got {
+			if again, _ := HideOtherStores(got, "main", nil, hideOtherStoresNames); again != got {
 				t.Errorf("%q landing again: %q", got, again)
 			}
 		}
@@ -40,7 +40,7 @@ func TestOddNameHidesToTheLinesEnd(t *testing.T) {
 		{"Undo “Edit main/a: from dev/Plan (wombat)”", "Undo “Edit main/a: from a group's page", []string{"dev"}},
 		{"[Plan (wombat)](dev/plan) now", "[Plan (wombat)](a group's page", []string{"dev"}},
 	} {
-		got, hidden := SpaceStores.HideOtherStores(c.text, "main", []string{"main/a.md"}, hideOtherStoresNames)
+		got, hidden := HideOtherStores(c.text, "main", []string{"main/a.md"}, hideOtherStoresNames)
 		if got != c.want || !slices.Equal(hidden, c.hidden) {
 			t.Errorf("%q: %q, %q, want %q, %q", c.text, got, hidden, c.want, c.hidden)
 		}
@@ -62,7 +62,7 @@ func TestOddNameEndsWithItsLine(t *testing.T) {
 		"\n \nEdit main/a from dev/Plan\nto wombat\n \t\nWhy: main/b" + co: "\n \nEdit main/a from a group's page\n \t\nWhy: main/b" + co,
 		"Edit main/a from dev/Plan (a)\n":                                  "Edit main/a from a group's page\n",
 	} {
-		if got, _ := SpaceStores.HideOtherStores(text, "main", []string{"main/a.md"}, hideOtherStoresNames); got != want {
+		if got, _ := HideOtherStores(text, "main", []string{"main/a.md"}, hideOtherStoresNames); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
@@ -81,10 +81,10 @@ func TestOddNameOwnFilesKeepTheirWords(t *testing.T) {
 		{"main", "Move main/dev/sub/ to main/x/ (3 files)", "main/dev/sub/y.md", "Move a private page to main/x/ (3 files)", "Move a private page"},
 		{"~/alice/journal", "Update ~/alice/journal/dev/plan: fixed", "~/alice/journal/dev/plan.md", "Update a private page: fixed", "Update a private page"},
 	} {
-		if got, _ := SpaceStores.HideOtherStores(c.text, c.key, []string{c.file}, hideOtherStoresNames); got != c.want {
+		if got, _ := HideOtherStores(c.text, c.key, []string{c.file}, hideOtherStoresNames); got != c.want {
 			t.Errorf("%q, writing %s: %q, want %q", c.text, c.file, got, c.want)
 		}
-		if got, _ := SpaceStores.HideOtherStores(c.text, c.key, []string{c.key + "/other.md"}, hideOtherStoresNames); got != c.without {
+		if got, _ := HideOtherStores(c.text, c.key, []string{c.key + "/other.md"}, hideOtherStoresNames); got != c.without {
 			t.Errorf("%q, writing another file: %q, want %q", c.text, got, c.without)
 		}
 	}
@@ -103,12 +103,12 @@ func TestOddNameNoOtherSpellingKeepsWords(t *testing.T) {
 		"https://h/main/dev/Plan", "https://h/?p=main/dev/Plan",
 	} {
 		text := "Update main/a: see " + path + " (wombat)"
-		if got, hidden := SpaceStores.HideOtherStores(text, "main", files, hideOtherStoresNames); strings.Contains(got, "wombat") || len(hidden) == 0 {
+		if got, hidden := HideOtherStores(text, "main", files, hideOtherStoresNames); strings.Contains(got, "wombat") || len(hidden) == 0 {
 			t.Errorf("%q: %q, hidden %q", text, got, hidden)
 		}
 	}
 	text := "Update main/dev/Plan: from dev/Plan (wombat)"
-	if got, _ := SpaceStores.HideOtherStores(text, "main", files, hideOtherStoresNames); got != "Update a private page: from a group's page" {
+	if got, _ := HideOtherStores(text, "main", files, hideOtherStoresNames); got != "Update a private page: from a group's page" {
 		t.Errorf("%q: %q", text, got)
 	}
 }

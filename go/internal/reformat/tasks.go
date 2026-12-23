@@ -33,7 +33,7 @@ func TaskText(pl *Plan, owner taskmodel.Owner, text string) (string, TextReport)
 	if !ok || !pl.keeps(key) {
 		return text, TextReport{}
 	}
-	from, to := oldFromTop(), place.FromOwner(place.SpaceStores, newOwner)
+	from, to := oldFromTop(), place.FromOwner(newOwner)
 	r := linkRewrite{pl: pl, from: from, to: to, convert: linkConverter{from, to, pl.Moved}, newKey: key}
 	user, _ := owner.User()
 	return r.all(text, textHome(user))

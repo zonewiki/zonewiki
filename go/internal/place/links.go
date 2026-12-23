@@ -33,8 +33,8 @@ const personalSpaceName = "home"
 // FromPage: the From of the page rel's text; false where the rel is no
 // one's (StoreOf) or spelled with an empty, "." or ".." name inside its
 // space.
-func FromPage(l StoreLayout, rel string) (From, bool) {
-	key, inner, ok := StoreOf(l, rel)
+func FromPage(rel string) (From, bool) {
+	key, inner, ok := StoreOf(rel)
 	if !ok || !cleanRel(inner) {
 		return From{}, false
 	}
@@ -45,7 +45,7 @@ func FromPage(l StoreLayout, rel string) (From, bool) {
 // FromSpace: the From of a text with no page that is kept in the space
 // key (a task's note: OwnerSpace), at the space's top; the zero From where
 // key is no space's.
-func FromSpace(l StoreLayout, key string) From {
+func FromSpace(key string) From {
 	if !IsStoreKey(key) {
 		return From{}
 	}
@@ -55,10 +55,7 @@ func FromSpace(l StoreLayout, key string) From {
 // FromNowhere: the From of a text no space is known for (a link copied to
 // be pasted anywhere). It resolves only links that name their space
 // ("/dev/x", "/page/dev/x") and writes every link so.
-func FromNowhere(l StoreLayout) From { return From{set: true} }
-
-// Layout: the layout f resolves under.
-func (f From) Layout() StoreLayout { return SpaceStores }
+func FromNowhere() From { return From{set: true} }
 
 // OwnerSpace: the space an owner's tasks are kept in, the
 // From of their texts: the shared owner's main, a user's their
@@ -90,9 +87,9 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 // FromOwner: the From of a task's text (its title, notes, comments) of
 // the owner o: its space's top (OwnerSpace, FromSpace); the zero From,
 // which resolves nothing, where o has no space.
-func FromOwner(l StoreLayout, o taskmodel.Owner) From {
+func FromOwner(o taskmodel.Owner) From {
 	key, _ := OwnerSpace(o)
-	return FromSpace(l, key)
+	return FromSpace(key)
 }
 
 // LinkCandidates: the rels a wikilink's page part (trimmed) may name
@@ -120,7 +117,7 @@ func InnerRel(f From, rel string) (string, bool) {
 	if !f.set {
 		return "", false
 	}
-	_, inner, ok := StoreOf(SpaceStores, rel)
+	_, inner, ok := StoreOf(rel)
 	return inner, ok
 }
 
@@ -220,7 +217,7 @@ func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 		return "", RelBare, false
 	}
 	if rest, abs := strings.CutPrefix(href, "/page/"); abs {
-		if _, inner, ok := StoreOf(SpaceStores, rest); !ok || !cleanRel(inner) {
+		if _, inner, ok := StoreOf(rest); !ok || !cleanRel(inner) {
 			return "", Abs, false
 		}
 		return rest, Abs, true
@@ -347,7 +344,7 @@ func ownFolder(f From, href string) bool {
 // inside the space where rel is in f's and written wasn't "/"-led, else
 // "/<key>/<inner>". "" where f or rel is no one's.
 func LinkFor(f From, written, rel string) string {
-	key, inner, ok := StoreOf(SpaceStores, rel)
+	key, inner, ok := StoreOf(rel)
 	switch {
 	case !f.set || !ok || !cleanRel(inner):
 		return ""
@@ -361,7 +358,7 @@ func LinkFor(f From, written, rel string) string {
 // relative one from f's folder (relPath's), or "/page/rel", which is
 // also what a rel of another space than f's gets. "" where f or rel is no one's.
 func HrefFor(f From, rel string, form HrefForm) string {
-	key, inner, ok := StoreOf(SpaceStores, rel)
+	key, inner, ok := StoreOf(rel)
 	if !f.set || !ok || !cleanRel(inner) {
 		return ""
 	}
@@ -381,7 +378,7 @@ func HrefFor(f From, rel string, form HrefForm) string {
 // (StoreFolder): the folders the store scans, an import places an
 // archive's repositories at.
 func IsStoreKey(key string) bool {
-	k, _, ok := StoreOf(SpaceStores, key+"/x")
+	k, _, ok := StoreOf(key + "/x")
 	return ok && k == key
 }
 

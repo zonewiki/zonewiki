@@ -400,7 +400,7 @@ var readsBothSets = map[string]int{
 // that name, which holds what they held of the settings' people (the space
 // book's private spaces, member lists, who is in a group).
 var (
-	placePackage  = []string{"internal/place/doc.go", "internal/place/folders.go", "internal/place/links.go", "internal/place/names.go", "internal/place/place.go", "internal/place/redirects.go", "internal/place/stores.go", "internal/place/uploadaddress.go"}
+	placePackage  = []string{"internal/place/doc.go", "internal/place/folders.go", "internal/place/links.go", "internal/place/names.go", "internal/place/place.go", "internal/place/redirects.go", "internal/place/storelayout.go", "internal/place/stores.go", "internal/place/uploadaddress.go"}
 	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
 		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
 	accessFile     = []string{"internal/access/access.go"}
@@ -807,7 +807,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
-// place's folder (StoreLayout.Folder, UserFolder, SpaceFolder,
+// place's folder (Place.Folder, UserFolder, SpaceFolder,
 // OwnerFolder; PrivateFolder, an asker's own, is made of UserFolder),
 // whether a path is in a user's or a group's (InUserFolder, InSpaceFolder),
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
@@ -861,7 +861,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		return false
 	})
 	holdTo(t, inside, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
-		"Ask place.go: PlaceOf(path) for whose a path is, Layout().Folder(p), PrivateFolder(user), UserFolder(name), "+
+		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go. What is missing is a function in place.go, beside them.")
 

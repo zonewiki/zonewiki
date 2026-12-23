@@ -42,7 +42,7 @@ func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	spacesWithUsers(t, wk, "alice", "bob")
 	var also []storage.StoreKey
 	for rel := range pages {
-		key, _, _ := place.StoreOf(wk.Layout(), rel)
+		key, _, _ := place.StoreOf(rel)
 		also = append(also, storage.StoreKey(key))
 	}
 	storetest.GitOn(t, wk.Store, also...)

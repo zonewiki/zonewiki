@@ -76,7 +76,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	var nw *news.News
 	var cn *content.Content
 	for rel := range pages {
-		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+		if _, _, ok := place.StoreOf(rel); !ok {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space", rel)
 		}
 	}
@@ -455,7 +455,7 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	if user, space, private := strings.Cut(strings.TrimPrefix(name, "~"), "/"); private && strings.HasPrefix(name, "~") {
 		key = "~/" + user + "/" + space
 	}
-	if _, _, ok := place.StoreOf(place.SpaceStores, key+"/x"); !ok {
+	if _, _, ok := place.StoreOf(key + "/x"); !ok {
 		return // a name no store's folder is (spaces): the file alone
 	}
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || store.OpenerInUse() != nil {

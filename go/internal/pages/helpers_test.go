@@ -60,7 +60,7 @@ func TestMain(m *testing.M) {
 func testPages(t testing.TB, pages map[string]string) *Pages {
 	t.Helper()
 	for rel := range pages {
-		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+		if _, _, ok := place.StoreOf(rel); !ok {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
@@ -404,7 +404,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 			rel, text = layouttest.Addressed(f)+"/links.md", "See [[/main/x]].\n"
 		}
 		files[f], texts[rel] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text
-		if key, _, ok := place.StoreOf(place.SpaceStores, rel); ok {
+		if key, _, ok := place.StoreOf(rel); ok {
 			keys = append(keys, storage.StoreKey(key))
 		}
 	}
@@ -432,7 +432,7 @@ func storeCommitByStore(t testing.TB, cn *Pages, user, message string, paths ...
 	t.Helper()
 	byStore := map[string][]string{}
 	for _, path := range paths {
-		key, _, ok := place.StoreOf(place.SpaceStores, storeRel(cn, path))
+		key, _, ok := place.StoreOf(storeRel(cn, path))
 		if !ok {
 			t.Fatalf("%s is in no store's folder", path)
 		}
@@ -632,7 +632,7 @@ func moveGitOpsContent(t *testing.T) *Pages {
 		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
-	key, _, _ := place.StoreOf(place.SpaceStores, layouttest.Space("garden", "beds.md"))
+	key, _, _ := place.StoreOf(layouttest.Space("garden", "beds.md"))
 	storetest.GitOn(t, cn.Store, storage.StoreKey(key)) // garden's repository made before its page, which then is Save's
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
 	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
@@ -838,7 +838,7 @@ func ownChangeCommit(t *testing.T, cn *Pages, rel, name, email, msg string) {
 		return
 	}
 	writePageSaying(t, cn, rel, msg+" "+email)
-	key, in, _ := place.StoreOf(place.SpaceStores, rel)
+	key, in, _ := place.StoreOf(rel)
 	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

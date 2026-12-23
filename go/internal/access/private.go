@@ -147,7 +147,7 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 	} else {
 		folder = ac.privateOffered(user, from)
 	}
-	_, name, _ := place.StoreOf(ac.Layout(), slug)
+	_, name, _ := place.StoreOf(slug)
 	if folder == "" || !ac.Layout().MainHolds(slug) || !ac.PlaceOf(slug).Shared() {
 		return "", ""
 	}

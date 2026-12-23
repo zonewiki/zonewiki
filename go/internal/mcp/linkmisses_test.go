@@ -36,7 +36,7 @@ func linkMissesAsked6b2b(seen, pages []string) (sees, isPage func(string) bool, 
 // reported by its text with nothing asked.
 func TestLinkMissesAskSeesFirst(t *testing.T) {
 	t.Parallel()
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
+	dev, _ := place.FromPage("dev/p")
 	text := "[[Meeting Notes]] [[Gone]] [[/secret/Plan]] [[/nowhere]] [a](sub/b.md) [c](/page/secret/c) [d](../../x.md)"
 	sees, isPage, asked := linkMissesAsked6b2b(
 		[]string{"dev/Meeting Notes", "dev/meeting-notes", "dev/gone", "dev/sub/b"},
@@ -66,8 +66,8 @@ func TestLinkSuggestionWritesFromThePage(t *testing.T) {
 	t.Parallel()
 	all := []string{"dev/idea", "main/home"}
 	byBase := map[string][]string{"idea": {"dev/idea"}, "home": {"main/home"}}
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	main, _ := place.FromPage(place.SpaceStores, "main/p")
+	dev, _ := place.FromPage("dev/p")
+	main, _ := place.FromPage("main/p")
 	for _, c := range []struct {
 		f         place.From
 		rel, want string
@@ -90,7 +90,7 @@ func TestLinkSuggestionKeepsTheSpacesKey(t *testing.T) {
 	t.Parallel()
 	all := []string{"~/alice/home/notes", "alice/home/notez-1"}
 	byBase := map[string][]string{"notes": {"~/alice/home/notes"}, "notez-1": {"alice/home/notez-1"}}
-	home, ok := place.FromPage(place.SpaceStores, "~/alice/home/p")
+	home, ok := place.FromPage("~/alice/home/p")
 	if !ok {
 		t.Fatal("no From of alice's home")
 	}

@@ -710,8 +710,8 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // store holds every space. (The move's own commit there is one for both
 // spaces: movedAcross.)
 func repointedSaid(l place.StoreLayout, rel, to string) string {
-	key, _, ok := place.StoreOf(l, rel)
-	toKey, _, toOK := place.StoreOf(l, strings.TrimSuffix(to, "/")+"/.")
+	key, _, ok := place.StoreOf(rel)
+	toKey, _, toOK := place.StoreOf(strings.TrimSuffix(to, "/") + "/.")
 	if ok && toOK && key == toKey {
 		return commitwords.LinksRepointed.Say(to)
 	}

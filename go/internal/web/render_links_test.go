@@ -24,7 +24,7 @@ import (
 // where it is no one's.
 func renderLinksFrom(t *testing.T, rel string) place.From {
 	t.Helper()
-	f, ok := place.FromPage(place.SpaceStores, rel)
+	f, ok := place.FromPage(rel)
 	if !ok {
 		t.Fatalf("FromPage(SpaceStores, %q): no one's", rel)
 	}
@@ -59,8 +59,8 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 		{dev, "[[/spaces/y|y]]", `<span class="wikilink-refused">y</span>`},
 		{dev, "[[/~/alice/y|y]]", `<span class="wikilink-refused">y</span>`},
 		{dev, "[[???]]", `<span class="wikilink-refused">???</span>`},
-		{place.FromNowhere(place.SpaceStores), "[[x]]", `<span class="wikilink-refused">x</span>`},
-		{place.FromNowhere(place.SpaceStores), "[[/dev/x]]", `<a href="/page/dev/x" class="wikilink">/dev/x</a>`},
+		{place.FromNowhere(), "[[x]]", `<span class="wikilink-refused">x</span>`},
+		{place.FromNowhere(), "[[/dev/x]]", `<a href="/page/dev/x" class="wikilink">/dev/x</a>`},
 		{renderFrom(place.SpaceStores, RenderOpts{Rel: "spaces/x.md"}), "[[x]]", `<span class="wikilink-refused">x</span>`},
 	}
 	for _, c := range cases {
@@ -91,20 +91,19 @@ func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
 // a page or a folder no one's under SpaceStores.
 func TestRenderLinksRenderFrom(t *testing.T) {
 	t.Parallel()
-	ss := place.SpaceStores
 	cases := []struct {
 		o    RenderOpts
 		want place.From
 	}{
 		{RenderOpts{Rel: "dev/notes/p.md", Page: "main/q"}, renderLinksFrom(t, "dev/notes/p.md")},
 		{RenderOpts{Page: "main/q"}, renderLinksFrom(t, "main/q")},
-		{RenderOpts{Folder: "dev/imp"}, place.FromSpace(ss, "dev")},
-		{RenderOpts{}, place.FromNowhere(ss)},
+		{RenderOpts{Folder: "dev/imp"}, place.FromSpace("dev")},
+		{RenderOpts{}, place.FromNowhere()},
 		{RenderOpts{Rel: "spaces/x.md"}, place.From{}},
 		{RenderOpts{Folder: "spaces"}, place.From{}},
 	}
 	for _, c := range cases {
-		if got := renderFrom(ss, c.o); got != c.want {
+		if got := renderFrom(place.SpaceStores, c.o); got != c.want {
 			t.Errorf("renderFrom(SpaceStores, %+v) = %+v; want %+v", c.o, got, c.want)
 		}
 	}

@@ -11,7 +11,7 @@ func TestInnerRelIsTheRelInsideItsSpace(t *testing.T) {
 		inner string
 		ok    bool
 	}
-	spaces := place.FromSpace(place.SpaceStores, "dev")
+	spaces := place.FromSpace("dev")
 	for _, c := range []struct {
 		f    place.From
 		rel  string

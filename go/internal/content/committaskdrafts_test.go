@@ -122,7 +122,7 @@ func taskDraftsLeft(t *testing.T, cn *Content) map[string]string {
 // repository of rel's store.
 func taskDraftLog(t *testing.T, cn *Content, format, rel string) string {
 	t.Helper()
-	key, inner, ok := place.StoreOf(cn.Layout(), rel)
+	key, inner, ok := place.StoreOf(rel)
 	if !ok {
 		t.Fatalf("%q is in no store", rel)
 	}

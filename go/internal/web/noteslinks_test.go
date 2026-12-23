@@ -44,10 +44,10 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev") // dev a space alice sees
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
-	dev := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev"))
+	dev := place.FromOwner(taskmodel.SpaceOwner("dev"))
 	got := sv.renderNotes(rq, []noteText{
 		{"[[x]] [[/main/w]] [up](../main/y) [in](z) <a href=\"../main/v\">v</a>", dev},
-		{"[[x]] [l](y)", place.FromNowhere(place.SpaceStores)},
+		{"[[x]] [l](y)", place.FromNowhere()},
 	}, true)
 	for _, want := range []string{`href="/page/dev/x`, `href="/page/main/w`, `href="z"`, " up ", ">v</a>"} {
 		if !strings.Contains(got[0], want) {
@@ -72,7 +72,7 @@ func TestNotes6b2cFromTheirTask(t *testing.T) {
 	l := place.SpaceStores
 	dev, mine := &access.Task{Owner: taskmodel.SpaceOwner("dev"), Description: "d", Comments: []taskmodel.Comment{{Text: "c1"}, {Text: "c2"}}},
 		&access.Task{Owner: taskmodel.UserOwner("alice"), Comments: []taskmodel.Comment{{Text: "c3"}}}
-	devFrom, mineFrom := place.FromOwner(l, dev.Owner), place.FromOwner(l, mine.Owner)
+	devFrom, mineFrom := place.FromOwner(dev.Owner), place.FromOwner(mine.Owner)
 	tasks := []*access.Task{dev, mine}
 	if got, want := taskTexts(l, tasks, false), []noteText{{"d", devFrom}}; !slices.Equal(got, want) {
 		t.Errorf("notes: %v; want %v", got, want)
@@ -80,7 +80,7 @@ func TestNotes6b2cFromTheirTask(t *testing.T) {
 	if got, want := taskTexts(l, tasks, true), []noteText{{"c1", devFrom}, {"c2", devFrom}, {"c3", mineFrom}}; !slices.Equal(got, want) {
 		t.Errorf("comments: %v; want %v", got, want)
 	}
-	if got, want := notesOf(l, []string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere(l)}, {"b", devFrom}}; !slices.Equal(got, want) {
+	if got, want := notesOf(l, []string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere()}, {"b", devFrom}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 }

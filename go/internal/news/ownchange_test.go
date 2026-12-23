@@ -21,7 +21,7 @@ func newsChangeByHand(t *testing.T, wk *newsWiki, rel, text, name, email string)
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	key, inStore, _ := place.StoreOf(place.SpaceStores, rel)
+	key, inStore, _ := place.StoreOf(rel)
 	if r := storetest.GitIn(t, wk.Store, string(key), "commit", "-q", "--author", name+" <"+email+">", "-m", "by hand", "--", inStore); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

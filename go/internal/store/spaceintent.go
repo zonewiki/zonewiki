@@ -346,7 +346,7 @@ func refusalNaming(open []spaceIntentFile, keys []storage.StoreKey) error {
 // space or no store.
 func (st *Store) spacesOf(rels []string) (keys []storage.StoreKey, err error) {
 	for _, rel := range rels {
-		space, _, ok := place.StoreOf(st.Layout(), rel)
+		space, _, ok := place.StoreOf(rel)
 		if _, _, kept := st.StoreOf(rel); !ok || !kept {
 			return nil, fmt.Errorf("%s lies in no store", rel)
 		}

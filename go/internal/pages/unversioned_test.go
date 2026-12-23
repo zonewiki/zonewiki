@@ -26,7 +26,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	last := func(rel string) string {
-		key, inner, _ := place.StoreOf(place.SpaceStores, rel)
+		key, inner, _ := place.StoreOf(rel)
 		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
 	alice := access.AsUser("alice")

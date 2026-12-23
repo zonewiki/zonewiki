@@ -530,7 +530,7 @@ func spacedDoorsSideOf(t *testing.T, wk *wiki.Wiki) *spacedDoorsSide {
 // (main's for a place no store keeps).
 func (s *spacedDoorsSide) aim(t *testing.T, a wikitest.DoorsAim) spacedDoorsAim {
 	t.Helper()
-	key, _, ok := place.StoreOf(place.SpaceStores, a.Rel)
+	key, _, ok := place.StoreOf(a.Rel)
 	if !ok {
 		key = "main"
 	}

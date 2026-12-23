@@ -163,7 +163,7 @@ func listsContentStoreHead(t *testing.T, cn *Content, key string) string {
 	}
 	for _, c := range x1Versions(t, cn, "") {
 		for _, f := range c.Files {
-			if k, _, ok := place.StoreOf(cn.Layout(), f.Rel); ok && k == key {
+			if k, _, ok := place.StoreOf(f.Rel); ok && k == key {
 				return string(c.ID)
 			}
 		}
@@ -186,7 +186,7 @@ func listsContentStoreLog(t *testing.T, cn *Content, key string, n int) string {
 	for _, c := range x1Versions(t, cn, "") {
 		var files []string
 		for _, f := range c.Files {
-			if k, inner, ok := place.StoreOf(cn.Layout(), f.Rel); ok && k == key {
+			if k, inner, ok := place.StoreOf(f.Rel); ok && k == key {
 				files = append(files, inner)
 			}
 		}

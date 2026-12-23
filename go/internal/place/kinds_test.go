@@ -48,13 +48,13 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		}
 		// No one's has no folder and no address (ok false), a task's an
 		// address alone, every other kind both.
-		folder, folderOK := place.SpaceStores.Folder(p)
+		folder, folderOK := p.Folder()
 		address, addressOK := p.AddressFolder()
 		kept := p != place.Place{}
-		if folder != c.folder || folderOK != (kept && p.Kind != place.OfTask) || address != c.address || addressOK != kept || place.SpaceStores.Home(p) != c.home {
-			t.Errorf("%s: folder %q %v address %q %v home %q", c.name, folder, folderOK, address, addressOK, place.SpaceStores.Home(p))
+		if folder != c.folder || folderOK != (kept && p.Kind != place.OfTask) || address != c.address || addressOK != kept || p.Home() != c.home {
+			t.Errorf("%s: folder %q %v address %q %v home %q", c.name, folder, folderOK, address, addressOK, p.Home())
 		}
-		if up, ok := place.SpaceStores.Uploads(p); up != c.uploads || ok != c.uploadsOK {
+		if up, ok := p.Uploads(); up != c.uploads || ok != c.uploadsOK {
 			t.Errorf("%s: uploads %q %v", c.name, up, ok)
 		}
 		if p.IndexName() != c.index || p.LimitName() != c.limit {
@@ -84,12 +84,12 @@ func TestPlaceOfTask(t *testing.T) {
 	}
 	for owner, want := range map[string]string{"": "main/_tasks/files/t1", "alice": "~/alice/home/_tasks/files/t1",
 		"@dev": "dev/_tasks/files/t1", "alice/journal": "~/alice/journal/_tasks/files/t1"} {
-		if got, ok := place.SpaceStores.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want || !ok {
+		if got, ok := place.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want || !ok {
 			t.Errorf("TaskFilesFolder(%q): %q, want %q", owner, got, want)
 		}
 	}
 	for _, id := range []string{"../../x", "a/b", "", ".", ".."} {
-		if got, ok := place.SpaceStores.TaskFilesFolder(taskmodel.SharedOwner(), id); ok || got != "" {
+		if got, ok := place.TaskFilesFolder(taskmodel.SharedOwner(), id); ok || got != "" {
 			t.Errorf("TaskFilesFolder(%q): %q, %v, want refused", id, got, ok)
 		}
 	}
@@ -109,13 +109,13 @@ func kindsFolder(folder string, ok bool) string {
 func TestTheFoldersOfNames(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ got, want string }{
-		{place.SpaceStores.UserFolder("alice"), "~/alice/home"},
-		{place.SpaceStores.SpaceFolder("dev"), "dev"},
-		{kindsFolder(place.SpaceStores.PrivateSpaceFolder("alice", "journal")), "~/alice/journal"},
-		{kindsFolder(place.SpaceStores.AddressedFolder("~alice")), "~/alice/home"},
-		{kindsFolder(place.SpaceStores.AddressedFolder("~alice/journal")), "~/alice/journal"},
-		{kindsFolder(place.SpaceStores.AddressedFolder("dev")), "dev"},
-		{kindsFolder(place.SpaceStores.AddressedFolder("~")), "!"},
+		{place.UserFolder("alice"), "~/alice/home"},
+		{place.SpaceFolder("dev"), "dev"},
+		{kindsFolder(place.PrivateSpaceFolder("alice", "journal")), "~/alice/journal"},
+		{kindsFolder(place.AddressedFolder("~alice")), "~/alice/home"},
+		{kindsFolder(place.AddressedFolder("~alice/journal")), "~/alice/journal"},
+		{kindsFolder(place.AddressedFolder("dev")), "dev"},
+		{kindsFolder(place.AddressedFolder("~")), "!"},
 		{place.SpacesFolder(), "spaces"},
 		{place.FormerUsersFolder(), "private"},
 		{place.FormerGroupsFolder(), "groups"},
@@ -127,8 +127,8 @@ func TestTheFoldersOfNames(t *testing.T) {
 	// An address's folder and back: a user's and a private space's.
 	for _, p := range []place.Place{{Kind: place.OfUser, Name: "alice"}, {Kind: place.OfUser, Name: "alice", Space: "journal"}, {Kind: place.OfSpace, Name: "dev"}} {
 		addr, _ := p.AddressFolder()
-		folder, _ := place.SpaceStores.Folder(p)
-		if got, _ := place.SpaceStores.AddressedFolder(addr[len("spaces/"):]); got != folder {
+		folder, _ := p.Folder()
+		if got, _ := place.AddressedFolder(addr[len("spaces/"):]); got != folder {
 			t.Errorf("%+v: address %q is the folder %q, want %q", p, addr, got, folder)
 		}
 	}
@@ -166,7 +166,7 @@ func TestListsAndSamePeople(t *testing.T) {
 		{"no one's in the guide", place.Place{Kind: place.OfGuide}, place.Place{}, false, false},
 		{"no one's in alice's", alice, place.Place{}, false, false},
 	} {
-		if got := place.SpaceStores.Lists(c.p, c.q); got != c.lists {
+		if got := c.p.Lists(c.q); got != c.lists {
 			t.Errorf("%s: lists %v", c.name, got)
 		}
 		if got := c.p.SamePeople(c.q); got != c.same {
@@ -264,7 +264,7 @@ func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
 		{Kind: place.OfGuide}:                                 "",
 		place.PlaceOfTask("t1"):                               "",
 	} {
-		if got := place.SpaceStores.LinkedFolder(p); got != want {
+		if got := p.LinkedFolder(); got != want {
 			t.Errorf("%+v: %q, want %q", p, got, want)
 		}
 	}
@@ -276,14 +276,14 @@ func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
 func TestMainFolderIsTheMainSpacesAndTheGuides(t *testing.T) {
 	t.Parallel()
 	for _, p := range []place.Place{place.Everyone(), {Kind: place.OfGuide}} {
-		if f, ok := place.SpaceStores.Folder(p); f != place.SpaceStores.MainFolder() || !ok {
-			t.Errorf("%+v: folder %q %v, want the main space's %q", p, f, ok, place.SpaceStores.MainFolder())
+		if f, ok := p.Folder(); f != place.MainFolder() || !ok {
+			t.Errorf("%+v: folder %q %v, want the main space's %q", p, f, ok, place.MainFolder())
 		}
 	}
-	if f, ok := place.SpaceStores.Folder(place.Place{}); ok || f != "" {
+	if f, ok := (place.Place{}).Folder(); ok || f != "" {
 		t.Errorf("no one's: folder %q %v, want none", f, ok)
 	}
-	if got := place.SpaceStores.OwnerFolder(taskmodel.SharedOwner()); got != place.SpaceStores.MainFolder() {
+	if got := place.OwnerFolder(taskmodel.SharedOwner()); got != place.MainFolder() {
 		t.Errorf("the shared owner's folder %q, want the main space's", got)
 	}
 }
