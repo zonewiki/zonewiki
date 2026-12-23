@@ -24,7 +24,7 @@ internal/oplog 39/40 97.5%
 internal/pagefiles 228/305 74.8%
 internal/pages 4472/4954 90.3%
 internal/people 1105/1189 92.9%
-internal/place 983/994 98.9%
+internal/place 995/1006 98.9%
 internal/probetest 26/39 66.7%
 internal/reformat 859/870 98.7%
 internal/refusal 0/8 0.0%
@@ -53,5 +53,5 @@ internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 5974/7630 78.3%
 internal/wiki 329/434 75.8%
-internal/wiki/wikitest 190/527 36.1%
+internal/wiki/wikitest 190/535 35.5%
 internal/wikiarchive 320/334 95.8%

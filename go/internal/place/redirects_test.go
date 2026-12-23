@@ -68,3 +68,38 @@ func TestRedirectsNoRuleMatches(t *testing.T) {
 		t.Error("the zero table redirected")
 	}
 }
+
+// The table in memory after a space is deleted for good answers as the
+// file does: nothing leads into the space, no shorter rule answers for
+// it, and a space whose name only begins alike keeps its rule.
+func TestRedirectsBlockedAsTheFileIs(t *testing.T) {
+	table := RedirectsLine("", "main") + RedirectsLine("spaces/dev", "dev") + RedirectsLine("spaces/dev/sub", "dev/sub") + RedirectsLine("spaces/devs", "devs")
+	r, err := ParseRedirects([]byte(table))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, changed, err := BlockRedirects([]byte(table), "dev")
+	if err != nil || !changed {
+		t.Fatalf("BlockRedirects: changed %v, %v", changed, err)
+	}
+	file, err := ParseRedirects(blocked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory := r.Blocked("dev")
+	for in, want := range map[string]string{
+		"spaces/dev/a.md":     "",
+		"spaces/dev/sub/a.md": "",
+		"spaces/devs/a.md":    "devs/a.md",
+		"a.md":                "main/a.md",
+	} {
+		for name, table := range map[string]Redirects{"file": file, "memory": memory} {
+			if got, ok := table.To(in); got != want || ok != (want != "") {
+				t.Errorf("%s: To(%q) = %q, %v, want %q", name, in, got, ok, want)
+			}
+		}
+	}
+	if to, ok := r.To("spaces/dev/a.md"); !ok || to != "dev/a.md" {
+		t.Errorf("the table it was made from changed: %q, %v", to, ok)
+	}
+}
