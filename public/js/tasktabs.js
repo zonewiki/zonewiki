@@ -142,7 +142,9 @@ const pageWords = [...new Set([
   // [[tasks: assignee=…]]: whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
 ])];
-const listWord = app.initList ? TasksCore.listWordAt(app.initList, app.listHome) : '';
+// One that sharing mode hides is named nowhere: no chip, nothing on the line
+// (the box shows its tasks alone without the word: inScope, scopeQuery).
+const listWord = app.initList && !app.listHidden ? TasksCore.listWordAt(app.initList, app.listHome) : '';
 const embedFilterWords = [...(listWord ? ['list:' + listWord] : []), ...pageWords];
 // The list a box on a page shows, by the name its chip has; the Tasks page's
 // own heading names the one it shows.

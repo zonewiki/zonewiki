@@ -38,6 +38,7 @@ type tasksEmbedView struct {
 	Tag, View     string           // View: the tab the embed's own view= opens on (openedTab), "" none: the tab the browser tab remembers, else SourceView
 	SourceView    string           // the tab its source's Opens on names (openedTab), "" none: the leftmost
 	List          string           // the list it shows, by its address (a ref); "" none
+	ListHidden    bool             // List may not be named: sharing mode hides it (Req.ListHidden)
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
 	Mine          string           // My tasks (list=mine, to who has it: HasMine): "1"; assignment counts there
@@ -221,7 +222,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		}
 		v.Out, v.Mine = strings.Join(refs, "|"), "1"
 	} else if shown {
-		v.List = list.Ref
+		v.List, v.ListHidden = list.Ref, rq.ListHidden(list)
 	} else if tasksyntax.IsInbox(scope, lists) {
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}
@@ -395,14 +396,18 @@ func listStore(owner taskmodel.Owner) string {
 // list has, on page ("": the Tasks page), for whoever looks: a line that
 // says so, and a button that makes the list the address names there
 // (NewListAt) for who may make it; instance: which embed of the page (its
-// id, by which js/forms.js knows its form is Zonewiki's).
+// id, by which js/forms.js knows its form is Zonewiki's). In sharing mode it
+// doesn't say the name: a list whose registry can't be read is none here too,
+// and may be one that hides when sharing.
 func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) string {
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
 	}
 	data := map[string]any{"Ref": ref, "Name": tasksyntax.ParseListAddress(ref).Name, "Sfx": sfx}
-	if rq != nil && !rq.Sharing {
+	if rq != nil && rq.Sharing {
+		data["Ref"] = ""
+	} else if rq != nil {
 		if name, private, space, ok := sv.wk.Tasks.NewListAt(rq.Who(), ref, page); ok {
 			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, space
 		}

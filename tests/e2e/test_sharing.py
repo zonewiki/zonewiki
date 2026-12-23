@@ -1,9 +1,12 @@
 """Sharing mode: for sharing the screen, everything that shows other pages
 around the one on screen is hidden; the page itself stays."""
 
+import re
 
+import pytest
 from playwright.sync_api import expect
 
+from conftest import make_list
 from editor_driver import page_editor
 
 
@@ -150,3 +153,58 @@ def test_noshare_pages_hidden_in_sharing_mode(new_page, wiki):
     page.keyboard.press("Escape")
     page.locator(".top-sharing").click()
     expect(page.locator("h1")).to_have_text("Bob Private")
+
+
+def said_in_the_task_app(page):
+    """All that a box and its dialogs say, shown now or not: texts,
+    tooltips, names for a screen reader, placeholders."""
+    return "\n".join(page.evaluate("""() => [...document.querySelectorAll('.tasks-app, .tasks-app *, dialog, dialog *')]
+      .filter(el => el.tagName !== 'SCRIPT')
+      .flatMap(el => [...[...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data),
+        ...['title', 'aria-label', 'placeholder'].map(a => el.getAttribute(a) || '')])"""))
+
+
+@pytest.mark.parametrize("sharing", [False, True], ids=["off", "on"])
+def test_a_box_does_not_name_its_hidden_list_in_sharing_mode(page, wiki, sharing):
+    """A list set to Hide when sharing: a page's box shows its tasks, and
+    names it nowhere (its line, the open field, a task's dialogs)."""
+    make_list(page, "layoffs")
+    assert page.request.post("/api/tasks/settings", data={"list": "layoffs", "set": {"noshare": "1"}}).ok
+    for title in ("Write letter", "Book room"):
+        assert page.request.post("/api/tasks", data={"title": title, "list": "layoffs"}).ok
+    wiki.write("main/plan", "# Plan\n\n[[tasks: list=layoffs]]\n")
+    page.goto("/page/main/plan?view=open&group=none")
+    if sharing:
+        sharing_on(page)
+    titles = page.locator(".task-item .task-title")
+    expect(titles).to_have_count(2)
+
+    def named(where):
+        assert ("layoffs" in said_in_the_task_app(page)) is not sharing, where
+
+    named("closed field")
+    if sharing:
+        expect(page.locator(".tasks-filter-line")).to_be_hidden()
+    else:
+        expect(page.locator(".tasks-filter-text")).to_have_text("layoffs")
+    page.locator(".tasks-filter-btn").click()
+    expect(page.locator(".tasks-filter .tag-chip-locked")).to_have_count(0 if sharing else 1)
+    page.locator("#task-filter-search").fill("letter")
+    expect(titles).to_have_text(["Write letter"])
+    named("open field")
+    page.keyboard.press("Escape")
+    expect(page.locator(".tasks-filter-text")).to_have_text("letter" if sharing else "layoffs letter")
+    expect(page.locator(".tasks-filter-text")).to_have_accessible_name(
+        "Edit the filter: letter" + ("" if sharing else ". Set by the page: list layoffs"))
+    page.locator(".tasks-filter-clear").click()
+    expect(titles).to_have_count(2)
+    page.locator("#task-add-btn").click()
+    expect(page.locator("#task-edit-target")).to_have_text(re.compile(
+        r"^Adds to the list \(hidden\): " if sharing else r"^Adds to the list layoffs: "))
+    named("a new task")
+    page.keyboard.press("Escape")
+    expect(page.locator("#task-edit-modal")).to_be_hidden()
+    page.locator(".task-title", has_text="Book room").click()
+    page.keyboard.press("m")   # Move to a list
+    expect(page.locator("dialog[open]")).to_be_visible()
+    named("the lists a task can go to")

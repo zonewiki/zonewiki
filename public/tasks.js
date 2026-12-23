@@ -187,6 +187,7 @@ const app = {
   get tabLabel() { return tabLabel; },
   get thisYear() { return thisYear; },
   get initList() { return initList; },
+  get listHidden() { return listHidden; },
   get listHome() { return listHome; },
   get inboxView() { return inboxView; },
   get inboxPrivate() { return inboxPrivate; },
@@ -471,6 +472,9 @@ const initAssignee = appEl?.dataset.initAssignee || urlParams.get('assignee') ||
 // are the tasks in them). A plain name in an embed's filter is the list of
 // its page's space (data-list-home).
 const initList = cleanList(appEl?.dataset.initList);
+// Sharing mode hides that list (Hide when sharing): nothing here says its
+// name (listLabel; the filter: js/tasktabs.js).
+const listHidden = appEl?.dataset.listHidden === '1';
 const listHome = appEl?.dataset.listHome || '';
 // My tasks ('1': only who has it gets it, no viewer, so assignment
 // counts); and the lists left out of it.
@@ -614,6 +618,7 @@ function listName(ref) { return TasksCore.listParts(ref).name; }
 // A list the page doesn't know (made or renamed since it got its lists) is
 // read the same way, with the title of a known list of its space.
 function listLabel(ref) {
+  if (listHidden && ref === initList) return '(hidden)';
   const l = listChoices.find(c => c.ref === ref);
   if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
   const { space } = TasksCore.listParts(ref);

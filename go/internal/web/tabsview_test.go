@@ -597,3 +597,33 @@ func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// In sharing mode the browser is told of a list set to Hide when sharing
+// that it may not be named, and only there; a name no list has (or whose
+// registry couldn't be read, which looks the same) isn't said either.
+func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
+	wk, sv := listTabsViewSetup(t)
+	alice := access.AsUser("alice")
+	on := func(sharing bool) bool {
+		t.Helper()
+		h := listTabsViewOf(sv, &shared.Req{User: alice, Sharing: sharing}, "team", true)
+		if list, _ := tabsViewAttr(h, "data-init-list"); list != "team" {
+			t.Fatalf("sharing %v: shows the list %q", sharing, list)
+		}
+		_, hidden := tabsViewAttr(h, "data-list-hidden")
+		return hidden
+	}
+	if on(false) || on(true) {
+		t.Error("a list for sharing is hidden")
+	}
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
+	if on(false) || !on(true) {
+		t.Errorf("hidden outside sharing mode: %v, in it: %v", on(false), on(true))
+	}
+	for _, sharing := range []bool{false, true} {
+		h := sv.noListHTML(&shared.Req{User: alice, Sharing: sharing}, "layoffs", "", 0)
+		if strings.Contains(h, "layoffs") == sharing || !strings.Contains(h, "There is no") {
+			t.Errorf("sharing %v: %s", sharing, h)
+		}
+	}
+}

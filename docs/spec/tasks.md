@@ -698,7 +698,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 | The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
-| Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode |
+| Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode, and a page's box of it doesn't say its name |
 | Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one |
 | Shows only the tags (on request: Filter by tag) | `tag` | the page's embed | The filter: `a,b` both, `a\|b` either, `-a` without |
 | Shows only the tasks of (on request: Filter by person; with someone to assign to) | `assignee` | the page's embed | `me` whoever looks, a user's name, `a\|b` either, `none` no one's, `-a` not theirs |
@@ -930,6 +930,7 @@ While the list is filtered the button is shaded and its sign in the accent colou
 Closed opened from a filter tab keeps the tab's tags, lists and people, and says so only by its "← Back to" that tab.
 Only the viewer's words mark the button (`viewerFilter`), and **Save as tab** saves the same.
 A page's own (`boxList`, `pageWords`: an embed's `list=`, `tag=` and `assignee=`) are said on the line alone, also where the page's heading says the list's name: it need not, and one rule is easier to read; a screen reader hears "Set by the page" before them, the tooltip says it too.
+In sharing mode a box whose list hides when sharing (`data-list-hidden`, set by `buildTasksEmbed`) shows its tasks but names the list nowhere: not on the line nor as a chip, and the task dialog and the list pickers call it "(hidden)" (`listLabel`).
 A filter tab's words are said by the marked tab, and on `/tasks` the list's name by the heading: neither is on the line.
 The page's are locked chips in the field once it is open, and one typed again isn't said twice, as it narrows nothing.
 
@@ -2044,6 +2045,7 @@ The pickers offer the main space's lists first, then the others by space and nam
 ### A list that isn't there
 
 An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<address>`) shows in the app's place a line, "There is no list #<address>.", and **Create the list #<address>** with a link to the tasks tagged with its name (`/tasks?tag=<name>`).
+In sharing mode the line is "There is no such list.", without the address: a list whose registry can't be read looks the same, and it may be one that hides when sharing.
 The button makes the list the address names there (`NewListAt`): a plain name in the page's space (on the Tasks page the main space's), `recipes/<name>` in recipes, `private/<name>` in your personal space, `main/<name>` in the main space, so the embed then shows it.
 It is there only for who may make that list (asked of the place: `CheckNewList`); to who may not, or whose address names a space they aren't in, the line is the one a space there is none of gets, with no button.
 Nothing else on the page changes.
