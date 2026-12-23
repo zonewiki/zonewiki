@@ -110,9 +110,9 @@ def test_the_users_tab_says_who_has_no_address(client, required):
     login(client, "alice")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
     row = body[body.index('<span class="user-id">bob</span>'):]
-    assert ">no address</span>" in row[:row.index("</tr>")]
+    assert ">no address</span>" in row[:row.index("</li>")]
     row = body[body.index('<span class="user-id">dan</span>'):]
-    assert ">no address</span>" not in row[:row.index("</tr>")]
+    assert ">no address</span>" not in row[:row.index("</li>")]
 
 
 def test_without_the_setting_nothing_is_held(client, mail_wiki):

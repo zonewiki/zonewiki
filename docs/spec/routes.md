@@ -554,7 +554,7 @@ It is shown only to who may change the home page (not a viewer, a visitor or ano
 | **Import from Obsidian, DokuWiki or Markdown** | `/import` (Importing pages in `docs/spec/editor.md`) | always |
 | **Add example pages** | `POST /example-pages` (below) | while `tour/index` isn't there and the user may write it |
 | **Connect an assistant** | `/assistant` | always |
-| **Invite people** | `/admin/users` | to an admin, alone in the wiki too |
+| **Invite people** | `/admin/users#new`, the form open | to an admin, alone in the wiki too |
 | **Read the manual** | `/help/getting-started` | always |
 
 Under them, **Markdown in a minute** (a `<details>`, closed) lists the syntax a first page needs and links the manual's Writing.

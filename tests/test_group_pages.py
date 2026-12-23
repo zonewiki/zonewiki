@@ -1097,9 +1097,9 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     sign_in(client, "dana")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
     assert "byhand" in body
-    assert "<strong>Seen by no one:</strong>" in body and "<code>~/gone</code>" in body and "is for the user of " \
-           'that name: add that user, or delete it under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a> ' \
-           "where it is listed there, or move the folder on the host.</p>" in body and layout.space("ghosts") not in body
+    assert "<strong>Seen by no one:</strong>" in body and "<code>~/gone</code>" in body and ". Add the user of that name, " \
+           'or delete the folder under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a> ' \
+           "where it is listed there, or move it on the host.</p>" in body and layout.space("ghosts") not in body
     spaces = client.get("/spaces", headers=HOST).get_data(as_text=True)
     assert 'action="/spaces/private/gone/delete"' in spaces and "/byhand/" not in spaces
     body = client.get("/groups", headers=HOST).get_data(as_text=True)

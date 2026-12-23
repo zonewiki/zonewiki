@@ -139,7 +139,7 @@ def test_a_field_is_as_high_as_the_button_beside_it(new_page, controls_wiki):
     text field's letters are larger, its height the same."""
     fields = """() => [...document.querySelectorAll('main form')].flatMap(form => {
         const seen = sel => [...form.querySelectorAll(sel)].filter(e => e.checkVisibility() && e.getClientRects().length);
-        if (form.matches('.user-email-form') || !seen('.btn:not(.btn-sm)').length) return [];
+        if (!seen('.btn:not(.btn-sm)').length) return [];
         return seen('select, input:not([type=checkbox], [type=radio], .pick-input), .pick, .btn:not(.btn-sm)')
           .map(e => [e.name || e.className, e.getBoundingClientRect().height]); })"""
     for ctx, high in (({"viewport": {"width": 1440, "height": 900}}, 34), (TOUCH_PHONE, 36)):
@@ -147,8 +147,7 @@ def test_a_field_is_as_high_as_the_button_beside_it(new_page, controls_wiki):
         for view, needs in (("/admin/users", {"name", "role", "pick"}), ("/spaces", {"roles-role", "roles-who", "title"}),
                             ("/changes?user=alice", {"user", "under", "since"}), ("/admin/wiki", set())):
             page.goto(view)
-            page.evaluate("""() => { document.querySelectorAll('details').forEach(d => { d.open = !d.matches('.user-more, .user-remove'); });
-                document.querySelectorAll('.saves-when-edited').forEach(f => f.classList.add('edited')); }""")
+            page.evaluate("""() => { document.querySelectorAll('details').forEach(d => { d.open = !d.matches('.user-remove'); }); }""")
             still(page)
             seen = page.evaluate(fields)
             assert needs <= {name for name, _ in seen}, (view, seen)
@@ -167,7 +166,7 @@ def test_a_link_and_a_button_are_as_high(new_page, controls_wiki):
         page.goto("/notes")
         link, button, sm, small, hidden, icon = page.evaluate(heights)
         assert link == button == icon == high and max(sm, small) <= low and hidden == 0, (ctx, link, button, sm, small, hidden, icon)
-        for view, sel in (("/admin/users", ".user-more > summary"), ("/page/main/board", ".page-menu-btn")):
+        for view, sel in (("/admin/users", ".user-manage > summary"), ("/page/main/board", ".page-menu-btn")):
             page.goto(view)
             assert round(box_of(page.locator(sel).first)["height"]) == high, sel
 

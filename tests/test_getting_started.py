@@ -54,7 +54,7 @@ def test_an_empty_home_page_shows_the_panel(client, wiki):
     for href in ('href="/edit/main/index"', 'href="/import"', 'action="/example-pages"', 'href="/assistant"',
                  'href="/help/getting-started"', 'href="/help/writing"'):
         assert href in body, href
-    assert 'href="/admin/users"' in body      # TEST_USER, an admin, may invite
+    assert 'href="/admin/users#new"' in body      # TEST_USER, an admin, may invite
     assert '<a class="btn" href="/import">Import from Obsidian, DokuWiki or Markdown</a>' in body
     # Shown, never written: the page is as it was.
     assert (wiki / "main/index.md").read_text() == "# Home\n\n"
@@ -85,9 +85,9 @@ def test_not_in_sharing_mode(client, wiki):
 def test_who_sees_it_in_a_team(client, team):
     sign_in(client, "alice")
     body = home(client)
-    assert 'class="getting-started"' in body and 'href="/admin/users"' not in body
+    assert 'class="getting-started"' in body and 'href="/admin/users#new"' not in body
     sign_in(client, "dana")
-    assert 'href="/admin/users"' in home(client)   # an admin may invite
+    assert 'href="/admin/users#new"' in home(client)   # an admin may invite
     sign_in(client, "vera")
     assert 'class="getting-started"' not in home(client)   # a viewer changes nothing
     assert client.post("/example-pages", headers=HOST).status_code == 403

@@ -558,7 +558,7 @@ What it can't do is what would lock the others out, since each of them knows the
 | **Notifications**: the address | `/notifications` says the address "is set by whoever runs this wiki, not here." and has no form; a `POST /email` is 403 before the password is looked at (`zonewiki user email` sets it) |
 | **Connect an assistant**: the token | No **Make a token** and no **Revoke**, for the token that only reads either; both `POST`s are 403. A token set with `zonewiki user token` goes on working |
 | **Connect an assistant**: connections | As for anyone: each assistant that signs in is its own connection, to be changed or ended on the page, by whoever is signed in |
-| The Users tab | A **shared** mark beside the name |
+| The Users tab | A **shared** mark in the row, and what it means under Manage… |
 
 The password and the token are set on the host (`zonewiki user passwd NAME`, `zonewiki user token NAME`), and an admin's reset link still sets a new password.
 A shared account can't be an admin: `role = admin` with `shared = yes` is an error of the file, so the commands and the Users tab refuse either change ("… is shared and an admin: an account several people sign in to can't be an admin.").
@@ -858,44 +858,36 @@ It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), whi
 ### The Users tab
 
 The top row is every view's: `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
-Then **Invite someone**, in a box of its own above the list (`.users-invite-box`): it is what an admin comes for most, and under a long list it was out of sight.
-Then the list, a line a user: their name, "(you)", "MCP" if they have a token, and under the name their address;
-their role; their groups; and at the row's end what to do with them.
-"Active" isn't said, as most users are: **Disabled** and **Waiting for approval** stand beside the name as a badge,
-and "2 open tasks to hand on" under the name of a disabled user or a viewer who has any (Handing on someone's tasks, below).
-Then the open links (Invite and reset links, below) and what the roles mean, a line a role.
+**Invite user**, at the heading's right end, opens the form that makes an invite link (`.settings-new`, `#new`: New … there); an invite refused brings the page back with the form open, why above it, and the name and role as they were sent.
+A link just made stands above the list, a line to copy.
+Where sign-up is on, a line says who can sign up, and as what.
+Then the list, a row a user (`.users-list`, the rows of Spaces): their name and "(you)", their role, their groups.
+A row says besides only what is out of the ordinary: **Disabled**, **Waiting for approval** or **shared** as a badge ("Active" isn't said, as most users are),
+"address not confirmed yet" or "no address" (Mail addresses, below),
+and "2 open tasks to hand on" for a disabled user or a viewer who has any (Handing on someone's tasks, below).
+**Approve** (a pending sign-up) and **Enable** (a disabled user) stand in the row too, as they are what it waits for.
+Then the folders in `~/` of a user who is gone, "Seen by no one" (`StrayPrivate`), by their paths alone (the made spaces' folders no one sees are on Groups), and the open links (Invite and reset links, below).
 
-**A row's ⋯ menu** holds what is done to a user now and then: **Disable**, **Reset password** and **Remove…**.
-**Approve** (a pending sign-up) and **Enable** (a disabled user) stand beside it, as they are what such a row waits for.
-The menu is a `<details>` (`.user-more`), so it opens without JavaScript;
-`js/admin.js` keeps one open at a time and closes it on a click elsewhere and on Escape, which gives the focus back to its button.
+**Manage…** in a row unfolds the rest, a `<details>` as on Spaces:
+that they have an MCP token, what a shared account is, their mail address where the wiki sends no mail;
+the fields for their role, groups and mail address, each with its **Save**;
+then **Reset password**, **Disable** and **Remove…**, the first two with what they do in sight beside them.
+What the roles mean is behind the "?" at Role, here and in Invite user; that an admin manages every user, group and space shows beside the select while admin is chosen.
 
-**The list fits its sheet**: the Groups field takes the room the other columns leave,
-and no column has a width in percent (a table grows past its box to keep one; `.users-list` in `style.css`).
-The Groups box's text field has a width of its own, as a field's default one (twenty characters) would be the least the column can be.
-
-**The list at rest is names, roles and groups**: where there is a mouse (`hover: hover`), the Groups box and the mail field show their frame once the pointer is on their row or the focus in them; a touch screen keeps the frames.
-The Groups' Save takes no room until there is something to save, so the pills have the column's whole width and two groups stand on one line; the role's Save keeps its place, so nothing moves when it shows.
-
-**On a phone** (up to 640px) the table is a short card per user, not a line per column:
-the name with the role's select and the ⋯ menu at its right, the groups on one line under them (after the word "Groups", the table's head being gone).
-A Save takes no room until its field is edited.
-An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-list`, `.users-links` in `style.css`).
-
-Below the users a line says that groups are made and managed on **Groups** (`/groups`), where an admin manages every group (An admin on Groups, above).
-The "Seen by no one" note here names the folders in `~/` of a user who is gone (`StrayPrivate`), by their paths alone; the made spaces' folders no one sees are on Groups.
+**On a phone** the row's buttons are on the name's line, the role and the groups under them, and Manage… stays in its place when it is open.
+An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-links` in `style.css`).
 
 ### What an admin changes on a user
 
-| On a user's row | Does |
-|-----------------|------|
+| Under Manage… | Does |
+|---------------|------|
 | Role | a select and Save |
-| **Groups** | pills of the groups there are, as on Groups (`js/namepick.js`), and **Save**; none takes them out of every group; below the field, "also in product" names the groups they are in by way of those (`userRow.Also`) |
-| Mail address | where the wiki sends mail: a field under the name and **Save**; empty takes it out. The address waits, "not confirmed yet", until its owner confirmed it (Mail addresses, below); the admin's own too |
-| **Enable** | Disabled users, above; a pending sign-up has **Approve** instead (Sign-up, below) |
-| ⋯, **Disable** | Disabled users, above |
-| ⋯, **Reset password** | makes a link, shown once as a line to copy with a **Copy** button (Invite and reset links, below) |
-| ⋯, **Remove…** | a dialog that says what happens, as deleting a page does, then **Remove NAME** |
+| **Groups** | pills of the groups there are, as on Groups (`js/namepick.js`), and **Save**; none takes them out of every group; below the field, "also in product, by way of a group they are in" names the groups they are in through those (`userRow.Also`) |
+| Mail address | where the wiki sends mail: a field and **Save**; empty takes it out. The address waits, "address not confirmed yet" in the row, until its owner confirmed it (Mail addresses, below); the admin's own too |
+| **Enable**, in the row | Disabled users, above; a pending sign-up has **Approve** instead (Sign-up, below) |
+| **Disable** | Disabled users, above |
+| **Reset password** | makes a link, shown once as a line to copy with a **Copy** button (Invite and reset links, below) |
+| **Remove…** | a dialog that says what happens, as deleting a page does, then **Remove NAME** |
 
 There is no field to type another user's password: the admin never knows it.
 
@@ -917,17 +909,15 @@ an open link of theirs goes too, and their assistants' connections end (`RevokeG
 
 ### Not yourself
 
-The admin's own row ("(you)") has no Disable or Remove… in its menu, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
+The admin's own row ("(you)") has no Disable or Remove… under its Manage…, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
 A slip there would lock them out of the wiki, and it would only be allowed with another admin left, who can do it.
 They can still change their own role, to step down while another admin remains.
 As the last user is always the admin themselves, this is also why the last user can't be removed here, nor by the host: a named wiki keeps one (The first user and the last).
 
 ### How the admin page saves
 
-Each change is a POST (behind the Origin check, like every write), and the page works without JavaScript, which opens the Remove dialog, closes the ⋯ menus and keeps the list quiet:
-a row's Save buttons show once the field beside them is edited (`js/admin.js`, `.saves-when-edited`; hidden, not gone, so nothing moves; on a phone gone, so the field has the line), and hide again when the edit is taken back (a pill picked or taken out counts).
+Each change is a POST (behind the Origin check, like every write), and the page works without JavaScript, which only opens the Remove dialog, makes the Groups field pills and asks before a Save that takes groups off a user.
 Picking a role saves nothing by itself; Enter in a field saves as its button does (in the Groups box, Enter with nothing typed).
-Without JavaScript the buttons are there all along.
 Done, it answers with a redirect to `/admin/users?done=…&user=…`, and the page says what was done from a fixed set of messages, so a link can't make it say anything else.
 Refused, the page comes back saying why (`refuseChange`): 409 for what the settings file refuses (`SaveConfig`), 400 for what the page itself refuses (disabling or removing yourself, a name in the Groups field that is no group's).
 A file it can't read or write (`.zone/config`, and `.zone/links` for a link not made) is named by its name in the wiki's folder, never by the server's path to it; the log has the whole error (`withoutDataPath`).
@@ -947,7 +937,7 @@ A wiki has one timezone, for everyone who uses it: its day begins at midnight th
 An admin sets it on the admin page's **Wiki** tab: the field **Timezone** takes a name as `Europe/Vienna` or `America/New_York`, which follows summer time by itself, or `UTC`;
 it offers the common ones to pick from, and **Use this browser's** fills in the one the admin's own browser is in.
 The page says what time it is in the wiki now, so a wrong choice shows.
-A setting on the Wiki tab is a heading, a line on what it does, then its field with **Save** beside it, both of one height; the timezone has the wiki's time above its field and the form of a name below it (`.setting-form` in `style.css`); a checkbox stands before its words.
+A setting on the Wiki tab is a heading with what it does behind a "?" (The ? in `docs/spec/navigation.md`), then its field with **Save** beside it, both of one height; the timezone has the wiki's time above its field (`.setting-form` in `style.css`); a checkbox stands before its words.
 **Save** with the field empty takes the setting away: the wiki keeps the server's time again.
 On the host it is `zonewiki config set timezone Europe/Vienna`, or the line `timezone = Europe/Vienna` in the settings file.
 
@@ -1052,7 +1042,7 @@ Zonewiki mails a link only to whoever asks for it themselves: a reset to a user'
 
 ### Making a link
 
-On the admin page's Users tab (Invite someone: a name and a role; Reset password beside a user) or with `zonewiki user invite NAME [--role ROLE]` / `zonewiki user reset NAME`.
+On the admin page's Users tab (Invite user: a name and a role; Reset password under a user's Manage…) or with `zonewiki user invite NAME [--role ROLE]` / `zonewiki user reset NAME`.
 The page shows the whole address (with `base-url`'s, else the address the admin's request came in on), the command `base-url`'s or the path alone.
 An invite is for a name no user has, a reset for a user there.
 While an invite is open its name is taken: `user add` of it is refused.
@@ -1366,7 +1356,7 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 | Who isn't | A shared account (its address is the host's, Shared accounts, above); assistants over `/mcp` and an MCP token's uploads and downloads, by a token or OAuth (they act for the user, who confirms in the browser); the commands on the host; a wiki not named yet |
 | What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, **Password** (`GET`, `POST /password`: an account made with a temporary password changes it first), the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
 | Everything else | A `GET` or `HEAD` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
-| The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
+| The Users tab | Says "no address" in the row of a user who has none confirmed, so an admin sees who will be asked |
 | Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting and takes a reload that turns it on, and says in the log that it does nothing without mail (at the start, and at a reload where why it does nothing changed: off before, or not named before). The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. The running Zonewiki has no form for it, so it is set only in the file or by the commands |
 | Not named yet | Does nothing: a wiki not named yet has no one to ask; the start, and a reload that turns it on, say so in the log, and once the first users come that it does nothing without mail where there is none |
 | Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |

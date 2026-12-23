@@ -1017,7 +1017,7 @@ They share code by `import`, not through `window`:
 | `js/linkcard.js` | A link's preview card in a page's text |
 | `js/fold.js` | Folding a page view's sections (`foldAll`, `revealElement`) |
 | `js/present.js` | Presentation mode |
-| `js/admin.js` | The admin page's Remove dialog, its Save shown once a field is edited (Managing users in `users.md`) |
+| `js/admin.js` | The admin page's Remove dialog, and the question before a Save that takes someone out of a group (Managing users in `users.md`) |
 | `js/namepick.js` | Fields that take users or groups (`data-pick`): those there are, as pills (A group of your own in `users.md`) |
 | `js/helptip.js` | The ? beside a label or heading: opened by hover, placed beside its button (The settings pages in `navigation.md`) |
 | `js/copyline.js` | Lines to copy (`.copy-line`: Connect an assistant's address, token and commands): shows each one's Copy button and copies its text (`copyText`) |

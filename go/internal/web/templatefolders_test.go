@@ -34,8 +34,8 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 			[]string{"its members see it (in dev/)", "Only you (in ~/alice/home/)"}},
 		{"new.html", &newPageView{Folders: folders, Main: true},
 			[]string{"only you see it (in ~/alice/home/)"}},
-		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "~/bob/home"}}, UsersFolder: "~", Stray: []string{"~/gone"}},
-			[]string{"in <code>~/bob/home/</code>, seen by no one", "A folder <code>~/&lt;name&gt;/</code> is for"}},
+		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "~/bob/home"}}, Stray: []string{"~/gone"}},
+			[]string{"in <code>~/bob/home/</code>, seen by no one", "<code>~/gone</code>. Add the user of that name"}},
 	} {
 		c.data.setShell(sh)
 		var b bytes.Buffer

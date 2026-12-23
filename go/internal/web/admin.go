@@ -111,9 +111,6 @@ type usersView struct {
 	// folder of a user who is gone), by its path alone. The rest of what no
 	// one sees in spaces/ is on /groups.
 	Stray []string
-	// UsersFolder: the folder every user's own lies in ("~"), for the note
-	// on Stray.
-	UsersFolder string
 	// PrivateUnread: the users' folders couldn't be listed, so no row's
 	// Private is known.
 	PrivateUnread bool
@@ -133,6 +130,10 @@ type usersView struct {
 	SignupDomains  []string
 	SignupApproval bool
 	Mail           bool // the wiki sends mail: a user's address is set here
+	// Invite user's form: open, with why, as an invite was refused; the
+	// name and role sent with it.
+	NewOpen          bool
+	NewName, NewRole string
 	// A link just made, shown once: its address, for whom, which kind.
 	Link, LinkUser, LinkKind string
 }
@@ -229,13 +230,19 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	v.Done, v.Error = done, refused
+	if refused != "" && r.URL.Path == "/admin/users/invite" {
+		v.NewOpen, v.NewName = true, r.PostFormValue("name")
+		if role := r.PostFormValue("role"); slices.Contains(v.Roles, role) { // none chosen, a browser takes the first: admin
+			v.NewRole = role
+		}
+	}
 	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
 }
 
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.Store.Settings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
+	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	var err error
@@ -244,7 +251,6 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	assigned := sv.wk.Tasks.AssignedOpen()
 	private, err := sv.privateFolders(r)
 	v.PrivateUnread = err != nil
-	v.UsersFolder = place.UsersFolder()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",

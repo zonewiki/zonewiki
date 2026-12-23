@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -152,5 +153,41 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	web(wk).NewHandler().ServeHTTP(httptest.NewRecorder(), req)
 	if wk.Store.Settings().Users["eve"] != nil {
 		t.Error("a sign-up after sign-up went off made its user")
+	}
+}
+
+// An invite refused brings the Users tab back with Invite user's form open,
+// why once, in it, and the name and role as they were sent; a role that is
+// none is never sent back as admin, a browser's first choice. Another
+// change's refusal leaves the form closed.
+func TestARefusedInviteComesBackInItsForm(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	sv := web(wk)
+	post := func(path string, h http.HandlerFunc, form url.Values) string {
+		r := httptest.NewRequest("POST", "http://wiki.local"+path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("name", "alice")
+		w := httptest.NewRecorder()
+		h(w, withUser(r, "alice"))
+		if w.Code < 400 {
+			t.Fatalf("%s wasn't refused: %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	const open = `<details class="settings-new" open>`
+	for sent, back := range map[string]string{"viewer": "viewer", "boss": "editor"} {
+		page := post("/admin/users/invite", sv.inviteRoute, url.Values{"name": {"bob"}, "role": {sent}})
+		_, form, found := strings.Cut(page, open)
+		form, _, _ = strings.Cut(form, "</form>")
+		if !found || !strings.Contains(form, `role="alert"`) || !strings.Contains(form, `name="name" value="bob"`) || !strings.Contains(form, `<option value="`+back+`" selected>`) {
+			t.Errorf("an invite as %s refused shows %s", sent, form)
+		}
+		if n := strings.Count(page, `role="alert"`); n != 1 {
+			t.Errorf("the refusal is said %d times", n)
+		}
+	}
+	page := post("/admin/users/alice/disable", sv.userDisableRoute, nil)
+	if strings.Contains(page, open) || strings.Count(page, `role="alert"`) != 1 {
+		t.Error("another change's refusal opened Invite user, or isn't said once")
 	}
 }

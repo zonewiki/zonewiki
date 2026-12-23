@@ -388,15 +388,18 @@ The full rules: [Who may move a page to another space](../spec/users.md#who-may-
 
 **Admin** in the user menu opens the Admin page, which only admins see.
 Its **Users** tab lists every user with their role and groups.
-"MCP" beside a name means they have an assistant token; **Disabled** or **Waiting for approval** means they can't sign in.
+**Disabled** or **Waiting for approval** in a row means they can't sign in.
 
-In each row you can:
+**Manage…** in a row opens the rest: whether they have an assistant token (MCP), and what you can change:
 
-- change the **Role** and click **Save**;
-- set their **Groups** (only groups there are; new groups are made on Groups) and click **Save**;
-- open the **⋯** menu at the row's end to **Disable** them, **Reset password**, or **Remove…** them;
-- **Enable** a disabled user, or **Approve** someone who signed up, with the button beside the menu.
+- choose their **Role** and click **Save**;
+- set their **Groups** (only groups there are; new groups are made under **Settings › Groups**) and click **Save**;
+- where the wiki sends mail, set their **Mail address** and click **Save**: they get a link to confirm it, and no mail goes to it until they did;
+- **Disable** them, **Reset password**, or **Remove…** them.
 
+**Enable** for a disabled user and **Approve** for someone who signed up are in the row itself.
+
+Nobody, not even an admin, sees another user's private pages or knows their password.
 You can't disable or remove yourself here, so you can't lock yourself out; another admin can.
 You can change your own role, as long as another admin remains: a wiki always keeps one admin.
 
@@ -406,6 +409,7 @@ The Admin page's **Wiki** tab has the wiki's **Timezone**.
 It decides when the wiki's day begins for everyone: what counts as due today in a mail or an assistant's answer, the times in a page's history, and when the morning mail goes out (from 7:00).
 
 Type a name such as `Europe/Vienna` or pick one from the list, or click **Use this browser's** to take the one you are in, then **Save**.
+Such a name follows summer time by itself.
 The page shows what time it is in the wiki, so you see at once whether it is right.
 Save the field empty to go back to the server's time.
 The full rules are in [The wiki's timezone](../spec/users.md#the-wikis-timezone).
@@ -434,7 +438,7 @@ There is no field for typing someone else's password: you never know it.
 
 ### Invite links
 
-Under **Invite someone**, type a user name, pick a role, and click **Make an invite link**.
+On the Admin page's **Users** tab, click **Invite user**, type a user name, pick a role, and click **Make an invite link**.
 Copy the link and send it any way you like: Zonewiki doesn't mail it, and shows it only once.
 
 The link works once, within 7 days.
@@ -462,7 +466,7 @@ To turn someone down, remove them.
 
 ### Reset links
 
-Click **Reset password** in a user's **⋯** menu, **Copy** the link and send it to them; it works once, within 24 hours.
+Click **Reset password** under a user's **Manage…**, **Copy** the link and send it to them; it works once, within 24 hours.
 Setting a new password with it signs them out everywhere and ends their assistants' connections.
 If their password changes in the meantime, the link stops working.
 Where the wiki sends mail, users with a confirmed address can get a link themselves (**Forgot your password?**); a mailed link replaces one you made.
@@ -473,7 +477,7 @@ Where the wiki sends mail, users with a confirmed address can get a link themsel
 
 ### Disabling and removing users
 
-**Disable**, in a user's **⋯** menu, stops someone signing in and stops their assistant's token; their pages and tasks stay as they are.
+**Disable**, under a user's **Manage…**, stops someone signing in and stops their assistant's token; their pages and tasks stay as they are.
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
@@ -481,7 +485,7 @@ Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someon
 An admin can [delete them for good](#deleting-a-space-for-good).
 Their open invite or reset link goes too.
 
-Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
+Tasks still assigned to a disabled user or a viewer show in their row as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
 
 ### A shared account
 

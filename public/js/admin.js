@@ -11,28 +11,6 @@ import { closeOnBackdropClick } from './util.js';
 // narrow for them.
 document.querySelectorAll('.admin-tabs').forEach(scrollTabs);
 
-// A row's ⋯ menu is a <details>: one open at a time, closed by a click
-// elsewhere and by Escape, which gives the focus back to its button.
-const menus = [...document.querySelectorAll('.user-more')];
-for (const menu of menus) {
-  menu.addEventListener('toggle', () => {
-    if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
-  });
-}
-if (menus.length) {
-  document.addEventListener('click', e => {
-    for (const menu of menus) if (menu.open && !menu.contains(e.target)) menu.open = false;
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    for (const menu of menus) {
-      if (!menu.open) continue;
-      menu.open = false;
-      menu.querySelector('summary').focus();
-    }
-  });
-}
-
 const dialog = document.getElementById('user-remove-dialog');
 if (dialog) {
   const desc = dialog.querySelector('.modal-desc');
@@ -45,34 +23,11 @@ if (dialog) {
       desc.replaceChildren(...details.querySelector('p').cloneNode(true).childNodes);
       form.action = rowForm.action;
       confirm.textContent = rowForm.querySelector('button').textContent;
-      const menu = details.closest('.user-more');
-      if (menu) menu.open = false;
       dialog.showModal();
     });
   }
   document.getElementById('user-remove-cancel').addEventListener('click', () => dialog.close());
   closeOnBackdropClick(dialog);
-}
-
-// A row's Save shows once its field says something else than the file
-// does: an untouched list is names, roles and groups, no buttons. The
-// button keeps its place (hidden, not gone), so the table doesn't move, and
-// a change still takes a second step: picking a role saves nothing by
-// itself. Enter in a field saves as before. Without JavaScript the buttons
-// are there all along. The Groups field is pills (js/namepick.js): its
-// value is the hidden field's, which says when it changes.
-for (const form of document.querySelectorAll('.user-role-form')) {
-  const field = form.querySelector('select, input[data-pick], input[type=text], input[type=email]');
-  const button = form.querySelector('[type=submit]');
-  if (!field || !button) continue;
-  const saved = field.tagName === 'SELECT'
-    ? [...field.options].find(o => o.defaultSelected)?.value ?? field.value
-    : field.defaultValue;
-  const show = () => form.classList.toggle('edited', field.value.trim() !== saved.trim());
-  form.classList.add('saves-when-edited');
-  field.addEventListener('input', show);
-  field.addEventListener('change', show);
-  show();   // a value the browser kept from before a reload
 }
 
 // Taking someone out of a group takes its pages and lists from them at once,
@@ -106,7 +61,6 @@ for (const field of document.querySelectorAll('.group-form input[name="people"],
     if (spoken) button.setAttribute('aria-label', button.textContent);
     button.classList.remove('btn-primary');   // its white text would be lost on the danger button's ground
     button.classList.add('btn-danger');
-    form.classList.add('edited');
   });
 }
 

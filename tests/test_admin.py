@@ -108,7 +108,7 @@ class TestChanges:
         assert "bob is in dev, hiring now." in page
         assert 'name="groups" value="dev, hiring" aria-label="Groups of bob"' in page and 'data-pick="groups"' in page
         assert '<datalist id="user-groups"><option value="dev"><option value="hiring"></datalist>' in page   # a folder in spaces/ is no group's
-        assert 'href="/groups"' in page and "Make a group of groups" not in page    # groups are made and changed on Groups
+        assert "Make a group of groups" not in page    # groups are made and changed on Groups
         before = config(git_wiki_dir)
         for groups, why in (("dev ops!", "isn&#39;t a group&#39;s name"), ("dev, ops", "There is no group called ops")):
             resp = post(admin, "/admin/users/bob/groups", groups=groups)       # nothing changes
@@ -143,7 +143,7 @@ class TestChanges:
         assert who("product") == "alice, and everyone in design (carol) and dev (bob) · owned by no one"
         post(admin, "/admin/users/alice/groups", groups="")
         page = admin.get("/admin/users", headers=HOST).data.decode()
-        assert '<span class="user-also" title="By way of a group they are in (on Groups)">also in product</span>' in page
+        assert '<p class="users-help user-in-also">also in product, by way of a group they are in</p>' in page
         assert '<option value="product">' in page                      # the fields offer it too
         for _ in range(50):
             if "product includes design, dev (by alice)" in client.live.log.read_text():
@@ -196,7 +196,7 @@ class TestChanges:
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "bob": {"shared": "yes"}})
         admin = login(client, "alice")
         body = admin.get("/admin/users", headers=HOST).data.decode()
-        assert body.count('class="user-fact" title="Several people sign in to this account') == 1
+        assert body.count(">shared</span>") == body.count("Several people sign in to this account") == 1
         resp = post(admin, "/admin/users/bob/role", role="admin")
         assert "role = admin" not in section(git_wiki_dir, "bob")
         page = resp.data.decode() if resp.status_code != 303 else admin.get(resp.headers["Location"], headers=HOST).data.decode()
@@ -482,7 +482,7 @@ class TestLinks:
         # Zonewiki sends no mail: the admin holds the link, and it sets the
         # password for whoever opens it. The page doesn't claim otherwise.
         help_text = admin.get("/admin/users", headers=HOST).data.decode()
-        assert "whoever opens a reset link signs in as that user" in help_text
+        assert "Whoever opens the reset link can sign in as bob, whose old password then stops working." in help_text
         link = make_link(admin, "/admin/users/bob/reset")
         client.post("/logout", headers=HOST)
         post(client, link, password="the admin's own", again="the admin's own")

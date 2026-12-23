@@ -38,7 +38,7 @@ func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 	if err := views["users.html"].ExecuteTemplate(&page, "body", v); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"in <code>~/alice/</code>, seen by no one", "in <code>~/bob/</code>, seen by no one", "A folder <code>~/&lt;name&gt;/</code> is for"} {
+	for _, want := range []string{"in <code>~/alice/</code>, seen by no one", "in <code>~/bob/</code>, seen by no one", "Add the user of that name, or delete the folder under <strong>Closed</strong>"} {
 		if !strings.Contains(page.String(), want) {
 			t.Errorf("the Users tab doesn't say %q", want)
 		}

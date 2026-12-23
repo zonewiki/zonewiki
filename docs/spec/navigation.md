@@ -320,7 +320,7 @@ It opens while a pointer rests on it or on its text, and by a click, a tap, Ente
 It is the browser's popover, over everything on the page, so without JavaScript a click opens it too, in the middle of the window; `js/helptip.js` adds the hover and places it under its button, or above where only there is room, inside the window's sides.
 On a touch screen the button takes a tap 44px across.
 
-**New …** (`.settings-new`): a page's form that makes one more of what it lists is a `<details>` right after the heading, its button on the heading's line at the right end.
+**New …** (`.settings-new`; Invite user on the admin page): a page's form that makes one more of what it lists is a `<details>` right after the heading, its button on the heading's line at the right end.
 The form has an id (`#new`), which a link opens it by, and after a refusal the page comes with it open, the reason above it and the fields as they were sent.
 Groups has an admin's form for a group of groups in it too, under the other.
 

@@ -2394,21 +2394,13 @@ p > .help-tip { margin-left: .35rem; }
 .users-table th { font-size: var(--text-xs); font-weight: 500; color: var(--muted); }
 .users-table form { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
 .user-name { font-weight: 500; }
-@media (min-width: 761px) {
-  /* No width in percent: a table grows past its box to keep one. */
-  .users-list .user-does { width: 1px; }
-  .users-list td.user-name { width: 12rem; }
-  .users-list td { vertical-align: middle; }
-}
-.users-list .user-groups form { display: flex; }
 /* Not active: said beside the name ("Active" isn't, as most are). */
 .user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
 .user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-/* A field in these forms is as high as the button beside it. The mail
-   address under a name isn't: its Save comes below it. */
-:is(.users-invite, .user-role-form:not(.user-email-form), .group-form, .setting-form, .changes-filter)
+/* A field in these forms is as high as the button beside it. */
+:is(.users-invite, .group-form, .setting-form, .changes-filter)
   :is(select, input:not([type=checkbox], [type=radio], .pick-input)), .pick { box-sizing: border-box; min-height: var(--control-h); line-height: 1.4; }
-.users-table select, .users-invite select, .group-form select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.users-invite select, .group-form select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 /* A group, a line: its name, who is in it, its pages, then what to do with
@@ -2536,16 +2528,9 @@ p > .help-tip { margin-left: .35rem; }
 .roles-name { flex: 1; overflow-wrap: anywhere; }
 .roles-add { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roles-add .roles-who { flex: 1; min-width: 10rem; }
-.users-table .pick { flex: 1; width: auto; min-width: 9rem; }
-/* A width of its own: a field's default one (twenty characters) would be
-   the least the column can be, and the table wider than the sheet. */
-.users-table .pick .pick-input { width: 2rem; min-width: 2rem; flex-basis: 2rem; }
 .users-help a { color: var(--link); }
 .users-help { margin: .5rem 0; }
 @media (max-width: 640px) { .pick .pick-input { font-size: var(--text-input); } }
-/* The admin page's Save: there once the field beside it is edited (js/admin.js). */
-.saves-when-edited:not(.edited) [type=submit] { visibility: hidden; }
-.user-also { display: block; color: var(--muted); font-size: var(--text-xs); margin-top: .15rem; }
 .groups-new { margin-top: .75rem; }
 /* A new space's choice of who it is for: each shows its own words, and
    Only me hides the members field and the rows its JS puts beside it
@@ -2559,17 +2544,6 @@ p > .help-tip { margin-left: .35rem; }
 .spaces-new > input[name=name] { flex: 1 1 14rem; }
 .spaces-new > input[name=title] { flex: 1 1 12rem; }
 .groups-new > .users-help { flex-basis: 100%; margin: 0; }
-.user-fact { font-size: var(--text-xs); padding: 0 .3rem; border: 1px solid var(--border); border-radius: var(--radius-s); color: var(--muted); font-weight: normal; }
-.user-email { display: block; font-size: var(--text-xs); color: var(--muted); font-weight: normal; overflow-wrap: anywhere; }
-/* A user's mail address under their name: a field as quiet as the text it
-   replaces, its Save below it and taking no room until it is edited. */
-.users-table .user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .05rem; width: 100%; }
-.user-email-form input {
-  font: inherit; font-size: var(--text-xs); color: var(--muted); width: 100%; padding: .15rem .35rem;
-  border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); text-overflow: ellipsis;
-}
-.user-email-form input:focus { color: var(--fg); }
-.user-email-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
 /* Settings, Notifications (templates/email.html): the address and its state. */
 .email-page :is(.users-done, .users-error) { margin: 1rem 0; }
 .email-state { margin: 1rem 0; }
@@ -2588,40 +2562,27 @@ p > .help-tip { margin-left: .35rem; }
 .email-change[open] > summary { display: none; }
 .notify-check input { flex: none; margin: 0; }
 .notify-hint { margin: 0; font-size: var(--text-s); color: var(--muted); }
-/* The Wiki tab's offer of the browser's timezone (admin_wiki.html): gone once it is taken. */
+/* The admin page's users (users.html), rows as Spaces' are: name, role and
+   groups in columns, then what is out of the ordinary. */
+.users-list .user-role { display: inline-block; min-width: 4rem; }
+.users-list :is(.user-in, .user-also, .user-tasks, .user-status) { margin-right: .75rem; }
+.users-list .user-in { overflow-wrap: anywhere; }
 .user-disabled .user-id { color: var(--muted); }
-.user-tasks { display: block; font-size: var(--text-xs); font-weight: normal; }
-.user-actions { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
-/* A row's ⋯ menu: what is done to a user now and then, out of the list's
-   way. A <details>, so it opens without JavaScript; js/admin.js closes it
-   on a click elsewhere, Escape, or another row's. */
-.user-more { position: relative; }
-.user-more > summary { list-style: none; padding-inline: .55rem; letter-spacing: .05em; }
-.user-more > summary::-webkit-details-marker { display: none; }
-.user-more[open] > summary { border-color: var(--accent); color: var(--accent); }
-.user-more-menu {
-  position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; min-width: 10.5rem; padding: .25rem;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m); box-shadow: var(--float-shadow);
-}
-.user-more-menu form { display: block; }
-.user-more-item {
-  display: block; width: 100%; padding: .4rem .6rem; border: 0; border-radius: var(--radius-s); background: none;
-  color: var(--fg); font: inherit; font-size: var(--text-s); font-weight: normal; text-align: left; white-space: nowrap; cursor: pointer;
-}
-.user-more-item:hover, .user-more-item:focus-visible { background: var(--btn-bg); }
-.user-more-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.user-more-danger { color: var(--link-missing); }
-.user-remove > summary { list-style: none; }
+.user-manage .group-remove > * + * { margin-top: 1rem; }
+.user-email-form > input { max-width: 22rem; }
+.users-invite .role-admin { flex-basis: 100%; margin: 0; }
+/* What an admin may do stands beside the role while admin is chosen. */
+form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
+.user-remove > summary { list-style: none; width: fit-content; }
 .user-remove > summary::-webkit-details-marker { display: none; }
-.user-remove-body { padding: 0 .6rem .4rem; width: 18rem; max-width: 70vw; font-weight: normal; }
-/* The roles, a line each. */
-.users-roles { margin: .5rem 0; font-size: var(--text-s); }
-.users-roles > div { display: flex; gap: .75rem; padding: .3rem 0; }
-.users-roles > div + div { border-top: 1px solid var(--border); }
-.users-roles dt { flex: none; width: 4rem; font-weight: 600; }
-.users-roles dd { margin: 0; color: var(--muted); }
-.users-done .copy-line { margin-top: .4rem; background: var(--surface); }
 .user-remove-body { margin-top: .4rem; font-size: var(--text-s); }
+@media (max-width: 640px) {
+  /* The buttons stay on the name's line, Manage… where it was once open. */
+  .users-list > li > :is(.group-new, .group-manage:not([open])) { order: 0; }
+  .users-list.groups-list > li > .group-manage[open] > summary { position: absolute; top: .6rem; right: 0; }
+  .users-list.groups-list > li:has(> .group-manage[open])::after { content: ""; order: 0; width: 6.2rem; }
+}
+.users-done .copy-line { margin-top: .4rem; background: var(--surface); }
 .users-done, .users-error { padding: .5rem .75rem; border-radius: var(--radius-m); }
 .users-done { background: var(--code-bg); }
 .users-error { background: var(--error-bg); color: var(--error-text); }   /* Zonewiki CP's danger colours */
@@ -2718,28 +2679,9 @@ p > .help-tip { margin-left: .35rem; }
 .usage-days { font-size: var(--text-s); }
 .usage-days tbody th, .usage-days td { white-space: nowrap; }
 .users-invite { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 0; }
-/* Invite someone, above the list: what an admin comes for most, in a box of
-   its own so that the list under it isn't read as part of it. */
-.users-invite-box { margin: 1rem 0 1.5rem; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg); }
-.users-invite-box h2 { margin: 0; font-size: var(--text-m); font-weight: 600; }
-.users-invite-box .users-invite input { background: var(--field); }
-.users-invite-box > :last-child { margin-bottom: 0; }
-/* The list at rest is names, roles and groups: where there is a mouse, the
-   Groups box and the mail field show their frame once the pointer is on the
-   row or the focus in them (a touch screen keeps the frames: nothing hovers
-   there). The Groups' Save takes no room until there is something to save, so
-   the pills have the column's whole width; the role's keeps its place. */
 @media (min-width: 641px) {
-  .users-list .user-groups-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
-  .users-list td.user-role { width: 1px; white-space: nowrap; }
   .users-links td.link-revoke { width: 1px; text-align: right; }
-  .users-list tbody tr:last-child td, .users-links tbody tr:last-child td { border-bottom: 0; }
-}
-@media (hover: hover) and (min-width: 641px) {
-  /* The address under the name, in line with it: the field's frame stands out to the left. */
-  .user-email-form input { width: calc(100% + .35rem); margin-left: calc(-.35rem - 1px); }
-  .users-list .pick:not(:focus-within), .user-email-form input:not(:focus) { border-color: transparent; background: transparent; }
-  .users-list tr:hover .pick, .users-list tr:hover .user-email-form input { border-color: var(--control-border); background: var(--field); }
+  .users-links tbody tr:last-child td { border-bottom: 0; }
 }
 /* A setting on the admin page's Wiki tab (admin_wiki.html): its field with
    Save beside it, both of one height; a checkbox before its words. */
@@ -2757,30 +2699,16 @@ p > .help-tip { margin-left: .35rem; }
   .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: 100%; }
   .users-table tr { padding: .5rem 0; border-bottom: 1px solid var(--border); }
   .users-table td { border: none; padding: .2rem 0; }
-  /* The users, a short card each: the name with the role beside it, the
-     groups under it, then what to do. "Active" isn't said, as most are, and a
-     Save takes its place only once there is something to save. */
-  .users-list tr, .users-links tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; align-items: center; padding: .75rem 0; }
-  :is(.users-list, .users-links) td { width: auto; min-width: 0; padding: 0; }
-  .users-list tr { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .users-list .user-groups, .users-links :is(.link-what, .link-until) { grid-column: 1 / -1; }
-  .users-list .user-name { overflow-wrap: anywhere; }
-  .users-list .user-groups { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
-  .users-list .user-groups::before { content: "Groups"; font-size: var(--text-s); color: var(--muted); }
-  .users-list .user-groups form { flex: 1; min-width: 0; }
-  .users-list .user-groups :is(.pick, input[type="text"]) { flex: 1; width: auto; min-width: 0; }
-  .users-list .user-also { flex-basis: 100%; margin: 0; }
-  .user-more > summary { padding: .45rem .8rem; }
-  .user-more-item { padding: .6rem .7rem; }
-  .users-list .saves-when-edited:not(.edited) [type=submit] { display: none; }
+  .users-links tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; align-items: center; padding: .75rem 0; }
+  .users-links td { width: auto; min-width: 0; padding: 0; }
+  .users-links :is(.link-what, .link-until) { grid-column: 1 / -1; }
   /* An open link: who it is for and Revoke, then what it is and until when. */
   .users-links :is(.link-what, .link-until) { order: 1; font-size: var(--text-s); color: var(--muted); }
   .users-links .link-until { margin-top: -.35rem; }
   .users-links .link-until::before { content: "Works until "; }
   /* 16px, or iOS zooms into the field. */
-  .users-table select, .users-invite :is(input, select) { font-size: var(--text-input); }
+  .users-list select, .users-invite :is(input, select) { font-size: var(--text-input); }
   .users-invite input { flex: 1; min-width: 8rem; }
-  .users-invite + .users-help { margin-top: .6rem; }
 }
 
 /* The notice setting's line (layout.html): fixed across the top, and what
