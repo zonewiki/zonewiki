@@ -290,7 +290,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
 
 
 def delete_dialog(page):
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".page-header-actions .page-menu-btn").click()
     page.locator("#list-delete-btn").click()
     dialog = page.locator("#list-delete-dialog")
     expect(dialog).to_be_visible()
@@ -371,7 +371,7 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     # general is a name as any other: renamed away, its tasks go along, and a
     # list made general takes the next tasks that lose theirs.
     alice.keyboard.press("Escape")
-    alice.locator(".page-header .page-menu-btn").click()
+    alice.locator(".page-header-actions .page-menu-btn").click()
     alice.locator("#list-rename-btn").click()
     alice.locator("#list-rename-input").fill("minutes")
     alice.locator("#list-rename-submit").click()

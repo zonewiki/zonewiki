@@ -63,7 +63,7 @@ function backFromSection() {
 // opened from its editor scrolls it back to where the editor showed it
 // (js/place.js); not over a #anchor or a search's highlight.
 const editPath = () => {
-  const edit = document.querySelector('.page-header a[href^="/edit/"]');
+  const edit = document.querySelector('.page-header-actions a[href^="/edit/"]');
   return edit && new URL(edit.href).pathname;
 };
 // The view's blocks: its article's, a section's heading by its text alone.

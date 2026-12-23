@@ -1874,7 +1874,7 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     says who was told, and bob's Updates says alice wants him to see it."""
     assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
     alice.goto("/page/main/roadmap")
-    alice.locator(".page-header .page-menu-btn").click()
+    alice.locator(".page-header-actions .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()
     dialog = alice.locator("#page-tell-dialog")
     expect(dialog).to_be_visible()
@@ -1912,7 +1912,7 @@ def test_tell_takes_a_name_still_in_the_box(alice):
     isn't sent, and the box says why."""
     assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
     alice.goto("/page/main/roadmap")
-    alice.locator(".page-header .page-menu-btn").click()
+    alice.locator(".page-header-actions .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()
     dialog = alice.locator("#page-tell-dialog")
     box = dialog.locator(".pick-input")

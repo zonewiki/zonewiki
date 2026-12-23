@@ -367,7 +367,7 @@ A view without a path (search, a new page) has the bar over its top, out of the 
 The **top actions** (`templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end: **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on, a click turns it off (see Sharing mode).
 It takes no room while it is off: it is switched now and then, and the switch on is **S**.
 Without it the element stays, empty: CSS tells the pages before a login by its absence.
-The row's last item, the chip or the uncommitted count, ends on the content's right edge; the chip has a fixed width, so the row's width doesn't depend on the font.
+The row's last item, the chip or the uncommitted count, ends on the content's right edge, on a page right before its Edit and ⋯, which end there (Page header in `docs/spec/rendering.md`); the chip has a fixed width, so the row's width doesn't depend on the font.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
 **On a phone (≤640px) the bell and the user button** (a visitor's **Sign in**) are at the right end of the breadcrumb's row; Search is in the tab bar, and the Sharing chip is a desktop's.
 They are in the markup once, as the sidebar's own children: there its `nav` has no height, everything else in it is `display: none` (for a screen reader too), and these lie over the row's end (`position: absolute`, below a notice), scrolling away with it.

@@ -149,3 +149,21 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		}
 	}
 }
+
+// A page's Edit and ⋯ come once, before its file row and title, so Tab goes
+// from the breadcrumb to them; a page from the uncommitted list has its own
+// buttons in the header, after the title.
+func TestAPagesButtonsComeBeforeItsFileRow(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "shed"): "# Shed\n\nText.\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Cfg.Caps.History = true
+	for target, want := range map[string]string{
+		"/page/~/alice/home/shed":                  `(?s)<div class="page-top">\s*<div class="page-header-actions">\s*<a href="/edit/[^"]*" class="btn btn-head">Edit</a>\s*<button[^>]* class="btn page-menu-btn".*?</button>\s*</div>\s*<div class="page-file-row">.*?</div>\s*<header class="page-header frame-header">\s*<h1>Shed</h1>\s*</header>`,
+		"/page/~/alice/home/shed?from=uncommitted": `(?s)<header class="page-header frame-header">\s*<h1>Shed</h1>\s*<div class="page-header-actions">.*?← Uncommitted</a>\s*</div>\s*</header>`,
+	} {
+		w := team15aGet(t, wk, "alice", target)
+		if b := w.Body.String(); w.Code != http.StatusOK || !regexp.MustCompile(want).MatchString(b) || strings.Count(b, `class="page-header-actions"`) != 1 {
+			t.Errorf("%s: %d, the buttons aren't in their place, once: %s", target, w.Code, b)
+		}
+	}
+}

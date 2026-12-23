@@ -49,6 +49,11 @@ def test_a_visitor_reads_the_wiki(visitor, wiki, monkeypatch):
     signin = page.locator("a:visible", has_text="Sign in")
     expect(signin).to_have_count(1)
     expect(signin).to_have_attribute("href", "/login?next=%2Fpage%2Fmain%2Findex")
+    # The ⋯ alone ends the top row, which keeps room for it and no more.
+    more, row = box_of(page.locator(".page-menu-btn")), page.locator(".top-bar")
+    room = row.evaluate("el => parseFloat(getComputedStyle(el).paddingInlineEnd)")
+    assert abs(room - more["width"] - 8) < 1, (room, more)
+    assert abs(more["x"] + more["width"] - box_of(row)["x"] - box_of(row)["width"]) < 1, more
     # The ⋯ menu: what reads, nothing that moves the page.
     page.locator(".page-menu-btn").click()
     items = page.locator("#page-menu [role=menuitem]:visible")

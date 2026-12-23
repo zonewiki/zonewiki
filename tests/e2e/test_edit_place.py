@@ -100,7 +100,7 @@ def test_a_block_gone_opens_the_editor_at_the_top(new_page, wiki):
     page.goto("/page/main/long")
     _scroll_to(page, "Block 17", 37)
     wiki.write("main/long", BLOCKS.replace("Block 17 says", "Something else says"))
-    page.locator(".page-header a.btn-head").click()
+    page.locator(".page-header-actions a.btn-head").click()
     page.wait_for_url("**/edit/main/long")
     page_editor(page)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200))))")

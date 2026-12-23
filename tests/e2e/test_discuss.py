@@ -31,7 +31,7 @@ def alice(page, wiki, monkeypatch):
 
 def discuss(page):
     """Discuss… from the page's ⋯ menu; the dialog it opens."""
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".page-header-actions .page-menu-btn").click()
     page.get_by_role("menuitem", name="Discuss…").click()
     modal = page.locator("#task-edit-modal")
     expect(modal).to_be_visible()
@@ -141,7 +141,7 @@ def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):
     wiki.write(layout.own("alice", "diary"), "# Diary\n\n## Monday\n\nMine.\n")
     alice.goto("/page/~/alice/home/diary")
-    alice.locator(".page-header .page-menu-btn").click()
+    alice.locator(".page-header-actions .page-menu-btn").click()
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()
     expect(alice.get_by_role("menuitem", name="Discuss…")).to_have_count(0)
     expect(alice.locator(".heading-discuss")).to_have_count(0)

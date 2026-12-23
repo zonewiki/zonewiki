@@ -370,7 +370,9 @@ body {
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 /* The site's top bar (layout.html): one row of flex items, the breadcrumb
    (the path) first, then the status badges and the
-   top actions, which end on the content's edge; the path takes what they
+   top actions, then, from 641px, a page's Edit and ⋯, which stand in the
+   page and lie over the row's end (Page header): the row's padding keeps
+   their room. The last ends on the content's edge; the path takes what they
    leave. Its height, --top-bar-h, is set here and nowhere else: a band of
    .5rem above and below the 2.25rem row, which the margins take back, so
    the row sits where it would without it. While the editor is open the bar
@@ -390,16 +392,17 @@ body {
 }
 .top-bar:not(:has(> .top-actions)) { display: contents; }
 .top-bar > .breadcrumb { order: -1; flex: 1 1 0; align-self: stretch; min-width: 0; margin: 0; }
-/* What isn't there takes no gap: the row's last item ends on the content's edge. */
+/* What isn't there takes no gap: the row's last item ends on the content's
+   edge, or right before a page's buttons. */
 @media (min-width: 641px) {
   .top-actions:empty { display: none; }
   .top-badges { margin-inline-start: -.5rem; }
   .top-badges > * { margin-inline-start: 1rem; }
 }
 /* Where the path has less room than its separators and "…" need (about
-   641px), it runs on under the badges and the top actions: they lie over
-   it, positioned, on the page's colour up to the gap before them, so they
-   keep their clicks. */
+   641px, with the browser's text at twice its size), it runs on under the
+   badges and the top actions: they lie over it, positioned, on the page's
+   colour up to the gap before them, as their own grounds let it through. */
 .top-bar:has(> .breadcrumb) > :is(.top-badges, .top-actions) {
   position: relative; align-self: stretch; background: var(--bg); box-shadow: -.5rem 0 var(--bg);
 }
@@ -769,6 +772,7 @@ main {
   }
   .page-col { min-width: 0; container-type: inline-size; }
   .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started, .help-pager, .editor-body),
+  .page-top > .page-header,
   .page-col > .page-content ~ .page-foot {
     max-width: var(--text-w); margin-inline: auto;
   }
@@ -882,37 +886,67 @@ main {
   margin-bottom: 1.625rem;
 }
 
-/* The page frame's header (page_frame): the title the card's width, its
-   end kept free (--head-actions-w) of the buttons, which sit at its top
-   right out of its flow. The view's Edit and ⋯ and the editor's Done and ⋯
-   take one room, so a title breaks at the same word in both, and the
+/* The page frame's header (page_frame). A page's Edit and ⋯ come first in
+   .page-top, before the file row and the header: from 641px they lie in the
+   top row, above the sheet's right edge, and the title has the card's whole
+   width; on a phone they are at the title's top right, its end kept free of
+   them (--head-actions-w). The editor's Done and ⋯ take the same room there,
+   so a title breaks at the same word in both, and the
    editor's own title (its first H1, Editor layout) keeps the same end. A
    page from the uncommitted list (Commit, ← Uncommitted) has its row. */
-.page-col {
-  --head-main-w: 3.25rem; --head-menu-w: 2.1rem;
-  --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem);
+.page-col { --head-actions-w: 0px; }
+@media screen and (max-width: 640px) {
+  .page-col { --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem); }
+  .page-col.read-only { --head-actions-w: calc(var(--head-menu-w) + 1rem); }
 }
-/* The buttons' place and height, and the header's row with them (as tall
-   as they reach). */
+/* The buttons' widths; on a phone their place and height too, and the
+   header's row with them (as tall as they reach), the least height of a
+   header at every width. */
 :root {
+  --head-main-w: 3.25rem; --head-menu-w: 2.1rem;
   --head-actions-top: .5875rem; --head-actions-h: calc(1.6 * .875rem + .6rem + 2px);
   --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h));
 }
-.page-col.read-only { --head-actions-w: calc(var(--head-menu-w) + 1rem); }
 .frame-header {
   display: block; position: relative;
   min-height: var(--head-row-h);
 }
 .frame-header > h1 { padding-inline-end: var(--head-actions-w); }
-/* At the top, the buttons' text on the title's first line; the header
-   (and the editor's title) as tall as they reach. */
-.frame-header > .page-header-actions { position: absolute; top: var(--head-actions-top); right: 0; }
 /* The editor's Done and ⋯ are in its bar (.edit-bar, Editor layout), at the same sizes. */
-:is(.frame-header, .edit-bar) .btn-head { width: var(--head-main-w); padding-inline: 0; text-align: center; line-height: 1.6; }
-:is(.frame-header, .edit-bar) .page-menu-btn { width: var(--head-menu-w); padding-inline: 0; }
-.frame-header:has(a[href="/uncommitted"]) { display: flex; }
-.frame-header:has(a[href="/uncommitted"]) > h1 { padding-inline-end: 0; }
-.frame-header:has(a[href="/uncommitted"]) > .page-header-actions { position: static; }
+:is(.page-top, .edit-bar) .btn-head { width: var(--head-main-w); padding-inline: 0; text-align: center; line-height: 1.6; }
+:is(.page-top, .edit-bar) .page-menu-btn { width: var(--head-menu-w); padding-inline: 0; }
+.frame-header:has(> .page-header-actions) { display: flex; }
+.frame-header:has(> .page-header-actions) > h1 { padding-inline-end: 0; }
+/* A grid, so the file row's negative margin moves the row alone, not the
+   box the buttons are placed by. Its margin is the header's: what follows
+   takes from it (.page-meta-wrapper). */
+@media screen {
+  .page-top { display: grid; grid-template-columns: minmax(0, 1fr); position: relative; margin-bottom: 1.625rem; }
+  .page-top > .page-header { box-sizing: border-box; width: 100%; margin-bottom: 0; }
+}
+@media screen and (max-width: 640px) {
+  /* In the title's cell, the buttons' text on its first line. */
+  .page-top > :is(.page-header, .page-header-actions) { grid-area: 2 / 1; }
+  .page-top > .page-header-actions { z-index: 1; place-self: start end; margin-top: var(--head-actions-top); }
+}
+@media screen and (min-width: 641px) {
+  /* In the top row, on the middle of its 2.25rem: over the sheet's border,
+     the gap and the row's band. The row keeps their room
+     free, each button's width and the gap before it, for the buttons that
+     are there: one more adds its own. */
+  .page-top > .page-header-actions {
+    position: absolute; right: calc(-1px - var(--sheet-pad-x));
+    bottom: calc(100% + var(--sheet-pad-top) + 1px + 1rem + (2.25rem - var(--head-actions-h)) / 2);
+  }
+  .top-bar { padding-inline-end: calc(var(--row-edit, 0px) + var(--row-menu, 0px)); }
+  main:has(.page-top > .page-header-actions > .btn-head) { --row-edit: calc(var(--head-main-w) + .5rem); }
+  main:has(.page-top > .page-header-actions > .page-menu-btn) { --row-menu: calc(var(--head-menu-w) + .5rem); }
+}
+@media screen and (min-width: 1260px) {
+  /* Over a wider sheet (.sheet-wide) the row starts where it does on every
+     view, and ends on the sheet's edge, with the buttons. */
+  main:has(> .page-grid > .sheet-wide > .page-top) > .top-bar { max-width: none; margin-inline-end: var(--side); }
+}
 
 /* The visual editor's title (its first H1) is set as this one. */
 .page-header h1, .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
@@ -3785,8 +3819,8 @@ main > .sheet > h2.changes-day {
 
   /* Bigger touch targets */
   .btn { padding: .45rem 1rem; }
-  .page-col { --head-main-w: 3.75rem; --head-menu-w: 2.75rem; }
   :root {
+    --head-main-w: 3.75rem; --head-menu-w: 2.75rem;
     --head-actions-top: .4375rem; --head-actions-h: calc(1.6 * .875rem + .9rem + 2px);
     --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h));
   }
@@ -3955,9 +3989,9 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
   :is(.page-col:not(:has(> .sheet)), .sheet) {
     border: none; border-radius: 0; box-shadow: none; padding: 0; margin: 0; background: none;
   }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content) { max-width: none; }
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content),
+  .page-top > .page-header { max-width: none; }
   .frame-header { min-height: 0; }
-  .frame-header > h1 { padding-inline-end: 0; }
   .page-col .page-content > :is(pre, table, p.img-block) { width: auto; max-width: 100%; position: static; translate: none; }
   /* The tldr is on the paper, not behind its switch. */
   .tldr-label { display: none; }

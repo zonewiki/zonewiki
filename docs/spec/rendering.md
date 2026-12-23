@@ -24,6 +24,13 @@ Every rendered page displays a `<header class="page-header">` above the article 
 - An Edit button linking to `/edit/<slug>`
 - A **⋯ page menu** with the rarer actions (The page menu, below)
 
+**Where the buttons are**: in a window from 641px in the top row, level with the breadcrumb, ending on the sheet's right edge; the title has the sheet's whole width.
+On a phone they are at the title's top right, and the title keeps its end free of them (`--head-actions-w`).
+They are in the markup once, first in `.page-top`, before the file row and the header, so Tab goes from the uncommitted count and the breadcrumb to them, then into the page; `style.css` (Page header) places them.
+The top row (`.top-bar`) keeps their room free, each button's width and the gap before it, by `:has()` for the buttons that are there, so neither the path, the uncommitted count nor the Sharing chip comes under them; one more button adds its own width.
+They scroll away with the row. Over a wider sheet (`.sheet-wide`) the row starts where it does on every view and ends on the sheet's edge.
+A page opened from Uncommitted Changes has **Commit** and **← Uncommitted** in the header, beside the title; the Tasks page has its ⋯ there too.
+
 No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px; 6px under a title of two lines or more), 26px from there to the text.
 
 ### The page menu
@@ -428,9 +435,9 @@ The live preview pane shows the parsed tldr/tags block (both, at the top of the 
 It renders with `RenderOpts{HideTags: true, HideTldr: true}` so nothing frontmatter-related is duplicated in the article body.
 A page without tags and tldr has no such row: its text starts under the title.
 
-`.page-meta-wrapper` is a normal-flow block rendered as a sibling right after `</header>` (not nested inside it, not absolutely positioned) — so `.page-header`'s `border-bottom` stays anchored directly under the H1/actions row,
-while the meta row can still grow (e.g. an expanded tldr) and push the article below it down instead of overlapping it.
-It uses a small negative top margin (`margin: -1.1rem 0 1.5rem`) to sit close under the header despite being a separate block, rather than living inside the header's own margin.
+`.page-meta-wrapper` is a normal-flow block after `.page-top`, the box of the file row and the header (not nested inside it, not absolutely positioned),
+so the meta row can grow (e.g. an expanded tldr) and push the article below it down instead of overlapping it.
+It uses a small negative top margin (`margin: -1.25rem 0 1.625rem`) to sit close under the header despite being a separate block, taking back the header's own.
 
 ### The file row
 

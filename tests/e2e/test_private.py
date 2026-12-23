@@ -357,7 +357,7 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/tasks")
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".page-header-actions .page-menu-btn").click()
     page.locator("#list-new-btn").click()
     space = page.locator("#list-new-for")
     expect(space.locator("option[value='private:journal']")).to_have_text("🔒 Journal: only you")
@@ -369,7 +369,7 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     pill = page.locator('.tasks-place[data-place="list:private/journal/todo"]')
     expect(pill.locator(".tasks-place-label")).to_have_text("Journal / todo")
     expect(pill.locator(".tasks-place-lock")).to_have_count(1)
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".page-header-actions .page-menu-btn").click()
     page.locator("#list-new-btn").click()
     expect(space).to_have_value("private:journal")          # the view's space
     page.locator("#list-new-input").fill("Todo")

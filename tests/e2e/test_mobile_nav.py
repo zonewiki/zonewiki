@@ -330,26 +330,29 @@ def test_tab_bar_takes_taps_below_its_box(new_page, wiki):
 def test_top_actions_on_desktop(page, wiki):
     page.goto("/page/main/index")
     expect(page.locator(".action-buttons")).to_be_hidden()
-    # Sharing mode, used now and then, takes no room while off: the path has the row.
+    # Sharing mode, used now and then, takes no room while off: the path has the
+    # row up to the page's Edit and ⋯.
     expect(page.locator(".top-actions")).to_have_count(1)
     expect(page.locator(".top-actions > *")).to_have_count(0)
     row = box_of(page.locator(".top-bar"))
     crumb = box_of(page.locator(".top-bar > .breadcrumb"))
-    assert abs(crumb["x"] + crumb["width"] - (row["x"] + row["width"])) < 1
+    buttons = box_of(page.locator(".page-header-actions"))
+    assert abs(crumb["x"] + crumb["width"] + 8 - buttons["x"]) < 1
+    assert abs(buttons["x"] + buttons["width"] - (row["x"] + row["width"])) < 1
     # Search, the one used most, is labelled and has its shortcut.
     search = page.locator(".sidebar .top-search")
     assert box_of(search)["width"] > 100
     expect(search).to_contain_text("Search")
     expect(search.locator("kbd")).to_have_text("Ctrl P")
-    # While sharing mode is on, the amber Sharing chip ends the row, and
-    # the breadcrumb keeps clear of it.
+    # While sharing mode is on, the amber Sharing chip stands before
+    # them, and the breadcrumb keeps clear of it.
     with page.expect_navigation():
         page.keyboard.press("Shift+S")
     chip = page.locator(".top-actions .top-sharing")
     expect(chip).to_have_text("Sharing")
     c = box_of(chip)
     assert abs((c["y"] + c["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2
-    assert abs(c["x"] + c["width"] - (row["x"] + row["width"])) < 1
+    assert abs(c["x"] + c["width"] + 8 - buttons["x"]) < 1
     _clear_of_the_breadcrumb(page, c)
 
 

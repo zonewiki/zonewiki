@@ -246,7 +246,7 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
     bob.goto("/page/recipes/menu")
-    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator(".page-header-actions .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     modal = bob.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
@@ -311,7 +311,7 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     new_list(bob, "zoo", "")
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
     bob.goto("/page/recipes/menu")
-    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator(".page-header-actions .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     modal = bob.locator(".task-edit-modal[open]")
     expect(modal.locator("select[id^=task-edit-list] option")).to_have_text(
@@ -378,7 +378,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     # Discuss… on a page of recipes: its line names the space by its title.
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
     bob.goto("/page/recipes/menu")
-    bob.locator(".page-header .page-menu-btn").click()
+    bob.locator(".page-header-actions .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     discuss = bob.locator(".task-edit-modal[open]")
     discuss.locator("select[id^=task-edit-list]").select_option("zoo")

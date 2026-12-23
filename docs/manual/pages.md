@@ -25,7 +25,7 @@ Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-c
 
 ### The header and the page menu
 
-At the top of every page are its title, an **Edit** button (or press `e`) and a **⋯** button that opens the page menu:
+At the top right of every page, in line with its path (on a phone beside its title), are an **Edit** button (or press `e`) and a **⋯** button that opens the page menu:
 
 | Entry | What it does |
 |---|---|

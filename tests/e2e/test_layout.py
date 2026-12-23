@@ -840,16 +840,20 @@ def test_no_side_column_below_1260(new_page, wiki):
 def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
     # Regression: only page views were wide, so on Notes or the Tasks the
     # path and the top actions jumped inward. Every view shares the top
-    # row; the text column has the same middle on each.
+    # row; the text column has the same middle on each. A page with
+    # something wider than the text has a wider sheet: its row starts where
+    # the others do and ends on the sheet's edge.
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     rows = []
-    for url in ("/page/main/release", "/notes", "/tasks"):
+    for url in ("/page/main/plans", "/notes", "/tasks", "/page/main/release"):
         page.goto(url)
         sw, ta = box_of(page.locator(".breadcrumb")), box_of(page.locator(".top-bar"))
         header = box_of(page.locator(".page-header").first)
         rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(header["x"] + header["width"] / 2)))
+    wide, sheet = rows.pop(), box_of(page.locator(".page-col"))
     assert len(set(rows)) == 1, rows
+    assert wide == (rows[0][0], round(sheet["x"] + sheet["width"]), rows[0][2]) and wide[1] > rows[0][1], (wide, rows)
 
 
 @pytest.mark.parametrize("width, nav", [(641, 56), (700, 56), (1024, 232), (1440, 232)])
@@ -944,22 +948,111 @@ def test_back_to_top_in_the_right_column(new_page, wiki):
     expect(top).to_be_hidden()
 
 
-def test_page_actions_stay_in_the_header_when_scrolled(new_page, wiki):
+def test_page_actions_scroll_away_with_the_top_row(new_page, wiki):
     # Regression: a copy of Edit and ⋯ showed at the top of the right column
-    # once the header's scrolled away. They stay where they are, in the
-    # header, and scroll away with it.
+    # once the header's scrolled away. They stay where they are, in the top
+    # row, and scroll away with it.
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     page.goto("/page/main/release")
-    actions = page.locator(".page-header-actions")
-    before = box_of(actions)
+    actions, badge = page.locator(".page-header-actions"), page.locator("#uncommitted-badge")
+    before, row = box_of(actions), box_of(badge)
     page.evaluate("window.scrollTo(0, 1500)")
     scrolled = page.evaluate("window.scrollY")
-    assert scrolled > before["y"] + before["height"]    # the header is out of view
+    assert scrolled > before["y"] + before["height"]    # the row is out of view
     after = box_of(actions)
     assert after["x"] == before["x"] and after["y"] == before["y"] - scrolled
+    assert box_of(badge)["y"] == row["y"] - scrolled
     expect(page.locator(".rail").get_by_role("link", name="Edit")).to_have_count(0)
     expect(page.locator(".page-menu-btn")).to_have_count(1)
+
+
+ACTIONS_TITLE = "A plan for everything that grows in the garden over the year and what it needs"
+ACTIONS_PAGE = "main/projects/garden/the-long-folder-of-beds/a-plan-for-everything-that-grows"
+
+
+def _right(box):
+    return box["x"] + box["width"]
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@pytest.mark.parametrize("width", [641, 1023, 1024, 1260, 1440, 1920])
+def test_a_pages_buttons_end_the_top_row(new_page, wiki, width, wide):
+    # Edit and ⋯ on the sheet's right edge, level with the row, a sheet made
+    # wider by its code too; before them the uncommitted count, or the Sharing
+    # chip, before that the path; the title has the whole width.
+    code = "```\n" + "x" * 300 + "\n```\n"
+    wiki.write(ACTIONS_PAGE, f"# {ACTIONS_TITLE}\n\nText.\n\n{code if wide else ''}")
+    page = new_page(viewport={"width": width, "height": 700})
+    page.goto(f"/page/{ACTIONS_PAGE}")
+    for before in ("#uncommitted-badge", ".top-sharing"):
+        if before == ".top-sharing":   # sharing mode hides the count
+            sharing_on(page)
+        expect(page.locator(before)).to_be_visible()
+        actions = page.locator(".page-header-actions")
+        edit, more = box_of(actions.get_by_role("link", name="Edit")), box_of(actions.locator(".page-menu-btn"))
+        sheet, last, path = box_of(page.locator(".page-col")), box_of(page.locator(before)), box_of(page.locator(".breadcrumb"))
+        if width >= 1440:
+            assert (sheet["width"] > 769) == wide, sheet
+        assert abs(_right(more) - _right(sheet)) < 1, (more, sheet)
+        assert abs(_right(edit) + 8 - more["x"]) < 1 and abs(_right(last) + 8 - edit["x"]) < 1, (last, edit, more)
+        assert _right(path) < last["x"], (path, last)
+        assert page.locator(".breadcrumb").evaluate("el => el.scrollWidth <= el.clientWidth")
+        for box in (edit, more):
+            assert abs(box["y"] + box["height"] / 2 - last["y"] - last["height"] / 2) < 1, (before, box, last)
+            assert box["y"] + box["height"] < sheet["y"], (box, sheet)
+        assert page.locator(".page-header h1").evaluate("el => getComputedStyle(el).paddingInlineEnd") == "0px"
+        assert horizontal_overflow(page) <= 0
+
+
+def test_a_phone_keeps_the_pages_buttons_at_the_title(new_page, wiki):
+    wiki.write(ACTIONS_PAGE, f"# {ACTIONS_TITLE}\n\nText.\n")
+    phone = new_page(**TOUCH_PHONE)
+    phone.goto(f"/page/{ACTIONS_PAGE}")
+    actions, title = box_of(phone.locator(".page-header-actions")), box_of(phone.locator(".page-header h1"))
+    file_row = box_of(phone.locator(".page-file-row"))
+    assert file_row["y"] + file_row["height"] <= title["y"] < actions["y"] < title["y"] + 10, (file_row, title, actions)
+    assert abs(_right(actions) - _right(title)) < 1
+    text = phone.locator(".page-header h1").evaluate(
+        "h => { const r = document.createRange(); r.selectNodeContents(h.firstChild); return r.getBoundingClientRect().right; }")
+    assert text <= actions["x"], (text, actions)
+    assert phone.locator(".top-bar").evaluate("el => getComputedStyle(el).paddingInlineEnd") == "0px"
+
+
+def test_tab_goes_from_the_path_to_the_pages_buttons(new_page, wiki):
+    # The count, the path, Edit, ⋯, then the page: its file row's links first.
+    slug = layout.own("tester", "beds/plan")
+    wiki.write(slug, "# Plan\n\nText.\n")
+    page = new_page(viewport={"width": 800, "height": 700})
+    page.goto(f"/page/{slug}")
+    expect(page.locator("#uncommitted-badge")).to_be_visible()
+    page.locator("#uncommitted-badge").focus()
+    seen = []
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        seen.append(page.evaluate("""() => { const el = document.activeElement;
+          return ['.breadcrumb', '.page-header-actions', '.page-file-row'].find(s => el.closest(s)) || el.tagName; }"""))
+        if seen[-1] == ".page-file-row":
+            break
+        if seen[-1] == ".page-header-actions":
+            style = page.evaluate("() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)]; }")
+            assert style[0] != "none" and style[1] >= 1, style
+    path = seen.count(".breadcrumb")
+    assert path > 0 and seen == [".breadcrumb"] * path + [".page-header-actions"] * 2 + [".page-file-row"], seen
+
+
+def test_a_page_from_the_uncommitted_list_keeps_its_row(new_page, wiki):
+    # Commit and ← Uncommitted stand beside the title, and the top row
+    # keeps no room for buttons it doesn't have.
+    wiki.write("main/loose", "# Loose\n")
+    page = new_page(viewport={"width": 1100, "height": 700})
+    page.goto("/page/main/loose?from=uncommitted")
+    back = page.locator(".page-header > .page-header-actions").get_by_role("link", name="← Uncommitted")
+    title = box_of(page.locator(".page-header h1"))
+    assert _right(title) <= box_of(back)["x"] and box_of(back)["y"] < title["y"] + title["height"]
+    badge = page.locator("#uncommitted-badge")
+    expect(badge).to_be_visible()
+    assert abs(_right(box_of(badge)) - _right(box_of(page.locator(".top-bar")))) < 1
 
 
 def test_page_menu(page, wiki):
@@ -1114,7 +1207,8 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
 def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
     # Regression: the status badges were fixed to the window's corner, above
     # and left of the row. Badge and path share the row's centre line, and the
-    # last item ends on the content's right edge: the Sharing chip while
+    # last item ends where the page's Edit and ⋯ begin, which end on the
+    # content's right edge: the Sharing chip while
     # sharing mode is on, which hides the badge, else the badge. 🌐 is in the
     # sidebar, by the logo.
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
@@ -1128,7 +1222,9 @@ def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
         expect(page.locator(selector)).to_be_visible()
         box = box_of(page.locator(selector))
         assert abs(middle(selector) - middle(".breadcrumb > a:not(.breadcrumb-home)")) < 1.5, selector
-        assert abs(box["x"] + box["width"] - (edge["x"] + edge["width"])) < 1, (selector, box, edge)
+        buttons = box_of(page.locator(".page-header-actions"))
+        assert abs(box["x"] + box["width"] + 8 - buttons["x"]) < 1, (selector, box, buttons)
+        assert abs(buttons["x"] + buttons["width"] - (edge["x"] + edge["width"])) < 1, (buttons, edge)
         path = box_of(page.locator(".breadcrumb"))
         assert path["x"] == edge["x"] and path["x"] + path["width"] < box["x"], (selector, path)
 
@@ -1389,26 +1485,26 @@ def test_the_remote_badge_leaves_a_page_before_the_login_in_place(no_users, new_
 
 
 def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
-    # Regression: at about 641px the row leaves the path less
-    # room than its "…" and separators need; they overflowed over the
-    # uncommitted badge and the top actions, and the "…" took the badge's
-    # clicks. The badges and the top actions lie over the path's overflow.
-    _side_wiki(wiki)
+    # With the browser's text two times its size and more, a 641px window's
+    # row leaves the path less room than its "…", separators and backlinks
+    # chip need; it runs on under the count or the Sharing chip, which cover
+    # it: nothing of it shows through them.
     wiki.write("main/garden/beds/a-long-page-name-here", "# A long page name here\n")
+    wiki.write("main/plans", "# Plans\n\nSee [[a-long-page-name-here]].\n")
     page = new_page(viewport={"width": 641, "height": 700})
     page.goto("/page/main/garden/beds/a-long-page-name-here")
-    for sel in ("#uncommitted-badge", ".top-sharing"):
+    for sel, size in (("#uncommitted-badge", 40), (".top-sharing", 32)):
         if sel == ".top-sharing":   # sharing mode hides the badge
             sharing_on(page)
-        expect(page.locator(sel)).to_be_visible()
-        # Every point of the box, across its centre line, is the item's own.
-        missed = page.locator(sel).evaluate(
-            "el => { const b = el.getBoundingClientRect(), y = b.y + b.height / 2, out = [];"
-            " for (let x = Math.ceil(b.x) + 1; x < b.right - 1; x += 2)"
-            "   if (!el.contains(document.elementFromPoint(x, y))) out.push([x, document.elementFromPoint(x, y)?.className]);"
-            " return out; }")
-        assert missed == [], (sel, missed)
-    page.screenshot(path=str(SCREENSHOT_DIR / "top-bar-641-overflow.png"), clip={"x": 0, "y": 0, "width": 641, "height": 90})
+        page.add_style_tag(content=f"html {{ font-size: {size}px; }}")
+        item, path = page.locator(sel), page.locator(".breadcrumb")
+        expect(item).to_be_visible()
+        still(page)
+        ends = path.evaluate("el => el.getBoundingClientRect().x + el.scrollWidth")
+        assert ends > box_of(item)["x"] + 10, (sel, "the path doesn't reach it: the test shows nothing", ends)
+        with_path = item.screenshot(path=str(SCREENSHOT_DIR / f"top-bar-641-overflow-{sel[1:]}.png"))
+        path.evaluate("el => { el.style.visibility = 'hidden'; }")
+        assert item.screenshot() == with_path, sel
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
