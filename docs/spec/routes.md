@@ -578,6 +578,7 @@ It is shown only to who may write the home and may choose that space on the impo
 ## Side columns
 
 From 1260px wide a page view has one column on its right, sticky: the page's contents above its connections.
+The width is in the text's size (`78.75em`), here and for the lists on `/tasks`: with the browser's text larger the columns are wider too, and come in a wider window.
 
 ### The page and its column
 

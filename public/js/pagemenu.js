@@ -51,7 +51,7 @@ async function printPage() {
 
 // ── Page ⋯ menu ───────────────────────────────────────────────────────────────
 // Present, History, Rename…, Delete… on a page view. One menu (#page-menu,
-// rendered hidden) for the header's ⋯ button: a popover under it, a bottom sheet on phones (the tasks'
+// rendered hidden) for the page's ⋯ button: a popover under it, a bottom sheet on phones (the tasks'
 // .task-menu styles). ↑/↓ move, Esc closes and returns focus to the ⋯.
 
 (function () {

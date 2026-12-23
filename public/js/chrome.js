@@ -198,7 +198,7 @@ export function followToc(entries) {
   const col = document.querySelector('.page-grid > .page-col');
   const text = col && col.querySelector(':scope > .page-content');
   if (!text) return;
-  const big = matchMedia('(min-width: 1260px)');
+  const big = matchMedia('(min-width: 78.75em)');   // the right column's (style.css, Side columns)
   const roomIn = el => {
     const style = getComputedStyle(el);
     return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;

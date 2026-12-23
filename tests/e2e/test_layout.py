@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
+from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, _new_page, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
 from test_sharing import sharing_on
 from test_visual_editor import visual_editor_default
@@ -1488,23 +1488,65 @@ def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
     # With the browser's text two times its size and more, a 641px window's
     # row leaves the path less room than its "…", separators and backlinks
     # chip need; it runs on under the count or the Sharing chip, which cover
-    # it: nothing of it shows through them.
-    wiki.write("main/garden/beds/a-long-page-name-here", "# A long page name here\n")
-    wiki.write("main/plans", "# Plans\n\nSee [[a-long-page-name-here]].\n")
+    # it: nothing of it shows through them or in the gap before them.
+    slug = "main/garden/beds/a-long-page-name-here"
+    wiki.write(slug, "# A long page name here\n")
+    wiki.write("main/plans", "# Plans\n\nSee [[garden/beds/a-long-page-name-here]].\n")
     page = new_page(viewport={"width": 641, "height": 700})
-    page.goto("/page/main/garden/beds/a-long-page-name-here")
-    for sel, size in (("#uncommitted-badge", 40), (".top-sharing", 32)):
-        if sel == ".top-sharing":   # sharing mode hides the badge
+    page.goto(f"/page/{slug}")
+    expect(page.locator(".breadcrumb-right")).to_be_visible()
+    for sel, size in (("#uncommitted-badge", 36), (".top-sharing", 32)):
+        if sel == ".top-sharing":   # sharing mode hides the badge and the backlinks chip
             sharing_on(page)
         page.add_style_tag(content=f"html {{ font-size: {size}px; }}")
         item, path = page.locator(sel), page.locator(".breadcrumb")
         expect(item).to_be_visible()
         still(page)
+        at, gap = box_of(item), size / 2
         ends = path.evaluate("el => el.getBoundingClientRect().x + el.scrollWidth")
-        assert ends > box_of(item)["x"] + 10, (sel, "the path doesn't reach it: the test shows nothing", ends)
-        with_path = item.screenshot(path=str(SCREENSHOT_DIR / f"top-bar-641-overflow-{sel[1:]}.png"))
+        assert ends > at["x"] + 10, (sel, "the path doesn't reach it: the test shows nothing", ends)
+        clip = {"x": at["x"] - gap, "y": at["y"], "width": at["width"] + gap, "height": at["height"]}
+        with_path = page.screenshot(clip=clip, path=str(SCREENSHOT_DIR / f"top-bar-641-overflow-{sel[1:]}.png"))
         path.evaluate("el => { el.style.visibility = 'hidden'; }")
-        assert item.screenshot() == with_path, sel
+        assert page.screenshot(clip=clip) == with_path, sel
+
+
+@pytest.fixture
+def large_text_browser(playwright_driver):
+    """Chromium with its text size set to 32px, twice the usual: what em in a
+    media query goes by, which no style on the page changes."""
+    b = playwright_driver.chromium.launch(args=["--blink-settings=defaultFontSize=32"])
+    yield b
+    b.close()
+
+
+def test_the_right_column_asks_for_room_in_the_texts_size(large_text_browser, base_url, wiki):
+    # Regression: the column came at 1260px whatever the text's size, and
+    # left the sheet so little beside it that the title ran out of it and
+    # Edit and ⋯ lay over the count and the Sharing chip.
+    wiki.write(ACTIONS_PAGE, f"# {ACTIONS_TITLE}\n\nText.\n\n" + "".join(f"## Part {i}\n\nText.\n\n" for i in range(4)))
+    ctx, page = _new_page(large_text_browser, base_url)
+    page.goto(f"/page/{ACTIONS_PAGE}")
+    assert page.evaluate("getComputedStyle(document.documentElement).fontSize") == "32px"
+    for last in ("#uncommitted-badge", ".top-sharing"):
+        if last == ".top-sharing":   # sharing mode hides the count
+            sharing_on(page)
+        for width in (1260, 1320, 1440, 2519, 2520):
+            page.set_viewport_size({"width": width, "height": 900})
+            still(page)
+            assert page.locator(".rail").is_visible() == (width >= 2520), width
+            item, buttons = box_of(page.locator(last)), box_of(page.locator(".page-header-actions"))
+            sheet, row = box_of(page.locator(".page-col")), box_of(page.locator(".top-bar"))
+            assert row["x"] <= item["x"] and _right(item) <= buttons["x"], (width, last, item, buttons)
+            assert abs(_right(buttons) - _right(sheet)) < 1, (width, buttons, sheet)
+            title = page.locator(".page-header h1").evaluate(
+                "h => { const r = document.createRange(); r.selectNodeContents(h.firstChild); return r.getBoundingClientRect().right; }")
+            assert title <= _right(sheet), (width, title, sheet)
+    page.screenshot(path=str(SCREENSHOT_DIR / "large-text-2520.png"))
+    page.set_viewport_size({"width": 1260, "height": 900})
+    still(page)
+    page.screenshot(path=str(SCREENSHOT_DIR / "large-text-1260.png"))
+    ctx.close()
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

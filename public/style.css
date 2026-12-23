@@ -401,11 +401,13 @@ body {
 }
 /* Where the path has less room than its separators and "…" need (about
    641px, with the browser's text at twice its size), it runs on under the
-   badges and the top actions: they lie over it, positioned, on the page's
-   colour up to the gap before them, as their own grounds let it through. */
-.top-bar:has(> .breadcrumb) > :is(.top-badges, .top-actions) {
-  position: relative; align-self: stretch; background: var(--bg); box-shadow: -.5rem 0 var(--bg);
-}
+   badges and the top actions. They come later, so they lie over it, on the
+   page's colour, as their own grounds let it through: the Sharing chip up
+   to the gap before it, the badges over the backlinks chip too, which is
+   positioned. */
+.top-bar:has(> .breadcrumb) > :is(.top-badges, .top-actions) { align-self: stretch; background: var(--bg); }
+.top-bar:has(> .breadcrumb) > .top-badges { z-index: 1; }
+.top-bar:has(> .breadcrumb) > .top-actions { box-shadow: -.5rem 0 var(--bg); }
 /* Without a path the bar lies over the view's top, as wide as the row, and
    lets clicks through to it but on its items. */
 .top-bar:not(:has(> .breadcrumb)) {
@@ -676,7 +678,9 @@ main {
    to the page, a copy of the sections smaller screens show at the page's
    end, which hide there. Every other view keeps that place empty, so its
    heading and the top row stay where a page's are; but /tasks has its lists
-   on the left instead. */
+   on the left instead. The breakpoint is 78.75em, 1260px at the usual text
+   size: the columns are in rem, so with the browser's text larger they need
+   a wider window (here, in Page header and in js/chrome.js). */
 
 .rail { display: none; }
 .rail-label {
@@ -784,7 +788,7 @@ main {
   }
 }
 
-@media screen and (min-width: 1260px) {
+@media screen and (min-width: 78.75em) {
   /* The right column's place beside every view's sheet, but before a login
      (no top actions). A page with something wider than the text has a wider
      sheet (.sheet-wide, js/chrome.js). */
@@ -931,9 +935,9 @@ main {
 }
 @media screen and (min-width: 641px) {
   /* In the top row, on the middle of its 2.25rem: over the sheet's border,
-     the gap and the row's band. The row keeps their room
-     free, each button's width and the gap before it, for the buttons that
-     are there: one more adds its own. */
+     the gap and the row's band. The row keeps their room free, each
+     button's width and the gap before it, for the buttons that are there:
+     one more adds its own. */
   .page-top > .page-header-actions {
     position: absolute; right: calc(-1px - var(--sheet-pad-x));
     bottom: calc(100% + var(--sheet-pad-top) + 1px + 1rem + (2.25rem - var(--head-actions-h)) / 2);
@@ -942,7 +946,7 @@ main {
   main:has(.page-top > .page-header-actions > .btn-head) { --row-edit: calc(var(--head-main-w) + .5rem); }
   main:has(.page-top > .page-header-actions > .page-menu-btn) { --row-menu: calc(var(--head-menu-w) + .5rem); }
 }
-@media screen and (min-width: 1260px) {
+@media screen and (min-width: 78.75em) {
   /* Over a wider sheet (.sheet-wide) the row starts where it does on every
      view, and ends on the sheet's edge, with the buttons. */
   main:has(> .page-grid > .sheet-wide > .page-top) > .top-bar { max-width: none; margin-inline-end: var(--side); }
