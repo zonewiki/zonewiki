@@ -35,13 +35,13 @@ func (cn *Content) HasLeftDrafts(user string) (bool, error) {
 	return nameHistoryThere(filepath.Join(cn.LeftDraftsDir(), user))
 }
 
-// nameHistoryThere: something is at p (a symlink's target followed);
-// false for p "" and where nothing is, an error for any other failure.
+// nameHistoryThere: something is at p (a symlink too, wherever it leads: to
+// nothing while a disk isn't mounted); false for p "" and where nothing is, an error for any other failure.
 func nameHistoryThere(p string) (bool, error) {
 	if p == "" {
 		return false, nil
 	}
-	_, err := os.Stat(p)
+	_, err := os.Lstat(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}

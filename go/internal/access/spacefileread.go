@@ -18,20 +18,25 @@ import (
 
 // SpaceFileNames: the spaces' files in .zone/spaces/, A–Z: each made
 // space's and the main space's; a temporary file, a lock, a name no space
-// has are none. None and no error where the folder isn't there; an error
-// where it can't be listed (people.ListSpaceFiles).
-func (ac *Access) SpaceFileNames() ([]string, error) {
+// has are none. noFile: those at whose name lies no file (a link, a folder;
+// people.MsgSpaceNoFile), so whom the space's file names can't be told. None
+// and no error where the folder isn't there; an error where it can't be
+// listed (people.ListSpaceFiles).
+func (ac *Access) SpaceFileNames() (names, noFile []string, err error) {
 	entries, err := people.ListSpaceFiles(ac.StatePath(people.SpaceFilesDir))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []string
 	for _, e := range entries {
-		if n := e.Name(); (place.SpaceName(n) || n == place.MainSpaceFile) && e.Type().IsRegular() {
-			out = append(out, n)
+		switch n := e.Name(); {
+		case !place.SpaceName(n) && n != place.MainSpaceFile:
+		case e.Type().IsRegular():
+			names = append(names, n)
+		default:
+			noFile = append(noFile, n)
 		}
 	}
-	return out, nil
+	return names, noFile, nil
 }
 
 // HasPrivateSpaceFiles: the folder of the user name's private spaces' files,

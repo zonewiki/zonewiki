@@ -30,10 +30,10 @@ func TestAPrivateSpaceIsRetitledOnlyWhereItsUserMayMakeOne(t *testing.T) {
 	}
 }
 
-// A removed-users file Zonewiki can't read (here a folder, or text that
-// isn't a list of names) may name anyone: a sign-up takes no name then.
+// A removed-users file Zonewiki can't read (here a folder, a link that leads
+// nowhere, or text that isn't a list of names) may name anyone: a sign-up takes no name then.
 func TestASignupNameIsTakenWhileTheRemovedUsersFileCantBeRead(t *testing.T) {
-	for _, broken := range []string{"folder", "text", "null"} {
+	for _, broken := range []string{"folder", "dead link", "text", "null"} {
 		wk := testSpaces(t, nil)
 		if wk.userNameHasHistory("carol") {
 			t.Fatal("carol is taken in a new wiki")
@@ -41,6 +41,8 @@ func TestASignupNameIsTakenWhileTheRemovedUsersFileCantBeRead(t *testing.T) {
 		var err error
 		if broken == "folder" {
 			err = os.MkdirAll(wk.removedUsersPath(), 0o700)
+		} else if broken == "dead link" {
+			err = os.Symlink(filepath.Join(t.TempDir(), "gone"), wk.removedUsersPath())
 		} else if broken == "null" {
 			err = os.WriteFile(wk.removedUsersPath(), []byte("null\n"), 0o600)
 		} else {

@@ -544,7 +544,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": 3,
 	"internal/spaces/signup.go MailSignup":                    2,
 	"internal/spaces/signup.go NoteRemoved":                   2,
-	"internal/spaces/signup.go removedUsers":                  1,
+	"internal/spaces/signup.go removedUsers":                  2,
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,

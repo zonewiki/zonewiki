@@ -129,7 +129,7 @@ func TestAPrivateSpacesFileThatIsALinkIsBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 	linked := LoadSpaceBook(dir, b)
-	if k := linked.PrivateKept("alice", "journal"); k == nil || k.Broken != msgSpaceNoFile || linked.PrivateSpace("alice", "journal") {
+	if k := linked.PrivateKept("alice", "journal"); k == nil || k.Broken != MsgSpaceNoFile || linked.PrivateSpace("alice", "journal") {
 		t.Errorf("a link: %+v, want Broken and not open", k)
 	}
 	if got := linked.Unreadable(); !slices.Equal(got, []string{".zone/spaces/~alice/journal"}) {

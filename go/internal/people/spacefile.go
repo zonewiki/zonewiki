@@ -195,8 +195,8 @@ func ReadSpace(path, name string) Space {
 // off, or a file made by hand, whose list is no one's.
 const MsgSpaceFileEmpty = "it is empty, as a write of it cut off leaves it"
 
-// msgSpaceNoFile: why what lies at a space's file's name isn't read.
-const msgSpaceNoFile = "it is a link, a folder or a device, not a file: put the file itself there"
+// MsgSpaceNoFile: why what lies at a space's file's name isn't read.
+const MsgSpaceNoFile = "it is a link, a folder or a device, not a file: put the file itself there"
 
 // blank: a space's file's text says nothing: only blanks, a byte order mark
 // before them or not.
@@ -578,7 +578,7 @@ func (b *spaceBook) spaceFileInfo(e fs.DirEntry, old *spaceBook) (fs.FileInfo, b
 		return nil, false
 	}
 	st, err := e.Info()
-	why := msgSpaceNoFile
+	why := MsgSpaceNoFile
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false
@@ -689,7 +689,7 @@ func ReadPrivateSpace(path, user, name string) Space {
 	case err != nil:
 		sp.Broken = err.Error()
 	case !regular:
-		sp.Broken = msgSpaceNoFile
+		sp.Broken = MsgSpaceNoFile
 	default:
 		sp = ParsePrivateSpace(user, name, string(b))
 	}

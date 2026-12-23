@@ -150,11 +150,11 @@ func keptNameCome(before, after *people.Settings) error {
 // changes is a line of .zone/spaces.log by by. Not taken up: the settings'
 // reload, or the next look, takes it with the settings it goes with. No
 // file is skipped: one that can't be read as a space is edited as lines,
-// and where even that can't be done (or the file can't be written) the
-// error names the file (file), stopping at the first when stop says so,
-// else going on to the other spaces and giving the first. Under the
-// settings lock h holds (saveConfig), which keeps the spaces' other
-// writers out.
+// and where even that can't be done (or the file can't be written, or what
+// lies at its name is no file: SpaceFileNames) the error names the file
+// (file), stopping at the first when stop says so, else going on to the
+// other spaces and giving the first. Under the settings lock h holds
+// (saveConfig), which keeps the spaces' other writers out.
 func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (file string, err error) {
 	if len(change) == 0 {
 		return "", nil
@@ -163,9 +163,14 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 	if first != nil && stop {
 		return file, first
 	}
-	names, err := sps.SpaceFileNames()
+	names, noFile, err := sps.SpaceFileNames()
 	if err != nil {
 		return spaceFilesPath, err
+	}
+	if len(noFile) > 0 && first == nil {
+		if file, first = people.SpaceFileName(noFile[0]), errors.New(people.MsgSpaceNoFile); stop {
+			return file, first
+		}
 	}
 	for _, name := range names {
 		err := sps.rewriteSpaceMembers(h, by, name, change)
@@ -394,7 +399,7 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 	if !change.MovesAny(renamed) {
 		return
 	}
-	names, err := sps.SpaceFileNames()
+	names, _, err := sps.SpaceFileNames()
 	if err != nil {
 		return
 	}

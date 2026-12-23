@@ -28,15 +28,16 @@ func spaceFileReadDir(t *testing.T, ac *Access) {
 	}
 }
 
-// The spaces' names, from the folder: the spaces' files only, none where
+// The spaces' names, from the folder: the spaces' files, and apart from them
+// a name at which no file lies (here a folder); none where
 // the folder isn't there, an error where it can't be listed.
 func TestSpaceFileReadNames(t *testing.T) {
 	ac := spacesWiki(t)
 	if err := os.RemoveAll(ac.StatePath(people.SpaceFilesDir)); err != nil {
 		t.Fatal(err)
 	}
-	if names, err := ac.SpaceFileNames(); err != nil || names != nil {
-		t.Fatalf("no folder: %v, %v", names, err)
+	if names, noFile, err := ac.SpaceFileNames(); err != nil || names != nil || noFile != nil {
+		t.Fatalf("no folder: %v, %v, %v", names, noFile, err)
 	}
 	writeSpace(t, ac, "garden", "members = alice\n")
 	for _, other := range []string{".garden.lock", ".tmp-x"} {
@@ -47,11 +48,11 @@ func TestSpaceFileReadNames(t *testing.T) {
 	if err := os.Mkdir(ac.StatePath(people.SpaceFilesDir, "shed"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if names, err := ac.SpaceFileNames(); err != nil || !slices.Equal(names, []string{"garden"}) {
-		t.Fatalf("names %v, %v, want garden alone", names, err)
+	if names, noFile, err := ac.SpaceFileNames(); err != nil || !slices.Equal(names, []string{"garden"}) || !slices.Equal(noFile, []string{"shed"}) {
+		t.Fatalf("names %v, no file %v, %v; want garden, and shed as no file", names, noFile, err)
 	}
 	spaceFileReadDir(t, ac)
-	if _, err := ac.SpaceFileNames(); err == nil {
+	if _, _, err := ac.SpaceFileNames(); err == nil {
 		t.Fatal("an unreadable folder listed no error")
 	}
 }
@@ -133,7 +134,7 @@ func TestSpaceFileReadWithSpaceFiles(t *testing.T) {
 func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	names, err := ac.SpaceFileNames()
+	names, _, err := ac.SpaceFileNames()
 	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
 		t.Errorf("%v %v", names, err)
 	}

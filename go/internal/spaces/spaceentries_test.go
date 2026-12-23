@@ -286,6 +286,16 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 	}
 }
 
+// spacesSignupLink: sign-up turned on in wk and a link of it, as MailSignup
+// keeps one: one is asked as it is used.
+func spacesSignupLink(t *testing.T, wk *spacesTestWiki) WelcomeLink {
+	t.Helper()
+	wk.Cfg.Signup, wk.Cfg.Mail = true, store.MailConfig{Spool: true}
+	link := WelcomeLink{Hash: people.HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
+	mustDo(t, wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }))
+	return link
+}
+
 // A space's file that can't be read even as lines (a line that is no key =
 // value), or can't be read at all, can't have its entries taken out: the
 // user or group isn't made, and the refusal names the file to the host and
@@ -295,12 +305,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 // once it is mended.
 func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\n"+spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("member", "")+spacesEntriesUser("maker", ""))
-	wk.Cfg.Signup, wk.Cfg.Mail = true, store.MailConfig{Spool: true}
-	// A sign-up link as MailSignup keeps it: one is asked as it is used.
-	link := WelcomeLink{Hash: people.HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
-	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {
-		t.Fatal(err)
-	}
+	link := spacesSignupLink(t, wk)
 	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
 	spacesWriteSpace(t, wk, "s", stuck)
@@ -351,6 +356,73 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	}
 	if wk.CanSee(access.AsUser("member"), layouttest.Space("s", "x")) {
 		t.Error("member, signed up again, is in s by the entry left of the name")
+	}
+}
+
+// What lies at a space's file's name and is no file (a link, one that leads
+// nowhere, a folder) stops a user and a group from being made, as whom the
+// file names can't be told: else carol, new to the name, owned s once its
+// file is back. An admin and the host hear which file, anyone else none, and
+// the log says it; a user is removed all the same. What has no space's name
+// there, and a stray folder at the wiki's top, stop no one.
+func TestNoNameIsMadeWhileASpacesFileIsNoFileOnEveryStore(t *testing.T) {
+	for what, put := range map[string]func(path, kept string) error{
+		"a link":      func(path, kept string) error { return os.Symlink(kept, path) },
+		"a dead link": func(path, kept string) error { return os.Symlink(kept+".gone", path) },
+		"a folder":    func(path, _ string) error { return os.Mkdir(path, 0o700) },
+	} {
+		wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\n"+spacesEntriesUser("owner", "role = admin\n")+
+			spacesEntriesUser("maker", "")+spacesEntriesUser("leaver", ""))
+		link, page, file := spacesSignupLink(t, wk), layouttest.Space("s", "x"), people.SpaceFileName("s")
+		spacesWritePages(t, wk, page)
+		spacesWriteSpace(t, wk, "s", "members = owner:owns, carol:owns, @ops:owns\n")
+		dir := wk.StatePath(people.SpaceFilesDir)
+		path, kept := filepath.Join(dir, "s"), filepath.Join(t.TempDir(), "s")
+		mustDo(t, os.Rename(path, kept))
+		mustDo(t, put(path, kept))
+		wk.TakeSpacesNow()
+		carol := func(f *settingsfile.File) error { f.Set("carol", "password", people.HashPassword("c")); return nil }
+
+		var err error
+		log := spacesStderrOf(t, func() { _, _, err = wk.UseSignup(&link, "carol", "carol-pw-12") })
+		if err == nil || err.Error() != "not changed: "+msgEntriesNotNow.With().String() || !strings.Contains(log, file) {
+			t.Errorf("%s: carol's sign-up: %v, log %q; want it refused, the file in the log alone", what, err, log)
+		}
+		if err := wk.ChangeSettings("owner", carol); err == nil || !strings.Contains(err.Error(), file) {
+			t.Errorf("%s: an admin's making carol: %v; want %s named", what, err, file)
+		}
+		if err := saveSettings(t, wk, func(f *settingsfile.File) { _ = carol(f) }); err == nil || !strings.Contains(err.Error(), file) {
+			t.Errorf("%s: the host's making carol: %v; want %s named", what, err, file)
+		}
+		if _, err := wk.MakeGroupOp(access.AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), file) {
+			t.Errorf("%s: maker's group ops: %v; want it refused, no file named", what, err)
+		}
+		log = spacesStderrOf(t, func() {
+			err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("leaver"); return nil })
+		})
+		if wk.ReloadSettings(); err != nil || wk.Settings().Users["leaver"] != nil || !strings.Contains(log, file) {
+			t.Errorf("%s: leaver's removal: %v, log %q; want it done, the file in the log", what, err, log)
+		}
+
+		mustDo(t, os.Remove(path))
+		mustDo(t, os.Rename(kept, path))
+		wk.TakeSpacesNow()
+		if wk.CanSee(access.AsUser("carol"), page) || wk.CanSee(access.AsUser("maker"), page) {
+			t.Errorf("%s: with the file back, carol or maker is in s by an entry left of the name", what)
+		}
+		if t.Failed() {
+			continue
+		}
+		mustDo(t, os.Symlink(kept, filepath.Join(dir, ".s.swp")))
+		mustDo(t, os.Mkdir(filepath.Join(dir, "s~"), 0o700))
+		mustDo(t, os.MkdirAll(filepath.Join(wk.Cfg.Data, "leftover", "x"), 0o700))
+		if _, _, err := wk.UseSignup(&link, "carol", "carol-pw-12"); err != nil {
+			t.Fatalf("%s: carol's sign-up with the file back: %v", what, err)
+		}
+		wk.ReloadSettings()
+		if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, @ops:owns" || wk.CanSee(access.AsUser("carol"), page) {
+			t.Errorf("%s: s after carol signed up: %q", what, got)
+		}
 	}
 }
 

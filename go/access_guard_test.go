@@ -1314,6 +1314,7 @@ var peopleForAnyone = map[string]string{
 	"MsgSpaceEntryTwice":  "a message's catalog entry",
 	"MsgSpaceFileBroken":  "a message's catalog entry",
 	"MsgSpaceFileEmpty":   "a message's catalog entry",
+	"MsgSpaceNoFile":      "a message's catalog entry",
 	"MsgGroupNameInvalid": "a message's catalog entry",
 	"MsgGroupNameRule":    "a message's catalog entry",
 	// Groups: who is in a group (not a place) is held by TestMembershipIsAskedInOnePlace where it says so.

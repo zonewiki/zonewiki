@@ -3,6 +3,7 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
@@ -10,7 +11,7 @@ import (
 
 // Whether a user has a watch file, seen marks or drafts left is told
 // apart from where it can't be told: none there is false, one there is
-// true, and a folder that can't be searched (where modes hold) is an
+// true (a link that leads nowhere too), and a folder that can't be searched (where modes hold) is an
 // error, never "none".
 func TestAUsersStateFileIsThereOrAnError(t *testing.T) {
 	cn := testContent(t, nil)
@@ -30,6 +31,12 @@ func TestAUsersStateFileIsThereOrAnError(t *testing.T) {
 		nameHistoryWrite(t, filepath.Join(h.dir, h.file))
 		if there, err := h.has("carol"); !there || err != nil {
 			t.Errorf("%s, carol's there: %v, %v", what, there, err)
+		}
+		if err := os.Symlink(filepath.Join(h.dir, "gone"), filepath.Join(h.dir, strings.Replace(h.file, "carol", "erin", 1))); err != nil {
+			t.Fatal(err)
+		}
+		if there, err := h.has("erin"); !there || err != nil {
+			t.Errorf("%s, erin's a link that leads nowhere: %v, %v", what, there, err)
 		}
 		if there, err := h.has("dave"); there || err != nil {
 			t.Errorf("%s, dave's not there: %v, %v", what, there, err)

@@ -280,6 +280,7 @@ var spacesOwnHelpers = map[string]string{
 	"spacesS3Lock":          "a folder made unreadable until the test ends, for spacesS3Skips and an end's target; spaces' own",
 	"spacesS3Each":          "runs a test of spaces' strict listings once per kind of skipped entry (spacesS3Skips)",
 	"spacesEndIt":           "closes a space, with the yes to its question: the wiki's tests close none",
+	"spacesSignupLink":      "sign-up turned on and a link of it, as MailSignup keeps one, for UseSignup asked past the mail; the wiki's tests go by the mail's link",
 	"spacesEndSpaceYes":     "plans the end through spaces' unexported planClose and endAsked; the wiki's tests close no space",
 	"spacesRestoreSpaceYes": "asks spaces' unexported restoreAsk, which the wiki's tests can't: none of theirs restores a space",
 	"spacesSpaceMembersYes": "asks spaces' unexported membersAsked; no test of the wiki's needs it",
