@@ -96,10 +96,10 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 ### Making a space
 
 On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** line's menu) whoever may write makes a space.
-**Make a space** asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
+**New space**, at the right of the heading, opens the form (New … under The settings pages in `docs/spec/navigation.md`), which asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 Each choice says what it is for good, the one chosen alone shown.
-Only me: "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
-With others: "You choose who is in it, now or later. Admins see that it exists.", and below, while nobody is added: "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
+Only me: "Private for good: nobody can be added, and admins don't see it."
+With others: "Admins see that it exists and can add people."
 Where only one of the two is offered (With others alone in sharing mode), its own words stand there alone.
 Without JavaScript the form is the same, the members typed as text: the stylesheet hides what the choice doesn't take (`.spaces-new` in `public/style.css`), and the server reads the members only with **With others**.
 They own it.
@@ -302,7 +302,7 @@ A connection given Private reaches every private space of its user, one not give
 
 ### Making a private space
 
-**Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `~/<you>/<name>/index`, which says that only you see its pages.
+**Only me** under **New space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `~/<you>/<name>/index`, which says that only you see its pages.
 The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins`, `shared`, `home` (the personal space's folder) and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
 In format 4 it is taken too where what lies at its place on the disk can't be told (a folder that can't be listed): the answer says only that, and the server's log which folder and why (`FolderLies`, `privateKeyClaimed`; `TestOnlyMeLogsAPlaceItCantList`). The SQLite store asks no disk (`TestOnlyMeAsksNoDiskOnSQLite`).
 **A folder of your personal space with that name stays what it is**: its pages stay in `~/<you>/home/<name>/`, in Private, and the new space, `~/<you>/<name>/`, starts empty; to bring them in, move the folder there (Move folder…).
@@ -455,7 +455,7 @@ A deletion for good (below) is noted before it begins as an intent in `.zone/seq
 The next start finishes one an earlier run left open, before any task file is committed (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAStartFinishesAnOpenDeletion`): whoever asked for it, also when they are no user any more, and also when the removed user whose space it is was added again meanwhile (`TestARemovedUsersSpacesAreDeletedOnEveryStore`).
 It opens the pages' store first, as SQLite deletes a space's rows through it; while that can't be opened every deletion is kept (`TestAStartOpensThePagesStoreForADeletionOnEveryStore`).
 One it can't finish is kept, its places held, and the log says at every start which space waits, at which stage, why, and what that holds back; the start goes on (`TestAStartThatCantFinishADeletionKeepsItOnEveryStore`).
-While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Close…** and **Reopen…** of a space it names are refused (`unfinishedRefused`). A name on `.zone/repos` that has no space's file, one an adopt was cut off with, is taken in the same way (`TestAdoptCutOffKeyIsHeld`), and so is every name while the list can't be read.
+While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **New space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Close…** and **Reopen…** of a space it names are refused (`unfinishedRefused`). A name on `.zone/repos` that has no space's file, one an adopt was cut off with, is taken in the same way (`TestAdoptCutOffKeyIsHeld`), and so is every name while the list can't be read.
 A write in such a space, or one that would make a store there, is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written." (`pagefiles.SpaceErasing`, `TestSpaceIntentHoldsItsKey`).
 While an intent can't be read, no user and no group is made (`moveIntentsRead`, `TestAnUnreadIntentLetsNoUserCome`), and **Only me**, **Close…** and **Reopen…** are refused, the server's log naming the intent (`TestAnUnreadIntentIsSaidWithoutItsPath`); a user can still be removed.
 Every write in the wiki is refused then too, nothing written, as which spaces the intent holds back can't be told (`openSpaceIntents`): "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then.", a conflict at every door, a tool's answer to an assistant (`pagefiles.SequenceUnread`, `TestSequenceUnreadIsSaidInPlainWords`, `TestDoorsSayAWriteHeldBack`).

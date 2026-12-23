@@ -31,11 +31,11 @@ def test_an_owner_lists_a_space_and_every_user_sees_its_name_title_and_owners(cl
     write_space(wiki, "garden", GARDEN)
     sign_in(client, "alice")
     text = page(client)
-    assert 'action="/spaces/garden/listed"' in text and "every user sees its name, its title and its owners" in text
+    assert 'action="/spaces/garden/listed"' in text and "Every user sees its title, name and owners here" in text
     resp = mark(client, "garden", True)
     assert resp.status_code == 303 and "listed = yes" in space_file(wiki, "garden")
     assert "Listed Garden beds" in page(client, resp.headers["Location"])
-    assert "· listed" in page(client) and "listed it" in page(client)        # its row, and Changes under Manage…
+    assert 'value="yes" checked> Listed' in page(client) and "listed it" in page(client)   # Manage…, and its Changes
     sign_in(client, "carol")
     assert until(lambda: "Garden beds" in listed_section(page(client)))
     text = page(client)
@@ -46,7 +46,7 @@ def test_an_owner_lists_a_space_and_every_user_sees_its_name_title_and_owners(cl
     assert text.replace(listed_section(text), "").count("Garden beds") == 0 and "garden" not in text.replace(listed_section(text), "")
     sign_in(client, "dana")                         # an admin sees it under Other spaces, as before
     text = page(client)
-    assert listed_section(text) == "" and "· listed" in text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert listed_section(text) == "" and 'space-listed">listed<' in text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     sign_in(client, "alice")
     assert mark(client, "garden", False).status_code == 303 and "listed" not in space_file(wiki, "garden")
     sign_in(client, "carol")
@@ -96,7 +96,7 @@ def test_the_admin_turns_listing_off_and_on(client, wiki):
     assert until(lambda: "garden" not in page(client).lower())
     sign_in(client, "alice")
     text = page(client)
-    assert 'action="/spaces/garden/listed"' not in text and "· listed" not in text
+    assert 'action="/spaces/garden/listed"' not in text and "space-listed" not in text
     resp = mark(client, "garden", False)
     assert resp.status_code == 400 and "turned listed spaces off" in body(resp)
     assert "listed = yes" in space_file(wiki, "garden")

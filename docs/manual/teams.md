@@ -147,11 +147,12 @@ An admin is not a superuser:
 ## Spaces
 
 A **space** is a folder `<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does.
-**Settings › Spaces** lists the spaces you are in, the main space first, each with its members and your role.
+**Settings › Spaces** lists the spaces you are in, the main space first, each with how many people are in it and your role.
+To see who they are, click **Manage…** beside a space you own, or the number of people in any other.
 
 ### Making a space
 
-1. Under **Make a space**, choose who it is for: **With others** (the default) or **Only me** (a private space, below).
+1. Click **New space** and choose who it is for: **With others** (the default) or **Only me** (a private space, below).
    The choice is for good: a private space never gets members, and a space with others never becomes a private one.
 2. Give it a name (lowercase letters, digits and hyphens) and, if you like, a title.
    A few names, such as `main` or `home`, are Zonewiki's own; it says so when you try one.
@@ -170,7 +171,7 @@ The title can change.
 A private space is a space of your own beside your private home, such as a journal or a job search.
 Only you see it, nobody can be added to it, and an admin has no way into it.
 
-- To make one, choose **Only me** under **Make a space**, give it a name and a title, and click **Make the space**.
+- To make one, click **New space**, choose **Only me**, give it a name and a title, and click **Make the space**.
   Its home page is `~/<you>/<name>/index`.
 - A folder of that name in your Private stays there, with its pages; to bring them into the space, move the folder (**Move folder…**).
 - It has task lists of its own, seen by you alone; on its pages `[[tasks: list=todo]]` means the space's own list `todo`.
@@ -204,7 +205,7 @@ If you own a space, **Manage…** beside it changes its **Members** and its **Ti
 - Changing who is in, or who only reads, asks first, naming whom it affects; click **Yes, do it**.
 - A space always keeps an owner: name another before you take out the last one.
 - To have a space to yourself again, take the others out, or move its pages into a private space.
-- Everyone in the space sees its latest member changes under **Manage…**: when, by whom, and what changed.
+- Everyone in the space sees its latest member changes, under **Manage…** or the number of people: when, by whom, and what changed.
   So an admin who adds themselves is seen.
 
 Admins manage every space, even ones they aren't in, without seeing its pages.

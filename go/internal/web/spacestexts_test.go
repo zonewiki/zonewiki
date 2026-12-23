@@ -4,18 +4,18 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// What Make a space says of its choices.
+// What New space says of its choices.
 const (
-	spaceTextOnlyMe  = "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
-	spaceTextOthers  = "You choose who is in it, now or later. Admins see that it exists."
+	spaceTextOnlyMe  = "Private for good: nobody can be added, and admins don't see it."
+	spaceTextOthers  = "Admins see that it exists and can add people."
 	spaceTextRemoved = "Those of a removed user can only be deleted."
-	spaceTextAlone   = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
 )
 
 // spaceTextsPage: /spaces as user reads it, its escapes read.
@@ -28,13 +28,13 @@ func spaceTextsPage(t *testing.T, d *linksDoors, user string) string {
 	return html.UnescapeString(w.Body.String())
 }
 
-// Make a space says of each choice what it is for good; in sharing mode,
+// New space says of each choice what it is for good; in sharing mode,
 // which offers With others alone, that one's words alone, none naming the
 // choice that isn't there.
 func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	page := spaceTextsPage(t, d, "alice")
-	for _, text := range []string{spaceTextOnlyMe, spaceTextOthers, spaceTextAlone, "Its name is its address for good"} {
+	for _, text := range []string{spaceTextOnlyMe, spaceTextOthers, "Name, its address for good"} {
 		if !strings.Contains(page, text) {
 			t.Errorf("Spaces doesn't say %q", text)
 		}
@@ -42,7 +42,7 @@ func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 	sharing := http.Header{"Cookie": {gateSession(t, d.wk, "alice").String() + "; zone-sharing=1"}}
 	page = html.UnescapeString(gatesDo(t, d.h, "GET", "localhost", "/spaces", sharing, nil).Body.String())
 	if !strings.Contains(page, spaceTextOthers) || strings.Contains(page, spaceTextOnlyMe) || strings.Contains(page, "Only me") {
-		t.Error("in sharing mode Make a space should say With others' words alone")
+		t.Error("in sharing mode New space should say With others' words alone")
 	}
 }
 
@@ -172,4 +172,97 @@ func TestDeleteForGoodTakesAPrivateSpaceByItsOwnRouteAlone(t *testing.T) {
 		"/spaces/~alice/delete":        404,
 		"/spaces/%7Ealice/delete":      404,
 	})
+}
+
+// spaceRowTexts: the words of a space's row on page, as one reads them
+// folded, and what unfolds in it (Manage…, Leave…, the number of people).
+func spaceRowTexts(t *testing.T, page, name string) (row, unfolds string) {
+	t.Helper()
+	_, li, found := strings.Cut(page, `<li data-space="`+name+`">`)
+	li, _, ended := strings.Cut(li, "\n  </li>")
+	if !found || !ended {
+		t.Fatalf("no row of %s", name)
+	}
+	words := func(s string) string {
+		s = strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(s, " ")), " ")
+		return strings.ReplaceAll(s, " ,", ",")
+	}
+	folded := regexp.MustCompile(`(?s)</summary>.*?</details>`)
+	return words(folded.ReplaceAllString(li, "")), words(strings.Join(folded.FindAllString(li, -1), " "))
+}
+
+// A row is short, for everyone alike; what it said before unfolds in it:
+// the people for all who are in the space or manage it, the member list for
+// a plain member, whose row has no Manage…, the count of pages for an admin
+// alone. Someone outside the space reads none of it.
+func TestASpacesRowIsShortAndUnfoldsWhoIsInIt(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "carol", "dana")
+	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	gitDoorSpaceFile(t, d.wk, "dev", "title = The shed\nmembers = alice:owns, bob:reads\n")
+	for _, c := range []struct{ who, row, unfolds, never string }{
+		{"alice", "The shed 2 people · you own it Manage…", "alice, bob · address: dev", "page"},
+		{"bob", "The shed 2 people · you read in it Leave…", "alice, bob · member list: alice:owns, bob:reads · address: dev", "page"},
+		{"dana", "The shed 2 people Manage…", "alice, bob · 1 page · address: dev", "member list:"},
+	} {
+		row, unfolds := spaceRowTexts(t, spaceTextsPage(t, d, c.who), "dev")
+		if strings.TrimSpace(strings.TrimPrefix(row, "👥")) != c.row {
+			t.Errorf("%s's row: %q, want %q", c.who, row, c.row)
+		}
+		facts, _, _ := strings.Cut(unfolds, " Leave")
+		if !strings.HasPrefix(facts, c.unfolds) || strings.Contains(facts, " "+c.never) {
+			t.Errorf("%s's row unfolds %q, want it to begin %q, without %q", c.who, facts, c.unfolds, c.never)
+		}
+	}
+	if page := spaceTextsPage(t, d, "carol"); strings.Contains(page, "The shed") || strings.Contains(page, `"dev"`) {
+		t.Error("carol, outside dev, reads of it")
+	}
+}
+
+// More people than are named stay a number where they unfold too.
+func TestMoreThanEightPeopleAreNotNamed(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	names := strings.Fields("alice bob u1 u2 u3 u4 u5 u6 u7")
+	wikitest.WithGroups(t, d.wk, nil, names...)
+	gitDoorSpaceFile(t, d.wk, "dev", "members = alice:owns, everyone:reads\n")
+	for _, who := range []string{"alice", "bob"} {
+		row, unfolds := spaceRowTexts(t, spaceTextsPage(t, d, who), "dev")
+		if !strings.Contains(row, "9 people") || strings.Contains(unfolds, "u1") {
+			t.Errorf("%s's row of nine: %q, unfolding %q", who, row, unfolds)
+		}
+	}
+}
+
+// What is wrong with a space is in the row itself, nothing to open first,
+// for a plain member as for who manages it.
+func TestASpacesWarningsStayInItsRow(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "dana")
+	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	gitDoorSpaceFile(t, d.wk, "dev", "members = bob:writes, ghost:owns\n")
+	for _, who := range []string{"bob", "dana"} {
+		row, _ := spaceRowTexts(t, spaceTextsPage(t, d, who), "dev")
+		for _, want := range []string{"without an owner", "naming no one: ghost"} {
+			if !strings.Contains(row, want) {
+				t.Errorf("%s's row doesn't say %q: %q", who, want, row)
+			}
+		}
+	}
+}
+
+// Two spaces of one title, in any case, have their names beside it, a
+// private one as well; one alone of its title has it where it unfolds.
+func TestSpacesOfOneTitleShowTheirNames(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	gitDoorSpaceFile(t, d.wk, "dev", "title = JOURNAL\nmembers = alice:owns\n")
+	gitDoorSpaceFile(t, d.wk, "ops", "title = Ops room\nmembers = alice:owns\n")
+	page := spaceTextsPage(t, d, "alice")
+	for name, want := range map[string]bool{"dev": true, "ops": false} {
+		if row, _ := spaceRowTexts(t, page, name); strings.Contains(row, "("+name+")") != want {
+			t.Errorf("%s's row shows its name: %v, want %v: %q", name, !want, want, row)
+		}
+	}
+	if !strings.Contains(page, `Journal</a> <span class="user-you">(journal)</span>`) {
+		t.Error("the private Journal's name isn't beside its title")
+	}
 }

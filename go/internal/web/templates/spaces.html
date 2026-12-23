@@ -1,86 +1,38 @@
-{{- /* /spaces: the spaces the user is in, each with its member list as
-    written and the people it comes to, their role, Manage… for who
-    manages it (its list, its title, Archive or Unarchive, Close) and
-    for who is in it (the changes to its list, .zone/spaces.log), and
-    under Only you the user's private spaces, each with Manage… (its
-    title, how to share something from it, Close; never in sharing
-    mode), and
-    Leave… for who its list names, and Listed for who owns it; under
-    Archived the archived spaces the user is in; the listed spaces the
+{{- /* /spaces: the spaces the user is in, a short row each: its title, how
+    many people it comes to and their role, and what is wrong with it. Who
+    they are, its address and the rest unfold (space_facts): under Manage…
+    for who manages it (its list, its title, Listed, Archive or Unarchive,
+    Close), for anyone else under the number of people; with either the
+    changes to its list (.zone/spaces.log). Leave… for who its list names.
+    New space at the heading opens the form that makes one. Then Only you,
+    the user's private spaces (never in sharing mode); the listed spaces the
     user isn't in, by name, title and owners alone, each with Ask to join
-    (Asked once they did); the form that makes a space; and for an admin every other space
-    there is, those without an owner, the folders in spaces/ that are no
-    space and the entries that name no one; under Closed the closed spaces
-    the user may reopen (an admin's every one), by title and name alone, or
-    closed for good, and the closed private ones, the user's own by title and
-    name, to an admin another user's, and a removed user's with their home, by
-    its name and owner alone, each with Delete for good… (spacesweb.go; a member list's field is a row per
-    entry with its role chosen, completing the names of .Names, js/rolepick.js; docs/spec/users.md, Making and
-    managing a space, A space closed). A space's name links to its pages
-    only for who is in it. */ -}}
-{{define "space"}}
-  {{- $s := .S}}
-  <li data-space="{{$s.Name}}">
-    <span class="group-name">{{template "sign_people"}} {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
-    <span class="group-who">
-      {{- if $s.Broken}}<span class="users-error">its file can't be read: {{$s.Broken}}</span>
-      {{- else}}
-      {{- range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}
-      <span class="user-you space-people"> · {{if $s.Alone}}only you so far{{else if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
-      {{- end}}
-      {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
-      {{- if and $s.Listed $.Listing}} <span class="user-you space-listed">· listed</span>{{end}}
-      {{- if and $.Admin (not $s.Uncounted)}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
-      {{- if $s.NoOwner}} <span class="users-error space-no-owner">· without an owner</span>{{end}}
-      {{- with $s.NoOne}} <span class="users-error space-no-one">· naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
-      {{- with $s.Unread}} <span class="users-error space-unread">· can't be read: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
-    </span>
-    {{- if $s.Leaves}}
-    <details class="group-manage space-leave">
-      <summary class="btn">Leave…</summary>
-      <form method="post" action="/spaces/{{$s.Name}}/leave" class="group-form">
-        <p class="users-help">Leave {{$s.Title}}? You no longer see its pages, lists and history, at once. Its owners can put you back.</p>
-        <button type="submit" class="btn btn-danger">Leave {{$s.Title}}</button>
-      </form>
-    </details>
-    {{- end}}
-    {{- if or $s.Manages $s.SeesChanges}}
-    <details class="group-manage space-manage">
-      <summary class="btn">Manage…</summary>
-      {{- if $s.Manages}}
-      <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
-        <label>Members <input type="text" name="members" value="{{$s.MembersText}}" data-roles autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns"></label>
-        <button type="submit" class="btn">Save</button>
-        <p class="users-help">Users, @groups, everyone and admins, each reads, writes or owns; everyone never owns, and one entry always owns. Who reads sees everything in the space and changes nothing. Taking someone out, letting someone in, or changing who only reads is asked first.</p>
-      </form>
-      <form method="post" action="/spaces/{{$s.Name}}/title" class="group-form">
-        <label>Title <input type="text" name="title" value="{{$s.Title}}" maxlength="200" autocomplete="off"></label>
-        <button type="submit" class="btn">Save</button>
-        <p class="users-help">What the space is called on the screen.{{if not $s.Main}} Its name, {{$s.Name}}, is its address for good.{{end}}</p>
-      </form>
-      {{- if and $s.Lists $.Listing}}
-      <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed-form">
-        <label class="share-choice"><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
-        <button type="submit" class="btn">Save</button>
-        <p class="users-help">Listed, every user sees its name, its title and its owners on Spaces, and nothing in it.</p>
-      </form>
-      {{- end}}
-      {{- if not $s.Main}}
-      <form method="post" action="/spaces/{{$s.Name}}/archive" class="group-form space-archive">
-        <input type="hidden" name="archived" value="{{if $s.Archived}}no{{else}}yes{{end}}">
-        <button type="submit" class="btn">{{if $s.Archived}}Unarchive{{else}}Archive{{end}}</button>
-        <p class="users-help">{{if $s.Archived}}Its members write in it again, each as their role says.{{else}}For a space that has done its work: nobody changes anything in it, nothing moves in or out, and its members still read and search it, under Archived. Its owners still change its members and title, and unarchive it.{{end}}</p>
-      </form>
-      <div class="group-remove">
-      <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
-        <p class="users-help"><strong>Close the space.</strong> Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it under Closed. Its name stays taken.</p>
-        <button type="submit" class="btn btn-danger">Close…</button>
-      </form>
-      </div>
-      {{- end}}
-      {{- else}}
-      <p class="users-help">Its owners and an admin change who is in it and its title.</p>
-      {{- end}}
+    (Asked once they did); Archived; for an admin every other space there
+    is, and the folders in spaces/ that are no space; and Closed: the closed
+    spaces the user may reopen (an admin's every one), or closed for good,
+    and the closed private ones, the user's own by title, to an admin
+    another user's, and a removed user's with their home, by its name and
+    owner alone, each with Delete for good… (spacesweb.go; a member list's
+    field is a row per entry with its role chosen, completing the names of
+    .Names, js/rolepick.js; docs/spec/users.md, Making and managing a space,
+    A space closed). A space's name links to its pages only for who is in
+    it, and stands beside a title that another one here has too (.Twins).
+    What is explained once is behind a "?" (partials/help_tip.html). */ -}}
+{{define "space_sum"}}{{$s := .}}
+  {{- if not $s.Broken}}<span class="space-count">{{if $s.Alone}}only you so far{{else if eq (len $s.People) 0}}nobody{{else if eq (len $s.People) 1}}1 person{{else}}{{len $s.People}} people{{end}}</span>{{end}}
+  {{- if $s.In}}<span class="space-role">{{if not $s.Broken}} · {{end}}you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
+{{- end}}
+{{define "space_facts"}}{{$s := .S}}
+      <p class="users-help space-facts">
+        {{- if not $s.Broken}}
+        {{- if and $s.People (not $s.Counted)}}<span class="space-people">{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{end}}</span> · {{end}}
+        {{- if not $s.Manages}}<span class="space-entries">member list: {{range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}</span> · {{end}}
+        {{- end}}
+        {{- if and .Admin (not $s.Uncounted)}}<span class="space-pages">{{$s.Pages}} {{if eq $s.Pages 1}}page{{else}}pages{{end}}</span> · {{end}}
+        {{- if and $s.Listed .Listing (not (and $s.Manages $s.Lists))}}<span class="space-listed">listed</span> · {{end -}}
+        <span class="space-address">address: {{$s.Name}}</span></p>
+{{- end}}
+{{define "space_changes"}}{{$s := .}}
       {{- if $s.SeesChanges}}
       <div class="space-changes">
         <p class="users-help"><strong>Changes to its member list</strong>{{if $s.Changes}}, the latest first:{{end}}</p>
@@ -102,6 +54,70 @@
         {{- end}}
       </div>
       {{- end}}
+{{- end}}
+{{define "space"}}
+  {{- $s := .S}}
+  <li data-space="{{$s.Name}}">
+    <span class="group-name">{{template "sign_people"}} {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if and .Twin (ne $s.Title $s.Name)}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
+    <div class="group-who">
+      {{- if $s.Manages}}
+      <span class="space-sum">{{template "space_sum" $s}}</span>
+      {{- else}}
+      <details class="space-who">
+        <summary>{{template "space_sum" $s}}</summary>
+        {{- template "space_facts" .}}
+        {{- template "space_changes" $s}}
+      </details>
+      {{- end}}
+      {{- if $s.Broken}} <span class="users-error">its file can't be read: {{$s.Broken}}</span>{{end}}
+      {{- if $s.NoOwner}} <span class="users-error space-no-owner">without an owner</span>{{end}}
+      {{- with $s.NoOne}} <span class="users-error space-no-one">naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
+      {{- with $s.Unread}} <span class="users-error space-unread">can't be read: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
+    </div>
+    {{- if $s.Leaves}}
+    <details class="group-manage space-leave">
+      <summary class="btn">Leave…</summary>
+      <form method="post" action="/spaces/{{$s.Name}}/leave" class="group-form">
+        <p class="users-help">Leave {{$s.Title}}? You no longer see its pages, lists and history, at once. Its owners can put you back.</p>
+        <button type="submit" class="btn btn-danger">Leave {{$s.Title}}</button>
+      </form>
+    </details>
+    {{- end}}
+    {{- if $s.Manages}}
+    <details class="group-manage space-manage">
+      <summary class="btn">Manage…</summary>
+      {{- template "space_facts" .}}
+      <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
+        <span class="group-label"><label for="members-{{$s.Name}}">Members</label>{{template "help_tip" (dict "ID" (print "help-members-" $s.Name) "About" "Members" "Text" "Users, @groups, everyone or admins. Each reads, writes or owns; reading changes nothing. At least one entry owns, and everyone can't.")}}</span>
+        <input type="text" id="members-{{$s.Name}}" name="members" value="{{$s.MembersText}}" data-roles autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns">
+        <button type="submit" class="btn">Save</button>
+      </form>
+      <form method="post" action="/spaces/{{$s.Name}}/title" class="group-form">
+        <label>Title <input type="text" name="title" value="{{$s.Title}}" maxlength="200" autocomplete="off"></label>
+        <button type="submit" class="btn">Save</button>
+      </form>
+      {{- if and $s.Lists $.Listing}}
+      <form method="post" action="/spaces/{{$s.Name}}/listed" class="group-form space-listed-form">
+        <label class="share-choice"><input type="checkbox" name="listed" value="yes"{{if $s.Listed}} checked{{end}}> Listed</label>
+        {{- template "help_tip" (dict "ID" (print "help-listed-" $s.Name) "About" "Listed" "Text" "Every user sees its title, name and owners here and can ask to join. They see nothing in it.")}}
+        <button type="submit" class="btn">Save</button>
+      </form>
+      {{- end}}
+      {{- if not $s.Main}}
+      <form method="post" action="/spaces/{{$s.Name}}/archive" class="group-form space-archive">
+        <input type="hidden" name="archived" value="{{if $s.Archived}}no{{else}}yes{{end}}">
+        <button type="submit" class="btn">{{if $s.Archived}}Unarchive{{else}}Archive{{end}}</button>
+        {{- if $s.Archived}}{{template "help_tip" (dict "ID" (print "help-archive-" $s.Name) "About" "Unarchive" "Text" "Its members write in it again, each as their role says.")}}
+        {{- else}}{{template "help_tip" (dict "ID" (print "help-archive-" $s.Name) "About" "Archive" "Text" "Members still read and search it, but nobody changes anything in it. An owner can unarchive it.")}}{{end}}
+      </form>
+      <div class="group-remove">
+      <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
+        <p class="users-help">Closed, nobody can open it until an owner or an admin reopens it. Nothing is deleted.</p>
+        <button type="submit" class="btn btn-danger">Close…</button>
+      </form>
+      </div>
+      {{- end}}
+      {{- template "space_changes" $s}}
     </details>
     {{- end}}
   </li>
@@ -109,7 +125,7 @@
 {{define "ended"}}
   {{- $s := .S}}
   <li data-space="{{$s.Name}}">
-    <span class="group-name">{{template "sign_people"}} {{$s.Title}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_people"}} {{$s.Title}}{{if and (or .Twin (not .Deletes)) (ne $s.Title $s.Name)}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
     {{- if $s.EndedPrivate}}
     <span class="group-who"><span class="user-you space-for-good">closed for good</span></span>
     {{- end}}
@@ -130,8 +146,36 @@
 <div class="sheet settings groups-page spaces-page"{{with .Names}}{{if or .Users .Groups}} data-member-users="{{range $i, $u := .Users}}{{if $i}} {{end}}{{$u}}{{end}}" data-member-groups="{{range $i, $g := .Groups}}{{if $i}} {{end}}{{$g}}{{end}}"{{if .All}} data-member-all{{end}}{{end}}{{end}}>
 {{- template "settings_tabs" .Shell}}
 <h1>Spaces</h1>
+{{- if or .MayMake .MayMakePrivate}}
+<details class="settings-new"{{if .NewOpen}} open{{end}}>
+  <summary class="btn btn-primary">New space</summary>
+  {{- if .NewOpen}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="/spaces" id="new" class="users-invite groups-new spaces-new">
+    {{- if and .MayMake .MayMakePrivate}}
+    <fieldset class="spaces-for" aria-label="Who is it for?">
+      <label><input type="radio" name="for" value="me"{{if .NewOnlyMe}} checked{{end}}> Only me</label>
+      <label><input type="radio" name="for" value="others"{{if not .NewOnlyMe}} checked{{end}}> With others</label>
+    </fieldset>
+    {{- else if .MayMakePrivate}}
+    <input type="hidden" name="for" value="me">
+    {{- end}}
+    {{- if .MayMakePrivate}}
+    <p class="users-help spaces-new-me">Private for good: nobody can be added, and admins don't see it.</p>
+    {{- end}}
+    {{- if .MayMake}}
+    <p class="users-help spaces-new-others">Admins see that it exists and can add people.</p>
+    {{- end}}
+    <input type="text" name="name" value="{{.NewName}}" placeholder="Name, its address for good" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name, its address for good">
+    <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
+    {{- if .MayMake}}
+    <span class="spaces-new-members"><input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="With: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it"></span>
+    {{- end}}
+    <button type="submit" class="btn btn-primary">Make the space</button>
+  </form>
+</details>
+{{- end}}
 {{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}
-{{- with .Error}}<p class="users-error" role="alert">{{.}}</p>{{end}}
+{{- if and .Error (not .NewOpen)}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
 {{- with .Ask}}
 <form method="post" action="{{.Action}}" class="users-error space-ask" role="alert">
   <p>{{.Text}}</p>
@@ -142,32 +186,31 @@
   <button type="submit" class="btn btn-danger">{{if .Typed}}Delete for good{{else}}Yes, do it{{end}}</button> <a href="/spaces" class="btn">Cancel</a>
 </form>
 {{- end}}
-<p>The spaces you are in. Whoever is in a space sees everything in it: its pages, uploads, lists and history.</p>
+<p class="users-help">Whoever is in a space sees everything in it.</p>
 {{- if .Spaces}}
 <ul class="groups-list spaces-list">
-  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
+  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing "Twin" (index $.Twins .Title))}}{{end}}
 </ul>
 {{- else}}
 <p class="groups-none">You are in no space.</p>
 {{- end}}
 {{- with .Private}}
-<h2 id="private-spaces">Only you</h2>
-<p class="users-help">Your private spaces, seen by you alone, as all of Private is. Nobody can be added to one.</p>
+<h2 id="private-spaces">Only you</h2>{{template "help_tip" (dict "ID" "help-private-spaces" "About" "Only you" "Text" "Your private spaces. Nobody can be added to one; to share something, move its pages to a space with others.")}}
 <ul class="groups-list spaces-list spaces-private">
   {{- range .}}
   <li data-private-space="{{.Name}}">
-    <span class="group-name">{{template "sign_private"}} <a href="/private/{{.Name}}">{{.Title}}</a>{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} <a href="/private/{{.Name}}">{{.Title}}</a>{{if and (index $.Twins .Title) (ne .Title .Name)}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
+      <p class="users-help space-facts"><span class="space-address">address: {{.Name}}</span></p>
       <form method="post" action="/spaces/private/{{.Name}}/title" class="group-form">
         <label>Title <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off"></label>
         <button type="submit" class="btn">Save</button>
-        <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its address for good.</p>
       </form>
-      <p class="users-help space-to-share"><strong>To share something from it,</strong> move its pages into a space with others: open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}} and choose Move folder…. A task list goes with Make shared… in its ⋯ menu.</p>
+      <p class="users-help space-to-share">To share something from it, open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}} and choose Move folder….{{template "help_tip" (dict "ID" (print "help-share-private-" .Name) "About" "sharing a task list" "Text" "A task list goes with Make shared… in its ⋯ menu.")}}</p>
       <div class="group-remove">
       <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/end" class="group-form space-end">
-        <p class="users-help"><strong>Close the space.</strong> Everything in it is kept, but nobody can open it, you included, until it is reopened under Closed. Its name stays taken.</p>
+        <p class="users-help">Closed, nobody can open it, you included, until it is reopened. Nothing is deleted.</p>
         <button type="submit" class="btn btn-danger">Close…</button>
       </form>
       </div>
@@ -177,8 +220,7 @@
 </ul>
 {{- end}}
 {{- with .Listed}}
-<h2 id="listed-spaces">Listed spaces</h2>
-<p class="users-help">Spaces you aren't in, whose owners show them to every user: you don't see what is in them.</p>
+<h2 id="listed-spaces">Listed spaces</h2>{{template "help_tip" (dict "ID" "help-listed-spaces" "About" "Listed spaces" "Text" "Spaces you aren't in, shown to every user by their owners. You don't see what is in them.")}}
 <ul class="groups-list spaces-list spaces-listed">
   {{- range .}}
   <li data-space="{{.Name}}">
@@ -193,48 +235,16 @@
 </ul>
 {{- end}}
 {{- with .Archived}}
-<h2 id="archived-spaces">Archived</h2>
-<p class="users-help">Kept for reading: their members read and search them, and nothing in them changes. Their owners unarchive them under Manage….</p>
+<h2 id="archived-spaces">Archived</h2>{{template "help_tip" (dict "ID" "help-archived-spaces" "About" "Archived" "Text" "Members still read and search them, but nobody changes anything in them. An owner can unarchive one.")}}
 <ul class="groups-list spaces-list spaces-archived">
-  {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
+  {{- range .}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing "Twin" (index $.Twins .Title))}}{{end}}
 </ul>
-{{- end}}
-{{- if or .MayMake .MayMakePrivate}}
-<h2 id="new">Make a space</h2>
-<form method="post" action="/spaces" class="users-invite groups-new spaces-new">
-  {{- if and .MayMake .MayMakePrivate}}
-  <fieldset class="spaces-for">
-    <legend>Who is it for?</legend>
-    <label><input type="radio" name="for" value="me"{{if .NewOnlyMe}} checked{{end}}> Only me</label>
-    <label><input type="radio" name="for" value="others"{{if not .NewOnlyMe}} checked{{end}}> With others</label>
-  </fieldset>
-  {{- else if .MayMakePrivate}}
-  <input type="hidden" name="for" value="me">
-  {{- end}}
-  {{- if .MayMakePrivate}}
-  <p class="users-help spaces-new-me">Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages.</p>
-  {{- end}}
-  {{- if .MayMake}}
-  <p class="users-help spaces-new-others">You choose who is in it, now or later. Admins see that it exists.</p>
-  {{- end}}
-  <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name">
-  <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
-  {{- if .MayMake}}
-  <span class="spaces-new-members"><input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it"></span>
-  {{- end}}
-  {{- if and .MayMake .MayMakePrivate}}
-  <p class="users-help spaces-new-others spaces-new-alone">Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me.</p>
-  {{- end}}
-  <button type="submit" class="btn btn-primary">Make the space</button>
-</form>
-<p class="users-help">Its name is its address for good; its title is what it is called. <a href="/help/teams">More in the manual</a>.</p>
 {{- end}}
 {{- if .Admin}}
 {{- if .Others}}
-<h2 id="others">Other spaces</h2>
-<p class="users-help">As an admin you manage these too: their member lists and titles, and closing them. You don't see their pages unless you are in them.</p>
+<h2 id="others">Other spaces</h2>{{template "help_tip" (dict "ID" "help-other-spaces" "About" "Other spaces" "Text" "As an admin you change their members and titles, and can archive or close them. You don't see their pages unless you are in them.")}}
 <ul class="groups-list spaces-list">
-  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing)}}{{end}}
+  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing "Twin" (index $.Twins .Title))}}{{end}}
 </ul>
 {{- end}}
 {{- with .NoSpace}}
@@ -242,13 +252,15 @@
 {{- end}}
 {{- end}}
 {{- if or .Ended .EndedOwn .EndedOthers .Removed}}
-<h2 id="closed-spaces">Closed</h2>
-<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone. {{if .Removed}}Those of a removed user can only be deleted. {{end}}Deleted for good, one is erased with its whole history.</p>
+{{- $closed := "Everything in them is kept, but nobody can open them. An owner or an admin can reopen one as it was."}}
+{{- if or .EndedOwn .EndedOthers}}{{$closed = print $closed " A private one comes back to its owner alone."}}{{end}}
+{{- if .Removed}}{{$closed = print $closed " Those of a removed user can only be deleted."}}{{end}}
+<h2 id="closed-spaces">Closed</h2>{{template "help_tip" (dict "ID" "help-closed-spaces" "About" "Closed" "Text" $closed)}}
 <ul class="groups-list spaces-list spaces-ended">
-  {{- range .Ended}}{{template "ended" (dict "S" . "Deletes" (index $.Deletes .Name))}}{{end}}
+  {{- range .Ended}}{{template "ended" (dict "S" . "Deletes" (index $.Deletes .Name) "Twin" (index $.Twins .Title))}}{{end}}
   {{- range .EndedOwn}}
   <li data-private-space="{{.Name}}">
-    <span class="group-name">{{template "sign_private"}} {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} {{.Title}}{{if and (or (index $.Twins .Title) (not (index $.Deletes (print "~" $.User "/" .Name)))) (ne .Title .Name)}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>
     </form>

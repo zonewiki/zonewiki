@@ -80,6 +80,10 @@ type spacesView struct {
 	// What the form that makes a space held when it was refused.
 	NewName, NewTitle, NewMembers string
 	NewOnlyMe                     bool // Only me was chosen
+	NewOpen                       bool // it was refused: New space is open, and says why
+	// Twins: the titles more than one space the page shows has, whatever
+	// their case: each one's name stands beside it (sharedTitles).
+	Twins map[string]bool
 }
 
 // spaceRow: a space as /spaces lists it.
@@ -88,7 +92,7 @@ type spaceRow struct {
 	MembersText string               // its list as written, for the field
 	Counted     bool                 // more people than namedMost: said by their number
 	Changes     []spaces.SpaceChange // the changes to its list, newest first (Manage…)
-	SeesChanges bool                 // who it is shown to is in it or manages it: Manage… lists Changes
+	SeesChanges bool                 // who it is shown to is in it or manages it: its Changes unfold
 	Alone       bool                 // a made space whose people are the user alone: "only you so far"
 }
 
@@ -193,6 +197,8 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Removed = removed
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
+	} else {
+		v.NewOpen = refused != ""
 	}
 	mine, ended := sv.wk.Spaces.SpacesOf(rq), sv.wk.Spaces.EndedSpaces(rq)
 	var others []spaces.SpaceShown
@@ -214,7 +220,35 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	v.Deletes = sv.closedDeletes(rq, v)
+	v.Twins = sharedTitles(v)
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+}
+
+// sharedTitles: the titles that more than one of the spaces v shows by
+// title has, in any case: a title is anyone's to give, so where two read
+// alike their names tell them apart.
+func sharedTitles(v *spacesView) map[string]bool {
+	var titles []string
+	for _, sp := range slices.Concat(v.Spaces, v.Archived, v.Others, v.Ended) {
+		titles = append(titles, sp.Title)
+	}
+	for _, sp := range v.Private {
+		titles = append(titles, sp.Title)
+	}
+	for _, sp := range v.EndedOwn {
+		titles = append(titles, sp.Title)
+	}
+	for _, sp := range v.Listed {
+		titles = append(titles, sp.Title)
+	}
+	count, twins := map[string]int{}, map[string]bool{}
+	for _, title := range titles {
+		count[strings.ToLower(title)]++
+	}
+	for _, title := range titles {
+		twins[title] = count[strings.ToLower(title)] > 1
+	}
+	return twins
 }
 
 // closedDeletes: which of the closed spaces v shows rq's user deletes for

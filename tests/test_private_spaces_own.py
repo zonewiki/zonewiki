@@ -1,6 +1,6 @@
 """Private spaces made and managed on Spaces (docs/spec/spaces.md, Making a
 private space, A private space closed, Where private spaces appear):
-Only me on Make a space makes a private space of the asker's, its file
+Only me on New space makes a private space of the asker's, its file
 .zone/spaces/~<user>/<name> alone, the members field not read; its home is
 made at the first visit; Spaces lists it under Only you with Manage…: its
 title, and Close…, which keeps everything and lets nobody open it until
@@ -99,7 +99,7 @@ def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client,
     assert (wiki / layout.member_list("~alice/journal")).read_text() == "title = Diary\nended = yes\n"
     page = say.signs(body(client.get("/spaces?done=ended", headers=HOST)))
     assert "Closed the space." in page and 'id="private-spaces"' not in page
-    assert re.search(r'\[private\] Diary <span class="user-you">\(journal\)</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
+    assert re.search(r'\[private\] Diary</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
     assert (wiki / f"{day}.md").exists() and client.get(f"/page/{day}", headers=HOST).status_code == 404
     again = client.post("/spaces/private/alice/journal/end", headers=HOST)
     assert "Diary" in body(again) and again.status_code == 403

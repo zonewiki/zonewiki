@@ -354,7 +354,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     page.locator('.module-switch .module-link[data-module="spaces"]').click()
     menu.get_by_role("menuitem", name="All your spaces").click()
     page.wait_for_url("**/spaces")
-    expect(page.locator(".spaces-list .group-name")).to_have_text(["Wiki (main)", "dev", "ops", "product"])
+    expect(page.locator(".spaces-list .group-name")).to_have_text(["Wiki", "dev", "ops", "product"])
     expect(page.locator(".spaces-list li").last).to_contain_text("@product:writes")   # its member list as written
     page.locator(".spaces-list li").last.locator("a").first.click()
     page.wait_for_url(f"**/page/{layout.space("product", "index")}")

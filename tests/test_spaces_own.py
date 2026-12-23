@@ -129,12 +129,13 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space("garden", "index")}"
     assert (wiki / layout.space("garden", "index.md")).read_text().startswith("# The garden\n\n_What is this space for?")
     assert git(wiki, "log", "-1", "--format=%an", space=layout.space("garden")) == "alice"
-    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
     assert "The garden" in row and "bob:writes, alice:owns" in row and "alice, bob" in row and "you own it" in row
     assert 'action="/spaces/garden/members"' in row and "Leave…" not in row       # the last owner doesn't leave
     sign_in(client, "bob")
-    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
-    assert "you write in it" in row and "Leave…" in row and 'action="/spaces/garden/members"' not in row   # Manage… lists, changes nothing
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
+    assert "you write in it" in row and "Leave…" in row and "Manage…" not in row and 'action="/spaces/garden/members"' not in row
+    assert "alice, bob" in row and "member list:" in row       # behind the number of people
     sign_in(client, "carol")
     assert "garden" not in page(client).lower()
 
@@ -217,8 +218,8 @@ def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
     assert "title" not in space_file(wiki, "porch") and "alice" in space_file(wiki, "porch")
     sign_in(client, "dana")
     text = page(client)
-    row = text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
-    assert "Other spaces" in text and "bob:writes, alice:owns" in row and "1 pages" in row
+    row = text.split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
+    assert "Other spaces" in text and "bob:writes, alice:owns" in row and ">1 page<" in row
     assert 'href="/groups/garden"' not in text and f'href="/page/{layout.space("garden")}' not in text
     resp = client.post("/spaces/garden/title", data={"title": "Beds"}, headers=HOST)
     assert resp.status_code == 303 and "title = Beds" in space_file(wiki, "garden")
@@ -430,7 +431,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
 
 def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):
     """An admin outside the garden adds herself and takes herself out
-    again: under Manage… its members, bob too, who doesn't own it, read
+    again: its members, bob too, who doesn't own it, read
     both changes, by whom; carol, outside it, reads nothing of it."""
     garden(client, wiki)
     sign_in(client, "dana")
@@ -438,7 +439,7 @@ def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):
         assert set_members(client, "garden", members).status_code == 303
     sign_in(client, "bob")
     row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]   # its changes are a list in it
-    assert "Manage…" in row and 'action="/spaces/garden/members"' not in row       # read only
+    assert "Manage…" not in row and 'action="/spaces/garden/members"' not in row   # the number of people opens them
     changes = row.split('class="space-changes"', 1)[1]
     assert re.search(r"dana</strong> took out dana\b", changes) and re.search(r"dana</strong> added dana:writes", changes)
     assert changes.index("took out") < changes.index("added")                        # newest first

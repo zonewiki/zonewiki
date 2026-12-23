@@ -26,8 +26,20 @@ def row(page, name):
     return page.locator(f'.spaces-list li[data-space="{name}"]')
 
 
+def open_new(page):
+    """The form that makes a space, behind New space."""
+    page.locator(".settings-new > summary").click()
+    expect(page.locator("#new")).to_be_visible()
+
+
+def members_are(page, name, entries):
+    """The space's member list as its row's Manage… holds it."""
+    expect(row(page, name).locator('.space-manage input[name="members"]')).to_have_value(entries)
+
+
 def make_garden(page):
     page.goto("/spaces")
+    open_new(page)
     page.get_by_label("The space's name").fill("garden")
     page.get_by_label("Its title").fill("The garden")
     page.get_by_label("Who else is in it").fill("alice")
@@ -49,7 +61,7 @@ def test_make_a_space_from_settings(bob, wiki):
     expect(bob.locator(".page-content em").first).to_have_text("What is this space for? A team, a project: say it here in a line or two.")
     expect(bob.locator('.module-switch .module-link[data-module="spaces"] .module-label')).to_have_text("The garden")
     bob.goto("/spaces")
-    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:writes, bob:owns")
+    members_are(bob, "garden", "alice:writes, bob:owns")
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
 
 
@@ -61,7 +73,7 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
     r.get_by_role("button", name="Take out alice").click()
-    r.get_by_label("Members").fill("carol")
+    r.get_by_label("Members", exact=True).fill("carol")
     r.get_by_role("button", name="Save").first.click()
     ask = bob.locator(".space-ask")
     expect(ask).to_contain_text(say.no_longer_sees_space("alice", "The garden"))
@@ -69,7 +81,7 @@ def test_manage_a_spaces_members_asks_first(bob, wiki):
     assert "alice" in (wiki.root / layout.member_list("garden")).read_text()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Saved who is in The garden")
-    expect(row(bob, "garden").locator(".group-who")).to_contain_text("bob:owns, carol:writes")
+    members_are(bob, "garden", "bob:owns, carol:writes")
     row(bob, "garden").locator(".space-manage summary").click()
     row(bob, "garden").get_by_label("Title").fill("Beds")
     row(bob, "garden").get_by_role("button", name="Save").nth(1).click()
@@ -90,11 +102,11 @@ def test_each_entry_has_its_role_chosen(bob, wiki):
     ask = bob.locator(".space-ask")
     expect(ask).to_contain_text(say.no_longer_writes_space("alice", "The garden"))
     ask.get_by_role("button", name="Yes, do it").click()
-    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:reads, bob:owns")
+    members_are(bob, "garden", "alice:reads, bob:owns")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
     expect(r.locator(".roles-row")).to_have_count(2)                 # the page's code has made the rows
-    r.get_by_label("Members").fill("everyone")
+    r.get_by_label("Members", exact=True).fill("everyone")
     expect(r.get_by_label("Their role").locator("option")).to_have_text(["reads", "writes"])
     r.get_by_label("Their role").select_option("reads")
     r.get_by_role("button", name="Add").click()
@@ -116,12 +128,12 @@ def test_a_role_typed_is_sent_as_typed(bob, wiki):
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
     field = r.locator('input[name="members"]')
-    r.get_by_label("Members").fill("carol:OWNS")
-    r.get_by_label("Members").press("Enter")
+    r.get_by_label("Members", exact=True).fill("carol:OWNS")
+    r.get_by_label("Members", exact=True).press("Enter")
     expect(r.get_by_label("The role of carol")).to_have_value("owns")
     for typed in ("alice:boss", "everyone:owns"):
-        r.get_by_label("Members").fill(typed)
-        r.get_by_label("Members").press("Enter")
+        r.get_by_label("Members", exact=True).fill(typed)
+        r.get_by_label("Members", exact=True).press("Enter")
     expect(field).to_have_value("alice:boss, bob:owns, carol:owns, everyone:owns")
     r.get_by_role("button", name="Save").first.click()
     expect(bob.locator(".users-error").first).to_contain_text("isn't an entry")
@@ -136,8 +148,8 @@ def test_a_word_is_split_where_the_server_splits_it(bob, wiki):
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
-    r.get_by_label("Members").fill("carol\u00a0dave")
-    r.get_by_label("Members").press("Enter")
+    r.get_by_label("Members", exact=True).fill("carol\u00a0dave")
+    r.get_by_label("Members", exact=True).press("Enter")
     expect(r.locator('input[name="members"]')).to_have_value("alice:writes, bob:owns, carol\u00a0dave:writes")
 
 
@@ -153,11 +165,11 @@ def test_a_name_written_twice_by_hand_shows_its_highest_role(bob, wiki):
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
     expect(r.get_by_label("The role of alice")).to_have_value("owns")
-    r.get_by_label("Members").fill("carol")
+    r.get_by_label("Members", exact=True).fill("carol")
     r.get_by_role("button", name="Add").click()
     r.get_by_role("button", name="Save").first.click()
     bob.locator(".space-ask").get_by_role("button", name="Yes, do it").click()
-    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:owns, bob:owns, carol:writes")
+    members_are(bob, "garden", "alice:owns, bob:owns, carol:writes")
 
 
 def test_leave_a_space(bob, wiki, page):
@@ -192,7 +204,7 @@ def test_close_a_space_and_reopen_it(bob, wiki):
     expect(bob.locator(".users-done")).to_have_text("Closed the space. It is kept under Closed, to reopen from there.")
     expect(row(bob, "garden")).to_have_count(1)
     closed = bob.locator('.spaces-ended li[data-space="garden"]')
-    expect(closed.locator(".group-name")).to_have_text("The garden (garden)")
+    expect(closed.locator(".group-name")).to_have_text("The garden")
     assert (wiki.root / layout.space("garden", "beds.md")).exists() and bob.request.get(beds).status == 404
     closed.get_by_role("button", name="Reopen…").click()
     expect(ask).to_contain_text("Reopen The garden? alice, bob will see it again, with everything in it.")
@@ -206,6 +218,7 @@ def test_close_a_space_and_reopen_it(bob, wiki):
 def closed_space(page, name, private):
     """bob's space name, made and closed; its row under Closed."""
     page.goto("/spaces")
+    open_new(page)
     form = page.locator(".spaces-new")
     if private:
         form.get_by_label("Only me").check()
@@ -275,7 +288,7 @@ def test_archive_a_space_and_unarchive_it(bob, wiki):
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
-    r.get_by_role("button", name="Archive").click()
+    r.get_by_role("button", name="Archive", exact=True).click()
     expect(bob.locator(".users-done")).to_have_text("Archived The garden: nothing in it changes until it is unarchived.")
     archived = bob.locator('.spaces-archived li[data-space="garden"]')
     expect(archived).to_have_count(1)
@@ -285,10 +298,10 @@ def test_archive_a_space_and_unarchive_it(bob, wiki):
     expect(bob.get_by_role("link", name="Edit")).to_have_count(0)
     bob.goto("/spaces")
     archived.locator(".space-manage summary").click()
-    archived.get_by_role("button", name="Unarchive").click()
+    archived.get_by_role("button", name="Unarchive", exact=True).click()
     expect(bob.locator(".users-done")).to_have_text("Unarchived The garden: its members write in it again as their roles say.")
     expect(bob.locator('.spaces-archived li[data-space="garden"]')).to_have_count(0)
-    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:writes, bob:owns")
+    members_are(bob, "garden", "alice:writes, bob:owns")
     expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
     bob.goto("/page/" + layout.space("garden", "beds"))
     expect(bob.locator(".page-reads")).to_have_count(0)
@@ -306,7 +319,8 @@ def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeyp
     page.goto("/spaces")
     r = page.locator('#others ~ .spaces-list li[data-space="garden"]')
     expect(r.locator(".group-name")).to_contain_text("The garden")
-    expect(r.locator(".group-who")).to_contain_text("bob:owns")
+    expect(r.locator(".group-who")).to_have_text("1 person")
+    expect(r.locator('.space-manage input[name="members"]')).to_have_value("bob:owns")
     expect(r.locator(".space-manage summary")).to_be_visible()
     expect(r.locator("a")).to_have_count(0)
     assert page.request.get(f"/page/{layout.space("garden", "index")}").status == 404
@@ -339,11 +353,12 @@ def test_an_owner_lists_a_space_and_another_user_finds_it(bob, wiki):
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-manage summary").click()
-    expect(r.locator(".space-listed-form")).to_contain_text("every user sees its name, its title and its owners")
+    expect(r.locator(".space-listed-form")).to_contain_text("Every user sees its title, name and owners here")
     r.get_by_label("Listed", exact=True).check()
     r.locator(".space-listed-form").get_by_role("button", name="Save").click()
     expect(bob.locator(".users-done")).to_contain_text("Listed The garden")
-    expect(row(bob, "garden").locator(".space-listed")).to_have_text("· listed")
+    row(bob, "garden").locator(".space-manage summary").click()
+    expect(row(bob, "garden").get_by_label("Listed", exact=True)).to_be_checked()
     bob.request.post("/logout")
     bob.request.post("/login", form={"username": "carol", "password": "pw"})
     bob.goto("/spaces")
@@ -415,6 +430,7 @@ def test_make_a_space_completes_names_and_groups(bob_in_family, wiki):
     for the server to judge; the form sends the list as before."""
     page = bob_in_family
     page.goto("/spaces")
+    open_new(page)
     page.get_by_label("The space's name").fill("garden")
     box = page.get_by_label("Who else is in it")
     box.press_sequentially("al")
@@ -452,7 +468,7 @@ def test_manage_completes_by_click_and_backspace_takes_the_last_off(bob_in_famil
     page.goto("/spaces")
     r = row(page, "garden")
     r.locator(".space-manage summary").click()
-    box = r.get_by_label("Members")
+    box = r.get_by_label("Members", exact=True)
     box.press_sequentially("c")
     item = page.locator(".tag-ac-item", has_text="carol")
     expect(item).to_be_visible()
@@ -479,6 +495,7 @@ def test_a_member_typing_a_viewer_sees_no_mark(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     page.goto("/spaces")
+    open_new(page)
     page.get_by_label("The space's name").fill("garden")
     page.get_by_label("Who else is in it").press_sequentially("vera,")
     new = page.locator(".spaces-new")
@@ -497,6 +514,7 @@ def test_an_admin_sees_a_name_that_is_none_marked(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "vera": {"role": "viewer"}})
     page.request.post("/login", form={"username": "dana", "password": "pw"})
     page.goto("/spaces")
+    open_new(page)
     box = page.get_by_label("Who else is in it")
     box.press_sequentially("ve")
     expect(page.locator(".tag-ac-item").first).to_have_text("vera")
@@ -513,6 +531,7 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     Close under Manage… asks first and keeps everything, shown to nobody
     until Reopen under Closed."""
     bob.goto("/spaces")
+    open_new(bob)
     members = bob.locator(".spaces-new .spaces-new-members")
     expect(members).to_be_visible()
     bob.get_by_label("Only me").check()
@@ -528,7 +547,7 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     wiki.write(layout.private("bob", "journal", "day"), "# Day\n")
     bob.goto("/spaces")
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
-    expect(mine.locator(".group-name")).to_have_text("Journal (journal)")
+    expect(mine.locator(".group-name")).to_have_text("Journal")
     mine.get_by_text("Manage…").click()
     mine.get_by_role("button", name="Close…").click()
     expect(bob.locator(".space-ask")).to_contain_text("Close your private space Journal?")
@@ -551,6 +570,7 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     page = new_page(java_script_enabled=False)
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     page.goto("/spaces", ready=False, settled=False)   # no page code runs to be ready
+    open_new(page)
     page.locator('.spaces-new input[name="members"]').fill("alice:owns")   # hidden once Only me is chosen, still sent
     page.get_by_label("Only me").check()
     expect(page.locator('.spaces-new input[name="members"]')).to_be_hidden()
@@ -560,48 +580,60 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
     assert (wiki.root / layout.private_space_file("bob", "papers")).read_text() == "title = papers\n"
 
 
-ALONE = "Only you are in it so far. Admins can see that it exists and can add people. For something private, choose Only me."
-
-
-def test_make_a_space_says_what_the_choice_is_and_that_only_you_are_in_it(bob):
-    """Each choice shows its own words alone; With others says too that only
-    you are in it, until somebody is added, and again once they are out."""
-    bob.goto("/spaces")
-    new = bob.locator(".spaces-new")
-    me, others = new.get_by_text("Private for good. Nobody can ever be added"), new.get_by_text("You choose who is in it, now or later.")
-    alone = new.get_by_text(ALONE)
-    expect(others).to_be_visible()
-    expect(alone).to_be_visible()
-    expect(me).to_be_hidden()
-    new.locator(".roles-who").press_sequentially("alice,")
-    expect(new.locator('.roles-row[data-who="alice"]')).to_be_visible()
-    expect(alone).to_be_hidden()
-    expect(others).to_be_visible()
-    new.get_by_label("Only me").check()
-    expect(me).to_be_visible()
-    expect(others).to_be_hidden()
-    expect(alone).to_be_hidden()
-    new.get_by_label("With others").check()
-    new.locator('.roles-row[data-who="alice"]').get_by_role("button").click()
-    expect(alone).to_be_visible()
-
-
-def test_make_a_space_without_javascript_says_only_you_while_the_field_is_empty(new_page, monkeypatch):
-    """Without JavaScript the stylesheet alone shows each choice's words,
-    and that only you are in it while the members field is empty."""
+def test_a_new_space_says_what_the_choice_is(new_page, monkeypatch):
+    """Each choice shows its own words alone, without JavaScript too."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    page = new_page(java_script_enabled=False)
-    page.request.post("/login", form={"username": "bob", "password": "pw"})
-    page.goto("/spaces", ready=False, settled=False)   # no page code runs to be ready
-    alone = page.get_by_text(ALONE)
-    expect(alone).to_be_visible()
-    page.locator('.spaces-new input[name="members"]').fill("alice")
-    expect(alone).to_be_hidden()
-    page.locator('.spaces-new input[name="members"]').fill("")
-    expect(alone).to_be_visible()
-    page.get_by_label("Only me").check()
-    expect(alone).to_be_hidden()
-    expect(page.get_by_text("Private for good.")).to_be_visible()
+    for scripts in (True, False):
+        page = new_page(java_script_enabled=scripts)
+        page.request.post("/login", form={"username": "bob", "password": "pw"})
+        page.goto("/spaces", ready=scripts, settled=scripts)
+        open_new(page)
+        me = page.get_by_text("Private for good: nobody can be added, and admins don't see it.")
+        others = page.get_by_text("Admins see that it exists and can add people.")
+        expect(others).to_be_visible()
+        expect(me).to_be_hidden()
+        page.get_by_label("Only me").check()
+        expect(me).to_be_visible()
+        expect(others).to_be_hidden()
+
+
+def test_new_space_opens_its_form(bob):
+    """The button at the heading's right opens the form, a link to #new
+    does, and after a refusal it is open with what was entered and why."""
+    bob.goto("/spaces")
+    button, form = bob.locator(".settings-new > summary"), bob.locator("#new")
+    expect(button).to_have_text("New space")
+    expect(form).to_be_hidden()
+    title, there = box_of(bob.locator(".sheet > h1")), box_of(button)
+    assert there["y"] < title["y"] + title["height"] and there["y"] + there["height"] > title["y"]   # on its line
+    open_new(bob)
+    form.get_by_label("The space's name").fill("main")
+    form.get_by_label("Its title").fill("Another main")
+    form.get_by_role("button", name="Make the space").click()
+    expect(form).to_be_visible()
+    expect(bob.locator(".settings-new .users-error")).to_be_visible()
+    expect(bob.locator("[role=alert]")).to_have_count(1)
+    expect(form.get_by_label("The space's name")).to_have_value("main")
+    expect(form.get_by_label("Its title")).to_have_value("Another main")
+    bob.goto("/page/main/index")
+    bob.goto("/spaces#new")
+    expect(form).to_be_visible()
+
+
+def test_a_plain_member_opens_who_is_in_a_space(bob, wiki):
+    """Who doesn't manage a space has no Manage…; the number of its people
+    opens who they are, its member list, its address and its changes."""
+    make_garden(bob)
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    expect(r.locator(".space-manage")).to_have_count(0)
+    expect(r.locator(".space-who > summary")).to_have_text("2 people · you write in it")
+    expect(r.get_by_text("alice, bob", exact=True)).to_be_hidden()
+    r.locator(".space-who > summary").click()
+    expect(r.locator(".space-facts")).to_have_text("alice, bob · member list: alice:writes, bob:owns · address: garden")
+    expect(r.locator(".space-changes")).to_contain_text("bob added alice:writes, bob:owns")
 
 
 def test_manage_of_a_private_space_leads_to_where_its_pages_are_moved(bob, wiki):

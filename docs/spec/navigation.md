@@ -301,8 +301,28 @@ Everyone with a name has at least four (Assistant, Appearance, Groups, Spaces), 
 the tabs (the current one shaded), the page's heading, a line on what the page is for, then its parts;
 three sizes of text (the page's, help and what stands beside at .85rem, labels and table heads at .8rem), links in the link colour, code in the mono face,
 and buttons and fields in the page's font, not the browser's own for controls.
-Help under a form is a sentence or two; the manual has the rest, linked where there is more to say.
-Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py` and `tests/e2e/test_appearance.py`, and from the menu `tests/e2e/test_private.py`.
+**Which texts a page shows** is judged text by text, so that what is left is read:
+
+| The text | Where it goes |
+|----------|---------------|
+| says what its label, button or heading says already, or what the manual explains | out, or down to the words that are new |
+| is needed once, to know what a choice means: who may read, write or own, what Listed does | behind the **?** beside its label or heading |
+| warns before a risky or lasting step: Close…, Leave…, private for good, that admins see a space and can add people | stays in sight beside the step |
+| is an error, a state (without an owner, Asked, archived) or a question before a change | stays in sight |
+
+A fact about a thing listed (who is in a space, its address) goes into what the row unfolds, never behind the **?**, and whoever could read it before still can.
+
+**The ?** (`help_tip` in `templates/partials/help_tip.html`, `.help-tip` in `style.css`, `js/helptip.js`): a small round button named "About" and what it explains, described by its text.
+`{{template "help_tip" (dict "ID" "help-listed" "About" "Listed" "Text" "Every user sees …")}}` puts it after a `<label>` or a heading, never inside, where its words would join the label's name; `ID` is the page's own id for the text, one per use (a row's with the row's name in it).
+Its text is plain, a sentence to three, without a link: what has to be clicked isn't help.
+It opens while a pointer rests on it or on its text, and by a click, a tap, Enter or Space, which keep it open; Escape, a click elsewhere, Tab or another one closes it.
+It is the browser's popover, over everything on the page, so without JavaScript a click opens it too, in the middle of the window; `js/helptip.js` adds the hover and places it under its button, or above where only there is room, inside the window's sides.
+On a touch screen the button takes a tap 44px across.
+
+**New …** (`.settings-new`): a page's form that makes one more of what it lists is a `<details>` right after the heading, its button on the heading's line at the right end.
+The form has an id (`#new`), which a link opens it by, and after a refusal the page comes with it open, the reason above it and the fields as they were sent.
+
+Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py` and `tests/e2e/test_appearance.py`, the ? in `tests/e2e/test_help_tip.py`, and from the menu `tests/e2e/test_private.py`.
 
 ### The team's doors
 

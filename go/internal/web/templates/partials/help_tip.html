@@ -1,0 +1,9 @@
+{{- /* The "?" beside a label or a heading: what is needed once, opened by
+    hover, click, tap or key (js/helptip.js; without JavaScript by click).
+    It takes a dict: ID, the page's own id for it; About, the label it
+    explains; Text. It stands after the <label> or heading, not in it, which
+    would take its words into its name. Which text goes in one: The settings
+    pages in docs/spec/navigation.md. */ -}}
+{{define "help_tip" -}}
+<button type="button" class="help-tip" popovertarget="{{.ID}}" aria-label="About {{.About}}" aria-describedby="{{.ID}}">?</button><span class="help-text" id="{{.ID}}" popover>{{.Text}}</span>
+{{- end}}

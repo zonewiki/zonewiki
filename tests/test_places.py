@@ -689,7 +689,7 @@ class ListedSpacePlace(SpacePlace):
     def check_read(self, resp, body, path, kwargs):
         super().check_read(resp, body, path, kwargs)
         if path == "/spaces":
-            shown = [part.split("</ul>", 1)[0] for part in body.split('id="')[1:] if part.startswith(("listed-spaces", "others"))]
+            shown = [part.split("\n</ul>", 1)[0] for part in body.split('<h2 id="')[1:] if part.startswith(("listed-spaces", "others"))]
             assert any(self.title in part for part in shown), "the listed space, not listed"
             for part in shown:
                 body = body.replace(part, "")

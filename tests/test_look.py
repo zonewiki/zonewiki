@@ -248,7 +248,7 @@ def test_a_controls_frame_is_the_controls_own(look_rules):
     --border around everything else."""
     control = re.compile(r"(^|[\s:(,>])(input|select|textarea|button)\b|-textarea\b|#modal-(filter|sort|where)\b"
                          r"|\.(chip-input|lists-rail-filter|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$"
-                         r"|\.(btn(-primary|:disabled)?|dp-nav|dp-quick-btn|search-chip|task-read-btn|top-search|top-user > span"
+                         r"|\.(btn(-primary|:disabled)?|dp-nav|dp-quick-btn|search-chip|task-read-btn|help-tip|top-search|top-user > span"
                          r"|view-tabs|tasks-cut)$|summary$")
     wrong = [(selector, value) for _, selector, decls in look_rules for prop, value in decls
              if prop in ("border", "border-color") and "::" not in selector and ":hover" not in selector

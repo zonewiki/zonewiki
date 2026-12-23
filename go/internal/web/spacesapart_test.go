@@ -22,14 +22,14 @@ func TestSpacesPagePastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 		return w.Body.String()
 	}
 	alice, carol := spaces("alice"), spaces("carol")
-	if strings.Count(carol, "· 1 pages") != 2 {
+	if strings.Count(carol, ">1 page</span>") != 2 {
 		t.Fatalf("carol's Spaces, all listed, without a count of main and dev: %s", carol)
 	}
 	wikitest.Unlisted(t, wk, "dev", "dev/a")
 	if got := spaces("alice"); got != alice {
 		t.Errorf("alice's Spaces: %s; want as before: %s", got, alice)
 	}
-	if got := spaces("carol"); strings.Count(got, "· 1 pages") != 1 || strings.Contains(got, "· 0 pages") {
+	if got := spaces("carol"); strings.Count(got, ">1 page</span>") != 1 || strings.Contains(got, ">0 pages</span>") {
 		t.Errorf("carol's Spaces: %s", got)
 	}
 }

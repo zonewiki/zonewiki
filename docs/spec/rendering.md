@@ -1019,6 +1019,7 @@ They share code by `import`, not through `window`:
 | `js/present.js` | Presentation mode |
 | `js/admin.js` | The admin page's Remove dialog, its Save shown once a field is edited (Managing users in `users.md`) |
 | `js/namepick.js` | Fields that take users or groups (`data-pick`): those there are, as pills (A group of your own in `users.md`) |
+| `js/helptip.js` | The ? beside a label or heading: opened by hover, placed beside its button (The settings pages in `navigation.md`) |
 | `js/copyline.js` | Lines to copy (`.copy-line`: Connect an assistant's address, token and commands): shows each one's Copy button and copies its text (`copyText`) |
 | `js/notifications.js` | Settings, Notifications: the boxes saved in the background, also before another of the page's forms goes out (Notifications in `users.md`) |
 | `js/assistant.js` | Connect an assistant: a connection's Change… in a dialog (the row's `<details>` without JavaScript), its password field shown only while a choice gives the connection more (Change what a connection may do and see in `mcp.md`) |
