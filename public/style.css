@@ -861,6 +861,7 @@ main {
   .tasks-beside:has(> .task-panel[data-unsaved], > .task-panel > .task-edit-form :focus) { display: flex; flex-direction: column; }
   .tasks-beside:has(> .task-panel[data-unsaved], > .task-panel > .task-edit-form :focus) > .page-col { width: 100%; }
   .task-panel:where([data-unsaved], :has(> .task-edit-form :focus)) { display: block; order: -1; overflow: visible; margin-bottom: 1.5rem; }
+  html { scroll-padding-bottom: calc(var(--page-foot, -1.25rem) + 1.25rem); }   /* clear of the panel's foot (js/taskpanel.js) and its fade */
 }
 @media screen and (min-width: 1024px) {
   main.wide:has(> .tasks-beside) {
@@ -3818,7 +3819,7 @@ main > .sheet > h2.changes-day {
   main { padding: var(--main-pad-top) var(--main-pad) 3rem; }
   /* What is scrolled to (a field focused, a button found) stops above the
      bottom tab bar below, not under it. */
-  html { scroll-padding-bottom: 4.5rem; }
+  html { scroll-padding-bottom: max(4.5rem, calc(var(--page-foot, 0px) + 1.25rem)); }
 
   /* The action bar becomes a bottom tab bar: Wiki, Notes, Tasks | New
      note, New task | Search, each an icon over its label,

@@ -1021,7 +1021,7 @@ Who only reads the task can type, tick, upload and save nothing there (A task yo
 
 It looks like a sheet to read: the title at 24px (on a touch screen too, whose fields and ⋯ are as high as a finger needs), a line for each field with its name before it (List, Start, Due, Importance, the others shown, Tags, Assignee), then the description and the comments.
 A field's frame shows under the pointer and with the focus, always on a touch screen and in high contrast; the description being written and the comment field keep theirs.
-Tab goes from ⋯ to the title and then in this order (CSS `reading-flow`; a browser without it keeps the dialog's), and what it reaches is scrolled clear of the foot, however high that is.
+Tab goes from ⋯ to the title and then in this order (CSS `reading-flow`; a browser without it keeps the dialog's), and what it reaches is scrolled clear of the foot, however high that is, also in a narrow window, where the page scrolls and not the panel (`measureFoot` in `js/taskpanel.js`).
 **⋯** beside the title is the menu of this task alone, also when several are selected (a row's ⋯ is then the selection's), and leaves what is typed alone; it is off while the task has left the list.
 
 | Selected | The panel |

@@ -2086,7 +2086,32 @@ def test_what_has_the_focus_stays_above_the_foot(new_page, wiki, height, told):
         outside(page, t, title="Theirs")
         reloads(page)
         expect(lines(page)).to_have_count(1)
-    boxes = p.locator("#task-edit-preview input[type=checkbox]")
+    tabs_clear_of_the_foot(page)
+
+
+@pytest.mark.parametrize("window", [TABLET, PHONE], ids=["tablet", "phone"])
+def test_what_has_the_focus_stays_above_the_foot_where_the_page_scrolls(page, wiki, window):
+    """A panel kept in a narrow window doesn't scroll itself. Once it is gone
+    the page scrolls as it did."""
+    clear = lambda: page.evaluate("getComputedStyle(document.documentElement).scrollPaddingBottom")
+    page.set_viewport_size(window)
+    new(page, "Two", description="\n".join(f"- [ ] box {i}" for i in range(40)))
+    page.goto("/tasks")
+    before = clear()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    pick(page, "Two")
+    panel(page).locator("#task-edit-title").fill("Mine")
+    page.set_viewport_size(window)
+    still(page)
+    tabs_clear_of_the_foot(page)
+    panel(page).get_by_role("button", name="Discard").click()
+    expect(panel(page)).to_be_hidden()
+    wait_until(page, lambda: clear() == before)
+
+
+def tabs_clear_of_the_foot(page):
+    """Tab through the 40 boxes of the description: none is under the foot or its fade."""
+    boxes = panel(page).locator("#task-edit-preview input[type=checkbox]")
     expect(boxes).to_have_count(40)
     boxes.first.focus()
     under = page.evaluate_handle("""() => {

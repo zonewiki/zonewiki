@@ -70,8 +70,15 @@ function holdKeys() {
 }
 
 // How much of the panel its foot covers, so that what gets the focus is
-// scrolled clear of it (tasks.css): it grows with what changed outside.
-function measureFoot() { panel.style.setProperty('--foot', `${app.cancelBtn.parentNode.offsetHeight}px`); }
+// scrolled clear of it: it grows with what changed outside. It is told to what
+// scrolls: the panel (--foot, tasks.css) or, in a narrow window, the page
+// (--page-foot, style.css).
+function measureFoot() {
+  const foot = `${app.cancelBtn.parentNode.offsetHeight}px`, page = document.documentElement.style;
+  panel.style.setProperty('--foot', foot);
+  if (displayed() && getComputedStyle(panel).overflowY === 'visible') page.setProperty('--page-foot', foot);
+  else page.removeProperty('--page-foot');
+}
 
 // Its foot: Save and Discard once something isn't saved, Won't do before.
 // Called for what changes the form without an event, too. What had the focus
@@ -198,12 +205,12 @@ const displayed = () => panel.getClientRects().length > 0;
 let room = displayed(), width = panel.offsetWidth;
 new ResizeObserver(() => {
   if (matchMedia('print').matches) return;
+  measureFoot();
   const typedIn = panel.contains(document.activeElement);
   if (panel.offsetWidth !== width && (typedIn || app.unsaved())) {
     (typedIn ? document.activeElement : panel).scrollIntoView({ block: 'nearest' });
   }
   width = panel.offsetWidth;
-  measureFoot();
   if (displayed() === room) return;
   room = !room;
   if (room) follow(); else on = false;
