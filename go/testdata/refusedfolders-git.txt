@@ -1,0 +1,513 @@
+# new, empty
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    not a Zonewiki export (a gzipped tar): unexpected EOF
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 6 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: disk: DIR/.zone can't be looked at (lstat DIR/.zone: no such file or directory)
+    refused: owner: DIR/.zone can't be listed (open DIR/.zone: no such file or directory)
+    refused: disk: what the stage copies of .zone can't be sized (lstat DIR/.zone: no such file or directory)
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# new, inside another repository
+zonewiki, zonewiki --init: exit 1, writes nothing
+    DIR is inside the git repository OUTER, which doesn't ignore it. Zonewiki keeps the wiki's history in a repository of its own, which would hide the wiki's files from that one. Use a folder outside it, or add the folder to that repository's .gitignore (wiki/), then start Zonewiki again.
+zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    not a Zonewiki export (a gzipped tar): unexpected EOF
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 6 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: disk: DIR/.zone can't be looked at (lstat DIR/.zone: no such file or directory)
+    refused: owner: DIR/.zone can't be listed (open DIR/.zone: no such file or directory)
+    refused: disk: what the stage copies of .zone can't be sized (lstat DIR/.zone: no such file or directory)
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# new, inside another repository that ignores it
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    not a Zonewiki export (a gzipped tar): unexpected EOF
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 6 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: disk: DIR/.zone can't be looked at (lstat DIR/.zone: no such file or directory)
+    refused: owner: DIR/.zone can't be listed (open DIR/.zone: no such file or directory)
+    refused: disk: what the stage copies of .zone can't be sized (lstat DIR/.zone: no such file or directory)
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# new, its settings not read
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
+    .zone/config line 1: not a setting (key = value), a [user NAME], a [group NAME] or a # comment.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/config). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: settings: the wiki's settings can't be read (.zone/config line 1: not a setting (key = value), a [user NAME], a [group NAME] or a # comment.): mend them first
+
+# new, a setting refused
+zonewiki, zonewiki --init, zonewiki config check, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
+    .zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
+zonewiki config set notice X: exit 1, writes nothing
+    not changed: .zone/config line 3: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: exit 1, writes .zone/config.lock .zone/spaces .zone/spaces.log .zone/spaces/.main.lock .zone/spaces/main
+    Password:
+    Again:
+    not changed: .zone/config line 3: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/config). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: settings: the wiki's settings can't be read (.zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.): mend them first
+
+# files
+zonewiki, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    DIR holds files (a.md) but isn't a wiki yet (no .zone/format). Zonewiki would make it one: its files move into main/, the main space's folder, and become its pages and the first commit of its history. If that is what you want, start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8; else set ZONE_DATA to an empty folder or to your wiki.
+zonewiki --init: exit 1, writes nothing
+    DIR holds files at its top (a.md), which --init would move into main/, the main space's folder, and no one can be asked (no terminal): nothing moved. Start Zonewiki with --init once on a terminal to answer, or move them into main/ yourself and start again
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds files (a.md) but isn't a wiki yet (no .zone/format). Zonewiki would make it one: its files move into main/, the main space's folder, and become its pages and the first commit of its history. If that is what you want, start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8; else set ZONE_DATA to an empty folder or to your wiki.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds a.md). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 6 reasons above; nothing was changed
+    refused: format: DIR holds files (a.md) but isn't a wiki yet (no .zone/format). Zonewiki would make it one: its files move into main/, the main space's folder, and become its pages and the first commit of its history. If that is what you want, start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8; else set ZONE_DATA to an empty folder or to your wiki.
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: disk: DIR/.zone can't be looked at (lstat DIR/.zone: no such file or directory)
+    refused: owner: DIR/.zone can't be listed (open DIR/.zone: no such file or directory)
+    refused: disk: what the stage copies of .zone can't be sized (lstat DIR/.zone: no such file or directory)
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# a repository's checkout
+zonewiki, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    DIR has a git repository at its root and isn't a wiki yet (no .zone/format); it holds files (a.md). A wiki keeps each space's pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8 (a clone has no .zone/, where its users are: put that back from a backup first); else set ZONE_DATA to an empty folder or to your wiki
+zonewiki --init: exit 1, writes nothing
+    DIR holds .git, a history, which --init doesn't move: a wiki keeps the main space's pages in main/, with a history Zonewiki begins. Move it out of the folder (or start Zonewiki on an empty folder and add the pages), then start again with --init
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR has a git repository at its root and isn't a wiki yet (no .zone/format); it holds files (a.md). A wiki keeps each space's pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8 (a clone has no .zone/, where its users are: put that back from a backup first); else set ZONE_DATA to an empty folder or to your wiki
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, a.md). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 5 reasons above; nothing was changed
+    refused: format: DIR has a git repository at its root and isn't a wiki yet (no .zone/format); it holds files (a.md). A wiki keeps each space's pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8 (a clone has no .zone/, where its users are: put that back from a backup first); else set ZONE_DATA to an empty folder or to your wiki
+    refused: disk: DIR/.zone can't be looked at (lstat DIR/.zone: no such file or directory)
+    refused: owner: DIR/.zone can't be listed (open DIR/.zone: no such file or directory)
+    refused: disk: what the stage copies of .zone can't be sized (lstat DIR/.zone: no such file or directory)
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# no format file, served before
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki has no format file, as one of Zonewiki 0.8 or older from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it. If it had the file and lost it, restore it from a backup
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki has no format file, as one of Zonewiki 0.8 or older from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it. If it had the file and lost it, restore it from a backup
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/secret_key, a.md). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: this wiki has no format file, as one of Zonewiki 0.8 or older from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it. If it had the file and lost it, restore it from a backup
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 1
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone-format and 1 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 2 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 2
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone-format and 1 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 2 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 3
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format (--dry-run shows what it will do) and start again
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format (--dry-run shows what it will do) and start again
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone-format and 1 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 4
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki export, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes .zone/adopt.lock
+    adopt: refused, for the 3 reasons above; nothing was changed
+    refused: folder: there is no folder DIR/dev
+    refused: format: the wiki has no user yet, or wasn't started since its first one was added (.zone/format says so): add the first user first (zonewiki user add NAME), start Zonewiki once, then adopt
+    refused: members: alice names no user or group of this wiki.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/format, .zone/repos, .zone/secret_key and 4 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --dry-run: goes on
+    format: the wiki is in format 4 already: nothing to do
+
+# format 5
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: the wiki is in format 5, which a newer Zonewiki wrote
+zonewiki format --status: exit 5, writes nothing
+    format 5, journal none
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: the wiki is in format 5, which a newer Zonewiki wrote
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format unread
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    how far a format of the wiki got can't be read (.zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again)
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: .zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again
+zonewiki format --status: exit 1, writes nothing
+    .zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: .zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 3, the switch cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --status: exit 5, writes nothing
+    format 3, journal switch
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 2 reasons above; nothing was changed
+    refused: format: the format's journal says switch, but the wiki's .zone/format says 3, not the 4 written before the switch: if it was lost or taken back, write 4 into it, then run zonewiki format again, which finishes the switch; else check the wiki, then move DIR/.zone/format-journal.json out of the wiki's folder
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 4, the switch cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: a format's journal is there (it says switch): run zonewiki format again to finish it
+zonewiki format --status: exit 5, writes nothing
+    format 4, journal switch
+    a format of the wiki was cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: a format was cut off in its switch (its journal says switch): run zonewiki format again to finish it
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# new, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+zonewiki export: exit 1, writes nothing
+    DIR keeps no history (it is no git repository), so there is nothing to export but the folder: copy it, with Zonewiki stopped.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/spaces-move.json). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 4 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began and didn't finish: only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+    refused: format: DIR holds no wiki yet: a start on it makes one, in format 4
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 1, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone/spaces-move.json and 2 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began and didn't finish: only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+    refused: format: this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 2, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone/spaces-move.json and 2 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began and didn't finish: only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+    refused: format: this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 3, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format (--dry-run shows what it will do) and start again
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format (--dry-run shows what it will do) and start again
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone/spaces-move.json and 2 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 2 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began, beside a wiki in format 3, which 0.8 never wrote: restore the wiki's whole folder from one backup
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 4, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki export, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes .zone/adopt.lock
+    adopt: refused, for the 3 reasons above; nothing was changed
+    refused: folder: there is no folder DIR/dev
+    refused: format: the wiki has no user yet, or wasn't started since its first one was added (.zone/format says so): add the first user first (zonewiki user add NAME), start Zonewiki once, then adopt
+    refused: members: alice names no user or group of this wiki.
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/format, .zone/repos, .zone/secret_key and 5 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began, beside a wiki in format 4, which 0.8 never wrote: restore the wiki's whole folder from one backup
+
+# format 5, a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: the wiki is in format 5, which a newer Zonewiki wrote
+zonewiki format --status: exit 5, writes nothing
+    format 5, journal none
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 4 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began, beside a wiki in format 5, which 0.8 never wrote: restore the wiki's whole folder from one backup
+    refused: format: the wiki is in format 5, which a newer Zonewiki wrote
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 3, the switch and a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --status: exit 5, writes nothing
+    format 3, journal switch
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began, beside a wiki in format 3, which 0.8 never wrote: restore the wiki's whole folder from one backup
+    refused: format: the format's journal says switch, but the wiki's .zone/format says 3, not the 4 written before the switch: if it was lost or taken back, write 4 into it, then run zonewiki format again, which finishes the switch; else check the wiki, then move DIR/.zone/format-journal.json out of the wiki's folder
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# format 4, its format file lost
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    how far a format of the wiki got can't be read (.zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again)
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: format: .zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again
+zonewiki format --status: exit 1, writes nothing
+    .zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: .zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again
+    refused: git: the wiki's .git can't be had (lstat DIR/.git: no such file or directory): the format keeps the wiki's history, so it needs one
+    refused: no-users: the wiki has no users, and it can't be formatted without one: restore its settings file (.zone/config) from a backup
+
+# an import cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki import FILE: exit 1, writes .zone-import .zone-import/x
+    an import didn't finish in DIR: starting over.
+    not a Zonewiki export (a gzipped tar): unexpected EOF
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 2 reasons above; nothing was changed
+    refused: format: DIR holds files (.zone-import/) but isn't a wiki yet (no .zone/format). Zonewiki would make it one: its files move into main/, the main space's folder, and become its pages and the first commit of its history. If that is what you want, start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8; else set ZONE_DATA to an empty folder or to your wiki.
+    refused: import: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+
+# format 3, an import cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .git, .zone/secret_key, .zone-format and 1 more), and an import didn't finish there; that may be somebody's and not the import's. Move that away, then run the import again, or set ZONE_DATA to a new folder.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: import: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+
+# an import and a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki import FILE: exit 1, writes nothing
+    DIR isn't empty (it holds .zone/spaces-move.json), and an import didn't finish there; that may be somebody's and not the import's. Move that away, then run the import again, or set ZONE_DATA to a new folder.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 3 reasons above; nothing was changed
+    refused: format: DIR/.zone/spaces-move.json is there, a move into spaces/ that Zonewiki 0.8 began and didn't finish: only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+    refused: format: DIR holds files (.zone-import/) but isn't a wiki yet (no .zone/format). Zonewiki would make it one: its files move into main/, the main space's folder, and become its pages and the first commit of its history. If that is what you want, start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before .zone-format: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8; else set ZONE_DATA to an empty folder or to your wiki.
+    refused: import: an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+
+# new, another user's
+zonewiki, zonewiki --init, zonewiki export, zonewiki import FILE: exit 1, writes nothing
+    DIR belongs to another user (uid N) than the one Zonewiki runs as (uid N), and git keeps no history in a folder of another user's: run Zonewiki as that user, or give the folder to this one (chown -R), then start Zonewiki again (under sudo it runs as root, uid N, even on your own folder: run it without sudo)

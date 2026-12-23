@@ -1,0 +1,424 @@
+# new, empty
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# new, inside another repository
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# new, inside another repository that ignores it
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# new, its settings not read
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
+    .zone/config line 1: not a setting (key = value), a [user NAME], a [group NAME] or a # comment.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    the wiki's settings can't be read (.zone/config line 1: not a setting (key = value), a [user NAME], a [group NAME] or a # comment.), and they say which of its folders are its spaces
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# new, a setting refused
+zonewiki, zonewiki --init, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki eval FILE: exit 1, writes nothing
+    .zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
+zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list: exit 1, writes nothing
+    not changed: .zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    the wiki's settings can't be read (.zone/config line 1: timezone = Nowhere/None isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.), and they say which of its folders are its spaces
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# files
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    DIR holds a.md: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    DIR holds a.md: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# a repository's checkout
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    DIR holds .git: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    DIR holds .git: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# no format file, served before
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    DIR holds a.md: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    DIR holds a.md: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 1
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 2
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 3
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 3, one git repository, which this build's store doesn't read: take a snapshot of its folder and run zonewiki format of the build with the git store, which serves it then
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 4
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 5
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    format 5, journal none
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format unread
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    how far a format of the wiki got can't be read (.zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again)
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 1, writes nothing
+    .zone/format can't be read: it says "four", not a number. It says which format the wiki's files are in: take it back from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 3, the switch cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    format 3, journal switch
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 4, the switch cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    format 4, journal switch
+    a format of the wiki was cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# new, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 1, a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 1 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 2, a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 2 (.zone-format), from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8. An archive of it (zonewiki export) is no way in either: zonewiki import refuses it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 3, a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    this wiki's files are in format 3, one git repository, which this build's store doesn't read: take a snapshot of its folder and run zonewiki format of the build with the git store, which serves it then
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: goes on
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 4, a move cut off
+zonewiki, zonewiki --init: exit 1, writes nothing
+    a move of private/ and groups/ into spaces/ was cut off (DIR/.zone/spaces-move.json is there): only Zonewiki 0.8 finishes it; this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8
+zonewiki config check, zonewiki config set notice X, zonewiki eval FILE, zonewiki format --status: goes on
+zonewiki user list: goes on
+    No users. Add one with: zonewiki user add NAME
+zonewiki user add alice: goes on
+    Added alice to .zone/config, as an admin: the first user manages the others.
+    Password:
+    Again:
+    took up the spaces' files in .zone/spaces/: main
+zonewiki group list: goes on
+    No groups. Put a user in one with: zonewiki user group NAME +GROUP
+zonewiki space list: goes on
+    No space. Make one with: zonewiki space add NAME +USER:owns
+zonewiki space add dev +alice:owns: exit 1, writes nothing
+    alice names no user or group of this wiki.
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki export: exit 1, writes nothing
+    git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.
+zonewiki import FILE: exit 1, writes nothing
+    git isn't installed (not on PATH), and an import reads the wiki's history with it.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 5, a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    format 5, journal none
+    the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote; this one (VERSION) knows format 4 and would misread them. Start the newer Zonewiki
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 3, the switch and a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 5, writes nothing
+    format 3, journal switch
+    a format of the wiki was cut off in its switch (format 3, its journal says switch): run zonewiki format again to finish it
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 4, its format file lost
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
+    how far a format of the wiki got can't be read (.zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again)
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki format --status: exit 1, writes nothing
+    .zone-format says format 4, but .zone/format, which such a wiki has too, isn't there: it was lost. Restore .zone from a backup, or write 4 into .zone/format, then start again
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# an import cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki import FILE: exit 1, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --status: exit 5, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# format 3, an import cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki import FILE: exit 1, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --status: exit 5, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
+
+# an import and a move cut off
+zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki eval FILE: exit 1, writes nothing
+    an import didn't finish in DIR (it holds .zone-import/): the wiki there isn't whole. Run zonewiki import again, which starts over
+zonewiki space adopt dev +alice:owns: exit 3, writes nothing
+    adopt: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
+zonewiki import FILE: exit 1, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --status: exit 5, writes nothing
+    DIR holds .zone-import: a wiki kept as files (the git store's), which the SQLite store doesn't open (it would serve an empty wiki beside them). Start Zonewiki's own store on it (no ZONE_STORE), or set ZONE_DATA to another, empty folder.
+zonewiki format --dry-run: exit 3, writes nothing
+    format: refused, for the 1 reasons above; nothing was changed
+    refused: store: this build keeps the wiki in a database, which stays one store: the format is the git store's
