@@ -42,7 +42,9 @@ const (
 	msgTaskRecurrenceNoType    said.Message = "recurrence must be null or have a type"
 )
 
-// A text changed by someone else meanwhile (TextUnchanged).
+// A text changed by someone else meanwhile (TextUnchanged). Where the task is
+// edited beside the list, public/js/taskdata.js (updateTask) says discard
+// instead of "close the dialog and open the task again."
 const (
 	msgTaskWasNotObject                   said.Message = "was must be an object"
 	msgTaskTitleChangedWhileEditing       said.Message = "Someone changed this task's title while you were editing it. Copy what you wrote, close the dialog and open the task again."

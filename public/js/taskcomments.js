@@ -74,7 +74,8 @@ followBtn?.addEventListener('click', async () => {
 // The modal's Comments: markdown, a line or several, newest first. They are
 // saved at once through their own routes (not with Save), so a comment is
 // never lost to Cancel. Hidden for a new task. "Write a comment…" shows the field
-// (Ctrl+Enter or Add saves it, Esc or Cancel puts it away); ✎ puts the
+// (Ctrl+Enter or Add saves it, Cancel puts it away, and Esc, but in the panel
+// a text typed); ✎ puts the
 // field in a comment's place, with its text (the opening's editingCid is the
 // comment it edits, null a new one); × deletes one with undo.
 const commentsBox = document.getElementById('task-edit-comments' + app.sfx);
@@ -96,6 +97,7 @@ function renderComments(task) {
   document.getElementById('task-edit-comments-count' + app.sfx).textContent = comments.length || '';
   // The field may be in a comment's place: out of the list while it is redrawn.
   const focused = commentSurface.hasFocus();
+  if (!focused && [commentBox, commentList].some(el => el.contains(document.activeElement))) app.holdKeys();
   commentList.before(commentBox);
   // A comment is its author's: only they edit it, and delete it (its
   // space's owners delete any: MayChangeComment in
@@ -156,9 +158,11 @@ function closeCommentBox() {
   app.syncPanel();
 }
 // Cancel and Esc. Not while a comment is being saved: refused, its text
-// would be nowhere.
+// would be nowhere. In the panel one whose Add waits for a file is dropped.
 function putAway() {
-  if (app.lastOpening().commenting) return;
+  const { commenting, host } = app.lastOpening();
+  if (commenting) return;
+  if (host.keeps) commentWait = null;
   closeCommentBox();
   commentOpenBtn.focus();
 }
@@ -166,24 +170,25 @@ function putAway() {
 function syncCommentAdd() { commentAddBtn.tabIndex = commentSurface.getText().trim() ? 0 : -1; }
 commentSurface.onInput(syncCommentAdd);
 
-// A comment route answered with the task: take it in and redraw. Null
+// A comment of the task written (a new one without cid): the route answers
+// with the task, which is taken in and drawn. Null
 // when it refused, gave no answer (the network gone) or sent the write to
 // the sign-in page (signed out), with a notice
 // ("not deleted" for a DELETE).
-async function commentWrite(url, method, body) {
+async function commentWrite(taskId, method, text, cid) {
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
   let res;
   try {
-    res = await fetch(url, {
+    res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(cid)}` : ''}`, {
       method, headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
+      body: text ? JSON.stringify({ text }) : undefined,
     });
   } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (signedOut(res)) return null;
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
-  if (!updated) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  if (updated?.id !== taskId) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
   const idx = st.tasks.findIndex(t => t.id === updated.id);
   if (idx !== -1) st.tasks[idx] = app.own(updated);
@@ -192,36 +197,40 @@ async function commentWrite(url, method, body) {
   app.refreshOtherInstances(app.instanceId);
   return updated;
 }
-const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
 // Saves what the field holds (a new comment, or the edited one's text) and
 // puts the field away; an empty or unchanged text only puts it away. False
-// when the server refused or gave no answer, or more was typed meanwhile:
-// the field stays, with its text. False too when the dialog was closed
+// when the server refused or gave no answer, null when more was typed
+// meanwhile: the field stays, with its text. False too when the dialog was closed
 // meanwhile: it may be open on another task by now, whose field and Save
 // this one's end leaves alone.
 // A file still uploading into the field: the save waits for its link
 // (commentWait), and goes on if the dialog is closed meanwhile, with the
 // text as it was when Add was pressed (linksFor). A second Add or Save
 // meanwhile saves at once, without the files still uploading. Discard in the
-// panel drops such a comment with the rest.
+// panel drops such a comment with the rest, the field's Cancel there it alone.
+// One pressed while the request is out waits for its end, then saves what was
+// typed on.
 let commentWait = null;
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
   const opening = app.opening();
-  if (opening?.commenting) return false;   // being saved
+  if (opening?.commenting) {
+    const ok = await commentWait.done;
+    return ok === null && app.opening() === opening ? saveComment() : ok;
+  }
   if (commentWait?.opening === opening) { commentSurface.skipUploads(); return commentWait.done; }
   const typed = commentSurface.getText(), cid = app.lastOpening().editingCid;
   const wait = { opening, done: null };
   commentWait = wait;
   const keeps = !!opening?.host.keeps;
   wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(linked => {
-    if (commentWait === wait) commentWait = null;
     if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, cid, linked);
+    if (keeps && commentWait !== wait) return true;   // put away: nothing to save
     // The field put away (Esc) while it waited: saved all the same.
     if (commentBox.hidden) return writeClosed(taskId, cid, linked).then(() => true);
     return writeComment(taskId, opening);
-  });
+  }).finally(() => { if (commentWait === wait) commentWait = null; });
   return wait.done;
 }
 // Add, on its own (the form's Save goes on after its comment).
@@ -244,8 +253,7 @@ const commentTyped = () => !commentBox.hidden
 async function writeClosed(taskId, cid, linked) {
   const text = linked.trim(), comment = editedComment(taskId, cid);
   if (text && comment?.text !== text) {
-    await (comment ? commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(cid)}`, 'PUT', { text })
-      : commentWrite(commentsUrl(taskId), 'POST', { text }));
+    await (comment ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text));
   }
   return false;
 }
@@ -257,9 +265,7 @@ async function writeComment(taskId, opening) {
   app.syncPanel();
   let updated;
   try {
-    updated = comment
-      ? await commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(comment.id)}`, 'PUT', { text })
-      : await commentWrite(commentsUrl(taskId), 'POST', { text });
+    updated = await (comment ? commentWrite(taskId, 'PUT', text, comment.id) : commentWrite(taskId, 'POST', text));
   } finally { opening.commenting = false; }
   if (app.opening() !== opening) return false;
   if (!updated) { if (opening.host.mayFocus()) commentSurface.focus(); return false; }
@@ -270,7 +276,7 @@ async function writeComment(taskId, opening) {
     opening.editingCid ||= updated.comments?.findLast(c => c.text === text)?.id || updated.comments?.at(-1)?.id || null;
     placeCommentBox();
     if (focused) commentSurface.focus();
-    return false;
+    return null;
   }
   const hadFocus = commentBox.contains(document.activeElement);
   closeCommentBox();
@@ -281,8 +287,12 @@ async function writeComment(taskId, opening) {
 // completion's Esc comes first.
 commentSurface.element.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing) return;   // the completion's key
-  // Esc puts the field away, not the modal.
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); putAway(); }
+  // Esc puts the field away, not the modal. In the panel a text typed stays,
+  // and Esc is the panel's (js/taskkeys.js).
+  if (e.key === 'Escape') {
+    if (app.lastOpening().host.keeps && commentSurface.getText().trim() && commentTyped()) return;
+    e.preventDefault(); e.stopPropagation(); putAway();
+  }
 });
 commentOpenBtn.addEventListener('click', () => openCommentBox());
 commentAddBtn.addEventListener('click', addComment);
@@ -300,7 +310,7 @@ commentList.addEventListener('click', async e => {
   if (btn.dataset.commentAction === 'delete') {
     const before = task.comments;
     app.dismissUndo();
-    commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(cid)}`, 'DELETE').then(ok => {
+    commentWrite(taskId, 'DELETE', '', cid).then(ok => {
       if (ok) app.showUndo('Comment deleted', () => {
         const mine = app.opening();
         return app.updateTask(taskId, { comments: before }).then(t => {

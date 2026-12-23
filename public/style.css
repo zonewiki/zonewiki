@@ -846,7 +846,8 @@ main {
    js/taskpanel.js asks whether it is displayed. With less room the list
    stands alone, and a task opens in the dialog; but a panel with something not
    saved (data-unsaved) stays, above the list, until that is saved or
-   discarded. */
+   discarded, and while the focus is in its form: the keys typed there would
+   go to the list. */
 .task-panel { display: none; }
 @media screen {
   .task-panel {
@@ -856,9 +857,9 @@ main {
     border-radius: var(--radius-xl); box-shadow: var(--sheet-shadow);
   }
   .task-panel:not(.task-panel-empty, .task-panel-nofoot), .task-panel[data-unsaved] { padding-bottom: 0; }   /* the foot has it */
-  .tasks-beside:has(> .task-panel[data-unsaved]) { display: flex; flex-direction: column; }
-  .tasks-beside:has(> .task-panel[data-unsaved]) > .page-col { width: 100%; }
-  .task-panel[data-unsaved] { display: block; order: -1; overflow: visible; margin-bottom: 1.5rem; }
+  .tasks-beside:has(> .task-panel[data-unsaved], > .task-panel > .task-edit-form :focus) { display: flex; flex-direction: column; }
+  .tasks-beside:has(> .task-panel[data-unsaved], > .task-panel > .task-edit-form :focus) > .page-col { width: 100%; }
+  .task-panel:where([data-unsaved], :has(> .task-edit-form :focus)) { display: block; order: -1; overflow: visible; margin-bottom: 1.5rem; }
 }
 @media screen and (min-width: 1024px) {
   main.wide:has(> .tasks-beside) {
@@ -868,7 +869,7 @@ main {
   main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: var(--sheet-w); margin-inline: auto; }
   @container tasks (min-width: 60rem) {
     main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: none; margin-inline: 0; }
-    .tasks-beside, .tasks-beside:has(> .task-panel[data-unsaved]) {
+    .tasks-beside, .tasks-beside:has(> .task-panel[data-unsaved], > .task-panel > .task-edit-form :focus) {
       display: grid; grid-template-columns: minmax(0, var(--sheet-w)) minmax(26.25rem, 1fr);
       column-gap: 1.5rem; align-items: start;
     }

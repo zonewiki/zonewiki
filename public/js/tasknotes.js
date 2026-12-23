@@ -7,6 +7,7 @@ import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 import { taskTextPage } from './completion.js';
+import { showNotice } from './taskutil.js';
 
 export function initTaskNotes(app) {
 // The notes are edited as a page is (js/mdedit.js): the formatting bar
@@ -24,7 +25,10 @@ const notesModeBtns = [...app.form.querySelectorAll('[data-notes-mode]')];
 // The server's HTML (renderMd, then defuseHTML) in the preview; a task only
 // read has nothing to tick.
 function drawNotes(rendered) {
+  // A box ticked has the focus and goes with what is drawn anew.
+  const had = notesPreview.contains(document.activeElement);
   putHtml(notesPreview, trusted(rendered));
+  if (had) notesPreview.focus({ preventScroll: true });
   if (app.lastOpening().reads) notesPreview.querySelectorAll('input').forEach(box => { box.disabled = true; });
   highlightIn(notesPreview);
   renderFigures(notesPreview);
@@ -107,24 +111,42 @@ notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.d
 // Ticking a box in the preview ticks the item in the text, recording when
 // as on the card (the field is hidden, so not through its undo; unticking
 // undoes it); the preview redraws with the date chip, keeping the focus.
-notesPreview?.addEventListener('change', async e => {
+// Until it is in the text it isn't saved (the opening's tick): one after the
+// other, as each changes the text the next one is in.
+notesPreview?.addEventListener('change', e => {
   if (!e.target.matches('.task-list-item-checkbox')) return;
-  const idx = [...notesPreview.querySelectorAll('.task-list-item-checkbox')].indexOf(e.target);
-  const value = notesSurface.getText(), mine = app.opening();
-  let shown = notesPreview.zoneMarks;
-  if (!shown) {
-    const got = await renderNotes(value.trim()).catch(() => null);
-    if (app.opening() !== mine) return;
-    shown = got && { text: value.trim(), marks: got.marks };
-  }
-  if (!shown || shown.text !== notesSurface.getText().trim()) { e.target.checked = !e.target.checked; return; }
-  // The preview's text is the field's trimmed: its marks count from there.
-  const lead = value.length - value.trimStart().length;
-  notesSurface.setText(toggleCheckboxText(value, lead + shown.marks[idx]));
+  const box = e.target, idx = [...notesPreview.querySelectorAll('.task-list-item-checkbox')].indexOf(box);
+  const mine = app.lastOpening(), shown = app.opening();
+  const tick = mine.tick = Promise.resolve(mine.tick).then(() => tickBox(shown, box, idx)).finally(() => {
+    if (mine.tick !== tick) return;
+    mine.tick = null;
+    app.syncPanel();
+    app.follow();
+  });
   app.syncPanel();
-  await fetchNotesPreview();
-  if (app.opening() === mine && previewing()) notesPreview.focus({ preventScroll: true });
 });
+// The idx-th box of the opening mine (null: no host shows it); false, and said, where its place in the
+// text can't be told.
+async function tickBox(mine, box, idx) {
+  if (app.opening() !== mine) return false;
+  const text = notesSurface.getText().trim();
+  let shown = notesPreview.zoneMarks;
+  if (shown?.text !== text) {
+    const got = await renderNotes(text).catch(() => null);
+    if (app.opening() !== mine) return false;
+    shown = got && { text, marks: got.marks };
+  }
+  // The preview's text is the field's trimmed: its marks count from there.
+  const value = notesSurface.getText(), at = shown?.text === value.trim() ? shown.marks[idx] : undefined;
+  if (at === undefined) {
+    box.checked = !box.checked;
+    showNotice('The box wasn’t changed. Try again.');
+    return false;
+  }
+  notesSurface.setText(toggleCheckboxText(value, value.length - value.trimStart().length + at));
+  fetchNotesPreview();
+  return true;
+}
 // Tab goes from field to field (Title, Description, Tags, the dates …):
 // the formatting bar's buttons are a click or Ctrl+B/I/K away, not a Tab.
 notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });

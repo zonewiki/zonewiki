@@ -15,7 +15,7 @@ const SEEN_AFTER = 1000;
 export function initTaskPanel(app) {
 const { st } = app;
 const panel = app.appEl?.closest('.tasks-beside')?.querySelector('.task-panel');
-if (!panel) return { follow() {}, syncPanel() {}, showInPanel: () => false };
+if (!panel) return { follow() {}, syncPanel() {}, holdKeys() {}, showInPanel: () => false };
 
 const stateEl = document.getElementById('task-edit-state' + app.sfx);
 const historyEl = document.getElementById('task-edit-history' + app.sfx);
@@ -57,8 +57,17 @@ app.bindKeys(panel);
 // A click on its text is in it as well: the keys after it aren't the list's.
 panel.tabIndex = -1;
 
+// The keys never fall from the panel to the page, where the next Space would
+// complete a task: called before what has the focus in it goes, or is another
+// task's, this gives them to the panel itself, which does nothing with them
+// and brings up no keyboard. A focus elsewhere stays where it is.
+function holdKeys() {
+  if (panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+}
+
 // Its foot: Save and Discard once something isn't saved, Won't do before.
-// Called for what changes the form without an event, too.
+// Called for what changes the form without an event, too. What had the focus
+// may be hidden by now, or off (a button of the foot, a field drawn as words).
 const STATE_WORDS = { file: 'Waiting for a file…', out: 'Saving…' };
 function syncPanel() {
   const state = app.saveState(), { reads, task } = app.lastOpening();
@@ -67,6 +76,8 @@ function syncPanel() {
   stateEl.textContent = STATE_WORDS[state] || '';
   // A request is out: what it saves can't be taken back from here.
   app.cancelBtn.disabled = state === 'out';
+  const el = document.activeElement;
+  if (el.disabled || !el.getClientRects().length) holdKeys();
 }
 app.form.addEventListener('input', syncPanel);
 app.form.addEventListener('change', syncPanel);
@@ -89,14 +100,15 @@ function seeSoon() {
 document.addEventListener('visibilitychange', seeSoon);
 
 // Whether it is on the page: CSS says where (a print's layout is none of it).
-// In a window made narrow it stays while something isn't saved, above the
-// list, and what is typed in is brought into sight.
+// In a window made narrow it stays while something isn't saved or it is typed
+// in, above the list, and what is typed in is brought into sight.
 const displayed = () => panel.getClientRects().length > 0;
 let room = displayed(), width = panel.offsetWidth;
 new ResizeObserver(() => {
   if (matchMedia('print').matches) return;
-  if (panel.offsetWidth !== width && app.unsaved()) {
-    (panel.contains(document.activeElement) ? document.activeElement : panel).scrollIntoView({ block: 'nearest' });
+  const typedIn = panel.contains(document.activeElement);
+  if (panel.offsetWidth !== width && (typedIn || app.unsaved())) {
+    (typedIn ? document.activeElement : panel).scrollIntoView({ block: 'nearest' });
   }
   width = panel.offsetWidth;
   if (displayed() === room) return;
@@ -135,9 +147,12 @@ function follow() {
   if (same && (drawn.was === was || inUse())) return;
   // The same task, changed: it stays where it was scrolled, History as open as it was.
   const top = same ? panel.scrollTop : 0, open = same && historyEl.open;
+  const el = document.activeElement;
+  holdKeys();
   on = false;
   drawn = { id: task.id, was };
   app.openIn(panelHost, task.id);
+  if (same) el.focus({ preventScroll: true });   // where it still is
   historyEl.open = open;
   panel.scrollTop = top;
   seeSoon();
@@ -161,5 +176,5 @@ function showInPanel(id) {
 // is drawn again, for who has it and who follows it.
 loadPeople().then(() => { if (on) { drawn.was = ''; follow(); } });
 
-return { follow, syncPanel, showInPanel };
+return { follow, syncPanel, holdKeys, showInPanel };
 }

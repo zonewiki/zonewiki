@@ -60,6 +60,7 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
  * @property {() => void} syncClosedLink
  * @property {(exceptId: string) => void} refreshOtherInstances
  * @property {() => boolean} busy
+ * @property {() => {host: {keeps?: boolean}}|null} opening
  * @property {(t: Task) => Task} own
  * @property {(ids: string[]) => void} setOwnOrder
  * @property {(t: Task) => boolean} inScope
@@ -381,7 +382,7 @@ async function createTask(data) {
   }
   // A 200 that isn't the task (a proxy's page): as no answer, it may be made.
   const task = made || (res.ok ? await res.json().catch(() => null) : null);
-  if (res.ok && !task) {
+  if (res.ok && !task?.id) {
     unanswered.add(data.id);
     showNotice(NO_ANSWER);
     return null;
@@ -459,7 +460,7 @@ async function updateTask(id, data) {
   if (!res || signedOut(res)) return null;
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
-  if (res.ok && !updated) { showNotice(NO_ANSWER); return null; }
+  if (res.ok && updated?.id !== id) { showNotice(NO_ANSWER); return null; }
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
@@ -481,6 +482,14 @@ async function updateTask(id, data) {
     refreshDueBadge(); refreshClosedCount();
     app.refreshOtherInstances(app.instanceId);
     return updated;
+  }
+  // A text changed by someone else meanwhile, sent from the panel beside the
+  // list: what is typed stays there, and Discard shows the task as it is now.
+  if (res.status === 409 && 'was' in data && app.opening()?.host.keeps) {
+    await noticeFromResponse(res, 'Update rejected', said =>
+      said.replace('close the dialog and open the task again.', 'then discard it to see the task as it is now.'));
+    await refresh().catch(() => {});
+    return null;
   }
   await noticeFromResponse(res, 'Update rejected');
   return null;

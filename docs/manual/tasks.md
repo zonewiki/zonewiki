@@ -189,7 +189,8 @@ On a touch screen, tap once to select and tap again to open.
 In a wide window the Tasks page shows the selected task's details beside the list: description, dates, comments and all.
 Change something there, and **Save** and **Discard** appear at the bottom.
 Until you choose one, the details stay on that task, also when you select another.
-`Esc` takes you back to the list without discarding anything.
+`Esc` takes you back to the list without discarding anything, a comment you are writing included.
+If someone else changed the same text meanwhile, a notice says so: copy what you wrote, and **Discard** shows the task as it is now.
 In a narrower window a task opens in a dialog instead, and so does a new task everywhere.
 
 A task has Title, Description, Tags, List, Due, Start and Importance.

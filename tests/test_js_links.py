@@ -338,13 +338,14 @@ def _tasknotes() -> Path:
     work = _completion().parent
     js = REPO / "public" / "js"
     src = (js / "tasknotes.js").read_text(encoding="utf-8")
-    for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion"):
+    for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion", "taskutil"):
         src = src.replace(f"./{name}.js", f"./{name}.mjs")
     (work / "tasknotes.mjs").write_text(src, encoding="utf-8")
     (work / "surface-markdown.mjs").write_text(
         "export const markdownSurface = (el, opts) => (globalThis.surfaceOpts = opts, { getText: () => 'see [[x]]', focus() {}, fit() {},"
         " element: { hidden: false, offsetHeight: 10, addEventListener() {} } });\n", encoding="utf-8")
     (work / "figures.mjs").write_text("export const renderFigures = () => {};\n", encoding="utf-8")
+    (work / "taskutil.mjs").write_text("export const showNotice = () => {};\n", encoding="utf-8")
     (work / "html.mjs").write_text("export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n", encoding="utf-8")
     (work / "tasktexts.mjs").write_text("".join(
         f"export const {name} = () => {{}};\n" for name in ("highlightIn", "plainHtml", "renderedHtml", "renderTexts", "textKey", "textOf")),

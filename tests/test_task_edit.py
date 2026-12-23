@@ -43,7 +43,7 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
   notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'setReads', 'markSeen', 'fitNotes',
-  'focusFields', 'syncPanel', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
+  'focusFields', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
 const settle = () => new Promise(r => setTimeout(r, 0));
 const save = async () => { app.form.submit({ preventDefault: nothing }); await settle(); };
 const answers = async task => { answer(task); await settle(); };
@@ -208,6 +208,23 @@ def test_a_save_that_throws_brings_the_dialog_back(tmp_path):
         process.on('unhandledRejection', nothing);
         app.updateTask = async () => { throw new Error('no'); };
         app.openEditModal('a'); fields.title = 'typed'; log.length = 0; await save(); out = [log, fields.title];""") == [["sent", "refused"], "typed"]
+
+
+def test_several_tasks_whose_making_throws_bring_the_dialog_back(tmp_path):
+    """As one does, whoever waits for them still waiting; another dialog
+    opened meanwhile is left alone."""
+    back, waiting, other = edited(tmp_path, """
+        process.on('unhandledRejection', nothing);
+        const onCreated = nothing; app.batch = () => ['x', 'y']; app.batchNeeds = () => [];
+        app.saveBatch = () => new Promise((_, no) => { answer = () => no(new Error('no')); });
+        document.getElementById('task-edit-id').value = '';
+        app.openEditModal(null, { titles: ['x', 'y'], onCreated }); log.length = 0; await save();
+        await answers();
+        out = [log.splice(0), app.lastOpening().onCreated === onCreated];
+        await save(); app.openEditModal('b'); log.length = 0; await answers(); out.push(log);""")
+    assert back == ["sent", "refused"]
+    assert waiting
+    assert other == []
 
 
 def test_what_was_discarded_is_never_sent(tmp_path):

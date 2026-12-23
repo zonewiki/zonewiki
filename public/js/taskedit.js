@@ -54,6 +54,7 @@ const newOpening = host => ({
   waits: false,       // a Save waits for its files or its comment
   saving: false,      // a Save is out
   commenting: false,  // a comment is
+  tick: null,         // a box ticked in the description drawn: settled once the text has it (js/tasknotes.js)
   next: null,         // what would leave the form meanwhile: done once all is saved
   // What is known of the task, set by adopt alone:
   task: null,         // as last taken in (null: a new one)
@@ -87,11 +88,11 @@ function adopt(task) {
 const touched = () => Object.keys(changedFields(app.readFields())).length > 0;
 // Whether leaving the form would lose something, in a host that keeps it: a
 // field typed in (a half-typed tag or name counts), a comment, a file still
-// uploading, a save or a comment under way.
+// uploading, a box's tick, a save or a comment under way.
 function unsaved() {
   const mine = opening();
   if (!mine?.host.keeps || !mine.data || mine.reads) return false;
-  return under(mine) || app.notesUploading() || app.commentUploading() || app.commentTyped() || touched();
+  return under(mine) || !!mine.tick || app.notesUploading() || app.commentUploading() || app.commentTyped() || touched();
 }
 const under = mine => mine.waits || mine.saving || mine.commenting;
 // How far a save of it is: '', 'file' (it waits for one: Discard still
@@ -308,34 +309,30 @@ async function saveOpening() {
   }
   return yes;
 }
-// A comment still in its field, saved with the task (after its files), and
-// the description's files; whether mine is still the one shown then.
+// A comment still in its field, saved with the task (after its files), the
+// description's files and a box ticked in it; whether mine is still the one
+// shown then.
 async function waitedFor(mine) {
   mine.waits = true;
   app.syncPanel();
   try {
     if (!await app.saveComment()) return false;
     await app.uploadsDone();
+    if (await mine.tick === false) return false;
   } finally { mine.waits = false; }
   return opening() === mine;
 }
+const tookIt = (mine, task) => { if (opened === mine) mine.host.saved(task); return true; };
 async function sendOpening(mine) {
   // Read again after the wait: a name typed meanwhile is the one saved.
   if (!app.checkAssignee()) return false;
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   const data = app.readFields();
-  const saved = task => { if (opened === mine) mine.host.saved(task); return true; };
   if (app.batch() && !id) {
     // A line for someone else on a private list: as for one task (below),
     // nothing is sent until List names a shared list.
     if (app.batchNeeds(data.assignee).some(Boolean)) return refuseList('A task for someone else needs a shared list');
-    const titles = app.batch(), created = mine.onCreated;
-    mine.onCreated = null;
-    mine.host.sent();
-    const made = await app.saveBatch(titles, data);
-    saved(null);
-    created?.(made);
-    return true;
+    return sendTitles(mine, data);
   }
   if (!id) app.takeShorthand(data);
   if (!data.title) { document.getElementById('task-edit-title' + app.sfx).focus(); return false; }
@@ -353,8 +350,8 @@ async function sendOpening(mine) {
   // notice says so.
   const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
-    if (opened === mine) { mine.onCreated = created; mine.host.refused(); return false; }
-    if (mine.key === null) return false;   // nowhere to bring it back (not reached: several titles are made apart)
+    if (opened === mine) return broughtBack(mine, created);
+    if (mine.key === null) return false;   // nowhere to bring it back (not reached: sendTitles makes several)
     drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     // The panel shows the task by now: it is brought back at once.
     if (id && opened.host.keeps && opened.task?.id === id && openIn(opened.host, id)) return false;
@@ -370,19 +367,32 @@ async function sendOpening(mine) {
   mine.saving = true;
   mine.host.sent();
   app.syncPanel();
-  if (id && !Object.keys(sent).length) return saved(null);
+  if (id && !Object.keys(sent).length) return tookIt(mine, null);
   let task;
   try { task = id ? await app.updateTask(id, sent) : await app.createTask(sent); } catch (e) { refused(); throw e; }
   if (!task) return refused();
   if (id) {
     drafts.delete(id);
     if (opened === mine && mine.host.keeps) takeIn(task, draft.typed);
-    return saved(task);
+    return tookIt(mine, task);
   }
-  saved(task);
+  tookIt(mine, task);
   if (created) created(task); else showMade(task);
   return true;
 }
+// Several new tasks, one per title, however many are made.
+async function sendTitles(mine, data) {
+  const created = mine.onCreated;
+  mine.onCreated = null;
+  mine.host.sent();
+  let made;
+  try { made = await app.saveBatch(app.batch(), data); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
+  tookIt(mine, null);
+  created?.(made);
+  return true;
+}
+// A save that wasn't taken, its opening still the last: as it was.
+function broughtBack(mine, created) { mine.onCreated = created; mine.host.refused(); return false; }
 // Save stops at the List field, which says why.
 function refuseList(why) { app.refuseList(why); return false; }
 // The opening goes on after its save: what was sent is what the form is held
@@ -414,6 +424,7 @@ app.wontDoBtn.addEventListener('click', async () => {
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   if (!id || unsaved()) return;
   if (!opened.host.keeps) opened.host.hide();
+  app.holdKeys();
   app.wontDoBtn.disabled = true;   // once: the panel stays until the answer
   try { await app.markWontDo(id); } finally { app.wontDoBtn.disabled = false; }
 });

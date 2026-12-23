@@ -1030,6 +1030,7 @@ Who only reads the task can type, tick, upload and save nothing there (A task yo
 It follows the selection (`follow`) after every drawing of the list and change of the selection; under a press or a drag it waits, and follows where that is cleared.
 A task counts as seen once it stood there for a second in a tab that is looked at, so `j` through ten tasks has seen none of them.
 Choosing a task leaves the keys the list's; with the focus in the panel (Enter, a click anywhere in it) they are the panel's, and Esc gives them back, what is typed staying.
+They never fall from the panel to the page, where the next Space would complete a task: when what had the focus in it goes (another task shown, the foot's button, a field drawn as words, a comment deleted), the panel itself has it (`holdKeys`) and does nothing with the keys until Esc.
 
 The app has one form, which stands in the dialog or in the panel: two hosts of `js/taskedit.js`, whose head says what one gives.
 Each opening moves the form (`openIn`) and is told from the one before by identity.
@@ -1046,9 +1047,12 @@ Saved or discarded, the panel follows the selection again.
 
 - **While a save is out** the foot says "Saving…" ("Waiting for a file…" while one uploads, when a second Save goes on without it) and Discard is off. The fields can be typed in: what is typed meanwhile is still to be saved, and stays. A row or New chosen meanwhile waits for the end (the opening's `next`).
 - **A save that isn't taken whole** (no title, a name that is no one, a comment or the task refused, no answer) leaves everything as it was typed, and forgets what waited.
-- **A comment typed on while it is saved** goes on as an edit of that comment.
+- **A comment typed on while it is saved** goes on as an edit of that comment. Save pressed meanwhile waits for the comment, then saves the rest.
+- **A box ticked in the description** counts as unsaved at once; where it is in the text is asked of the server, and Save waits for the answer. Without one the box goes back and a notice says "The box wasn’t changed. Try again."
+- **A title or description changed by someone else** is refused (Two people on one task): the list is loaded again, what was typed stays to be copied, and Discard shows the task as it is now.
+- **A comment's Cancel** drops it, also while its Add waits for a file.
 - **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
-- **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded; it is never printed.
+- **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded, and as long as the focus is in one of its fields; it is never printed.
 - **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`).
 
 A change from outside is taken in while nothing is typed, once the field with the focus is left.
@@ -1138,7 +1142,7 @@ Following and pinning the list stay.
 The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `opened` in `js/taskedit.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
 Fields merge that way; a text can't.
-A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy.
+A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list: Saving in the panel).
 Both are compared as the dialog's fields give them, line ends as `\n`, no blanks around the text and no line break in a title: a text the API or a file edited by hand keeps otherwise counts as unchanged. Any other difference is a change, blanks and empty lines within the text too.
 Save closes the dialog before the answer comes; when another dialog has opened by then (or opened and closed again), that one is left alone:
 what was typed is kept in the page's memory (`drafts` in `js/taskedit.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
@@ -1571,9 +1575,10 @@ Hidden for a new task; the list is newest first and as long as it is (the dialog
 Under the heading is a line that looks like an empty field, **Write a comment…** (`.task-comment-open`, a button): a click puts the real field in its place, a text field of a few lines that grows with its text, focused.
 **Alt+C** shows the field too (or goes to it), from anywhere in the modal of a task that has been made.
 Enter starts a new line; **Ctrl+Enter** (or Add) saves the comment at once, not with Save, so Cancel never loses one, and puts the field away; Esc (or the field's Cancel) puts it away without saving, and doesn't close the modal.
+In the details beside the list Esc keeps a text typed, new or changed, and gives the keys back to the list; only an empty or unchanged field is put away.
 The field has the description's markdown helpers (`markdownEditor`): lists go on, `[[` completes pages, Ctrl+B/I/K, a pasted URL asks for its name, a pasted or dropped file is uploaded.
 
-✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast; a delete refused or with no answer leaves the comment in the list, with a notice ("Comment not deleted…").
+✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal; beside the list as above); × deletes it with an undo toast; a delete refused or with no answer leaves the comment in the list, with a notice ("Comment not deleted…").
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
 A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
 Signed out meanwhile (the write sent on to `/login`), a comment's save or delete is not done either: the notice says "You are signed out. Sign in in another tab, then try again here.", as Notifications' does, and the field keeps its text (the list its comment) for another try once signed in.

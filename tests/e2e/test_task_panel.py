@@ -331,6 +331,7 @@ def test_what_changed_is_saved_or_discarded(page, tasks):
     shows(page, "Two")
     saved(page)
     assert stored(page, tasks[1]["id"])["title"] == "Two"
+    page.keyboard.press("Escape")       # the keys were the panel's, whose button went
     page.keyboard.press("Enter")
     expect(title).to_be_focused()
     title.fill("Two, saved")
@@ -548,10 +549,11 @@ def test_a_save_that_doesnt_go_out_keeps_all(page, tasks, why):
     assert (stored(page, tasks[1]["id"]).get("importance") == "high") == (why == "a comment refused")
 
 
+@pytest.mark.parametrize("esc", [False, True])
 @pytest.mark.parametrize("answer", ["taken", "refused"])
-def test_a_comment_typed_on_while_it_is_saved(page, tasks, answer):
-    """The rest becomes an edit of the comment saved; the keys stay the
-    field's, and Esc doesn't put it away before the answer."""
+def test_a_comment_typed_on_while_it_is_saved(page, tasks, answer, esc):
+    """The rest becomes an edit of the comment saved; the caret stays, or,
+    after Esc, the keys the list's: neither puts the field away."""
     pick(page, "Two")
     panel(page).get_by_role("button", name="Write a comment…").click()
     page.keyboard.type("On")
@@ -560,14 +562,15 @@ def test_a_comment_typed_on_while_it_is_saved(page, tasks, answer):
     wait_until(page, lambda: held, settled=False)
     expect(panel(page).get_by_role("button", name="Discard")).to_be_disabled()
     page.keyboard.type(" Saturday")
-    page.keyboard.press("Escape")
+    if esc:
+        page.keyboard.press("Escape")
     held[0].continue_() if answer == "taken" else held[0].fulfill(**REFUSED)
     expect(panel(page).get_by_role("button", name="Discard")).to_be_enabled()
-    expect(task_comment(page).locator).to_be_focused()
+    (expect(task_comment(page).locator).not_to_be_focused if esc else expect(task_comment(page).locator).to_be_focused)()
     task_comment(page).expect_text("On Saturday")
     unsaved(page)
     page.unroute("**/api/tasks/*/comments")
-    page.keyboard.press("Control+Enter")
+    task_comment(page).press("Control+Enter")
     saved(page)
     assert [c["text"] for c in stored(page, tasks[1]["id"])["comments"]] == ["On Saturday"]
 
@@ -668,6 +671,338 @@ def test_a_panel_with_text_stays_as_the_window_narrows(page, tasks, end):
     pick(page, "One")
     page.keyboard.press("Enter")
     expect(page.locator("#task-edit-modal #task-edit-title")).to_have_value("One")
+
+
+def panel_has_keys(page):
+    """The panel itself has the focus: no field (whose keyboard a finger would
+    bring up), and not the page, where Space completes the selected task."""
+    expect(panel(page)).to_be_focused()
+
+
+@pytest.mark.parametrize("comment", ["new", "edited"])
+def test_esc_keeps_a_comment_typed(page, tasks, comment):
+    """The keys go back to the list, the text stays; an empty field, or one
+    with the comment as it was, is put away."""
+    if comment == "edited":
+        page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "On"})
+        page.reload()
+    pick(page, "Two")
+    p, field = panel(page), task_comment(page)
+    leads_in = p.get_by_role("button", name="Write a comment…" if comment == "new" else "Edit comment")
+    leads_in.click()
+    field.expect_text("" if comment == "new" else "On")
+    page.keyboard.press("Escape")
+    expect(field.locator).to_be_hidden()
+    leads_in.click()
+    page.keyboard.type(" Saturday")
+    page.keyboard.press("Escape")
+    expect(field.locator).to_be_visible()
+    expect(field.locator).not_to_be_focused()
+    page.keyboard.press("j")
+    expect(page.get_by_text("save or discard them first")).to_be_visible()
+    unsaved(page)
+    field.press("Control+Enter")
+    wait_until(page, lambda: [c["text"] for c in stored(page, tasks[1]["id"]).get("comments") or []]
+               == ["Saturday" if comment == "new" else "On Saturday"])
+    if comment == "new":
+        return
+    pick(page, "Two")
+    leads_in.click()
+    page.keyboard.type(", no")
+    p.locator("#task-edit-comment-cancel").click()      # the field's Cancel still drops it
+    expect(field.locator).to_be_hidden()
+    saved(page)
+
+
+@pytest.mark.parametrize("field", ["title", "description"])
+def test_what_is_typed_on_doesnt_go_into_the_next_task(page, tasks, field):
+    """Another row is chosen, then the caret is put back into the form and
+    Ctrl+S pressed: the panel goes on to that row, the keys to neither task."""
+    pick(page, "Two")
+    p = panel(page)
+    if field == "description":
+        p.get_by_role("button", name="Edit", exact=True).click()
+    caret = task_notes(page).locator if field == "description" else p.locator("#task-edit-title")
+    caret.click()
+    page.keyboard.type("x")
+    pick(page, "One")
+    caret.click()
+    page.keyboard.press("Control+s")
+    shows(page, "One")
+    panel_has_keys(page)
+    before = page.request.get("/api/tasks").json()
+    page.keyboard.type(" more")
+    page.keyboard.press("Control+s")
+    settle(page)
+    shows(page, "One")
+    assert page.request.get("/api/tasks").json() == before
+    page.keyboard.press("Escape")
+    page.keyboard.press("j")
+    expect(p.locator("#task-edit-title")).not_to_have_value("One")
+
+
+@pytest.mark.parametrize("how", ["Save", "Space on Save", "Discard", "Won't do", "a comment deleted"])
+def test_the_keys_stay_in_the_panel_as_its_button_goes(page, tasks, how):
+    """A second Space would complete the task."""
+    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "On Saturday"})
+    page.reload()
+    pick(page, "Two")
+    p = panel(page)
+    if how == "Won't do":
+        p.get_by_role("button", name=how).click()
+        says(page, SELECT)
+    elif how == "a comment deleted":
+        p.get_by_role("button", name="Delete comment").click()
+        expect(p.locator(".task-comment-text")).to_have_count(0)
+    else:
+        p.locator("#task-edit-title").fill("Two, typed")
+        button = p.get_by_role("button", name=how.split()[-1], exact=True)
+        if how == "Space on Save":
+            button.press("Space")
+        else:
+            button.click()
+        saved(page)
+    panel_has_keys(page)
+    page.keyboard.press("Space")
+    settle(page)
+    assert len(page.request.get("/api/tasks").json()) == (2 if how == "Won't do" else 3)
+
+
+def test_the_panel_takes_no_focus_from_elsewhere(page, tasks):
+    """The filter typed in as a save ends and the panel goes on to another
+    task keeps its caret."""
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Two, typed")
+    go = held_save(page, lambda r: r.continue_())
+    title.press("Control+s")
+    pick(page, "One")
+    find = page.locator("#task-filter-search")
+    page.keyboard.press("/")
+    page.keyboard.type("O")
+    go()
+    shows(page, "One")
+    expect(find).to_be_focused()
+
+
+def test_a_finger_on_save_brings_up_no_keyboard(new_page, wiki):
+    page = new_page(viewport={"width": 1440, "height": 800}, has_touch=True)
+    new(page, "Two")
+    page.goto("/tasks")
+    row(page, "Two").locator(".task-title").tap()
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Two, typed")
+    panel(page).get_by_role("button", name="Save", exact=True).tap()
+    saved(page)
+    panel_has_keys(page)
+
+
+@pytest.mark.parametrize("end", ["typed back", "Ctrl+S"])
+def test_a_narrow_panel_stays_while_it_is_typed_in(page, tasks, end):
+    """Nothing is left to save, and the caret is still in it: it goes once
+    that is elsewhere."""
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.press("End")
+    page.keyboard.type("x")
+    page.set_viewport_size(TABLET)
+    expect(title).to_be_in_viewport()
+    page.keyboard.press("Backspace" if end == "typed back" else "Control+s")
+    saved(page)
+    still(page)
+    page.keyboard.type(" and")
+    expect(title).to_have_value("Two and" if end == "typed back" else "Twox and")
+    expect(title).to_be_focused()
+    page.keyboard.press("Control+s")
+    saved(page)
+    page.keyboard.press("Escape")
+    expect(panel(page)).to_be_hidden()
+    assert len(page.request.get("/api/tasks").json()) == 3
+
+
+@pytest.mark.parametrize("end", ["taken", "refused", "saved", "discarded"])
+def test_a_box_ticked_isnt_lost_to_another_row(page, wiki, end):
+    """Where it is in the text is asked for as it is ticked: until then it
+    isn't saved, and Save waits for it."""
+    t = new(page, "Shed", description="- [ ] nails\n- [ ] screws")
+    new(page, "Other")
+    page.goto("/tasks")
+    pick(page, "Shed")
+    boxes = panel(page).locator("#task-edit-preview input[type=checkbox]")
+    expect(boxes).to_have_count(2)
+    held = []
+    page.route("**/api/render-notes", lambda r: r.fallback() if held else held.append(r))     # the first one
+    boxes.nth(0).click()
+    boxes.nth(1).click()                      # one more while the first is out
+    unsaved(page)
+    pick(page, "Other")
+    expect(page.get_by_text("save or discard them first")).to_be_visible()
+    shows(page, "Shed")
+    if end == "saved":
+        panel(page).get_by_role("button", name="Save", exact=True).click()
+    elif end == "discarded":
+        panel(page).get_by_role("button", name="Discard").click()
+        shows(page, "Other")
+    held[0].abort() if end == "refused" else held[0].continue_()
+    if end == "refused":
+        # The first is told; the second, asked for anew, is taken.
+        expect(page.get_by_text("The box wasn’t changed")).to_have_count(1)
+        expect(boxes.nth(1)).to_be_checked()
+        expect(boxes.nth(0)).not_to_be_checked()
+    if end in ("taken", "refused"):
+        shows(page, "Shed")
+        unsaved(page)
+        panel(page).get_by_role("button", name="Save", exact=True).click()
+    shows(page, "Other")
+    ticked = [line[:5] == "- [x]" for line in stored(page, t["id"])["description"].splitlines()]
+    assert ticked == {"refused": [False, True], "discarded": [False, False]}.get(end, [True, True])
+
+
+def test_a_box_refused_lets_the_panel_go_on(page, wiki):
+    new(page, "Shed", description="- [ ] nails")
+    new(page, "Other")
+    page.goto("/tasks")
+    pick(page, "Shed")
+    held = held_route(page, "**/api/render-notes")
+    box = panel(page).locator("#task-edit-preview input[type=checkbox]")
+    box.click()
+    pick(page, "Other")
+    held[0].abort()
+    expect(page.get_by_text("The box wasn’t changed")).to_be_visible()
+    shows(page, "Other")
+    saved(page)
+
+
+@pytest.mark.parametrize("field", ["title", "description"])
+def test_a_text_changed_elsewhere_is_refused_and_discard_shows_it(page, tasks, field):
+    """The server's own refusal, in the panel's words; what was typed stays."""
+    pick(page, "Two")
+    p = panel(page)
+    if field == "title":
+        text = p.locator("#task-edit-title")
+    else:
+        p.get_by_role("button", name="Edit", exact=True).click()
+        text = task_notes(page).locator
+    text.fill("Mine")
+    page.request.put(f"/api/tasks/{tasks[1]['id']}", data={field: "Theirs"})
+    text.press("Control+s")
+    expect(page.get_by_text(f"Someone changed this task's {field} while you were editing it. "
+                            "Copy what you wrote, then discard it to see the task as it is now.")).to_be_visible()
+    unsaved(page)
+    expect(text).to_have_value("Mine")
+    p.get_by_role("button", name="Discard").click()
+    saved(page)
+    expect(text).to_have_value("Theirs")
+    if field == "description":
+        p.get_by_role("button", name="Edit", exact=True).click()
+    text.fill("Mine again")
+    text.press("Control+s")
+    saved(page)
+    assert stored(page, tasks[1]["id"])[field] == "Mine again"
+
+
+@pytest.mark.task_dialog
+def test_a_text_changed_elsewhere_keeps_the_dialogs_words(page, tasks):
+    pick(page, "Two")
+    page.keyboard.press("Enter")
+    title = page.locator("#task-edit-modal #task-edit-title")
+    title.fill("Mine")
+    page.request.put(f"/api/tasks/{tasks[1]['id']}", data={"title": "Theirs"})
+    title.press("Control+s")
+    expect(page.get_by_text("Copy what you wrote, close the dialog and open the task again.")).to_be_visible()
+    expect(title).to_have_value("Mine")
+
+
+@pytest.mark.parametrize("answer", ["taken", "typed on", "refused"])
+def test_save_waits_for_a_comment_on_its_way(page, tasks, answer):
+    """Add, then Save before its answer: the rest is saved after it."""
+    pick(page, "Two")
+    p = panel(page)
+    p.locator("#task-edit-title").fill("Two, typed")
+    p.get_by_role("button", name="Write a comment…").click()
+    page.keyboard.type("On")
+    held = held_route(page, "**/api/tasks/*/comments")
+    p.get_by_role("button", name="Add", exact=True).click()
+    wait_until(page, lambda: held, settled=False)
+    if answer == "typed on":
+        task_comment(page).locator.press("End")
+        page.keyboard.type(" Saturday")
+    p.get_by_role("button", name="Save", exact=True).click()
+    held[0].fulfill(**REFUSED) if answer == "refused" else held[0].continue_()
+    if answer == "refused":
+        expect(page.get_by_text("Someone changed it.")).to_have_count(1)
+        expect(p.get_by_role("button", name="Discard")).to_be_enabled()
+        unsaved(page)
+        assert stored(page, tasks[1]["id"])["title"] == "Two" and len(held) == 1
+        return
+    saved(page)
+    now = stored(page, tasks[1]["id"])
+    assert (now["title"], [c["text"] for c in now["comments"]]) == ("Two, typed", ["On Saturday" if answer == "typed on" else "On"])
+
+
+def test_a_second_add_keeps_the_new_task_chosen(page, tasks):
+    pick(page, "Two")
+    p = panel(page)
+    p.get_by_role("button", name="Write a comment…").click()
+    page.keyboard.type("On Saturday")
+    held = held_route(page, "**/api/tasks/*/comments")
+    p.get_by_role("button", name="Add", exact=True).click()
+    wait_until(page, lambda: held, settled=False)
+    page.locator("#task-add-btn").click()
+    p.get_by_role("button", name="Add", exact=True).click()
+    held[0].continue_()
+    expect(page.locator("#task-edit-modal")).to_be_visible()
+    assert len(held) == 1
+
+
+@pytest.mark.parametrize("body", ["{}", "[]", '{"ok": true}', "null", ""])
+@pytest.mark.parametrize("what", ["the task", "a comment"])
+def test_an_answer_that_isnt_the_task_is_no_save(page, tasks, what, body):
+    pick(page, "Two")
+    p = panel(page)
+    odd = lambda r: r.fulfill(status=200, content_type="application/json", body=body) if r.request.method != "GET" else r.fallback()  # noqa: E731
+    page.route("**/api/tasks/**", odd)
+    if what == "the task":
+        p.locator("#task-edit-title").fill("Two, typed")
+    else:
+        p.get_by_role("button", name="Write a comment…").click()
+        page.keyboard.type("On Saturday")
+    page.keyboard.press("Control+s")
+    expect(page.get_by_text("Not saved: no answer from Zonewiki" if what == "the task" else "Comment not saved: no answer from Zonewiki")).to_be_visible()
+    unsaved(page)
+    expect(p.locator("#task-edit-state")).to_have_text("")
+    page.unroute("**/api/tasks/**")
+    page.keyboard.press("Control+s")
+    saved(page)
+
+
+@pytest.mark.parametrize("then", ["alone", "another begun", "with Save"])
+def test_a_comments_cancel_drops_it_while_it_waits(page, tasks, then):
+    """Its Add waits for a file: put away, it isn't saved when that is there,
+    nor the next one before its own Add."""
+    pick(page, "Two")
+    p = panel(page)
+    if then == "with Save":
+        p.locator("#task-edit-title").fill("Two, typed")
+    held = start_upload(page, p, "comment")
+    if then == "with Save":
+        page.keyboard.press("Control+s")
+    else:
+        p.get_by_role("button", name="Add", exact=True).click()
+    p.locator("#task-edit-comment-cancel").click()
+    if then == "another begun":
+        p.get_by_role("button", name="Write a comment…").click()
+        page.keyboard.type("Another")
+    held[0].continue_()
+    if then == "another begun":
+        expect(task_comment(page).locator).to_have_value(re.compile(r"one\.txt"))      # it is uploaded
+        settle(page)
+        unsaved(page)
+    else:
+        saved(page)
+    now = stored(page, tasks[1]["id"])
+    assert not now.get("comments")
+    assert now["title"] == ("Two, typed" if then == "with Save" else "Two")
 
 
 def test_a_change_from_outside_waits_for_the_field_to_be_left(page, tasks):
@@ -850,12 +1185,12 @@ def test_f2_in_a_dialog_only_read_changes_nothing(page, wiki, monkeypatch, width
     ticks = modal.locator("#task-edit-preview input[type=checkbox]")
     expect(ticks).to_have_count(2)
     page.keyboard.press("F2")
-    field = modal.locator("#task-edit-desc")
+    field = task_notes(modal).locator
     expect(field).to_be_visible()
     expect(field).not_to_be_editable()
     field.click()
     page.keyboard.type("more")
-    expect(field).to_have_value(text)
+    task_notes(modal).expect_text(text)
     with page.expect_response("**/api/render-notes"):
         page.keyboard.press("F2")
     expect(field).to_be_hidden()
@@ -877,7 +1212,7 @@ def test_a_field_only_read_uploads_nothing_and_asks_no_links_name(page, wiki, mo
     in_dialog(page, "Paint")
     title.evaluate(PASTE, url)
     page.keyboard.press("F2")
-    field = page.locator("#task-edit-desc")
+    field = task_notes(page).locator
     expect(field).to_be_visible()
     field.evaluate(PASTE, url)
     expect(asks).to_be_hidden()
@@ -886,7 +1221,7 @@ def test_a_field_only_read_uploads_nothing_and_asks_no_links_name(page, wiki, mo
     with page.expect_response("**/api/render-notes"):      # one later than an upload's would be
         page.keyboard.press("F2")
     assert sent == []
-    expect(field).to_have_value("Two coats")
+    task_notes(page).expect_text("Two coats")
 
 
 def test_sharing_mode_has_the_panel_as_the_dialog(page, tasks):
