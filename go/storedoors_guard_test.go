@@ -188,8 +188,10 @@ var storeForMainTests = []string{"DBName"}
 // storeForSQLiteTests: what a door's test built only with the tag
 // sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name
 // of store beside storeForDoors: such a test runs its package on the
-// SQLite store, so it sets the opener (UseStore, Opener) and finds the database's file (DBName). Its package's
-// code may not, nor a test every build runs.
+// SQLite store, so it sets the opener (UseStore, Opener) and finds the
+// database's file (DBName). Its package's code may not, nor a test every
+// build runs. Any test may set and ask for the opener through storetest,
+// which this list doesn't reach; product code may not import that.
 var storeForSQLiteTests = []string{"UseStore", "Opener", "DBName"}
 
 // storeLayerFolders: the store and the layers above it, which hold the

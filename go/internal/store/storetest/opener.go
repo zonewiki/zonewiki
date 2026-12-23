@@ -21,8 +21,10 @@ func UseStore(o *store.Opener) {
 
 // OpenerInUse: the opener UseStore set, nil for the git store: for a test
 // that puts it back at its end, wraps it, or changes a wiki's database by
-// hand through a handle of its own. It panics where the store was set
-// past UseStore: the answer would be another store than the tests run on.
+// hand through a handle of its own. It panics where store.UseStore, past
+// this package, changed the wikis from git's store to an opener's or back:
+// the answer would be another store than the tests run on. One opener set
+// there over another goes unseen.
 func OpenerInUse() *store.Opener {
 	if (inUse != nil) != KeptWhole() {
 		panic("storetest: the store was set by store.UseStore: a test sets it by storetest.UseStore")
