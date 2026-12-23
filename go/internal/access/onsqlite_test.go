@@ -22,19 +22,7 @@ import (
 // other than git's, since what it looks at only a disk or git has (why).
 func accessOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
-}
-
-// accessNotYetOnSQLite: the test skipped where the wiki is kept in a store
-// other than git's, since Zonewiki doesn't yet do there what it checks
-// (why: the gap, and the piece that owes it).
-func accessNotYetOnSQLite(t testing.TB, why string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("not yet on this store: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // accessByHand: text put at rel (nil: removed) as a hand does it, outside

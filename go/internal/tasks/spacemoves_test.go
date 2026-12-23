@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +10,8 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -250,14 +254,33 @@ func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 	}
 }
 
+// movedOutRead: the text of the file at path (absolute) as a hand reads
+// it: on the disk, or from the SQLite store's database through a handle
+// of its own that takes any name, as the wiki's own rules give no
+// movedout.json. The test fails where it can't be read.
+func movedOutRead(t *testing.T, cn *Tasks, path string) string {
+	t.Helper()
+	if !storetest.KeptWhole() {
+		return string(must(os.ReadFile(path)))
+	}
+	all := func(string) bool { return true }
+	s := must(storetest.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false))
+	defer s.(io.Closer).Close()
+	f := must(s.Files().Open(t.Context(), storeRel(cn, path)))
+	defer f.Close()
+	return string(must(io.ReadAll(f)))
+}
+
 // A _tasks/movedout.json left in a space by moves of before is read by no
 // write: a list's rename, a task's move out of the space, a list's move
 // and a list deleted into another space go through (asked first), whether
 // the file lists a thousand entries or can't be read at all, and it is
 // left as it was.
-func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
-	storeNotYet(t, "a space's movedout.json is read back neither on disk nor through the store's Files; owed b6-8b3c (task files)")
-	t.Parallel()
+func TestAMovedOutFileLeftFromBeforeStopsNoMoveOnEveryStore(t *testing.T) {
+	onEachStore(t, movedOutFileStopsNoMove)
+}
+
+func movedOutFileStopsNoMove(t *testing.T) {
 	entry := `{"id":"e","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":[{"id":"x","title":"Sow"}]}`
 	full := `{"entries":[` + strings.Repeat(entry+",", 999) + entry + `]}`
 	for name, left := range map[string]string{"full": full, "unreadable": "{not json"} {
@@ -284,7 +307,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if _, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
-			if raw := storeFile(t, cn, path); raw != left {
+			if raw := movedOutRead(t, cn, path); raw != left {
 				t.Errorf("the file was written: %.80s", raw)
 			}
 		})

@@ -1,6 +1,8 @@
 package storetest
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"zonewiki/internal/store"
 )
@@ -26,3 +28,28 @@ func TestTheOpenerATestSetIsReadBack(t *testing.T) {
 	}()
 	OpenerInUse()
 }
+
+// OnDiskOnly and NotYet skip a test where one store keeps the wiki, saying
+// why, and let it run on git's. Not parallel: the opener is the process's.
+func TestTheSkipsGoByTheStoreInUse(t *testing.T) {
+	before := OpenerInUse()
+	t.Cleanup(func() { UseStore(before) })
+	for _, o := range []*store.Opener{nil, {}} {
+		UseStore(o)
+		for name, skip := range map[string]func(testing.TB, string){"OnDiskOnly": OnDiskOnly, "NotYet": NotYet} {
+			tb := &skipsTB{TB: t}
+			if skip(tb, "its reason"); (tb.said != "") != KeptWhole() || KeptWhole() && !strings.HasSuffix(tb.said, ": its reason") {
+				t.Errorf("%s, kept whole %v: skipped with %q", name, KeptWhole(), tb.said)
+			}
+		}
+	}
+}
+
+// skipsTB: a TB that notes what a Skip says in place of skipping.
+type skipsTB struct {
+	testing.TB
+	said string
+}
+
+func (s *skipsTB) Helper()          {}
+func (s *skipsTB) Skip(args ...any) { s.said = fmt.Sprint(args...) }

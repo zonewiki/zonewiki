@@ -342,9 +342,7 @@ func storeLand[S string | *string](t testing.TB, cn *Shared, user, message strin
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // storeText: the address of a copy of s, a text for storeLand.

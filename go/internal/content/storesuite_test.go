@@ -19,26 +19,14 @@ import (
 // store's files on disk, or, under the tag sqlitestore, the SQLite store
 // (storetest.OpenerInUse()). Content can't import wikitest (it imports the wiki,
 // which imports content), so these are its copies of wikitest's
-// LandTexts, ByHand, OnDiskOnly and NotYetOnSQLite, and what its tests
+// LandTexts, ByHand and OnDiskOnly, and what its tests
 // read back through the store.
 
 // storeOnDiskOnly: the test skipped on a store other than git's, since
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
-}
-
-// storeNotYet: the test skipped on a store other than git's, since
-// Zonewiki doesn't yet do there what it checks (why: the gap, and who
-// owes it; wikitest.NotYetOnSQLite).
-func storeNotYet(t testing.TB, why string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("not yet on this store: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // storeLand: texts (rel to text; a nil *string removes) landed as user's

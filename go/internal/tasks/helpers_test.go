@@ -269,11 +269,13 @@ func fileText(t *testing.T, path string) string {
 	return string(b)
 }
 
-// foldersOnStores: run on a content kept in git's store and, under the
-// tag sqlitestore, in the SQLite store (storetest.OpenerInUse() with
-// writersSQLiteOpen, put back after),
-// alice its user, the space garden hers. Not parallel: storetest.OpenerInUse() is the process's.
-func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
+// onEachStore: run with git's store in use and, under the tag sqlitestore,
+// with the SQLite store (storetest.OpenerInUse() with writersSQLiteOpen,
+// put back after), for a test that makes its own wiki. Tasks'
+// tests are on git's store in either build, so a name with SQLite puts
+// none on it. Not parallel: storetest.OpenerInUse() is the
+// process's.
+func onEachStore(t *testing.T, run func(t *testing.T)) {
 	for _, name := range []string{"git", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
 			if name == "sqlite" {
@@ -284,13 +286,21 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 				storetest.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
 				t.Cleanup(func() { storetest.UseStore(before) })
 			}
-			cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
-			withUsers(t, cn, "alice")
-			writeSpace(t, cn, "garden", "members = alice:owns\n")                                   // a space's folder a task's files may go to
-			storeLand(t, cn, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
-			run(t, cn)
+			run(t)
 		})
 	}
+}
+
+// foldersOnStores: run on a content on each store (onEachStore), alice its
+// user, the space garden hers.
+func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
+	onEachStore(t, func(t *testing.T) {
+		cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
+		withUsers(t, cn, "alice")
+		writeSpace(t, cn, "garden", "members = alice:owns\n")                                   // a space's folder a task's files may go to
+		storeLand(t, cn, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
+		run(t, cn)
+	})
 }
 
 // foldersRefused: err is a refusal of the kind k.
@@ -1140,23 +1150,11 @@ func storeMirror(t testing.TB, cn *Tasks, rels ...string) {
 	storeLandByHand(t, cn, "", "", writes)
 }
 
-// storeNotYet: the test skipped on a store other than git's, since
-// Zonewiki doesn't yet do there what it checks (why: the gap, and who
-// owes it; wikitest.NotYetOnSQLite).
-func storeNotYet(t testing.TB, why string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("not yet on this store: " + why)
-	}
-}
-
 // storeOnDiskOnly: the test skipped on a store other than git's, since
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // storeOneAfter: the wiki's history holds one version after head, as its

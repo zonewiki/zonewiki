@@ -1,20 +1,25 @@
 package tasks
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // A start files no task of an ended space, nor of one whose file can't be
 // read (whether it is ended isn't known): a hand-written task file there,
 // which a start writes again in Zonewiki's format in an open space, is
 // left as it is until Restore.
-func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
-	storeNotYet(t, "a start's filing of tasks is read from the task files on disk; owed b6-8b3c")
-	t.Parallel()
+func TestAStartFilesNothingOfAClosedSpaceOnEveryStore(t *testing.T) {
+	onEachStore(t, startFilesNothingOfAClosedSpace)
+}
+
+func startFilesNothingOfAClosedSpace(t *testing.T) {
 	rel := layouttest.TasksFile(layouttest.Space("garden"), "x")
 	for _, c := range []struct {
 		name, file string
@@ -31,8 +36,8 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		cn.TakeSpacesNow()
 		_ = os.Remove(cn.TasksCheckedPath())
 		cn.SetUpTasks()
-		got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, rel))
-		if filed := string(got) != ownerHoldsOneTask; filed != c.filed {
+		got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, rel))
+		if filed := got != ownerHoldsOneTask; filed != c.filed {
 			t.Errorf("%s: filed %v: %s", c.name, filed, got)
 		}
 		if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
@@ -57,10 +62,27 @@ func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 }
 
 // tasksHolding: the files under dir (in cn's data) whose text holds what;
-// a walk or a read that fails fails the test rather than counting as none.
+// in the wiki's store, where one keeps it whole. A walk or a read that
+// fails fails the test rather than counting as none.
 func tasksHolding(t *testing.T, cn *Tasks, dir, what string) []string {
 	t.Helper()
 	var held []string
+	if storetest.KeptWhole() {
+		var rels []string
+		if err := cn.FileStore().Entries(context.Background(), storage.Under(dir), func(e storage.Entry) bool { rels = append(rels, e.Rel); return true }); err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range rels {
+			text, ok := storeRead(cn, rel)
+			if !ok {
+				t.Fatalf("%s can't be read", rel)
+			}
+			if strings.Contains(text, what) {
+				held = append(held, rel)
+			}
+		}
+		return held
+	}
 	err := filepath.WalkDir(filepath.Join(cn.Cfg.Data, dir), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err

@@ -98,6 +98,7 @@ var testHomeFixtures = map[string]bool{
 	"internal/access testAccess": true,
 	"internal/store testStore":   true, "internal/store NewIn": true, "internal/store New": true,
 	"internal/store/storetest KeptWhole": true, "internal/store/storetest OpenerInUse": true, "internal/store/storetest UseStore": true,
+	"internal/store/storetest OnDiskOnly": true, "internal/store/storetest NotYet": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
 }
 

@@ -183,8 +183,8 @@ func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 func TestStrayMarks(t *testing.T) {
 	// On another store StrayMarks lists nothing: its rules (pageRules,
 	// UserMarkPlaced) refuse a "~" out of place, so none is ever landed
-	// there; whether this test then checks the refusal instead is open.
-	accessNotYetOnSQLite(t, "StrayMarks walks the disk (StartWalk); the store refuses a \"~\" out of place, so it can only be empty there: open whether to test the refusal instead")
+	// there.
+	accessOnDiskOnly(t, "StrayMarks walks the disk (StartWalk); another store refuses a \"~\" out of place")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/notes/a~b": "# A\n", "main/~drafts/x": "# X\n", "main/~drafts/y": "# Y\n",
 		"~/alice/home/x": "# X\n", "~/alice/home/~scratch": "# S\n", "main/private/alice/~scratch": "# S\n", "main/deep/~sub/more/z": "# Z\n"})

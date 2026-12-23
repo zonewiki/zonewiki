@@ -1440,23 +1440,11 @@ func storeMirror(t testing.TB, cn *Pages, rels ...string) {
 	storeLandByHand(t, cn, "", "", writes)
 }
 
-// storeNotYet: the test skipped on a store other than git's, since
-// Zonewiki doesn't yet do there what it checks (why: the gap, and who
-// owes it; wikitest.NotYetOnSQLite).
-func storeNotYet(t testing.TB, why string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("not yet on this store: " + why)
-	}
-}
-
 // storeOnDiskOnly: the test skipped on a store other than git's, since
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // storePage: the file rel as the wiki's store has it ("" where it has

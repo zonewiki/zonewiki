@@ -404,7 +404,5 @@ func searchNewTask(t *testing.T, wk *searchWiki, user, title string, private boo
 // sqlitestore), since what it looks at only a disk has (why).
 func searchOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }

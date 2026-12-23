@@ -149,7 +149,7 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 // a 16 MiB upload is within 4 MiB of what it does for a 1 KiB one (git
 // compares and streams them).
 func TestUndoLandingHoldsNoCopy(t *testing.T) {
-	storeNotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
+	storetest.NotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
 	alloc := func(size int) uint64 {
 		cn := importOpContent(t)
 		upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")

@@ -35,14 +35,6 @@ func TestByHandPutsAPageInTheWikisStore(t *testing.T) {
 		defer func() { skipped = t.Skipped() }()
 		OnDiskOnly(t, "a test of OnDiskOnly")
 	})
-	notYet := false
-	t.Run("not yet", func(t *testing.T) {
-		defer func() { notYet = t.Skipped() }()
-		NotYetOnSQLite(t, "a test of NotYetOnSQLite")
-	})
-	if notYet != (storetest.KeptWhole()) {
-		t.Errorf("NotYetOnSQLite skipped %v with another store %v", notYet, storetest.KeptWhole())
-	}
 	if skipped != (storetest.KeptWhole()) {
 		t.Errorf("OnDiskOnly skipped %v with another store %v", skipped, storetest.KeptWhole())
 	}

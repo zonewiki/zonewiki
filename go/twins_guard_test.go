@@ -463,10 +463,9 @@ func testFilesDecls(t *testing.T, dir string) map[string]string {
 // accessHelperTwins: each copy in onsqlite_test.go by its name there, and
 // its twin's name in wikitest.
 var accessHelperTwins = map[string]string{
-	"accessOnDiskOnly":     "OnDiskOnly",
-	"accessNotYetOnSQLite": "NotYetOnSQLite",
-	"accessByHand":         "ByHand",
-	"accessLandTexts":      "LandTexts",
+	"accessOnDiskOnly": "OnDiskOnly",
+	"accessByHand":     "ByHand",
+	"accessLandTexts":  "LandTexts",
 }
 
 // accessOwnHelpers: onsqlite_test.go's helpers that are no copy, and why.

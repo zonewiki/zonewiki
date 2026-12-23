@@ -300,7 +300,5 @@ func spacesEntriesUnder(t *testing.T, wk *spacesTestWiki, rel string) []string {
 // a wiki kept as files on disk has what it checks (why).
 func spacesOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }

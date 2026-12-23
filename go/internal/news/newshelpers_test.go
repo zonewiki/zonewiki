@@ -343,9 +343,7 @@ func (s *newsSMTP) mailsSent() (int, string) {
 // sqlitestore), since what it looks at only a disk has (why).
 func newsOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
+	storetest.OnDiskOnly(t, why)
 }
 
 // newsConfigOn: newsConfig's settings file text put on wk, as the wiki's configWikiOn.

@@ -1,9 +1,13 @@
 // Which store the tests' wikis are kept in, set and asked: the build's
-// opener, for tests alone. What turns a wiki's git on is in storetest.go.
+// opener, for tests alone, and the skips that go by it. What turns a
+// wiki's git on is in storetest.go.
 
 package storetest
 
-import "zonewiki/internal/store"
+import (
+	"testing"
+	"zonewiki/internal/store"
+)
 
 // inUse: the opener a test set (UseStore), nil for the git store. Kept
 // here, for tests alone: package store hands its opener to nobody, since
@@ -36,3 +40,24 @@ func OpenerInUse() *store.Opener {
 // (store.Store.KeptWhole, which is the build's store alone and so the same
 // of every wiki): for a test with no wiki yet.
 func KeptWhole() bool { return new(store.Store).KeptWhole() }
+
+// OnDiskOnly: the test skipped where the wiki is kept in one store
+// (KeptWhole), since what it looks at only a wiki kept as files on disk,
+// or git, has (why).
+func OnDiskOnly(t testing.TB, why string) {
+	t.Helper()
+	if KeptWhole() {
+		t.Skip("only a wiki kept as files on disk has it: " + why)
+	}
+}
+
+// NotYet: the test skipped where the wiki is kept in one store
+// (KeptWhole), since Zonewiki doesn't yet do there what it checks (why:
+// the gap, and who owes it). Not for what only a disk or git has
+// (OnDiskOnly): each of these is a gap to close.
+func NotYet(t testing.TB, why string) {
+	t.Helper()
+	if KeptWhole() {
+		t.Skip("not yet on this store: " + why)
+	}
+}

@@ -139,7 +139,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 // landing's staging, and under the race detector, which empties a
 // sync.Pool at random, the regexps' buffers made anew) is in both.
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
-	storeNotYet(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
+	storetest.NotYet(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
 	small, big := copiesMoveTakes(t, 1), copiesMoveTakes(t, 1<<20)
 	// A file held whole would add 16 MiB alone.
 	if big-small > 8<<20 {
