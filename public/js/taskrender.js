@@ -107,7 +107,12 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // nor By list, where its section does.
   const listChip = listRef && listRef !== app.initList && !(st.activeView === 'plan' && st.cut === 'list')
     ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(listRef)}</a>` : '';
-  const tagList = (task.tags || []).map(t => html`<span class="task-tag">#${t}</span>`);
+  // A click on a tag filters the list by it (tasks.js), but not where the
+  // list has no filter: Updates with few cards (js/updates.js: data-few).
+  const filters = !!app.filterSearch && !app.appEl.closest('[data-few]');
+  const tagList = (task.tags || []).map(t => filters
+    ? html`<span class="task-tag task-tag-filter" data-tag="${t}" title="Filter by #${t}">#${t}</span>`
+    : html`<span class="task-tag">#${t}</span>`);
   const tags = listChip || tagList.length ? html`${listChip}${tagList}` : '';
   const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">${named('repeats', 'Repeats')}</span>`
     : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">${named('keep', 'Comes back when ticked off')}</span>` : '';
@@ -474,7 +479,7 @@ function wireListHandlers(was) {
     el.addEventListener('dblclick', e => {
       // Touch: two taps select and open (the tap handler), never more.
       if (st.lastPointerType === 'touch' || st.selectMode) return;
-      if (e.target.closest('input, button, a, label, .task-clickable-date')) return;
+      if (e.target.closest('input, button, a, label, .task-clickable-date, .task-tag-filter')) return;
       window.getSelection()?.removeAllRanges();
       app.openEditModal(el.dataset.id);
     });
@@ -512,6 +517,7 @@ function wireListHandlers(was) {
     el.addEventListener('mousedown', e => {
       if (st.selectMode || e.target.closest('input, button, a, .task-checkbox')) return;   // selecting: the click toggles
       const id = el.dataset.id;
+      if (app.onTag(e)) return;   // the click filters; a drag needs no selection
       if (e.button !== 0 && st.selectedIds.has(id)) return;
       if (e.shiftKey && st.selectedId) { e.preventDefault(); app.extendSelection(id); }
       else if (e.ctrlKey || e.metaKey) { e.preventDefault(); app.toggleSelection(id); }
@@ -526,7 +532,7 @@ function wireListHandlers(was) {
     // (Touch: the tap handler in tasks.js.)
     el.addEventListener('click', e => {
       if (st.lastPointerType === 'touch' || st.selectMode || e.shiftKey && st.selectedId || e.ctrlKey || e.metaKey) return;
-      if (e.target.closest('input, button, a, label, .task-clickable-date, .enlargeable')) return;
+      if (app.onTag(e) || e.target.closest('input, button, a, label, .task-clickable-date, .enlargeable')) return;
       const id = el.dataset.id;
       if (!app.unsaved() && st.selectedIds.size === 1 && st.selectedId === id) return;   // the press chose it
       st.pressedCard = el;

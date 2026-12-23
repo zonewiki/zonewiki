@@ -185,9 +185,37 @@ function orderMoves(order, moved) {
   return out;
 }
 
+// The parts of a filter word, as written: `a|b` is a and b, `a\|b` one.
+const filterParts = w => w.match(/(?:\\\||[^|])+/g) || [];
+// What a part names, lower case, and a tag as a part says it.
+const partName = (p, sigil) => (p.startsWith(sigil) ? p.slice(1) : p).replace(/\\\|/g, '|').toLowerCase();
+const tagPart = tag => tag.replace(/\|/g, '\\|');
+
+// The filter (its chips, whole words, and the text typed after them) made to
+// require the tag: { chips, text }, null where it does already. A word that
+// leaves the tag out (`-#a`, `-#a|b`) lets go of it alone; one that asks for
+// either of several (`#a|b`) doesn't require it, and stays beside the new chip.
+/** @param {string[]} chips @param {string} text @param {string} tag */
+function requireTag(chips, text, tag) {
+  const want = tag.toLowerCase();
+  const without = w => {
+    if (!w.startsWith('-#')) return w;
+    const parts = filterParts(w.slice(1)), left = parts.filter(p => partName(p, '#') !== want);
+    if (left.length === parts.length) return w;
+    return left.length ? '-#' + left.join('|').replace(/^#/, '') : '';
+  };
+  const cut = words => words.map(without).filter(Boolean);
+  const typed = text.split(/\s+/).filter(Boolean), kept = cut(chips), left = cut(typed);
+  const same = [...kept, ...left].join(' ') === [...chips, ...typed].join(' ');
+  const required = parseFilter([...kept, ...left].join(' ')).tagGroups.some(g => g.every(t => t === want));
+  if (same && required) return null;
+  return { chips: required ? kept : [...kept, '#' + tagPart(tag)], text: same ? text : left.join(' ') };
+}
+
 // The tasks' single filter field: words starting with '#' filter by tag, the
 // rest is a text search over title + description. Separate tag words must
-// all match (`#a #b`); a pipe inside one word means any of them (`#a|b`).
+// all match (`#a #b`); a pipe inside one word means any of them (`#a|b`),
+// and `\|` is a pipe of the tag's own (filterParts, tagPart).
 // A word starting with '-#' excludes its tags (`-#mary`, `-#a|b`: neither).
 // `!high` (or `!`) and `!low` filter by importance.
 // With `people` ({ me, users }, the signed-in user and the Set of users a
@@ -222,7 +250,7 @@ function parseFilter(q, people, home = '', today = '') {
   const fromOf = w => w.replace(/^from:/i, '').split('|').map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
   const listsOf = w => w.replace(/^list:/i, '').split('|').map(listWord).filter(Boolean)
     .map(n => n === 'inbox' || n === 'none' ? n : listAddress(n, home));
-  const partsOf = (w, sigil) => w.split('|').map(t => (t.startsWith(sigil) ? t.slice(1) : t).toLowerCase()).filter(Boolean);
+  const partsOf = (w, sigil) => filterParts(w).map(p => partName(p, sigil)).filter(Boolean);
   const tagsOf = w => partsOf(w, '#');
   const users = !!people?.users;
   let importance = '';
@@ -1262,7 +1290,7 @@ function mergeOpened(base, seen, typed, now, sent) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, checkTab, checkTabs, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,

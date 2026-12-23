@@ -242,6 +242,7 @@ Click the funnel above the list (or press `/`) and type to narrow the list.
 The filter field closes when you click elsewhere, press `Esc` or click the funnel again, and the filter then stands above the list as text: click it to change it, or its **×** to clear it.
 The funnel stays marked while a filter of yours is on.
 On a wiki page, the name of the task list shown stands there too, in grey, and the tags or people it is limited to: the page sets them, so they have no **×**.
+Clicking a tag on a task adds it to the filter; on a phone, tap the task first, then its tag.
 
 These words filter:
 

@@ -595,6 +595,10 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   font-size: var(--text-xs); padding: .1rem .2rem;
   border-radius: var(--radius-s); color: var(--muted);
 }
+/* A click filters the list by it: said only under the pointer, as a list's
+   chip says that it is a link. Selecting, a click is the card's. */
+.tasks-app:not(.tasks-selecting) .task-tag-filter { cursor: pointer; }
+@media (hover: hover) { .tasks-app:not(.tasks-selecting) .task-tag-filter:hover { text-decoration: underline; } }
 
 /* Who has the task: a plain word like its tags,
    your own name stronger, a name that can no longer be given tasks struck

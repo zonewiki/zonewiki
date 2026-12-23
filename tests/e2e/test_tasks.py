@@ -3244,7 +3244,7 @@ def test_a_cards_list_comes_first_and_marked(page, wiki):
     look = "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]"
     assert el.evaluate(look) == plain.evaluate(look)
     assert el.get_attribute("title") == "List"
-    assert not plain.get_attribute("title")
+    assert plain.get_attribute("title") == "Filter by #dairy"
     # The dialog's Tags are its tags alone: the list has its own field.
     modal = open_edit(page, "Oat milk")
     chips = modal.locator(".tag-chip")

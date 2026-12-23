@@ -941,7 +941,7 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 |------|-------|
 | text | the tasks with it in their title or description |
 | `#word` | the tasks with that tag; several `#words` must all match |
-| `#a\|b` | the tasks with either tag |
+| `#a\|b` | the tasks with either tag; a pipe that is part of a tag is written `\\|` |
 | `-#word` | the tasks without that tag (`-#a\|b`: with neither) |
 | `list:shop` | the tasks in that list, by its address (`list:recipes/todo`, `list:private/todo`, `list:main/shop`; a plain name is the main space's, in a page's embed its page's space's: `TasksCore.parseFilter`'s `home`, `data-list-home`); `list:a\|b` either; a list is no tag, so `#shop` doesn't find it, and a list word is cleaned as a list's name (`CleanList`, the browser's `listWord`): a `#` is no part of an address, so `list:#shop` is `list:shop`, hyphens at its ends go (`list:shop-`), a slash with no space before it leaves a plain name (`list:/shop` is `list:shop`, as `ParseListAddress` reads it), and `list:#` and `list:main/` name no list and find nothing (`-list:main/` leaves nothing out), in the server's filter and the browser's alike, and on Closed, which the server filters as the browser sends it (`filterAddresses`) |
 | `-list:shop` | the tasks not in it |
@@ -970,6 +970,15 @@ While it holds something of yours (text, or a chip the page didn't set) an **×*
 Typing a `#word` (or `-#word`) suggests tags of the tasks the other tag words leave visible (free text is ignored for this).
 Embed `tag=`/`?tag=` become a query via `TasksCore.tagParamToQuery`, and `/tasks?from=me` arrives as that word.
 New tasks get the filter's single tags.
+
+#### A click on a tag
+
+A click on a tag of a card adds it to that list's filter as a chip (`filterByTag` in `js/taskchips.js`), beside the words there, and chooses no task; the field stays closed, and the filter's line says it.
+A tag the filter requires already changes nothing; one it leaves out (`-#a`, `-#a|b`) is taken out of that word first; beside a choice (`#a|b`) the tag comes as a word of its own, which narrows the choice to it (`TasksCore.requireTag`).
+By touch it is as with the card's list: the first tap selects the card, a tap on a tag of the selected card filters.
+Shift+click and Ctrl+click select cards there as elsewhere on the card, and a card is dragged by its tags too.
+A tag is underlined only under the pointer (its tooltip "Filter by #a") and is no stop of the Tab key: the keyboard's way is `#`, which opens the field and suggests the tags.
+Who only reads a list filters it so too; where a list has no filter (Updates with few cards) its tags are plain words.
 
 #### Tag chips
 

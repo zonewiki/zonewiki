@@ -407,8 +407,27 @@ listEl.addEventListener('click', e => {
   e.stopPropagation();
   toggleSelection(card.dataset.id);
 }, true);
+// A press or click on a card's tag that is the tag's, not the card's: with the
+// mouse a plain one (Shift and Ctrl select cards), by touch one on the
+// selected card, as on the card's list (below).
+app.onTag = e => e.button === 0 && !!e.target.closest('.task-tag-filter') &&
+  (st.lastPointerType === 'touch' ? pressedSelected : !(e.shiftKey || e.ctrlKey || e.metaKey));
+// It filters the list, which moves the cards: the second click of a double
+// one would land on whatever is under the pointer then, and does nothing.
+let tagClicked = false;
+for (const type of ['mousedown', 'click', 'dblclick']) {
+  listEl.addEventListener(type, e => {
+    if (e.detail < 2) tagClicked = false;
+    else if (tagClicked) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
 listEl.addEventListener('click', e => {
-  if (st.lastPointerType !== 'touch') return;
+  if (!app.onTag(e)) return;
+  tagClicked = true;
+  app.filterByTag(e.target.closest('.task-tag-filter').dataset.tag);
+});
+listEl.addEventListener('click', e => {
+  if (st.lastPointerType !== 'touch' || app.onTag(e)) return;
   const card = e.target.closest('.task-item');
   // The card's list is a link, in the line a thumb taps to select: it is
   // followed on the selected card, and selects any other, as the title does.

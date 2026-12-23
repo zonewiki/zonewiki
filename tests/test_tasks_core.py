@@ -268,6 +268,28 @@ class TestFilterField:
             **expected, "assigneeGroups": [], "excludeAssignees": [], "listGroups": [], "excludeLists": [],
             "fromGroups": [], "excludeFrom": [], "dates": [], "updated": False, "following": False}
 
+    @pytest.mark.parametrize("chips,text,tag,expected", [
+        ([], "", "home", (["#home"], "")),
+        (["#work", "list:shop"], "fix  it", "home", (["#work", "list:shop", "#home"], "fix  it")),
+        (["#Home"], "", "home", None),                                  # required already
+        ([], "fix #home", "Home", None),                                # typed, no chip yet
+        (["#home|work"], "", "home", (["#home|work", "#home"], "")),    # either: not required
+        (["#home|HOME"], "", "home", None),
+        (["-#home"], "", "home", (["#home"], "")),
+        (["-#Home|work|later"], "", "home", (["-#work|later", "#home"], "")),
+        ([], "fix -#home it", "home", (["#home"], "fix it")),
+        (["#home", "-#home"], "", "home", (["#home"], "")),
+        (["-#homes"], "", "home", (["-#homes", "#home"], "")),
+        ([], "", "a|b", (["#a\\|b"], "")),
+        (["#a\\|b"], "", "a|b", None),
+        (["-#a\\|b|c"], "", "a|b", (["-#c", "#a\\|b"], "")),
+        (["-#a\\|b"], "", "a", (["-#a\\|b", "#a"], "")),
+    ])
+    def test_a_filter_made_to_require_a_tag(self, chips, text, tag, expected):
+        """What a click on a card's tag makes of the filter (requireTag)."""
+        got = run_core(f"TasksCore.requireTag({json.dumps(chips)}, {json.dumps(text)}, {json.dumps(tag)})")
+        assert got == (expected and {"chips": expected[0], "text": expected[1]})
+
     def test_is_following_keeps_what_the_user_follows(self):
         """is:following: the tasks whose followers name the user."""
         got = run_core("""(() => {

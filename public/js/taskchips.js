@@ -127,11 +127,19 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
 function acceptFilterWord(tag, w) {
   const val = app.filterSearch.value;
   const start = val[w.start - 1] === '-' ? w.start - 1 : w.start;
-  const chip = val.slice(start, w.partStart) + (w.partStart === w.start ? w.sigil : '') + tag;
+  const chip = val.slice(start, w.partStart) + (w.partStart === w.start ? w.sigil : '') + TasksCore.tagPart(tag);
   app.filterSearch.value = (val.slice(0, start) + val.slice(w.end).replace(/^ +/, '')).replace(/ {2,}/g, ' ');
   app.filterSearch.focus();
   app.filterSearch.setSelectionRange(start, start);
   app.filterChips.add(chip);
+}
+// A click on a card's tag (tasks.js): the filter requires it too, as a chip,
+// and the field stays as it is, open or closed.
+function filterByTag(tag) {
+  const next = TasksCore.requireTag(app.filterChips.words(), app.filterSearch.value, tag);
+  if (!next) return;
+  app.filterSearch.value = next.text;
+  app.filterChips.set(next.chips);   // draws the list
 }
 // In a team, '@' completes to an assignee the same way: `me`, `none`, and
 // the users assigned among the tasks the other words leave visible, minus
@@ -176,5 +184,5 @@ function filterDefaultAssignee() {
   return people.users?.has(name) ? name : '';
 }
 
-return { chipField, cleanTag, chipsOnSeparators, filterDefaultTags, filterDefaultAssignee };
+return { chipField, cleanTag, chipsOnSeparators, filterByTag, filterDefaultTags, filterDefaultAssignee };
 }
