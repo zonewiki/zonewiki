@@ -296,8 +296,12 @@ func (pg *Pages) appendSectionAsked(user access.Asker, slug, target, heading, ye
 		return "", nil, noteAt, uploads, err
 	}
 	section, plain, tags, noteAt, err := pg.appendSection(user, slug, target, heading, uploads)
+	if err != nil {
+		return section, tags, noteAt, uploads, err
+	}
+	ask, err := pg.MoveQuestion(user, map[string]string{slug: target}, uploads.copied(), map[string][]string{slug: plain})
 	if err == nil {
-		err = pg.LeavesAsked(pg.MoveQuestion(map[string]string{slug: target}, uploads.copied(), map[string][]string{slug: plain}), yes)
+		err = pg.LeavesAsked(ask, yes)
 	}
 	return section, tags, noteAt, uploads, err
 }

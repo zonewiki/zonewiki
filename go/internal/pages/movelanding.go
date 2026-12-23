@@ -80,7 +80,11 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		return nil, nil, err
 	}
 	// Asked of what these reads write: a link put since asks again.
-	if err := pg.LeavesAsked(pg.MoveQuestion(moves, plan.copied(), m.plain), yes); err != nil {
+	ask, err := pg.MoveQuestion(user, moves, plan.copied(), m.plain)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := pg.LeavesAsked(ask, yes); err != nil {
 		return nil, nil, err
 	}
 	rewrite := pg.taskRewrite(user, moves, into)

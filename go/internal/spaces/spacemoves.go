@@ -8,6 +8,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -51,9 +52,15 @@ type ShareTarget struct {
 // shared or taken back alike; none where there is no page to move: no
 // users, a page user may not write, a home, or a note, which Move to wiki
 // takes out of the folder. A new page is made where it belongs from the
-// start (SharedNewOffer).
-func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
-	s := sps.Settings()
+// start (SharedNewOffer). The spaces, their titles and the questions'
+// people are all of one set of settings (UnderOneSet).
+func (sps *Spaces) ShareTargets(user access.Asker, slug string) (targets []ShareTarget) {
+	sps.UnderOneSet(user, func(s *people.Settings) { targets = sps.shareTargets(s, user, slug) })
+	return targets
+}
+
+// shareTargets: ShareTargets, once, under the settings s.
+func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug string) []ShareTarget {
 	l, from := sps.Layout(), sps.PlaceOf(slug)
 	if s.Users[user.Name] == nil || sps.IsProtected(slug) || sps.IsQuicknote(slug) || !sps.CanWrite(user, slug) {
 		return nil
@@ -81,7 +88,7 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 			(t == top) != to.Shared() {
 			continue
 		}
-		out = append(out, sps.shareTarget(slug, t, to))
+		out = append(out, sps.shareTarget(user, slug, t, to))
 	}
 	return out
 }
@@ -102,15 +109,15 @@ func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bo
 	return rest, rest != slug && rest != ""
 }
 
-// shareTarget: Move to space… of slug to t in the place to, with the move's
+// shareTarget: user's Move to space… of slug to t in the place to, with the move's
 // question (MoveAsk: with the files it copies) and its yes, or why it
 // can't be made where its copies can't be worked out (Refused); between
 // two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
-func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
+func (sps *Spaces) shareTarget(user access.Asker, slug, t string, to place.Place) ShareTarget {
 	title, sign := sps.OfferedTitle(to)
 	target := ShareTarget{Slug: t, Title: title, Sign: sign, Confirm: t}
-	ask, err := sps.MoveAsk(map[string]string{slug: t})
+	ask, err := sps.MoveAsk(user, map[string]string{slug: t})
 	if err != nil {
 		target.Refused = shareRefused(slug, t, err)
 	} else if ask != nil {

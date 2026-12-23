@@ -1057,7 +1057,7 @@ func (tk *Tasks) CheckListDelete(user access.Asker, ref, to string, wontDo bool)
 	if err != nil {
 		return err
 	}
-	_, err = tk.listDeleteTarget(l, target, slices.Concat(active, closed), "")
+	_, err = tk.listDeleteTarget(user, l, target, slices.Concat(active, closed), "")
 	return err
 }
 
@@ -1098,7 +1098,7 @@ func (tk *Tasks) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target
 	if err != nil {
 		return nil, err
 	}
-	general, err := tk.listDeleteTarget(l, target, slices.Concat(active, closed), yes)
+	general, err := tk.listDeleteTarget(user, l, target, slices.Concat(active, closed), yes)
 	if err != nil {
 		return nil, err
 	}
@@ -1163,13 +1163,13 @@ func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []acces
 }
 
 // listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
-// to target (nil: none named) as DeleteListOp would move them, if not:
+// to target (nil: none named) as user's DeleteListOp would move them, if not:
 // refused, or asked first where target is in another space
 // (ListTasksQuestion) and yes isn't the digest of that question; and
 // general, the list "general" of l's own place (GeneralFor) they go to
 // when none is named and they are shared (nil otherwise):
 // refused where that place's general can't be made. Nothing is changed.
-func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.ListInfo, tasks []*access.Task, yes string) (general *tasksyntax.ListInfo, err error) {
+func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, target *tasksyntax.ListInfo, tasks []*access.Task, yes string) (general *tasksyntax.ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
@@ -1186,7 +1186,11 @@ func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.List
 		general = &g
 	}
 	if has && target != nil {
-		if err := tk.LeavesAsked(tk.ListTasksQuestion(l, *target, tasks), yes); err != nil {
+		ask, err := tk.ListTasksQuestion(user, l, *target, tasks)
+		if err == nil {
+			err = tk.LeavesAsked(ask, yes)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -1279,7 +1283,10 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	err = tk.LeavesAsked(tk.ListMoveQuestion(l, slices.Concat(active, closed), to), yes)
+	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)
+	if err == nil {
+		err = tk.LeavesAsked(ask, yes)
+	}
 	return
 }
 
@@ -1607,7 +1614,10 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	err = tk.LeavesAsked(tk.ListMoveQuestion(l, slices.Concat(active, closed), to), yes)
+	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)
+	if err == nil {
+		err = tk.LeavesAsked(ask, yes)
+	}
 	return
 }
 

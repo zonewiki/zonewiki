@@ -20,6 +20,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	saidpkg "zonewiki/internal/said"
@@ -27,7 +28,24 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// spaceMoveQuestion: what moving what (a task by its title, a list by its
+// questionOfOneSet: the question of a move by user that names the spaces
+// places and their people, worked out of one set of settings (UnderOneSet)
+// under which user sees each of them; else refused, never no question,
+// which would let the move go on: who was taken off one since the door
+// asked is told nothing of it (WriteRefused).
+func (sh *Shared) questionOfOneSet(user access.Asker, places []place.Place, question func(s *people.Settings) *AskError) (ask *AskError, err error) {
+	sh.UnderOneSet(user, func(s *people.Settings) {
+		ask, err = nil, nil
+		if i := slices.IndexFunc(places, func(p place.Place) bool { return !sh.Sees(p, user) }); i >= 0 {
+			err = refusal.RefuseSaid(refusal.RefusedReadOnly, sh.WriteRefused(user, places[i]))
+			return
+		}
+		ask = question(s)
+	})
+	return ask, err
+}
+
+// spaceMoveQuestion: what user's moving what (a task by its title, a list by its
 // name, a list's tasks) out of the place of from into the place of to
 // asks first: nil where both are one place. subject: what moves, beyond its words (a task's id, a
 // list's address, the ids of the tasks it takes along, where they go),
@@ -38,24 +56,26 @@ import (
 // whom what moves is given to (a task's assignee, a list's tasks'); those
 // of them who only read where it goes are named, as their tasks count as
 // no one's there (ReadersAmong; who isn't there at all loses it, and is
-// named so).
-func (sh *Shared) spaceMoveQuestion(what said, subject, name string, from, to access.Owner, given []string) *AskError {
-	s := sh.Settings()
+// named so). Refused where user doesn't see both places (any more:
+// questionOfOneSet).
+func (sh *Shared) spaceMoveQuestion(user access.Asker, what said, subject, name string, from, to access.Owner, given []string) (*AskError, error) {
 	f, t := sh.OwnerPlace(from), sh.OwnerPlace(to)
 	if f == t {
-		return nil
+		return nil, nil
 	}
-	ask := sh.crossingSaid(f, t, what, false)
-	readers := sh.ReadersAmong(s, t, given)
-	if len(readers) > 0 {
-		title, _, _ := sh.SpaceWords(t)
-		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
-	}
-	return &AskError{
-		Said:  ask,
-		Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, sh.crossingFacts(f, t), sh.memberFacts(f, t), readers),
-		name:  name,
-	}
+	return sh.questionOfOneSet(user, []place.Place{f, t}, func(s *people.Settings) *AskError {
+		ask := sh.crossingSaid(f, t, what, false)
+		readers := sh.ReadersAmong(s, t, given)
+		if len(readers) > 0 {
+			title, _, _ := sh.SpaceWords(t)
+			ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
+		}
+		return &AskError{
+			Said:  ask,
+			Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, sh.crossingFacts(f, t), sh.memberFacts(f, t), readers),
+			name:  name,
+		}
+	})
 }
 
 // confirmedMove: nil where the move asks nothing (ask nil) or confirm is
@@ -88,9 +108,9 @@ func (sh *Shared) TaskMoveAsked(user access.Asker, t *access.Task, data jsonobj.
 	if err := sh.MayWriteTasksAt(user, sh.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
-	ask := sh.spaceMoveQuestion(tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
+	ask, err := sh.spaceMoveQuestion(user, tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
-		return nil
+		return err
 	}
 	if data.Has("comments") {
 		return refusal.Refuse(msgTaskMoveAlone)
@@ -118,19 +138,19 @@ func (sh *Shared) LeavesAsked(ask *AskError, yes string) error {
 	return nil
 }
 
-// ListMoveQuestion: what moving the list l (of those tasks, its own) to the
+// ListMoveQuestion: what user's moving the list l (of those tasks, its own) to the
 // place of to asks first (spaceMoveQuestion; nil within one place): of the
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
-func (sh *Shared) ListMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
-	return sh.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
+func (sh *Shared) ListMoveQuestion(user access.Asker, l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) (*AskError, error) {
+	return sh.spaceMoveQuestion(user, msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
-// ListTasksQuestion: what moving the tasks of the list l (of those tasks)
+// ListTasksQuestion: what user's moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
-func (sh *Shared) ListTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
-	return sh.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
+func (sh *Shared) ListTasksQuestion(user access.Asker, l, target tasksyntax.ListInfo, tasks []*access.Task) (*AskError, error) {
+	return sh.spaceMoveQuestion(user, msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by
@@ -199,7 +219,7 @@ func ConfirmedDigest(confirm, to string) string {
 	return ""
 }
 
-// MoveQuestion: what a move to another space asks before it is made (nil
+// MoveQuestion: what user's move to another space asks before it is made (nil
 // for moves that all stay with the same people, Place.SamePeople): who will no longer see the
 // pages and who will see them for the first time, by name (Losers both
 // ways), and the space they go to by its title and its member list as
@@ -217,14 +237,20 @@ func ConfirmedDigest(confirm, to string) string {
 // slug, as written, in the order of its text; Pages.rebaseLinks): last,
 // a sentence for each place they go to names them (plainSaid), and the
 // facts hold each (plainFacts), so a yes is to them; a move that stays
-// with the same people asks of them alone.
-func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) *AskError {
+// with the same people asks of them alone. Refused where user doesn't see
+// (any more) a space the question names (questionOfOneSet).
+func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) (*AskError, error) {
+	var named []place.Place // the spaces its words name
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := sh.PlaceOf(o), sh.PlaceOf(moves[o])
+		if len(plain[o]) > 0 {
+			named = append(named, to)
+		}
 		if from.SamePeople(to) {
 			continue
 		}
+		named = append(named, from, to)
 		i := slices.IndexFunc(all, func(c *crossing) bool { return c.from == from && c.to == to })
 		if i < 0 {
 			i = len(all)
@@ -232,15 +258,17 @@ func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]m
 		}
 		all[i].pages = append(all[i].pages, o)
 	}
-	if len(all) == 0 && plainFacts(plain) == "" {
-		return nil
+	if len(named) == 0 {
+		return nil, nil
 	}
-	var ask said
-	for _, c := range all {
-		ask = askThen(ask, sh.crossingQuestion(c.from, c.to, c.pages))
-	}
-	ask = sh.plainSaid(sh.copiedSaid(ask, all, copied), moves, plain)
-	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain)}
+	return sh.questionOfOneSet(user, named, func(*people.Settings) *AskError {
+		var ask said
+		for _, c := range all {
+			ask = askThen(ask, sh.crossingQuestion(c.from, c.to, c.pages))
+		}
+		ask = sh.plainSaid(sh.copiedSaid(ask, all, copied), moves, plain)
+		return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain)}
+	})
 }
 
 // askThen: next after ask, a sentence of a question, or next alone where

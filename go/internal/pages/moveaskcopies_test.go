@@ -25,7 +25,7 @@ func TestMoveAskCopiesListsTheFilesItCopies(t *testing.T) {
 	movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png) [b](_assets/b.png)\n"))
 	movesHistoryOn(t, cn)
 	want := "The files it shows are copied to ops: “a.png”, “b.png” as “b-2.png”."
-	ask, err := cn.MoveAsk(map[string]string{from: to})
+	ask, err := cn.MoveAsk(access.AsUser("alice"), map[string]string{from: to})
 	if err != nil || ask == nil || !strings.HasSuffix(ask.Text(), want) {
 		t.Fatalf("the question: %v, %v; want it to end %q", ask, err, want)
 	}
@@ -77,10 +77,10 @@ func TestMoveAskCopiesListsNoneWithinASpace(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("ops"), "a.png"), []byte("a"))
 	from := layouttest.Space("dev", "y")
 	movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png)\n"))
-	if ask, err := cn.MoveAsk(map[string]string{from: layouttest.Space("dev", "deep/y")}); ask != nil || err != nil {
+	if ask, err := cn.MoveAsk(access.AsUser("alice"), map[string]string{from: layouttest.Space("dev", "deep/y")}); ask != nil || err != nil {
 		t.Errorf("within dev: %v, %v", ask, err)
 	}
-	ask, err := cn.MoveAsk(map[string]string{from: layouttest.Space("ops", "x2")})
+	ask, err := cn.MoveAsk(access.AsUser("alice"), map[string]string{from: layouttest.Space("ops", "x2")})
 	if err != nil || ask == nil || strings.Contains(ask.Text(), "copied") {
 		t.Errorf("to ops, a.png there: %v, %v", ask, err)
 	}

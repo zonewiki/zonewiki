@@ -94,18 +94,18 @@ func (pg *Pages) uploadsRefused(moved map[string]string) error {
 	return err
 }
 
-// MoveAsk: what the moves (old → new slug) ask before they are made
+// MoveAsk: what user's moves (old → new slug) ask before they are made
 // (shared.MoveQuestion; nil within one space), with the files they copy
 // into the spaces their pages enter (PlanUploads), so that a file
 // uploaded between the question and the yes is shown, and its yes is
-// another. err: the copies can't be planned (uploadsRefused), which
-// refuses the move too.
-func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
+// another. err: the copies can't be planned (uploadsRefused), or user
+// doesn't see a space it names, either of which refuses the move too.
+func (pg *Pages) MoveAsk(user access.Asker, moves map[string]string) (*shared.AskError, error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, err
 	}
-	return pg.MoveQuestion(moves, plan.copied(), nil), nil
+	return pg.MoveQuestion(user, moves, plan.copied(), nil)
 }
 
 // moveAsk: MoveAsk of user's moves, with the links the moving pages' texts
@@ -119,7 +119,8 @@ func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.As
 
 // moveAskPlain: moveAsk's question of user's moves (its yes is the one
 // MoveWithLinks takes) and the links it makes plain, by the moving page's
-// slug, each as written, in the order of its text. err: the copies can't be planned, or a page can't be read.
+// slug, each as written, in the order of its text. err: the copies can't be planned, a page can't be read, or user doesn't see
+// a space it names.
 func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
@@ -129,7 +130,8 @@ func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string) (*shar
 	if err != nil {
 		return nil, nil, err
 	}
-	return pg.MoveQuestion(moves, plan.copied(), plain), plain, nil
+	ask, err := pg.MoveQuestion(user, moves, plan.copied(), plain)
+	return ask, plain, err
 }
 
 // movedPlain: the links each moving page's text makes plain where the
