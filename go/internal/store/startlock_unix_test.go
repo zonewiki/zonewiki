@@ -5,6 +5,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,31 +87,23 @@ func tempSymlinkedOut(t *testing.T, st *Store) string {
 	return out
 }
 
-// A .zone/tmp that is a symlink is refused, and nothing it points to is
-// taken: a first write's temp folder there, placed (plans/.git in place,
-// off the list: reposCutBeforeListing), is neither listed nor removed,
-// by the start nor by the key's next first write (listPlacedStores asks
+// A .zone/tmp that is a symlink is refused by the start, and nothing it
+// points to is taken: a cut-off first write's temp folder there, its key
+// on the list, is neither put in place nor removed (finishTemps asks
 // storeTempsThere before it reads .zone/tmp).
 func TestStartRefusesTempSymlink(t *testing.T) {
-	for _, by := range []string{"start", "first write"} {
-		st := reposCutBeforeListing(t)
-		out := tempSymlinkedOut(t, st)
-		var err error
-		if by == "start" {
-			err = st.StartFolder(st.Settings())
-		} else {
-			_, err = firstWriteLand(t, st, "plans/q.md", "y\n")
-		}
-		if err == nil || !strings.Contains(err.Error(), "symlink") {
-			t.Errorf("%s: a .zone/tmp that is a symlink: %v, want refused", by, err)
-		}
-		es, err := os.ReadDir(out)
-		if err != nil || len(es) != 1 || !strings.HasPrefix(es[0].Name(), storeTempName(repoByWrite, "plans")) {
-			t.Errorf("%s: outside the wiki %v (%v), want plans' temp folder kept", by, es, err)
-		}
-		if _, listed := reposListOf(t, st)["plans"]; listed {
-			t.Errorf("%s: plans listed by a temp folder outside the wiki", by)
-		}
+	st := finishTempsStore(t, true)
+	finishTempsCut(t, st, "plans", stepListStore)
+	out := tempSymlinkedOut(t, st)
+	if _, err := startUnnamedNext(t, st, false, true); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("a .zone/tmp that is a symlink: %v, want refused", err)
+	}
+	es, err := os.ReadDir(out)
+	if err != nil || len(es) != 1 || !strings.HasPrefix(es[0].Name(), storeTempPrefix) {
+		t.Errorf("outside the wiki %v (%v), want plans' temp folder kept", es, err)
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("plans put in place from outside the wiki: %v", err)
 	}
 }
 

@@ -4,7 +4,7 @@
 // store is a key only where its folder's repository is on the list
 // (storeOnDisk): a .git put at a space's place by anyone else is never
 // handed to git. Written whole (temp file, rename, synced) by one
-// function (ListRepos) under its own lock (.zone/repos.lock), taken
+// function (editReposList) under its own lock (.zone/repos.lock), taken
 // inside the settings lock its writer holds, shared or not, so two
 // writers lose no line.
 
@@ -43,6 +43,9 @@ const (
 type RepoMade struct {
 	Key, How, Sha string
 }
+
+// line: m as the list holds it.
+func (m RepoMade) line() string { return m.Key + "\t" + m.How + "\t" + m.Sha + "\n" }
 
 // reposHeader: the list's first line, for whoever opens it.
 const reposHeader = "# The repositories Zonewiki made: key, how, first commit. Zonewiki opens no other.\n"
@@ -191,8 +194,8 @@ func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsS
 
 // ListRepos: made put on the list of the wiki's folder data, each in
 // place of a line of its key; where whole, the list is made alone (the
-// format's switch: no line of a list from before stays). The one writer
-// of the list: read and written whole (WriteDurable) under its lock
+// format's switch: no line of a list from before stays). Read and
+// written whole (WriteDurable) under the list's lock
 // (.zone/repos.lock), which the caller takes inside the settings lock it
 // holds (LockSettings, ShareSettings), never the other way round.
 func ListRepos(data string, whole bool, made ...RepoMade) error {
@@ -203,6 +206,33 @@ func ListRepos(data string, whole bool, made ...RepoMade) error {
 		for _, m := range made {
 			list[m.Key] = m
 		}
+		return true, nil
+	})
+}
+
+// listNewRepo: m put on the list of the wiki's folder data, refused where
+// its key is there already (asked under the list's lock: of two writers
+// one wins); tried once the list's write began, which may have put the
+// line there though err isn't nil. The settings lock held, as ListRepos.
+func listNewRepo(data string, m RepoMade) (tried bool, err error) {
+	err = editReposList(data, func(list map[string]RepoMade) (bool, error) {
+		if _, there := list[m.Key]; there {
+			return false, fmt.Errorf("the store %q can't be made: it is on %s/%s already", m.Key, people.StateDirName, ReposListName)
+		}
+		list[m.Key], tried = m, true
+		return true, nil
+	})
+	return tried, err
+}
+
+// unlistRepo: m taken off the list of the wiki's folder data, where its
+// key's line is m's own, the first commit included: never another's.
+func unlistRepo(data string, m RepoMade) error {
+	return editReposList(data, func(list map[string]RepoMade) (bool, error) {
+		if list[m.Key] != m {
+			return false, nil
+		}
+		delete(list, m.Key)
 		return true, nil
 	})
 }
@@ -264,7 +294,7 @@ func editReposList(data string, edit func(map[string]RepoMade) (bool, error)) er
 		if !repoKeyOK(m.Key) || m.Key != key || strings.ContainsAny(m.How+m.Sha, "\t\n") {
 			return fmt.Errorf("%q can't be put on %s/%s: no store's key, or a tab or a line break in it", m.Key, people.StateDirName, ReposListName)
 		}
-		fmt.Fprintf(&b, "%s\t%s\t%s\n", m.Key, m.How, m.Sha)
+		b.WriteString(m.line())
 	}
 	return atomicfile.WriteDurable(reposListPath(data), b.String(), 0o600)
 }

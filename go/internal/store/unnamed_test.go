@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -120,60 +121,67 @@ func TestFormatFileSaysUnnamed(t *testing.T) {
 	}
 }
 
-// A new wiki's start stopped at each of its steps (the format file
-// written; main/ made and not in place; in place and not listed; listed)
-// is finished by the next start, --init or not: main/ made once and
-// listed, and the wiki not named yet, or named now where it has users,
-// again at each start until its naming ends (NoteFormat).
+// A new wiki's start killed at each of its steps (the format file
+// written; main/ made, no line beside it yet; not listed; listed and not in place; in place;
+// done) is finished by the next start, with git or without, --init or
+// not: main/ made once and listed, and the wiki not named yet, or named
+// now where it has users, again at each start until its naming ends
+// (NoteFormat).
 func TestUnnamedStopFinishedByTheNextStart(t *testing.T) {
-	for _, at := range []string{"file", string(stepMakeStore), string(stepSyncStore), "unlisted", "listed"} {
-		for _, init := range []bool{false, true} {
-			for _, users := range []bool{false, true} {
-				st := initFolderStore(t)
-				st.Cfg.Init = false
-				stop := errors.New("killed")
-				st.Steps = func(step Step, _ Landing) error {
-					if at == "unlisted" && step == stepSyncStore { // in place, and no listing goes through
-						return os.WriteFile(reposListPath(st.Cfg.Data), []byte("no line\n"), 0o600)
-					}
-					if string(step) == at {
-						return stop
-					}
-					return nil
-				}
-				var err error
-				if at == "file" {
-					err = WriteUnnamedIn(st.Cfg.Data)
-				} else {
-					err = st.StartFolder(st.Settings())
-				}
-				if (at == "file" || at == "listed") != (err == nil) {
-					t.Fatalf("%s: the stopped start: %v", at, err)
-				}
-				if at == "unlisted" {
-					if err := os.Remove(reposListPath(st.Cfg.Data)); err != nil {
-						t.Fatal(err)
-					}
-				}
-				want := NotNamed
-				if users {
-					want = NameNow
-				}
-				for _, start := range []string{"the next start", "the one after"} {
-					next, err := startUnnamedNext(t, st, init, users)
-					if err != nil {
-						t.Fatalf("%s, --init %v: %s: %v", at, init, start, err)
-					}
-					if kind, err := next.StartKind(); kind != want || err != nil {
-						t.Errorf("%s, --init %v: %s: %v, %v; want %v", at, init, start, kind, err, want)
-					}
-					if _, listed := reposListOf(t, next)["main"]; !listed || !slices.Contains(takeFolderKeys(next), "main") {
-						t.Errorf("%s, --init %v: %s: main listed %v, keys %v", at, init, start, listed, takeFolderKeys(next))
-					}
-					firstWriteTmpEmpty(t, next)
+	for _, at := range []string{"file", "no line", string(stepMakeStore), string(stepListStore), string(stepSyncStore), "done"} {
+		for _, git := range []bool{true, false} {
+			for _, init := range []bool{false, true} {
+				for _, users := range []bool{false, true} {
+					unnamedStopFinished(t, at, git, init, users)
 				}
 			}
 		}
+	}
+}
+
+func unnamedStopFinished(t *testing.T, at string, git, init, users bool) {
+	t.Helper()
+	what := fmt.Sprintf("%s, git %v, --init %v", at, git, init)
+	st := initFolderStore(t)
+	st.Cfg.Init, st.Cfg.Caps.History = false, git
+	switch at {
+	case "file":
+		if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+			t.Fatal(err)
+		}
+	case "done":
+		if err := st.StartFolder(st.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	case "no line":
+		start := func() error { return st.StartFolder(st.Settings()) }
+		finishTempsKilled(t, st, stepMakeStore, start)
+		lines, err := filepath.Glob(st.StatePath("tmp", storeTempPrefix+"*", storeTempLine))
+		if err != nil || len(lines) != 1 {
+			t.Fatalf("%s: lines %v, %v", what, lines, err)
+		}
+		if err := os.Remove(lines[0]); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		finishTempsKilled(t, st, Step(at), func() error { return st.StartFolder(st.Settings()) })
+	}
+	want := NotNamed
+	if users {
+		want = NameNow
+	}
+	for _, start := range []string{"the next start", "the one after"} {
+		next, err := startUnnamedNext(t, st, init, users)
+		if err != nil {
+			t.Fatalf("%s: %s: %v", what, start, err)
+		}
+		if kind, err := next.StartKind(); kind != want || err != nil {
+			t.Errorf("%s: %s: %v, %v; want %v", what, start, kind, err, want)
+		}
+		if m := reposListOf(t, next)["main"]; m.How != repoByStart || (m.Sha != "") != git || !slices.Contains(takeFolderKeys(next), "main") {
+			t.Errorf("%s: %s: main listed %+v, keys %v", what, start, m, takeFolderKeys(next))
+		}
+		firstWriteTmpEmpty(t, next)
 	}
 }
 
@@ -398,11 +406,9 @@ func TestUnnamedEmptyMainIsNotSaidToHoldFiles(t *testing.T) {
 	}
 }
 
-// Without git, main/ in place and not listed (a stop: no .git says so)
-// holds the empty ignore file alone and is listed by the next start; one
-// holding anything else, one other file or an ignore file with text in
-// it too, is refused without --init.
-func TestUnnamedWithoutGitMainPlacedIsListed(t *testing.T) {
+// Without git, a main/ that is there and not listed is refused without
+// --init, whatever it holds: a stop leaves none so (it is listed first).
+func TestUnnamedWithoutGitMainUnlistedNeedsInit(t *testing.T) {
 	for _, files := range []map[string]string{
 		{place.StoreIgnoreFile: ""},
 		{place.StoreIgnoreFile: "", "a.md": "x\n"},
@@ -422,19 +428,9 @@ func TestUnnamedWithoutGitMainPlacedIsListed(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		next, err := startUnnamedNext(t, st, false, true)
-		_, listed := reposListOf(t, st)["main"]
-		if text, ignore := files[place.StoreIgnoreFile]; !ignore || text != "" || len(files) > 1 {
-			if err == nil || !strings.Contains(err.Error(), "--init") || listed {
-				t.Errorf("%v: %v, listed %v; want refused naming --init", files, err, listed)
-			}
-			continue
-		}
-		if err != nil || !listed {
-			t.Fatalf("placed alone: %v, listed %v", err, listed)
-		}
-		if kind, err := next.StartKind(); kind != NameNow || err != nil {
-			t.Errorf("placed alone: %v, %v; want NameNow", kind, err)
+		_, err := startUnnamedNext(t, st, false, true)
+		if _, listed := reposListOf(t, st)["main"]; err == nil || !strings.Contains(err.Error(), "--init") || listed {
+			t.Errorf("%v: %v, listed %v; want refused naming --init", files, err, listed)
 		}
 	}
 }

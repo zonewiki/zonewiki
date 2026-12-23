@@ -27,11 +27,6 @@ const (
 	// mainFiles: a folder without a history, not on the list: --init's to
 	// make the main space's.
 	mainFiles
-	// mainPlaced: without git, the folder as a new wiki's start puts it in
-	// place (makeSpaceFolder: the empty ignore file alone), not on the
-	// list: a stop before its listing left it, which with git its temp
-	// folder tells (listPlacedStores).
-	mainPlaced
 	// mainForeign: a history not on the list, no run's of Zonewiki's own.
 	mainForeign
 	// mainMade: on the list, with its history (without git, its folder).
@@ -41,14 +36,13 @@ const (
 	mainLost
 	// mainNoHistory: on the list without a first commit, and no history in
 	// its folder, though git is there: made where git wasn't, or its
-	// history lost, which nothing on disk tells apart (an older line, or
-	// one of a history with several beginnings, names no commit either:
-	// firstCommitOf).
+	// history lost, which nothing on disk tells apart (an older line
+	// may name no commit either).
 	mainNoHistory
 )
 
-// mainStateNow: what main/ is, asked after listPlacedStores, which lists
-// one a stop left in place. An error where it is no folder, or it, its
+// mainStateNow: what main/ is, asked after finishTemps, which finishes
+// one a stop cut off. An error where it is no folder, or it, its
 // .git or the list can't be read: never read as none there.
 func (st *Store) mainStateNow() (mainState, error) {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
@@ -77,10 +71,8 @@ func (st *Store) mainStateNow() (mainState, error) {
 		return mainHistoryGone(made), nil
 	case listed:
 		return mainMade, nil
-	case st.Cfg.Caps.History:
-		return mainFiles, nil
 	}
-	return mainWithoutGit(main)
+	return mainFiles, nil
 }
 
 // mainHistoryGone: mainStateNow of a main/ on the list as made whose
@@ -91,27 +83,6 @@ func mainHistoryGone(made RepoMade) mainState {
 		return mainLost
 	}
 	return mainNoHistory
-}
-
-// mainWithoutGit: mainStateNow of the folder main, not on the list and
-// without a history, where there is no git: mainPlaced where it holds
-// the empty ignore file and nothing else, else mainFiles.
-func mainWithoutGit(main string) (mainState, error) {
-	es, err := os.ReadDir(main)
-	if err != nil {
-		return mainNone, fmt.Errorf("%s can't be listed, to see whether a new wiki's start left it: %v", main, err)
-	}
-	if len(es) != 1 || es[0].Name() != place.StoreIgnoreFile {
-		return mainFiles, nil
-	}
-	fi, err := es[0].Info()
-	if err != nil {
-		return mainNone, err
-	}
-	if fi.Mode().IsRegular() && fi.Size() == 0 {
-		return mainPlaced, nil
-	}
-	return mainFiles, nil
 }
 
 // mainLostError: why neither a start nor --init makes main/ again where
@@ -158,9 +129,6 @@ func (st *Store) startNotNamed(said formatSaid, s *Settings) error {
 	} else if err := st.writeUnnamed(); err != nil {
 		return err
 	}
-	if state == mainPlaced {
-		return st.listMade(RepoMade{Key: string(mainStore), How: repoByStart})
-	}
 	if err := st.newWikiMain(); err != nil || said.unnamed {
 		return err
 	}
@@ -168,18 +136,17 @@ func (st *Store) startNotNamed(said formatSaid, s *Settings) error {
 }
 
 // startMainRefused: why the start doesn't go on with main/ in state,
-// where the format file says said: nil where there is none to make yet,
-// or one a stop left in place on a wiki not named yet. A history is
-// never begun in it here: that is --init's.
+// where the format file says said: nil where there is none to make yet.
+// A history is never begun in it here: that is --init's.
 func (st *Store) startMainRefused(state mainState, said formatSaid) error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	switch {
-	case state == mainNone, state == mainPlaced && said.unnamed:
+	case state == mainNone:
 		return nil
 	case state == mainLost, state == mainNoHistory:
 		return st.mainLostError(state, said.unnamed)
 	case state == mainForeign:
-		return st.foreignMain()
+		return initForeignMain(main)
 	case state == mainMade: // no format file
 		return formatMissing(st.Cfg.Data, string(mainStore), nil)
 	case said.unnamed:
@@ -201,12 +168,7 @@ func (st *Store) topBeforeMain(users bool) error {
 	if err != nil {
 		return fmt.Errorf("%s can't be listed, to see what it holds before main/ is made: %v", st.Cfg.Data, err)
 	}
-	var names []string
-	for _, name := range notNewWikisEntries(es) {
-		if name != string(mainStore)+"/" { // a stop's (mainPlaced)
-			names = append(names, name)
-		}
-	}
+	names := notNewWikisEntries(es)
 	home := place.UsersFolder()
 	switch had := slices.Contains(names, home) || slices.Contains(names, home+"/"); {
 	case len(names) == 0:

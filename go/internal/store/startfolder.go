@@ -1,7 +1,7 @@
 // The start's stores (design-6e section 2, S4's root and S5–S7): a .git
 // at the root of a wiki kept in a repository per space refused
-// (RootRepoError), the temp folders of first writes a stop cut off
-// cleared, a new wiki's format file written and its main store made
+// (RootRepoError), the first writes a stop cut off finished or
+// cleared (finishTemps), a new wiki's format file written and its main store made
 // (mainstate.go says from what), and each root entry no store's said in the log (StartFolder).
 
 package store
@@ -23,8 +23,8 @@ import (
 )
 
 // storeTempPrefix: the start of the name of the temp folder in .zone/tmp
-// a store is made in on its first write (storeMadeIn), cleared at a start
-// (dropStoreTemps).
+// a store is made in on its first write (storeMadeIn), finished or
+// cleared at a start (finishTemps).
 const storeTempPrefix = "store-"
 
 // mainStore: the main space's store key in a store per space.
@@ -75,8 +75,7 @@ func rootRepoNoWiki(dir string, names []string) error {
 
 // StartFolder: the start's stores, after the folder's lock and its
 // checks (the format's, StartFolderError): the stores a stop cut off on
-// their first write once in place listed (listPlacedStores), their temp
-// folders and those of stores never in place cleared (dropStoreTemps); for a new
+// their first write put in place or cleared (finishTemps); for a new
 // wiki (no format file: the format's check let it through as new), or
 // one not named yet, its format file written and main's repository made
 // where they aren't yet (startNotNamed); a named one without main/
@@ -85,11 +84,7 @@ func rootRepoNoWiki(dir string, names []string) error {
 // (StartStores), each root entry no store's said in the log (logNoOnes).
 // Its error stops the start.
 func (st *Store) StartFolder(s *Settings) error {
-	kept, err := st.listPlacedStores("")
-	if err != nil {
-		return err
-	}
-	if err := st.dropStoreTemps(kept); err != nil {
+	if err := st.finishTemps(); err != nil {
 		return err
 	}
 	said, err := readFormatIn(st.Cfg.Data, false)
@@ -182,28 +177,22 @@ func (st *Store) storeNewWikiError() error {
 }
 
 // newWikiMain: a new wiki's main/ made the main space's repository in
-// .zone/tmp, as a first write makes a store (storeMadeIn), renamed into
-// place (placeStore: never over an entry there) and listed (listMade).
+// .zone/tmp, as a first write makes a store (storeMadeIn), listed and
+// renamed into place (putInPlace) under the settings lock shared.
 func (st *Store) newWikiMain() error {
-	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	l := Landing{Message: commitwords.SpaceHistoryStarted.Say()} // as MakeSpaceRepo's commit says
-	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
-	unlisted := false
+	tmp, m, err := st.storeMadeIn(mainStore, repoByStart, l)
 	if err == nil {
-		var placed bool
-		if placed, err = st.placeStore(mainStore, made, main, l); placed {
-			if lerr := st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); lerr != nil {
-				unlisted, err = true, errors.Join(err, lerr)
-			}
+		var unlock func()
+		if unlock, err = st.ShareSettings(); err == nil {
+			defer unlock()
+			err = st.putInPlace(m, tmp, l)
 		}
-	}
-	if !unlisted { // in place and off the list: its temp folder is what lists it later (listPlacedStores)
-		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
 	}
 	if err != nil {
 		return fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
 	}
-	oplog.Logf("made the main space's store at %s for the new wiki", main)
+	oplog.Logf("made the main space's store at %s for the new wiki", filepath.Join(st.Cfg.Data, string(mainStore)))
 	return nil
 }
 
@@ -306,33 +295,121 @@ func storeTempsThere(tmp string) (bool, error) {
 	return true, nil
 }
 
-// dropStoreTemps: the temp folders in .zone/tmp of stores a stop cut off
-// on their first write (storeTempPrefix: never in place, no one's),
-// removed at the start, under the folder's lock, but those kept (a
-// cut-off first write listPlacedStores couldn't judge); nothing else
-// there is touched. An error where .zone/tmp isn't a folder (a symlink
-// isn't followed), can't be listed or one can't be removed: the start
-// stops rather than leave it unsaid.
-func (st *Store) dropStoreTemps(kept map[string]bool) error {
-	tmp := st.StatePath("tmp")
-	if there, err := storeTempsThere(tmp); !there {
+// finishTemps: each first write a stop cut off (its temp folder in
+// .zone/tmp: storeTempPrefix) finished or cleared (finishTemp), at the
+// start, under the folder's lock and the settings lock shared, before
+// anything judges a store as lost; nothing else there is touched, and
+// where there is none no lock is taken and no list read. An error where
+// .zone/tmp isn't a folder (a symlink isn't followed) or can't be listed,
+// or the list can't be read: which temp folder is on it can't be told.
+func (st *Store) finishTemps() error {
+	root := st.StatePath("tmp")
+	if there, err := storeTempsThere(root); !there {
 		return err
 	}
-	es, err := os.ReadDir(tmp)
+	es, err := os.ReadDir(root)
 	if err != nil {
-		return fmt.Errorf("%s can't be listed, to clear what a stop cut off there: %v", tmp, err)
+		return fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
+	}
+	es = slices.DeleteFunc(es, func(e fs.DirEntry) bool { return !e.IsDir() || !strings.HasPrefix(e.Name(), storeTempPrefix) })
+	if len(es) == 0 {
+		return nil
+	}
+	unlock, err := st.ShareSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return err
 	}
 	for _, e := range es {
-		if !strings.HasPrefix(e.Name(), storeTempPrefix) || kept[e.Name()] {
-			continue
+		if err := st.finishTemp(list, filepath.Join(root, e.Name())); err != nil {
+			return err
 		}
-		if err := os.RemoveAll(filepath.Join(tmp, e.Name())); err != nil {
-			return fmt.Errorf("%s, a store a stop cut off on its first write, can't be removed (%v): remove it and start again",
-				filepath.Join(tmp, e.Name()), err)
-		}
-		oplog.Logf("took away %s, a store a stop cut off on its first write", filepath.Join(tmp, e.Name()))
 	}
 	return nil
+}
+
+// finishTemp: the first write whose temp folder is tmp finished where its
+// line is on list, the first commit included, and its repository not yet
+// renamed out (finishListed), then tmp removed. One that can't be read,
+// finished or removed is left and logged; main/'s alone stops the start,
+// which would else call main/ lost.
+func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
+	m, whole, err := readStoreTemp(tmp)
+	did := "never put in place"
+	if err == nil && m.Key != "" && list[m.Key] == m {
+		did = "in place already"
+		if whole {
+			did, err = st.finishListed(m, tmp)
+		}
+	}
+	if err == nil {
+		err = dropStoreTemp(tmp)
+	}
+	switch {
+	case err == nil:
+		oplog.Logf("took away %s, of a store (%q) a stop cut off on its first write: %s", tmp, m.Key, did)
+	case m.Key == string(mainStore):
+		return fmt.Errorf("%s, of the main space's folder a stop cut off as it was made, can't be finished (%v): mend that and start again", tmp, err)
+	default:
+		oplog.Logf("left %s, of a store (%q) a stop cut off on its first write: %v", tmp, m.Key, err)
+	}
+	return nil
+}
+
+// readStoreTemp: the line the temp folder tmp holds (markStoreTemp), the
+// zero one where it holds none, or anything but one line of the list (an
+// older Zonewiki's): it was never listed; and whether the repository is
+// there, not yet renamed out (whole).
+func readStoreTemp(tmp string) (m RepoMade, whole bool, err error) {
+	b, err := os.ReadFile(filepath.Join(tmp, storeTempLine))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return m, false, err
+	}
+	key, _, _ := strings.Cut(string(b), "\t")
+	list, _ := parseReposList(b)
+	if m = list[key]; m.line() != string(b) {
+		return RepoMade{}, false, nil
+	}
+	if _, err = os.Lstat(filepath.Join(tmp, storeTempRepo)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return m, false, err
+	}
+	return m, err == nil, nil
+}
+
+// finishListed: the store m, on the list and its repository still in the
+// temp folder tmp, put in place (moveListed) where nothing is there; what
+// it did, for the log. An entry that came to the place since is never
+// opened by m's line, which goes, unless it is m's own repository
+// (backErr: a copy of the wiki taken between the two). Made without git,
+// m has no first commit to tell it from an older space of the key whose
+// disk is away: neither put in place nor taken off the list, but main/
+// put in place, without which the wiki doesn't start. An error where tmp
+// is needed still.
+func (st *Store) finishListed(m RepoMade, tmp string) (did string, err error) {
+	dir := keyDir(st.Cfg.Data, storage.StoreKey(m.Key))
+	_, err = os.Lstat(dir)
+	switch gone := errors.Is(err, fs.ErrNotExist); {
+	case err != nil && !gone:
+		return "", err
+	case m.Sha == "" && (!gone || m.Key != string(mainStore)):
+		return "made without git, so its line on the list is left as it is", nil
+	case gone:
+		settled, err := st.moveListed(m, tmp, Landing{})
+		switch {
+		case !settled:
+			return "", err
+		case err != nil:
+			return fmt.Sprintf("it couldn't be put in place whole (%v)", err), nil
+		}
+		return "put in place at " + dir, nil
+	case st.repoOf(storage.StoreKey(m.Key)).backErr() == nil:
+		return "its repository is in place already", nil
+	}
+	return dir + " came since, so its line is off the list", unlistRepo(st.Cfg.Data, m)
 }
 
 // logNoOnes: each entry at the root of a wiki kept in a repository per

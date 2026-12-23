@@ -229,10 +229,9 @@ func TestStartLostUsersFormat4(t *testing.T) {
 // A new wiki (an empty folder) gets its format file first, saying it is
 // not named yet, and its guard, then main's repository, as a first write makes a store:
 // a stop before main/ is in place leaves those two alone (the next start
-// clears the temp folder), a stop after it main/ as made, not yet on the
-// list; either the next start (its checks too) finishes, --init or not.
+// clears the temp folder), a stop after it main/ as made; either the next start (its checks too) finishes, --init or not.
 func TestStartNewWikiFileThenMain(t *testing.T) {
-	for step, root := range map[Step][]string{stepMakeStore: {".zone", ".zone-format"}, stepSyncStore: {".zone", ".zone-format", "main"}} {
+	for step, root := range map[Step][]string{stepMakeStore: {".zone", ".zone-format"}, stepListStore: {".zone", ".zone-format"}, stepSyncStore: {".zone", ".zone-format", "main"}} {
 		st, err := startFolderStore(t, "")
 		if err != nil {
 			t.Fatal(err)

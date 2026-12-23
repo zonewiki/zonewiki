@@ -309,9 +309,7 @@ func (st *Store) rescanStores() {
 // scanStart: what a scan begins from, read together under the table's
 // lock: the table's gen, the folder it reads, whether git keeps a
 // history (Cfg.Caps.History), and the table before (keys, unopenable;
-// served: it refused nothing; none where it refused); foreign: what is
-// said of a listed store's folder holding a repository off the list
-// (foreignRepo).
+// served: it refused nothing; none where it refused).
 type scanStart struct {
 	gen        uint64
 	data       string
@@ -319,7 +317,6 @@ type scanStart struct {
 	served     bool
 	keys       []storage.StoreKey
 	unopenable map[storage.StoreKey]error
-	foreign    func(key, dir string) error
 }
 
 // scanRead: what a scan read (storesOnDisk): the table's keys, why each
@@ -344,8 +341,7 @@ func (st *Store) scanBegins() (scanStart, bool) {
 	if !st.repos.found {
 		return scanStart{}, false
 	}
-	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil,
-		foreign: st.foreignRepo}
+	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil}
 	if at.served {
 		at.keys, at.unopenable = slices.Clone(st.repos.keys), maps.Clone(st.repos.unopenable)
 	}
@@ -515,7 +511,7 @@ func keyFolder(key storage.StoreKey) storeFolder {
 // unopenable where it can't be opened (git keeping a history: at's),
 // or a repository no one's (noOne): one of no space or user listed, or
 // one listed whose repository isn't on made, the list of those Zonewiki
-// made (at.foreign; git installed or not); an error where it can't
+// made (foreignRepoErr; git installed or not); an error where it can't
 // be told.
 func (at scanStart) storeOnDisk(s *Settings, made map[string]RepoMade, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	listed, err := storeListed(s, f)
@@ -546,7 +542,7 @@ func (at scanStart) folderOnDisk(listed bool, made map[string]RepoMade, f storeF
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
 	case git && made[f.key] == (RepoMade{}):
-		oplog.Logf("%v", at.foreign(f.key, dir))
+		oplog.Logf("%v", foreignRepoErr(f.key, dir))
 		return false, true, nil
 	}
 	return listed, !listed && git, nil

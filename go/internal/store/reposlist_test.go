@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
@@ -291,105 +292,45 @@ func TestReposImportListsOnlyListed(t *testing.T) {
 	}
 }
 
-// A first write lists its repository only once it is in place: at the
-// sync step (after the rename) the folder holds the .git and the list
-// doesn't name it yet, so a scan then sees a repository off the list.
-func TestReposFirstWriteListsOncePlaced(t *testing.T) {
+// A first write lists its repository, by its first commit, before it is in
+// place: at the list step the list names it and nothing is at its place,
+// at the sync step (after the rename) both are there.
+func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 	st := firstWriteStore(t, true)
+	asked := 0
 	st.Steps = func(step Step, _ Landing) error {
-		if step == stepSyncStore {
-			if _, listed := reposListOf(t, st)["plans"]; listed {
-				t.Error("plans listed before its repository was in place")
-			}
-			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
-				t.Errorf("plans/.git not in place at the sync step: %v", err)
-			}
+		if step != stepListStore && step != stepSyncStore {
+			return nil
+		}
+		asked++
+		if m := reposListOf(t, st)["plans"]; m.How != repoByWrite || m.Sha == "" {
+			t.Errorf("%s: plans listed %+v, want by write with its first commit", step, m)
+		}
+		there, err := history.HasGitDir(filepath.Join(st.Cfg.Data, "plans"))
+		if err != nil || there != (step == stepSyncStore) {
+			t.Errorf("%s: plans/.git there %v, %v", step, there, err)
 		}
 		return nil
 	}
 	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
-	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
-		t.Errorf("plans listed %+v, want by write", got)
+	if asked != 2 {
+		t.Errorf("%d of the two steps asked", asked)
+	}
+	if got, first := reposListOf(t, st)["plans"].Sha, firstWriteGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD"); got != first {
+		t.Errorf("listed at %q, its first commit %s", got, first)
 	}
 }
 
-// reposCutBeforeListing: st left as a stop between a first write's rename
-// into place and its listing leaves it: plans/.git there, off the list,
-// its temp folder in .zone/tmp holding only its key, beside main/, a
-// repository on the list, as a start wants. A scan then gives no key.
-func reposCutBeforeListing(t *testing.T) *Store {
-	t.Helper()
+// A first write whose line can't be written (the list is a folder for a
+// moment) puts nothing in place and leaves no temp folder; the next one
+// lands.
+func TestReposListingFailedPlacesNothing(t *testing.T) {
 	st := firstWriteStore(t, true)
-	startFolderGitInit(t, filepath.Join(st.Cfg.Data, "main"))
-	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: repoByStart}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := ListRepos(st.Cfg.Data, true); err != nil {
-		t.Fatal(err)
-	}
-	tmp, err := os.MkdirTemp(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := markStoreTemp(tmp, "plans"); err != nil {
-		t.Fatal(err)
-	}
-	st.rescanStores()
-	if slices.Contains(takeFolderKeys(st), "plans") {
-		t.Fatal("plans a key while off the list")
-	}
-	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	return st
-}
-
-// What such a stop left, the next first write of the key finishes: listed
-// (how it came), its temp folder gone, the write landed.
-func TestReposCutBeforeListingFirstWriteFinishes(t *testing.T) {
-	st := reposCutBeforeListing(t)
-	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
-		t.Fatalf("the next write: %v", err)
-	}
-	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
-		t.Errorf("plans listed %+v, want by write", got)
-	}
-	firstWriteTmpEmpty(t, st)
-}
-
-// And the next start finishes it: listed, its temp folder gone, a key.
-func TestReposCutBeforeListingStartFinishes(t *testing.T) {
-	st := reposCutBeforeListing(t)
-	if err := st.StartFolder(st.Settings()); err != nil {
-		t.Fatal(err)
-	}
-	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
-		t.Errorf("plans listed %+v, want by write", got)
-	}
-	firstWriteTmpEmpty(t, st)
-	if !slices.Contains(takeFolderKeys(st), "plans") {
-		t.Errorf("keys %q, want plans", takeFolderKeys(st))
-	}
-}
-
-// A first write whose repository is in place but whose listing fails
-// (here the list is a folder for a moment) keeps its temp folder in
-// .zone/tmp, so the next first write of the key lists it and lands,
-// rather than finding Zonewiki's own repository off the list for good.
-func TestReposListingFailedKeepsTemp(t *testing.T) {
-	st := firstWriteStore(t, true)
-	list := filepath.Join(st.Cfg.Data, ".zone", ReposListName)
 	st.Steps = func(step Step, _ Landing) error {
-		if step == stepSyncStore {
-			if err := os.Remove(list); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				t.Fatal(err)
-			}
-			if err := os.Mkdir(list, 0o700); err != nil {
-				t.Fatal(err)
-			}
+		if step == stepMakeStore {
+			finishTempsListAway(t, st)
 		}
 		return nil
 	}
@@ -397,19 +338,14 @@ func TestReposListingFailedKeepsTemp(t *testing.T) {
 		t.Fatal("the first write landed with its listing failed")
 	}
 	st.Steps = nil
-	if es, err := os.ReadDir(st.StatePath("tmp")); err != nil || len(es) != 1 {
-		t.Fatalf(".zone/tmp holds %v (%v), want the plans temp folder", es, err)
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("plans in place and off the list: %v", err)
 	}
-	if err := os.Remove(list); err != nil {
-		t.Fatal(err)
-	}
+	firstWriteTmpEmpty(t, st)
+	finishTempsListBack(t, st)
 	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
 		t.Fatalf("the next write: %v", err)
 	}
-	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
-		t.Errorf("plans listed %+v, want by write", got)
-	}
-	firstWriteTmpEmpty(t, st)
 }
 
 // A first write of a store whose key is longer than half a name's 255
@@ -445,100 +381,6 @@ func TestReposFirstWriteLongKey(t *testing.T) {
 		t.Errorf("%s listed %+v, want by write", key, got)
 	}
 	firstWriteTmpEmpty(t, st)
-}
-
-// The start leaves a cut-off first write's temp folder that it can't
-// judge (its key folder's .git or the temp folder itself can't be read,
-// or its key file names a key not of its name), rather than dropping the only mark that its repository is to be
-// listed; once readable, the next start lists it.
-func TestReposStartKeepsTempItCantRead(t *testing.T) {
-	for _, c := range []string{".git", "temp", "key"} {
-		t.Run(c, func(t *testing.T) {
-			if c == "temp" && os.Getuid() == 0 {
-				t.Skip("root reads any folder")
-			}
-			st := reposCutBeforeListing(t)
-			es, err := os.ReadDir(st.StatePath("tmp"))
-			if err != nil || len(es) != 1 {
-				t.Fatalf(".zone/tmp holds %v (%v)", es, err)
-			}
-			tmp := filepath.Join(st.StatePath("tmp"), es[0].Name())
-			git := filepath.Join(st.Cfg.Data, "plans", ".git")
-			hidden := git + "-away"
-			unread, mend := func() error { return os.Chmod(tmp, 0o000) }, func() error { return os.Chmod(tmp, 0o700) }
-			if c == "key" {
-				unread = func() error { return os.WriteFile(filepath.Join(tmp, storeTempKeyFile), []byte("dev"), 0o600) }
-				mend = func() error { return markStoreTemp(tmp, "plans") }
-			}
-			if c == ".git" {
-				unread = func() error {
-					if err := os.Rename(git, hidden); err != nil {
-						return err
-					}
-					return os.Symlink(filepath.Join(st.Cfg.Data, "nowhere"), git)
-				}
-				mend = func() error {
-					if err := os.Remove(git); err != nil {
-						return err
-					}
-					return os.Rename(hidden, git)
-				}
-			}
-			if err := unread(); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
-			_ = st.StartFolder(st.Settings())
-			if _, err := os.Lstat(tmp); err != nil {
-				t.Fatalf("the start dropped the temp folder it couldn't judge: %v", err)
-			}
-			if err := mend(); err != nil {
-				t.Fatal(err)
-			}
-			if err := st.StartFolder(st.Settings()); err != nil {
-				t.Fatal(err)
-			}
-			if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
-				t.Errorf("plans listed %+v, want by write", got)
-			}
-			firstWriteTmpEmpty(t, st)
-		})
-	}
-}
-
-// storeTempOf reads only a name with the store temp prefix: an older
-// name ("write-<digest>-N") holds no key's digest.
-func TestStoreTempOfNeedsItsPrefix(t *testing.T) {
-	digest := strings.Repeat("ab", 16)
-	if how, d, ok := storeTempOf(storeTempName(repoByWrite, "plans") + "123"); !ok || how != repoByWrite || d != storeKeyDigest("plans") {
-		t.Errorf("a store temp name read as %q %q %v", how, d, ok)
-	}
-	if how, d, ok := storeTempOf(repoByWrite + "-" + digest + "-1"); ok {
-		t.Errorf("a name without the prefix read as %q %q", how, d)
-	}
-}
-
-// A start whose .zone/tmp holds no placed temp folder doesn't read
-// .zone/repos: one that can't be read (a folder there, which fails even
-// as root) stops nothing there.
-func TestListPlacedStoresReadsListOnlyForPlacedTemp(t *testing.T) {
-	st := firstWriteStore(t, true)
-	if err := os.MkdirAll(filepath.Join(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"x"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	list := reposListPath(st.Cfg.Data)
-	if err := os.RemoveAll(list); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(list, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := readReposList(st.Cfg.Data); err == nil {
-		t.Fatal("a folder at .zone/repos read as a list")
-	}
-	if _, err := st.listPlacedStores(""); err != nil {
-		t.Fatalf("no placed temp, yet: %v", err)
-	}
 }
 
 // RepoFirstCommit: the first commit the list names for a key ("" where
