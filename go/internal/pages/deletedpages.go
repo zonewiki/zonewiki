@@ -338,7 +338,7 @@ func deletedPageName(l place.StoreLayout, slug string) bool {
 			return false
 		}
 	}
-	return l.UserMarkPlaced(slug)
+	return place.UserMarkPlaced(slug)
 }
 
 // addDeletedTitles gives each page its title as its last version has it,

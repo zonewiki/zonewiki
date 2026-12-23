@@ -122,7 +122,7 @@ func (pg *Pages) pendingIn(ph shared.PagesHeld, user access.Asker, part string, 
 		}
 	}
 	var unknown []string
-	if part != pg.Layout().MainFolder() {
+	if part != place.MainFolder() {
 		in := placesScope(pg.Layout())
 		if part != "" {
 			in = storage.Under(part)
@@ -225,14 +225,13 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	l := pg.Layout()
 	for _, rel := range rels {
 		p := pg.PlaceOf(rel)
 		if owner := p.Author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], rel)
 		}
 		if p.ForMembers() && !pg.Sees(p, user) {
-			byGroup[l.LinkedFolder(p)] = append(byGroup[l.LinkedFolder(p)], rel)
+			byGroup[p.LinkedFolder()] = append(byGroup[p.LinkedFolder()], rel)
 		}
 	}
 	for _, folder := range slices.Sorted(maps.Keys(byGroup)) {
@@ -253,7 +252,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 		files := byOwner[owner]
 		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {
-			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), l.UserFolder(owner))
+			msg = commitwords.FilesSaved.Say(strconv.Itoa(len(files)), place.UserFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -273,7 +272,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 // uncommitted (CommitOthersDrafts) under the layout l: all but the main
 // space's folder.
 func placesScope(l place.StoreLayout) storage.Scope {
-	return storage.Whole().But(l.MainFolder())
+	return storage.Whole().But(place.MainFolder())
 }
 
 // CommitFile commits the uncommitted file at rel (from the wiki's folder)

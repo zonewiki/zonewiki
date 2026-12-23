@@ -113,7 +113,7 @@ func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (strin
 // folder (no one's; a task's, where no page is).
 func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, bool) {
 	dirs, clean := pageDirs(pageRel)
-	top, kept := l.Folder(p)
+	top, kept := p.Folder()
 	if !clean || !kept || !strings.HasPrefix(pageRel, top+"/") {
 		return nil, false
 	}

@@ -663,9 +663,9 @@ func (sh *Shared) EveryTaskFile(take func(access.Owner) bool) (files []taskfiles
 // (taskFolderParents), so one folder that can't be read hides only its own.
 func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
-	ctx, pages, l := context.Background(), sh.PageStore(), sh.Layout()
+	ctx, pages := context.Background(), sh.PageStore()
 	for _, u := range tasksyntax.SortedKeys(sh.Settings().Users) {
-		top, named := l.PrivateStoresFolder(u)
+		top, named := place.PrivateStoresFolder(u)
 		if !named {
 			continue
 		}
@@ -676,7 +676,7 @@ func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 		}
 		slices.Sort(folders)
 		for _, f := range folders {
-			o, ok := l.FolderOwner(f)
+			o, ok := place.FolderOwner(f)
 			if !ok || slices.Contains(every, o) {
 				continue
 			}

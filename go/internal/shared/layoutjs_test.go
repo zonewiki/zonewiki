@@ -49,7 +49,7 @@ func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
 		"NO_SPACE_NAMES": "[" + strings.Join(refused, ", ") + "]",
 		"USER_NAME_RE":   "/" + place.UserNameRE.String() + "/",
 		"INDEX_PAGE":     "'" + place.IndexPage + "'",
-		"PERSONAL_SPACE": "'" + strings.TrimPrefix(place.SpaceStores.LinkedFolder(place.Place{Kind: place.OfUser, Name: "alice"}), place.UserMark+"/alice/") + "'",
+		"PERSONAL_SPACE": "'" + strings.TrimPrefix((place.Place{Kind: place.OfUser, Name: "alice"}).LinkedFolder(), place.UserMark+"/alice/") + "'",
 	} {
 		if !strings.Contains(string(b), "\nexport const "+line+" = "+want+";\n") {
 			t.Errorf("layout.js has no `export const %s = %s;`", line, want)

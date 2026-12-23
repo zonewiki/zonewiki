@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -72,7 +73,7 @@ func TestAPageFieldOfAnUnseenPlaceIsTheNameAlone(t *testing.T) {
 		pr.Unseen(func() {
 			for _, f := range probetest.Places() {
 				raw := "/page/" + f + "/" + probetest.Page + "#top"
-				if got, want := pg.PageFromInput(who, raw), pg.Layout().Slug(f+"/"+probetest.Page); got != want {
+				if got, want := pg.PageFromInput(who, raw), place.Slug(f+"/"+probetest.Page); got != want {
 					t.Errorf("%v, %s: %q, want %q", who, raw, got, want)
 				}
 			}

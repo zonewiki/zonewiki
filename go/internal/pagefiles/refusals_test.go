@@ -15,7 +15,7 @@ import (
 func TestNameRefused(t *testing.T) {
 	t.Parallel()
 	tilde := func(slug string) string {
-		return msgPageNameTilde.With(slug, place.SpaceStores.UserFolder("<name>")).String()
+		return msgPageNameTilde.With(slug, place.UserFolder("<name>")).String()
 	}
 	for _, c := range []struct{ slug, want string }{
 		{"con", msgPageNameDevice.With("con").String()},

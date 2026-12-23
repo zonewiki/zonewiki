@@ -28,11 +28,11 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 	if folder == "" {
 		prefix = ""
 	}
-	space, l := pg.PlaceOf(prefix+"x"), pg.Layout()
+	space := pg.PlaceOf(prefix + "x")
 	counts := map[string]int{}
 	for _, p := range rq.PageFiles(pg.Shared) {
 		rest, in := strings.CutPrefix(p.Slug, prefix)
-		if !in || !l.Lists(space, pg.PlaceOf(p.Slug)) || pg.HiddenPage(rq, p.Slug) {
+		if !in || !space.Lists(pg.PlaceOf(p.Slug)) || pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		sub, _, deeper := strings.Cut(rest, "/")
@@ -61,11 +61,10 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 // found. dir "" is the wiki's top: a page of the main space found anywhere,
 // its folder alone walked (WalkMainPages), where none is.
 func (pg *Pages) FoundFolder(rq *shared.Req, dir string) (found string, ok bool) {
-	l := pg.Layout()
 	for f := dir; f != "."; f = path.Dir(f) {
 		space := pg.PlaceIn(f)
 		find := func(p pagefiles.PageFile) bool {
-			ok = l.Lists(space, pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
+			ok = space.Lists(pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
 			return !ok
 		}
 		if f == "" {
@@ -122,8 +121,7 @@ func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.Pag
 // folder holding nothing is none); an error where it couldn't list them,
 // never "none held".
 func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
-	l := pg.Layout()
-	users, named := l.UsersFolder()
+	users, named := place.UsersFolder()
 	if !named {
 		return nil, errors.New("this layout keeps no users' folders")
 	}
@@ -133,7 +131,7 @@ func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
 	}
 	held := make(map[string]bool, len(folders))
 	for _, f := range folders {
-		held[l.UserFolder(path.Base(f))] = true // under SpaceStores ~/alice holds for ~/alice/home, as spaces/~/alice its private spaces
+		held[place.UserFolder(path.Base(f))] = true // under SpaceStores ~/alice holds for ~/alice/home, as spaces/~/alice its private spaces
 	}
 	return held, nil
 }

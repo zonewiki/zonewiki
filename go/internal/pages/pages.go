@@ -30,7 +30,7 @@ import (
 // main/index with a repository per space), a user's private home and a
 // group's home, never renamed or deleted.
 func (pg *Pages) IsProtected(slug string) bool {
-	return slug == pg.Layout().Home(place.Everyone()) || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
+	return slug == place.Everyone().Home() || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
 }
 
 // AllSlugs: the slug of every page the request lists (ShownStats), sorted,
@@ -89,7 +89,7 @@ func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 	}
 	var notes []pagefiles.Quicknote
 	for _, slug := range slugs {
-		m := pg.Layout().QuicknoteRE().FindStringSubmatch(slug)
+		m := place.QuicknoteRE().FindStringSubmatch(slug)
 		if m == nil || !pg.InQuicknote(rq.User, slug) || pg.HiddenPage(rq, slug) {
 			continue
 		}
@@ -515,13 +515,12 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 // path all the same.
 func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
-	l := pg.Layout()
 	for _, f := range pg.pageFolders(rq) {
 		p := pg.PlaceIn(f)
-		_, kept := l.Folder(p)
+		_, kept := p.Folder()
 		switch {
 		case !pg.MayMakePageIn(rq.Who(), f):
-		case f == l.LinkedFolder(p) && (pg.Own(p, rq.Who()) || p.ForMembers()):
+		case f == p.LinkedFolder() && (pg.Own(p, rq.Who()) || p.ForMembers()):
 			own = append(own, pagefiles.FolderChoice{Path: f, Label: access.SignedText(p, pg.FolderLabel(p, f))})
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
@@ -552,7 +551,7 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.Sharing {
 		for _, p := range pg.SpacePlaces(rq.User) {
-			set[pg.Layout().LinkedFolder(p)] = true
+			set[p.LinkedFolder()] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(set))
@@ -590,7 +589,7 @@ func (pg *Pages) PageFromInput(user access.Asker, raw string) string {
 			return raw
 		}
 	}
-	return pg.Layout().Slug(raw)
+	return place.Slug(raw)
 }
 
 // FmtDate: the day of t in the wiki's timezone (Zone), as YYYY-MM-DD.

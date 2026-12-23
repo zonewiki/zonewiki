@@ -226,7 +226,7 @@ func FuzzUploadHref(f *testing.F) {
 	f.Fuzz(func(t *testing.T, i uint8, name string) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
 		href, ok := UploadHref(place.SpaceStores, pg.p, pg.pageRel, name)
-		_, keeps := place.SpaceStores.Uploads(pg.p)
+		_, keeps := pg.p.Uploads()
 		linkable := keeps && pg.p != place.PlaceOfTask("t1") || pg.p.WikiGuide()
 		if want := linkable && uploadLinkName(name); ok != want {
 			t.Fatalf("UploadHref(%v, %q, %q) = %q, %v; want ok %v", pg.p, pg.pageRel, name, href, ok, want)

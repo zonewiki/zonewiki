@@ -560,8 +560,7 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 	if err := pg.CheckHeld(ph, "LinkNewOp"); err != nil {
 		return "", err
 	}
-	l := pg.Layout()
-	on, slug = l.Slug(on), l.Slug(slug)
+	on, slug = place.Slug(on), place.Slug(slug)
 	if pg.LinksInSpace(user, on, slug) {
 		if target, err = pg.LinkSharedTarget(user, on, slug); err != nil {
 			return "", err
@@ -629,7 +628,7 @@ func (pg *Pages) linkingPlace(user access.Asker, on string) (place.Place, error)
 // links user may point elsewhere (linkingPlace): the new page's editor
 // says whose it will be.
 func (pg *Pages) LinksInSpace(user access.Asker, on, slug string) bool {
-	folder := pg.Layout().LinkedFolder(pg.PlaceOf(on))
+	folder := pg.PlaceOf(on).LinkedFolder()
 	if folder == "" || !strings.HasPrefix(slug, folder+"/") {
 		return false
 	}
@@ -646,7 +645,7 @@ func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, e
 	if !pg.LinksInSpace(user, on, slug) {
 		return "", refusal.Refuse(msgPageNothingToMake)
 	}
-	target := pg.Layout().MainFolder() + strings.TrimPrefix(slug, pg.Layout().LinkedFolder(pg.PlaceOf(on)))
+	target := place.MainFolder() + strings.TrimPrefix(slug, pg.PlaceOf(on).LinkedFolder())
 	for _, page := range []string{slug, target} {
 		if !pg.PageNamed(page) || !pg.CanWrite(user, page) {
 			return "", refusal.Refuse(msgPageNothingToMake)
@@ -668,7 +667,7 @@ func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, e
 // elsewhere (linkingPlace), and they may make the page in its folder, on's
 // own (SharedNewOffer). Refused for anything else.
 func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, group string, err error) {
-	on, slug = pg.Layout().Slug(on), pg.Layout().Slug(slug)
+	on, slug = place.Slug(on), place.Slug(slug)
 	if slug == "" {
 		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
@@ -679,7 +678,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
 	_, name, _ := place.StoreOf(slug) // its name in main's store: SharedNewOffer's
-	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || pg.Layout().LinkedFolder(p) == "" || target != pg.Layout().LinkedFolder(p)+"/"+name {
+	if target, group = pg.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || p.LinkedFolder() == "" || target != p.LinkedFolder()+"/"+name {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !pg.CanWrite(user, target) {
@@ -698,8 +697,7 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 	if err := pg.CheckHeld(ph, "RelinkOp"); err != nil {
 		return err
 	}
-	l := pg.Layout()
-	on, slug, target = l.Slug(on), l.Slug(slug), l.Slug(target)
+	on, slug, target = place.Slug(on), place.Slug(slug), place.Slug(target)
 	if on == "" || slug == "" || !pg.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}

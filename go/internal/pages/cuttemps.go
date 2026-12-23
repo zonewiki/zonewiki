@@ -16,6 +16,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 )
 
 // SweepAtStart: the start's one walk of the wiki (StartWalk), which hands
@@ -49,7 +50,7 @@ func (pg *Pages) SweepAtStart(before time.Time) []string {
 		stores = append(stores, r.Dir)
 	}
 	marks, temps := pg.StartWalk()
-	for _, glob := range pg.Layout().UploadFolderGlobs() {
+	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			if !cutTempsRealFolder(pg.Cfg.Data, dir) {

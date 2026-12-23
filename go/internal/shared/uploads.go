@@ -46,7 +46,7 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 	} else if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
-	if _, keeps := sh.Layout().Uploads(p); keeps && sh.Sees(p, user) {
+	if _, keeps := p.Uploads(); keeps && sh.Sees(p, user) {
 		return p, true
 	}
 	return place.Place{}, false
@@ -87,7 +87,7 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error) {
 	var writes []storage.Write
 	var expect []storage.Expect
-	files, l := sh.FileStore(), sh.Layout()
+	files := sh.FileStore()
 	for _, m := range moved {
 		from := m.From
 		if by, _ := sh.UnsavedBy(m.ID); m.New && by != "" { // can't be told: they stay, and the start's MendTaskFiles takes them
@@ -95,8 +95,8 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 		} else if m.New {
 			continue
 		}
-		src, named := l.TaskFilesFolder(from, m.ID)
-		dest, _ := l.TaskFilesFolder(m.To, m.ID)
+		src, named := place.TaskFilesFolder(from, m.ID)
+		dest, _ := place.TaskFilesFolder(m.To, m.ID)
 		if !named {
 			// An id no folder is named (stored by hand, or a snapshot's): no files are
 			// kept for it (KeptFolder), and "../../x" names none of a task's.
@@ -109,7 +109,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 		var stays []string
 		var carryErr error
 		err := files.Entries(context.Background(), storage.Under(src), func(e storage.Entry) bool {
-			if name, ok := l.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
+			if name, ok := place.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
 				stays = append(stays, e.Rel)
 			} else {
 				var w []storage.Write
@@ -245,7 +245,7 @@ func (sh *Shared) KeptRel(p place.Place, file string) string {
 func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)
 	p, l := sh.PlaceOf(rel), sh.Layout()
-	if _, keeps := l.Uploads(p); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(l, p, name) != rel {
+	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(l, p, name) != rel {
 		return place.Place{}, "", false
 	}
 	return p, name, true

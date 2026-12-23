@@ -83,7 +83,7 @@ func TestBacklinkInOtherStoreSaysNoName(t *testing.T) {
 }
 
 // movedLinksSaidOwnNames: no commit of any store of movedLinksSaidStores
-// names another store's rel (place.StoreLayout.OtherStoresWords, each
+// names another store's rel (place.OtherStoresWords, each
 // word judged where it stands: "alice/home/x" inside the path of
 // "~/alice/home/x" is that word read from within, the same text
 // elsewhere is not), and each of pointed says MovedLinksPointed.
@@ -91,7 +91,7 @@ func movedLinksSaidOwnNames(t *testing.T, pg *Pages, pointed ...storage.StoreKey
 	t.Helper()
 	for _, key := range movedLinksSaidStores {
 		log := movedLinksSaidLog(t, pg, key)
-		for _, w := range place.SpaceStores.OtherStoresWords(log, string(key)) {
+		for _, w := range place.OtherStoresWords(log, string(key)) {
 			t.Errorf("a commit of %s names %q, a rel of %s:\n%s", key, w.Word, w.Store, log)
 		}
 		if slices.Contains(pointed, key) && !strings.Contains(log, commitwords.MovedLinksPointed.Say()) {

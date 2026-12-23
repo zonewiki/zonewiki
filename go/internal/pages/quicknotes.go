@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -25,8 +26,8 @@ import (
 )
 
 // NoteDate: the day a note was created (YYYY-MM-DD), its slug read as
-// the wiki's layout files notes (StoreLayout.QuicknoteRE).
-func (pg *Pages) NoteDate(slug string) string { return noteDate(pg.Layout().QuicknoteRE(), slug) }
+// the wiki's layout files notes (place.QuicknoteRE).
+func (pg *Pages) NoteDate(slug string) string { return noteDate(place.QuicknoteRE(), slug) }
 
 // noteDate: the day in a note's slug as re reads it (its first group the
 // note's timestamp); "" for a slug no note's.
@@ -171,7 +172,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 	if keepDate {
 		date = pg.NoteDate(slug)
 	}
-	newSlug := pg.Layout().PromotedSlug(folder, name, date)
+	newSlug := place.PromotedSlug(folder, name, date)
 	if err := pg.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}
@@ -189,7 +190,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 }
 
 // CheckQuicknoteMove: why the note slug, which user may change (the door
-// asked: NotePath), can't move into the wiki as newSlug (place.StoreLayout.PromotedSlug
+// asked: NotePath), can't move into the wiki as newSlug (place.PromotedSlug
 // of the dialog's folder and name; "" for no name), if not: no name, a name
 // that is still a note's, any reason a rename gives (CheckTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question

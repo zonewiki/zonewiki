@@ -79,8 +79,8 @@ type copyKey struct {
 // both keeping uploads (no one's keeps none: its files stay, seen by no
 // more people than before).
 func takesUploads(l place.StoreLayout, from, to place.Place) bool {
-	_, fromKeeps := l.Uploads(from)
-	_, toKeeps := l.Uploads(to)
+	_, fromKeeps := from.Uploads()
+	_, toKeeps := to.Uploads()
 	return !from.SamePeople(to) && fromKeeps && toKeeps
 }
 
@@ -692,7 +692,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 	// (a folder, nothing, a look that failed) leaves it to the look at
 	// each name below and to the landing, which expects each copy's name
 	// absent: never written past.
-	if folder, _ := pg.Layout().Uploads(to); folder != "" {
+	if folder, _ := to.Uploads(); folder != "" {
 		if _, err := files.Stat(context.Background(), folder); err == nil {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 		}
@@ -960,7 +960,7 @@ const StagingPrefix = ".moving-"
 // log; they were never served nor committed (the temp files of uploads'
 // writes a kill cut off: SweepAtStart).
 func (pg *Pages) DropStagedCopies() {
-	for _, glob := range pg.Layout().UploadFolderGlobs() {
+	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			staged, _ := filepath.Glob(filepath.Join(dir, StagingPrefix+"*"))

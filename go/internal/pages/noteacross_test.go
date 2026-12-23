@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -39,7 +40,7 @@ func noteAcrossFile(pg *Pages, note, folder, name string) (string, error) {
 	alice := access.AsUser("alice")
 	var moved string
 	err := movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
-		yes := digestOf(pg.CheckQuicknoteMove(alice, note, pg.Layout().PromotedSlug(folder, name, ""), ""))
+		yes := digestOf(pg.CheckQuicknoteMove(alice, note, place.PromotedSlug(folder, name, ""), ""))
 		var err error
 		moved, _, err = pg.MoveQuicknote(ph, alice, note, folder, name, false, "", yes)
 		return err

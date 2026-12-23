@@ -55,7 +55,7 @@ func guideKind(l place.StoreLayout, folder, slug string) int {
 	switch {
 	case access.GuideFiles[strings.ToLower(name)]:
 		return 2
-	case folder == l.MainFolder() && access.GuideAtTop(name):
+	case folder == place.MainFolder() && access.GuideAtTop(name):
 		return 1
 	}
 	return 0
@@ -75,7 +75,7 @@ func guidesSkipped(l place.StoreLayout, folder string, err error) bool {
 }
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
-// main space's own (StoreLayout.MainFolder: the whole wiki's guides)
+// main space's own (place.MainFolder: the whole wiki's guides)
 // first, the others in the order a walk of the folders meets them. Of a
 // part of the wiki that couldn't be listed there are none, unread where
 // user sees such a part (Req.PagesApart); a folder the store skipped is left
@@ -97,7 +97,7 @@ func (pg *Pages) GuidedFolders(user access.Asker) (folders []string, unread bool
 		}
 	}
 	folders = []string{}
-	top := l.MainFolder()
+	top := place.MainFolder()
 	if seen[top] {
 		folders = append(folders, top)
 		delete(seen, top)

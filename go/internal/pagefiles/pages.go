@@ -72,8 +72,8 @@ func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
 			return msgPageNameDevice.With(part), true
 		case strings.ContainsRune(part, ':'):
 			return msgPageNameColon.With(part), true
-		case strings.Contains(part, place.UserMark) && !l.UserMarkPlaced(strings.Join(parts[:i+1], "/")):
-			return msgPageNameTilde.With(slug, l.UserFolder("<name>")), true
+		case strings.Contains(part, place.UserMark) && !place.UserMarkPlaced(strings.Join(parts[:i+1], "/")):
+			return msgPageNameTilde.With(slug, place.UserFolder("<name>")), true
 		}
 	}
 	return why, false
@@ -228,7 +228,7 @@ func WalkPagesFolder(l place.StoreLayout, p, rel, name, under string, marked fun
 		return filepath.SkipDir
 	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !PagePart(name):
 		return filepath.SkipDir
-	case !l.UserMarkPlaced(rel):
+	case !place.UserMarkPlaced(rel):
 		if marked != nil && holdsPage(p) {
 			marked(rel + "/")
 		}
@@ -244,7 +244,7 @@ func WalkPagesFile(l place.StoreLayout, p, rel, name, under string, page func(Pa
 	slug, ok := strings.CutSuffix(rel, ".md")
 	switch {
 	case !ok || !PagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
-	case l.UserMarkPlaced(slug):
+	case place.UserMarkPlaced(slug):
 		if !page(PageFile{p, slug}) {
 			return filepath.SkipAll
 		}

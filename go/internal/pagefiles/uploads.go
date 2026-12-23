@@ -30,7 +30,7 @@ const UnsavedKept = 30 * 24 * time.Hour
 // none (its files' one rel is their owner's, KeptFolder); "" for no
 // one's, which keeps none.
 func UploadRel(l place.StoreLayout, p place.Place, file string) string {
-	folder, ok := l.Uploads(p)
+	folder, ok := p.Uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
