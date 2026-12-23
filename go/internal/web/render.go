@@ -413,7 +413,7 @@ func (sv *Server) injectTaskRefs(rq *shared.Req, html string, refs []string) str
 		}
 		html = html[i+4:]
 	}
-	lists := sv.wk.Tasks.TaskListsFor(rq)
+	lists := sv.wk.Tasks.NamedListsFor(rq)
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -446,6 +446,7 @@ func (sv *Server) shortDate(iso, day string) string {
 
 // taskRefHTML: a task as an inline chip: its checkbox (completes it, js/page.js),
 // its title linking to it in the tasks, badges for what its card shows.
+// lists: those that may be named (NamedListsFor).
 func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[string]wiki.ListInfo) string {
 	if t == nil {
 		return `<span class="task-ref task-ref-missing" title="No task with id ` + html.EscapeString(ref) + `">task ` + html.EscapeString(ref) + `?</span>`
@@ -526,7 +527,7 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 	if len(order) == 0 {
 		return chips
 	}
-	lists := sv.wk.Tasks.TaskListsFor(rq)
+	lists := sv.wk.Tasks.NamedListsFor(rq)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder

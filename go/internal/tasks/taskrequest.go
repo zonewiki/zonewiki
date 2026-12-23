@@ -7,6 +7,7 @@
 package tasks
 
 import (
+	"maps"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
@@ -50,6 +51,15 @@ func (tk *Tasks) TaskListsFor(rq *shared.Req) map[string]tasksyntax.ListInfo {
 		rq.Lists = tk.TaskLists(rq.User)
 	}
 	return rq.Lists
+}
+
+// NamedListsFor: TaskListsFor without those sharing mode hides
+// (Req.ListHidden): the lists that may be named beside their tasks, a
+// task's list among which (tasksyntax.TaskListRef) is "" for a hidden one.
+func (tk *Tasks) NamedListsFor(rq *shared.Req) map[string]tasksyntax.ListInfo {
+	lists := maps.Clone(tk.TaskListsFor(rq))
+	maps.DeleteFunc(lists, func(_ string, l tasksyntax.ListInfo) bool { return rq.ListHidden(l) })
+	return lists
 }
 
 // PinnedListsFor: the user's pinned lists (PinnedLists), once per request.

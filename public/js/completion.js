@@ -1,5 +1,6 @@
 import { sharingOn } from './actions.js';
 import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
+import { HIDDEN_LIST, listHidden } from './taskutil.js';
 import { MAIN_SPACE, USER_MARK } from './layout.js';
 
 // ── Link completion ───────────────────────────────────────────────────────────
@@ -79,7 +80,7 @@ export function taskAcMatches(query, onLoad) {
     .map(t => ({
       value: t.id.slice(0, 8),
       label: t.title,
-      meta: [t.list, t.due_date && `due ${t.due_date}`].filter(Boolean).join(' · '),
+      meta: [t.list && listHidden(t.list) ? HIDDEN_LIST : t.list, t.due_date && `due ${t.due_date}`].filter(Boolean).join(' · '),
     }));
 }
 

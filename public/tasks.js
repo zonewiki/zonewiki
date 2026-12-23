@@ -17,8 +17,7 @@ import TasksCore from './tasks-core.js';
 import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { pasteUrlAsLink } from './js/util.js';
-import { people } from './js/taskutil.js';
-import { sharingOn } from './js/actions.js';
+import { HIDDEN_LIST, listHidden as hiddenAmong, people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';
 import { initTaskView } from './js/taskview.js';
@@ -529,6 +528,7 @@ const inboxPrivate = appEl?.dataset.inboxPrivate === '1';
 let listChoices = [];
 try { listChoices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
 const listSet = new Set(listChoices.map(l => l.ref));
+people.lists = listChoices;   // every task app's page has the same, for js/completion.js
 // The members of the groups' lists, where the rules ask who has a task
 // (TasksCore.assigneeGone): the page's lists are every task app's.
 people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
@@ -612,13 +612,7 @@ function assignableIn(ref) {
 // A list's name: its address without its space (TasksCore.listParts: a
 // private space's list private/<space>/<name> too).
 function listName(ref) { return TasksCore.listParts(ref).name; }
-// Sharing mode hides the list (Hide when sharing: listChoices' hidden), or it
-// is one the page doesn't know, which may be hidden too: its tasks show, and
-// nothing says its name or links to it by its address.
-function listHidden(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  return l ? !!l.hidden : sharingOn();
-}
+function listHidden(ref) { return hiddenAmong(ref, listChoices); }
 // A list as a person reads it (its chip, the List field, the dialogs, the
 // notices): its name, and for every list but the main space's its space's
 // title before it ("Recipes / todo", one's own "Private / todo"), so two
@@ -627,7 +621,7 @@ function listHidden(ref) {
 // A list the page doesn't know (made or renamed since it got its lists) is
 // read the same way, with the title of a known list of its space.
 function listLabel(ref) {
-  if (listHidden(ref)) return '(hidden)';
+  if (listHidden(ref)) return HIDDEN_LIST;
   const l = listChoices.find(c => c.ref === ref);
   if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
   const { space } = TasksCore.listParts(ref);

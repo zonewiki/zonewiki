@@ -154,16 +154,21 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
     assert got == ["[[/main/garden]]", "[[/dev/plan#Beds]]", "[Beds](/page/dev/plan#beds-1)"]
 
 
+# What the completion and the task's notes take of taskutil.js.
+TASKUTIL = "export const HIDDEN_LIST = '(hidden)'; export const listHidden = () => false; export const showNotice = () => {};\n"
+
+
 @functools.cache
 def _completion() -> Path:
-    # completion.js as .mjs beside the mdtext copy, actions.js stubbed (it
-    # reaches the page's DOM on import).
+    # completion.js as .mjs beside the mdtext copy, actions.js and taskutil.js
+    # stubbed (they reach the page's DOM on import).
     work = _module().parent
     js = REPO / "public" / "js"
     src = (js / "completion.js").read_text(encoding="utf-8")
-    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs")
+    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs").replace("./taskutil.js", "./taskutil.mjs")
     (work / "completion.mjs").write_text(src, encoding="utf-8")
     (work / "actions.mjs").write_text("export const sharingOn = () => false;\n", encoding="utf-8")
+    (work / "taskutil.mjs").write_text(TASKUTIL, encoding="utf-8")
     return work / "completion.mjs"
 
 
@@ -334,7 +339,6 @@ def _tasknotes() -> Path:
         "export const markdownSurface = (el, opts) => (globalThis.surfaceOpts = opts, { getText: () => 'see [[x]]', focus() {}, fit() {},"
         " element: { hidden: false, offsetHeight: 10, addEventListener() {} } });\n", encoding="utf-8")
     (work / "figures.mjs").write_text("export const renderFigures = () => {};\n", encoding="utf-8")
-    (work / "taskutil.mjs").write_text("export const showNotice = () => {};\n", encoding="utf-8")
     (work / "html.mjs").write_text("export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n", encoding="utf-8")
     (work / "tasktexts.mjs").write_text("".join(
         f"export const {name} = () => {{}};\n" for name in ("highlightIn", "plainHtml", "renderedHtml", "renderTexts", "textKey", "textOf")),

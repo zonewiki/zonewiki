@@ -107,6 +107,16 @@ func (d *SearchDoc) TaskText() (string, bool) {
 	return taskspkg.TaskSearchText(t), true
 }
 
+// TaskTextNaming: TaskText as a result shows it in sharing mode, with its
+// list's name only where the list is among names (NamedListsFor).
+func (d *SearchDoc) TaskTextNaming(names map[string]tasksyntax.ListInfo) string {
+	t := *d.WholeTask()
+	if tasksyntax.TaskListRef(d.Task, names) == "" {
+		t.List = ""
+	}
+	return taskspkg.TaskSearchText(&t)
+}
+
 // IsTask: the doc is a task's, not a page's or a section's.
 func (d *SearchDoc) IsTask() bool { return d.Task != nil }
 

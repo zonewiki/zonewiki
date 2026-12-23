@@ -48,6 +48,7 @@
  * @property {Set<string>|null} users  null: not known (yet)
  * @property {Record<string, {names: string[], readers?: boolean}>} [writers]
  * @property {Record<string, string[]>} [members]
+ * @property {{ref: string, hidden?: boolean}[]} [lists]  the lists the user sees (a task app's data-lists)
  * @property {Set<string>} unfollowed
  * @property {(task: Task) => string} listSince
  */

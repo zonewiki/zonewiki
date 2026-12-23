@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list
-from editor_driver import page_editor
+from editor_driver import page_editor, switch_editor, task_comment, task_notes
 
 
 def sharing_on(page):
@@ -301,3 +301,77 @@ def test_the_inbox_is_named_in_sharing_mode(page, wiki):
     page.goto("/page/main/plan?view=open&group=none")
     sharing_on(page)
     expect(page.locator(".tasks-filter-text")).to_have_text("Inbox")
+    page.locator(".tasks-filter-btn").click()
+    expect(page.locator(".tasks-filter .tag-chip-locked .tag-chip-label")).to_have_text("Inbox")
+
+
+def hidden_list(page):
+    """Two lists, layoffs set to Hide when sharing, a task in each."""
+    ids = {}
+    for name, title in {"layoffs": "Write letter", "shop": "Buy milk"}.items():
+        make_list(page, name)
+        made = page.request.post("/api/tasks", data={"title": title, "list": name})
+        assert made.ok, made.text()
+        ids[name] = made.json()["id"]
+    assert page.request.post("/api/tasks/settings", data={"list": "layoffs", "set": {"noshare": "1"}}).ok
+    return ids
+
+
+def completes_unnamed(page, field, sharing):
+    """The [[task: completion in field offers both tasks, and says the list
+    of each but the hidden one's."""
+    metas = {}
+    for title in ("Write letter", "Buy milk"):
+        field.press_sequentially("[[task:" + title[:5])
+        item = page.locator(".wikilink-ac-item", has_text=title)
+        expect(item).to_be_visible()
+        metas[title] = item.locator(".wikilink-ac-meta").inner_text()
+        page.keyboard.press("Escape")
+        field.press_sequentially("]] ")
+    assert metas == {"Write letter": "(hidden)" if sharing else "layoffs", "Buy milk": "shop"}
+
+
+@pytest.mark.parametrize("sharing", [False, True], ids=["off", "on"])
+def test_the_completion_of_a_task_does_not_name_its_hidden_list(page, wiki, sharing):
+    """In a task's notes and a comment, and in the page's editor, both ways
+    of writing it."""
+    hidden_list(page)
+    wiki.write("main/plan", "# Plan\n\nText.\n")
+    page.goto("/tasks")
+    if sharing:
+        sharing_on(page)
+    page.goto("/tasks?view=open&group=none")
+    page.locator(".task-title", has_text="Buy milk").click()
+    page.keyboard.press("Enter")
+    # A click on the notes drawn opens their field.
+    for field in (task_notes(page), task_comment(page)):
+        if not field.locator.is_visible():
+            page.get_by_text(re.compile("Add a description|Write a comment")).locator("visible=true").first.click()
+        completes_unnamed(page, field.locator, sharing)
+    page.goto("/edit/main/plan")
+    page_editor(page)
+    for to in ("markdown", "visual"):
+        if page.locator("#editor-form").get_attribute("data-surface") != to:
+            switch_editor(page, to)
+        page_editor(page)
+        page.keyboard.press("Control+End")
+        completes_unnamed(page, page.locator(":focus"), sharing)
+
+
+def test_a_bulk_change_does_not_name_the_hidden_list_the_tasks_left_for(page, wiki):
+    """Someone moved them meanwhile; the message says where they are."""
+    ids = hidden_list(page)
+    other = page.request.post("/api/tasks", data={"title": "Buy bread", "list": "shop"}).json()["id"]
+    page.goto("/tasks")
+    sharing_on(page)
+    page.goto("/tasks?list=shop&view=open&group=none")
+    expect(page.locator(".task-item")).to_have_count(2)
+    page.route("**/api/tasks?*", lambda r: r.abort())   # the page doesn't hear of it
+    for task in (ids["shop"], other):
+        assert page.request.put(f"/api/tasks/{task}", data={"list": "layoffs"}).ok
+    page.locator(".task-title", has_text="Buy milk").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.press("t")
+    page.locator("dialog[open] input[type=text]").first.fill("late")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("2 tasks saved to list “(hidden)”.")).to_be_visible()

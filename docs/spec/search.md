@@ -126,7 +126,7 @@ which lists up to 50 (`SearchPageLimit`) under a count ("17 results", "The first
 
 `meta` (`ResultMeta`) is the small line under a result's title in the modal and on `/search`, telling alike titles apart:
 a page's folder and last edit (`main/conversations/2026-07-08_alex-sam-debrief · edited 2026-10-02`), and who made that edit where git says (`· edited 2026-10-02 by anna`: Who changed a page last, below),
-a task's list and status (`Tasks › zoo · done 2026-05-01`).
+a task's list and status (`Tasks › zoo · done 2026-05-01`; in sharing mode no list that is set to Hide when sharing, here, in the excerpt or in the link: `NamedListsFor`).
 
 **It says whose a result is, a space's and your own by sign and name, not by path**: a page of a group of yours reads people and `dev · edited …` (`dev/specs` in a folder there),
 one of your private pages a lock and `Private/notes · …`,

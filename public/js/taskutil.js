@@ -9,6 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
+import { sharingOn } from './actions.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -276,6 +277,16 @@ export function hashWordAtCaret(input, sigil = '#') {
 export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
 /** @type {Promise<People>|null} */
 let peopleLoading = null;
+// Sharing mode hides the list ref (Hide when sharing: its hidden among the
+// lists the page has), or it is one the page doesn't know, which may be
+// hidden too: its tasks show, and nothing says its name (HIDDEN_LIST in its
+// place) or links to it by its address.
+/** @param {string} ref */
+export function listHidden(ref, lists = people.lists || []) {
+  const l = lists.find(c => c.ref === ref);
+  return l ? !!l.hidden : sharingOn();
+}
+export const HIDDEN_LIST = '(hidden)';
 export function setPeople(d) {
   people.me = d.me || '';
   people.users = new Set(d.users || []);

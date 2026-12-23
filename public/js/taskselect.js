@@ -479,7 +479,7 @@ async function bulkTag(ids, add, remove, label = '') {
     const lists = new Set(gone.map(g => g.list));
     const one = lists.size === 1 && [...lists][0];   // all went into one list
     msg = gone.length === 1 ? gone[0].msg
-      : one ? `${gone.length} tasks saved to list “${one}”.` : `${gone.length} tasks no longer show here.`;
+      : one ? `${gone.length} tasks saved to list “${app.listLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
   }
   app.showUndo(label || msg, () => batchUpdate(changed.map(u => ({ id: u.id, tags: before.get(u.id).tags || [] }))));
 }

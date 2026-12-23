@@ -63,7 +63,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 		}
 	}
 	sections := sv.wk.Search.BestSections(rq, q, slugs)
-	names := sv.wk.Tasks.TaskListsFor(rq)
+	names := sv.wk.Tasks.NamedListsFor(rq)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
 		by = sv.wk.Pages.WhoChanged(rq)
@@ -75,6 +75,9 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 			continue // the page is gone
 		}
 		excerptOf := body
+		if d.IsTask() && rq.Sharing {
+			excerptOf = d.TaskTextNaming(names)
+		}
 		if !d.IsTask() {
 			if section = sections[d.Slug]; section != nil {
 				sectionBody, _ := section.Body(sv.wk.Search)
