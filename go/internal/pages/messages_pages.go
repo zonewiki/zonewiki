@@ -135,7 +135,7 @@ const (
 const (
 	MsgTagRenameWhich     message = "Which tag? The name is empty"
 	MsgTagRenameNewEmpty  message = "The new name is empty"
-	MsgTagRenameBadName   message = "A tag's name can't contain [ ] , | = or a line break"
+	MsgTagRenameBadName   message = "A tag's name can't contain [ ] , | = or a line break, nor end in a backslash"
 	MsgTagRenameNoTag     message = "There is no such tag: no task or page you see has it"
 	MsgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
 	MsgTagRenameUnchanged message = "The tag is already called #%s"

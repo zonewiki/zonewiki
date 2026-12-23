@@ -143,8 +143,9 @@ func cleanTagRename(tag, newName string) (old, name string, err error) {
 	}
 	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
-	// the name is written into.
-	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
+	// the name is written into; and a backslash at its end, which would make
+	// the pipe after it there the name's own (tasksyntax.FilterParts).
+	if strings.HasSuffix(names[0], `\`) || strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
 		return "", "", refusal.Refuse(pagespkg.MsgTagRenameBadName)
 	}
 	return strings.ToLower(olds[0]), names[0], nil

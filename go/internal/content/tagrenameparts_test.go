@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 )
 
@@ -35,6 +36,19 @@ func TestTagRenameTellsNoHiddenPagesTag(t *testing.T) {
 		}
 		if _, err := cn.CheckTagRename(access.AsUser("alice"), tag, "other", false); err != nil {
 			t.Errorf("alice renames %s: %v", tag, err)
+		}
+	}
+}
+
+// A backslash at a name's end would make the pipe after it in a filter
+// (tag=b|c) the name's own; one inside a name is as good as any sign.
+func TestTagRenameRefusesABackslashAtTheEnd(t *testing.T) {
+	cn := testContent(t, map[string]string{"main/page": "# Page\n\n[[tasks: tag=b|c]]\n"})
+	alice := access.AsUser("alice")
+	for name, bad := range map[string]bool{`x\`: true, `x\\`: true, `x\y`: false} {
+		_, err := cn.CheckTagRename(alice, "b", name, false)
+		if got := err != nil && err.Error() == pages.MsgTagRenameBadName.With().String(); got != bad || !bad && err != nil {
+			t.Errorf("a tag renamed to %q: %v", name, err)
 		}
 	}
 }
