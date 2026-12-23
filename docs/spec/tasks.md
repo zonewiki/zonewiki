@@ -1641,7 +1641,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 **Updates** (`/updates`) is where the news is: a page of its own, reached by the bell from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
 Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
 the ones that aren't yours to do among them: what you gave away (someone commented, it was done), what mentions you, what you follow, a task closed this month or last.
-It is not a view of Tasks and has no entry in its list switcher (a place there that left Tasks for a page without its lists' column jumped; the bell is on every page): `/tasks?updates=1`, where it was, redirects there.
+It is not a view of Tasks and has no entry in its list switcher (a place there that left Tasks for a page without its lists jumped; the bell is on every page): `/tasks?updates=1`, where it was, redirects there.
 My tasks and the lists show what is to do, and no news but the mark on a card (The marks and the counts).
 
 What you see and do there:
@@ -1880,7 +1880,7 @@ Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`,
 A task's `list` in its file is the list's name, its folder says the space (A task's list); the API's task says the address.
 A wiki from before addresses has the names on its pages and in its pins rewritten into addresses at its upgrade to spaces, each into the one that names to every reader what it named before (The task lists' names in `docs/spec/deployment.md`).
 
-**The Tasks page shows every list but the main space's with its space**, where a person reads it: a task's list on its card in a view of several lists, the List field, the dialog that moves tasks, the pills, More and the left column, a list's heading, the notices and tooltips say the space's title before its name, "Recipes / todo", and your own "Private / todo" (`listLabel` in `tasks.js`, `Server.listLabel`); the main space's is its name alone.
+**The Tasks page shows every list but the main space's with its space**, where a person reads it: a task's list on its card in a view of several lists, the List field, the dialog that moves tasks, the pills, More and the sidebar, a list's heading, the notices and tooltips say the space's title before its name, "Recipes / todo", and your own "Private / todo" (`listLabel` in `tasks.js`, `Server.listLabel`); the main space's is its name alone.
 So two lists of one name in different spaces read apart everywhere, and as you see the list, the space it names is one you are in.
 Where a list is typed or linked it is its address (`/tasks?list=recipes/todo`, `list:recipes/todo`).
 The pickers offer the main space's lists first, then the others by space and name.
@@ -1984,7 +1984,7 @@ A `_tasks/movedout.json` that an earlier Zonewiki wrote there at each move is le
 The heading says it: people beside the list's name, "The group hiring's list: only its members see it and its tasks (anna, bo, …)", the sign a group's page has (the lock is what is yours alone: a private list).
 Its pill and its entry under More carry the people icon and say whose it is (`TaskPlace.Group`; their tooltips add "(the space Hiring's: only its members see it)", by the space's title), a task's list chip on a card reads "Hiring / plans" after the people, and its tooltip names its members.
 
-It is pinned like any other list: for who made it, and for anyone else once they pin it; until then it is first under More and in the left column, among **Your lists**.
+It is pinned like any other list: for who made it, and for anyone else once they pin it; until then it is first under More and in the sidebar, among **Your lists**.
 
 #### How a group's list is kept
 
@@ -2217,18 +2217,18 @@ The page gets the lists left out (`data-init-out`) and that it is My tasks (`dat
 
 ### The list switcher
 
-`/tasks` opens with a row of pills above its heading (from 1260px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
+`/tasks` opens with a row of pills above its heading (where the sidebar's names stand beside the page its lines instead: The lists in the sidebar, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
 on the page's white sheet with it (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, the current one shaded).
 **My tasks is the first pill, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
 **Inbox** (`data-place="inbox"`; for who has one, `HasInboxFor`; tooltip "Inbox: new tasks land here", for your own "… (only you see it)");
 then **the pinned lists** in their order,
 then **More ▾**.
-**The row says which pills are views and which are lists**: My tasks and the Inbox each start with their icon, the left column's (a person, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
+**The row says which pills are views and which are lists**: My tasks and the Inbox each start with their icon, the sidebar's (a person, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
 a hairline follows them (`.tasks-places-rule`),
 and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list <name>"), each its name, with its space but the main space's (A list's address), and More.
-A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the column's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
-The Inbox, always yours, has its tray and no lock, as in the column.
+A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the sidebar's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
+The Inbox, always yours, has its tray and no lock, as in the sidebar.
 
 The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and a lock for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
 Every list's pill or link goes to `/tasks?list=<ref>`: the list with its settings,
@@ -2267,7 +2267,7 @@ With 8 lists or more under More (`moreFilterFrom`) a field at the panel's top fi
 #### A list new to you
 
 A list under More that this browser hasn't shown before, so one someone else made, or an assistant (a list you make in the browser is pinned), has "new" beside its name (`.lists-more-new`; `zone_lists_seen` in the browser's `localStorage`), and More a dot (`.has-new`) until it is opened.
-The first visit knows every list; a list is known once it was a pill, was under More when More was opened, or was the page's view.
+The first visit knows every list; a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view.
 It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills
@@ -2277,26 +2277,27 @@ Let go outside the row, it goes back.
 My tasks, the Inbox and More stay where they are.
 With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** again puts a list last.
 
-#### The lists in the left column
+#### The lists in the sidebar
 
-**From 1260px wide the lists are the left column of `/tasks`, and the row of pills isn't shown**: the same entries, a line each, where there is room for all of them (`lists_rail` in `templates/tasks_page.html`, `.lists-rail`; the row stays for every narrower screen).
-It is the Tasks page's only column at any width: a list's Backlinks, which a page has in its right column, are the breadcrumb's `← N` chip and stand under the list.
-So the page is two columns, the lists and the sheet (`.lists-grid` on the page's grid, for a page with lists; `style.css`), the sheet as wide as the room left (at least about 700px: task cards, not lines of text), and at most 48rem.
-In three groups, from the top:
+**On `/tasks` the lists stand in the sidebar, under Tasks**: the same entries as the row's, a line each (`nav_lists` and `lists_rail` in `templates/tasks_page.html`, in the sidebar's block of that name; `.nav-lists`, `.lists-rail`).
+They are there wherever the sidebar shows its names, so also where it is opened over the page, and on no other view: they count every pinned list.
+**The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is.
+The page is its sheet alone, at most 48rem wide, where a page's is, with no right column at any width: a list's Backlinks, which a page has there, are the breadcrumb's `← N` chip and stand under the list.
+In groups, from the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
 **Pinned**, the pinned lists in their order;
-**Lists**, every other list A–Z (**Your lists** and **Other lists**, as in More), with the find field from 8 lists on.
-The current view's line is shaded.
-It keeps one rhythm: every line as high, the same room before each group and heading, a heading small, light and spaced, close to the lists it names;
+**Lists**, every other list A–Z (**Your lists** and **Other lists**, as in More).
+From 8 of those on (`moreFilterFrom`) they are folded under **More lists** (`details.lists-rail-rest`), open when the page shows one of them, with a find field (Esc empties it; the next Esc closes a sidebar open over the page), so Notes and Spaces stay near.
+The current view's line is shaded, as Tasks' is.
+Lines and headings are the sidebar's own, a step in;
 the names start in one line, with no pin (the heading says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
-**Every line starts with a small icon**, so the column reads as places at a glance: a person for My tasks, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
+**Every line starts with a small icon**, so they read as places at a glance: a person for My tasks, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
 in the text's colour and faint, stronger on the current line and under the mouse (masks in CSS, `.lists-rail-item::before`, `--rail-icon`; nothing in the HTML).
 The row of pills has the views' icons alone (a list's pill is its name): The list switcher, above.
 My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too); the other lists none, as under More.
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
-A list new to this browser has "new" beside its name there as under More, and counts as seen once the column has shown it (More then gets no dot).
-The column starts level with the sheet's title and scrolls on its own when it is taller than the window; the sheet keeps a page's width, centred, so the heading is where a page's is.
-Below 1260px the column isn't there and the row of pills is, as above.
+A list new to this browser has "new" beside its name there as under More, and counts as seen once its line has shown; under More lists shut it hasn't, and More lists has the dot too.
+A sidebar longer than the window scrolls, the current line brought into view, the user button at its end.
 
 ### Pins
 
@@ -2306,7 +2307,7 @@ You pin and unpin in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, 
 **A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
-Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the left column.
+Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the sidebar.
 A connection not given its user's private place pins nothing (its user's pins are kept with their own lists).
 Pins in the shared registry from before the wiki was named (or from an older Zonewiki's "Pin for everyone") are no one's: no user reads them.
 

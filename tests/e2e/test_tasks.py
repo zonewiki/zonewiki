@@ -3098,7 +3098,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     expect(page.locator("a.tasks-place-pinned[data-place='list:shop']")).to_have_count(1)
     expect(page.locator(".lists-more-item[data-place='list:shop']")).to_have_count(0)
     expect(page.locator(".lists-more-item .lists-more-new")).to_have_count(0)
-    # At this width (1280px) the lists are the left column, there now too.
+    # At this width (1280px) the lists stand in the sidebar, there now too.
     expect(page.locator(".lists-rail [data-place='list:shop']")).to_be_visible()
     expect(page.locator(".tasks-places")).to_be_hidden()
     # It is a row now, ticked; a second list of that name is refused.

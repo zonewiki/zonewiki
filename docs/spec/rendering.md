@@ -987,7 +987,7 @@ They share code by `import`, not through `window`:
 | `js/tasklist.js` | The editor's Task list button (`taskListDialog`): the list settings dialog (`js/tasksettings.js`) writing or changing a `[[tasks: …]]` in the text |
 | `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, delete) |
 | `js/discuss.js` | Discuss…: a task that links to the page or a section, with the selection as a quote; a page's linked tasks in their dialog on the page, and its Linked tasks kept current |
-| `js/listsrow.js` | The Tasks page's lists, the row and on big screens the left column: More (closing, its filter), the column's filter, lists new to this browser, and dragging the pins into another order; draws both again when a list is made on the page (`zone:list-made`) |
+| `js/listsrow.js` | The Tasks page's lists, the row and the sidebar's lines: More (closing, its filter), the sidebar's filter, lists new to this browser, and dragging the pins into another order; draws both again when a list is made on the page (`zone:list-made`) |
 | `js/sidebar.js` | The sidebar's button: collapsing it, opening it over the page (Collapsing the sidebar in `navigation.md`) |
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
@@ -1115,7 +1115,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - The modules, Search, the bell and the user button are in the sidebar on desktop, a strip of icons below 1024px, the Sharing chip at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
-  The Tasks page has its lists' column on the left from there (The lists in the left column in `docs/spec/tasks.md`).
+  The Tasks page has none; its lists stand in the sidebar (The lists in the sidebar in `docs/spec/tasks.md`).
 - No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
 - The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.
 - Mobile breakpoint at `640px`: page content readable, tables/pre scroll horizontally, larger touch targets.

@@ -1,12 +1,13 @@
-"""The task lists in the left column from 1260px wide (docs/spec/tasks.md,
-The lists in the left column): every list a line, the row of pills hidden
-there; their counts, the pins dragged up and down, the find field and the
-lists new to this browser; and below it the row as one line that scrolls
-and fades. What the row does otherwise is in test_tasks.py."""
+"""The task lists in the sidebar (docs/spec/tasks.md, The lists in the
+sidebar): every list a line under Tasks, the row of pills hidden there;
+their counts, the pins dragged up and down, More lists, the find field and
+the lists new to this browser; and elsewhere the row as one line that
+scrolls and fades. What the row does otherwise is in test_tasks.py."""
 
 import re
 from datetime import date
 
+import pytest
 from playwright.sync_api import expect
 
 from conftest import PHONE, SCREENSHOT_DIR, TABLET, box_of, list_page, make_list
@@ -19,7 +20,7 @@ def rail_names(page):
     return page.locator(".lists-rail .lists-rail-item .lists-rail-name")
 
 
-def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
+def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
     page = new_page(viewport=BIG)
     make_list(page, "shop", pin=True)
     make_list(page, "work")
@@ -38,8 +39,8 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     expect(shop.locator(".module-due")).to_have_text("1")
     expect(rail.locator('[data-place="list:work"] .module-counts')).to_have_count(0)   # no counts on the others
     # One rhythm: the names start in one line, every line as high, the
-    # same room before each group's heading, a heading smaller and lighter
-    # than a list's name.
+    # same room before each group's heading, a heading smaller
+    # than a list's name, both in the sidebar's quiet colour.
     names = [b for b in (box_of(n) for n in rail_names(page).all())]
     assert len({round(b["x"]) for b in names}) == 1, names
     # A small icon before every name: a view its own, every list the list's.
@@ -63,10 +64,7 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     assert max(gaps) - min(gaps) < 1, gaps
     style = lambda loc: loc.evaluate("el => [parseFloat(getComputedStyle(el).fontSize), getComputedStyle(el).color]")
     (hsize, hcolor), (nsize, ncolor) = style(heads.first), style(rail.locator(".lists-rail-item").first)
-    assert hsize < nsize and hcolor != ncolor
-    # Left of the sheet, which sits where a page's does.
-    r, sheet = box_of(rail), box_of(page.locator(".sheet"))
-    assert r["x"] + r["width"] < sheet["x"]
+    assert hsize < nsize and hcolor == ncolor
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         page.screenshot(path=str(SCREENSHOT_DIR / f"lists-rail-{scheme}.png"))
@@ -81,60 +79,45 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     page.locator(".lists-rail-all").click()
     page.wait_for_url(re.compile(r"/tasks$"))
     expect(page.locator(".lists-rail-all")).to_have_attribute("aria-current", "page")
-    # Narrower: the row of pills again, no column.
+    # Narrower: the row of pills again, no lines.
     page.set_viewport_size(TABLET)
     expect(rail).to_be_hidden()
     expect(page.locator(".tasks-places")).to_be_visible()
 
 
-def test_the_column_comes_at_1260px_in_place_of_a_right_one(new_page, wiki):
-    # The Tasks page has its left column where a page has a right one, from
-    # 1260px: the lists and the sheet, no right column (a list's Backlinks at the
-    # end and in the breadcrumb's chip), the row of pills hidden; just
-    # below, the row and no column.
-    page = new_page(viewport={"width": 1260, "height": 800})
-    # A wiki with no list has no column: the sheet as wide as before.
-    page.goto("/tasks")
-    expect(page.locator(".page-grid")).not_to_have_class(re.compile(r"\blists-grid\b"))
-    expect(page.locator(".rail-lists")).to_be_hidden()
+def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
+    # Beside the page from 1024px, with no right column at any width (a
+    # list's Backlinks at the end and in the breadcrumb's chip); the row of
+    # pills below, collapsed, and beside a page the sidebar is open over.
+    page = new_page(viewport={"width": 1440, "height": 800})
+    page.goto("/tasks")                                  # no list, no lines
+    expect(page.locator(".nav-lists")).to_be_empty()
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=shop pin=1]]\n")
     make_list(page, "work")
     page.goto("/tasks?list=shop")
-    rail, sheet = page.locator(".lists-rail"), page.locator(".sheet")
+    rail, row = page.locator(".lists-rail"), page.locator(".tasks-places")
+    for width in (1023, 1024, 1259, 1260, 1600):
+        page.set_viewport_size({"width": width, "height": 800})
+        expect(rail).to_be_visible(visible=width >= 1024)
+        expect(row).to_be_visible(visible=width < 1024)
+        expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
+        expect(page.locator(".breadcrumb-right")).to_be_visible()
+        expect(page.locator(".rail")).to_have_count(0)
+    tasks, first = box_of(page.locator(".sidebar .module-link[data-module=tasks]")), box_of(rail)
+    notes = box_of(page.locator(".sidebar .module-link[data-module=notes]"))
+    assert tasks["y"] + tasks["height"] <= first["y"] and first["y"] + first["height"] <= notes["y"]
+    page.set_viewport_size({"width": 800, "height": 800})
+    page.locator(".sidebar-toggle").click()
     expect(rail).to_be_visible()
-    expect(page.locator(".tasks-places")).to_be_hidden()
-    expect(page.locator(".rail:not(.rail-lists)")).to_have_count(0)
-    expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
-    expect(page.locator(".breadcrumb-right")).to_be_visible()
-    r, s = box_of(rail), box_of(sheet)
-    assert r["x"] + r["width"] < s["x"], (r, s)
-    assert s["width"] >= 700, s
-    assert s["x"] + s["width"] <= 1260 - 16, s                        # no sideways scrolling
-    assert page.evaluate("document.documentElement.scrollWidth") <= 1260
-    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1260.png"))
-    # Wider: the sheet grows to a page's
-    # width, no more, and the two stay together in the middle.
-    page.set_viewport_size({"width": 1440, "height": 800})
-    s = box_of(sheet)
-    assert abs(s["width"] - 768) < 1, s
-    r = box_of(rail)
-    left, right = r["x"] - 232, 1440 - (s["x"] + s["width"])
-    assert abs(left - right) < 2, (left, right)
-    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1440.png"))
-    # On the widest too: no right column, the Backlinks under the list.
-    page.set_viewport_size({"width": 1600, "height": 800})
-    expect(page.locator(".page-foot #backlinks a")).to_be_visible()
-    expect(page.locator(".breadcrumb-right")).to_be_visible()
-    assert abs(box_of(sheet)["width"] - 768) < 1
-    # Just below 1260px: the row, no column.
-    page.set_viewport_size({"width": 1259, "height": 800})
-    expect(rail).to_be_hidden()
-    expect(page.locator(".tasks-places")).to_be_visible()
+    expect(row).to_be_visible()
+    # No other view has them.
+    page.goto("/notes")
+    expect(page.locator(".nav-lists")).to_have_count(0)
 
 
 def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
     # On a phone the row says which pills are views and which are lists:
-    # My tasks and the Inbox start with the column's icons, a hairline
+    # My tasks and the Inbox start with the lines' icons, a hairline
     # follows them, and a pinned list is its name alone (no pin glyph).
     page = new_page(viewport=PHONE)
     make_list(page, "shop", pin=True)
@@ -167,7 +150,7 @@ def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
 
 
 def test_the_row_is_one_line_that_fades_where_it_goes_on(new_page, wiki):
-    # Below the column the row never wraps: it scrolls sideways, an end with
+    # The row never wraps: it scrolls sideways, an end with
     # pills out of sight fades, and More's panel hangs under More, inside
     # the row, even with More scrolled out of sight.
     page = new_page(viewport=TABLET)
@@ -234,7 +217,7 @@ def test_your_lists_and_other_lists(new_page, wiki, monkeypatch):
     page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-users.png"))
 
 
-def test_dragging_a_pin_in_the_column_reorders_the_pins(new_page, wiki):
+def test_dragging_a_pin_in_the_sidebar_reorders_the_pins(new_page, wiki):
     page = new_page(viewport=BIG)
     for name in ("a", "b", "c"):
         make_list(page, name, pin=True)
@@ -249,22 +232,123 @@ def test_dragging_a_pin_in_the_column_reorders_the_pins(new_page, wiki):
     assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # the pins are tester's
 
 
-def test_the_column_finds_a_list_and_marks_new_ones(new_page, wiki):
-    page = new_page(viewport=BIG)
+def _many_lists(page):
     for i in range(8):
         make_list(page, f"list{i}")
+
+
+def test_many_lists_are_folded_and_found_by_name(new_page, wiki):
+    page = new_page(viewport=BIG)
+    _many_lists(page)
     page.goto("/tasks")
-    expect(page.locator(".lists-rail .lists-more-new")).to_have_count(0)    # a first visit knows them all
-    field = page.locator(".lists-rail-filter")
+    more, field = page.locator(".lists-rail-more"), page.locator(".lists-rail-filter")
+    lines = page.locator(".lists-rail-rest .lists-rail-item:visible")
+    expect(more).to_be_visible()
+    expect(lines).to_have_count(0)
+    expect(field).to_be_hidden()
+    more.click()
+    expect(lines).to_have_count(8)
     field.fill("list3")
-    expect(page.locator(".lists-rail-rest .lists-rail-item:visible")).to_have_text(["list3"])
+    expect(lines).to_have_text(["list3"])
     expect(page.locator(".lists-rail-all")).to_be_visible()
+    field.press("Escape")                                   # empties it
+    expect(field).to_have_value("")
+    expect(lines).to_have_count(8)
+    field.fill("list3")
     field.press("Enter")
     page.wait_for_url(re.compile(r"/tasks\?list=list3$"))
-    # Made by someone else since: new beside it, and seen once the column showed it.
-    make_list(page, "garden")
+    expect(page.locator(".lists-rail-rest [aria-current]")).to_be_visible()     # open: it shows one of them
+
+
+def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
+    page = new_page(viewport=BIG)
+    make_list(page, "list0")
     page.goto("/tasks")
-    expect(page.locator('.lists-rail [data-place="list:garden"] .lists-more-new')).to_have_text("new")
-    expect(page.locator(".lists-more-btn")).not_to_have_class(re.compile("has-new"))
+    expect(page.locator(".lists-rail .lists-more-new")).to_have_count(0)    # a first visit knows them all
+    make_list(page, "garden")
+    mark = page.locator('.lists-rail [data-place="list:garden"] .lists-more-new')
+    dots = page.locator(".lists-more-btn.has-new, .lists-rail-more.has-new")
+    page.goto("/tasks")
+    expect(mark).to_have_text("new")
+    expect(dots).to_have_count(0)
     page.reload()
+    expect(mark).to_have_count(0)
+    # Folded, it hasn't shown: a dot on More lists, until that is open.
+    for i in range(1, 8):
+        make_list(page, f"list{i}")
+    for _ in range(2):
+        page.goto("/tasks")
+        expect(page.locator(".lists-rail-more")).to_have_class(re.compile("has-new"))
+    page.locator(".lists-rail-more").click()
+    expect(page.locator(".lists-rail .lists-more-new:visible")).to_have_count(7)
+    expect(dots).to_have_count(0)
+    page.goto("/tasks")
     expect(page.locator(".lists-rail .lists-more-new")).to_have_count(0)
+    # Nor has it beside the strip, until the sidebar opens over the page.
+    page.set_viewport_size(TABLET)
+    page.request.post("/tasks/pin-list", form={"list": "list0", "pin": "1"})
+    page.request.post("/tasks/pin-list", form={"list": "list1", "pin": "1"})
+    make_list(page, "attic")
+    page.goto("/tasks?list=list2")
+    expect(page.locator(".lists-more-btn")).to_have_class(re.compile("has-new"))
+    page.locator(".sidebar-toggle").click()
+    expect(dots).to_have_count(0)
+
+
+@pytest.mark.parametrize("over", [True, False])
+def test_more_lists_and_its_field_have_their_keys_with_a_task_selected(new_page, wiki, over):
+    page = new_page(viewport=TABLET if over else BIG)
+    _many_lists(page)
+    page.request.post("/api/tasks", data={"title": "Dig", "list": "list0"})
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
+    page.goto("/tasks?view=open")
+    page.locator(".task-item .task-title").first.click()
+    expect(page.locator(".task-item.task-selected")).to_have_count(1)
+    if over:
+        page.locator(".sidebar-toggle").click()
+    more, field = page.locator(".lists-rail-more"), page.locator(".lists-rail-filter")
+    more.focus()
+    for key in ("Enter", "Enter", "Space"):                 # open, shut, open
+        page.keyboard.press(key)
+    expect(field).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(field).to_be_focused()
+    page.keyboard.type("list3")
+    expect(page.locator(".lists-rail-rest .lists-rail-item:visible")).to_have_text(["list3"])
+    page.keyboard.press("Escape")                           # the field's first
+    expect(field).to_have_value("")
+    expect(field).to_be_visible()
+    expect(page.locator(".sidebar.over")).to_have_count(int(over))
+    page.keyboard.press("Escape")
+    expect(page.locator(".sidebar.over")).to_have_count(0)
+    expect(page.locator(".task-item.task-selected")).to_have_count(1)
+    assert writes == []
+
+
+def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wiki, monkeypatch):
+    from tests import settings
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
+    page = new_page(viewport={"width": 1280, "height": 500}, has_touch=True)
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    for i in range(12):
+        make_list(page, f"list-{i:02}")
+    page.goto("/tasks?list=list-11")
+    line = page.locator(".lists-rail [aria-current]")
+    expect(line).to_be_in_viewport(ratio=1)
+    assert page.evaluate("scrollY") == 0
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1280
+    account = page.locator(".sidebar .top-user")
+    assert box_of(account)["y"] >= box_of(page.locator(".sidebar .module-link[data-module=notes]"))["y"] + 34   # after it, not over it
+    account.click()
+    expect(page.locator(".module-menu[aria-label=Account]")).to_be_visible()
+
+
+def test_a_finger_has_the_sidebars_line_height(new_page, wiki):
+    page = new_page(viewport={"width": 1280, "height": 900}, has_touch=True, is_mobile=True)
+    _many_lists(page)
+    page.goto("/tasks?list=list0")
+    want = box_of(page.locator(".sidebar .module-link[data-module=tasks]"))["height"]
+    assert want == 40
+    for sel in (".lists-rail-all", ".lists-rail-more", ".lists-rail-filter", ".lists-rail-rest [aria-current]"):
+        assert box_of(page.locator(sel))["height"] == want, sel

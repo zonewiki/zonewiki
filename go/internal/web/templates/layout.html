@@ -133,7 +133,7 @@
   </dialog>
   {{- /* The navigation, for a view that has any: none before a login. */}}
   {{- if .Shell.ModuleLinks}}
-  {{template "sidebar" .Shell}}
+  {{template "sidebar" .}}
   {{- end}}
   <main{{if .Shell.Wide}} class="wide"{{end}}>
   {{- /* The site's top bar, one row (style.css, Top bar): the view's

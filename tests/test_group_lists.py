@@ -1407,7 +1407,7 @@ def test_a_groups_list_carries_the_people_sign(client, wiki):
     assert "tasks-place-for" in pill and say.space_list_mark("hiring") in pill
     team = row.split('data-place="list:team"', 1)
     assert len(team) == 1 or "tasks-place-for" not in team[1].split("</a>", 1)[0]
-    # Its line in the left column: the people after its name.
+    # Its line in the sidebar: the people after its name.
     line = body.split('<nav class="lists-rail"', 1)[1].split(f'data-place="list:{REF}"', 1)[1].split("</a>", 1)[0]
     assert say.space_list_mark("hiring") in line and 'class="lists-rail-mark"' in line.split('class="lists-rail-name"', 1)[1]
 

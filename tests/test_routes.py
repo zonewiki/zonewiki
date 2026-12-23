@@ -562,7 +562,7 @@ class TestViewPage:
         assert 'id="page-rename-dialog"' not in body
 
     def test_only_pages_their_editor_and_the_tasks_are_wide(self, client, wiki_dir):
-        # The Tasks page has its lists in the left column (docs/spec/tasks.md);
+        # The Tasks page has tabs and filters over its cards;
         # the editor is in its page's frame, rails and all.
         write_page(wiki_dir, "main/garden", "# Garden\n")
         for url in ("/tasks", "/edit/main/garden"):

@@ -9,32 +9,35 @@
     Export tasks and Import tasks…. An item ending in … opens a dialog
     with a form (js/pagemenu.js opens the one a menu item names with
     data-dialog; a refusal comes back with data-open). A list's Backlinks
-    (the pages that embed it; My tasks: its lists') stand under the list. From
-    1260px wide the left column holds the lists (lists_rail, .lists-grid when
-    there are any) and the row of pills hides. */ -}}
+    (the pages that embed it; My tasks: its lists') stand under the list. Where
+    the sidebar has its names beside the page the lists are there, under Tasks
+    (nav_lists), and the row of pills hides. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-<div class="page-grid{{if .More}} lists-grid{{end}}">
-<aside class="rail rail-lists">{{template "lists_rail" .}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
 <div class="page-col">
 {{template "tasks_main" .}}
 {{- if or .LinksUnread .LinkSections}}
 <div class="page-foot">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{template "link_sections" (dict "sections" .LinkSections)}}</div>
 {{- end}}
 </div>
-</div>
 {{end}}
 
-{{- /* The lists in the left column (big screens, where the row of pills
-    hides), in groups: the views (My tasks, the Inbox, All tasks), then
+{{- /* The lists in the sidebar, under Tasks (sidebar.html): there without a
+    list too, for the first one made while the page is open (js/listsrow.js). */}}
+{{define "nav_lists"}}
+<div class="nav-lists">{{template "lists_rail" .}}</div>
+{{- end}}
+
+{{- /* The lists as lines, in groups: the views (My tasks, the Inbox, All tasks), then
     Pinned (the pins in their order), then every list More holds (Lists;
-    Your lists and Other lists when there are both). My tasks,
+    Your lists and Other lists when there are both); many of them are folded
+    under More lists, open when the page shows one of them. My tasks,
     the Inbox and the pins carry the pills' counts, which js/chrome.js
     refreshes by data-place; the others none. Names start in one line:
     the only marks, a lock or people for whose a list is, come after the
     name (the Inbox, always yours, has none here). The pins can be dragged
-    up and down by who may pin (data-reorder), and with many lists a field
-    finds one (js/listsrow.js). */}}
+    up and down by who may pin (data-reorder), and among many lists a
+    field finds one (js/listsrow.js). */}}
 {{define "lists_rail"}}
 {{- with .More}}<nav class="lists-rail" aria-label="Task lists"{{if and $.Menu $.Write}} data-reorder{{end}}>
 <div class="lists-rail-group lists-rail-places">
@@ -42,12 +45,14 @@
 <a href="/tasks" class="lists-rail-item lists-rail-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-rail-name">All tasks</span></a></div>
 {{- if $.HasPins}}<div class="lists-rail-group lists-rail-pins"><p class="lists-rail-head">Pinned</p>
 {{- range $.Places}}{{if .Pinned}}{{template "lists_rail_item" .}}{{end}}{{end}}</div>{{end}}
-{{- if or .Lists .Others}}<div class="lists-rail-group lists-rail-rest">
-{{- if and .Lists .Others}}<p class="lists-rail-head">Your lists</p>{{else}}<p class="lists-rail-head">Lists</p>{{end}}
-{{- if .Filter}}<input type="search" class="lists-rail-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
+{{- if or .Lists .Others}}
+{{- if .Filter}}<details class="lists-rail-group lists-rail-rest"{{if and .Current (not .All)}} open{{end}}><summary class="lists-rail-more">More lists<span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
+{{- ""}}<input type="search" class="lists-rail-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">
+{{- else}}<div class="lists-rail-group lists-rail-rest">{{end}}
+{{- if and .Lists .Others}}<p class="lists-rail-head">Your lists</p>{{else if not .Filter}}<p class="lists-rail-head">Lists</p>{{end}}
 {{- range .Lists}}{{template "lists_rail_item" .}}{{end}}
 {{- if and .Lists .Others}}<p class="lists-rail-head">Other lists</p>{{end}}
-{{- range .Others}}{{template "lists_rail_item" .}}{{end}}</div>{{end}}
+{{- range .Others}}{{template "lists_rail_item" .}}{{end}}{{if .Filter}}</details>{{else}}</div>{{end}}{{end}}
 </nav>{{end}}
 {{- end}}
 {{- /* A list's line: a pin's has data-place's counts (lists-rail-place); any other has data-list, for the find field. */}}
@@ -69,7 +74,7 @@
     to this browser). */}}
 {{- if .More}}<nav class="tasks-places" aria-label="Task lists"{{if and .Menu .Write}} data-reorder{{end}}><div class="tasks-places-group">
 {{- /* The views first (My tasks, the Inbox: each with its icon, drawn
-    by tasks.css from data-place, as in the column), a rule, then the lists:
+    by tasks.css from data-place, as in the sidebar), a rule, then the lists:
     the pins and More. */}}
 {{- $rule := false}}
 {{- range .Places}}{{if and .Pinned (not $rule)}}{{$rule = true}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end -}}

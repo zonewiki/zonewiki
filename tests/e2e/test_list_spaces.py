@@ -330,7 +330,7 @@ MARKUP = 'Soup <b id="x">&amp; "co"</b>'    # a space's title, as its owner writ
 def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     """recipes titled with < " and &: the move dialog's line for private
     tasks, the cards, tooltips, the List field and its line, New list…'s
-    For in the dialogs and on the Tasks page, More, the left column and
+    For in the dialogs and on the Tasks page, More, the sidebar and
     Discuss… show the title as it was written, and nowhere as markup."""
     assert bob.request.post("/spaces/recipes/title", form={"title": MARKUP}).ok
     new_list(bob, "todo", "group:recipes")
@@ -369,7 +369,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     bob.locator("#task-edit-list").select_option("recipes/todo")
     expect(bob.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees(MARKUP), label))
     bob.keyboard.press("Escape")
-    # The Tasks page: New list…'s For, More, the left column, the heading.
+    # The Tasks page: New list…'s For, More, the sidebar, the heading.
     bob.locator(".page-header .page-menu-btn").click()
     expect(bob.locator("#list-new-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     expect(bob.locator(".lists-more-item[data-place='list:recipes/todo'] .lists-more-name")).to_have_text(label)

@@ -259,7 +259,7 @@ A task is in one list and can have any number of tags.
 
 The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
-On a wide screen the lists are a column on the left instead.
+On a wide screen the lists stand in the sidebar instead, under **Tasks**; many of them are folded under **More lists**, which has a field to find one.
 Zonewiki remembers the pill you picked: go to the wiki and click Tasks again, and you are back on it.
 
 Where tasks of several lists show, a card names its list; click the name to open it (on a phone, tap the task first).

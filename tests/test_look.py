@@ -247,7 +247,7 @@ def test_a_fields_frame_is_the_fields_own(look_rules):
     """--field-border around what one types into or picks from, --border around
     everything else (a file field's own button is a button)."""
     field = re.compile(r"(^|[\s:(,>])(input|select|textarea)\b|-textarea\b|#modal-(filter|sort|where)\b"
-                       r"|\.(chip-input|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$")
+                       r"|\.(chip-input|lists-rail-filter|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$")
     wrong = [(selector, value) for _, selector, decls in look_rules for prop, value in decls
              if prop in ("border", "border-color") and "::" not in selector and ":hover" not in selector
              and ("var(--border)" if field.search(selector) else "var(--field-border)") in value]

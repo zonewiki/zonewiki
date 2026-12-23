@@ -34,6 +34,7 @@ function setOver(on) {
 // In the capture phase, so the Esc that closes it does nothing in the page.
 function onKey(e) {
   if (e.key !== 'Escape' || covered()) return;
+  if (e.target.matches('.sidebar input') && e.target.value !== '') return;   // the field's first: it empties it
   e.preventDefault();
   e.stopPropagation();
   setOver(false);

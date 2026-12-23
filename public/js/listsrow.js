@@ -1,14 +1,15 @@
 // The Tasks page's lists, in two forms of the same entries:
 // the row (.tasks-places in tasks_page.html): My tasks, the Inbox and the
 // pinned lists as pills, then More, a details holding the other lists and
-// All tasks; and on big screens the left column (.lists-rail), where the
-// row hides: every list a line, the pins after the Inbox, the others below.
+// All tasks; and the sidebar's lines under Tasks (.lists-rail): every list a
+// line, the pins after the views, the others below, many of them folded under
+// More lists. Where the sidebar shows them beside the page the row hides.
 // Here: More closes as a menu does; both can be filtered by name; a list
 // this browser hasn't shown before is marked new; and the pins can be
-// dragged into another order (across in the row, up and down in the column).
+// dragged into another order (across in the row, up and down in the sidebar).
 
 // A list made while the page is open (New list… in the dialog that moves
-// tasks to a list, js/taskselect.js) is in the row and the column at once:
+// tasks to a list, js/taskselect.js) is in the row and the sidebar at once:
 // they are asked for again and wired again (initRow).
 
 const KEY = 'zone_lists_seen';
@@ -23,9 +24,8 @@ document.addEventListener('click', e => {
   if (more?.open && !more.contains(e.target)) more.open = false;
 });
 
-// The column is showing (from 1260px wide; style.css): below, it is
-// display: none and the row shows.
-const railShown = rail => !!rail && getComputedStyle(rail.closest('.rail') || rail).display !== 'none';
+// Which of the two shows, both or neither only the stylesheet knows.
+const shows = el => !!el && el.getClientRects().length > 0;
 
 // A find field over a set of list links (with many lists): the lists whose
 // name has what is typed; a group's word (Your lists, Other lists) goes
@@ -53,7 +53,7 @@ function wireFilter(filter, items, box, headSel) {
 
 // Dragging a pinned list's entry puts the pins in the new order
 // (POST /tasks/pin-order), for who may pin (data-reorder on nav). With the
-// mouse only: a finger scrolls and taps here. vertical: the column's lines,
+// mouse only: a finger scrolls and taps here. vertical: the sidebar's lines,
 // else the row's pills.
 function wireDrag(nav, group, sel, vertical) {
   if (!nav?.hasAttribute('data-reorder') || !group) return;
@@ -113,12 +113,12 @@ function fadeEnds() {
 window.addEventListener('resize', fadeEnds);
 document.fonts?.ready.then(fadeEnds);
 
+let sizes = null;   // sees the row and the lines come and go: the window's width, the sidebar
+
 function initRow() {
 const nav = document.querySelector('.tasks-places');
 const group = nav?.querySelector('.tasks-places-group');
 const rail = document.querySelector('.lists-rail');
-// The row scrolls sideways: the current pill is in view.
-if (!railShown(rail)) group?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 group?.addEventListener('scroll', fadeEnds, { passive: true });
 fadeEnds();
 const more = nav?.querySelector('.lists-more');
@@ -165,17 +165,29 @@ if (more) {
   }
 }
 const railFilter = rail?.querySelector('.lists-rail-filter');
-if (railFilter) wireFilter(railFilter, railItems, rail.querySelector('.lists-rail-rest'), '.lists-rail-head');
+const railMore = rail?.querySelector('details.lists-rail-rest');
+if (railFilter) {
+  const apply = wireFilter(railFilter, railItems, railMore, '.lists-rail-head');
+  // Esc empties it first; the next is the page's, or the sidebar's open over it.
+  railFilter.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || railFilter.value === '') return;
+    e.preventDefault();
+    e.stopPropagation();
+    railFilter.value = '';
+    apply();
+  });
+}
 
 // Lists new to this browser. What it has shown is remembered by key
 // (localStorage, zone_lists_seen); a list under More that isn't among
 // them was made since, by someone else or an assistant (one made here is
 // pinned, and so a pill): "new" beside its name, in More and in the
-// column, and a dot on More. Opening More, the list, or the column on the
-// screen makes it seen (the marks stay while the page does). The first
-// visit knows them all.
+// sidebar, and a dot on More and More lists. Opening More or the list, or its
+// line in the sidebar on the screen, makes it seen (the marks stay while the
+// page does). The first visit knows them all.
+let noteSeen = () => {};
 if (more) {
-  const button = more.querySelector('summary');
+  const buttons = [more, railMore].map(el => el?.querySelector('summary')).filter(Boolean);
   const pills = [...nav.querySelectorAll('a.tasks-place[data-place^="list:"]')].map(a => a.dataset.place);
   const under = items.map(a => a.dataset.place);
   let seen = readSeen();
@@ -190,24 +202,41 @@ if (more) {
     mark.textContent = 'new';
     a.append(mark);
   }
-  const shown = railShown(rail);
-  if (shown) for (const key of under) seen.add(key);
-  button.classList.toggle('has-new', fresh.size > 0 && !shown);
   writeSeen(seen);
-  more.addEventListener('toggle', () => {
-    if (!more.open || !fresh.size) return;
+  let unseen = fresh.size > 0;
+  for (const b of buttons) b.classList.toggle('has-new', unseen);
+  noteSeen = () => {
+    if (!unseen || !(more.open || (shows(rail) && (!railMore || railMore.open)))) return;
+    unseen = false;
     for (const key of under) seen.add(key);
     writeSeen(seen);
-    button.classList.remove('has-new');
-  });
+    for (const b of buttons) b.classList.remove('has-new');
+  };
+  for (const d of [more, railMore]) d?.addEventListener('toggle', noteSeen);
 }
 
-// The column's current line in view, when the column scrolls.
-const current = rail?.querySelector('[aria-current]'), box = rail?.closest('.rail');
-if (current && box && railShown(rail) && box.scrollHeight > box.clientHeight) {
-  const top = current.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-  if (top + current.offsetHeight > box.clientHeight - 32) box.scrollTop = top - box.clientHeight / 2;
-}
+// The current pill and the current line in view when the row, or the lines,
+// come to show; each scrolls its own box, never the page.
+let rowShown = false, railShown = false;
+const look = () => {
+  const row = shows(group), lines = shows(rail);
+  const pill = row && !rowShown && group.querySelector('[aria-current]');
+  if (pill) {
+    const p = pill.getBoundingClientRect(), g = group.getBoundingClientRect();
+    if (p.right > g.right) group.scrollLeft += Math.ceil(p.right - g.right) + 3;   // its border and padding
+  }
+  const line = lines && !railShown && rail.querySelector('[aria-current]');
+  if (line) {
+    const box = rail.closest('.sidebar'), b = box.getBoundingClientRect(), l = line.getBoundingClientRect();
+    if (l.bottom > b.bottom - 32) box.scrollTop += l.top - b.top - b.height / 2;
+  }
+  rowShown = row; railShown = lines;
+  noteSeen();
+};
+look();
+sizes?.disconnect();
+sizes = new ResizeObserver(look);
+for (const el of [group, rail]) if (el) sizes.observe(el);
 
 wireDrag(nav, nav?.querySelector('.tasks-places-group'), 'a.tasks-place[data-place^="list:"]', false);
 wireDrag(rail, rail?.querySelector('.lists-rail-pins'), 'a.lists-rail-item[data-place^="list:"]', true);
@@ -215,9 +244,9 @@ wireDrag(rail, rail?.querySelector('.lists-rail-pins'), 'a.lists-rail-item[data-
 initRow();
 
 // The list is one this browser has shown (it made it), so it isn't marked
-// new; then the row and the column as the server draws them now, in the
-// old ones' places (or at the sheet's top and the column's, where a first
-// list's go).
+// new; then the row and the sidebar's lines as the server draws them now, in
+// the old ones' places (or at the sheet's top and under Tasks, where a first
+// list's go), More lists open as it was.
 document.addEventListener('zone:list-made', async e => {
   if (location.pathname !== '/tasks') return;
   const seen = readSeen();
@@ -236,9 +265,11 @@ document.addEventListener('zone:list-made', async e => {
       if (old) old.replaceWith(now);
       else document.querySelector(into)?.prepend(now);
     };
+    const folded = () => document.querySelector('details.lists-rail-rest');
+    const open = folded()?.open;
     swap('.tasks-places', '.sheet');
-    swap('.lists-rail', '.rail-lists');
-    document.querySelector('.page-grid')?.classList.toggle('lists-grid', !!doc.querySelector('.page-grid.lists-grid'));
+    swap('.lists-rail', '.nav-lists');
+    if (open && folded()) folded().open = true;
     initRow();
   } catch (_) {}
 });

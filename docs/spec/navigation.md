@@ -306,6 +306,7 @@ From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside i
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`), and under it, where the names show, the build (`.zone-build`; elsewhere the `?` dialog has it).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
 Its modules and places are what `moduleLinks` gives and nothing else: once per view, in `page`.
+On `/tasks`, and nowhere else, the task lists stand under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
 
 | Window | Navigation |
 |---|---|

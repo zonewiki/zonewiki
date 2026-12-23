@@ -50,8 +50,10 @@ def test_the_page_fits_beside_the_sidebar_at_every_width(page, wiki, url):
         # The sheet: 768px, or what the sides, and from 1260px a column and its gap, leave of it.
         left = width - nav - 2 * side - (240 if width >= 1260 else 0)
         assert abs(box_of(page.locator(".page-col, .sheet").last)["width"] - min(768, left)) < 1, width
-        if url.startswith("/tasks"):       # the lists: a column, or the row of pills
-            assert page.locator(".lists-rail").is_visible() == (width >= 1260) != page.locator(".tasks-places").is_visible(), width
+        if url.startswith("/tasks"):       # the lists: under Tasks with the names, or the row of pills
+            assert page.locator(".lists-rail").is_visible() == (width >= 1024) != page.locator(".tasks-places").is_visible(), width
+            row, sheet = box_of(page.locator(".top-bar")), box_of(page.locator(".sheet"))
+            assert abs(row["x"] - sheet["x"]) < 1 and abs(row["width"] - sheet["width"]) < 1, (width, row, sheet)
 
 
 def test_beside_the_preview_it_is_a_strip_until_there_is_room(page, wiki):
@@ -587,23 +589,24 @@ def test_a_date_picker_has_the_keys_while_it_is_open(page, wiki):
 
 
 def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
-    """Pills a little too many for the row: collapsed, the page is wider,
-    they all fit, and no end fades."""
-    for name in ("garden", "house"):
-        make_list(page, name, pin=True)
+    """Collapsed, the lists go from it and the row of pills comes: the
+    current one in view, and the end with more that way faded."""
+    for i in range(12):
+        make_list(page, f"a-long-list-name-{i}", pin=True)
     page.set_viewport_size({"width": 1024, "height": 700})
-    page.goto("/tasks")
-    row = page.locator(".tasks-places")
-    row.evaluate("""nav => {
-        const group = nav.querySelector('.tasks-places-group'), last = group.lastElementChild;
-        for (let w = 60; w < 1000 && group.scrollWidth < group.clientWidth + 6; w += 5) last.style.minWidth = `${w}px`;
-        window.dispatchEvent(new Event('resize')); }""")
-    expect(row).to_have_class(re.compile(r"\bmore-after\b"))
+    page.goto("/tasks?list=a-long-list-name-11")
+    row, rail = page.locator(".tasks-places"), page.locator(".lists-rail")
+    expect(rail).to_be_visible()
+    expect(row).to_be_hidden()
     page.keyboard.press("b")
     expect(page.locator("html.nav-collapsed")).to_have_count(1)
-    group = page.locator(".tasks-places-group")
-    assert group.evaluate("el => el.scrollWidth <= el.clientWidth")
-    expect(row).not_to_have_class(re.compile(r"\bmore-after\b"))
+    expect(rail).to_be_hidden()
+    expect(row).to_have_class(re.compile(r"\bmore-before\b"))
+    pill, group = box_of(row.locator("[aria-current]")), box_of(page.locator(".tasks-places-group"))
+    assert group["x"] <= pill["x"] and pill["x"] + pill["width"] <= group["x"] + group["width"], (pill, group)
+    page.keyboard.press("b")
+    expect(rail).to_be_visible()
+    expect(row).to_be_hidden()
 
 
 def test_the_first_esc_closes_it_and_the_next_the_highlights(page, wiki):

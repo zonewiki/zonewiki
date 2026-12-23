@@ -206,8 +206,7 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
 // deleted shared list's tasks go to the #general of its place when no list
 // is named, DeleteGeneral (its ref: a space's is named with its space);
-// LinkSections: a list's Backlinks (with them the page has a page view's
-// columns). Menu: the ⋯ menu (Export tasks; with Write, for who may change
+// LinkSections: a list's Backlinks. Menu: the ⋯ menu (Export tasks; with Write, for who may change
 // tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
 // pills' order; with Manage a list's Rename…, Delete…); Users: the user has a private folder (not a viewer), so New list… has its For. Pin: how the
 // user pinned List ("", "1", "first": their first pinned list); Follow: whether they follow it; MoveTo: where its tasks can go
@@ -263,7 +262,7 @@ type tasksPageView struct {
 	TasksHTML, BreadcrumbHTML template.HTML
 }
 
-// HasPins: a pinned list is among the places (the left column's pins).
+// HasPins: a pinned list is among the places (the sidebar's Pinned).
 func (v *tasksPageView) HasPins() bool {
 	for _, p := range v.Places {
 		if p.Pinned {

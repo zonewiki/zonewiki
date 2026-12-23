@@ -284,11 +284,11 @@ class TestListSwitcher:
         write_page(wiki_dir, "main/work", "# Work\n\n[[tasks: tag=work]]\n")
         html = self.get(client, "/tasks")
         assert places(html) == [] and more(html) is None and "lists-more" not in html
-        # The left column is there (empty), for the list a first one makes.
-        assert '<aside class="rail rail-lists"><a class="rail-top"' in html and 'class="lists-rail"' not in html
+        # The lists' place in the sidebar is there (empty), for the first one made.
+        assert '<div class="nav-lists"></div>' in html and 'class="lists-rail"' not in html
 
-    def test_the_lists_in_the_left_column(self, client, wiki_dir):
-        # On big screens the left column has every list, a line each, in
+    def test_the_lists_in_the_sidebar(self, client, wiki_dir):
+        # Under Tasks the sidebar has every list, a line each, in
         # groups: the views (My tasks and the Inbox with their counts, All
         # tasks), Pinned (with counts), Lists (none); the same entries as
         # the row. Names start in one line: no pin, marks after the name.
@@ -310,7 +310,7 @@ class TestListSwitcher:
         assert re.search(r'class="module-due"[^>]*>1<', pins) and "<svg" not in pins   # no pin: the heading says it
         rest = rail.split('<div class="lists-rail-group lists-rail-rest">', 1)[1]
         assert "module-counts" not in rest
-        assert "lists-rail-filter" not in rail          # a find field from 8 lists
+        assert "lists-rail-filter" not in rail and "<details" not in rail     # folded, with a find field, from 8 lists
         assert "data-reorder" in html.split('<nav class="lists-rail"', 1)[1].split(">", 1)[0]
         # All tasks is the current line on /tasks; no pins, no Pinned.
         client.post("/tasks/pin-list", data={"list": "task", "pin": "0"}, headers=HOST)

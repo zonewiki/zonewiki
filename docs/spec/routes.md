@@ -332,7 +332,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
 The list switcher sits above the heading: My tasks, Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
-From 1260px wide it is the page's left column instead, every list a line (The lists in the left column in `docs/spec/tasks.md`).
+Where the sidebar's names stand beside the page the lists are lines there instead, under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
 The heading reads "All tasks", "My tasks" or "List: <name>".
 
 #### The list forms
@@ -578,7 +578,7 @@ It is shown only to who may write the home and may choose that space on the impo
 ## Side columns
 
 From 1260px wide a page view has one column on its right, sticky: the page's contents above its connections.
-The width is in the text's size (`78.75em`), here and for the lists on `/tasks`: with the browser's text larger the columns are wider too, and come in a wider window.
+The width is in the text's size (`78.75em`), so with the browser's text larger the column is wider too, and comes in a wider window.
 
 ### The page and its column
 
@@ -586,9 +586,9 @@ A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-
 The page's sheet is as wide as other views' unless the page has a table, code block or image wider than the text;
 then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured before the first paint, as the script is `blocking="render"`, and whenever the content's size changes).
 Once wide it stays so while the page is open, so folding the section with the wide block doesn't move the column.
-Every other view (Notes, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
+Every other view (Notes, Tasks, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
 A page before a login has no column's place: it is in the middle of the window.
-The Tasks page (`/tasks`) has no right column: its task lists are a column on the left from 1260px (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks stand under the list.
+The Tasks page (`/tasks`) has no column at any width: a list's Backlinks stand under the list.
 The window's width alone decides.
 
 ### The column: On this page
