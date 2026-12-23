@@ -179,7 +179,10 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
 	alice := access.AsUser("alice")
-	if err := tl.checkGuides(storeReadsArgs(), []string{"main/garden/beds"}, alice); err == nil || !strings.Contains(err.Error(), "couldn't all be read") {
+	// In either check's words: what the guides pull in, read a second ago
+	// or longer (a slow machine), is read again and refuses first.
+	if err := tl.checkGuides(storeReadsArgs(), []string{"main/garden/beds"}, alice); err == nil ||
+		!strings.Contains(err.Error(), "couldn't all be read") && !strings.Contains(err.Error(), "can't be changed just now") {
 		t.Errorf("a write under an unreadable guide: %v, want refused", err)
 	}
 	if out, err := tl.readGuides(storeReadsArgs("slug", "main/garden"), "", alice); err == nil {
