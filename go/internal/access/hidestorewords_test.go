@@ -252,6 +252,7 @@ func TestHideSourceNamesWikiAddressesInURLs(t *testing.T) {
 // a URL is hidden as any other text is, a URL from outside too (review 1
 // of 4b2, M1).
 func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
+	accessOnDiskOnly(t, "stores that can't be told: SQLite's one store always is")
 	ac := placeSpacedAccess(t)
 	ac.SplitStores(nil)
 	for _, src := range []string{"https://h/dev/plan", "https://h/~/alice/journal/x", "https://en.wikipedia.org/wiki/Foo"} {

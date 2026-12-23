@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
@@ -56,8 +57,10 @@ func fileNoteAcrossConfirm(err error) string {
 }
 
 // file_note appending alice's note to a page of dev asks the move's
-// question first, nothing written, its hint naming the confirm to send;
-// sent with that confirm it appends and the note is gone.
+// question first, nothing written, its refusal saying who will see the
+// text and naming the confirm to send. That confirm sent with another page
+// is no yes: it is asked anew, the note still there. Sent with its own page
+// it appends and the note is gone.
 func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 	wk, note, call := fileNoteAcrossWiki(t)
 	target := layouttest.Space("dev", "x")
@@ -66,8 +69,15 @@ func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 	if yes == "" {
 		t.Fatalf("an append into dev without confirm: %q, %v; want the question with its confirm", got, err)
 	}
+	if !strings.Contains(err.Error(), "bob") {
+		t.Errorf("the refusal doesn't say bob will see the text: %v", err)
+	}
+	got, err = call(layouttest.Space("dev", "y"), yes)
+	if anew := fileNoteAcrossConfirm(err); anew == "" || anew == yes {
+		t.Fatalf("dev/x's confirm sent with dev/y: %q, %v; want a question of its own", got, err)
+	}
 	if _, serr := wk.Access.PageStore().Stat(context.Background(), note); serr != nil {
-		t.Fatalf("the asked append took the note: %v", serr)
+		t.Fatalf("an asked append took the note: %v", serr)
 	}
 	if got, err := call(target, yes); err != nil {
 		t.Fatalf("the append with its confirm: %q, %v", got, err)

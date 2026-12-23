@@ -3,6 +3,7 @@ package access
 import (
 	"testing"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -26,6 +27,28 @@ func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
 	} {
 		if got := ac.HideCommitNames(c.who, v, msg, nil); got != c.want {
 			t.Errorf("%s: %q, want %q", c.who.Name, got, c.want)
+		}
+	}
+}
+
+// There the stores are always told, so a URL is judged by the place it
+// names: one of dev's or of alice's private space is hidden from who
+// doesn't see it, one from outside the wiki read as written.
+func TestOnSQLiteURLsAreJudgedByTheirPlace(t *testing.T) {
+	if !storetest.KeptWhole() {
+		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
+	}
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	for src, hidden := range map[string]string{
+		"https://h/dev/plan":                "https://a group's page",
+		"https://h/~/alice/journal/x":       "https://a private page",
+		"https://en.wikipedia.org/wiki/Foo": "https://en.wikipedia.org/wiki/Foo",
+	} {
+		for who, want := range map[string]string{"alice": src, "bob": hidden, store.Visitor: hidden} {
+			if got := ac.HideSourceNames(AsUser(who), storage.VersionAt{}, src); got != want {
+				t.Errorf("%s: %q: %q, want %q", who, src, got, want)
+			}
 		}
 	}
 }
