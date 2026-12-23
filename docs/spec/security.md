@@ -739,9 +739,9 @@ None of OAuth answers during first run, a wiki with its own password included.
 
 **The OAuth log names no secret.**
 `oauth-log = yes` (off by default) writes a line to Zonewiki's log for each request of a connect, to see why a client doesn't connect (The OAuth log in `docs/spec/mcp.md`).
-It writes a value only for the parameters known to carry none; a code, a verifier, a client secret, a token, a password, a `state`, the `Authorization` header's credential and a cookie are written as their length or name alone, a success's body never.
+Of what a client sent it writes only the method, the path (a part it doesn't know as `…`), the `User-Agent` and the name it registered, quoted so that none of it makes a second line: no parameter, no other header and no body, and of an answer only a refusal's words.
 It goes only to stderr, where Zonewiki's other output goes, and no route serves it.
-`tests/test_oauth.py` (`TestOAuthLog`) holds that a whole connect leaves none of its secrets in the log.
+`tests/test_oauth.py` (`TestOAuthLog`) holds that a whole connect leaves none of its secrets in the log, `go/internal/web/oauthlog_test.go` that no part of a request puts one there or forges a line.
 
 ## A space's clone
 

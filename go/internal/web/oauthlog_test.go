@@ -1,148 +1,158 @@
 package web
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// logged: the OAuth log's lines for the requests made while it runs, read
-// back as JSON.
-func logged(t *testing.T) *[]map[string]any {
+// logged: the OAuth log's lines for the requests made while it runs,
+// without their time.
+func logged(t *testing.T) *[]string {
 	t.Helper()
-	var lines []map[string]any
-	wikitest.Set(t, &oauthLogWrite, func(b []byte) {
-		var m map[string]any
-		if err := json.Unmarshal(b, &m); err != nil {
-			t.Errorf("not JSON: %s", b)
+	var lines []string
+	wikitest.Set(t, &oauthLogWrite, func(line string) {
+		at, rest, _ := strings.Cut(line, " ")
+		if !regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`).MatchString(at) {
+			t.Errorf("no time in front: %s", line)
 		}
-		if strings.Contains(string(b), "\n") {
-			t.Errorf("more than a line: %q", b)
-		}
-		lines = append(lines, m)
+		lines = append(lines, rest)
 	})
 	return &lines
 }
 
-// The secrets of the requests below: none of them may be written.
-var logSecrets = []string{"the-code-1234", "the-verifier-5678", "the-client-secret", "the-access-token",
-	"the-refresh-token", "the-password", "the-session-cookie", "the-state-9", "the-fragment-token", "bare-credential"}
+// Each request of a connect is a line: what was asked, by which client,
+// the status, and why it was refused.
+func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
+	wk, _, h, alice, client := oauthFlowSetup(t)
+	wk.Store.Settings().OAuthLog = true
+	lines := logged(t)
+	ask := func(key, value string) url.Values {
+		q := oauthFlowAsk(client)
+		q.Set(key, value)
+		return q
+	}
+	const page = "/oauth/authorize"
+	for _, c := range []struct {
+		method, target string
+		session        bool
+		form           url.Values
+		want           string
+	}{
+		{"POST", "/mcp", false, nil, `POST /mcp 401 client="" agent="" refused="Unauthorized: wrong or missing bearer token"`},
+		{"GET", "/.well-known/oauth-authorization-server", false, nil, `GET /.well-known/oauth-authorization-server 200 client="" agent=""`},
+		{"GET", "/.well-known/openid-configuration", false, nil, `GET /.well-known/openid-configuration 404 client="" agent="" refused="404 page not found"`},
+		{"GET", page + "?" + ask("", "").Encode(), false, nil, `GET /oauth/authorize 302 client="C" agent=""`},
+		{"GET", "/login?next=" + url.QueryEscape(page+"?"+ask("", "").Encode()), false, nil, `GET /login 200 client="C" agent=""`},
+		{"GET", page + "?" + ask("", "").Encode(), true, nil, `GET /oauth/authorize 200 client="C" agent=""`},
+		{"GET", page + "?" + ask("client_id", "zc1.x").Encode(), true, nil,
+			`GET /oauth/authorize 400 client="" agent="" refused="This request names no client this wiki knows. Start again from your assistant: add this wiki there once more."`},
+		{"GET", page + "?" + ask("redirect_uri", "https://other.example/cb").Encode(), true, nil,
+			`GET /oauth/authorize 400 client="C" agent="" refused="This request asks for its answer at an address its client didn't register. Nothing was allowed."`},
+		{"POST", page, true, ask("answer", "deny"), `POST /oauth/authorize 200 client="C" agent="" refused="The user answered Deny."`},
+		{"POST", page, true, ask("answer", "allow"), `POST /oauth/authorize 403 client="C" agent="" refused="Incorrect password: nothing was allowed."`},
+		{"POST", "/oauth/token", false, oauthFlowExchange(client, "not-a-code"),
+			`POST /oauth/token 400 client="C" agent="" refused="invalid_grant: The code is wrong, used or older than a minute."`},
+		{"POST", "/oauth/revoke", false, url.Values{"token": {"x"}, "client_id": {client}}, `POST /oauth/revoke 200 client="C" agent=""`},
+	} {
+		*lines = nil
+		cookie := alice
+		if !c.session {
+			cookie = nil
+		}
+		oauthFlowDo(h, c.method, c.target, "192.0.2.77", cookie, c.form)
+		if !slices.Equal(*lines, []string{c.want}) {
+			t.Errorf("%s %.40s:\n got %q\nwant %q", c.method, c.target, *lines, c.want)
+		}
+	}
+}
 
+// Whatever part of a request or its answer holds a secret, the line
+// doesn't, and the route still gets the whole body.
 func TestOAuthLogNamesNoSecret(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "oauth-log = yes\n")
 	lines := logged(t)
-	var bodies []string
-	h := web(wk).oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body) // the route gets the whole body
-		bodies = append(bodies, string(b))
-		switch r.URL.Path {
-		case "/oauth/token":
-			w.Header().Set("Set-Cookie", "zone_session=the-session-cookie; HttpOnly")
-			oauthError(w, http.StatusBadRequest, "invalid_grant", "The code is wrong, used or older than a minute.")
-		case "/oauth/authorize":
-			w.Header().Set("Refresh", "0; url=https://chatgpt.com/cb?code=the-code-1234&state=the-state-9&iss=https%3A%2F%2Fwiki.example.org")
-			w.Write([]byte("<p>Connected</p>"))
-		case "/login":
-			http.Redirect(w, r, "/oauth/authorize?client_id=zc1.x&state=the-state-9&code_challenge=abc", http.StatusFound)
-		case "/mcp":
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://wiki.example.org/.well-known/oauth-protected-resource/mcp", scope="mcp"`)
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
-		default:
-			w.Header().Set("Location", "https://chatgpt.com/cb?code=the-code-1234#access_token=the-fragment-token")
-			w.WriteHeader(http.StatusFound)
+	const secret = "s3cret"
+	fields := url.Values{}
+	for _, name := range []string{"code", "code_verifier", "client_secret", "client_id", "access_token", "refresh_token", "token",
+		"state", "password", "redirect_uri", "error", "scope"} {
+		fields.Set(name, "https://chatgpt.com/cb?code="+secret)
+	}
+	form, asJSON := fields.Encode(), `{"code":"`+secret+`","client_name":"`+secret+`","error":"`+secret+`"}`
+	for _, target := range []string{"/oauth/token", "/oauth/authorize", "/oauth/register", "/mcp", "/mcp/" + secret, "/oauth/" + secret,
+		"/oauth/token&code=" + secret, "/.well-known/oauth-protected-resource/mcp/" + secret, "/login?next=%2Foauth%2Fauthorize"} {
+		for _, status := range []int{200, 302, 400} {
+			for body, kind := range map[string]string{form: "application/x-www-form-urlencoded", asJSON: "application/json"} {
+				h := web(wk).oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if status == 400 {
+						_ = r.ParseForm()
+					}
+					if b, _ := io.ReadAll(r.Body); status != 400 && string(b) != body {
+						t.Errorf("%s: the route got %q", target, b)
+					}
+					w.Header().Set("Location", "https://chatgpt.com/cb?code="+secret+"#"+secret)
+					w.Header().Set("Refresh", "0; url=https://chatgpt.com/cb?code="+secret)
+					w.Header().Set("Set-Cookie", "zone_session="+secret)
+					if status == 400 {
+						oauthError(w, status, "invalid_grant", "Wrong.")
+						return
+					}
+					writeJSON(w, status, map[string]string{"access_token": secret, "error": secret})
+				}))
+				sep := "?"
+				if strings.Contains(target, "?") {
+					sep = "&"
+				}
+				r := httptest.NewRequest("POST", target+sep+form, strings.NewReader(body))
+				for _, name := range []string{"Authorization", "Cookie", "Referer", "Origin", "Mcp-Session-Id", "X-Else"} {
+					r.Header.Set(name, "k="+secret)
+				}
+				r.Header.Set("Content-Type", kind)
+				h.ServeHTTP(httptest.NewRecorder(), r)
+			}
 		}
+	}
+	if len(*lines) != 9*3*2 {
+		t.Errorf("%d lines", len(*lines))
+	}
+	for _, line := range *lines {
+		if strings.Contains(line, secret) || strings.Contains(line, "chatgpt.com") {
+			t.Errorf("the log names a secret: %s", line)
+		}
+	}
+}
+
+// What a client chose (its name, its User-Agent, the path, a refusal that
+// quotes it) makes neither a second line nor another part of its own.
+func TestOAuthLogLineCannotBeForged(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "oauth-log = yes\n")
+	lines := logged(t)
+	const forged = "x\" refused=\"y\r\nZonewiki: oauth-log \u2028\x1b[2J"
+	const quoted = `"x\" refused=\"y\r\nZonewiki: oauth-log \u2028\x1b[2J"`
+	h := web(wk).oauthLog(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		oauthLogNote(w, forged, "")
+		http.Error(w, forged, http.StatusBadRequest)
 	}))
-	form := "grant_type=authorization_code&code=the-code-1234&code_verifier=the-verifier-5678&client_id=zc1.abc" +
-		"&client_secret=the-client-secret&redirect_uri=https%3A%2F%2Fchatgpt.com%2Fcb&resource=https%3A%2F%2Fwiki.example.org%2Fmcp" +
-		"&refresh_token=the-refresh-token"
-	requests := []*http.Request{
-		httptest.NewRequest("POST", "/oauth/token", strings.NewReader(form)),
-		httptest.NewRequest("POST", "/oauth/authorize", strings.NewReader("answer=allow&password=the-password&state=the-state-9&may=read")),
-		httptest.NewRequest("POST", "/login?next=%2Foauth%2Fauthorize%3Fclient_id%3Dzc1.x%26state%3Dthe-state-9", strings.NewReader("username=bob&password=the-password")),
-		httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"openai-mcp","version":"1.0.0"},"capabilities":{}}}`)),
-		httptest.NewRequest("GET", "/oauth/authorize?response_type=code&client_id=zc1.x&state=the-state-9&code_challenge=abc&code=the-code-1234&access_token=the-access-token", nil),
-		httptest.NewRequest("GET", "/.well-known/openid-configuration", nil),
+	r := httptest.NewRequest("GET", "/mcp/a%0AZonewiki:%20oauth-log", nil)
+	r.Header.Set("User-Agent", forged)
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	want := "GET /mcp/… 400 client=" + quoted + " agent=" + quoted + " refused=" + quoted
+	if !slices.Equal(*lines, []string{want}) {
+		t.Errorf("got  %q\nwant %q", *lines, want)
 	}
-	requests[0].Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	requests[0].Header.Set("Authorization", "Basic the-client-secret")
-	requests[0].Header.Set("Cookie", "zone_session=the-session-cookie")
-	requests[1].Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	requests[1].Header.Set("Referer", "https://wiki.example.org/oauth/authorize?client_id=zc1.x&state=the-state-9")
-	requests[2].Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	requests[3].Header.Set("Content-Type", "application/json")
-	requests[3].Header.Set("Authorization", "Bearer the-access-token")
-	requests[3].Header.Set("MCP-Protocol-Version", "2025-06-18")
-	requests[3].Header.Set("User-Agent", "openai-mcp/1.0.0")
-	requests[3].Header.Set("Origin", "https://chatgpt.com")
-	requests[4].Header.Set("Authorization", "bare-credential")
-	for _, r := range requests {
-		h.ServeHTTP(httptest.NewRecorder(), r)
-	}
-	if len(*lines) != len(requests) {
-		t.Fatalf("%d lines for %d requests", len(*lines), len(requests))
-	}
-	if bodies[0] != form {
-		t.Errorf("the route got %q", bodies[0])
-	}
-	all, _ := json.Marshal(*lines)
-	for _, secret := range logSecrets {
-		if strings.Contains(string(all), secret) {
-			t.Errorf("the log names %s: %s", secret, all)
-		}
-	}
-	text := func(i int) string {
-		var b strings.Builder
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode((*lines)[i])
-		return b.String()
-	}
-	for i, want := range []string{
-		// what helps: the parameters that hold no secret, the secrets' lengths, the error
-		`"grant_type":"authorization_code"`, `"code":"(hidden, 13 bytes)"`, `"code_verifier":"(hidden, 17 bytes)"`,
-		`"resource":"https://wiki.example.org/mcp"`, `"Authorization":"Basic (hidden, 17 bytes)"`,
-		`"Cookie":"names: zone_session"`, `"Set-Cookie":"names: zone_session"`, `"error":"invalid_grant"`, `"status":400`,
-	} {
-		if !strings.Contains(text(0), want) {
-			t.Errorf("token %d: no %s in %s", i, want, text(0))
-		}
-	}
-	for _, want := range []string{`"answer":"allow"`, `"may":"read"`, `"password":"(hidden, 12 bytes)"`,
-		`code=(hidden, 13 bytes)`, `state=(hidden, 11 bytes)`, `iss=https://wiki.example.org`, `"Refresh":"0; url=https://chatgpt.com/cb?`,
-		`"Referer":"https://wiki.example.org/oauth/authorize?client_id=zc1.x&state=(hidden, 11 bytes)"`} {
-		if !strings.Contains(text(1), want) {
-			t.Errorf("authorize: no %s in %s", want, text(1))
-		}
-	}
-	for _, want := range []string{`"next":"/oauth/authorize?client_id=zc1.x&state=(hidden, 11 bytes)"`,
-		`"username":"(hidden, 3 bytes)"`, `"Location":"/oauth/authorize?client_id=zc1.x&state=(hidden, 11 bytes)&code_challenge=abc"`} {
-		if !strings.Contains(text(2), want) {
-			t.Errorf("login: no %s in %s", want, text(2))
-		}
-	}
-	for _, want := range []string{`"rpc":["initialize protocolVersion=2025-06-18 clientInfo=openai-mcp/1.0.0"]`,
-		`"params":"(hidden, object)"`, `"method":"initialize"`, `"MCP-Protocol-Version":"2025-06-18"`,
-		`"Origin":"https://chatgpt.com"`, `"Authorization":"Bearer (hidden, 16 bytes)"`, `"status":401`,
-		`"WWW-Authenticate":"Bearer resource_metadata=\"https://wiki.example.org/.well-known/oauth-protected-resource/mcp\", scope=\"mcp\""`} {
-		if !strings.Contains(text(3), want) {
-			t.Errorf("mcp: no %s in %s", want, text(3))
-		}
-	}
-	for _, want := range []string{`"response_type":"code"`, `"code_challenge":"abc"`, `"access_token":"(hidden, 16 bytes)"`,
-		`"Authorization":"(hidden, 15 bytes)"`} {
-		if !strings.Contains(text(4), want) {
-			t.Errorf("authorize asked: no %s in %s", want, text(4))
-		}
-	}
-	for _, want := range []string{`"path":"/.well-known/openid-configuration"`, `"status":302`,
-		`"Location":"https://chatgpt.com/cb?code=(hidden, 13 bytes)#(hidden, 31 bytes)"`} {
-		if !strings.Contains(text(5), want) {
-			t.Errorf("openid-configuration: no %s in %s", want, text(5))
-		}
+	// Nor a line without end.
+	*lines = nil
+	r = httptest.NewRequest("GET", "/mcp"+strings.Repeat("/mcp", 5000), nil)
+	r.Header.Set("User-Agent", strings.Repeat("u", 5000))
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if len(*lines) != 1 || len((*lines)[0]) > 1000 {
+		t.Errorf("a line of %d bytes", len(strings.Join(*lines, "\n")))
 	}
 }
 

@@ -950,8 +950,8 @@ class TestChange:
         assert reach(wiki_dir, gid) == (True, False, None)
 
 def oauth_log(client):
-    """The OAuth log's lines in the server's log, read back as JSON."""
-    return [json.loads(line.split(" oauth-log ", 1)[1]) for line in client.live.log.read_text().splitlines()
+    """The OAuth log's lines in the server's log, without their time."""
+    return [line.split(" oauth-log ", 1)[1].split(" ", 1)[1] for line in client.live.log.read_text().splitlines()
             if " oauth-log " in line]
 
 
@@ -991,57 +991,39 @@ class TestOAuthLog:
         assert "access_token" in second
         assert revoke(client, token=second["refresh_token"], client_id=client_id).status_code == 200
         assert mcp(client, "alice-token")[0] == 200
-        # A server-side call with an Origin is refused: the log shows it.
+        # A server-side call with an Origin is refused: the log says so.
         assert client.post("/mcp", headers={**chatgpt, "Origin": "https://chatgpt.com"}, json=initialize).status_code == 403
         assert client.get("/page/main/index", headers=HOST).status_code == 200   # no connect's: no line
 
-        lines = oauth_log(client)
-        assert [(l["method"], l["path"], l["status"]) for l in lines] == [
-            ("POST", "/mcp", 401),
-            ("GET", "/.well-known/oauth-protected-resource/mcp", 200),
-            ("GET", "/.well-known/oauth-authorization-server", 200),
-            ("GET", "/.well-known/openid-configuration", 404),
-            ("POST", "/oauth/register", 201),
-            ("GET", "/oauth/authorize", 302),
-            ("POST", "/login", 302),
-            ("GET", "/oauth/authorize", 200),
-            ("POST", "/oauth/authorize", 200),
-            ("POST", "/oauth/token", 200),
-            ("POST", "/mcp", 200),
-            ("POST", "/oauth/token", 200),
-            ("POST", "/oauth/revoke", 200),
-            ("POST", "/mcp", 200),
-            ("POST", "/mcp", 403),
+        app, browser = 'agent="openai-mcp/1.0.0"', oauth_log(client)[5].split(" agent=")[1]
+        assert oauth_log(client) == [
+            f'POST /mcp 401 client="" {app} refused="Unauthorized: wrong or missing bearer token"',
+            f'GET /.well-known/oauth-protected-resource/mcp 200 client="" {app}',
+            f'GET /.well-known/oauth-authorization-server 200 client="" {app}',
+            f'GET /.well-known/openid-configuration 404 client="" {app} refused="404 page not found"',
+            f'POST /oauth/register 201 client="ChatGPT" agent={browser}',
+            f'GET /oauth/authorize 302 client="ChatGPT" agent={browser}',
+            f'POST /login 302 client="ChatGPT" agent={browser}',
+            f'GET /oauth/authorize 200 client="ChatGPT" agent={browser}',
+            f'POST /oauth/authorize 200 client="ChatGPT" agent={browser}',
+            f'POST /oauth/token 200 client="ChatGPT" agent={browser}',
+            f'POST /mcp 200 client="" agent={browser}',
+            f'POST /oauth/token 200 client="ChatGPT" agent={browser}',
+            f'POST /oauth/revoke 200 client="ChatGPT" agent={browser}',
+            f'POST /mcp 200 client="" agent={browser}',
+            f'POST /mcp 403 client="" {app} refused="Cross-site request refused"',
         ]
         text = client.live.log.read_text()
         secrets = ["bob-pw", code, VERIFIER, first["access_token"], first["refresh_token"], second["access_token"],
                    second["refresh_token"], "alice-token", "s-123", *session.values()]
         for secret in secrets:
             assert secret not in text
-        hello, register_line, allowed, exchanged = lines[0], lines[4], lines[8], lines[9]
-        assert hello["headers"]["User-Agent"] == "openai-mcp/1.0.0" and hello["headers"]["MCP-Protocol-Version"] == "2025-06-18"
-        assert hello["body"]["rpc"] == ["initialize protocolVersion=2025-06-18 clientInfo=openai-mcp/1.0.0"]
-        assert hello["answer"]["WWW-Authenticate"] == \
-            f'Bearer resource_metadata="{BASE}/.well-known/oauth-protected-resource/mcp", scope="mcp"'
-        assert register_line["body"]["fields"] == {"client_name": "ChatGPT", "redirect_uris": [CALLBACK]}
-        assert lines[5]["query"]["code_challenge_method"] == "S256" and lines[5]["query"]["state"] == "(hidden, 5 bytes)"
-        assert lines[5]["query"]["resource"] == BASE + "/mcp"
-        assert lines[6]["body"]["fields"] == {"username": "(hidden, 3 bytes)", "password": "(hidden, 6 bytes)"}
-        assert lines[6]["answer"]["Set-Cookie"].startswith("names: ")
-        assert allowed["body"]["fields"]["answer"] == "allow"
-        assert allowed["answer"]["Refresh"].startswith("0; url=" + CALLBACK + "?code=(hidden, ")
-        assert exchanged["body"]["fields"]["grant_type"] == "authorization_code"
-        assert exchanged["body"]["fields"]["code_verifier"] == f"(hidden, {len(VERIFIER)} bytes)"
-        assert exchanged["body"]["fields"]["redirect_uri"] == CALLBACK
-        assert lines[10]["headers"]["Authorization"] == f"Bearer (hidden, {len(first['access_token'])} bytes)"
-        assert lines[14]["headers"]["Origin"] == "https://chatgpt.com"
 
     def test_a_refusal_says_why(self, client, users, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "oauth-log = yes\n")
         client_id = register(client)
         assert exchange(client, client_id, "not-a-code").status_code == 400
-        line = oauth_log(client)[-1]
-        assert line["status"] == 400 and line["answer"]["error"] == "invalid_grant"
+        assert 'refused="invalid_grant: ' in oauth_log(client)[-1]
         assert "not-a-code" not in client.live.log.read_text()
 
 

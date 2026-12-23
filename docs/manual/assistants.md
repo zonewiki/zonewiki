@@ -95,7 +95,7 @@ You can have both tokens at once; each is replaced and revoked on its own.
 
 ### When an assistant doesn't connect
 
-Whoever runs the wiki can log each step of a connect: what the assistant asked and what the wiki answered.
+Whoever runs the wiki can log each step of a connect: which assistant asked for what, and why the wiki refused it.
 
 1. Turn the log on: `./run.sh config set oauth-log yes` (with the binary, `zonewiki config set oauth-log yes`).
    It takes effect within a second, without a restart.
@@ -103,7 +103,7 @@ Whoever runs the wiki can log each step of a connect: what the assistant asked a
 3. Turn it off when you're done: `./run.sh config unset oauth-log`.
 
 The log never holds a password, a token, a code or a cookie.
-What each line holds: [Connecting with OAuth](../spec/mcp.md#connecting-with-oauth).
+What each line holds: [Connecting with OAuth](../spec/mcp.md#connecting-with-oauth), under "The OAuth log".
 
 ## What an assistant may do
 

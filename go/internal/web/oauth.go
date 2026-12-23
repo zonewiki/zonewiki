@@ -11,6 +11,7 @@
 package web
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -219,6 +220,7 @@ func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := oauthClient{Name: history.ClientName(req.Name), Redirects: req.Redirects}
+	oauthLogNote(w, c.Name, "")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id":                  c.id(sv),
@@ -265,6 +267,15 @@ type consentView struct {
 	Problem  string // the request can't be answered
 	Back     string // the address the answer goes to (after Allow or Deny, or with a problem the client can be told)
 	Allowed  bool
+}
+
+// refusal: why the page allows nothing, for the OAuth log; "" for the
+// question and after Allow.
+func (v *consentView) refusal() string {
+	if why := cmp.Or(v.Problem, v.Error); why != "" || v.Back == "" || v.Allowed {
+		return why
+	}
+	return "The user answered Deny."
 }
 
 // reach: what a connection may do and see, as the question on Allow and
@@ -404,6 +415,7 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		Challenge: get("code_challenge"), Resource: get("resource")}
 	v := &consentView{Req: q}
 	show := func(status int) {
+		oauthLogNote(w, q.client.Name, v.refusal())
 		w.Header().Set("Cache-Control", "no-store")
 		sv.page(w, sv.newReq(r), status, "oauth.html", "Connect an assistant", shell{noActions: true}, v)
 	}

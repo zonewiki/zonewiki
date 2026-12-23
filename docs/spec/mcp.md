@@ -161,7 +161,7 @@ OpenAI's help article names only Business, Enterprise/Edu (writing tools) and Pr
 
 #### The OAuth log
 
-For a client that doesn't connect, whoever runs the wiki can see what it sent and what Zonewiki answered: `oauth-log = yes` in the settings file writes a line to Zonewiki's log for each request of a connect.
+For a client that doesn't connect, whoever runs the wiki can see what it asked and why Zonewiki refused it: `oauth-log = yes` in the settings file writes a line to Zonewiki's log for each request of a connect.
 It is off by default.
 
 ```bash
@@ -175,19 +175,14 @@ It is off by default.
 - **Where the lines go**: where Zonewiki's other output goes, stderr (`./run.sh logs`, a systemd unit's journal), and nowhere else; no route serves them.
 - **What is logged**: every request to `/mcp` (the `401` that says where to sign in, and the calls with a token after it), everything under `/.well-known/`, everything under `/oauth/`, `/authorize`, `/token` and `/register` at the root (where a client looks that missed the metadata), and `/login` on its way to `/oauth/authorize`.
   A request the request checks refuse (a `Host` not let in, a cross-site `Origin`, a body too large) is logged too, with its answer.
-- **Never a secret**: a code, a `code_verifier`, a `client_secret`, a token, a password, a `state` and a cookie are written as their length or their name alone (What the OAuth log writes, under How OAuth works).
+- **Never a secret**: no parameter a client sends is written, so no code, `code_verifier`, `client_secret`, token, password, `state` or redirect address, and no cookie (What the OAuth log writes, under How OAuth works).
 - **Turn it off after**: it is meant for the hour of a connect that is being looked into; every connected assistant's calls are logged while it is on.
   An import leaves it out, as a key of the host's (Moving a wiki in `docs/spec/deployment.md`).
 
-A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | sed -n 's/.*oauth-log //p' | jq .`): the request (`time` in UTC, `method`, `path`, `query`, `headers`, `body`), the answer (`status`, `answer`: the headers that send the client on, an OAuth error's `error` and `error_description`) and how long it took (`ms`).
+A line is `Zonewiki: oauth-log`, the time in UTC, what was asked (method and path), the answer's status, the client's name as it registered it (`client`, empty where the request names none, as at `/mcp`), its `User-Agent` (`agent`), and for a refusal why, in Zonewiki's words (`refused`):
 
-```json
-{"time":"2026-12-05T14:02:11.204Z","method":"POST","path":"/oauth/token",
- "headers":{"Content-Type":"application/x-www-form-urlencoded","Host":"wiki.example.org","User-Agent":"…"},
- "body":{"bytes":212,"fields":{"client_id":"zc1.…","code":"(hidden, 64 bytes)","code_verifier":"(hidden, 43 bytes)",
-   "grant_type":"authorization_code","redirect_uri":"https://chatgpt.com/connector_platform_oauth_redirect",
-   "resource":"https://wiki.example.org/mcp"}},
- "status":200,"answer":{"Content-Type":"application/json"},"ms":3}
+```
+Zonewiki: oauth-log 2026-12-05T14:02:11Z POST /oauth/token 400 client="ChatGPT" agent="openai-connectors-oauth/1.0" refused="invalid_grant: The code was given to another client or redirect URI."
 ```
 
 ### Read-only connections
@@ -1078,19 +1073,13 @@ Not in the settings file: tokens change by the hour, and a change there is a cha
 
 The OAuth log (above) is `oauthLog` in `go/internal/web/oauthlog.go`, around the request checks (`NewHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
 
-- **Values only where there is no secret**: a parameter's value (of the query, a form, a JSON body's top level, an address's query) is written only for the parameters known to carry none (`oauthLogShown`): `response_type`, `response_mode`, `client_id`, `client_name`, `redirect_uri`, `redirect_uris`, `code_challenge`, `code_challenge_method`, `scope`, `resource`, `audience`, `prompt`, `grant_type`, `grant_types`, `response_types`, `token_endpoint_auth_method`, `token_type_hint`, `application_type`, `client_uri`, `logo_uri`, `software_id`, `software_version`, `iss`, `error`, `error_description`, the login's `next`, Allow's `answer` and `may`, and a JSON-RPC message's `jsonrpc`, `method` and `id`.
-  Every other one is written as its length, `"(hidden, 64 bytes)"`, or for JSON its kind (`"(hidden, object)"`): a `code`, `code_verifier`, `client_secret`, `access_token`, `refresh_token`, a revoke's `token`, a `password`, a `username`, a `state`, and whatever a client sends that Zonewiki doesn't know.
-  The length tells what is wrong often enough (a `code_verifier` shorter than 43).
-- **Addresses** (`Location`, `Refresh`, `Referer`, `redirect_uri`, the login's `next`) go by the same rule for their query, two addresses deep (the login's `next` holds the question's address), deeper ones hidden; a fragment and a user name in one are hidden.
-  So the answer after Allow shows where it sends the browser with `code=(hidden, 64 bytes)`.
-- **Headers**: the request's `Host`, `User-Agent`, `Origin`, `Content-Type`, `Accept`, `MCP-Protocol-Version` and `Referer` as they are; `Authorization` as its scheme (`Bearer`, `Basic` …) and the credential's length, and one that names no scheme it knows as its length alone (it could be the credential itself); `Cookie` as its names; `Mcp-Session-Id` as its length.
-  The answer's `WWW-Authenticate`, `Location`, `Refresh`, `Content-Type`, `Retry-After`, `Allow`, `Access-Control-Allow-Origin`, and `Set-Cookie` as its names.
-- **A body** is read up to 64 KB for its fields (`oauthLogBodyMost`), then handed to the route whole; a longer one is written as its size.
-  For `/mcp` the JSON-RPC methods it calls (`rpc`): `initialize` with the client's `protocolVersion` and `clientInfo`, `tools/call` with the tool's name, never a tool's arguments.
-- **An answer's body** is read only for an error (status 400 and up, JSON): its `error` and `error_description`.
-  A success's never is: it holds the tokens.
-- A value is cut at 300 bytes, and the line is JSON, so nothing a client sends can break it into two.
+- **From the request**: the method, the path, the `User-Agent`, and the name in a client id Zonewiki signed (from the query, the form a route read, or the login's `next`); no parameter, no other header, no body.
+  A part of the path that isn't one of a connect's own words is written as `…` (`oauthLogPath`): a client may have put a token there.
+- **From the answer**: its status, and for a refusal (400 and up) the `error` and `error_description` of its JSON or its plain text.
+  A success's body is never written: it holds the tokens.
+  `/oauth/authorize` answers with a page, so the route tells the log the client and why the page refuses, or that the user answered Deny (`oauthLogNote`); registering tells it the client's name.
+- **One line**: what a client chose is quoted and cut (`%.200q`), so it can neither break the line nor pass for another part of it.
 
 #### OAuth's tests
 
-`tests/test_oauth.py` plays the client over HTTP (`TestRevoke`: a client's disconnect; `TestChange`: Change… through the tokens a connection has; `TestOAuthLog`: a whole connect logged, and no secret of it in the log); `go/internal/web/oauthlog_test.go` holds what each kind of value is written as; `tests/e2e/test_oauth.py` holds that Allow and Deny get the browser back to the client under the page policy, and that Change… opens in its dialog and asks for the password only to give more.
+`tests/test_oauth.py` plays the client over HTTP (`TestRevoke`: a client's disconnect; `TestChange`: Change… through the tokens a connection has; `TestOAuthLog`: a whole connect logged, and no secret of it in the log); `go/internal/web/oauthlog_test.go` holds what each step's line says, that no part of a request or answer puts a secret into it, and that a client can't forge one; `tests/e2e/test_oauth.py` holds that Allow and Deny get the browser back to the client under the page policy, and that Change… opens in its dialog and asks for the password only to give more.
