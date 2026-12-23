@@ -294,6 +294,8 @@ class TestATokenThatOnlyReads:
         for password in ("wrong", None):
             resp, token = make_read(bob, password)
             assert resp.status_code == 403 and token is None
+            body = resp.data.decode()       # its form comes back open, the other token's doesn't
+            assert re.findall(r'<details class="group-manage[^>]*?( open)?>', body) == ["", " open"]
         assert config(wiki_dir) == before
 
     def test_a_shared_account_makes_none(self, client, monkeypatch, wiki_dir):

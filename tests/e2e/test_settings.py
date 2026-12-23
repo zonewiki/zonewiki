@@ -79,6 +79,56 @@ def test_a_groups_buttons_are_on_its_line(page, wiki, users):
     expect(row.get_by_role("button", name="Rename")).to_be_hidden()
 
 
+@pytest.mark.parametrize("width", [390, 360])
+def test_a_rows_button_is_right_of_its_two_lines_on_a_phone(new_page, wiki, users, width):
+    """The name, who is in it under it, Manage… at the right of the two; it
+    stays there when it opens, and its forms have the row's width. A name
+    without a break in it pushes nothing out, Leave… and its question too."""
+    phone = sign_in(new_page(**{**TOUCH_PHONE, "viewport": {"width": width, "height": 800}}))
+    phone.request.post("/spaces", form={"for": "others", "name": "long", "title": "Donaudampfschifffahrts" * 4, "members": "bob:owns"})
+    for tab, row in (("/groups", "li[data-group=dev]"), ("/spaces", "li[data-space=long]")):
+        phone.goto(tab)
+        row = phone.locator(row)
+        name, who, manage = (box_of(row.locator(sel)) for sel in (".group-name", ".group-who", ".space-manage > summary"))
+        assert name["y"] + name["height"] <= who["y"] and manage["y"] < who["y"], tab
+        first = box_of(row.locator(".group-manage > summary").first)["x"]      # Leave… beside Manage…, where both are
+        assert name["x"] + name["width"] <= first and who["x"] + who["width"] <= first, tab
+        assert abs(manage["x"] + manage["width"] - (width - 16)) <= 2, tab
+        row.locator(".space-manage > summary").click()
+        after, form, line = (box_of(row.locator(sel).first) for sel in (".space-manage > summary", ".space-manage > form", ":scope"))
+        assert abs(after["x"] - manage["x"]) <= 2 and abs(after["y"] - manage["y"]) <= 2, tab
+        assert form["y"] >= after["y"] + after["height"] and abs(form["width"] - line["width"]) <= 2, tab
+        for leave in row.locator(".space-leave > summary").all():
+            leave.click()
+            asks = box_of(row.locator(".space-leave button"))
+            assert asks["x"] + asks["width"] <= width - 16, tab
+        assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
+
+
+@pytest.mark.parametrize("row, make, label", [
+    (0, "Make a new token", "Password"),                                          # alice has this one (t1)
+    (1, "Make a read-only token", "Password, for the read-only token")])
+def test_a_tokens_forms_are_folded(new_page, wiki, users, row, make, label):
+    """Without JavaScript, by the keyboard: the row's button unfolds the form;
+    a wrong password brings it back open, the reason in sight; the token
+    made is in sight, outside what folds."""
+    page = sign_in(new_page(java_script_enabled=False, viewport=PHONE))
+    page.goto("/assistant", ready=False, settled=False)   # no page code runs to be ready
+    fold = page.locator(".group-manage").nth(row)
+    password, button = page.get_by_label(label, exact=True), page.get_by_role("button", name=make, exact=True)
+    expect(password).to_be_hidden()
+    fold.locator("summary").press("Enter")
+    password.fill("wrong")
+    button.click()
+    expect(page.locator(".group-manage[open]")).to_have_count(1)
+    expect(fold.get_by_role("alert")).to_have_text("Incorrect password: no token was made.")
+    expect(fold.get_by_role("alert")).to_be_in_viewport()
+    password.fill("pw")
+    button.click()
+    expect(page.locator("#assistant-token")).to_be_in_viewport()
+    expect(page.locator("details #assistant-token, .group-manage[open]")).to_have_count(0)
+
+
 def test_a_new_address_is_folded_while_there_is_one(page, wiki, users):
     """With a confirmed address Notifications says so and has Change…,
     which unfolds the form for another."""

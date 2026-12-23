@@ -1,13 +1,53 @@
 {{- /* /assistant: Connect an assistant (assistant.go, docs/spec/mcp.md).
     Whoever is signed in makes or revokes their MCP token and their token
-    that only reads (the same forms with kind=read), and changes or ends
-    their assistants' connections. Plain forms: each change is a POST;
+    that only reads (token_row: the same forms with kind=read, folded under
+    Manage… in a row that looks like a space's, spaces.html), and changes or
+    ends their assistants' connections. Plain forms: each change is a POST;
     a new token is shown once, in the answer to the POST. A connection's
     Change… is a <details> holding its form (partials/reach.html), which
     js/assistant.js opens in the dialog instead. A .copy-line is a line to
     copy: a click selects it, and its Copy button (hidden without
     JavaScript, js/copyline.js) copies it. */ -}}
 {{define "copy"}}<button type="button" class="btn btn-sm copy-btn" hidden>Copy</button>{{end}}
+{{define "token_row"}}
+<ul class="groups-list spaces-list">
+  <li>
+    <span class="group-name"><span class="assistant-state{{if .Has}} assistant-state-on">Set{{else}}">None{{end}}</span></span>
+    {{- if .Shared}}
+    <p class="group-who"><strong>{{.User}}</strong> is an account several people sign in to: its token is set by whoever runs this wiki, not here.</p>
+    {{- else}}
+    <details class="group-manage space-manage"{{if .Error}} open{{end}}>
+      <summary class="btn">{{if .Has}}Manage…{{else if .Read}}Make a read-only token…{{else}}Make a token…{{end}}</summary>
+      {{- with .Error}}
+      <p class="users-error" role="alert">{{.}}</p>
+      {{- end}}
+      <form method="post" action="/assistant/token" class="group-form">
+        {{- if .Has}}
+        <p class="users-help">A new {{if .Read}}one{{else}}token{{end}} replaces it: the old one stops working.</p>
+        {{- end}}
+        {{- if .Read}}
+        <input type="hidden" name="kind" value="read">
+        {{- end}}
+        <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
+        <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required aria-label="Password{{if .Read}}, for the read-only token{{end}}"{{if .Error}} autofocus{{end}}>
+        <button type="submit" class="btn btn-primary">Make a {{if .Has}}new {{end}}{{if .Read}}read-only {{end}}token</button>
+      </form>
+      {{- if .Has}}
+      <div class="group-remove">
+      <form method="post" action="/assistant/revoke" class="group-form">
+        <p class="users-help">Once revoked, an assistant using it is refused.</p>
+        {{- if .Read}}
+        <input type="hidden" name="kind" value="read">
+        {{- end}}
+        <button type="submit" class="btn btn-danger">Revoke the {{if .Read}}read-only {{end}}token</button>
+      </form>
+      </div>
+      {{- end}}
+    </details>
+    {{- end}}
+  </li>
+</ul>
+{{- end}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
 <div class="sheet settings assistant">
@@ -90,64 +130,8 @@
 {{- end}}
 {{- $kept := print .Shell.AppName " keeps only its hash, so it can't show it again."}}
 <h2>Your token</h2>{{template "help_tip" (dict "ID" "help-token" "About" "Your token" "Text" (print "For a script, or an assistant that can't sign in through a browser: it sends the token with every call. " $kept))}}
-<div class="assistant-rows">
-  <div class="assistant-row">
-    <div>
-      {{- if .Has}}
-      <p><span class="assistant-state assistant-state-on">Set</span>{{if not .Shared}} <span class="users-help">A new token replaces it: the old one stops working.</span>{{end}}</p>
-      {{- else}}
-      <p><span class="assistant-state">None</span></p>
-      {{- end}}
-    </div>
-    {{- if not .Shared}}
-    <form method="post" action="/assistant/token" class="assistant-form">
-      <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
-      <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required aria-label="Password">
-      <button type="submit" class="btn btn-primary">{{if .Has}}Make a new token{{else}}Make a token{{end}}</button>
-    </form>
-    {{- end}}
-  </div>
-  {{- if .Shared}}
-  <div class="assistant-row">
-    <p class="users-help"><strong>{{.User}}</strong> is an account several people sign in to: its token is set by whoever runs this wiki, not here.</p>
-  </div>
-  {{- else if .Has}}
-  <div class="assistant-row">
-    <p class="users-help">Once revoked, an assistant using it is refused.</p>
-    <form method="post" action="/assistant/revoke" class="assistant-form">
-      <button type="submit" class="btn btn-danger">Revoke the token</button>
-    </form>
-  </div>
-  {{- end}}
-</div>
+{{template "token_row" (dict "Read" false "Has" .Has "Error" .TokenError "User" .User "Shared" .Shared)}}
 <h2>A token that only reads</h2>{{template "help_tip" (dict "ID" "help-read-token" "About" "A token that only reads" "Text" (print "For an assistant or a script that should search and read as you and change nothing. You can have both tokens. " $kept))}}
-<div class="assistant-rows">
-  <div class="assistant-row">
-    <div>
-      {{- if .HasRead}}
-      <p><span class="assistant-state assistant-state-on">Set</span>{{if not .Shared}} <span class="users-help">A new one replaces it: the old one stops working.</span>{{end}}</p>
-      {{- else}}
-      <p><span class="assistant-state">None</span></p>
-      {{- end}}
-    </div>
-    {{- if not .Shared}}
-    <form method="post" action="/assistant/token" class="assistant-form">
-      <input type="hidden" name="kind" value="read">
-      <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
-      <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required aria-label="Password, for the read-only token">
-      <button type="submit" class="btn">{{if .HasRead}}Make a new read-only token{{else}}Make a read-only token{{end}}</button>
-    </form>
-    {{- end}}
-  </div>
-  {{- if and .HasRead (not .Shared)}}
-  <div class="assistant-row">
-    <p class="users-help">Once revoked, an assistant using it is refused.</p>
-    <form method="post" action="/assistant/revoke" class="assistant-form">
-      <input type="hidden" name="kind" value="read">
-      <button type="submit" class="btn btn-danger">Revoke the read-only token</button>
-    </form>
-  </div>
-  {{- end}}
-</div>
+{{template "token_row" (dict "Read" true "Has" .HasRead "Error" .ReadError "User" .User "Shared" .Shared)}}
 </div>
 {{end}}

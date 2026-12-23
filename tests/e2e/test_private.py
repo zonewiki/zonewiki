@@ -115,7 +115,8 @@ def test_the_menu_leads_to_connect_an_assistant(alice, wiki):
     alice.get_by_role("menuitem", name="Settings").click()
     alice.wait_for_url("**/assistant")
     expect(alice.locator("h1")).to_have_text("Connect an assistant")
-    expect(alice.get_by_role("button", name="Make a new token")).to_be_visible()   # she has one (t1)
+    expect(alice.get_by_role("button", name="Make a new token")).to_be_hidden()
+    alice.get_by_text("Manage…", exact=True).click()   # she has one (t1)
     alice.get_by_label("Password", exact=True).fill("wrong")
     alice.get_by_role("button", name="Make a new token").click()
     expect(alice.get_by_role("alert")).to_have_text("Incorrect password: no token was made.")
@@ -138,6 +139,7 @@ def test_the_menu_leads_to_connect_an_assistant(alice, wiki):
     # The page fits a phone: nothing scrolls sideways, the long lines wrap.
     alice.set_viewport_size({"width": 375, "height": 700})
     assert alice.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    alice.get_by_text("Manage…", exact=True).click()
     alice.get_by_role("button", name="Revoke the token").click()
     expect(alice.get_by_role("status")).to_contain_text("Revoked the token")
     expect(alice.locator("#assistant-token")).to_have_count(0)

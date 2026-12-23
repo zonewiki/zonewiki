@@ -75,7 +75,7 @@ For other clients, see their own help.
 ### A token for any client
 
 1. Open the **Assistant** tab of **Settings**.
-2. Under **Your token**, type your password and click **Make a token**.
+2. Under **Your token**, click **Make a token…**, type your password and click **Make a token**.
 3. Copy the token: it is shown only this once.
 4. Give it to your assistant:
    - Claude Code: copy the whole command the page shows,
@@ -83,13 +83,13 @@ For other clients, see their own help.
    - Any other client: add an MCP server with the HTTP transport, the address and the header `Authorization: Bearer <token>`.
 
 You have one token.
-**Make a new token** replaces it, and the old one stops working; **Revoke the token** ends it.
+Once it is made, **Manage…** beside it has two buttons: **Make a new token** replaces it, and the old one stops working; **Revoke the token** ends it.
 Signing out or changing your password doesn't end a token, so keep it like a password.
 Whoever runs the wiki can also make either token on the server: [`user token NAME`, with `--read` for the one that only reads](self-hosting.md#the-commands-an-admin-uses).
 
 ### A token that only reads
 
-For an assistant or a script that should only search and read, such as a local model or a nightly job, click **Make a read-only token** under **A token that only reads**, and give it to the client the same way.
+For an assistant or a script that should only search and read, such as a local model or a nightly job, click **Make a read-only token…** under **A token that only reads**, and give it to the client the same way.
 It sees what you see and is refused anything that would write.
 You can have both tokens at once; each is replaced and revoked on its own.
 

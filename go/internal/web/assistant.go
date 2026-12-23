@@ -50,6 +50,8 @@ type assistantView struct {
 	Token          string // a token just made, shown once
 	TokenReads     bool   // it is the one that only reads
 	Done, Error    string // what the last change did, or why it wasn't made
+	TokenError     string // why the token's form was refused: its row comes back open
+	ReadError      string // the same for the token that only reads
 	OAuth          bool   // assistants can sign in through the browser (oauth.go)
 	Connections    []grantRow
 	Unreadable     bool   // the connections can't be read: none are listed, though some may work
@@ -148,6 +150,21 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 	return v
 }
 
+// tokenRefused: the page, the form's token's row open with why; at the top
+// for an account made shared meanwhile, whose row has no form.
+func (sv *Server) tokenRefused(w http.ResponseWriter, r *http.Request, status int, why string) {
+	v := sv.assistantData(r)
+	switch {
+	case v.Shared:
+		v.Error = why
+	case readKind(r):
+		v.ReadError = why
+	default:
+		v.TokenError = why
+	}
+	sv.showAssistant(w, r, status, v)
+}
+
 func (sv *Server) showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
 	// The page may hold a token: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")
@@ -220,9 +237,7 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 	if !s.SharedAccount(name) {
 		return false
 	}
-	v := sv.assistantData(r)
-	v.Error = sharedTokenMsg(name)
-	sv.showAssistant(w, r, http.StatusForbidden, v)
+	sv.tokenRefused(w, r, http.StatusForbidden, sharedTokenMsg(name))
 	return true
 }
 
@@ -266,20 +281,17 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	right, wait := sv.passwordAgain(r, s, name)
-	if wait > 0 || !right {
-		v, status := sv.assistantData(r), http.StatusForbidden
-		v.Error = "Incorrect password: no token was made."
-		if wait > 0 {
-			v.Error, status = waitMessage(wait), http.StatusTooManyRequests
-		}
-		sv.showAssistant(w, r, status, v)
+	switch {
+	case wait > 0:
+		sv.tokenRefused(w, r, http.StatusTooManyRequests, waitMessage(wait))
+		return
+	case !right:
+		sv.tokenRefused(w, r, http.StatusForbidden, "Incorrect password: no token was made.")
 		return
 	}
 	token := store.NewToken()
 	if err := sv.setToken(r, name, s.Users[name].PasswordHash, people.HashToken(token), readKind(r)); err != nil {
-		v := sv.assistantData(r)
-		v.Error = sv.withoutDataPath(err)
-		sv.showAssistant(w, r, refusedStatus(err), v)
+		sv.tokenRefused(w, r, refusedStatus(err), sv.withoutDataPath(err))
 		return
 	}
 	v := sv.assistantData(r)
@@ -299,9 +311,7 @@ func (sv *Server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := sv.setToken(r, name, "", "", readKind(r)); err != nil {
-		v := sv.assistantData(r)
-		v.Error = sv.withoutDataPath(err)
-		sv.showAssistant(w, r, http.StatusConflict, v)
+		sv.tokenRefused(w, r, http.StatusConflict, sv.withoutDataPath(err))
 		return
 	}
 	if readKind(r) {

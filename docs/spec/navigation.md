@@ -324,6 +324,9 @@ On a touch screen the button takes a tap 44px across.
 The form has an id (`#new`), which a link opens it by, and after a refusal the page comes with it open, the reason above it and the fields as they were sent.
 Groups has an admin's form for a group of groups in it too, under the other.
 
+**A row's forms** (`.groups-list`, `.group-manage`): a space, a group and a token (Assistant) are a quiet row each, what it is at the left and at the right the button, **Manage…** or **Leave…**, a `<details>` that unfolds the forms under the row, across its width; the last button stays where it was.
+On a phone (up to 640px) the name has who is in it under it, and the button is at the right of the two; only a closed space's two buttons wrap.
+
 Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py` and `tests/e2e/test_appearance.py`, the ? in `tests/e2e/test_help_tip.py`, and from the menu `tests/e2e/test_private.py`.
 
 ### The team's doors

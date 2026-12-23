@@ -39,11 +39,12 @@ A viewer may make one too: their assistant reads, and its writing tools are refu
 
 #### What the page shows
 
-The page says where a client connects (`/mcp` on `base-url`, else on the address the request came in on: `siteURL`), whether there is a token, and has two plain forms.
+The page says where a client connects (`/mcp` on `base-url`, else on the address the request came in on: `siteURL`), whether there is a token, and has plain forms.
 It works without JavaScript.
 What is to be copied (the address at the top, a new token, the commands) is a line of its own with a **Copy** button (`.copy-line`, `js/copyline.js`; without JavaScript there is no button, and a click selects the line).
-The token's two actions are a row each: what there is ("Set" or "None") with Make a token, and Revoke.
-A shared account has neither: its token is set on the host, and the row says so (Shared accounts in `docs/spec/users.md`).
+Each of the two tokens is a row (`token_row`, A row's forms in `docs/spec/navigation.md`): "Set" with **Manage…**, which unfolds Make a new token and Revoke, each under its warning, or "None" with **Make a token…** (**Make a read-only token…**).
+A refused form comes back unfolded with the reason in it, its password field focused, so the page opens there (`tokenRefused`); a new token is never folded, but at the top of the page.
+A shared account has no form: its token is set on the host, and the row says so (Shared accounts in `docs/spec/users.md`).
 Where `.zone/grants` can't be read the Connections list says so ("The connections can't be read just now"), not that none is connected: they may still work (`grantsOf` returns the error, logged).
 
 #### Make a token
