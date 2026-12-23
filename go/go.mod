@@ -10,7 +10,7 @@ require (
 
 // The SQLite store's driver and what it needs, linked only into a build
 // with the tag sqlitestore (go/sqlitestore.go, internal/sqlitestore): the
-// released binaries hold none of it (TestOnlyTheTaggedBuildHasTheDriver,
+// released binaries hold none of it (scripts/released-modules.sh,
 // and ./run.sh binaries' go version -m check). modernc.org/libc is the
 // version the driver's own go.mod names.
 require modernc.org/sqlite v1.64.0

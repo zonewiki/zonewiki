@@ -541,7 +541,7 @@ def test_the_guards_names_are_told_from_every_other_test():
     r = _guardnames()
     assert r.returncode == 0, r.stderr
     names = re.fullmatch(r"\^\((Test\w+(?:\|Test\w+)*)\)\$\n", r.stdout).group(1).split("|")
-    assert "TestNoFunctionGetsLonger" in names and "TestAskersAreMadeInFewPlaces" in names
+    assert "TestNoFunctionGetsMoreComplex" in names and "TestAskersAreMadeInFewPlaces" in names
     # A test of package main that reads the source is a guard, and in a file
     # named so: quick would leave it out otherwise.
     for f in (REPO / "go").glob("*_test.go"):

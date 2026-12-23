@@ -66,8 +66,7 @@ func gitLandStore(t *testing.T, rules storage.NameRules, hooks storage.Hooks, fi
 	return st, drafts
 }
 
-// The git store holds the store's contract as far as it has the store's
-// operations (storagetest's onlyYet): Land's over a repository.
+// The git store holds the store's contract: Land's over a repository.
 func TestGitstoreHoldsTheStoresContract(t *testing.T) {
 	t.Parallel()
 	storagetest.RunStore(t, "git", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {

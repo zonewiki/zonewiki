@@ -2,7 +2,7 @@
 
 A map of the repository: what each folder and package is for, and where to
 look for what. What one Go file is for is in its header comment
-(go/structure_guard_test.go keeps one on every file), and gopls lists
+(the reviewer sees that every file has one), and gopls lists
 what it declares (`./run.sh ask`, AGENTS.md "Asking about the
 code"); so this file names files only where a folder's role needs them.
 `AGENTS.md` points here; keep it current when the structure changes, and

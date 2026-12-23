@@ -4,8 +4,8 @@
 // files and git, built only with the tag sqlitestore (go build -tags
 // sqlitestore), so that Zonewiki's own build holds none of it: not this
 // package, not the driver (modernc.org/sqlite, SQLite's C translated to
-// Go, no cgo). TestOnlyTheTaggedBuildHasTheDriver (go/) and ./run.sh
-// binaries' go version -m check keep it so. Not released, and nothing
+// Go, no cgo). scripts/released-modules.sh (./run.sh test's and
+// binaries' go version -m check) keeps it so. Not released, and nothing
 // opens it yet but its tests and the tagged build of package main
 // (go/sqlitestore.go).
 //

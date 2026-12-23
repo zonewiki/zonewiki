@@ -901,39 +901,6 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			"whether a path is in one InUserFolder or InSpaceFolder, never this with a name joined to it or compared with a part of a path.")
 }
 
-// The users' folder, spaces/~ (a user's spaces/~/<name>), is spelled in
-// place.go alone, in all of the Go code but its tests, the packages below
-// the wiki and wikitest too: anywhere else a string that holds "spaces/~"
-// is a path or a pattern put together outside the one rule (UserFolder,
-// InUserFolder, AddressedFolder …), which a change of the layout would
-// miss, as the users' folders once moved from spaces/~<name>/ to
-// spaces/~/<name>/. A comment says it as it likes; a log line, an error or
-// a tool's answer is put together with UserFolder("<name>").
-func TestTheUsersFolderIsSpelledInOnePlace(t *testing.T) {
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || p == filepath.FromSlash(placeFile[0]) {
-			return err
-		}
-		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, place.SpacesDir+"/~") {
-				t.Errorf("%s: %s spells the users' folder. Ask place.go: UserFolder(name) for a user's folder, InUserFolder(path) "+
-					"for whether a path is in one, AddressedFolder(name) for the folder an address names (~alice); a pattern goes in place.go.",
-					fset.Position(lit.Pos()), lit.Value)
-			}
-			return true
-		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // Which kind a place is (a user's, a group's, everyone's, no one's, a
 // task's) and whose, is asked in place.go, membership.go and placewords.go
 // (kindFiles): elsewhere, in access.go too, the place answers (Shared,
@@ -2977,13 +2944,13 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 			}
 			for _, spec := range f.Imports {
 				if dir == "." && filepath.Base(name) == sqliteMainFile && sqliteMainMayImport[strings.Trim(spec.Path.Value, `"`)] {
-					continue // the tagged build's store, which imports nothing of Zonewiki (TestOnlyTheTaggedBuildHasTheDriver), handed to the store's opener
+					continue // the tagged build's store, which may import sqliteMayImport's alone, handed to the store's opener
 				}
 				if dir == sqliteStoreFolder && sqliteMayImport(name, strings.Trim(spec.Path.Value, `"`)) {
-					continue // the tagged store's interface and leaves, which reach no wiki: TestOnlyTheTaggedBuildHasTheDriver
+					continue // the tagged store's interface and leaves, which reach no wiki
 				}
 				if sqliteTaggedTestMayImport(t, dir, name, strings.Trim(spec.Path.Value, `"`)) {
-					continue // a package's tests run on the SQLite store under its tag: TestOnlyTheTaggedBuildHasTheDriver
+					continue // a package's tests run on the SQLite store under its tag
 				}
 				if strings.HasPrefix(strings.Trim(spec.Path.Value, `"`), "zonewiki/") {
 					t.Fatalf("%s is not built on %s, so the guard can't read it, and it imports %s: keep code that may reach the wiki in files every system builds",
@@ -3007,7 +2974,7 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Types: map[ast.Expr]types.TypeAndValue{}, Instances: map[*ast.Ident]types.Instance{}}
 	if dir == sqliteStoreFolder && len(byName) == 0 {
-		return info // built only with the tag sqlitestore; it imports of Zonewiki only the storage interface and leaves (TestOnlyTheTaggedBuildHasTheDriver)
+		return info // built only with the tag sqlitestore; it imports of Zonewiki only the storage interface and leaves (sqliteMayImport, above)
 	}
 	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))

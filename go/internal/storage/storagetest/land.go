@@ -2,7 +2,7 @@
 // for its MayFail writes, an Expect that doesn't hold refusing the whole
 // Landing, the name rules on every write, drafts without a version, the
 // hook after each version; Size and Taken never answering less where they
-// can't tell. A store that lacks an operation yet is on onlyYet.
+// can't tell.
 
 package storagetest
 
@@ -22,13 +22,6 @@ import (
 
 // StoreMaker: as Maker, the store opened with hooks too.
 type StoreMaker func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages
-
-// onlyYet: the operations of storage.Store (beyond storage.Pages) that a
-// store has not yet, "store operation" to the piece of the storage design
-// that brings it. RunStore fails for a store that has one listed here
-// (take the line out) and for one that lacks one not listed: the list only
-// gets shorter, and is empty when both stores are whole (B6.8).
-var onlyYet = map[string]string{}
 
 // storeContract: an operation of storage.Store beyond the pages: whether
 // a store has it, and its contract.
@@ -55,12 +48,10 @@ type taker interface {
 }
 
 // RunStore: the store's contract beyond its pages (RunPages), each
-// operation a subtest of its name, for the store named store (as onlyYet
-// names it); an operation of storage.Store without a contract fails it
+// operation a subtest of its name, for the store named store; an operation of storage.Store without a contract fails it
 // (storage.History's are RunHistory's and RunHistoryWriters', which each
 // store's tests run with the store's own way of making versions),
-// and so does one the store lacks that onlyYet doesn't list, or has that
-// it does. failing makes a file the store can't read (Files' contract).
+// and so does one the store lacks. failing makes a file the store can't read (Files' contract).
 func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable, failing Failing) {
 	t.Helper()
 	st := make(t, Rules(), storage.Hooks{}, nil)
@@ -78,24 +69,13 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 			t.Errorf("storage.Store.%s has no contract test: every operation of the interface is held for every store", name)
 			continue
 		}
-		piece, listed := onlyYet[store+" "+name]
-		switch has := c.has(st); {
-		case has && listed:
-			t.Errorf("the %s store has %s, which onlyYet says %s brings: take its line out", store, name, piece)
-		case !has && !listed:
-			t.Errorf("the %s store lacks storage.Store.%s, and onlyYet doesn't name the piece that brings it", store, name)
-		case has:
-			t.Run(name, func(t *testing.T) { c.run(t, make, unlistable, failing) })
+		if !c.has(st) {
+			t.Errorf("the %s store lacks storage.Store.%s", store, name)
+			continue
 		}
+		t.Run(name, func(t *testing.T) { c.run(t, make, unlistable, failing) })
 	}
 	t.Run("below the top", func(t *testing.T) { contractLandBelowTop(t, make) })
-	for key := range onlyYet {
-		if s, name, _ := strings.Cut(key, " "); s == store {
-			if _, ok := full.MethodByName(name); !ok {
-				t.Errorf("onlyYet names %q, no operation of storage.Store", key)
-			}
-		}
-	}
 }
 
 // contractLandBelowTop: a store below the wiki's top (NameRules.BelowTop)
@@ -145,7 +125,7 @@ func (h *hooked) calls() []storage.Landed {
 }
 
 // landPages: a store's pages and its Land, what Land's contract asks of
-// a store (one without Size yet among them: onlyYet).
+// a store.
 type landPages interface {
 	storage.Pages
 	storage.Lander

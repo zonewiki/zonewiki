@@ -24,7 +24,7 @@ for bin in "$@"; do
   for mod in $deps; do
     case " $ALLOWED " in
       *" $mod "*) ;;
-      *) echo "$bin links $mod, which a released binary may not (only $ALLOWED): build it without the tag sqlitestore, and import the driver only where TestOnlyTheTaggedBuildHasTheDriver allows." >&2
+      *) echo "$bin links $mod, which a released binary may not (only $ALLOWED): build it without the tag sqlitestore, and import the driver only in files with that tag (go/internal/sqlitestore, go/sqlitestore.go)." >&2
          exit 1 ;;
     esac
   done

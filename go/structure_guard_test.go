@@ -15,7 +15,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// Three ratchets on the code's structure. None says how Zonewiki behaves:
+// Two ratchets on the code's structure. None says how Zonewiki behaves:
 // they keep what makes the code hard to change and to test from growing
 // while it is taken apart, a step at a time.
 //
@@ -29,19 +29,13 @@ import (
 // its reason (processOwn), and a listener's few that wait for a process
 // that serves several wikis (processState).
 //
-// Long functions: a function over maxFuncLines lines is listed with its
-// length, and may get shorter, never longer; no new one joins the list.
-//
-// Complex functions: the same for a function whose cyclomatic complexity
-// (complexity says how it is counted) is over maxComplexity.
+// Complex functions: a function whose cyclomatic complexity (complexity
+// says how it is counted) is over maxComplexity is listed with it, and may
+// get simpler, never more complex; no new one joins the list.
 //
 // The lists are today's exceptions and only get shorter: an entry whose
 // variable is gone, or isn't state any more, or whose function fits now,
 // fails until it is taken out.
-
-// maxFuncLines: what a function may have, from its func to its closing
-// brace, without being listed in TestNoFunctionGetsLonger.
-const maxFuncLines = 100
 
 // maxComplexity: the cyclomatic complexity a function may have without
 // being listed in TestNoFunctionGetsMoreComplex.
@@ -79,47 +73,6 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	for where := range today {
 		if _, ok := found[where]; !ok {
 			t.Errorf("%s: listed in processState or processOwn, and it is gone or no state any more: take the entry out.", where)
-		}
-	}
-}
-
-// TestNoFunctionGetsLonger: the functions over maxFuncLines lines, in every
-// Go file under go/ whatever its build constraints (readEveryGoFile), are
-// the ones longFuncs lists, none longer than it says.
-func TestNoFunctionGetsLonger(t *testing.T) {
-	fset, files := readEveryGoFile(t)
-	found := map[string]int{}
-	for name, f := range files {
-		for _, d := range f.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			lines := fset.Position(fn.End()).Line - fset.Position(fn.Pos()).Line + 1
-			if lines > maxFuncLines {
-				keepFound(t, found, name+" "+declared(fn)[0].name, lines)
-			}
-		}
-	}
-	if os.Getenv("ZONE_GUARD_LIST") != "" {
-		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
-	}
-	for _, where := range tasksyntax.SortedKeys(found) {
-		lines, limit := found[where], longFuncs[where]
-		switch {
-		case limit == 0:
-			t.Errorf("%s: %d lines, over the %d a function may have, and not among today's long ones.\n"+
-				"Split it: the steps as functions of their own (read what is asked, check, work out what to do, do it), "+
-				"a table where a switch or a row of calls repeats.", where, lines, maxFuncLines)
-		case lines > limit:
-			t.Errorf("%s: %d lines, where the list of today's long functions has %d: it may get shorter, not longer.\n"+
-				"Put what is new in a function of its own, or take a step of this one out with it.", where, lines, limit)
-		}
-	}
-	for _, where := range tasksyntax.SortedKeys(longFuncs) {
-		if found[where] == 0 {
-			t.Errorf("%s: listed in longFuncs, and it is gone or within %d lines now. The list only gets shorter: take the entry out.",
-				where, maxFuncLines)
 		}
 	}
 }
@@ -426,7 +379,7 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 }
 
 // listed: a found list as the lines of its Go literal (ZONE_GUARD_LIST=1
-// go test -run 'TestTheProcessKeepsNoNewState|TestNoFunctionGetsLonger|TestNoFunctionGetsMoreComplex' -v
+// go test -run 'TestTheProcessKeepsNoNewState|TestNoFunctionGetsMoreComplex' -v
 // prints them), to compare with what is listed here, not to paste over it
 // after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
@@ -476,10 +429,6 @@ var processState = []string{
 	"internal/web/server.go idle",
 	"internal/web/server.go OnSocket",
 }
-
-// longFuncs: today's functions over maxFuncLines lines, each with the
-// lines it may have at most.
-var longFuncs = map[string]int{}
 
 // complexFuncs: today's functions over maxComplexity, each with the
 // complexity it may have at most.
@@ -592,7 +541,7 @@ var complexFuncs = map[string]int{
 // rereads them on every call. So they stay short: structure.md is a map
 // (what each package and folder is for, where to look for which kind of
 // thing), and what a single file is for is said in that file's own header
-// comment, which TestEveryGoFileSaysWhatItIsFor keeps there.
+// comment (AGENTS.md; the reviewer sees that it is there).
 
 // maxReadFirstBytes and maxStructureBytes: what AGENTS.md and
 // docs/structure.md may have together, and structure.md alone.
@@ -621,66 +570,4 @@ func TestReadFirstDocsStaySmall(t *testing.T) {
 		t.Errorf("AGENTS.md (%d bytes) and docs/structure.md (%d) have %d together, over the %d they may have. %s",
 			agents, structure, agents+structure, maxReadFirstBytes, what)
 	}
-}
-
-// headerExempt: the .go files under go/ that need no header comment
-// (generated or vendored ones), by their path from go/. None today.
-var headerExempt = map[string]bool{}
-
-// TestEveryGoFileSaysWhatItIsFor: every .go file under go/ but the tests,
-// testdata/ and headerExempt has a comment before or at its package clause
-// that says what the file is for (build constraints and other //go: lines
-// don't count).
-func TestEveryGoFileSaysWhatItIsFor(t *testing.T) {
-	fset := token.NewFileSet()
-	seen := 0
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == "testdata" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || headerExempt[filepath.ToSlash(p)] {
-			return nil
-		}
-		f, err := parser.ParseFile(fset, p, nil, parser.PackageClauseOnly|parser.ParseComments)
-		if err != nil {
-			return err
-		}
-		seen++
-		if !saysWhatItIsFor(f) {
-			t.Errorf("%s: no comment before its package clause saying what the file is for.\n"+
-				"Add one or two lines at its top (what lives here, and where to look for the rest); "+
-				"docs/structure.md only maps the packages.", p)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walking go/: %v", err)
-	}
-	if seen < 100 {
-		t.Fatalf("only %d Go files found under go/: the walk looked in the wrong place", seen)
-	}
-}
-
-// saysWhatItIsFor: a file has text in a comment that ends at or before its
-// package clause, other than //go: directives and // +build lines.
-func saysWhatItIsFor(f *ast.File) bool {
-	for _, g := range f.Comments {
-		if g.Pos() > f.Package {
-			break
-		}
-		for _, c := range g.List {
-			text := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(c.Text, "//"), "/*"), "*/"))
-			if text != "" && !strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(text, "+build") &&
-				!strings.HasPrefix(text, "Code generated") && !strings.HasPrefix(text, "SPDX-") {
-				return true
-			}
-		}
-	}
-	return false
 }

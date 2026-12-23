@@ -115,7 +115,7 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, *internalImporter)
 }
 
 // driverExports: the source importer, but for the SQLite driver's
-// modules (sqliteDriverModules' modernc.org), whose types come from their
+// modules (modernc.org's), whose types come from their
 // export data (gc): read from source, the driver and its libc take most of
 // a guard's time, and only their types are wanted.
 type driverExports struct{ source, gc types.Importer }

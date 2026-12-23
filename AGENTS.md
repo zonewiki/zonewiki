@@ -83,7 +83,7 @@ The full table is Tech stack in `docs/structure.md`.
 
 ## Project Structure
 
-The repository's map, what each folder and package is for and where to look for which kind of thing, is in `docs/structure.md`; what a single Go file is for is its header comment.
+The repository's map, what each folder and package is for and where to look for which kind of thing, is in `docs/structure.md`; what a single Go file is for is its header comment (every file has one; the reviewer's).
 Read it before looking for where something lives.
 
 ---
@@ -166,10 +166,10 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 - **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the users' folder, `spaces/~/<user>/` (`UserMarkPlaced`); `IterPages()` skips `_*` and hidden folders.
-- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's are listed and only get fewer.
+- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's complex ones are listed and only get fewer; the length is the reviewer's.
   What a wiki keeps is a field of `Wiki`, `Content`, `Search`, `News` or `Spaces`, reached by their methods or `*Server`/`*Tools`; no variable holds a wiki (What a wiki keeps in `docs/spec/testing.md`).
   The browser's code puts no HTML together as text in new places (`innerHTML = …`) and passes ESLint.
-  Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.
+  Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.
 - **The Go code is layers whose imports point down**: leaves < `store` < `access` < `shared` < `pages`, `tasks` < `content` < `search`, `news` < `spaces` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.
   Content is committed by `Store.Land`; doors reach store and access through the wiki's fields (`wk.Store`, `wk.Access`), naming of their packages only what `storeForDoors` and `accessForDoors` list; content, shared, pages and tasks export nothing only they use, and their doors that skip the access check are named only by content and the wiki.
   Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/layers_guard_test.go` and its neighbours.

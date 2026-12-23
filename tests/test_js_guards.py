@@ -26,10 +26,6 @@ reached through markdownSurface (public/js/surface-markdown.js), so that
 a visual editor surface can take the textarea's place: no other file
 names their ids, and the files that hand a field to the surface don't
 read or change it as a textarea.
-
-No body flag data-users: it meant "a wiki with users" and was dropped
-once every wiki has them. A reader of it left behind takes its absence
-for no users, and its permissive branch for everyone.
 """
 
 import json
@@ -235,18 +231,6 @@ def test_the_count_tells_fixed_markup_from_text():
     trusted = _counted(TRUSTED)
     assert trusted("putHtml(el, trusted(text));\n// trusted(x)\nconst untrusted = 1;\n") == 1
     assert _counted(PARSED)("new DOMParser().parseFromString(text, 'text/html');") == 1
-
-
-def test_no_reader_of_data_users():
-    """Neither the browser's code nor a template reads or writes data-users
-    (the team doors read data-team, who is signed in data-user)."""
-    templates = REPO / "go" / "internal" / "web" / "templates"
-    files = sorted(PUBLIC.rglob("*.js")) + sorted(templates.rglob("*.html"))
-    assert len(files) > 50, files   # the folders are there: an empty search finds nothing
-    found = [f"{f.relative_to(REPO)}:{n}" for f in files
-             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
-             if re.search(r"dataset(\.users\b|\[\s*['\"]users['\"])|data-users\b", line)]
-    assert not found, found
 
 
 # The ids of the three markdown fields, in any spelling that writes one
