@@ -6,6 +6,7 @@ package tasks
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -20,10 +21,12 @@ func heldWiki(t *testing.T) (*Tasks, string) {
 }
 
 // whileHeld: change is made while a request is held open (BeginRequest),
-// so it waits for that request; check is asked then, before it ends.
-func whileHeld(t *testing.T, cn *Tasks, change, check func()) {
+// so it waits for that request; check is asked then, before it ends. As it
+// returns the change is in effect; it gives the settings from before, those
+// a request running across the change was let in under (Asker.Since).
+func whileHeld(t *testing.T, cn *Tasks, change, check func()) (before *people.Settings) {
 	t.Helper()
-	before := cn.Settings()
+	before = cn.Settings()
 	cn.BeginRequest()
 	defer cn.EndRequest()
 	change()
@@ -31,6 +34,7 @@ func whileHeld(t *testing.T, cn *Tasks, change, check func()) {
 		t.Fatal("the change isn't waiting for the request held open")
 	}
 	check()
+	return before
 }
 
 // A task's files follow its place under a change waiting: bob, taken off
@@ -49,7 +53,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	if cn.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}
-	whileHeld(t, cn, func() { writeSpace(t, cn, "recipes", "members = alice:owns\n") }, func() {
+	bob.Since = whileHeld(t, cn, func() { writeSpace(t, cn, "recipes", "members = alice:owns\n") }, func() {
 		if cn.MayUpload(bob, files) == nil {
 			t.Error("bob, taken off recipes, uploads to a task of its list")
 		}
@@ -57,4 +61,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 			t.Error("what bob reads changed before the swap")
 		}
 	})
+	if cn.MayUpload(bob, files) == nil {
+		t.Error("bob, taken off recipes, uploads in a request let in before the swap")
+	}
 }

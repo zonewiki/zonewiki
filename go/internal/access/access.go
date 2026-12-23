@@ -55,8 +55,11 @@ import (
 // PublicMode: how the wiki is public now: PublicView, PublicEdit, or "" (it
 // isn't: ZONE_PUBLIC unset, or the wiki not named yet, with no users to
 // tell visitors from: nothing is public then).
-func (ac *Access) PublicMode() string {
-	if ac.Cfg.Public == "" || ac.Settings().Users == nil {
+func (ac *Access) PublicMode() string { return ac.PublicModeIn(ac.Settings()) }
+
+// PublicModeIn: PublicMode under the settings s.
+func (ac *Access) PublicModeIn(s *people.Settings) string {
+	if ac.Cfg.Public == "" || s.Users == nil {
 		return ""
 	}
 	return ac.Cfg.Public
@@ -93,33 +96,48 @@ func (ac *Access) Writes(p place.Place, user Asker) bool {
 	return ac.UnderBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.Member(p, u).Writes() })
 }
 
-// UnderBoth: the write question asks holds for user under the settings in
-// effect and, while a change of them waits for the requests running
-// (BetweenRequests), under that change too (LatestSettings): someone whose
-// role was lowered, who left a space or whose account went writes nothing
-// from the change on, while what they read follows at the swap; a role
-// raised writes from the swap, not in the request running before it; who
-// can't sign in under the change (AccountGone) writes nowhere. Both,
-// so it fails closed. Asked once where no change waits, the usual
-// case; asked as it is for an asker already under a set (SettingsUnder).
+// UnderBoth: the write question asks holds for user under the settings
+// their request was let in under (Asker.Since), under those in effect and,
+// while a change of them waits for the requests running (BetweenRequests),
+// under that change too (LatestSettings): someone whose role was lowered,
+// who left a space or whose account went writes nothing from the change
+// on, while what they read follows at the swap; a role raised writes in
+// the requests let in after the swap, not in one running across it; who
+// had an account in an earlier of the sets and can't sign in under a later
+// one (AccountGone) writes nowhere. All of them, so it fails closed. Asked
+// once where they are one set, the usual case; asked as it is for an asker
+// already under a set (SettingsUnder).
 func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 	now := ac.Settings()
 	if user.Under != nil || now == nil { // no settings yet: a text function's test, where no one is in a place
 		return asks(user)
 	}
-	user.Under = now
-	if !asks(user) {
-		return false
+	sets := [...]*people.Settings{since(user), now, ac.LatestSettings()}
+	if sets[0] == nil {
+		sets[0] = now
 	}
-	latest := ac.LatestSettings()
-	if latest == now {
-		return true
+	had := false // an account, in a set before
+	for i, s := range sets {
+		if i > 0 && s == sets[i-1] {
+			continue
+		}
+		if s == nil || had && AccountGone(s, user.Name) {
+			return false
+		}
+		user.Under = s
+		if !asks(user) {
+			return false
+		}
+		had = had || s.Users[user.Name] != nil
 	}
-	if latest == nil || now.Users[user.Name] != nil && AccountGone(latest, user.Name) {
-		return false
-	}
-	user.Under = latest
-	return asks(user)
+	return true
+}
+
+// since: the settings user's request was let in under (Asker.Since), nil
+// where it carries none.
+func since(user Asker) *people.Settings {
+	s, _ := user.Since.(*people.Settings)
+	return s
 }
 
 // AccountGone: under s the user of that name can't sign in (removed,
@@ -170,7 +188,8 @@ func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
 
 // AdminWrites: user changes what only an admin changes (the web's admin
 // routes, an import keeping the file's names), an admin under the settings
-// in effect and a change waiting (UnderBoth).
+// its request was let in under, those in effect and a change waiting
+// (UnderBoth).
 func (ac *Access) AdminWrites(user Asker) bool {
 	return ac.UnderBoth(user, func(u Asker) bool { return ac.SettingsUnder(u).IsAdmin(u.Name) })
 }
@@ -239,10 +258,10 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // p, or may reopen it (ClosedTo); with no place (Place{}) by a door that refuses before it knows one,
 // which then says the account's or the connection's. A task's files, to
 // who sees the task, say what the task's place says (listedAs). Said
-// under the settings that refuse it (UnderBoth): a change waiting, where
-// it alone does and still takes them in at p; one that takes them off it
-// says what the settings in effect do (they read it alone until the swap),
-// not that the space is closed.
+// under the settings that refuse it (UnderBoth) and still take them in at
+// p; a change that takes them off it says what the settings before it do
+// (they read it alone), not that the space is closed, nor that their
+// connection only reads (refusedAs).
 func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	user = ac.refusedAs(user, p)
 	p = ac.listedAs(p, user)
@@ -266,18 +285,28 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 }
 
 // refusedAs: user as WriteRefused says why they may not write at p, under
-// the settings that refuse it (UnderBoth): those of a change waiting,
-// where it alone does and still takes them in at p or closes a space they
-// may reopen (ClosedTo), else those in effect.
+// the settings that refuse it (UnderBoth), where those take them in at p
+// or close a space they may reopen (ClosedTo); else those their request
+// was let in under (Since), so that who was just taken off p isn't told
+// that their connection only reads; those in effect where they weren't in
+// p then either (just added to it).
 func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
+	as := user
+	if s := since(user); s != nil && user.Under == nil {
+		was := user
+		was.Under = s
+		if (p == place.Place{}) || ac.Member(p, was).In() {
+			as = was
+		}
+	}
 	ac.UnderBoth(user, func(u Asker) bool {
 		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.ClosedTo(p, u) && (p == place.Place{} || ac.Writes(p, u))
 		if !writes && (p == place.Place{} || ac.Member(p, u).In() || ac.ClosedTo(p, u)) {
-			user = u
+			as = u
 		}
 		return writes
 	})
-	return user
+	return as
 }
 
 // GuideRefused: slug is a guide (guidePage) that user doesn't

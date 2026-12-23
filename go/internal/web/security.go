@@ -19,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -391,12 +390,13 @@ func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session
 // none signed in, or an old wiki password's session before the naming.
 type askerKey struct{}
 
-// withUser: r as asked by the user name themselves (a session; a visitor).
-func withUser(r *http.Request, name string) *http.Request {
-	if name == "" {
-		return r
-	}
-	return withAsker(r, access.AsUser(name), "")
+// letIn: user, let in under the settings s (Asker.Since): the set they were
+// just judged by, the session, token or ticket alike, never one read again,
+// which a change may have made another. Every asker a request gets is made
+// through it (TestAskersAreMadeInFewPlaces).
+func letIn(s *wiki.Settings, user asker.Asker) asker.Asker {
+	user.Since = s
+	return user
 }
 
 // viaKey: the name of the connection a request came through, as its client

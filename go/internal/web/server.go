@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -789,7 +790,8 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 		default:
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
-		if s := sv.wk.Store.Settings(); needsSetup(s) && !setupExempt(r, s) {
+		s := sv.wk.Store.Settings() // the one set the request is let in under (letIn)
+		if needsSetup(s) && !setupExempt(r, s) {
 			// No users yet: nothing is shown or changed, and no token
 			// works, before the first is set (setup.go). Before
 			// tokenForFiles and the session check.
@@ -808,7 +810,7 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 				return
 			}
 		} else if !authExempt(r) {
-			user, ok, renew := sv.signedIn(sv.wk.Store.Settings(), r)
+			user, ok, renew := sv.signedIn(s, r)
 			if !ok {
 				// A session ended without this browser signing out (elsewhere,
 				// run out, its user removed), or its cookie ran out in the
@@ -824,15 +826,15 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 					sv.renewSession(w, r)
 				}
 				sv.wk.Store.UsageActive(user)
-				r = withUser(r, user)
-			case sv.wk.Access.PublicMode() != "":
+			case sv.wk.Access.PublicModeIn(s) != "":
 				// A public wiki: a visitor, for the routes visitorGate lets
 				// them reach.
-				r = withUser(r, store.Visitor)
+				user = store.Visitor
 			default:
 				toLogin(w, r)
 				return
 			}
+			r = withAsker(r, letIn(s, access.AsUser(user)), "")
 		}
 		next.ServeHTTP(w, r)
 	})

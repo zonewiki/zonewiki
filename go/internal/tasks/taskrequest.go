@@ -64,12 +64,18 @@ func (tk *Tasks) PinnedListsFor(rq *shared.Req) []tasksyntax.ListInfo {
 }
 
 // KeptCountsFor: the counts of the place key for the request's user, counted
-// by count when what was kept is no longer true.
+// by count when what was kept is no longer true. Kept only for a request let
+// in under the settings in effect: what one running across a change read
+// before it (OpenTasksFor, TaskListsFor) would be kept as true under the
+// new ones, for the user's next requests.
 func (tk *Tasks) KeptCountsFor(rq *shared.Req, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
-	user := rq.Who()
+	user, set := rq.Who(), tk.Settings()
+	if user.Since != nil && user.Since != any(set) {
+		return count()
+	}
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
-	stamp, day, set := tk.tasksStampFor(rq)+store.Itoa(int(tk.seenVersion(user.Name))), tasksyntax.IsoDay(tk.Today()), tk.Settings()
+	stamp, day := tk.tasksStampFor(rq)+store.Itoa(int(tk.seenVersion(user.Name))), tasksyntax.IsoDay(tk.Today())
 	tk.CountsKept.Lock()
 	kept := tk.CountsKept.Of[user.Name]
 	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {

@@ -27,10 +27,12 @@ func userSection(name, more string) string {
 }
 
 // whileHeld: change is made while a request is held open (BeginRequest),
-// so it waits for that request; check is asked then, before it ends.
-func whileHeld(t *testing.T, wk *spacesTestWiki, change, check func()) {
+// so it waits for that request; check is asked then, before it ends. As it
+// returns the change is in effect; it gives the settings from before, those
+// a request running across the change was let in under (Asker.Since).
+func whileHeld(t *testing.T, wk *spacesTestWiki, change, check func()) (before *people.Settings) {
 	t.Helper()
-	before := wk.Settings()
+	before = wk.Settings()
 	wk.BeginRequest()
 	defer wk.EndRequest()
 	change()
@@ -38,6 +40,7 @@ func whileHeld(t *testing.T, wk *spacesTestWiki, change, check func()) {
 		t.Fatal("the change isn't waiting for the request held open")
 	}
 	check()
+	return before
 }
 
 // writeSettings: the settings file is text, read as a running Zonewiki
@@ -92,7 +95,8 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 			if !wk.CanWrite(bob, page) || wk.MayWriteTasksAt(bob, recipes) != nil {
 				t.Fatal("bob doesn't write in recipes before the change")
 			}
-			whileHeld(t, wk, func() { change(t, wk, path) }, func() {
+			refused := func(bob access.Asker) {
+				t.Helper()
 				if wk.CanWrite(bob, page) {
 					t.Error("bob writes a page of recipes")
 				}
@@ -105,10 +109,16 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 				if gone := name == "deleted" || name == "disabled" || name == "a password"; gone && (wk.CanWrite(bob, "main/soup") || wk.CanWrite(bob, layouttest.Own("bob", "notes"))) {
 					t.Error("bob, whose account went, writes in the main space or his own")
 				}
+			}
+			before := whileHeld(t, wk, func() { change(t, wk, path) }, func() {
+				refused(bob)
 				if name != "a password" && !wk.CanSee(bob, page) {
 					t.Error("what bob reads changed before the swap")
 				}
 			})
+			across := bob
+			across.Since = before
+			refused(across) // the change in effect, his request let in before it
 		})
 	}
 }
@@ -270,11 +280,14 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 		}, access.MsgSpaceReadsOnly.With("recipes")},
 	} {
 		wk, path := heldWiki(t)
-		whileHeld(t, wk, func() { c.change(t, wk, path) }, func() {
+		told := func(bob access.Asker) {
 			if got := wk.WriteRefused(bob, recipes); got.String() != c.want.String() {
 				t.Errorf("%s: bob is told %q", name, got.String())
 			}
-		})
+		}
+		across := bob
+		across.Since = whileHeld(t, wk, func() { c.change(t, wk, path) }, func() { told(bob) })
+		told(across)
 	}
 }
 

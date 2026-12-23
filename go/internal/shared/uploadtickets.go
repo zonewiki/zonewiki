@@ -50,9 +50,13 @@ const (
 
 // NewUploadTicket: a ticket for t, to hand out once: the wiki keeps its hash
 // alone. It ends after TicketLifetime, and as the oldest of a user's when
-// they would hold more than TicketsPerUser. It takes UploadTickets' lock.
+// they would hold more than TicketsPerUser. It keeps its user without the
+// settings their call was let in under (Asker.Since): the upload is let in
+// anew (ticketAsker), and old settings aren't held in memory for it. It
+// takes UploadTickets' lock.
 func (sh *Shared) NewUploadTicket(t UploadTicket) string {
 	ticket := TicketPrefix + store.NewToken()
+	t.User.Since = nil
 	t.Expires = sh.Now().Add(TicketLifetime)
 	sh.UploadTickets.Lock()
 	defer sh.UploadTickets.Unlock()

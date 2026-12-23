@@ -21,6 +21,8 @@ import (
 //
 //   - A request's asker is made once, where its session or token is
 //     checked (askerMakers); everything after takes it from userOf(r).
+//     In web each is made as letIn(s, …), which has it carry the settings
+//     that let it in (Asker.Since), for a write to be asked under them too.
 //   - AsUser(name) is the person themselves, with all they may (and so
 //     asker.User(name), which it calls, wherever the wiki's name for it
 //     isn't at hand: package people): only for
@@ -45,7 +47,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"TellMentioned",  // who was mentioned: do they see the task, before a mail
 		"tellMentions",   // who a page names: do they see the page, before a note and a mail
 		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (PlacePeople: a task's files)
-		"withUser",       // a session's user, or a visitor
+		"checks",         // a session's user, or a visitor
 		"tokenUser",      // an MCP token's user (for mcpAuthorized): a token is of no connection
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
 	}
@@ -55,6 +57,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	fset := token.NewFileSet()
 	files := packagePaths(t)
 	var uses, literals []string
+	made := 0 // askers made in web
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -68,9 +71,21 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 			if !ok || fn.Body == nil || fn.Name.Name == "AsUser" {
 				continue
 			}
+			held := map[ast.Expr]bool{} // what letIn is given with a set at hand: letIn(s, …)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
+					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "letIn" && len(x.Args) == 2 {
+						if _, atHand := x.Args[0].(*ast.Ident); atHand {
+							held[x.Args[1]] = true
+						}
+					}
+					if strings.HasPrefix(name, "internal/web/") && makesAsker(f, x) {
+						made++
+						if !held[x] {
+							t.Errorf("%s: a request's asker made without the settings that let it in: letIn(s, …), s the set it was judged by, not one read again (Settings())", fset.Position(x.Pos()))
+						}
+					}
 					if (wikiName(x.Fun) == "AsUser" || importedName(f, x.Fun, "zonewiki/internal/asker") == "User") && len(x.Args) == 1 {
 						if !slices.Contains(uses, fn.Name.Name) {
 							uses = append(uses, fn.Name.Name)
@@ -90,6 +105,9 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 				return true
 			})
 		}
+	}
+	if made == 0 {
+		t.Error("no asker made in internal/web: the guard reads nothing there")
 	}
 	slices.Sort(uses)
 	slices.Sort(asUserIn)
@@ -170,6 +188,16 @@ func wikiName(e ast.Expr) string {
 		}
 	}
 	return ""
+}
+
+// makesAsker: x makes an asker of a user's name: AsUser(name), asker.User(name),
+// or a connection's (Less.Asker, a Grant's).
+func makesAsker(f *ast.File, x *ast.CallExpr) bool {
+	if wikiName(x.Fun) == "AsUser" || importedName(f, x.Fun, "zonewiki/internal/asker") == "User" {
+		return true
+	}
+	sel, ok := x.Fun.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Asker" && len(x.Args) == 1
 }
 
 // importedName: the name e is where it is a name of the package imported

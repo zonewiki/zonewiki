@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 )
 
 // takeUploadTicket: the ticket the request brings as its bearer token,
@@ -30,32 +31,33 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 	}
 	sv.wk.Shared.UploadTickets.Lock()
 	defer sv.wk.Shared.UploadTickets.Unlock()
+	s := sv.wk.Store.Settings()
 	hash := people.HashToken(given)
 	t, found := sv.wk.Shared.UploadTickets.ByHash[hash]
 	delete(sv.wk.Shared.UploadTickets.ByHash, hash)
-	if !found || !sv.wk.Store.Now().Before(t.Expires) || !validGrantUser(sv.wk.Store.Settings(), t.User.Name) {
+	if !found || !sv.wk.Store.Now().Before(t.Expires) || !validGrantUser(s, t.User.Name) {
 		return shared.UploadTicket{}, false
 	}
 	var ok bool
-	if t.User, ok = sv.ticketAsker(t); !ok {
+	if t.User, ok = sv.ticketAsker(s, t); !ok {
 		return shared.UploadTicket{}, false
 	}
 	return t, true
 }
 
-// ticketAsker: who the way in t was handed out under lets in now, as
+// ticketAsker: who the way in t was handed out under lets in under s, as
 // tokenAsker would: its connection as changed since, while it is
 // there and OAuth on (a list of connections that can't be read gives
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.
-func (sv *Server) ticketAsker(t shared.UploadTicket) (asker.Asker, bool) {
-	s, name := sv.wk.Store.Settings(), t.User.Name
+func (sv *Server) ticketAsker(s *wiki.Settings, t shared.UploadTicket) (asker.Asker, bool) {
+	name := t.User.Name
 	if t.Grant == "" {
 		kept := ""
 		if u := s.Users[name]; u != nil {
 			kept = u.MCPToken
 		}
-		return access.AsUser(name), t.Token != "" && t.Token == kept
+		return letIn(s, access.AsUser(name)), t.Token != "" && t.Token == kept
 	}
 	if !oauthOn(s) {
 		return asker.Asker{}, false
@@ -67,7 +69,7 @@ func (sv *Server) ticketAsker(t shared.UploadTicket) (asker.Asker, bool) {
 	}
 	for _, g := range grants {
 		if g.ID == t.Grant && g.User == name {
-			return g.Asker(g.User), true
+			return letIn(s, g.Asker(g.User)), true
 		}
 	}
 	return asker.Asker{}, false

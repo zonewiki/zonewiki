@@ -35,6 +35,11 @@ type Asker struct {
 	// under a change that waits for the requests running (go/internal/wiki:
 	// SettingsUnder, UnderBoth).
 	Under any
+	// Since: the settings its request was let in under, opaque as Under
+	// (nil: it came with no request, or is kept beyond one). A write must be
+	// allowed by them too (UnderBoth), so that a request running across a
+	// change writes nothing that either set refuses.
+	Since any
 }
 
 // HasPrivate: its user's private place is there for it.
