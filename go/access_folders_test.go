@@ -82,10 +82,10 @@ func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 // space's folder and each private space's beside it that holds a page,
 // as the store lists them (the glue around userSpacesBeside): none of
 // bob's.
-func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
+func TestR7hUserRemoveNamesHerStoresFolders(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home", "~/alice/journal", "~/bob/home", "~/bob/notes")
+	wikitest.OnStores(t, wk, "main", "~/alice/home", "~/alice/journal", "~/bob/home", "~/bob/notes")
 	for _, slug := range []string{"~/alice/home/index", "~/alice/journal/day", "~/bob/notes/n"} {
 		wikitest.WritePageNow(t, wk, slug, "# P\n")
 	}

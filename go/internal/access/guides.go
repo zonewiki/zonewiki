@@ -261,11 +261,11 @@ func guideAtTop(slug string) bool {
 
 // guidePullable: rel (slash-separated, from the wiki) lies where the
 // wiki's guide may pull a page in from: as spelled, a clean rel in main's
-// store (place.SpacedStore, as PlaceOf reads it) whose rel inside it is
+// store (place.CleanStoreOf, as PlaceOf reads it) whose rel inside it is
 // pullableIn. By its names alone, as the guide's reading (WikiGuidePulls)
 // can't ask PlaceOf.
 func guidePullable(rel string) bool {
-	key, inner, ok := place.SpacedStore(rel)
+	key, inner, ok := place.CleanStoreOf(rel)
 	return ok && key == place.MainFolder() && pullableIn(inner)
 }
 

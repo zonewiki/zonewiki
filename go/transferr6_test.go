@@ -81,7 +81,7 @@ func transferR6Export(t *testing.T, wk *wiki.Wiki) (wikiarchive.Found, string) {
 // its folder, never the wiki's folder as "the" repository (it has none):
 // the archive lists both and holds each one's history; a file not
 // committed in dev is named from the wiki's folder.
-func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
+func TestTransferR6ExportEachStoresRepository(t *testing.T) {
 	wk := transferR6Wiki(t)
 	data := wk.Store.Cfg.Data
 	want := []exportRepo{{folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}, {folder: "main", dir: filepath.Join(data, "main"), key: "main"}} // as the stores are read, by key

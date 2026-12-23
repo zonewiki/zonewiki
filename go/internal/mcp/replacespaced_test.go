@@ -17,7 +17,7 @@ func TestReplaceSpacedSaysItsCommits(t *testing.T) {
 		{"dev", "in one commit: "},
 	} {
 		wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "dev/b": "# B\n\nBUG-2\n"})
-		wikitest.OnSpaceStores(t, wk, "main", "dev")
+		wikitest.OnStores(t, wk, "main", "dev")
 		wikitest.WithGroups(t, wk, nil, "alice:dev")
 		args, _ := jsonobj.Parse([]byte(`{"find": "BUG", "replace": "ISSUE", "dry_run": false, "under": "` + c.under + `"}`))
 		out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.User("alice"))

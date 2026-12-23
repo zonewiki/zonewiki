@@ -33,7 +33,7 @@ type linksDoors struct {
 
 // linksDoorsWiki: the wiki with texts, by "key/inner" (key main,
 // dev, ops or ~alice), each text expanded (expand); on git alone
-// (OnSpaceStores skips the test on SQLite).
+// (OnStores skips the test on SQLite).
 func linksDoorsWiki(t *testing.T, texts map[string]string) *linksDoors {
 	t.Helper()
 	return linksDoorsOnStores(t, texts, "main", "dev", "ops", "~/alice/home")
@@ -51,7 +51,7 @@ func linksDoorsOnStores(t *testing.T, texts map[string]string, split ...string) 
 	}
 	d.wk = wikitest.New(t, pages)
 	if len(split) > 0 {
-		wikitest.OnSpaceStores(t, d.wk, split...)
+		wikitest.OnStores(t, d.wk, split...)
 	}
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
 	d.h = web(d.wk).NewHandler()

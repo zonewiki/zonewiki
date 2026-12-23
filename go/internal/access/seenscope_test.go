@@ -37,7 +37,7 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 // the pages listed for them (SeenPagesStrict) are those of these alone,
 // each store's top pages too: never attic's, nor ghost's; for a
 // connection given only the main space, main's alone.
-func TestSeenPagesStrictOnSpaceStores(t *testing.T) {
+func TestSeenPagesStrictAcrossStores(t *testing.T) {
 	ac := listingsSpacedAccess(t)
 	alice := AsUser("alice")
 	folders, err := ac.SeenFolders(alice)

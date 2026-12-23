@@ -15,7 +15,7 @@ import (
 // rename and a folder's rename to one write nothing.
 func TestToolsRefuseATypedClimb(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev, ops\n")
-	wikitest.OnSpaceStores(t, wk, "main", "dev", "ops", "~/alice/home")
+	wikitest.OnStores(t, wk, "main", "dev", "ops", "~/alice/home")
 	alice := access.AsUser("alice")
 	if said, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": "dev/f/a", "content": "# A\n"}, alice); failed {
 		t.Fatalf("dev/f/a couldn't be written: %s", said)

@@ -241,7 +241,7 @@ func nameLetter(r rune) bool {
 // task's file", one in a made space's folder "a group's page", any other
 // "a private page".
 func HiddenAs(name string) string {
-	if _, _, ok := SpacedTaskFile(name); ok {
+	if _, _, ok := TaskFileStoreOf(name); ok {
 		return "a task's file"
 	}
 	if InSpaceFolder(name) {
@@ -250,23 +250,23 @@ func HiddenAs(name string) string {
 	return "a private page"
 }
 
-// SpacedStore: the store key of rel and the rel inside it, as spelled (StoreOf); false where the rel is no store's or is
+// CleanStoreOf: the store key of rel and the rel inside it, as spelled (StoreOf); false where the rel is no store's or is
 // spelled with an empty, "." or ".." name inside it (FromPage asks
 // that), so that what PlaceOf reads and what the router opens are one
 // string. Its false is no one's to every caller, never main's.
-func SpacedStore(rel string) (key, inner string, ok bool) {
+func CleanStoreOf(rel string) (key, inner string, ok bool) {
 	if _, ok := FromPage(rel); !ok {
 		return "", "", false
 	}
 	return StoreOf(rel)
 }
 
-// SpacedTaskFile: the store key of rel and the id of the task whose file
+// TaskFileStoreOf: the store key of rel and the id of the task whose file
 // it is, as spelled: <key>/_tasks/files/<id>/… where
-// SpacedStore takes the rel; false for any other path, and for a task's
+// CleanStoreOf takes the rel; false for any other path, and for a task's
 // folder itself.
-func SpacedTaskFile(rel string) (key, id string, ok bool) {
-	key, inner, ok := SpacedStore(rel)
+func TaskFileStoreOf(rel string) (key, id string, ok bool) {
+	key, inner, ok := CleanStoreOf(rel)
 	rest, files := strings.CutPrefix(inner, TaskFilesDir+"/")
 	id, _, inFolder := strings.Cut(rest, "/")
 	if !ok || !files || !inFolder {

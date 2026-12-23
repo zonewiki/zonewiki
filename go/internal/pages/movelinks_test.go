@@ -70,7 +70,7 @@ const (
 // that climbs out climbs out by as much.
 // A relative href into another space, and the words of an unlabelled
 // wikilink, are the readers rule's: TestLinksReadersMoveRebasesByWhoSees.
-func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
+func TestMoveLinksKeepWhereTheyPoint(t *testing.T) {
 	t.Parallel()
 	cn := moveLinksSplit(t, nil)
 	moves := map[string]string{"dev/idea": "dev/ideas/new"}
@@ -112,7 +112,7 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 // not its written name's page is there: no store is asked, so the form
 // tells no reader of the new space what the old one holds (to ops, where
 // not all see dev, its label alone either way).
-func TestMoveLinksSpaceStoresAskNoStore(t *testing.T) {
+func TestMoveLinksAskNoStore(t *testing.T) {
 	t.Parallel()
 	const text = "[[Meeting Notes|b]] [[Other Notes|c]]"
 	const want = "b c"
@@ -127,7 +127,7 @@ func TestMoveLinksSpaceStoresAskNoStore(t *testing.T) {
 // (refused) climbs out by as much from where it is now: one "../" more
 // per folder deeper, so it names no page its writer didn't. From a
 // shallower folder it climbs out as written.
-func TestMoveLinksSpaceStoresRefusedHrefStaysRefused(t *testing.T) {
+func TestMoveLinksRefusedHrefStaysRefused(t *testing.T) {
 	t.Parallel()
 	cn := moveLinksSplit(t, nil)
 	const text = "[m](../../x.md) [n](../../x)"
@@ -162,7 +162,7 @@ func TestMoveLinksNoteFiledRebasesFromItsSpace(t *testing.T) {
 // another space's page keep it as written, so no "/dev/tasks: …" names
 // the space it left on a page others read (what its lists become is the
 // kinds' rewrite's, movedText's and AppendAsked's).
-func TestMoveLinksSpaceStoresLeaveTaskEmbeds(t *testing.T) {
+func TestMoveLinksLeaveTaskEmbeds(t *testing.T) {
 	t.Parallel()
 	cn := moveLinksSplit(t, nil)
 	const embeds = "[[tasks: list=todo]] [[Tasks: list=Board view=open]] [[task:abcd1234]] [[tasks: list=main/todo|x]]"

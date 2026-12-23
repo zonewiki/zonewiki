@@ -20,7 +20,7 @@ func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
 		"main/index": "# Home\n", "~/alice/home/diary": "# Diary\n", "~/bob/journal/secretplan": "# Plan\n",
 	})
-	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home", "~/bob/journal", "~/carol/home")
+	wikitest.OnStores(t, wk, "main", "~/alice/home", "~/bob/journal", "~/carol/home")
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "dana")
 	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
 	sv := web(wk)
@@ -48,7 +48,7 @@ func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 // removalWiki: a wiki of a store per space whose settings file names dana,
 // an admin, and alice, bob and carol: alice has a page in her personal
 // space, bob one in another private space, carol nothing. Its stores follow
-// the settings (not OnSpaceStores, whose set stays): a removed user's is
+// the settings (not OnStores, whose set stays): a removed user's is
 // listed no more.
 func removalWiki(t *testing.T) *Server {
 	t.Helper()

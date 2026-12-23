@@ -73,7 +73,7 @@ func TestRenameLinksByKind(t *testing.T) {
 // "/"-led link stays "/"-led, the words its writer chose, even into the
 // space it is in; "/page/x.md" names no page x, as before. Every
 // link has its words, so no access answer is asked of (design-6b: 6b5's).
-func TestRenameLinksSpaceStoresFromTheirPage(t *testing.T) {
+func TestRenameLinksFromTheirPage(t *testing.T) {
 	t.Parallel()
 	cn := renameLinksSplit(t, testPages(t, nil))
 	const dev = "[[idea|a]] [[/dev/idea|b]] [[ ../idea |c]] [[/main/idea|d]] [[/spaces/dev/idea|e]] [[/DEV/Idea|f]]\n" +

@@ -35,7 +35,7 @@ func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 // (kept around it), in a reference definition and in raw HTML; refused
 // where the new space's readers don't all see the old one (ops), "/page/"
 // where they do (alice's home).
-func TestRebasedHrefEveryDestinationUnderSpaceStores(t *testing.T) {
+func TestRebasedHrefEveryDestination(t *testing.T) {
 	t.Parallel()
 	ss := linksReadersWiki(t)
 	writePages(t, ss, "dev/plan", "ops/plan")

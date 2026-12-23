@@ -524,7 +524,7 @@ func (ac *Access) heldByUnreadGuide(user Asker, slug string) bool {
 // the space it lies in, where they see that space, so another's store that
 // fails is no matter; else all they see (SeenScope).
 func (ac *Access) strictScope(user Asker, under string) (storage.Scope, error) {
-	if key, _, ok := place.SpacedStore(path.Join(under, "page")); ok {
+	if key, _, ok := place.CleanStoreOf(path.Join(under, "page")); ok {
 		if folder := place.StoreFolder(key); ac.Sees(ac.PlaceIn(folder), user) {
 			return storage.Under(folder), nil
 		}

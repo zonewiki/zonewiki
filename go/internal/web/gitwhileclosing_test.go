@@ -23,7 +23,7 @@ import (
 func TestAPullOfAPrivateSpaceClosedMeanwhileGetsNothing(t *testing.T) {
 	d := gitDoorWiki(t)
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Quillwort\n")
-	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "garden", "~/alice/journal")
+	wikitest.OnStores(t, d.wk, "main", "dev", "garden", "~/alice/journal")
 	storetest.GitOn(t, d.wk.Store)
 	page := func(text string) {
 		wikitest.LandTexts(t, d.wk, "alice", "Write", map[string]*string{"~/alice/journal/day.md": &text})

@@ -325,7 +325,7 @@ func (pl *Plan) noshareFolders(folder string) []string {
 // the caller's to add; false for any other folder.
 func usersPrefix(folder string) (prefix string, spans, ok bool) {
 	users := oldUsersDir
-	newUsers, _ := place.UsersFolder()
+	newUsers := place.UsersFolder()
 	if folder == users || strings.HasPrefix(users, folder+"/") {
 		return newUsers, folder != users, true
 	}

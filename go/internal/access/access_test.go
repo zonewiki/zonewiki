@@ -613,7 +613,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 		} {
 			opens := c.mark && c.alices && users
 			if storetest.KeptWhole() {
-				_, _, opens = place.SpacedStore(c.slug)
+				_, _, opens = place.CleanStoreOf(c.slug)
 				opens = opens && c.mark
 			}
 			if p := ac.PlaceOf(c.slug); c.mark && (p != place.Place{Kind: place.OfNoOne}) != (c.alices && users) {

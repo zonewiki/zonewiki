@@ -18,21 +18,10 @@ func MainFolder() string { return MainSpaceName }
 
 // MainHolds: rel is in the main space's folder, by its names alone: its
 // first name is exactly main, more follows, and the rel is clean
-// (spacedRel).
+// (CleanStoreOf).
 func MainHolds(rel string) bool {
-	key, _, ok := spacedRel(rel)
+	key, _, ok := CleanStoreOf(rel)
 	return ok && key == MainSpaceName
-}
-
-// spacedRel: StoreOf's answer for rel, where the rel is also clean
-// inside its store (cleanRel, as FromPage asks it): an unclean rel ("dev/../main/x", "main//x") is no one's, so that what reads a rel's
-// place and the router read one string.
-func spacedRel(rel string) (key, inner string, ok bool) {
-	key, inner, ok = StoreOf(rel)
-	if !ok || !cleanRel(inner) {
-		return "", "", false
-	}
-	return key, inner, true
 }
 
 // SpaceFolder: the folder of a made space's name ("dev"), the name
@@ -76,7 +65,7 @@ func PrivateStoresFolder(user string) (string, bool) {
 
 // UsersFolder: the folder every user's PrivateStoresFolder lies in, "~";
 // always true.
-func UsersFolder() (string, bool) { return UserMark, true }
+func UsersFolder() string { return UserMark }
 
 // spacedFolder: folder where it is a store's key other than main's
 // (IsStoreKey): the folder of a made space, a user's personal space or a
@@ -278,13 +267,13 @@ func UploadFolderGlobs() []string {
 
 // UploadIn: the name of the file rel where it lies directly in an
 // uploads' folder (UploadFolderGlobs) and is a store's and clean
-// (spacedRel), so "spaces/_assets/x", "dev/../main/_assets/x" or
+// (CleanStoreOf), so "spaces/_assets/x", "dev/../main/_assets/x" or
 // "Dev/_assets/x" are in none. Read from the names alone:
 // "~/ghost/x/_assets/y" is in one though no user ghost has a space x;
 // whether that store exists is the router's and PlaceOf's to refuse,
 // never this answer's.
 func UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
-	if _, _, ok := spacedRel(rel); !ok {
+	if _, _, ok := CleanStoreOf(rel); !ok {
 		return "", false
 	}
 	return uploadIn(UploadFolderGlobs(), rel, starOK)

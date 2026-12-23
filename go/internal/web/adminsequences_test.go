@@ -64,7 +64,7 @@ func adminSequencesBody(t *testing.T, sv *Server, path string) string {
 // it can't be read, never none.
 func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "~/bob/journal/secretplan": "# Plan\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "~/bob/journal")
+	wikitest.OnStores(t, wk, "main", "~/bob/journal")
 	wikitest.WithUsers(t, wk, "bob", "dana")
 	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
 	sv := web(wk)
@@ -148,7 +148,7 @@ var adminSequencesUpload = map[string]map[string]string{
 // is named in words.
 func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "bob", "dana")
 	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
 	sv := web(wk)
@@ -181,7 +181,7 @@ func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
 // it is kept for an admin, and its sequence counted with those left.
 func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "dana")
 	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
 	wk.Store.Cfg.Caps.History = true
@@ -212,7 +212,7 @@ func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
 // says what to do.
 func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/p": "# P\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "dana")
 	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
 	const id = "0123456789abcdef"

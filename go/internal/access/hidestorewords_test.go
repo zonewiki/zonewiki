@@ -46,7 +46,7 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 // clean rel; a word overlapping a hidden one is hidden with it, as one;
 // a store's key alone is shown as its home is; and "%2F" and a backslash
 // are read as "/", a message with nothing else of a path among them.
-func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
+func TestHidePrivateNamesFailsClosed(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for msg, want := range map[string]string{
 		"Edit ops/plan":                    "Edit a group's page",
@@ -83,7 +83,7 @@ func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
 // a group's page, a private space's a private page, a task's file as
 // such: hiddenAs reads the layout, and the folders of a hidden file are
 // those below its store's key (FoldersWithin).
-func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
+func TestHiddenAsGroupPage(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for rel, want := range map[string]string{
 		"dev/plan.md": "a group's page", "~/alice/journal/plan.md": "a private page", "main/x.md": "a private page",

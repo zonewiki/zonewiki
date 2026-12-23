@@ -252,7 +252,7 @@ func probeDoorsBobsNote(t *testing.T, wk *wiki.Wiki) {
 	if err := os.WriteFile(p, []byte("# Idea\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wikitest.OnSpaceStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
+	wikitest.OnStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

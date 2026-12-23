@@ -13,7 +13,7 @@ import (
 // left open as well (a later space's first write, a store made since): the
 // start's finish looks at .zone/sequences there too, so one that can't be
 // listed stops the start rather than reading as none.
-func TestFinishSequencesOneKeySpaceStores(t *testing.T) {
+func TestFinishSequencesOneKey(t *testing.T) {
 	wk := testWiki(t, nil)
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main"), 0o777); err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestFinishSequencesOneKeySpaceStores(t *testing.T) {
 // On space stores with one key (main alone), a sequence an earlier run
 // left open is finished at the start: one stopped before anything landed
 // (its folder without an intent) is taken away, as on two stores.
-func TestFinishSequencesOneKeySpaceStoresFinishes(t *testing.T) {
+func TestFinishSequencesOneKeyFinishes(t *testing.T) {
 	wk := testWiki(t, nil)
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main"), 0o777); err != nil {
 		t.Fatal(err)

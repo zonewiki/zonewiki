@@ -18,7 +18,7 @@ func TestHomeLayoutRootOpensTheMainHome(t *testing.T) {
 	}
 	const home = "main/index"
 	wk := wikitest.New(t, map[string]string{home: "# Home\n", "main/a": "# A\n"})
-	wikitest.OnSpaceStores(t, wk, "main")
+	wikitest.OnStores(t, wk, "main")
 	wikitest.WithGroups(t, wk, nil, "alice")
 	h := web(wk).NewHandler()
 	header := http.Header{"Cookie": {gateSession(t, wk, "alice").String()}}
@@ -42,7 +42,7 @@ func TestHomeLayoutGettingStartedOnTheMainHome(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
-	wikitest.OnSpaceStores(t, wk, "main")
+	wikitest.OnStores(t, wk, "main")
 	wikitest.WithGroups(t, wk, nil, "alice")
 	sv := web(wk)
 	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/main/index", nil), "alice"))

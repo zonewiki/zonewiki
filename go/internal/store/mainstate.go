@@ -207,7 +207,7 @@ func (st *Store) topBeforeMain(users bool) error {
 			names = append(names, name)
 		}
 	}
-	home, _ := place.UsersFolder()
+	home := place.UsersFolder()
 	switch had := slices.Contains(names, home) || slices.Contains(names, home+"/"); {
 	case len(names) == 0:
 		return nil

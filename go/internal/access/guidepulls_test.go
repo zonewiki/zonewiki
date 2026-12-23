@@ -330,7 +330,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 // unread, their personal space and a private space alike, as their folders
 // lie there (~/bob/home, ~/bob/proj), and no other user's: the reading
 // asks each place's folder.
-func TestGuideReadingKeepsWhatTheListingMissedOnSpaceStores(t *testing.T) {
+func TestGuideReadingKeepsWhatTheListingMissedAcrossStores(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", ""))
 	ac.SplitStores([]storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}

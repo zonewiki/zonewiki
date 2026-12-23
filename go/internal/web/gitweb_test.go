@@ -45,7 +45,7 @@ func gitDoorWiki(t *testing.T) *gitDoorSide {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "garden/c": "# C\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev", "garden")
+	wikitest.OnStores(t, wk, "main", "dev", "garden")
 	storetest.GitOn(t, wk.Store)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "vera")
 	s := wk.Store.Settings()

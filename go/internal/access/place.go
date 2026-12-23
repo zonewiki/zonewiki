@@ -323,7 +323,7 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki), as SpaceStoresPlaceOf reads it with the settings
+// relative to the wiki), as SettingsPlaceOf reads it with the settings
 // of the time, the wiki's guide (AGENTS.md and what it pulls in) apart
 // (OfGuide). A made space's folder is its space's whether or not its list
 // takes anyone in, or there is a file of it: so what is shared never
@@ -352,20 +352,20 @@ func (ac *Access) PlaceIn(folder string) place.Place {
 
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
 func (ac *Access) placeOf(rel string, pulls bool) place.Place {
-	return ac.placeOfSpaced(ac.Settings(), rel, pulls)
+	return ac.placeUnder(ac.Settings(), rel, pulls)
 }
 
-// placeOfSpaced: placeOf (design-R7 section 2): SpaceStoresPlaceOf's
+// placeUnder: placeOf (design-R7 section 2): SettingsPlaceOf's
 // reading under the settings s, but for a page of
 // main's that is the wiki's guide's (wikiGuide, its pulls counted or not).
 // s: the settings of the time (placeOf), or those a judgement was put
 // under (storePlace).
-func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) place.Place {
-	p := SpaceStoresPlaceOf(s, rel)
+func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.Place {
+	p := SettingsPlaceOf(s, rel)
 	if p.Kind != place.OfEveryone {
 		return p
 	}
-	_, inner, _ := place.SpacedStore(rel)
+	_, inner, _ := place.CleanStoreOf(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
@@ -376,7 +376,7 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 	return p
 }
 
-// SpaceStoresPlaceOf: the place of rel as PlaceOf reads it with the
+// SettingsPlaceOf: the place of rel as PlaceOf reads it with the
 // settings s, but for the wiki's guide, which it reads as the main space's
 // (Everyone): the rel read as spelled, somebody's only where it is clean and in a store
 // (spacedStore), the place then the store's owner's (FolderOwner of its
@@ -391,8 +391,8 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 // read. Free of
 // an Access, so that the format (internal/reformat) reads the new layout
 // with the very reading of a running wiki.
-func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
-	key, _, ok := place.SpacedStore(rel)
+func SettingsPlaceOf(s *people.Settings, rel string) place.Place {
+	key, _, ok := place.CleanStoreOf(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -425,7 +425,7 @@ func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
 // fails closed by itself, never only because PlaceOf reads such a file as
 // no one's.
 func mayBeMains(file string, p place.Place) bool {
-	_, _, ok := place.SpacedStore(file)
+	_, _, ok := place.CleanStoreOf(file)
 	return !ok || p.Kind == place.OfNoOne || guidePullable(file)
 }
 
@@ -503,12 +503,12 @@ func SpacePlace(name string) place.Place {
 
 // KeptNowhere: what nothing can be kept at rel (slash-separated,
 // relative to the wiki), by its name alone, whoever asks and whoever the
-// users are: every rel no store holds as spelled (place.SpacedStore: at
+// users are: every rel no store holds as spelled (place.CleanStoreOf: at
 // the top, in no store's folder, unclean, a folded case). Not one that is
 // no one's in a store's folder (~/ghost/home/x): whether that is a user's
 // depends on who the users are, which a refusal doesn't tell.
 func (ac *Access) KeptNowhere(rel string) bool {
-	_, _, ok := place.SpacedStore(rel)
+	_, _, ok := place.CleanStoreOf(rel)
 	return ac.Settings() != nil && !ok
 }
 
@@ -524,7 +524,7 @@ func (ac *Access) KeptNowhere(rel string) bool {
 // alone (CanSeeInHistory).
 func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	s := ac.Settings()
-	key, _, ok := place.SpacedStore(rel)
+	key, _, ok := place.CleanStoreOf(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -553,8 +553,8 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 // two stores, two histories; a rel no store holds is in no one past with
 // anything (false: the history starts there, never followed across).
 func (ac *Access) OnePast(a, b string) bool {
-	ka, _, oka := place.SpacedStore(a)
-	kb, _, okb := place.SpacedStore(b)
+	ka, _, oka := place.CleanStoreOf(a)
+	kb, _, okb := place.CleanStoreOf(b)
 	return oka && okb && ka == kb && ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
 }
 
@@ -574,7 +574,7 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 
 // storePlace: the place whose store's folder (place.StoreFolder) is key,
 // read under the settings s as PlaceOf reads it
-// (placeOfSpaced), exactly as spelled: the main space's "main", a made
+// (placeUnder), exactly as spelled: the main space's "main", a made
 // space's "dev", a user's "~/alice/home", a private space's
 // "~/alice/journal" while s has its file. ok false for any other key (one
 // that only folds to a place's, "Dev"; a path into a store; of no user;
@@ -586,7 +586,7 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 	if folder == "" {
 		return place.Place{}, false
 	}
-	p := ac.placeOfSpaced(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
+	p := ac.placeUnder(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
 	if got, ok := p.Folder(); ok && got == folder {
 		return p, true
 	}
@@ -813,10 +813,10 @@ func (ac *Access) madeSpaces() ([]string, error) {
 }
 
 // taskFileIn: the id of the task whose file rel is:
-// <key>/_tasks/files/<id>/… in any store, as spelled (SpacedTaskFile).
+// <key>/_tasks/files/<id>/… in any store, as spelled (TaskFileStoreOf).
 // ok false for any other path.
 func (ac *Access) taskFileIn(rel string) (id string, ok bool) {
-	_, id, ok = place.SpacedTaskFile(rel)
+	_, id, ok = place.TaskFileStoreOf(rel)
 	return id, ok
 }
 
@@ -829,15 +829,15 @@ func (ac *Access) isTaskFile(rel string) bool {
 // isMainTaskFile: rel is a task's file in the main space's folder, as
 // spelled.
 func (ac *Access) isMainTaskFile(rel string) bool {
-	key, _, ok := place.SpacedTaskFile(rel)
+	key, _, ok := place.TaskFileStoreOf(rel)
 	return ok && key == place.MainFolder()
 }
 
 // inTasksFolder: rel is in a tasks' folder (<key>/_tasks/… as spelled),
 // which no visitor sees. Fail-closed: a rel no store holds
-// (place.SpacedStore) counts as in one, so a visitor is refused it.
+// (place.CleanStoreOf) counts as in one, so a visitor is refused it.
 func (ac *Access) inTasksFolder(rel string) bool {
-	_, inner, ok := place.SpacedStore(rel)
+	_, inner, ok := place.CleanStoreOf(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	tasks, _, _ := strings.Cut(place.TaskFilesDir, "/")
 	return !ok || found && dir == tasks

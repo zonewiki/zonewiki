@@ -52,7 +52,7 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 
 // testsOnly: each tests-only method and the one file besides the tests
 // that may call it, the helper the tests of every package share:
-// wikitest's OnSpaceStores splits a wiki among stores; wikitest's New and
+// wikitest's OnStores splits a wiki among stores; wikitest's New and
 // ImportOpWiki put a test's pages in by hand.
 var testsOnly = map[string]string{
 	"SplitStores": "internal/wiki/wikitest/spacestores.go",

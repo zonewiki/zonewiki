@@ -148,7 +148,7 @@ func (st *Store) initTop() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s can't be listed, to see what --init makes a wiki of: %v", st.Cfg.Data, err)
 	}
-	users, _ := place.UsersFolder()
+	users := place.UsersFolder()
 	old := append(olderWikisFolders(), users)
 	var top []string
 	for _, e := range es {

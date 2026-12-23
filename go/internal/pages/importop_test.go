@@ -247,7 +247,7 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 // with nothing made, the space's home not created either (fix 2's order;
 // 6b3b review). The converter's Link (ImportOptions) answers false for
 // such a name and for one in no space, true for one inside the space.
-func TestImportOnSpaceStoresAsksTheLinkBeforeTheHome(t *testing.T) {
+func TestImportAsksTheLinkBeforeTheHome(t *testing.T) {
 	t.Parallel()
 	ss := linksReadersWiki(t)
 	ph := sharedtest.HoldPages(t, ss)

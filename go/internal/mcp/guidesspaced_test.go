@@ -37,7 +37,7 @@ func TestGuidesSpacedMainAgentsPullsAsTheWikisGuide(t *testing.T) {
 // comes with it.
 func TestGuidesSpacedNoSlugReadsTheWikisGuide(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n\nRule W.\n", "dev/AGENTS": "# Dev\n\nRule D.\n", "dev/zz": "# DZ\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	devOnly := []string{"dev"}
 	for _, who := range []asker.Asker{access.AsUser("alice"), access.Less{Spaces: &devOnly}.Asker("alice")} {

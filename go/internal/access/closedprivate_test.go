@@ -234,7 +234,7 @@ func TestTheFormatKeepsAClosedPrivateSpaceApart(t *testing.T) {
 	if !slices.Contains(SpacesKept(s), journal) {
 		t.Errorf("not among the spaces kept: %+v", SpacesKept(s))
 	}
-	if got := SpaceStoresPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
+	if got := SettingsPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
 		t.Errorf("once filed it is of %+v", got)
 	}
 }

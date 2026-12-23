@@ -25,7 +25,7 @@ import (
 func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home", "~/alice/journal")
+	wikitest.OnStores(t, wk, "main", "~/alice/home", "~/alice/journal")
 	p := wk.Access.StatePath(people.SpaceFilesDir, "~alice/journal")
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func importR7hLand(t *testing.T, wk *wiki.Wiki, user access.Asker, folder string
 func TestImportSpacedRefusesATypedClimb(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home")
+	wikitest.OnStores(t, wk, "main", "~/alice/home")
 	alice := access.AsUser("alice")
 	for _, typed := range []string{"ops/../dev/notes", "main/./notes", " .. /notes", "!!!", "-"} {
 		for _, who := range []string{"", "private"} {

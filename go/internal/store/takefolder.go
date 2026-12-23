@@ -161,7 +161,7 @@ func splitWikiErrorIn(data string) error {
 // file named as a store (a stray file) are not looked at. An error, with the entry, where one can't be looked at: never read
 // as none.
 func storeRepoIn(data, except string) (string, error) {
-	users, _ := place.UsersFolder()
+	users := place.UsersFolder()
 	if _, err := os.Lstat(filepath.Join(data, filepath.FromSlash(users))); !errors.Is(err, fs.ErrNotExist) {
 		return users, err
 	}
@@ -502,7 +502,7 @@ func keptListed(at scanStart, s *Settings, failed error) scanRead {
 // keyFolder: the store key as storeFolders lists its folder (a folder):
 // at the wiki's top, or a user's in ~/<user>/.
 func keyFolder(key storage.StoreKey) storeFolder {
-	users, _ := place.UsersFolder()
+	users := place.UsersFolder()
 	rest, ok := strings.CutPrefix(string(key), users+"/")
 	if !ok {
 		return storeFolder{key: string(key), dir: true}
@@ -574,7 +574,7 @@ func storeFolders(data string) ([]storeFolder, error) {
 		return nil, err
 	}
 	found := storeFoldersIn(top, "", "")
-	usersFolder, _ := place.UsersFolder()
+	usersFolder := place.UsersFolder()
 	users, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(usersFolder)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err

@@ -26,7 +26,7 @@ func TestGuidesWalkAsksTheWikisGuideOfEverySpace(t *testing.T) {
 		"main/a/AGENTS": "# A\n\nRule M.\n", "main/a/x": "# X\n",
 		journal + "/AGENTS": "# Journal\n\nRule J.\n", journal + "/x": "# X\n",
 	})
-	wikitest.OnSpaceStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal", "~/bob/home")
+	wikitest.OnStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal", "~/bob/home")
 	guidesWalkJournal(t, wk) // before the groups, whose writing takes up the spaces' files
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	for _, c := range []struct {

@@ -1,4 +1,4 @@
-// A test's wiki on the stores of place.SpaceStores (OnSpaceStores), for
+// A test's wiki on the stores of place.SpaceStores (OnStores), for
 // the tests of every package, doors too.
 
 package wikitest
@@ -12,13 +12,13 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// OnSpaceStores: wk kept from now on in the stores keys under
+// OnStores: wk kept from now on in the stores keys under
 // place.SpaceStores (store.Store's SplitStores: "main", "dev",
 // "~/alice/home", "~/alice/journal"), each store's folder made in the
 // wiki's folder where it isn't there; skipped where the wiki is kept in
 // another store, which is never split. Called before the test's first
 // read of the wiki's guide, which keeps its reading a second.
-func OnSpaceStores(t testing.TB, wk *wiki.Wiki, keys ...string) {
+func OnStores(t testing.TB, wk *wiki.Wiki, keys ...string) {
 	t.Helper()
 	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store is never split")

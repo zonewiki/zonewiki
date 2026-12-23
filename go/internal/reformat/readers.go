@@ -2,7 +2,7 @@
 // file of the old head, who reads it now (the wiki's settings, the old
 // layout's reading, oldPlaceOf) against who reads it where
 // the plan lays it out (Moved), under the settings the stage wrote, as a
-// running wiki under SpaceStores reads it (access.SpaceStoresPlaceOf),
+// running wiki under SpaceStores reads it (access.SettingsPlaceOf),
 // for every user and a visitor.
 package reformat
 
@@ -54,7 +54,7 @@ func (pl *Plan) ReadersChanged(rels []string, after *people.Settings) ([]Readers
 		moved, kept := pl.Moved(rel)
 		var readers []string
 		if kept {
-			if readers, ok = access.PlaceReadersIn(after, access.SpaceStoresPlaceOf(after, moved)); !ok {
+			if readers, ok = access.PlaceReadersIn(after, access.SettingsPlaceOf(after, moved)); !ok {
 				return nil, fmt.Errorf("who would read %s at %s can't be told", rel, moved)
 			}
 		}

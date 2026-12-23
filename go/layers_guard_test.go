@@ -482,7 +482,7 @@ var peopleImports = map[string]string{
 // reading, so access is its (settled 13.17 D), and no tree, no git: the command hands it those. Of store
 // only a folder's format file and journal (Status).
 var reformatImports = map[string]string{
-	"zonewiki/internal/access":     "the spaces the settings keep (SpacesKept, SpaceFilesUnread), and a place and its readers in the new layout (SpaceStoresPlaceOf, PlaceReadersIn), free of an Access, and the connections' limits renamed (GrantsRenamed)",
+	"zonewiki/internal/access":     "the spaces the settings keep (SpacesKept, SpaceFilesUnread), and a place and its readers in the new layout (SettingsPlaceOf, PlaceReadersIn), free of an Access, and the connections' limits renamed (GrantsRenamed)",
 	"zonewiki/internal/history":    "a page's last commit as the pages read it (LastCommitOf) and the last-change table's row and folder (LastChange, LastChangeDir), which the format writes",
 	"zonewiki/internal/mdtext":     "a wikilink's parts and what is a task's embed, as the move's walk reads them",
 	"zonewiki/internal/pagefiles":  "an upload's address and its link relative to a page under the new layout (UploadAddressURL, UploadHref), as the wiki writes them",

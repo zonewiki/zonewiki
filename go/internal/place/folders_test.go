@@ -96,8 +96,7 @@ func foldersAnswer(t *testing.T, row foldersRow) (json.RawMessage, bool) {
 		f, ok := place.PrivateStoresFolder(in(0))
 		out = []any{f, ok}
 	case "UsersFolder":
-		f, ok := place.UsersFolder()
-		out = []any{f, ok}
+		out = []any{place.UsersFolder()}
 	case "Folder":
 		f, ok := foldersPlace(t, in(0)).Folder()
 		out = []any{f, ok}
@@ -187,7 +186,7 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 // FolderOwner reads back as that owner; a place's folder is the key of
 // the store StoreOf finds below it; and a folder FolderOwner reads is the
 // folder OwnerFolder gives its owner.
-func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
+func TestFoldersAreStoreKeys(t *testing.T) {
 	t.Parallel()
 	isKey := func(f string) bool {
 		key, _, ok := place.StoreOf(f + "/x")

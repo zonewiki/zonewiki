@@ -6,7 +6,6 @@ package pages
 
 import (
 	"context"
-	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -121,11 +120,7 @@ func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.Pag
 // folder holding nothing is none); an error where it couldn't list them,
 // never "none held".
 func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
-	users, named := place.UsersFolder()
-	if !named {
-		return nil, errors.New("this layout keeps no users' folders")
-	}
-	folders, err := pg.PageStore().Folders(ctx, users)
+	folders, err := pg.PageStore().Folders(ctx, place.UsersFolder())
 	if err != nil {
 		return nil, err
 	}

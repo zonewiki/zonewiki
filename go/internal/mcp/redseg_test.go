@@ -47,7 +47,7 @@ func guidesRedsEGWiki(t *testing.T) *wiki.Wiki {
 		"main/wiki-guide": "# Guide\n\nRule W.\n", "main/zz": "# Z\n", "~/alice/home/p": "# P\n",
 		"~/alice/home/notes/CLAUDE": "# Notes\n\nRule N.\n", "~/alice/home/notes/n": "# N\n",
 	})
-	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home")
+	wikitest.OnStores(t, wk, "main", "~/alice/home")
 	wikitest.WithUsers(t, wk, "alice")
 	return wk
 }

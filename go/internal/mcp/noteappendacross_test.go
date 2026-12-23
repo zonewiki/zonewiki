@@ -34,7 +34,7 @@ func fileNoteAcrossWikiWith(t *testing.T, content *string) (*wiki.Wiki, string, 
 	// main, dev and alice's own space each their own store, as a start
 	// keeps them; history on, as a change reaching two spaces needs it.
 	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "x"): "# X\n", layouttest.Space("dev", "y"): "# X\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev", layouttest.Own("alice"))
+	wikitest.OnStores(t, wk, "main", "dev", layouttest.Own("alice"))
 	wk.Store.Cfg.Caps.History = true
 	storetest.GitOn(t, wk.Store)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")

@@ -116,7 +116,7 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 // refused (""), never slugged into another page's name
 // (ToSlug drops such a part: ops/../dev/diary would be ops/dev/diary);
 // dots inside a part are no climb.
-func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
+func TestSpaceSlugRefusesAClimb(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"ops/../dev/diary", "main/./a", "~/bob/home/../../alice/home/diary", " .. /a", "..", ".", "dev/x/ . ", "main/a/../../~/bob/home/x"} {
 		if got := place.Slug(name); got != "" {

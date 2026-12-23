@@ -43,7 +43,7 @@ func grepStoresWiki(t *testing.T, files map[string]string) *Pages {
 // sees: another user's private page is never a hit, nor read (a pattern
 // that gives up on a line holding a word, PCRE's match limit, fails only
 // where that word's line is read).
-func TestGrepOnSpaceStoresIsGitsOverWhatTheAskerSees(t *testing.T) {
+func TestGrepOverStoresIsGitsOverWhatTheAskerSees(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("the SQLite store keeps a wiki whole, in one store")
 	}

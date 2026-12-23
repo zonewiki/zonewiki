@@ -113,7 +113,7 @@ func TestRenderLinksRenderFrom(t *testing.T) {
 // text's wikilinks resolve from it and refused hrefs (a markdown link's,
 // a raw HTML one's) have no target; from a page no one's (the zero From)
 // every page's href is refused.
-func TestRenderLinksUnderSpaceStores(t *testing.T) {
+func TestRenderLinksFromTheirSpace(t *testing.T) {
 	sv, rq := renderLinksWiki(t, nil)
 	text := "[[x]] [out](../../main/x.md) <a href=\"../../main/y\">raw</a> [in](../z.md)\n"
 	got := sv.renderMdFrom(rq, text, RenderOpts{Page: "main/q"}, renderLinksFrom(t, "dev/notes/p.md"))

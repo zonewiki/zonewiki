@@ -32,7 +32,7 @@ func twoRootsDoorsWiki(t *testing.T) *twoRootsDoors {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.OnStores(t, wk, "main", "dev")
 	wk.Store.Cfg.Caps.History = true
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)

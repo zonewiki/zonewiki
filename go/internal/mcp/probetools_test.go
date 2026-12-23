@@ -58,7 +58,7 @@ var probeToolsInto = []spacedToolsRow{
 func probeToolsWiki(t *testing.T) (*wiki.Wiki, *probeToolsAsked) {
 	t.Helper()
 	wk, _ := wikitest.ProbeWiki(t)
-	wikitest.OnSpaceStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
+	wikitest.OnStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
 	storetest.GitOn(t, wk.Store)
 	for _, slug := range []string{probeToolsNote, probeToolsFolder + "/leaf"} {
 		if said, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": slug, "content": "# Idea\n"}, probetest.Bob); failed {

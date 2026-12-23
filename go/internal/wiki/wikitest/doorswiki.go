@@ -110,7 +110,7 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 	// MCP probe's) reads no later look.
 	doorsPut(t, filepath.Join(filepath.Dir(wk.Store.ConfigPath()), people.SpaceFilesDir, "~alice", "journal"), "title = Journal\n")
 	WithGroups(t, wk, nil, "alice:dev", "bob")
-	OnSpaceStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal")
+	OnStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal")
 	aims := DoorsAims()
 	for _, byHand := range []bool{false, true} {
 		for name, a := range aims {

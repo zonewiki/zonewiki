@@ -88,7 +88,7 @@ func folderMoveJournal(t *testing.T, journal map[string]string) *linksDoors {
 		pages["~/alice/journal/"+inner] = text
 	}
 	d := &linksDoors{t: t, wk: wikitest.New(t, pages)}
-	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home", "~/alice/journal")
+	wikitest.OnStores(t, d.wk, "main", "dev", "ops", "~/alice/home", "~/alice/journal")
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\n")
 	storetest.GitOn(t, d.wk.Store)
