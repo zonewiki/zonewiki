@@ -1,7 +1,7 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
 // the process keeps of a wiki beside its files (the session key, the
 // imports' lock) and each of its layers as a named field, spelled one way
-// (TestEachLayerHasOneSpelling): its Store (package store: the config,
+// (wk.Access.X, not wk.Shared.X): its Store (package store: the config,
 // settings and usage, the folder's files and git), its Access (package
 // access: the task store and connections) on it, its Shared (package
 // shared: the page writes' lock, the watches) on that, its Pages and
