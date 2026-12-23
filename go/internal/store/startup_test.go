@@ -23,7 +23,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 		for _, settings := range []bool{true, false} {
 			st := mainByHand(t)
 			outer := st.Cfg.Data
-			if r := st.RunGit("init", "-q"); r.Code != 0 {
+			if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 				t.Fatal(r.Stderr)
 			}
 			st.Cfg.Data = filepath.Join(outer, "wiki")
@@ -91,25 +91,25 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	}
 	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
+	if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	check("no commit yet", st)
 	main := st.Cfg.Data
 
 	st.Cfg.Data = t.TempDir()
-	if r := st.RunGit("init", "-q", "--separate-git-dir="+filepath.Join(t.TempDir(), "repo.git")); r.Code != 0 {
+	if r := st.repoOf("").RunGit("init", "-q", "--separate-git-dir="+filepath.Join(t.TempDir(), "repo.git")); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	check("a .git file", st)
 
 	st.Cfg.Data = main
 	st.repoOf("").setCommitter()
-	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
+	if r := st.repoOf("").RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	linked := filepath.Join(t.TempDir(), "linked")
-	if r := st.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
+	if r := st.repoOf("").RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	st.Cfg.Data = linked
@@ -134,7 +134,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	// The store's git names the repository, which skips git's ownership
 	// check (the start makes its own of the files' owners: OwnerError,
 	// which git's pretence here doesn't reach).
-	if r := st.RunGit("status"); r.Code != 0 {
+	if r := st.repoOf("").RunGit("status"); r.Code != 0 {
 		t.Errorf("the store's git in another user's folder: %+v", r)
 	}
 	check("another owner's", st)
@@ -163,11 +163,11 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	src := st.Cfg.Data
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
+	if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	st.repoOf("").setCommitter()
-	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
+	if r := st.repoOf("").RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	mirror := t.TempDir()

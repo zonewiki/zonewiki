@@ -363,7 +363,7 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := pastContentChangesSay(cn, "bob")
+	before, mains := pastContentChangesSay(cn, "bob"), storetest.HeadSHA(t, cn.Store, "main")
 	for _, list := range []string{ref, ""} {
 		data := jsonobj.Obj{}
 		data.Set("title", "Water the plants")
@@ -373,8 +373,9 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 		if _, err := cn.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 			t.Fatal(err)
 		}
-		if r := cn.RunGit("show", "--name-only", "--format=", "HEAD"); strings.Contains("\n"+r.Stdout, "\n_tasks/") {
-			t.Errorf("the task's commit holds the main space's files:\n%s", r.Stdout)
+		// another store than git's has one history of every space
+		if got := storetest.HeadSHA(t, cn.Store, "main"); got != mains && store.OpenerInUse() == nil {
+			t.Errorf("the task's commit is in the main space's repository too: %s, was %s", got, mains)
 		}
 	}
 	if said := pastContentChangesSay(cn, "bob"); said != before {

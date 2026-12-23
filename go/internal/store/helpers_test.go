@@ -220,7 +220,7 @@ func writeRel(t *testing.T, st *Store, rel, text string) {
 // where git fails.
 func gitIn(t *testing.T, st *Store, args ...string) string {
 	t.Helper()
-	r := st.RunGit(args...)
+	r := st.repoOf("").RunGit(args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}

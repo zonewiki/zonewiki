@@ -28,9 +28,6 @@ import (
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
 type GitResult = gitrepo.Result
 
-// WikiRepo: the wiki as a git repository (the repository "").
-func (st *Store) WikiRepo() gitrepo.Repo { return st.repoOf("").gitRepo() }
-
 // gitRepo: the repository as git runs in it, at its folder.
 // It syncs what git writes where ZONE_SYNC is on (gitrepo.Repo.Sync).
 func (r *repo) gitRepo() gitrepo.Repo {
@@ -44,30 +41,6 @@ func (st *Store) ZoneEnv() []string {
 		return []string{"TZ=" + s.Timezone}
 	}
 	return nil
-}
-
-// RunGit runs git in the wiki (the repository ""). A git that can't
-// start or times out counts as failed, like a git that exits non-zero.
-func (st *Store) RunGit(args ...string) GitResult { return st.repoOf("").RunGit(args...) }
-
-// RunGitFor: RunGit with its own time limit in place of GitTimeout.
-func (st *Store) RunGitFor(timeout time.Duration, args ...string) GitResult {
-	return st.repoOf("").RunGitFor(timeout, args...)
-}
-
-// RunGitIn: RunGitFor with input on git's standard input ("": none).
-func (st *Store) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
-	return st.repoOf("").RunGitIn(timeout, input, args...)
-}
-
-// RunGitPaths: the repository ""'s (repo.RunGitPaths).
-func (st *Store) RunGitPaths(paths []string, args ...string) GitResult {
-	return st.repoOf("").RunGitPaths(paths, args...)
-}
-
-// RunGitShares: the repository ""'s (repo.RunGitShares).
-func (st *Store) RunGitShares(paths []string, args ...string) GitResult {
-	return st.repoOf("").RunGitShares(paths, args...)
 }
 
 // RunGit runs git in the repository. A git that can't start or times

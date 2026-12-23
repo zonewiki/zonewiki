@@ -86,9 +86,6 @@ func (st *Store) contentSize(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if slices.Contains(after, "") { // the one store is the wiki's folder
-		return kept, nil
-	}
 	beside, err := gitstore.SizeBeside(ctx, st.Cfg.Data, func(rel string) bool {
 		key := storage.StoreKey(rel)
 		return rel == OldFormatFileName || slices.Contains(before, key) && slices.Contains(after, key)

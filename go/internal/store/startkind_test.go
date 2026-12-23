@@ -26,7 +26,7 @@ func startKindStore(t *testing.T, format, text string) *Store {
 	// A folder before its start, as StartKind reads it.
 	st := mainByHand(t)
 	if format == "" { // an old wiki's: its repository at the top
-		if r := st.RunGit("init", "-q"); r.Code != 0 {
+		if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 		_ = os.Remove(filepath.Join(st.Cfg.Data, "main"))

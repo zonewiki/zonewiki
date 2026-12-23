@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Files of one space: LandFiles with a Sequence lands what it lands
@@ -42,7 +43,7 @@ func TestLandFilesWithSequenceInOneSpace(t *testing.T) {
 		t.Errorf("written %v, twin's %v", got, want)
 	}
 	for _, args := range [][]string{{"log", "-1", "--format=%B"}, {"rev-parse", "HEAD^{tree}"}} {
-		if g, w := sh.RunGit(args...).Stdout, twin.RunGit(args...).Stdout; g != w {
+		if g, w := storetest.GitIn(t, sh.Store, "main", args...).Stdout, storetest.GitIn(t, twin.Store, "main", args...).Stdout; g != w || g == "" {
 			t.Errorf("git %v: %q, twin's %q", args, g, w)
 		}
 	}

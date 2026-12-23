@@ -2,8 +2,9 @@
 // one repository's (repo: its drafts, its pack counters, its empty tree,
 // whether it was set up) and the table of them (repoAt, repoOf). A
 // wiki kept whole has the one repository "" at its folder; what the
-// store says of "the wiki's repository" (WikiRepo, RunGit, NoRepository) is that one's, and what it does at a start
-// (GitSetup, SetCommitter, the Upkeep of gitSide) it does in each.
+// store says of "the wiki's repository" (NoRepository) is that one's,
+// and what it does at a start (GitSetup, SetCommitter, the Upkeep of
+// gitSide) it does in each.
 //
 // Lock order (2.4 of the storage router's design): CommitMu first, then
 // a repository's packing, then OpenPages' table (pageStore; the router's

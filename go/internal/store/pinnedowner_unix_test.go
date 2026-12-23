@@ -52,7 +52,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 			case "folder without .git":
 				pinnedOwnerChown(t, st.Cfg.Data)
 			default:
-				if r := st.RunGit("init", "-q"); r.Code != 0 {
+				if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 					t.Fatal(r.Stderr)
 				}
 				if owned == ".git" {
