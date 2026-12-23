@@ -176,7 +176,7 @@ func (a ShownAsk) Ago() string { return a.sps.RelativeTime(a.At) }
 
 // AsksFor: the asks to join that user hasn't marked read, the latest first:
 // those within a day, of a space user owns and that is listed to its asker
-// still (listedTo), under the settings in effect and the newest; so not a
+// still (listedTo), under the settings in effect; so not a
 // space ended or no longer listed, nor an asker removed or in it since, and
 // nothing for an owner who was demoted since, whose file keeps the entry
 // until its day is out.

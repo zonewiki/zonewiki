@@ -352,16 +352,19 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 	if err := edit(f); err != nil {
 		return err
 	}
+	moved, err := sps.saveConfig(f, user, renamed)
+	if moved {
+		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
+	}
 	// Taken up as this returns, by whoever's look, or not written, taken back
-	// or written over: nothing later is this change.
+	// or written over: nothing later is this change. Not where the file moved:
+	// the record is another's then, maybe of the same change sent twice.
 	defer func() {
 		if w := sps.SettingsWrote.Load(); w != nil && w.From == f.Read && w.Text == f.Text() {
 			sps.SettingsWrote.CompareAndSwap(w, nil)
 		}
 	}()
-	if moved, err := sps.saveConfig(f, user, renamed); moved {
-		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
-	} else if err != nil {
+	if err != nil {
 		return err
 	}
 	if err := sps.takeSettingsNow(); err != nil {

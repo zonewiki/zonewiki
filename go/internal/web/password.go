@@ -81,9 +81,10 @@ func passwordStill(f *settingsfile.File, name, checked, shared, wrong string) er
 }
 
 // passwordKept: nil where the user u of the settings file isn't disabled
-// and has the password whose hash is checked still; else wrong.
+// (or pending, which counts as it) and has the password whose hash is
+// checked still; else wrong.
 func passwordKept(u *settingsfile.User, checked, wrong string) error {
-	if u.Values["password"].Value != checked || people.Truthy(u.Values["disabled"].Value) {
+	if u.Values["password"].Value != checked || people.Truthy(u.Values["disabled"].Value) || people.Truthy(u.Values["pending"].Value) {
 		return oldPassword(wrong)
 	}
 	return nil

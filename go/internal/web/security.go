@@ -351,8 +351,7 @@ func (sv *Server) setSession(w http.ResponseWriter, r *http.Request, user string
 }
 
 // setSessionHash: setSession with the password's hash given: the one a
-// welcome link or the first login set (a change that may take effect only
-// once the request has ended), or the one a login was checked against, so
+// welcome link or the first login set, or the one a login was checked against, so
 // a password changed meanwhile doesn't sign in with the one before; "": the
 // user's hash as the settings have it.
 func (sv *Server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {

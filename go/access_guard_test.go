@@ -235,7 +235,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 // its asker is put under (SettingsUnder) reads no other set beside them
 // (Wiki.Settings), which a question asked of the other set would
 // answer halfway.
-func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
+func TestAWriteIsAskedUnderBothSettings(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "UnderBoth") })
 	for _, q := range []string{"Writes", "ChangesNothing", "CapRefused", "GuideRefused", "MayRestore", "AdminWrites", "OwnsTasksAt"} {
@@ -1601,7 +1601,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		// edits), as it did in package wiki.
 		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
-				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
+				"(what a connection was given less) or put it under the settings in effect. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
 		}
 	}

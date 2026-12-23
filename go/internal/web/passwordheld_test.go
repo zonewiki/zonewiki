@@ -38,6 +38,7 @@ func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
 		"left alone":     {nil, 0},
 		"a new password": {func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusForbidden},
 		"disabled":       {func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") }, http.StatusForbidden},
+		"pending":        {func(f *settingsfile.File) { f.Set("alice", "pending", "yes") }, http.StatusForbidden},
 		"made shared":    {func(f *settingsfile.File) { f.Set("alice", "shared", "yes") }, http.StatusConflict},
 	} {
 		for route, form := range forms {

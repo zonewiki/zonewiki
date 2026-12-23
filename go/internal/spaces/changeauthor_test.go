@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -103,5 +104,35 @@ func TestAChangeNotWrittenNamesNoOneLater(t *testing.T) { // not beside others: 
 	}
 	if log := changeAuthorByHand(t, wk, path, text); strings.Contains(log, "(by") {
 		t.Errorf("logged as a failed change's author's (%v): %q", err, log)
+	}
+}
+
+// The same change sent twice: the second, refused as the first is written
+// already, leaves the first its author.
+func TestARefusedTwinLeavesTheAuthor(t *testing.T) { // not beside others: it reads what goes to stderr
+	wk, path := heldWiki(t)
+	german := func(f *settingsfile.File) error { f.Set("", "locale", "de"); return nil }
+	log := spacesStderrOf(t, func() {
+		err := wk.ChangeSettings("dana", func(f *settingsfile.File) error {
+			first, err := people.ReadConfigFile(path)
+			if err != nil {
+				return err
+			}
+			if err := german(first); err != nil {
+				return err
+			}
+			if moved, err := wk.saveConfig(first, "dana", nil); moved || err != nil {
+				t.Errorf("the first change: moved %v, %v", moved, err)
+			}
+			return german(f)
+		})
+		if err == nil {
+			t.Error("the second change is made, on a file that moved")
+		}
+		wk.LastLook = time.Time{}
+		wk.ReloadSettings()
+	})
+	if !strings.Contains(log, "Change settings: locale (by dana)\n") {
+		t.Errorf("the first change's line: %q", log)
 	}
 }
