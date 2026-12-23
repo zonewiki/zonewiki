@@ -19,8 +19,12 @@ export function whileUsed(fn, ms) {
 }
 
 export function closeOnBackdropClick(dialog) {
+  // A press that began in it and ends on the backdrop is a click on the dialog
+  // too, as the nearest element around both.
+  let began = null;
+  dialog?.addEventListener('pointerdown', e => { began = e.target; });
   dialog?.addEventListener('click', e => {
-    if (e.target === dialog) dialog.close();
+    if (e.target === dialog && (!began || began === dialog)) dialog.close();
   });
 }
 

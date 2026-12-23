@@ -28,7 +28,7 @@ closeOnBackdropClick(searchModal);
 // Whether content matches are found by meaning too (SemanticStatus): the page
 // says how it was when rendered, each /api/search how it is now. A dot with
 // its help says it (Search mode in docs/spec/navigation.md); off and failed,
-// which have no words here, show nothing.
+// which have no words here, show nothing, nor does a search without an answer.
 const searchMode = document.getElementById('search-mode');
 const searchModeHelp = document.getElementById('search-mode-help');
 const SEARCH_MODES = {
@@ -37,16 +37,18 @@ const SEARCH_MODES = {
 };
 
 function showSearchMode(state) {
-  if (!searchMode || !state) return;
+  if (!searchMode) return;
   const words = SEARCH_MODES[state];
   if (!words) {
     searchModeHelp.hidePopover?.();   // an older browser has none
     if (searchMode.contains(document.activeElement)) modalFilter.focus();
   }
-  searchMode.dataset.state = state;
+  searchMode.dataset.state = state || '';
   searchModeHelp.textContent = words || '';
 }
 showSearchMode(searchMode?.dataset.state);
+// A press on the dot or its explanation leaves the typing in the field.
+searchMode?.addEventListener('mousedown', e => e.preventDefault());
 
 export function openSearchModal() {
   if (!searchModal) return;
@@ -431,7 +433,9 @@ async function fetchModalContentMatches(q) {
     // Re-clamp active index now that content cards are in the pool; with no
     // title match the first content match is highlighted (Enter opens it).
     if (modalActiveIdx >= 0 || modalFilter.value.trim()) setModalActive(Math.max(0, modalActiveIdx));
-  } catch (_) {}
+  } catch (_) {
+    if (seq === modalCMSeq) showSearchMode(null);
+  }
 }
 
 // ── Notes filter ────────────────────────────────────────────────────────────

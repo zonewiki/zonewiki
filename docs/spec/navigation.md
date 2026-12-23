@@ -92,10 +92,11 @@ The dot is a **?** without the question mark (The ?, below: `"Dot" true`), named
 |--------------------------|-------|
 | on | a filled dot: results are found by their words and by meaning |
 | indexing (the wiki isn't embedded yet, e.g. after a start with a new model or chunking) | a hollow dot: until that is done, by words only |
-| off, failed | nothing, for a screen reader neither; a failure is in the server's log |
+| off, failed, or the last search got no answer or an error | nothing, for a screen reader neither; a failure is in the server's log |
 
 The page renders the state as `data-state`, every `/api/search` response says the current one in `X-Zone-Semantic`, and `js/search.js` follows it and words it (`SEARCH_MODES`), so "indexing" turns into "on" with the next search.
 When the dot goes, its open explanation closes, and the focus, if on it, goes to the search field.
+A press on the dot or its explanation leaves the focus in the field, so typing goes on; Tab reaches the dot.
 Escape closes the explanation first, then the dialog.
 
 ### Built-in pages

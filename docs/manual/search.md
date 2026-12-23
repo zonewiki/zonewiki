@@ -136,7 +136,7 @@ A dot in the search dialog, right of its controls, says so; point at it or tap i
 | Dot | Means |
 |-----|-------|
 | Green | Results are found by their words and by meaning |
-| A green ring | Zonewiki is still reading the wiki for meaning, after it was turned on or after many changes; until then, by words only |
+| A green ring | Zonewiki is still reading the wiki for meaning, as after it was turned on; until then, by words only |
 | None | Results are found by their words only: search by meaning is off, or isn't working |
 
 With it on, a page also shows **Related**: up to five pages closest to it in meaning, leaving out those it already links to or that link to it.

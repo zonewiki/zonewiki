@@ -105,6 +105,33 @@ def test_a_tap_opens_the_help_inside_a_phones_window(tips):
     assert box["x"] >= 0 and box["x"] + box["width"] <= width, box
 
 
+@pytest.mark.parametrize("by", ["click", "tap", "Enter"])
+def test_pressing_the_help_in_a_dialog_closes_neither(tips, by):
+    """A dialog closes by a press on its backdrop, not by one that began in
+    a help's text or on its button, wherever it ends."""
+    page, button, text = tips(**(TOUCH_PHONE if by == "tap" else {}))
+    dialog = page.locator("#shortcuts-modal")
+    dialog.evaluate("(el, b) => { el.append(b, b.nextElementSibling); el.showModal(); }", button.element_handle())
+    if by == "Enter":
+        button.focus()
+        page.keyboard.press("Enter")
+    else:
+        getattr(button, by)()
+    expect(text).to_be_visible()
+    text.tap() if by == "tap" else text.click()
+    expect(dialog).to_be_visible()
+    expect(text).to_be_visible()
+    if by != "tap":
+        for part in (text, button):
+            part.hover()
+            page.mouse.down()
+            page.mouse.move(3, 3)
+            page.mouse.up()
+            expect(dialog).to_be_visible()
+    page.mouse.click(3, 3)
+    expect(dialog).to_be_hidden()
+
+
 def test_the_help_opens_without_javascript(tips):
     page, button, text = tips(java_script_enabled=False)
     expect(text).to_be_hidden()

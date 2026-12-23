@@ -634,6 +634,64 @@ def test_escape_closes_the_dots_explanation_before_the_dialog(page, wiki):
     expect(modal).to_be_hidden()
 
 
+@pytest.mark.parametrize("fails", ["500", "dropped"])
+def test_a_failed_search_leaves_no_dot(page, wiki, fails):
+    """How search works is then not known; the next answer says it again."""
+    seed(wiki)
+    page.goto("/page/main/index")
+    page.keyboard.press("Control+p")
+    field, dot = page.locator("#modal-filter"), meaning_dot(page)
+    meaning(page, "on")
+    field.fill("tomatoes")
+    expect(dot).to_be_visible()
+    page.unroute("**/api/search*")
+    page.route("**/api/search*", lambda route: route.abort() if fails == "dropped"
+               else route.fulfill(status=500, json={"error": "it broke"}))
+    field.fill("tomato")
+    expect(dot).to_have_count(0)
+    meaning(page, "on")
+    field.fill("tomatoes")
+    expect(dot).to_be_visible()
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["click", "tap"])
+def test_pressing_the_dot_leaves_the_typing_in_the_field(new_page, wiki, touch):
+    """Pressing its explanation too, which stays open, as does the dialog;
+    Tab closes the explanation."""
+    seed(wiki)
+    page = new_page(**(TOUCH_PHONE if touch else {}))
+    page.goto("/page/main/index")
+    page.keyboard.press("Control+p")
+    field, help_text = page.locator("#modal-filter"), page.locator("#search-mode-help")
+    meaning(page, "on")
+    field.fill("tomato")
+    for part in (meaning_dot(page), help_text):
+        part.tap() if touch else part.click()
+        expect(help_text).to_be_visible()
+        expect(field).to_be_focused()
+    page.keyboard.type("es")
+    expect(field).to_have_value("tomatoes")
+    page.keyboard.press("Tab")
+    expect(help_text).to_be_hidden()
+    expect(page.locator("#search-modal")).to_be_visible()
+
+
+def test_a_dot_gone_before_its_explanation_opened_opens_none(page, wiki):
+    seed(wiki)
+    page.goto("/page/main/index")
+    page.keyboard.press("Control+p")
+    meaning(page, "on")
+    page.locator("#modal-filter").fill("tomatoes")
+    expect(meaning_dot(page)).to_be_visible()
+    page.evaluate("""() => {
+        const mode = document.getElementById('search-mode');
+        mode.querySelector('button').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        mode.dataset.state = 'off';
+    }""")
+    page.wait_for_timeout(400)   # longer than a pointer has to rest
+    assert not page.locator("#search-mode-help").evaluate("el => el.matches(':popover-open')")
+
+
 @pytest.mark.parametrize("width", [360, 390])
 def test_the_meaning_dot_on_a_phone(new_page, wiki, width):
     """Inside the dialog on the controls' line, a finger's reach of 44px, its

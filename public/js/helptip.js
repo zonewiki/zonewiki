@@ -20,6 +20,7 @@ function setup(button) {
   let byHover = false;   // opened by the pointer's rest: it goes with the pointer
   const isOpen = () => text.matches(':popover-open');
   const show = hovering => {
+    if (!button.getClientRects().length) return;   // gone while the pointer rested
     byHover = hovering;
     if (!isOpen()) text.showPopover();
     place(button, text);
@@ -44,8 +45,9 @@ function setup(button) {
     if (isOpen() && !byHover) text.hidePopover();
     else show(false);
   });
-  // Tab goes on: the text would cover the next field.
-  button.addEventListener('blur', e => { if (e.relatedTarget && isOpen()) text.hidePopover(); });
+  // Tab goes on: the text would cover the next field. Not at the button's
+  // blur: a press on the text is one too, and would end on what lies under it.
+  document.addEventListener('keydown', e => { if (e.key === 'Tab' && isOpen()) text.hidePopover(); }, true);
   text.addEventListener('toggle', e => { if (e.newState === 'closed') byHover = false; });
   window.addEventListener('resize', () => { if (isOpen()) place(button, text); });
 }
