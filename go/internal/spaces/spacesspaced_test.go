@@ -43,8 +43,8 @@ func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.S
 
 // Under SpaceStores the wiki's guide's own files are at the top of main
 // (main/wiki-guide, main/AGENTS), not counted among the pages it pulls
-// in where one pulls in another; a page it pulls in there is, as under
-// OneStore (TestTheGuidesPulledPagesAreCountedOnEveryStore).
+// in where one pulls in another; a page it pulls in there is
+// (TestTheGuidesPulledPagesAreCountedOnEveryStore).
 func TestSpacedGuidePulledPagesLeaveOutMainsTop(t *testing.T) {
 	w := spacesSpacedWiki(t, map[string]string{"main/wiki-guide": "# Guide\n@notes.md\n@gone.md\n@AGENTS.md\n",
 		"main/notes": "# Notes\n", "main/AGENTS": "# Top\n"})

@@ -15,11 +15,14 @@ import (
 // (its unexported field news, read by reflection), no second one.
 func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 	dir := t.TempDir()
-	wk, err := NewWikiIn(dir, map[string]string{"a": "# A\n"}, "")
+	wk, err := NewWikiIn(dir, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	st := wk.Content.Shared.Store
 	if wk.Store != st {
 		t.Fatalf("the wiki's field Store is %p, not the store its layers hold (%p): assemble sets it first", wk.Store, st)

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The x1 piece's helpers for content's tests on either store (beside
@@ -37,7 +38,7 @@ func x1Last(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
 		key, inner := r5StoreOf(t, cn, rel)
-		return strings.TrimSpace(r5GitIn(t, cn, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
+		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
 	var got string
 	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {

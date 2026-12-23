@@ -42,6 +42,21 @@ func routerSpaces(rel string) (Key, string, bool) {
 	return Key(key), inner, ok
 }
 
+// routerWhole: every rel in the one store "", as on SQLite, place's.
+func routerWhole(rel string) (Key, string, bool) {
+	key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel)
+	return Key(key), inner, ok
+}
+
+// routerLayoutOf: how the stores of keys split the rels: routerWhole for
+// the one store "", else routerSpaces.
+func routerLayoutOf(keys []Key) func(string) (Key, string, bool) {
+	if slices.Equal(keys, []Key{""}) {
+		return routerWhole
+	}
+	return routerSpaces
+}
+
 // routerKeys: the stores of the tests on several roots: main and dev,
 // alice's private journal, and blank, which holds nothing.
 var routerKeys = []Key{"main", "dev", "~/alice/journal", "blank"}
@@ -377,15 +392,13 @@ func TestRouterHasNoMethodOfHistory(t *testing.T) {
 	}
 }
 
-// Under OneStore the one store "" is handed out as it was opened: its
+// On a wiki kept whole the one store "" is handed out as it was opened: its
 // reads, its history and its files the store's own.
 func TestRouterOneStoreHandsTheStoreOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "idea.md"), []byte("# Idea\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	routerWholeIdea(t, dir)
 	raw, err := gitstore.Open(dir, routerRules, gitstore.Options{NoHistory: true})
 	if err != nil {
 		t.Fatal(err)
@@ -395,11 +408,7 @@ func TestRouterOneStoreHandsTheStoreOut(t *testing.T) {
 		opened = append(opened, string(key)+"|"+prefix)
 		return raw, nil
 	}
-	oneStore := func(rel string) (Key, string, bool) {
-		key, inner, ok := place.StoreOf(place.OneStore, rel)
-		return Key(key), inner, ok
-	}
-	r := New(oneStore, Fixed(""), open, routerRules)
+	r := New(routerWhole, Fixed(""), open, routerRules)
 	e, err := r.Store("")
 	if err != nil || e.Store != storage.Store(raw) || e.Raw != storage.Store(raw) {
 		t.Fatalf("Store(\"\"): %+v, %v; want the store as opened", e, err)
@@ -407,16 +416,16 @@ func TestRouterOneStoreHandsTheStoreOut(t *testing.T) {
 	if h, err := r.HistoryOf(""); err != nil || h != storage.History(raw) {
 		t.Errorf("HistoryOf(\"\"): %T, %v", h, err)
 	}
-	if text, _, err := r.Read(ctx, "idea"); err != nil || text != "# Idea\n" {
+	if text, _, err := r.Read(ctx, "dev/idea"); err != nil || text != "# Idea\n" {
 		t.Errorf("Read: %q, %v", text, err)
 	}
-	if p, err := r.PagePath(ctx, "idea"); err != nil || p != filepath.Join(dir, "idea.md") {
+	if p, err := r.PagePath(ctx, "dev/idea"); err != nil || p != filepath.Join(dir, "dev", "idea.md") {
 		t.Errorf("PagePath: %q, %v", p, err)
 	}
-	if got, err := routerNames(r, storage.Whole()); err != nil || !slices.Equal(got, []string{"idea"}) {
+	if got, err := routerNames(r, storage.Whole()); err != nil || !slices.Equal(got, []string{"dev/idea"}) {
 		t.Errorf("Names: %q, %v", got, err)
 	}
-	if got, err := r.Folders(ctx, ""); err != nil || len(got) != 0 {
+	if got, err := r.Folders(ctx, ""); err != nil || !slices.Equal(got, []string{"dev"}) {
 		t.Errorf("Folders: %q, %v", got, err)
 	}
 	if !slices.Equal(opened, []string{"|"}) {
@@ -424,7 +433,18 @@ func TestRouterOneStoreHandsTheStoreOut(t *testing.T) {
 	}
 }
 
-// Under OneStore a listing's error is the store's as it is, a failure
+// routerWholeIdea: the page dev/idea in dir, a wiki kept whole.
+func routerWholeIdea(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(dir, "dev"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dev", "idea.md"), []byte("# Idea\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// On a wiki kept whole a listing's error is the store's as it is, a failure
 // or a join of skips alike, and a store that can't be opened says so as
 // before the router: the one store of a wiki kept whole names no space.
 func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
@@ -436,7 +456,7 @@ func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return routerListing{errs: errs, key: key}, refused
 	}
-	r := New(func(rel string) (Key, string, bool) { return "", rel, true }, Fixed(""), open, routerRules)
+	r := New(routerWhole, Fixed(""), open, routerRules)
 	for _, want := range []error{fire, skips} {
 		errs[""] = want
 		if _, err := routerNames(r, storage.Whole()); err != want {
@@ -444,27 +464,24 @@ func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
 		}
 	}
 	refused = errors.New("no folder")
-	r = New(func(rel string) (Key, string, bool) { return "", rel, true }, Fixed(""), open, routerRules)
+	r = New(routerWhole, Fixed(""), open, routerRules)
 	if _, err := routerNames(r, storage.Whole()); err == nil || err.Error() != "the pages' store couldn't be opened: no folder" {
 		t.Errorf("Names in an unopened store: %v", err)
 	}
 }
 
-// Under OneStore Taken is the store's own: a page it holds is taken, a
+// On a wiki kept whole Taken is the store's own: a page it holds is taken, a
 // case variant of it too, a free name not.
 func TestRouterOneStoreTakenIsTheStores(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "idea.md"), []byte("# Idea\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	routerWholeIdea(t, dir)
 	open := func(Key, string, storage.NameRules) (storage.Store, error) {
 		return gitstore.Open(dir, routerRules, gitstore.Options{NoHistory: true})
 	}
-	oneStore := func(rel string) (Key, string, bool) { return "", rel, true }
-	r := New(oneStore, Fixed(""), open, routerRules)
-	for rel, want := range map[string]bool{"idea.md": true, "Idea.MD": true, "free.md": false} {
+	r := New(routerWhole, Fixed(""), open, routerRules)
+	for rel, want := range map[string]bool{"dev/idea.md": true, "dev/Idea.MD": true, "dev/free.md": false} {
 		if got, err := r.Taken(ctx, rel); err != nil || got != want {
 			t.Errorf("Taken(%q): %v, %v; want %v", rel, got, err, want)
 		}

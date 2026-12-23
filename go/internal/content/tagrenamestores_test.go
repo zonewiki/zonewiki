@@ -199,7 +199,7 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	}
 }
 
-// With one store (OneStore) a tag's rename is one landing as before: no
+// Where its files lie in one store a tag's rename is one landing as before: no
 // mark, no intent written.
 func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 	t.Parallel()

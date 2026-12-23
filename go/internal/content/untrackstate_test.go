@@ -7,20 +7,31 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // A commit by hand in those words of files hidden from everyone but
 // outside .zone/ (.zonefoo/) is no such commit: Changes leaves it out, as
 // any commit of nothing its reader sees.
 func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
-	storeOnDiskOnly(t, "files of .zone/ git tracked, and their untracking")
+	storeOnDiskOnly(t, "a hidden file git tracked, and its untracking")
 	t.Parallel()
-	cn := trackedStateContent(t)
-	moveGitIn(t, cn, "reset", "-q", "staged.md")
-	moveGitIn(t, cn, "rm", "-q", "--cached", ".zonefoo/x.md")
-	moveGitIn(t, cn, "commit", "-q", "-m", history.UntrackMessage)
-	sha := moveGitIn(t, cn, "rev-parse", "HEAD")
-	for _, e := range must(cn.WikiChanges(access.AsUser(""), history.ChangesOf{}, 10)) {
+	cn := testContent(t, nil)
+	storetest.GitOn(t, cn.Store)
+	pastContentWriteRel(t, cn, "main/.zonefoo/x.md", "# X\n")
+	r5GitOut(t, cn, "add", "-f", ".zonefoo/x.md")
+	r5GitOut(t, cn, "commit", "-q", "-m", "Track it")
+	r5GitOut(t, cn, "rm", "-q", "--cached", ".zonefoo/x.md")
+	r5GitOut(t, cn, "commit", "-q", "-m", history.UntrackMessage)
+	pastContentWriteRel(t, cn, "main/seen.md", "# Seen\n")
+	r5GitOut(t, cn, "add", "seen.md")
+	r5GitOut(t, cn, "commit", "-q", "-m", "Create main/seen")
+	sha := r5GitOut(t, cn, "rev-parse", "HEAD~")
+	entries := must(cn.WikiChanges(access.AsUser(""), history.ChangesOf{}, 10))
+	if len(entries) == 0 || string(entries[0].Sha.ID) != r5GitOut(t, cn, "rev-parse", "HEAD") {
+		t.Fatalf("the commit of a page isn't listed: %+v", entries)
+	}
+	for _, e := range entries {
 		if string(e.Sha.ID) == sha {
 			t.Errorf("listed: %+v", e)
 		}

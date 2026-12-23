@@ -39,6 +39,9 @@ func TestTheStartMakesTheHomeWhateverMainsList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if !startHomeMade(t, wk) {
 		t.Error("no main space file: the start made no home")
 	}

@@ -17,14 +17,14 @@ func TestFindTaskBacklinksLeaveTaskEmbeds(t *testing.T) {
 	t.Parallel()
 	embed := func(l string) bool { return tasksyntax.TaskRefRE.FindString(l) == l }
 	open := []*taskmodel.Task{
-		{ID: "embed", Title: "See [[task:abcd1234]]"},
-		{ID: "list", Title: "See [[tasks: list=todo]]"},
-		{ID: "abc", Description: "See [[task:abc]]"},
+		{ID: "embed", Title: "See [[task:abcd1234]]", Owner: taskmodel.SharedOwner()},
+		{ID: "list", Title: "See [[tasks: list=todo]]", Owner: taskmodel.SharedOwner()},
+		{ID: "abc", Description: "See [[task:abc]]", Owner: taskmodel.SharedOwner()},
 	}
-	oneStore := func(t *taskmodel.Task) place.From { return place.FromOwner(place.OneStore, t.Owner) }
-	for slug, want := range map[string][]string{"task-abcd1234": nil, "tasks-list-todo": {"list"}, "task-abc": {"abc"}} {
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	for slug, want := range map[string][]string{"main/task-abcd1234": nil, "main/tasks-list-todo": {"list"}, "main/task-abc": {"abc"}} {
 		var got []string
-		for _, l := range FindTaskBacklinks(open, slug, oneStore, embed) {
+		for _, l := range FindTaskBacklinks(open, slug, from, embed) {
 			got = append(got, l.ID)
 		}
 		if !slices.Equal(got, want) {

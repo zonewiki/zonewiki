@@ -66,14 +66,11 @@ func (cn *Content) r5ChangesOf(t *testing.T, key storage.StoreKey, ids []string,
 	return out
 }
 
-// r5Git: git run as Zonewiki runs it in the repository r5History reads
-// (r5GitIn of the main space's store, or of the store "").
+// r5Git: git run as Zonewiki runs it in the main space's repository
+// (storetest.GitIn), which r5History reads.
 func r5Git(t testing.TB, cn *Content, args ...string) store.GitResult {
 	t.Helper()
-	if cn.Layout() == place.SpaceStores {
-		return r5GitIn(t, cn, place.MainSpaceName, args...)
-	}
-	return r5GitIn(t, cn, "", args...)
+	return storetest.GitIn(t, cn.Store, place.MainSpaceName, args...)
 }
 
 // r5GitOut: r5Git's output, trimmed; fails the test where git fails.
@@ -84,17 +81,4 @@ func r5GitOut(t testing.TB, cn *Content, args ...string) string {
 		t.Fatalf("git %v: exit %d: %s", args, r.Code, r.Stderr)
 	}
 	return strings.TrimSpace(r.Stdout)
-}
-
-// r5GitIn: git run as Zonewiki runs it in the repository of the store
-// key: a space's on a wiki kept in a repository per space
-// (storetest.GitIn, which fails the test where it holds none), the
-// wiki's own for "", the one store of a wiki kept whole; its result, the
-// exit code unchecked.
-func r5GitIn(t testing.TB, cn *Content, key string, args ...string) store.GitResult {
-	t.Helper()
-	if key != "" {
-		return storetest.GitIn(t, cn.Store, key, args...)
-	}
-	return cn.RunGit(args...)
 }

@@ -419,7 +419,7 @@ func pastContentCommitsChangesOneByOne(t *testing.T, cn *Content, key string, sh
 	t.Helper()
 	out := map[string][]history.FileChange{}
 	for _, sha := range shas {
-		r := r5GitIn(t, cn, key, "diff-tree", "--root", "-m", "-r", "--name-status", "--no-renames", "--no-commit-id", "-z", sha)
+		r := storetest.GitIn(t, cn.Store, key, "diff-tree", "--root", "-m", "-r", "--name-status", "--no-renames", "--no-commit-id", "-z", sha)
 		parts := strings.Split(r.Stdout, "\x00")
 		for i := 0; i+1 < len(parts); i += 2 {
 			path := key + "/" + parts[i+1]
@@ -513,9 +513,9 @@ func pastContentPastWiki(t *testing.T) *Content {
 	head := storetest.HeadSHA(t, cn.Store, "dev")
 	write("Update dev/plans/plan", layouttest.Space("dev", "plans/plan.md"))
 	side := storetest.HeadSHA(t, cn.Store, "dev")
-	r5GitIn(t, cn, "dev", "reset", "-q", "--hard", head)
+	storetest.GitIn(t, cn.Store, "dev", "reset", "-q", "--hard", head)
 	write("Update dev/import/p0001", layouttest.Space("dev", "import/p0001.md"))
-	if r := r5GitIn(t, cn, "dev", "merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, "dev", "merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
 		t.Fatalf("the merge: %s", r.Stderr)
 	}
 	return cn
@@ -550,7 +550,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	changes := map[string][]history.FileChange{}
 	for _, k := range cn.HistoryKeys() {
 		key, own := string(k), map[string][]history.FileChange{}
-		in := strings.Fields(r5GitIn(t, cn, key, "rev-list", "--all").Stdout)
+		in := strings.Fields(storetest.GitIn(t, cn.Store, key, "rev-list", "--all").Stdout)
 		for id, c := range cn.r5ChangesOf(t, k, in, false) {
 			if files := store.FilesOf(c); len(files) > 0 {
 				own[id] = files
@@ -561,7 +561,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 		}
 		maps.Copy(changes, own)
 		shas = append(shas, in...)
-		for _, page := range strings.Fields(r5GitIn(t, cn, key, "log", "--format=", "--name-only", "--all", "--", "*.md").Stdout) {
+		for _, page := range strings.Fields(storetest.GitIn(t, cn.Store, key, "log", "--format=", "--name-only", "--all", "--", "*.md").Stdout) {
 			pages = append(pages, key+"/"+page)
 		}
 	}

@@ -414,15 +414,15 @@ func TestCleanComments(t *testing.T) {
 func TestFindTaskBacklinks(t *testing.T) {
 	t.Parallel()
 	open := []*taskmodel.Task{
-		{ID: "t1", Title: "Read [[Garden Plan]]", List: "home", Owner: taskmodel.UserOwner("anna")},
-		{ID: "t2", Title: "Dig", Description: "see [[garden-plan#Soil Prep]] and [[garden-plan#Water]]", Comments: []taskmodel.Comment{{ID: "c"}}},
-		{ID: "t3", Title: "Plant", Description: "[how](/page/garden-plan#seed-depth)"},
-		{ID: "t4", Title: "[[Other]] and [x](/page/garden-planner)"},
-		{ID: "t5", Title: "[[garden-plan|the plan]]"},
-		{ID: "t6", Title: "Nothing"},
+		{ID: "t1", Title: "Read [[/main/Garden Plan]]", List: "home", Owner: taskmodel.UserOwner("anna")},
+		{ID: "t2", Title: "Dig", Description: "see [[garden-plan#Soil Prep]] and [[garden-plan#Water]]", Comments: []taskmodel.Comment{{ID: "c"}}, Owner: taskmodel.SharedOwner()},
+		{ID: "t3", Title: "Plant", Description: "[how](/page/main/garden-plan#seed-depth)", Owner: taskmodel.SharedOwner()},
+		{ID: "t4", Title: "[[Other]] and [x](/page/main/garden-planner)", Owner: taskmodel.SharedOwner()},
+		{ID: "t5", Title: "[[garden-plan|the plan]]", Owner: taskmodel.SharedOwner()},
+		{ID: "t6", Title: "Nothing", Owner: taskmodel.SharedOwner()},
 	}
-	oneStore := func(t *taskmodel.Task) place.From { return place.FromOwner(place.OneStore, t.Owner) }
-	got := FindTaskBacklinks(open, "garden-plan", oneStore, func(string) bool { return false })
+	from := func(t *taskmodel.Task) place.From { return place.FromOwner(place.SpaceStores, t.Owner) }
+	got := FindTaskBacklinks(open, "main/garden-plan", from, func(string) bool { return false })
 	var ids []string
 	for _, l := range got {
 		ids = append(ids, l.ID)
@@ -439,7 +439,7 @@ func TestFindTaskBacklinks(t *testing.T) {
 	if got[2].Section != "seed depth" || got[2].Anchor != render.HeadingID("seed-depth") {
 		t.Errorf("t3: %+v", got[2])
 	}
-	if FindTaskBacklinks(open, "other-page", oneStore, func(string) bool { return false }) != nil {
+	if FindTaskBacklinks(open, "main/other-page", from, func(string) bool { return false }) != nil {
 		t.Error("a page none links to has backlinks")
 	}
 }

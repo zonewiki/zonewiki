@@ -33,13 +33,9 @@ func allowCommits(t *testing.T, cn *Content) {
 }
 
 // refuseCommitsRepo: the folder of the repository refuseCommits locks:
-// the main space's on a wiki kept in a repository per space, the wiki's
-// own on one kept whole.
+// the main space's.
 func refuseCommitsRepo(cn *Content) string {
-	if cn.Layout() == place.SpaceStores {
-		return filepath.Join(cn.Cfg.Data, place.MainSpaceName)
-	}
-	return cn.Cfg.Data
+	return filepath.Join(cn.Cfg.Data, place.MainSpaceName)
 }
 
 // An undo of a task write whose commit git refuses says so too.

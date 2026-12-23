@@ -22,6 +22,9 @@ func settledWiki(t *testing.T) *wiki.Wiki {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	return wk
 }
 
@@ -29,10 +32,10 @@ func settledWiki(t *testing.T) *wiki.Wiki {
 func TestSectionLinks(t *testing.T) {
 	t.Parallel()
 	wk := settledWiki(t)
-	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", place.FromSpace(place.OneStore, ""), nil); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
+	if got := pagefiles.PageLinkTargets("[[Garden#Beds]] [[#Here]]", place.FromSpace(place.SpaceStores, place.MainSpaceName), nil); !reflect.DeepEqual(got, map[string]bool{"main/Garden": true, "main/garden": true}) {
 		t.Errorf("targets %v", got)
 	}
-	if got := wk.Pages.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
+	if got := wk.Pages.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "main/garden", "main/yard", "main/x", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
 		t.Errorf("rename %q", got)
 	}
 	if got := mdtext.PlainTaskTitle("Weed [[Garden#Beds]] and [[Yard|the yard]]"); got != "Weed Garden › Beds and the yard" {
@@ -45,7 +48,7 @@ func TestSectionLinks(t *testing.T) {
 func TestMaskLookalikes(t *testing.T) {
 	t.Parallel()
 	wk := settledWiki(t)
-	if got := wk.Pages.RewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
+	if got := wk.Pages.RewritePageLinks("`code` 0 [[old]]\n", "main/old", "main/new", "main/x", ""); got != "`code` 0 [[new]]\n" {
 		t.Errorf("rename %q", got)
 	}
 }

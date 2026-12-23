@@ -110,7 +110,11 @@ func (f liveFiles) Entries(context.Context, storage.Scope, func(storage.Entry) b
 // liveRouter: a router over l's stores (liveStore), at told of each
 // question to one.
 func liveRouter(l *liveList, at func(Key), skip error) *Router {
-	return New(routerSpaces, l.stores, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	keys := make([]Key, 0, len(l.ls))
+	for _, o := range l.ls {
+		keys = append(keys, o.Key)
+	}
+	return New(routerLayoutOf(keys), l.stores, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return liveStore{key: key, at: at, skip: skip}, nil
 	}, routerRules)
 }

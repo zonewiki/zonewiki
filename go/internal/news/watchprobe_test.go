@@ -65,8 +65,8 @@ func TestWatchKeyOfAnUnseenPlaceIsNone(t *testing.T) {
 	}
 }
 
-// TestAKeptWatchOfAFolderNoOnesIsTakenAway: under OneStore alice's watch
-// of spaces/, kept from before, is no folder she may name now, but she
+// TestAKeptWatchOfAFolderNoOnesIsTakenAway: alice's watch of spaces/, kept
+// from before, is no folder she may name now, but she
 // takes it away; her connection given the main space alone doesn't, nor
 // does she one of spaces/~ that isn't in her watch file.
 func TestAKeptWatchOfAFolderNoOnesIsTakenAway(t *testing.T) {

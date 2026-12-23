@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // undoVersionsAt: texts as an undo's door hands them on, each read as a
@@ -65,7 +66,7 @@ func versionAtHead(t testing.TB, cn *Content, rel string) string {
 	if key == place.MainSpaceName || !slices.Contains(cn.HistoryKeys(), place.MainSpaceName) {
 		return storeHead(t, cn)
 	}
-	r := r5GitIn(t, cn, key, "rev-parse", "HEAD")
+	r := storetest.GitIn(t, cn.Store, key, "rev-parse", "HEAD")
 	if r.Code != 0 {
 		t.Fatalf("the head of %s: %s", key, r.Stderr)
 	}

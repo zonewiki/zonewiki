@@ -80,7 +80,7 @@ func logAllRouter(keys []Key, logs map[Key][]storage.Change, broken map[Key]erro
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return logAllStore{changes: logs[key], asks: asks[key], err: broken[key]}, nil
 	}
-	return New(routerSpaces, Fixed(keys...), open, routerRules), asks
+	return New(routerLayoutOf(keys), Fixed(keys...), open, routerRules), asks
 }
 
 // logAllRead: the merged log of r for ask, as "id@key" each, and its error.

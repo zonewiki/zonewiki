@@ -69,7 +69,7 @@ func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 // has the list: the list's name, dev's alone, stays hidden from bob;
 // alice, in dev, reads it. What hides it is today's registries
 // (NamesListUnseen): main's store holds no registry of dev's, so the
-// merge check of listCameToSeen, a backstop kept for OneStore, decides
+// merge check of listCameToSeen, a backstop where one store keeps every space's registry, decides
 // nothing here: no space's store holds a registry its reader sees beside
 // one he doesn't. This test stays green without that check.
 func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {

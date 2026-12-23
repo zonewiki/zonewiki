@@ -21,6 +21,9 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
@@ -28,9 +31,14 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, _, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
 	to := layouttest.TaskUpload(st.Layout().OwnerFolder(taskmodel.SpaceOwner("dev")), "t1", "a.png")
-	// NewIn's store is one, on git as on SQLite: a move of the file in it.
-	if err != nil || len(writes) != 1 || !writes[0].MayFail || writes[0].From != storeRel(cn, from) || writes[0].Rel != to {
-		t.Errorf("the carry is %+v, %v, want the move of a.png to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)
+	// Across two stores on git a copy and the old file's removal, in
+	// SQLite's one store a move.
+	carried := err == nil && len(writes) == 2 && writes[0].Rel == to && writes[1].Rel == storeRel(cn, from)
+	if store.OpenerInUse() != nil {
+		carried = err == nil && len(writes) == 1 && writes[0].MayFail && writes[0].Rel == to && writes[0].From == storeRel(cn, from)
+	}
+	if !carried {
+		t.Errorf("the carry is %+v, %v, want a.png carried to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)
 	}
 }
 

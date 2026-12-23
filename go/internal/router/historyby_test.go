@@ -100,7 +100,7 @@ func TestRouterVersionNamesItsStore(t *testing.T) {
 // naming a store is none.
 func TestRouterVersionOfOneStoreIsBare(t *testing.T) {
 	t.Parallel()
-	r := New(routerSpaces, Fixed(""), func(Key, string, storage.NameRules) (storage.Store, error) {
+	r := New(routerWhole, Fixed(""), func(Key, string, storage.NameRules) (storage.Store, error) {
 		return historyBySame{}, nil
 	}, routerRules)
 	if v, h, ok := r.Version("abc1234"); !ok || h == nil || v != (storage.VersionAt{ID: "abc1234"}) {

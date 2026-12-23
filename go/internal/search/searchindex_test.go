@@ -19,6 +19,9 @@ func TestSearchsPlacesKeyIsKeptWithoutUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	sr := New(cn)
 	cn.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	if sr.placesKey() == "" {
