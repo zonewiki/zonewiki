@@ -111,7 +111,7 @@ func (d *SearchDoc) TaskText() (string, bool) {
 // list's name only where the list is among names (NamedListsFor).
 func (d *SearchDoc) TaskTextNaming(names map[string]tasksyntax.ListInfo) string {
 	t := *d.WholeTask()
-	if tasksyntax.TaskListRef(d.Task, names) == "" {
+	if tasksyntax.TaskListRef(&t, names) == "" {
 		t.List = ""
 	}
 	return taskspkg.TaskSearchText(&t)

@@ -386,3 +386,30 @@ func TestEveryUsersFiles(t *testing.T) {
 		t.Error("taskIDsLocked")
 	}
 }
+
+// A task's text names the list its file has the task in, not the one the
+// index's record had (a task moved since the index was made): only where
+// that list may be named.
+func TestATasksTextNamesTheListOfItsFile(t *testing.T) {
+	wk := testSearch(t, nil)
+	searchWithUsers(t, wk, "alice")
+	searchMustList(t, wk, "alice", "shop", false)
+	searchMustList(t, wk, "alice", "layoffs", false)
+	task := searchNewTask(t, wk, "alice", "Write letter", false, "list", "layoffs")
+	docs := wk.TaskSearchDocs()
+	at := slices.IndexFunc(docs, func(d *search.SearchDoc) bool { return d.TaskID() == task.ID })
+	if at < 0 {
+		t.Fatal("no doc of the task")
+	}
+	was, tk := *docs[at].Task, *docs[at].Tk
+	was.List, tk.Task = "shop", &was
+	d := &search.SearchDoc{Task: &was, Tk: &tk}
+	names := wk.TaskLists(access.AsUser("alice"))
+	if text := d.TaskTextNaming(names); !strings.Contains(text, "layoffs") {
+		t.Errorf("with every list named: %q", text)
+	}
+	delete(names, "layoffs")
+	if text := d.TaskTextNaming(names); !strings.Contains(text, "Write letter") || strings.Contains(text, "layoffs") {
+		t.Errorf("with the file's list not to be named: %q", text)
+	}
+}
