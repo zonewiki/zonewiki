@@ -1170,6 +1170,91 @@ function dropQuickWord(input, today, people, field, value) {
   return drop.size ? words.filter((_, i) => !drop.has(i)).join(' ') : input;
 }
 
+// ── The edit form and its task ────────────────────────────────────────────────
+
+/**
+ * The fields of the edit form (readFields in js/taskfields.js), which leaves
+ * out list or assignee where it has no such field.
+ * @typedef {object} TaskForm
+ * @property {string} title
+ * @property {string} description
+ * @property {string|null} due_date
+ * @property {string|null} start_date
+ * @property {string[]} tags
+ * @property {string|null} rec_type  null too for a keep task, which never repeats
+ * @property {number} rec_interval
+ * @property {string} rec_from
+ * @property {boolean} keep
+ * @property {string} importance
+ * @property {string} [list]
+ * @property {string|null} [assignee]  undefined: what is typed names no one
+ */
+
+// What the form reads (readFields) once it is filled with `task`: an absent
+// value as the form says it, the texts trimmed and with the line ends a field
+// gives them. Null without a task: one that is gone is no empty form.
+/** @param {Task|null|undefined} task @returns {TaskForm|null} */
+function formOf(task) {
+  if (!task) return null;
+  const rec = task.keep ? null : task.recurrence;
+  return {
+    title: (task.title || '').replace(/[\r\n]/g, '').trim(),
+    description: (task.description || '').replace(/\r\n?/g, '\n').trim(),
+    due_date: task.due_date || null,
+    start_date: task.start_date || null,
+    tags: task.tags || [],
+    rec_type: rec?.type || null,
+    rec_interval: rec?.interval || 1,
+    rec_from: rec?.from === 'completion' ? 'completion' : 'due',
+    keep: !!task.keep,
+    importance: task.importance || 'normal',
+    list: task.list || '',
+    assignee: task.assignee || null,
+  };
+}
+
+// Repeat's fields and Keep after done answer one question, so they are one
+// field here. Every and From done say nothing without a repeat.
+const REPEAT_FIELDS = ['rec_type', 'rec_interval', 'rec_from', 'keep'];
+/** @param {Partial<TaskForm>|null|undefined} form @returns {Partial<TaskForm>} */
+const plainRepeat = form => form && 'rec_type' in form && !form.rec_type
+  ? { ...form, rec_interval: 1, rec_from: 'due' } : form || {};
+
+// What becomes of the form of an open task whose task changed from outside.
+// Each field that did is in one of the three, with its value now:
+//   write     nobody touched it: the form takes the value; base is then what
+//             the form reads, seen the value
+//   move      it was typed here too, or saved from here: base and seen take
+//             the value, what is typed stays
+//   conflict  something else is typed: base, seen and the form stay
+// base: what the form read as it was filled; seen: formOf(task) of then;
+// typed: what it reads now; now: formOf(task) as it is, null for a task no
+// longer there, which changes nothing; sent: the fields a save without an
+// answer had sent (changedFields in js/taskedit.js), only those: a field it
+// didn't send isn't this form's. "Touched" is what changedFields sends.
+// A field the form or `now` doesn't have is left out.
+/**
+ * @param {TaskForm|null} base @param {TaskForm|null} seen @param {TaskForm} typed
+ * @param {TaskForm|null} now @param {Partial<TaskForm>|null} [sent]
+ * @returns {{write: Partial<TaskForm>, move: Partial<TaskForm>, conflict: Partial<TaskForm>}}
+ */
+function mergeOpened(base, seen, typed, now, sent) {
+  const out = { write: {}, move: {}, conflict: {} };
+  if (!base || !now) return out;
+  const meant = plainRepeat(typed), arrived = plainRepeat(sent);
+  const single = Object.keys(typed).filter(k => !REPEAT_FIELDS.includes(k)).map(k => [k]);
+  for (const field of [...single, REPEAT_FIELDS]) {
+    const keys = field.filter(k => k in typed && k in now);
+    const same = (a, b) => keys.every(k => JSON.stringify(a?.[k]) === JSON.stringify(b?.[k]));
+    if (same(now, seen)) continue;
+    // Before "untouched": typed back to base after the save, it is touched.
+    const saved = same(now, { ...seen, ...arrived });
+    const to = saved || same(meant, now) ? out.move : same(typed, base) ? out.write : out.conflict;
+    for (const k of keys) to[k] = now[k];
+  }
+  return out;
+}
+
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
@@ -1177,6 +1262,7 @@ const TasksCore = {
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, checkTab, checkTabs, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
+  formOf, mergeOpened,
 };
 
 export default TasksCore;

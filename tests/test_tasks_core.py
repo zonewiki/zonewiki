@@ -1257,3 +1257,117 @@ class TestTabsAfter:
         assert tabs_after("delete", {"name": "Mine"}, own=True, tabs=own) == {"tabs": []}
         assert tabs_after("add", {"tab": {"name": "x"}}, own=True, tabs=[])["tabs"] == [{"name": "x"}]
         assert "Open tab is everyone" in tabs_after("add", {"tab": {"name": "x", "open": "1"}}, own=True, tabs=[])["error"]
+
+
+# A field of the edit form as it was (A), as someone else left it (B) and as
+# it is typed here (C); Repeat's three and Keep are one.
+MERGED = {
+    "title": ({"title": "A"}, {"title": "B"}, {"title": "C"}),
+    "description": ({"description": "A\n\n- [ ] box"}, {"description": "A\n\n- [x] box"}, {"description": ""}),
+    "due_date": ({"due_date": None}, {"due_date": "2026-08-01"}, {"due_date": "2026-08-02"}),
+    "start_date": ({"start_date": "2026-08-01"}, {"start_date": None}, {"start_date": "2026-08-02"}),
+    "tags": ({"tags": []}, {"tags": ["b"]}, {"tags": ["c", "b"]}),
+    "importance": ({"importance": "normal"}, {"importance": "high"}, {"importance": "low"}),
+    "list": ({"list": ""}, {"list": "b"}, {"list": "hiring/c"}),
+    "assignee": ({"assignee": "ann"}, {"assignee": None}, {"assignee": "bob"}),
+    "repeat": ({"rec_type": "weekly", "rec_interval": 1, "rec_from": "due", "keep": False},
+               {"rec_type": None, "rec_interval": 1, "rec_from": "due", "keep": True},
+               {"rec_type": "weekly", "rec_interval": 2, "rec_from": "due", "keep": False}),
+}
+
+
+def merged(cases: list[tuple]) -> list[dict]:
+    """mergeOpened for each (base, seen, typed, now[, sent]), its empty parts left out."""
+    out = run_core(f"{json.dumps(cases)}.map(c => TasksCore.mergeOpened(...c))")
+    assert all(set(r) == {"write", "move", "conflict"} for r in out)
+    return [{k: v for k, v in r.items() if v} for r in out]
+
+
+class TestTheOpenFormsMerge:
+    """What becomes of an open form when its task changes from outside
+    (mergeOpened): typed text stays, a field changed elsewhere isn't written
+    back as it was."""
+
+    @pytest.mark.parametrize("field", MERGED)
+    def test_each_field(self, field):
+        whole = {k: v for a, _, _ in MERGED.values() for k, v in a.items()}
+        a, b, c = ({**whole, **part} for part in MERGED[field])
+        now = MERGED[field][1]
+        assert merged([
+            (a, a, c, a),               # nothing changed outside
+            (a, a, a, b),               # untouched
+            (a, a, b, b),               # the same typed here
+            (a, a, c, b, now),          # a save without an answer had arrived
+            (a, a, a, b, now),          # … and the field was typed back since
+            (a, a, c, b),               # both changed
+            (a, a, c, b, MERGED[field][2]),   # … after a save that hadn't arrived
+            (a, b, a, b),               # reads other than the task from the start
+            (a, a, c, a, MERGED[field][2]),
+        ]) == [{}, {"write": now}, {"move": now}, {"move": now}, {"move": now}, {"conflict": now}, {"conflict": now}, {}, {}]
+
+    def test_each_field_goes_its_own_way(self):
+        a, b, c = ({k: v for parts in MERGED.values() for k, v in parts[i].items()} for i in range(3))
+        typed = {**a, "title": c["title"], "tags": b["tags"]}
+        [out] = merged([(a, a, typed, b, {"title": "earlier"})])
+        assert out == {"conflict": {"title": "B"}, "move": {"tags": ["b"]},
+                       "write": {k: v for k, v in b.items() if k not in ("title", "tags")}}
+
+    def test_a_field_the_save_did_not_send_is_not_its_own(self):
+        """Someone else put the notes back to what they were: the save sent only the title."""
+        base, now = {"title": "A", "description": "B"}, {"title": "A", "description": "A"}
+        assert merged([(base, base, {"title": "A", "description": "C"}, now, {"title": "T"})]) == [
+            {"conflict": {"description": "A"}}]
+
+    def test_every_and_from_done_say_nothing_without_a_repeat(self):
+        def rep(kind, every, keep=False):
+            return {"rec_type": kind, "rec_interval": every, "rec_from": "due", "keep": keep}
+        weekly, off, off3 = rep("weekly", 3), rep(None, 1), rep(None, 3)
+        kept, kept3 = rep(None, 1, True), rep(None, 3, True)
+        assert merged([
+            (weekly, weekly, off3, off),            # taken off here and there
+            (weekly, weekly, weekly, kept, kept3),  # Keep, saved from here without an answer
+            (off, off, off3, weekly),               # touched, as Save sees it
+            # Only the title was sent, and someone else changed Every.
+            (weekly, weekly, rep("weekly", 2), rep("weekly", 1), {"title": "T"}),
+        ]) == [{"move": off}, {"move": kept}, {"conflict": weekly}, {"conflict": rep("weekly", 1)}]
+
+    def test_a_field_the_form_or_the_task_does_not_have(self):
+        a, b = {"title": "A", "assignee": None}, {"title": "A", "assignee": "bob"}
+        assert merged([
+            ({"title": "A"}, a, {"title": "A"}, b),       # no such field in the form
+            ({"title": "A"}, a, a, b),                    # not in what the form began with
+        ]) == [{}, {"conflict": {"assignee": "bob"}}]
+        # Not told of now: not "taken off", nothing at all.
+        assert run_core("""Object.values(TasksCore.mergeOpened({assignee: null}, {assignee: null}, {assignee: 'ann'}, {title: 'A'}))
+            .map(Object.keys)""") == [[], [], []]
+        # A name that is no one's (undefined) is typed all the same.
+        assert run_core("TasksCore.mergeOpened({assignee: null}, {assignee: null}, {assignee: undefined}, {assignee: 'bob'})") == {
+            "write": {}, "move": {}, "conflict": {"assignee": "bob"}}
+
+    def test_a_task_gone_or_a_new_one_changes_nothing(self):
+        a, b = {"title": "A"}, {"title": "B"}
+        assert run_core("[TasksCore.formOf(undefined), TasksCore.formOf(null)]") == [None, None]
+        assert merged([(a, a, a, None), (a, a, b, None, b), (None, None, a, b)]) == [{}, {}, {}]
+        # Not known as what it was seen: nothing typed is taken for the task's.
+        assert merged([(a, None, {"title": "C"}, b), (a, None, a, b)]) == [{"conflict": b}, {"write": b}]
+
+    def test_a_task_that_went_to_a_space_only_read(self):
+        """Who may write is not a field: what was typed stays, and is said."""
+        out = run_core("""(() => {
+            const t = {id: 'a', title: 'A', list: 'x', private: false}, base = TasksCore.formOf(t);
+            return TasksCore.mergeOpened(base, base, {...base, title: 'typed'},
+                TasksCore.formOf({...t, title: 'B', list: 'hiring/x', space: 'hiring'})); })()""")
+        assert out == {"write": {"list": "hiring/x"}, "move": {}, "conflict": {"title": "B"}}
+
+    def test_what_the_form_reads_of_a_task(self):
+        bare, full, kept = run_core("""[{id: 'a', title: 'A', description: '', tags: [], keep: false},
+            {title: ' A\\nB ', description: '\\r\\n a\\r\\nb\\rc \\n', due_date: '2026-08-01', start_date: '', tags: ['x', 'Y'],
+             recurrence: {type: 'monthly', interval: 2, from: 'completion', day: 31}, importance: 'low', list: 'dev', assignee: 'ann'},
+            {title: 'A', keep: true, recurrence: {type: 'weekly', interval: 2, from: 'due'}}].map(TasksCore.formOf)""")
+        nothing = {"title": "A", "description": "", "due_date": None, "start_date": None, "tags": [], "rec_type": None,
+                   "rec_interval": 1, "rec_from": "due", "keep": False, "importance": "normal", "list": "", "assignee": None}
+        assert bare == nothing
+        assert full == {"title": "AB", "description": "a\nb\nc", "due_date": "2026-08-01", "start_date": None, "tags": ["x", "Y"],
+                        "rec_type": "monthly", "rec_interval": 2, "rec_from": "completion", "keep": False,
+                        "importance": "low", "list": "dev", "assignee": "ann"}
+        assert kept == {**nothing, "keep": True}

@@ -134,6 +134,78 @@ def test_a_new_tasks_callback_goes_with_a_close_and_stays_with_a_refusal(tmp_pat
     assert refused == ["n"]
 
 
+FIELDS = """
+const inputs = {};
+const input = id => inputs[id] ??= { value: '', parentNode: { querySelector: () => null }, addEventListener() {}, setCustomValidity() {} };
+globalThis.document = { getElementById: id => id === 'task-edit-assignee-field' ? null : input(id) };
+const app = { sfx: '', st: { tasks: [] }, titleInput: input('task-edit-title'), keepCb: input('keep'),
+  recTypeSelect: input('rec-type'), listSelect: input('list'),
+  chipField: () => { let words = []; return { words: () => [...words], set: list => { words = [...list]; } }; },
+  notesSurface: { getText: () => input('notes').value, setText: t => { input('notes').value = t; } },
+  startList(task) { app.listSelect.value = task.list || ''; }, cleanTag: t => t.trim(), assignableIn: () => new Set() };
+for (const name of ['chipsOnSeparators', 'setNotesPreview', 'syncQuickPreview', 'showField', 'syncTarget', 'syncDates', 'byHand',
+  'editPrivate', 'titleChanged']) app[name] = () => {};
+"""
+
+
+def test_a_task_is_seen_as_its_form_reads_it(tmp_path):
+    """formOf (tasks-core.js) and readFields after fillFields: one shape, so
+    an untouched field is never taken for a changed one."""
+    (tmp_path / "taskutil.mjs").write_text(
+        "export const people = {}; export const attachTagAc = () => null; export const tagWordOf = () => null;"
+        "export const loadPeople = () => new Promise(() => {});\n", encoding="utf-8")
+    core = tmp_path / "tasks-core.mjs"
+    core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
+    source = (PUBLIC / "js" / "taskfields.js").read_text(encoding="utf-8")
+    fields = tmp_path / "taskfields.mjs"
+    fields.write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
+                      encoding="utf-8")
+    script = (FIELDS + f"const {{ initTaskFields }} = await import({json.dumps(fields.as_uri())});"
+              f"const {{ default: TasksCore }} = await import({json.dumps(core.as_uri())});" + """
+        const { fillFields, readFields } = initTaskFields(app);
+        const tasks = [{ title: 'A' },
+          { title: ' A ', description: 'a\\n\\n    b \\n', due_date: '2026-08-01', start_date: '2026-07-01', tags: ['x', 'Y'],
+            recurrence: { type: 'monthly', interval: 2, from: 'completion', day: 31 }, importance: 'low', list: 'dev', assignee: 'ann' },
+          { title: 'A', keep: true, importance: 'high', assignee: '', list: '', due_date: null, recurrence: null }];
+        const out = tasks.map(t => { fillFields(t); return [readFields(), TasksCore.formOf(t)]; });
+        // From a file edited by hand: Keep and a repeat, which counts once Keep is off.
+        fillFields({ title: 'A', keep: true, recurrence: { type: 'weekly', interval: 2, from: 'due' } });
+        const kept = readFields().rec_type; app.keepCb.checked = false;
+        out.push([[kept, readFields().rec_type], [null, 'weekly']]);
+        process.stdout.write(JSON.stringify(out));""")
+    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert run.returncode == 0, run.stderr
+    for read, seen in json.loads(run.stdout):
+        assert read == seen
+
+
+def test_the_merge_takes_for_touched_what_save_sends(tmp_path):
+    """changedFields and mergeOpened (tasks-core.js) agree, field by field: a
+    field Save would send is never written over, any other takes the task's."""
+    core = tmp_path / "tasks-core.mjs"
+    core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
+    cases = edited(tmp_path, f"const {{ default: TasksCore }} = await import({json.dumps(core.as_uri())});" + """
+        const { formOf, mergeOpened } = TasksCore;
+        const task = { id: 'a', title: 'A', tags: ['x', 'y'], assignee: 'ann' }, base = formOf(task);
+        const now = formOf({ title: 'N', description: 'N', due_date: '2026-01-01', start_date: '2026-01-01', tags: ['n'],
+          recurrence: { type: 'daily', interval: 9, from: 'completion' }, importance: 'high', list: 'n', assignee: 'n' });
+        app.fillFields = () => { fields = { ...base }; };
+        out = [];
+        for (const typed of [{ title: 'B' }, { description: 'B' }, { due_date: '2026-02-02' }, { start_date: '2026-02-02' },
+          { tags: ['y', 'x'] }, { tags: [] }, { importance: 'low' }, { list: 'b' }, { assignee: null }, { keep: true },
+          { rec_type: 'weekly' }, { rec_interval: 3 }, { rec_from: 'completion' }, { assignee: undefined }]) {
+          app.openEditModal('a'); Object.assign(fields, typed); await save();
+          out.push([Object.keys(asked.at(-1)[2]).filter(k => k !== 'was'), Object.keys(mergeOpened(base, base, { ...base, ...typed }, now).write)]);
+          await answers({ id: 'a' });
+        }""")
+    repeat = {"rec_type", "rec_interval", "rec_from", "keep"}
+    fields = {"title", "description", "due_date", "start_date", "tags", "importance", "list", "assignee"} | repeat
+    assert len(cases) == 14
+    for sent, written in cases:
+        assert sent
+        assert set(written) == fields - set(sent) - (repeat if repeat & set(sent) else set())
+
+
 def test_only_the_dialog_knows_the_dialog():
     """The parts ask for the opening or its host; the <dialog> is taskdialog.js's."""
     files = [PUBLIC / "tasks.js", *sorted((PUBLIC / "js").glob("task*.js"))]

@@ -6,7 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { attachTagAc, loadPeople, people, tagWordOf } from './taskutil.js';
 
-const { tagCounts, rankTags } = TasksCore;
+const { formOf, tagCounts, rankTags } = TasksCore;
 
 export function initTaskFields(app) {
 const { st } = app;
@@ -200,57 +200,54 @@ function refuseAssignee() {
   assigneeInput.reportValidity();
 }
 
+// The fields of data (as readFields gives them) that need nothing else: not
+// the notes, nor List and Assignee, which go together.
+function putFields(data) {
+  const val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
+  val('task-edit-title', data.title);
+  val('task-edit-due', data.due_date || '');
+  val('task-edit-start', data.start_date || '');
+  editChips.set(data.tags, true);
+  editTagsInput.value = '';
+  importanceSelect.value = data.importance === 'normal' ? '' : data.importance;
+  app.keepCb.checked = data.keep;
+  app.recTypeSelect.value = data.rec_type || '';
+  val('task-edit-rec-interval', data.rec_interval);
+  const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
+  if (recFromCb) recFromCb.checked = data.rec_from === 'completion';
+  app.showField('repeat', !!data.rec_type);
+  app.showField('keep', data.keep);
+}
+// What a new task's form starts with, from opts and the view.
+const newFields = opts => ({
+  title: opts?.title || '', due_date: null,
+  start_date: opts && 'start_date' in opts ? opts.start_date : TasksCore.tabStartDay(app.shownDays()),
+  tags: opts && 'tags' in opts ? (opts.tags || '').split(',').map(app.cleanTag).filter(Boolean) : app.filterDefaultTags(),
+  importance: 'normal', keep: opts && 'keep' in opts ? !!opts.keep : app.initKeep,
+  rec_type: null, rec_interval: 1, rec_from: 'due',
+});
 // The opening's fields as they start: the task's, or a new one's from opts
 // (openEditModal in js/taskedit.js says which there are).
 function fillFields(task, opts) {
-  document.getElementById('task-edit-title' + app.sfx).value = task ? task.title : opts?.title || '';
+  // (A keep task with a repeat, from a file edited by hand, shows both.)
+  putFields(task ? { ...formOf({ ...task, keep: false }), keep: !!task.keep } : newFields(opts));
   app.notesSurface.setText(task ? task.description || '' : opts?.description || '');
   app.setNotesPreview(false, false);
-  document.getElementById('task-edit-due' + app.sfx).value = task ? task.due_date || '' : '';
-  document.getElementById('task-edit-start' + app.sfx).value = task ? task.start_date || ''
-    : opts && 'start_date' in opts ? opts.start_date || '' : TasksCore.tabStartDay(app.shownDays()) || '';
-  const defaultTags = opts?.tags || '';
-  const givenTags = !!opts && 'tags' in opts;
-  const startTags = task ? task.tags || []
-    : givenTags ? defaultTags.split(',').map(app.cleanTag).filter(Boolean) : app.filterDefaultTags();
-  editChips.set(startTags, true);
-  editTagsInput.value = '';
   app.titleInput.placeholder = task ? '' : opts?.placeholder || 'e.g. Call Bob tomorrow #work due:fri';
   app.syncQuickPreview();
-  importanceSelect.value = task?.importance || '';
-  app.keepCb.checked = task ? !!task.keep : opts && 'keep' in opts ? !!opts.keep : app.initKeep;
   app.startList(task, opts);
   // A new task starts with the user the filter names, as with its tags.
   setAssignee(task ? task.assignee || '' : opts && 'assignee' in opts ? opts.assignee || '' : app.filterDefaultAssignee());
   syncAssigneeField();
-  const recType = task?.recurrence?.type || '';
-  app.recTypeSelect.value = recType;
-  document.getElementById('task-edit-rec-interval' + app.sfx).value = task?.recurrence?.interval || 1;
-  const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
-  if (recFromCb) recFromCb.checked = task?.recurrence?.from === 'completion';
-  app.showField('repeat', !!recType);
   app.showField('lead', false);
-  app.showField('keep', app.keepCb.checked);
   app.syncTarget();
   app.syncDates('open');
   if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
 }
 // What a refused save had typed (readFields), over what fillFields filled in.
 function fillTyped(typed) {
-  const val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
-  val('task-edit-title', typed.title);
+  putFields(typed);
   app.notesSurface.setText(typed.description);
-  val('task-edit-due', typed.due_date || '');
-  val('task-edit-start', typed.start_date || '');
-  editChips.set(typed.tags, true);
-  importanceSelect.value = typed.importance === 'normal' ? '' : typed.importance;
-  app.keepCb.checked = typed.keep;
-  app.recTypeSelect.value = typed.rec_type || '';
-  val('task-edit-rec-interval', typed.rec_interval);
-  const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
-  if (recFromCb) recFromCb.checked = typed.rec_from === 'completion';
-  app.showField('repeat', !!typed.rec_type);
-  app.showField('keep', typed.keep);
   // The list first: whom the field can name depends on it. Set without
   // its change event, which would give the task to who shares it.
   if ('list' in typed) app.fillLists(app.lastOpening().task, typed.list);

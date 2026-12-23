@@ -1039,7 +1039,7 @@ No DOM and no imports, so Node runs them: `tests/test_text_parity.py` holds them
 ### The task app's modules
 
 `tasks.js`: `initTasksInstance` puts one task app together (its elements, the state its parts share, what the embed and the address say it shows, the list's own listeners) and starts its parts.
-`tasks-core.js`: its pure logic (`TasksCore`, also run by the Node tests: dates, orders, the filter, what a tab shows, the Plan board's sections, the quick-add shorthand).
+`tasks-core.js`: its pure logic (`TasksCore`, also run by the Node tests: dates, orders, the filter, what a tab shows, the Plan board's sections, the quick-add shorthand, what becomes of the edit form when its task changes: `formOf`, `mergeOpened`, which nothing calls yet).
 
 The parts, each `initTask…(app)`, called by `initTasksInstance` for each task app:
 
