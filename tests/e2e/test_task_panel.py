@@ -1117,8 +1117,7 @@ def test_an_edited_comment_of_a_task_that_went_overwrites_nothing(page, tasks, c
     else:
         expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
     expect(field).to_have_value("Grey, mine")
-    unsaved_text = panel(page).locator("#task-edit-comment")
-    expect(unsaved_text).to_be_visible()
+    expect(field).to_be_visible()
     assert writes == [] and [c["text"] for c in anywhere(page, tasks[1])["comments"]] == ["Theirs"]
     if closed == "deleted":
         return
