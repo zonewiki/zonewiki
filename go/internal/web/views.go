@@ -667,6 +667,8 @@ type pageShell struct {
 	ModuleLinks        []moduleLink // the sidebar's and the action bar's links (moduleLinks); none before a login
 	Sharing, Users     bool
 	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
+	NavCookie          string // navCookie's, likewise; "" where there is no sidebar
+	NavCollapsed       bool   // the sidebar is a strip of icons at every width (navCookie)
 	Semantic           string // SemanticStatus
 	AppName, Version   string
 	Build, SourceURL   string
@@ -779,7 +781,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
-	sh.SharingCookie = sharingCookieName(rq)
+	sh.SharingCookie = prefCookieName(rq, sharingCookie)
 	carrySharingOn(w, rq)
 	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssignIn(s, sh.User)
 	if sh.Users {
@@ -790,6 +792,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	sh.Module = sv.currentModule(rq)
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
+		sh.NavCookie, sh.NavCollapsed = prefCookieName(rq, navCookie), navCollapsed(rq)
 		sh.Changes = sv.wk.Store.Cfg.Caps.History
 		if sh.Updates = sv.wk.Tasks.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
@@ -895,10 +898,26 @@ func (sv *Server) settingsCrumb(rq *shared.Req, own string) []access.Crumb {
 // tells the script (pageShell.SharingCookie).
 const sharingCookie = "zone-sharing"
 
-// sharingCookieName: sharingCookie's name (hostCookieName) for the
-// request rq was made of (newReq); the plain name for one made without.
-func sharingCookieName(rq *shared.Req) string {
-	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, sharingCookie)
+// navCookie: set to 1 by a browser whose sidebar is collapsed, cleared when
+// it is opened again (js/sidebar.js), named as sharingCookie is
+// (pageShell.NavCookie). It says that and no more: of its value only
+// whether it is 1 is read, and it names no space, so signing out leaves it.
+const navCookie = "zone-nav"
+
+// navCollapsed: the request comes from a browser whose sidebar is collapsed.
+func navCollapsed(rq *shared.Req) bool {
+	if rq.Asked == nil {
+		return false
+	}
+	v, _ := rq.Asked.Cookie(navCookie)
+	return v == "1"
+}
+
+// prefCookieName: what the preference cookie name, one the browser's script
+// writes, is called (hostCookieName) for the request rq was made of
+// (newReq); the plain name for one made without.
+func prefCookieName(rq *shared.Req, name string) string {
+	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, name)
 }
 
 // carrySharingOn: over https, sharing mode on from a plain zone-sharing
@@ -912,7 +931,7 @@ func carrySharingOn(w http.ResponseWriter, rq *shared.Req) {
 	if _, ok := rq.Asked.Cookie(sharingCookie); ok {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sharingCookieName(rq), Value: "1", Path: "/", MaxAge: 365 * 24 * 3600,
+	http.SetCookie(w, &http.Cookie{Name: prefCookieName(rq, sharingCookie), Value: "1", Path: "/", MaxAge: 365 * 24 * 3600,
 		Secure: true, SameSite: http.SameSiteLaxMode})
 }
 

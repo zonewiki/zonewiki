@@ -1,5 +1,5 @@
 import { initTaskApps, openTaskIn, openTasksEdit } from '../tasks.js';
-import { closeOnBackdropClick, localDate, showToast } from './util.js';
+import { closeOnBackdropClick, localDate, setPreference, showToast } from './util.js';
 import { openSearchModal } from './search.js';
 import { htmlNodes, trusted } from './html.js';
 
@@ -193,8 +193,7 @@ export function sharingOn() { return document.documentElement.classList.contains
 export function toggleSharing() {
   const on = !sharingOn();
   const name = document.documentElement.dataset.sharingCookie || 'zone-sharing';
-  const host = name.startsWith('__Host-');
-  document.cookie = `${name}=${on ? '1' : '0'}; path=/; SameSite=Lax; max-age=${on || host ? 31536000 : 0}${host ? '; Secure' : ''}`;
+  setPreference(name, on ? '1' : name.startsWith('__Host-') ? '0' : '');
   location.reload();
 }
 document.querySelectorAll('.top-sharing').forEach(b => b.addEventListener('click', toggleSharing));

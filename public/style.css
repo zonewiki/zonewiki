@@ -495,6 +495,8 @@ html.sharing :is(
 /* ── Main ──────────────────────────────────────────────────────────────────── */
 
 :root {
+  --nav-full: 14.5rem;   /* the sidebar's width with its names */
+  --nav-fits: no;   /* whether it has room for them beside the page: js/sidebar.js asks */
   --nav-w: 0px;   /* the navigation at the window's left (Sidebar); the page, and the bars centred in the window, stand in the middle of what it leaves */
   --main-pad: 1.5rem;   /* main's side padding; the top row aligns to it */
   --main-pad-top: 1.5rem;   /* and its top padding: what lies over the row too */
@@ -509,12 +511,14 @@ main {
 /* ── Sidebar ───────────────────────────────────────────────────────────────── */
 /* The navigation at the window's left (sidebar.html), beside every view but
    those before a login: from 641px a strip of icons, from 1024px --nav-w wide
-   with their names. Beside the editor's preview it stays a strip until there
-   is room for the text, the preview and all of it. The page centres in what
+   with their names, or the strip there too once it is collapsed
+   (html.nav-collapsed, which the server sets). Beside the editor's preview it
+   stays a strip until there is room for the text, the preview and all of it.
+   Where it has no room its button opens it over the page (.over). The page centres in what
    it leaves: the body's padding, nothing else, moves it. On screens only:
    paper has none, phones the tab bar and, of the sidebar, what stands at the
    top row's end. */
-.sidebar, .skip-link { display: none; }
+.sidebar, .skip-link, .sidebar-backdrop { display: none; }
 /* A phone: the bell and the user button, or a visitor's Sign in, lie on the
    top row's end, in the room .top-actions keeps, and scroll away with it.
    The nav around them has no height, and nothing else in it shows, to a
@@ -552,10 +556,11 @@ main {
   :root:has(> body > .sidebar) { --main-pad: 1rem; }
 }
 @media screen and (min-width: 1024px) {
-  :root:has(> body > .sidebar) { --nav-w: 14.5rem; }
+  :root:has(> body > .sidebar) { --nav-fits: yes; }
+  :root:not(.nav-collapsed):has(> body > .sidebar) { --nav-w: var(--nav-full); }
 }
 @media screen and (min-width: 1000px) and (max-width: 1599px) {
-  :root:has(> body > .sidebar):has(> body.editing .preview-pane.visible) { --nav-w: 3.5rem; }
+  :root:has(> body > .sidebar):has(> body.editing .preview-pane.visible) { --nav-w: 3.5rem; --nav-fits: no; }
 }
 @media screen and (min-width: 641px) {
   .skip-link {
@@ -574,20 +579,29 @@ main {
     container: nav / inline-size; overflow: hidden auto; scrollbar-width: thin;
     background: var(--nav-bg); border-inline-end: 1px solid var(--border); font-size: var(--text-s);
   }
+  /* Over the page: over what is fixed in it (.tasks-selbar's 900), under the
+     menus (999) and what they cover. */
+  .sidebar.over { z-index: 950; width: var(--nav-full); box-shadow: var(--float-shadow); }
+  .sidebar-backdrop:not([hidden]) {
+    display: block; position: fixed; z-index: 940; inset: var(--notice-h) 0 0 var(--nav-w); background: rgba(0, 0, 0, .35);
+  }
   .sidebar-places { display: flex; flex-direction: column; gap: 2px; margin-top: .75rem; }
   .sidebar-heading { display: none; }
-  .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .top-signin, .top-user) {
+  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
     position: relative; box-sizing: border-box; min-height: 2.125rem;
     border-radius: var(--radius-m); color: var(--muted); text-decoration: none; cursor: pointer;
   }
-  .sidebar :is(.top-search, .top-updates, .module-link, .top-signin, .top-user):hover, .sidebar .top-user[aria-expanded="true"] { background: var(--btn-bg); color: var(--fg); }
+  .sidebar :is(.sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user):hover, .sidebar .top-user[aria-expanded="true"] { background: var(--btn-bg); color: var(--fg); }
   .sidebar :is(.module-link, .top-updates)[aria-current] { background: var(--picked); color: var(--fg); font-weight: 600; }
   /* Inside: the box they scroll in would cut it off. */
   .sidebar :is(a, button):focus-visible { outline: var(--frame, 2px solid var(--accent)); outline-offset: var(--frame-in, -2px); }
   .sidebar svg { flex: none; width: 1.125rem; height: 1.125rem; }
   .sidebar .sidebar-home { min-height: 2.25rem; }
   .sidebar-top { display: flex; flex-direction: column; flex: none; }
+  .sidebar .sidebar-toggle { padding: 0; border: 0; background: none; font: inherit; }
+  /* Until the script shows it, its room is kept: nothing below it moves. */
+  .sidebar .sidebar-toggle[hidden] { visibility: hidden; }
   .sidebar .remote-badge { justify-content: center; margin-bottom: .375rem; }
   .sidebar .sidebar-home svg { width: 1.25rem; height: 1.25rem; }
   .sidebar .top-search {
@@ -630,13 +644,14 @@ main {
   }
 }
 @media screen and (min-width: 641px) and (pointer: coarse) {
-  .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .top-signin, .top-user) { min-height: 2.5rem; }
+  .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .top-signin, .top-user) { min-height: 2.5rem; }
 }
 @container nav (min-width: 12rem) {
   .sidebar > * { margin-inline: .25rem; }
   .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .top-signin, .top-user) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
   .sidebar svg { width: 1rem; height: 1rem; }
   .sidebar-top { flex-direction: row; align-items: center; margin-bottom: .5rem; }
+  .sidebar .sidebar-toggle { width: 2.125rem; }
   .sidebar .sidebar-home { flex: 1; color: var(--fg); font-size: var(--text-m); font-weight: 600; }
   .sidebar :is(.sidebar-label, .module-label) { position: static; width: auto; min-width: 0; height: auto; clip-path: none; text-overflow: ellipsis; }
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }

@@ -1,0 +1,77 @@
+import { setPreference } from './util.js';
+
+// ── The sidebar's button ─────────────────────────────────────────────────────
+// It collapses the sidebar to a strip of icons and opens it again (also b).
+// Where there is room for its names beside the page, the page moves and the
+// browser remembers it: a cookie, so the server draws the next page that way
+// (html.nav-collapsed). Where there is none the sidebar opens over the page
+// (.over), until Esc, a click beside it or the focus going elsewhere, and
+// nothing is remembered. Which of the two it is only the stylesheet knows
+// (--nav-fits, Sidebar in style.css). A page before a login has no sidebar,
+// a phone doesn't show the button.
+
+const root = document.documentElement;
+const sidebar = document.querySelector('.sidebar');
+const button = document.querySelector('.sidebar-toggle');
+const backdrop = document.querySelector('.sidebar-backdrop');
+
+const fits = () => getComputedStyle(root).getPropertyValue('--nav-fits').trim() === 'yes';
+const isOver = () => sidebar.classList.contains('over');
+const shows = el => el.getClientRects().length > 0;
+// Something lies over the sidebar: a dialog, the slides, a menu, one opened
+// from it too. The keys are that one's.
+const covered = () => !!document.querySelector('dialog[open], .presentation-overlay')
+  || [...document.querySelectorAll('[role="menu"]')].some(shows);
+
+function setOver(on) {
+  sidebar.classList.toggle('over', on);
+  backdrop.hidden = !on;
+  document[on ? 'addEventListener' : 'removeEventListener']('keydown', onKey, true);
+  document[on ? 'addEventListener' : 'removeEventListener']('focusin', onFocus);
+  update();
+}
+
+// In the capture phase, so the Esc that closes it does nothing in the page.
+function onKey(e) {
+  if (e.key !== 'Escape' || covered()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setOver(false);
+  button.focus();
+}
+
+function onFocus(e) {
+  if (!e.target.closest?.('.sidebar, .module-menu')) setOver(false);
+}
+
+// What the button says of the sidebar; one open over the page closes once
+// there is room beside it, or no sidebar at all (a phone's width).
+function update() {
+  if (isOver() && (fits() || !shows(button))) { setOver(false); return; }
+  button.setAttribute('aria-expanded', String(isOver() || (fits() && !root.classList.contains('nav-collapsed'))));
+}
+
+export function toggleSidebar() {
+  if (!button || !shows(button) || covered()) return;
+  if (fits() && !isOver()) {
+    const collapsed = root.classList.toggle('nav-collapsed');
+    setPreference(root.dataset.navCookie, collapsed ? '1' : '');
+    update();
+    // The page is as wide as in another window: what measures itself then does now.
+    window.dispatchEvent(new Event('resize'));
+    return;
+  }
+  setOver(!isOver());
+  button.focus({ preventScroll: true });
+}
+
+if (button) {
+  button.hidden = false;
+  button.addEventListener('click', toggleSidebar);
+  backdrop.addEventListener('click', () => setOver(false));
+  // The window's width and the editor's preview change both without a word.
+  const sizes = new ResizeObserver(update);
+  sizes.observe(sidebar);
+  sizes.observe(backdrop);
+  update();
+}

@@ -282,3 +282,11 @@ export async function askJson(path, signal) {
     return null;
   } catch (_) { return null; }
 }
+
+// setPreference: a preference the server reads too (sharing mode, the
+// collapsed sidebar), kept a year in the cookie name, which the page names
+// for its scheme (hostCookieName in security.go): over https __Host-…,
+// which has to be Secure. value '' clears it.
+export function setPreference(name, value) {
+  document.cookie = `${name}=${value}; path=/; SameSite=Lax; max-age=${value ? 31536000 : 0}${name.startsWith('__Host-') ? '; Secure' : ''}`;
+}

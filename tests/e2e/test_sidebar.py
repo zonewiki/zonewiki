@@ -1,7 +1,7 @@
 """The sidebar (docs/spec/navigation.md, The sidebar): a strip of icons from
 641px, with names from 1024px, the page beside it in what it leaves, at
 every width; the way past it with the keyboard; none before a login, on a
-phone or on paper."""
+phone or on paper; collapsed to the strip, and opened over the page."""
 
 import pytest
 from playwright.sync_api import expect
@@ -132,12 +132,12 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     box = box_of(skip)
     assert box["x"] >= 0 and box["y"] >= 0 and skip.evaluate("el => getComputedStyle(el).clipPath") == "none"
     seen = []
-    for _ in range(9):
+    for _ in range(10):
         page.keyboard.press("Tab")
         seen.append(focused())
-    assert [name for _, name in seen[:3]] == ["Zonewiki home", "Search", "Updates"]
-    assert seen[7][1] == f"{settings.TEST_USER}: account menu", seen
-    assert page.locator(".sidebar .module-link").count() == 4 and all("module-link" in cls for cls, _ in seen[3:7]), seen
+    assert [name for _, name in seen[:4]] == ["Zonewiki home", "Sidebar", "Search", "Updates"]
+    assert seen[8][1] == f"{settings.TEST_USER}: account menu", seen
+    assert page.locator(".sidebar .module-link").count() == 4 and all("module-link" in cls for cls, _ in seen[4:8]), seen
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), seen    # then the page
     # The link past it: the next Tab is in the page.
     skip.focus()
@@ -310,3 +310,237 @@ def test_a_phones_bell_and_user_button_stand_below_a_notice(new_page, wiki, monk
     phone.goto(f"/page/{DEEP}")
     notice = box_of(phone.locator(".wiki-notice"))
     assert _on_the_row(phone, notice["y"] + notice["height"])[0] == 2
+
+
+# ── Collapsed, and opened over the page ──────────────────────────────────────
+
+def _button(page):
+    return page.get_by_role("button", name="Sidebar", exact=True)
+
+
+def _nav_cookie(page):
+    return [c["value"] for c in page.context.cookies() if c["name"].endswith("zone-nav")]
+
+
+def _opened_over(page):
+    """Opens it with its button: over the page, which stays where it is."""
+    before = box_of(page.locator(".top-bar"))
+    _button(page).click()
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+    expect(_button(page)).to_be_focused()
+    assert box_of(page.locator(".sidebar"))["width"] == WIDE
+    assert box_of(page.locator(".top-bar")) == before
+
+
+def _is_closed(page):
+    expect(_button(page)).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(".sidebar-backdrop")).to_be_hidden()
+    assert box_of(page.locator(".sidebar"))["width"] == STRIP
+
+
+def test_collapsed_it_is_a_strip_on_every_page_after(page, wiki, new_page):
+    _sidebar_wiki(page, wiki)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto("/page/main/garden")
+    button, side = _button(page), page.locator(".sidebar")
+    expect(button).to_have_attribute("aria-expanded", "true")
+    assert box_of(side)["width"] == WIDE
+    expect(side.locator(".zone-build")).to_be_visible()
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "false")
+    assert box_of(side)["width"] == STRIP and _nav_cookie(page) == ["1"]
+    expect(page.locator(".sidebar-backdrop")).to_be_hidden()
+    expect(side.locator(".zone-build")).to_be_hidden()      # the ? dialog has it
+    # The next page is drawn so by the server: with the scripts not there
+    # yet, and nothing moves once they are.
+    page.route("**/*.js*", lambda route: route.abort())
+    page.goto("/tasks", ready=False, settled=False)
+    assert page.locator("html").get_attribute("class") == "nav-collapsed"
+    assert box_of(side, moving=True)["width"] == STRIP
+    expect(button).to_have_count(0)
+    search = box_of(page.locator(".top-search"), moving=True)
+    page.unroute("**/*.js*")
+    page.goto("/tasks")
+    expect(button).to_be_visible()
+    assert box_of(page.locator(".top-search")) == search
+    # Every width leaves the page its room.
+    for url in ("/page/main/garden", "/tasks?list=shop", "/edit/main/garden"):
+        page.goto(url)
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": 900})
+            still(page)
+            _room(page, width, STRIP)
+    # b opens it, and it stays open.
+    page.goto("/page/main/garden")
+    page.keyboard.press("b")
+    expect(button).to_have_attribute("aria-expanded", "true")
+    assert box_of(side)["width"] == WIDE and _nav_cookie(page) == []
+    page.reload()
+    assert box_of(side)["width"] == WIDE
+
+
+def test_without_scripts_it_goes_by_width_and_has_no_button(new_page, wiki):
+    page = new_page(java_script_enabled=False, viewport={"width": 800, "height": 700})
+    page.goto("/login", ready=False, settled=False)   # no page code runs to be ready
+    page.context.add_cookies([{"name": "zone-nav", "value": "1", "url": page.url}])
+    for width in (800, 1440):       # collapsed before
+        page.set_viewport_size({"width": width, "height": 700})
+        page.goto("/page/main/index", ready=False, settled=False)
+        assert box_of(page.locator(".sidebar"), moving=True)["width"] == STRIP
+        expect(page.locator(".sidebar-toggle")).to_be_hidden()
+    page.context.clear_cookies(name="zone-nav")
+    page.goto("/page/main/index", ready=False, settled=False)
+    assert box_of(page.locator(".sidebar"), moving=True)["width"] == WIDE
+    expect(page.locator(".sidebar-toggle")).to_be_hidden()
+
+
+@pytest.mark.parametrize("how", ["Escape", "click", "focus", "button", "b", "wider"])
+def test_opened_over_the_page_it_closes(page, wiki, how):
+    wiki.write("main/garden", "# Garden\n\nSee [the beds](/page/main/beds).\n")
+    page.set_viewport_size({"width": 800, "height": 700})
+    page.goto("/page/main/garden")
+    expect(_button(page)).to_have_attribute("aria-expanded", "false")
+    _opened_over(page)
+    # The names, the account's and the build too, as where it has its room.
+    assert box_of(page.locator(".sidebar .module-label").first)["width"] > 20
+    assert page.locator(".top-user").evaluate("el => getComputedStyle(el, '::after').content").startswith(f'"{settings.TEST_USER}"')
+    expect(page.locator(".sidebar .zone-build")).to_be_visible()
+    if how == "click":
+        # On a link of the page: it isn't followed.
+        link = box_of(page.get_by_role("link", name="the beds"))
+        page.mouse.click(max(link["x"] + link["width"] / 2, WIDE + 20), link["y"] + link["height"] / 2)
+    elif how == "focus":
+        page.locator(".top-user").focus()
+        expect(_button(page)).to_have_attribute("aria-expanded", "true")
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.querySelector('main').contains(document.activeElement)")
+    elif how == "button":
+        _button(page).click()
+    elif how == "wider":
+        page.set_viewport_size({"width": 1100, "height": 700})
+        expect(page.locator(".sidebar-backdrop")).to_be_hidden()
+        expect(_button(page)).to_have_attribute("aria-expanded", "true")    # beside the page now
+        page.set_viewport_size({"width": 800, "height": 700})
+    else:
+        page.keyboard.press(how)
+    _is_closed(page)
+    if how in ("Escape", "button", "b"):
+        expect(_button(page)).to_be_focused()
+    assert page.url.endswith("/page/main/garden") and _nav_cookie(page) == []
+
+
+def test_a_menu_opened_from_it_is_not_leaving_it(page, wiki):
+    page.set_viewport_size({"width": 800, "height": 700})
+    page.goto("/page/main/index")
+    _opened_over(page)
+    user, menu = page.locator(".top-user"), page.locator(".module-menu:not(.spaces-menu)")
+    user.click()
+    expect(menu).to_be_visible()
+    m, u = box_of(menu), box_of(user)
+    assert abs(m["x"] - u["x"]) <= 4 and m["y"] + m["height"] <= u["y"], (m, u)
+    assert menu.evaluate("""el => { const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("b")                       # the menu's keyboard now
+    page.keyboard.press("Escape")                  # the menu first
+    expect(menu).to_be_hidden()
+    expect(user).to_be_focused()
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape")
+    _is_closed(page)
+    # Its Search opens the dialog, and closes it.
+    _opened_over(page)
+    page.locator(".top-search").click()
+    expect(page.locator("#search-modal")).to_be_visible()
+    _is_closed(page)
+
+
+def test_it_opens_over_the_selection_bar_which_takes_no_click(page, wiki):
+    make_list(page, "garden")
+    for title in ("Order seeds", "Dig the bed"):
+        page.request.post("/api/tasks", data={"title": title, "list": "garden", "start_date": "2020-01-01"})
+    page.set_viewport_size({"width": 660, "height": 700})
+    page.goto("/tasks?list=garden&view=open")
+    page.locator(".task-item .task-title").first.click()
+    page.locator(".task-item .task-title").last.click(modifiers=["Shift"])
+    bar = page.locator(".tasks-selbar")
+    expect(bar).to_be_visible()
+    b = box_of(bar)
+    assert b["x"] < WIDE, b
+    _opened_over(page)
+    on_top = lambda x: page.evaluate(  # noqa: E731
+        "([x, y]) => document.elementFromPoint(x, y).closest('.sidebar, .sidebar-backdrop, .tasks-selbar').classList[0]", [x, b["y"] + b["height"] / 2])
+    assert (on_top(WIDE - 10), on_top(WIDE + 10)) == ("sidebar", "sidebar-backdrop")
+    page.keyboard.press("Escape")                   # the sidebar, not the selection
+    _is_closed(page)
+    expect(bar).to_be_visible()
+
+
+def test_beside_the_preview_it_opens_over_the_page(page, wiki):
+    _sidebar_wiki(page, wiki)
+    page.request.post("/admin/wiki/editor", form={"editor": "markdown"})
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto("/edit/main/garden")
+    preview = page.locator(".preview-pane")
+    if preview.is_hidden():
+        page.keyboard.press("F2")
+    expect(preview).to_be_visible()
+    _is_closed(page)
+    _opened_over(page)
+    assert _nav_cookie(page) == []
+    page.keyboard.press("Escape")
+    _is_closed(page)
+    # Without the preview it has its room again, and says so.
+    page.keyboard.press("F2")
+    expect(preview).to_be_hidden()
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+
+
+def test_b_does_nothing_where_it_is_not_the_sidebars(new_page, wiki):
+    wiki.write("main/garden", "# Garden\n\nWords.\n\n## Beds\n\nMore.\n")
+    page = new_page(viewport={"width": 1440, "height": 900})
+    page.goto("/page/main/garden")
+    collapsed = page.locator("html.nav-collapsed")
+    page.keyboard.press("p")
+    slides = page.locator(".presentation-overlay")
+    expect(slides).to_be_visible()
+    page.keyboard.press("b")
+    page.keyboard.press("Escape")
+    expect(slides).to_have_count(0)
+    page.keyboard.press("?")
+    expect(page.locator("#shortcuts-modal")).to_be_visible()
+    page.keyboard.press("b")
+    page.keyboard.press("Escape")
+    expect(page.locator("#shortcuts-modal")).to_be_hidden()
+    page.keyboard.press("Control+p")               # typed
+    page.keyboard.press("b")
+    expect(page.locator("#modal-filter")).to_have_value("b")
+    page.keyboard.press("Escape")
+    expect(page.locator("#search-modal")).to_be_hidden()
+    expect(page.locator("#modal-filter")).not_to_be_focused()
+    expect(collapsed).to_have_count(0)
+    page.keyboard.press("b")
+    expect(collapsed).to_have_count(1)
+    # A page before a login, and a phone: no button, no room, nothing to press.
+    page.request.post("/logout")
+    page.goto("/login")
+    expect(page.locator(".sidebar-toggle, .sidebar-backdrop, html.nav-collapsed")).to_have_count(0)
+    form = box_of(page.locator(".login-form"))
+    assert abs(form["x"] + form["width"] / 2 - 720) < 1, form
+    phone = new_page(viewport=PHONE)
+    phone.goto("/login")
+    phone.context.add_cookies([{"name": "zone-nav", "value": "1", "url": phone.url}])
+    phone.goto("/page/main/garden")
+    phone.keyboard.press("b")
+    expect(phone.locator(".sidebar-toggle, .sidebar-backdrop")).to_have_count(2)
+    expect(phone.locator(".sidebar-toggle:visible, .sidebar-backdrop:visible, .sidebar.over")).to_have_count(0)
+    assert phone.evaluate("getComputedStyle(document.body).paddingInlineStart") == "0px"
+
+
+def test_forced_colours_show_the_focus_on_its_button(page, wiki):
+    page.set_viewport_size({"width": 800, "height": 700})
+    page.goto("/page/main/index")
+    page.emulate_media(forced_colors="active")
+    page.keyboard.press("Tab")
+    _button(page).focus()
+    assert _button(page).evaluate("el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth]; }") == ["double", "5px"]

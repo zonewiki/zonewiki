@@ -599,7 +599,7 @@ function searchHighlightBar(article, params, marks, terms) {
   // In the capture phase, so n doesn't also reach a task list embed's "new task",
   // nor this Esc its "clear the selection": the first Esc clears only the highlights.
   const onKey = e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .presentation-overlay')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .presentation-overlay, .sidebar.over')) return;
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     if (e.key === 'n' || e.key === 'N') {
       e.preventDefault();

@@ -23,7 +23,13 @@ A viewer has neither.
 If you're in one space, its line carries the space's title and goes to its home page.
 In several, the line says **Spaces** and opens a menu of them, the ones you opened last first, ending with **All your spaces**.
 
-In a narrow window, and beside the editor's preview, the sidebar is a strip of icons: point at one to see its name.
+The button beside the logo, or `b`, collapses the sidebar to a strip of icons, and opens it again.
+Zonewiki remembers it in this browser.
+Point at an icon to see its name.
+
+In a narrow window, and beside the editor's preview, the sidebar is always the strip.
+The button then opens it over the page: `Esc` or a click beside it closes it.
+
 With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
 On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
 
@@ -132,6 +138,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 |------|------|
 | `Ctrl+P` | Search pages |
 | `?` or `Ctrl+/` | Show the shortcuts |
+| `b` | Collapse or open the [sidebar](#the-sidebar) |
 | `S` (Shift+s) | Sharing mode on and off |
 | `g` then `h` | Go to the home page |
 | `g` then `n` | Go to Notes |

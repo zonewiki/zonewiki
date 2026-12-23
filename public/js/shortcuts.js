@@ -3,6 +3,7 @@ import { tasksLinkHref, openDefaultTask, openNewNote, toggleSharing } from './ac
 import { openSearchModal } from './search.js';
 import { editorSurface, togglePreview } from './editor.js';
 import { foldAll } from './fold.js';
+import { toggleSidebar } from './sidebar.js';
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
@@ -145,6 +146,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'z' && !document.querySelector('.presentation-overlay')) {
     foldAll();
   }
+
+  // B — collapse / open the sidebar
+  if (e.key === 'b' && !e.repeat) toggleSidebar();
 
   // P — enter presentation mode
   if (e.key === 'p') {

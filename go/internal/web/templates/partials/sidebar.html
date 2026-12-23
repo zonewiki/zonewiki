@@ -1,5 +1,6 @@
 {{- /* The sidebar at the window's left (style.css, Sidebar), from 641px: the
-    logo, with 🌐 beside it where remote access is on, Search, Updates with
+    logo, with 🌐 beside it where remote access is on, the button that
+    collapses and opens it (js/sidebar.js shows it), Search, Updates with
     how many things are new, a line per module (moduleLinks), then the
     places: Spaces, for who is in a made space, and Private; at its foot the
     button that opens the user menu (modules.html module_menu), or a public
@@ -9,12 +10,13 @@
     logo in the breadcrumb; of the sidebar they show Updates' bell and the
     user button, or Sign in, at the right end of the breadcrumb's row
     (style.css): these stay its own children. Before it a link past it, for
-    the keyboard; after it the menus Spaces and Private open. */ -}}
+    the keyboard; after it what covers the page while it is open over it, and
+    the menus Spaces and Private open. */ -}}
 {{define "sidebar" -}}
 {{- $app := .AppName -}}
 <a class="skip-link" href="#the.page">Skip to the page</a>
-<nav class="sidebar module-switch" aria-label="{{$app}}">
-<div class="sidebar-top"><a href="/" class="sidebar-home" title="Home" aria-label="{{$app}} home">{{template "icon_zone"}}<span class="sidebar-label">{{$app}}</span></a>{{if .AllowRemote}}{{template "remote_badge"}}{{end}}</div>
+<nav class="sidebar module-switch" aria-label="{{$app}}" id="the.sidebar">
+<div class="sidebar-top"><a href="/" class="sidebar-home" title="Home" aria-label="{{$app}} home">{{template "icon_zone"}}<span class="sidebar-label">{{$app}}</span></a>{{if .AllowRemote}}{{template "remote_badge"}}{{end}}<button type="button" class="sidebar-toggle" aria-label="Sidebar" title="Sidebar (b)" aria-controls="the.sidebar" hidden>{{template "icon_sidebar"}}</button></div>
 <button type="button" class="top-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="sidebar-label" aria-hidden="true">Search</span><kbd class="top-search-key" aria-hidden="true">Ctrl P</kbd></button>
 {{- /* js/chrome.js keeps the number. */}}
 {{- if .Updates}}
@@ -44,6 +46,7 @@
 {{- end}}{{end}}
 {{template "zone_build" .}}
 </nav>
+<div class="sidebar-backdrop" hidden></div>
 {{- template "module_menus" .ModuleLinks}}
 {{- end}}
 

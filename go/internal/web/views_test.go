@@ -200,7 +200,8 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 // plain name. Each scheme reads only its own name, but for sharing mode:
 // over https with no __Host- cookie, a plain one at 1 (any of them) still
 // turns it on, so a planted cookie can only turn sharing on, never off.
-// The page names the cookie for the browser's script (data-sharing-cookie).
+// The page names the cookie for the browser's script (data-sharing-cookie,
+// and data-nav-cookie, the collapsed sidebar's).
 func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 	ask := func(https bool, cookies string) *http.Request {
 		r := httptest.NewRequest("GET", "/tasks", nil)
@@ -294,6 +295,9 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		sv.NewHandler().ServeHTTP(w, r)
 		if attr := `data-sharing-cookie="` + prefix + sharingCookie + `"`; w.Code != http.StatusOK || !strings.Contains(w.Body.String(), attr) {
 			t.Errorf("https %v: status %d, page without %s", https, w.Code, attr)
+		}
+		if attr := `data-nav-cookie="` + prefix + navCookie + `"`; !strings.Contains(w.Body.String(), attr) {
+			t.Errorf("https %v: page without %s", https, attr)
 		}
 		// Sharing mode on from a plain cookie alone is carried over to the
 		// __Host- one over https, for the script to turn off; nothing to

@@ -302,7 +302,7 @@ The server marks the matching `.module-link`s `aria-current="page"` (`moduleLink
 ### The sidebar
 
 The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki; the phone's tab bar is Modules) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
-From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
+From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`), and under it, where the names show, the build (`.zone-build`; elsewhere the `?` dialog has it).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
 Its modules and places are what `moduleLinks` gives and nothing else: once per view, in `page`.
@@ -311,15 +311,33 @@ Its modules and places are what `moduleLinks` gives and nothing else: once per v
 |---|---|
 | to 640px | none: the tab bar at the bottom (Action bar, below), the logo at the breadcrumb's start, and at the top row's right end the bell and the user button, or Sign in (Top actions, below) |
 | 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners, the initial or Sign in's icon at the foot |
-| from 1024px | 14.5rem, with the names |
+| from 1024px | 14.5rem, with the names; the strip once it is collapsed |
 | the editor with its preview beside it, below 1600px | the strip, so the text and the preview (at least 20rem) have the room |
 
-**CSS alone decides**: `--nav-w` on `:root` is its width, `body` is padded by it and `main` centres in the rest, so every view stands beside it alike and nothing moves after the first paint.
+**CSS alone decides**, by the window and by the class the server puts on `<html>` for a collapsed one: `--nav-w` on `:root` is its width, `body` is padded by it and `main` centres in the rest, so every view stands beside it alike and nothing moves after the first paint.
 Its look goes by its own width, not the window's (`container: nav / inline-size`): the strip is the base, the names come in `@container nav (min-width: 12rem)`.
 It is `position: fixed` from under a notice to the window's foot and scrolls on its own; print has none, and no room for it.
 The menus of Spaces and Private (`module_menus`, `.spaces-menu`) stand right after its `nav`, not in it: a size container would place their fixed boxes, and **Tab** from an open one closes it and goes on to the page.
 
 **"Skip to the page"** (`.skip-link`) is the first thing Tab reaches from 641px, and shows only then: it leads past the sidebar to the top bar (`#the.page`, an id no heading's can be).
+
+#### Collapsing the sidebar
+
+The **Sidebar** button after the logo, or **b**, collapses the sidebar to the strip and opens it again (`js/sidebar.js`; `aria-expanded` says whether the names show).
+What it does depends on whether there is room for the names beside the page, which the script asks the stylesheet (`--nav-fits` on `:root`), so no width is written twice:
+
+| Room | Windows | The button |
+|---|---|---|
+| yes | from 1024px, but not beside the editor's preview below 1600px | the page moves, and every page after is drawn the same way |
+| no | the rest from 641px | the sidebar opens **over the page** (`.sidebar.over`), which stays where it is; nothing is remembered |
+
+- **Remembered** in the cookie `zone-nav` (`navCookie`; The preference cookies in `docs/spec/security.md`): `1` while it is collapsed, cleared when it is opened.
+  The server reads it and puts `nav-collapsed` on `<html>`, so the first paint is right.
+- **Over the page** it covers what is fixed there (the selection bar), with a backdrop (`.sidebar-backdrop`) that takes every click beside it; menus and dialogs open over it.
+  **Esc** closes it (the focus goes to the button), so do a click beside it, the focus going elsewhere, and a window wide enough.
+  A menu opened from it isn't elsewhere: Esc closes the menu first, then the sidebar.
+- **b** does nothing while you type, in a presentation, or with a dialog or a menu open.
+- Without scripts the button stays hidden and the sidebar goes by the window's width and the cookie; a page before a login has neither button nor class, a phone shows neither.
 
 ### The breadcrumb
 
@@ -794,6 +812,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **Ctrl/⌘+B / I / K** | editor | Bold / italic / link (see Formatting bar) |
 | **Ctrl/⌘+Shift+X** | editor | Toggle checkbox on current line |
 | **Ctrl/⌘+Delete** | page view | Delete current page (confirmation dialog) |
+| **b** | anywhere with the sidebar | Collapse or open the sidebar (see Collapsing the sidebar) |
 | **Shift+S** | anywhere | Sharing mode on/off (see Sharing mode) |
 | **e** | page view | Navigate to edit mode |
 | **]** / **[** | page view | Next / previous section (`##`/`###`); see Next and previous section, below |

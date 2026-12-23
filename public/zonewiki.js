@@ -12,6 +12,7 @@ import './js/search.js';      // search modal and preview, Notes filter, search 
 import './js/actions.js';     // new note / page / task, action bar, sharing mode
 import './js/pagemenu.js';    // the page's ⋯ menu and its dialogs
 import './js/listsrow.js';    // the Tasks page's row of lists: More, its filter, dragging the pills
+import './js/sidebar.js';     // collapsing the sidebar, opening it over the page
 import './js/shortcuts.js';   // keyboard shortcuts
 import './js/editor.js';      // the editor
 import './js/page.js';        // the page view: checkboxes, task chips, tables

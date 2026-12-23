@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -41,7 +43,7 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|sidebar-places|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
-		_, after, ok := strings.Cut(body, `<nav class="sidebar module-switch" aria-label="Zonewiki">`)
+		_, after, ok := strings.Cut(body, `<nav class="sidebar module-switch" aria-label="Zonewiki" id="the.sidebar">`)
 		if !ok {
 			t.Errorf("%q has no sidebar", c.who)
 			continue
@@ -155,6 +157,57 @@ func TestTheSidebarSaysThatRemoteAccessIsOn(t *testing.T) {
 		}
 		if n := strings.Count(do("", "GET", "/welcome/none", nil).Body.String(), `class="remote-badge"`); n != want {
 			t.Errorf("remote access %v: %d on a page before a login", on, n)
+		}
+	}
+}
+
+// A browser whose sidebar is collapsed (zone-nav at 1, by its scheme's name
+// alone) gets every page with the class the stylesheet makes a strip of,
+// beside sharing mode's; nothing else in the cookie does, and none of it is
+// on the page. A page before a login has no sidebar to collapse.
+func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
+	wk, _ := brokenPastWeb(t)
+	bob := gateSession(t, wk, "bob")
+	h := web(wk).NewHandler()
+	for _, c := range []struct {
+		https       bool
+		cookies     string
+		path, class string
+	}{
+		{false, "zone-nav=1", "/page/main/p", ` class="nav-collapsed"`},
+		{false, "zone-nav=1; zone-sharing=1", "/page/main/p", ` class="sharing nav-collapsed"`},
+		{false, "zone-sharing=1", "/page/main/p", ` class="sharing"`},
+		{false, "zone-nav=1", "/edit/main/p", ` class="nav-collapsed"`},
+		{false, "zone-nav=1", "/login", ""},
+		{false, "zone-nav=planted1", "/page/main/p", ""},
+		{false, "zone-nav=", "/page/main/p", ""},
+		{false, "__Host-zone-nav=1", "/page/main/p", ""},
+		{true, "__Host-zone-nav=1", "/page/main/p", ` class="nav-collapsed"`},
+		{true, "zone-nav=1", "/page/main/p", ""},
+	} {
+		r := httptest.NewRequest("GET", c.path, nil)
+		r.Host = "localhost:5000"
+		if c.https {
+			r.Header.Set("X-Forwarded-Proto", "https")
+		}
+		r.Header.Set("Cookie", c.cookies)
+		if c.path != "/login" {
+			session := *bob
+			session.Name = sessionCookieName(r)
+			r.AddCookie(&session)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		tag := regexp.MustCompile(`<html[^>]*>`).FindString(w.Body.String())
+		class := regexp.MustCompile(` class="[^"]*"`).FindString(tag)
+		if w.Code != http.StatusOK || class != c.class {
+			t.Errorf("https %v, %q, %s: status %d, %s, want%s", c.https, c.cookies, c.path, w.Code, tag, c.class)
+		}
+		if named := strings.Contains(tag, "data-nav-cookie="); named != (c.path != "/login") {
+			t.Errorf("%s names the cookie: %v", c.path, named)
+		}
+		if strings.Contains(w.Body.String(), "planted") {
+			t.Errorf("%q is on the page", c.cookies)
 		}
 	}
 }
