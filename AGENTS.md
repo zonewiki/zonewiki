@@ -124,8 +124,9 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 ## Tests
 
 **Test narrowly while building, fully before landing.**
-While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, the guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
+While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, package main's guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
 The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed; a change lands only after they pass.
+A break of export, format or adopt by a change in a lower package shows there, not in `quick`, which runs package main's other tests only when it is changed or named.
 Don't run the full suite before starting (main passed it) or after every edit.
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor**: `./run.sh test` fails when the keyword ranking finds less, or more, than `tests/retrieval/floors.json` says; raise the floor with a gain in the same commit, never tune the sample wiki to a question (The retrieval floor in `docs/spec/testing.md`).

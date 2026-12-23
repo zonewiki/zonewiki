@@ -1028,7 +1028,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // by it (a group's people and its link to the pages, to who is in the
 // group), to the person signed in, by a session: no connection's token
 // reaches it.
-// TestWhatIsTheirsIsAskedInOnePlace (asker_test.go) holds the narrower rule
+// TestWhatIsTheirsIsAskedInOnePlace (asker_guard_test.go) holds the narrower rule
 // with fewer exceptions: the settings are asked with an asker's name only
 // in the lines it lists.
 //

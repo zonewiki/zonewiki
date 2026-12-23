@@ -576,12 +576,14 @@ case "${1:-up}" in
     # only after ./run.sh test. ./run.sh quick [go/PKG…|go/FILE.go…] [tests/FILE…]
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
     # go test's, for a flaky or order-bound test) [-noguards]: without packages or
-    # files, what differs from main (committed or not) picks them, and the
-    # root package, where the guards live, comes with any change to go/,
-    # docs/ or public/. Whenever Go packages are tested, the root package's
-    # tests run too, whole (not narrowed by -run): a guard a change breaks
-    # shows while building, not first at the join. -noguards, only with -run
-    # and not with the root package named, leaves them out. No test lock: it is
+    # files, what differs from main (committed or not) picks them, the root
+    # package where a file of its own does. Any change to go/, docs/ or
+    # public/, and any Go package tested, brings the root's guards, by their
+    # names (scripts/guardnames.sh), not narrowed by -run: a guard a change
+    # breaks shows while building. The root's other tests (export, format,
+    # adopt) run at the join unless it is named or changed. -noguards, only
+    # with -run and not with the root package named, leaves the guards out.
+    # No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
     # so an unchanged package isn't tested again; scripts/gocache.sh caps it.
@@ -617,24 +619,25 @@ case "${1:-up}" in
       [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
       ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
     fi
+    guards=
     if [[ -z $named ]]; then
       # A failed git is an error, never "nothing changed".
       base=$(git merge-base HEAD main) || { echo "./run.sh quick: no merge base with main; name what to check." >&2; exit 1; }
       # --no-renames: a moved file names the package it left too.
       changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") &&
         untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard) || exit 1
-      root=
       while IFS= read -r f; do
         case "$f" in
           # The package a file is part of (a template or testdata too): the
           # nearest folder up that still has Go files, the root left to root.
-          go/go.mod|go/go.sum) root=1 pkgs+=(./...) ;;
+          go/go.mod|go/go.sum) pkgs+=(./...) ;;
           go/*)
-            root=1 d=${f%%/testdata/*}
+            d=${f%%/testdata/*}
             [[ $d != "$f" ]] || d=$(dirname "$f")
             while [[ $d == go/* ]] && ! compgen -G "$d/*.go" >/dev/null; do d=$(dirname "$d"); done
-            [[ $d != go/* ]] || pkgs+=("./${d#go/}") ;;
-          docs/*|public/*|zonefiles.go) root=1 ;;
+            [[ $d != go/* ]] && pkgs+=(.) || pkgs+=("./${d#go/}") ;;
+          zonefiles.go) pkgs+=(.) ;;
+          docs/*|public/*) guards=1 ;;
         esac
         case "$f" in
           tests/e2e/*|tests/test_tasks_core.py) ;;
@@ -643,7 +646,6 @@ case "${1:-up}" in
           docs/manual/*) pyargs+=(tests/test_help.py) ;;
         esac
       done < <(printf '%s\n' "$changed" "$untracked" | sort -u)
-      [[ -z $root ]] || pkgs+=(.)
     fi
     # Each package and test file once, in a stable order (no mapfile: bash 3.2).
     # The SQLite store builds only with its tag: checked apart, with it.
@@ -678,17 +680,16 @@ case "${1:-up}" in
     list=$(printf '%s\n' "${pyargs[@]}" | sort -u) pyargs=()
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
     [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
-    if [[ ${#pkgs[@]} -eq 0 && -z $tagged && ${#pyargs[@]} -eq 0 ]]; then
+    # The guards run apart whenever a Go package is tested, unless the run
+    # already has the root package whole (., ./. or ./... without -run).
+    if [[ ${#pkgs[@]} -gt 0 || -n $tagged ]]; then guards=1; fi
+    if [[ -z $gorun ]] && printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; then guards=; fi
+    [[ -z $noguards ]] || guards=
+    if [[ ${#pkgs[@]} -eq 0 && -z $tagged && -z $guards && ${#pyargs[@]} -eq 0 ]]; then
       say "Nothing to check: no Go package or test file named, and none changed against main."
       exit 0
     fi
-    # The guards: the root package whole, unless the run already has it so
-    # (., ./. or ./... without -run).
-    guards=
-    if [[ ${#pkgs[@]} -gt 0 ]] && { [[ -n $gorun ]] || ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; }; then guards=1; fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    if [[ -n $tagged && -z $guards ]] && ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; then guards=1; fi
-    [[ -z $noguards ]] || guards=
     say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${noguards:+, without the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), where set.
@@ -725,8 +726,10 @@ case "${1:-up}" in
          (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run "OnEveryStore/^sqlite\$" ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGEVERY) || note "go test -tags sqlitestore -run OnEveryStore/^sqlite\$ $QUICK_TAGEVERY"
        fi
        if [ -n "$QUICK_GUARDS" ]; then
-         echo "==> go test . (the guards, whole)" >&2
-         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test .) || note "go test . (the guards)"
+         echo "==> go test . (the guards alone)" >&2
+         # No names is a failed run, never one of every test or none.
+         (names=$(scripts/guardnames.sh) && cd go &&
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -run "$names" .) || note "go test . (the guards)"
        fi
        if [ -n "$QUICK_PYTEST" ]; then
          { '"$API_TESTS"'

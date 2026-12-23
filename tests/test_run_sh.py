@@ -481,6 +481,7 @@ def test_test_vets_and_runs_the_sqlite_tests(sandbox):
             "./internal/content ./internal/mcp ./internal/wiki ./internal/web && ") in run
 
 
+GUARDS_RUN = "go test -run ^(TestHeld)$ ."  # quick's, over _noguards_stubs' one guard
 GUARDS_LEFT_OUT = "In CI the guards are left out"
 
 
@@ -488,8 +489,8 @@ def _test_stubs(sandbox, tmp_path, go_files):
     """test's commands run for real on stub tools, over a go/ of go_files."""
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
-    for name in ("guardnames.sh", "faultpointtests.sh"):
-        shutil.copy(REPO / "scripts" / name, repo / "scripts")
+    shutil.copy(REPO / "scripts" / "faultpointtests.sh", repo / "scripts")
+    (repo / "go" / "a_guard_test.go").unlink()
     for name in ("owncoverage.sh", "released-modules.sh"):
         (repo / "scripts" / name).write_text("#!/bin/sh\nexit 0\n")
         (repo / "scripts" / name).chmod(0o755)
@@ -540,7 +541,11 @@ def test_the_guards_names_are_told_from_every_other_test():
     r = _guardnames()
     assert r.returncode == 0, r.stderr
     names = re.fullmatch(r"\^\((Test\w+(?:\|Test\w+)*)\)\$\n", r.stdout).group(1).split("|")
-    assert "TestNoFunctionGetsLonger" in names and "TestNoTemplateTextSpellsAFolderUnderSpaces" in names
+    assert "TestNoFunctionGetsLonger" in names and "TestAskersAreMadeInFewPlaces" in names
+    # A test of package main that reads the source is a guard, and in a file
+    # named so: quick would leave it out otherwise.
+    for f in (REPO / "go").glob("*_test.go"):
+        assert f.name.endswith("_guard_test.go") or not re.search(r'"go/(ast|parser)"|packagePaths\(', f.read_text()), f.name
     store = "".join(p.read_text() for p in (REPO / "go" / "internal" / "store").glob("formatguard*_test.go"))
     product = re.findall(r"^func (Test\w+)\(", store, re.M)
     assert product and not set(product) & set(names)
@@ -667,8 +672,38 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
+    # The root's guards by name, not the package whole: no file of it changed.
+    assert "-e QUICK_GUARDS=1 " in run
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
+
+
+@pytest.mark.parametrize("changed,packages,guards", [
+    ("go/main.go", ".", ""), ("go/testdata/a.txt", ".", ""), ("zonefiles.go", ".", ""),
+    ("go/internal/wiki/wiki.go", "./internal/wiki", "1"), ("docs/spec/a.md", "", "1"), ("public/a.css", "", "1")])
+def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, changed, packages, guards):
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
+    (repo / changed).parent.mkdir(parents=True, exist_ok=True)
+    if changed.endswith(".go"):
+        (repo / changed).write_text("package x\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "main")
+    (repo / changed).write_text("package x // changed\n")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert f"-e QUICK_PKGS={packages} -e " in run and f"-e QUICK_GUARDS={guards} -e " in run
+
+
+def test_quick_fails_where_the_guards_cant_be_named(sandbox, tmp_path):
+    # Never on with an empty pattern, which go test takes for every test.
+    repo, env, log = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    (repo / "go" / "a_guard_test.go").unlink()
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "go test . (the guards)" in r.stderr, r.stderr
+    assert not [c for c in stub_log.read_text().splitlines() if c.startswith("go test") and c.endswith(" .")]
 
 
 def test_quick_checks_the_sqlite_store_apart_with_its_tag(sandbox):
@@ -740,7 +775,9 @@ def _noguards_stubs(repo, env, tmp_path):
     (tmp_path / "bin" / "podman").write_text(RUNNING_ENGINE)
     (repo / "go").mkdir()
     (repo / "scripts").mkdir(exist_ok=True)
-    shutil.copy(REPO / "scripts" / "gocache.sh", repo / "scripts")
+    for name in ("gocache.sh", "guardnames.sh"):
+        shutil.copy(REPO / "scripts" / name, repo / "scripts")
+    (repo / "go" / "a_guard_test.go").write_text("package main\n\nfunc TestHeld(t *testing.T) {\n}\n")
     stub_log = tmp_path / "stub.log"
     return {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": "nothing fails",
             "GOCACHE": str(tmp_path / "gocache")}, stub_log
@@ -759,7 +796,7 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     assert tests == ["go test ./internal/pages ./internal/wiki",
                      "go test -tags sqlitestore -run SQLite ./internal/pages ./internal/wiki",
                      "go test -tags sqlitestore -run OnEveryStore/^sqlite$ ./internal/pages",
-                     "go test .", "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto tests/test_x.py"], tests
+                     GUARDS_RUN, "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto tests/test_x.py"], tests
     assert "==> failed:\n  go test ./internal/pages ./internal/wiki\n" in r.stderr
     assert r.stderr.count("\n  go test") == 1
     # All green: quick passes.
@@ -780,7 +817,7 @@ def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path):
         calls = stub_log.read_text().splitlines()
         assert "go vet ./internal/wiki" in calls and "go test -run Move ./internal/wiki" in calls
         assert "go test -tags sqlitestore -run Move ./internal/wiki" in calls
-        assert ("go test ." in calls) == guards, calls
+        assert (GUARDS_RUN in calls) == guards, calls
         first = next(l for l in r.stderr.splitlines() if l.startswith("==> A quick check"))
         assert ("without the guards" in first) == (not guards), first
         last = r.stderr.splitlines()[-1]
