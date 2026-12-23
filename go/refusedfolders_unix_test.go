@@ -261,7 +261,9 @@ func refusedRun(t *testing.T, kind, dir, door string) (int, string) {
 	if listens {
 		return 0, ""
 	}
-	return cmd.ProcessState.ExitCode(), words.String() + errs.String()
+	// what a test binary built with -cover adds of its own as it exits
+	said := strings.ReplaceAll(errs.String(), "warning: GOCOVERDIR not set, no coverage data emitted\n", "")
+	return cmd.ProcessState.ExitCode(), words.String() + said
 }
 
 // refusedSnapshot: every file, folder and link in dir with what it holds.
