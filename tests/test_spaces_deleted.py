@@ -11,6 +11,7 @@ import re
 import pytest
 
 from tests import layout, settings
+from tests import said as say
 from tests.conftest import HOST
 from tests.test_private_spaces_own import make as make_private
 from tests.test_spaces_own import USERS, body, confirmed_of, garden, make, page, set_members, sign_in, space_file, until, wiki, write_space  # noqa: F401
@@ -123,10 +124,10 @@ def test_an_admin_is_told_name_and_owner_alone(client, closed, monkeypatch):
     assert "Delete the private space journal of alice for good?" in seen[1]
     without_alice(client, monkeypatch)
     assert until(lambda: offers(client, HOME))
-    text = page(client)
+    text = say.signs(page(client))
     rows = re.findall(r'<li data-private-space="[^"]*" data-owner="alice">.*?</li>', text, re.S)
     words = [" ".join(re.sub(r"<[^>]+>", " ", row).split()) for row in rows]
-    assert words == ["🔒 home of alice (removed) Delete for good…", "🔒 journal private space of alice (removed) Delete for good…"]
+    assert words == ["[private] home of alice (removed) Delete for good…", "[private] journal private space of alice (removed) Delete for good…"]
     seen.append(text)
     for route, word, name in ((JOURNAL, "journal", "The private space journal of alice"), (HOME, "alice", "The home of alice")):
         text = body(client.post(route, headers=HOST))

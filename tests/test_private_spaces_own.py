@@ -97,9 +97,9 @@ def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client,
     done = step(client, "alice", "end", "Close your private space Diary? Everything in it is kept, but nobody can open it, you included")
     assert done.headers["Location"] == "/spaces?done=ended"
     assert (wiki / layout.member_list("~alice/journal")).read_text() == "title = Diary\nended = yes\n"
-    page = body(client.get("/spaces?done=ended", headers=HOST))
+    page = say.signs(body(client.get("/spaces?done=ended", headers=HOST)))
     assert "Closed the space." in page and 'id="private-spaces"' not in page
-    assert re.search(r'🔒 Diary <span class="user-you">\(journal\)</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
+    assert re.search(r'\[private\] Diary <span class="user-you">\(journal\)</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
     assert (wiki / f"{day}.md").exists() and client.get(f"/page/{day}", headers=HOST).status_code == 404
     again = client.post("/spaces/private/alice/journal/end", headers=HOST)
     assert "Diary" in body(again) and again.status_code == 403

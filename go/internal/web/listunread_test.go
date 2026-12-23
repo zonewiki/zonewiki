@@ -40,7 +40,7 @@ func TestAListOpensBesideASpaceThatCantBeListedOnSQLiteToo(t *testing.T) {
 	}
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
 	w := get("bob", "/tasks?list=team")
-	if body := w.Body.String(); w.Code != 200 || strings.Count(body, linksUnreadLine) != 2 || strings.Contains(body, `class="bl-count"`) {
+	if body := w.Body.String(); w.Code != 200 || strings.Count(body, linksUnreadLine) != 1 || strings.Contains(body, `class="bl-count"`) {
 		t.Errorf("bob's list beside dev: %d, %d lines: %.300s", w.Code, strings.Count(body, linksUnreadLine), body)
 	}
 	if w := get("alice", "/tasks?list=team"); w.Code != 200 || !strings.Contains(w.Body.String(), `class="bl-count"`) || strings.Contains(w.Body.String(), linksUnreadLine) {

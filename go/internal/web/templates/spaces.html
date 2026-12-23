@@ -248,7 +248,7 @@
   {{- range .Ended}}{{template "ended" (dict "S" . "Deletes" (index $.Deletes .Name))}}{{end}}
   {{- range .EndedOwn}}
   <li data-private-space="{{.Name}}">
-    <span class="group-name">🔒 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>
     </form>
@@ -261,7 +261,7 @@
   {{- end}}
   {{- range .EndedOthers}}
   <li data-private-space="{{.Name}}" data-owner="{{.User}}">
-    <span class="group-name">🔒 {{.Name}}</span>
+    <span class="group-name">{{template "sign_private"}} {{.Name}}</span>
     <span class="group-who"><span class="user-you">private space of {{.User}}</span></span>
     <form method="post" action="/spaces/private/{{.User}}/{{.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>
@@ -275,7 +275,7 @@
   {{- end}}
   {{- range .Removed}}
   <li data-private-space="{{.Name}}" data-owner="{{.User}}">
-    <span class="group-name">🔒 {{if .Name}}{{.Name}}{{else}}home of {{.User}}{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} {{if .Name}}{{.Name}}{{else}}home of {{.User}}{{end}}</span>
     <span class="group-who"><span class="user-you">{{if .Name}}private space of {{.User}} {{end}}(removed)</span></span>
     <form method="post" action="/spaces/private/{{.User}}{{with .Name}}/{{.}}{{end}}/delete" class="space-delete">
       <button type="submit" class="btn btn-danger">Delete for good…</button>

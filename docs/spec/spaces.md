@@ -334,7 +334,7 @@ Its name stays taken meanwhile.
 
 | | Its user | An admin | Anyone else |
 |-|----------|----------|-------------|
-| Sees under Closed | its title and name | its name and whose it is: "🔒 journal, private space of alice" | nothing |
+| Sees under Closed | its title and name | its name and whose it is: a lock, "journal, private space of alice" | nothing |
 | Closes it | yes | no: an open one isn't there for them | no |
 | Reopens it | yes | yes, for its user alone | no |
 | Deletes it for good (A space deleted for good, below) | yes | yes | no |
