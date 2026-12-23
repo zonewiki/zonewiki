@@ -328,6 +328,9 @@ func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
 	}
 }
 
+// cloneStill: user asks still, once the body is read (Clone's again).
+func cloneStill(user Asker) func() (Asker, bool) { return func() (Asker, bool) { return user, true } }
+
 // cloneRunRead: a pack request that tells whether it was read.
 type cloneRunRead struct{ read bool }
 
@@ -361,7 +364,7 @@ func TestCloneRunsOnlyWhenJudged(t *testing.T) {
 			if pack {
 				body = req
 			}
-			ans, n, err := ac.Clone(context.Background(), c.user, c.key, body, &out)
+			ans, n, err := ac.Clone(context.Background(), c.user, c.key, body, cloneStill(c.user), &out)
 			if !reflect.DeepEqual(ans, c.want) {
 				t.Errorf("%s at %q (pack %v): %+v, want %+v", c.who, c.key, pack, ans, c.want)
 			}
@@ -386,7 +389,7 @@ func (cloneUnreadable) Read([]byte) (int, error) { return 0, errCloneUnreadable 
 func TestCloneUnreadablePackRunsNothing(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	var out bytes.Buffer
-	ans, n, err := ac.Clone(context.Background(), AsUser("bob"), "dev", cloneUnreadable{}, &out)
+	ans, n, err := ac.Clone(context.Background(), AsUser("bob"), "dev", cloneUnreadable{}, nil, &out)
 	if ans.Verdict != Clones || !errors.Is(err, errCloneUnreadable) || n != 0 || out.Len() != 0 {
 		t.Errorf("an unreadable pack request: %+v %d %v %q", ans, n, err, out.String())
 	}
@@ -414,7 +417,7 @@ func TestCloneIsJudgedAgainOnceItsBodyCame(t *testing.T) {
 			bob, came := AsUser("bob"), false
 			bob.Since = ac.Settings()
 			var out bytes.Buffer
-			ans, n, err := ac.Clone(t.Context(), bob, "dev", cloneAwaited{func() { came = true; writeSpace(t, ac, "dev", c.file) }}, &out)
+			ans, n, err := ac.Clone(t.Context(), bob, "dev", cloneAwaited{func() { came = true; writeSpace(t, ac, "dev", c.file) }}, cloneStill(bob), &out)
 			if !came {
 				t.Fatal("the body wasn't read")
 			}

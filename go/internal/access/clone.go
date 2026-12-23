@@ -82,9 +82,11 @@ func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 // store runs only once the judge (clonesStore) says Clones for this user
 // and key; for any other answer nothing is read or written, and the door
 // answers by it. A pack that can't be read is the error, nothing written.
-// The judge is asked again once pack is read, which may come slowly: a
-// space closed or a member taken off meanwhile is not there.
-func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, pack io.Reader, out io.Writer) (CloneAnswer, int64, error) {
+// The judge is asked again once pack is read, which may come slowly, for
+// who again says asks then (ok false: no one any more, their token gone;
+// asked for a pack alone): a space closed, a member taken off or a token
+// replaced meanwhile is not there.
+func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, pack io.Reader, again func() (user Asker, ok bool), out io.Writer) (CloneAnswer, int64, error) {
 	ans := ac.clonesStore(user, key)
 	if ans.Verdict != Clones {
 		return ans, 0, nil
@@ -96,6 +98,10 @@ func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, p
 	body, err := io.ReadAll(pack)
 	if err != nil {
 		return ans, 0, err
+	}
+	user, ok := again()
+	if !ok {
+		return CloneAnswer{}, 0, nil
 	}
 	if ans = ac.clonesStore(user, key); ans.Verdict != Clones {
 		return ans, 0, nil

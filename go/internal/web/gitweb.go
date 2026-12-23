@@ -89,7 +89,9 @@ func (s *gitSlots) take(user string) (free func(), ok bool) {
 // the route (gitRoute); then the judge and the store's run in one call
 // (Access.Clone), answered by its verdict and the run's end; a pack's
 // request first has its body unpacked (gitBody) and takes a slot
-// (gitSlots: 429 while none is free; an advertisement takes none).
+// (gitSlots: 429 while none is free; an advertisement takes none), and has
+// its token asked again once the body is read (Clone's again): one gone
+// meanwhile gets the not-there twin.
 // Whatever isn't a clone of a space the asker clones is the not-there
 // twin (gitNotThere), byte for byte the same; a space they are in that is
 // closed is told why in git's words (gitRefused). No answer is kept;
@@ -124,7 +126,8 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	}
 	out := newGitFlusher(w, pack)
 	start := sv.wk.Store.Now()
-	ans, n, err := sv.wk.Access.Clone(r.Context(), userOf(r), key, body, out)
+	again := func() (asker.Asker, bool) { user, _, _, ok := sv.tokenAsker(gitToken(r)); return user, ok }
+	ans, n, err := sv.wk.Access.Clone(r.Context(), userOf(r), key, body, again, out)
 	switch ans.Verdict {
 	case access.Clones:
 		if (pack || err != nil) && !errors.Is(err, errGitBodyBroken) {
@@ -227,27 +230,32 @@ func gitEnded(w http.ResponseWriter, out *gitFlusher, n int64, err error) {
 	}
 }
 
-// gitAsker: r as the asker the token it carries gives (tokenAsker), as
-// Basic auth's password (git asks for a user name too, which isn't read)
-// or as a bearer token. No Authorization: 401, not counted (a client
+// gitToken: the token r carries, as Basic auth's password (git asks for a
+// user name too, which isn't read) or as a bearer token; "" none.
+func gitToken(r *http.Request) string {
+	if _, password, basic := r.BasicAuth(); basic {
+		return password
+	}
+	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(bearer)
+}
+
+// gitAsker: r as the asker the token it carries (gitToken) gives
+// (tokenAsker). No Authorization: 401, not counted (a client
 // finding out how to sign in); a wrong token: the same 401, counted on
 // mcpThrottle by client as at /mcp, and 429 while the client waits. A
 // session cookie is never read here. ok false: answered.
 func (sv *Server) gitAsker(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-	auth := r.Header.Get("Authorization")
-	if auth == "" {
+	if r.Header.Get("Authorization") == "" {
 		gitUnauthorized(w)
 		return r, false
 	}
-	given := ""
-	if _, password, basic := r.BasicAuth(); basic {
-		given = password
-	} else if bearer, ok := strings.CutPrefix(auth, "Bearer "); ok {
-		given = strings.TrimSpace(bearer)
-	}
 	user, via := asker.Asker{}, ""
 	ok, wait := sv.mcpThrottle.Try(sv.wk.Store, sv.clientKey(r), "", func() (ok bool) { // a token names no account
-		user, via, _, ok = sv.tokenAsker(given)
+		user, via, _, ok = sv.tokenAsker(gitToken(r))
 		return ok
 	})
 	if wait > 0 {

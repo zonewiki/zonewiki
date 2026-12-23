@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
 
@@ -329,4 +330,26 @@ func gitLimitsStalled(t *testing.T, addr, body string) {
 	if got, _ := io.ReadAll(w.Body); strings.Contains(string(got), "NAK") {
 		t.Errorf("the stalled body's answer: %d %q", w.StatusCode, got)
 	}
+}
+
+// A pack whose token was replaced, or whose connection was revoked, while
+// its request's body was awaited isn't sent: the answer is the not-there
+// twin, as for a space closed meanwhile.
+func TestGitDoorPackOfATokenNoMoreIsNotThere(t *testing.T) {
+	d := gitDoorWiki(t)
+	body, _ := gitLimitsWant(t, d, "dev")
+	twin := d.do("POST", "/git/nope/git-upload-pack", "alice-read", gitDoorPackType, body)
+	tokens, id, err := d.wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitLimitsPacked(t, "a connection's held pack", gitLimitsHeld(t, d, "dev", tokens.Access)())
+	revoked := gitLimitsHeld(t, d, "dev", tokens.Access)
+	if n, err := d.wk.Access.RevokeGrants(func(g access.Grant) bool { return g.ID == id }); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	gitDoorSame(t, "a revoked connection's held pack", revoked(), twin)
+	replaced := gitLimitsHeld(t, d, "dev", "alice-token")
+	d.wk.Store.Settings().Users["alice"].MCPToken = people.HashToken("another")
+	gitDoorSame(t, "a replaced token's held pack", replaced(), twin)
 }
