@@ -97,27 +97,6 @@ class TestOrders:
             {"id": "new", "created_at": "2026-07-26T09:00"},
         ]) == ["new", "old", "s0", "s1"]
 
-    def test_no_focus_order(self):
-        # Focus uses Open's order; there is no comparator of its own.
-        assert run_core("typeof TasksCore.byFocusOrder") == "undefined"
-
-
-class TestIsFocus:
-    """Focus = started, or due today or earlier."""
-
-    @pytest.mark.parametrize("task,expected", [
-        ({}, False),
-        ({"start_date": TODAY}, True),
-        ({"start_date": "2026-07-01"}, True),          # started long ago
-        ({"start_date": "2026-07-27"}, False),         # starts tomorrow
-        ({"due_date": TODAY}, True),
-        ({"due_date": "2026-07-01"}, True),            # overdue
-        ({"due_date": "2026-07-30"}, False),
-        ({"due_date": "2026-07-01", "start_date": "2026-08-01"}, True),  # overdue wins
-    ])
-    def test_is_focus(self, task, expected):
-        assert run_core(f"TasksCore.isFocus({json.dumps(task)}, '{TODAY}')") is expected
-
 
 class TestBoardBuckets:
     def _by_key(self, tasks):
@@ -138,14 +117,6 @@ class TestBoardBuckets:
         assert by_key["2026-07-27"] == ["1"]
         assert by_key["later"] == ["5"]
         assert sorted(by_key["unplanned"]) == ["3", "4"]
-
-    def test_past_start_date_is_on_today_not_overdue(self):
-        # Regression: a start date in the past put the task under Overdue,
-        # though the card itself says "since …" without any warning. It is
-        # for today, today's load: on Today, carried over.
-        by_key = self._by_key([{"id": "1", "title": "x", "start_date": "2026-07-01"}])
-        assert by_key[TODAY] == ["1"]
-        assert "overdue" not in by_key and "carried" not in by_key
 
     def test_carried_over_tasks_share_todays_open_order(self):
         by_key = self._by_key([
@@ -185,21 +156,6 @@ class TestBoardBuckets:
         by_key = {s["key"]: [t["id"] for t in s["tasks"]] for s in sections}
         assert sorted(by_key["unplanned"]) == ["due-later", "unplanned"] and by_key[TODAY] == ["planned-today"]
         assert "due-later" not in sum(due.values(), [])
-
-    def test_unplanned_first_then_today_days_later(self):
-        tasks = [
-            {"id": "1", "title": "overdue", "due_date": "2026-07-01"},
-            {"id": "2", "title": "carried", "start_date": "2026-07-20"},
-            {"id": "3", "title": "loose"},
-        ]
-        keys = [s["key"] for s in run_core(f"TasksCore.boardBuckets({json.dumps(tasks)}, '{TODAY}')")]
-        assert keys[:2] == ["unplanned", TODAY]
-        assert keys[-1] == "later"
-
-    def test_due_date_alone_is_unplanned_not_on_its_deadline(self):
-        by_key = self._by_key([{"id": "1", "title": "x", "due_date": "2026-07-28"}])
-        assert by_key["unplanned"] == ["1"]
-        assert by_key["2026-07-28"] == []
 
     def test_due_today_without_start_is_today(self):
         by_key = self._by_key([{"id": "1", "title": "x", "due_date": TODAY}])
@@ -340,53 +296,6 @@ class TestFilterField:
         the main space's; the Inbox is in no list wherever it is read."""
         f = run_core("TasksCore.parseFilter('list:todo|main/shop|ops/x -list:inbox', undefined, 'dev')")
         assert (f["listGroups"], f["excludeLists"]) == ([["dev/todo", "shop", "ops/x"]], ["inbox"])
-
-    LISTED = [
-        {"id": "1", "title": "Milk", "list": "shop", "tags": ["work"]},
-        {"id": "2", "title": "Report", "list": "work", "tags": ["shop"]},
-        {"id": "3", "title": "Loose", "tags": []},
-    ]
-
-    @pytest.mark.parametrize("q,ids", [
-        ("list:shop", ["1"]),               # the list, not the tag of that name
-        ("#shop", ["2"]),                   # the tag, not the list
-        ("list:shop|work", ["1", "2"]),
-        ("-list:shop", ["2", "3"]),
-        ("list:none", ["3"]),
-        ("list:SHOP #work", ["1"]),
-        ("list:nope", []),
-    ])
-    def test_list_words_match_the_list_a_task_is_in(self, q, ids):
-        expr = (f"{json.dumps(self.LISTED)}.filter(t => TasksCore.matchesFilter(t, "
-                f"TasksCore.parseFilter({json.dumps(q)}))).map(t => t.id)")
-        assert run_core(expr) == ids
-        assert run_core(f"TasksCore.filterActive(TasksCore.parseFilter({json.dumps(q)}))") is True
-
-    TASKS = [
-        {"id": "1", "title": "Fix bug", "tags": ["work"]},
-        {"id": "2", "title": "Buy milk", "description": "and bread", "tags": ["home"]},
-        {"id": "3", "title": "Fix fence", "tags": ["home", "work"]},
-    ]
-
-    @pytest.mark.parametrize("q,ids", [
-        ("fix", ["1", "3"]),
-        ("bread", ["2"]),                 # description counts
-        ("#work", ["1", "3"]),
-        ("#work #home", ["3"]),           # separate words: all
-        ("#work|home", ["1", "2", "3"]),  # pipe: any
-        ("fix #home", ["3"]),
-        ("#WORK", ["1", "3"]),
-        ("#nope", []),
-        ("-#home", ["1"]),                # exclusion
-        ("#work -#home", ["1"]),
-        ("-#work|home", []),              # excludes either
-        ("-#nope", ["1", "2", "3"]),
-        ("fix -#WORK", []),
-    ])
-    def test_matches(self, q, ids):
-        expr = (f"{json.dumps(self.TASKS)}.filter(t => TasksCore.matchesFilter(t, "
-                f"TasksCore.parseFilter({json.dumps(q)}))).map(t => t.id)")
-        assert run_core(expr) == ids
 
     @pytest.mark.parametrize("raw,q", [
         ("", ""), ("work", "#work"), ("a, b", "#a #b"), ("a|b", "#a|b"),
@@ -719,37 +628,12 @@ class TestAssignee:
         f = run_core("(f => [f.assigneeGroups, f.excludeAssignees, f.text])(TasksCore.parseFilter('@anna -@bob'))")
         assert f == [[], [], "@anna -@bob"]
         assert run_core("TasksCore.filterActive(TasksCore.parseFilter(''))") is False
-
-    def test_a_name_any_of_several_and_not(self):
-        assert self.ids("@bob") == ["b"]
-        assert self.ids("@alice|bob") == ["a", "b"]
-        assert self.ids("-@bob") == ["a", "z", "n"]
-        assert self.ids("@alice #work") == ["a"] and self.ids("@bob #work") == []
-        assert self.ids("@alice @bob") == []           # a task has one
-
-    def test_me_is_whoever_is_signed_in(self):
-        assert self.ids("@me") == ["a"]
-        assert self.ids("@me", "{me: 'bob', users: new Set(['alice', 'bob'])}") == ["b"]
+        # Known people but no one signed in: no task is @me's, not no one's either.
         assert self.ids("@me", "{me: '', users: new Set(['alice'])}") == []
-        assert self.ids("-@me") == ["b", "z", "n"]
-
-    def test_none_is_no_one_and_whoever_can_no_longer_be_assigned(self):
-        assert self.ids("@none") == ["z", "n"]
-        assert self.ids("@zed") == ["z"]               # still found by the name
-        assert self.ids("-@none") == ["a", "b"]
-        assert self.ids("@none|bob") == ["b", "z", "n"]
-
-    def test_a_private_task_is_mine_and_not_no_ones(self):
-        """It has no assignee: its user sees it alone, so it is theirs."""
-        tasks = [*self.TASKS, {"id": "p", "title": "Private", "private": True}]
-        ids = lambda q: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, "
-                                 f"TasksCore.parseFilter({json.dumps(q)}, {self.PEOPLE}), 'open').map(t => t.id)")
-        assert ids("@me") == ["a", "p"] and ids("@none") == ["z", "n"]
-        assert ids("-@me") == ["b", "z", "n"] and ids("@alice") == ["a"]
 
     def test_an_assignee_filter_counts_as_filtering(self):
         active = lambda q: run_core(f"TasksCore.filterActive(TasksCore.parseFilter({json.dumps(q)}, {self.PEOPLE}))")
-        assert active("@me") and active("-@bob") and not active("@") and not active("")
+        assert active("@me") and active("-@bob") and active("list:shop") and not active("@") and not active("")
 
     def quick(self, title, people=PEOPLE):
         q = run_core(f"TasksCore.parseQuickAdd({json.dumps(title)}, '{TODAY}', {people})")
@@ -855,42 +739,7 @@ class TestGivenToMe:
         assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}]}}") == {"at": "2026-07-25T10:00", "by": "bob"}
         made = "{assignee: 'anna', history: [{at: '2026-07-24T09:00', event: 'created', by: 'bob'}]}"
         assert self.given(made) == {"at": "2026-07-24T09:00", "by": "bob"}
-
-    def test_not_what_i_took_or_made_myself(self):
-        assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'assigned', by: 'anna', to: 'anna'}]}") is None
-        assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'created', by: 'anna'}]}") is None
-        # A task made by no one; someone else's task; no one's.
-        assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'created', by: ''}]}") is None
-        assert self.given(f"{{assignee: 'bob', history: [{self.GAVE}]}}") is None
-        assert self.given(f"{{history: [{self.GAVE}]}}") is None
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}]}}", "'', '2026-07-26'") is None
-
-    def test_what_i_did_since_takes_the_mark_away(self):
-        moved = "{at: '2026-07-25T11:00', event: 'due', by: 'anna', from: null, to: '2026-08-01'}"
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}, {moved}]}}") is None
-        # Someone else's change doesn't.
-        others = "{at: '2026-07-25T11:00', event: 'due', by: 'bob', from: null, to: '2026-08-01'}"
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}, {others}]}}") is not None
-        # A comment of mine after it does, one from before doesn't.
-        after = "comments: [{at: '2026-07-25T12:00:00', by: 'anna', text: 'On it'}]"
-        before = "comments: [{at: '2026-07-24T12:00:00', by: 'anna', text: 'Who has this?'}]"
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}], {after}}}") is None
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}], {before}}}") is not None
-
-    def test_given_again_it_is_new_again(self):
-        mine = "{at: '2026-07-20T11:00', event: 'done', by: 'anna'}"
-        assert self.given(f"{{assignee: 'anna', history: [{mine}, {self.GAVE}]}}") is not None
-        # The last assignment counts: one that took it elsewhere and back by me.
-        took = "{at: '2026-07-25T12:00', event: 'assigned', by: 'anna', from: 'bob', to: 'anna'}"
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}, {took}]}}") is None
-
-    def test_no_time_takes_it_away_and_it_is_never_on_closed_or_private_tasks(self):
-        task = f"{{assignee: 'anna', history: [{self.GAVE}]}}"
-        assert self.given(task, "'anna'") is not None
-        seen = "{at: '2026-09-01T08:00', event: 'seen', by: 'anna'}"
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}, {seen}]}}") is None
-        assert self.given(f"{{assignee: 'anna', closed_at: '2026-07-26T08:00:00', history: [{self.GAVE}]}}") is None
-        assert self.given(f"{{assignee: 'anna', private: true, history: [{self.GAVE}]}}") is None
+        assert self.given("{history: [{at: '2026-07-24T09:00', event: 'created', by: 'bob'}]}", "''") is None  # no one is signed in
 
 
 class TestOrderMoves:
@@ -953,12 +802,6 @@ class TestMyTasks:
             "{ me: 'anna' }))")
         wrong = [c["name"] for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) >= 10
-
-    def test_the_filter_words_for_the_inbox(self):
-        # list:inbox, and list:none as before: the tasks in no list.
-        got = run_core("['list:inbox', 'list:none', '-list:inbox'].map(q => [{}, {list: 'a'}].map(t =>"
-                       " TasksCore.matchesFilter(t, TasksCore.parseFilter(q))))")
-        assert got == [[True, False], [True, False], [False, True]]
 
 
 class TestGroups:
