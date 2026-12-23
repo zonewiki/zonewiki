@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -78,6 +79,43 @@ func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 	mcpSQLiteSays(t, "history", out, err, "Versions of main/notes")
 	if strings.Contains(out, "deleted") {
 		t.Errorf("history of a page there says it is deleted: %.300q", out)
+	}
+}
+
+// On a SQLite wiki, whose one store is the whole wiki, the tools print a
+// version without a store: a page's history and the wiki-wide rows,
+// restore_page likewise, which takes it so.
+func TestOnSQLiteTheToolsPrintVersionsWithoutAStore(t *testing.T) {
+	_, tl := mcpOnSQLite(t, nil)
+	alice := access.AsUser("alice")
+	for _, text := range []string{"# P\n", "# P\n\nmore\n"} {
+		args := storeReadsArgs("slug", "main/p", "content", text)
+		args["overwrite"] = json.RawMessage("true")
+		if out, err := writeHeld(tl, (*Tools).writePage, args, "", alice); err != nil {
+			t.Fatalf("write_page: %v (%.200q)", err, out)
+		}
+	}
+	page, err := tl.history(storeReadsArgs("slug", "main/p"), "", alice)
+	rows := regexp.MustCompile(`(?m)^(\S+) \| `).FindAllStringSubmatch(page, -1)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("history of main/p: %v, %d versions, want 2: %s", err, len(rows), page)
+	}
+	wide, err := tl.history(storeReadsArgs(), "", alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if !strings.Contains(wide, " | "+row[1]+" | ") {
+			t.Errorf("the wiki's history doesn't name %s as the page's does: %s", row[1], wide)
+		}
+	}
+	first := rows[1][1] // the newest is first
+	restored, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "main/p", "version", first), "", alice)
+	mcpSQLiteSays(t, "restore_page", restored, err, "as of version "+first+" (")
+	for name, out := range map[string]string{"history of main/p": page, "history": wide, "restore_page": restored} {
+		if strings.Contains(out, "@") {
+			t.Errorf("%s prints a version with a store: %s", name, out)
+		}
 	}
 }
 

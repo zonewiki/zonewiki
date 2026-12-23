@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -33,7 +32,7 @@ func TestAMovedPageNeverTakesTheFileAFirstWordNames(t *testing.T) {
 		"[d](</uploads/dev/My Deck.pdf)":                       {"[d](</uploads/dev/My Deck.pdf)", false},
 	} {
 		wk := wikitest.New(t, map[string]string{"dev/c": text + "\n", "ops/o": "# O\n"})
-		d := &linksDoors{t: t, l: place.SpaceStores, wk: wk}
+		d := &linksDoors{t: t, wk: wk}
 		wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:ops")
 		wk.Store.Settings().BaseURL = "https://wiki.example.org"
 		d.h = web(wk).NewHandler()

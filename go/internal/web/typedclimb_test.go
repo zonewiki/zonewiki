@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"zonewiki/internal/place"
 )
 
 // typedClimbSaid: the words a door refuses a typed name with that slugs
@@ -22,7 +20,7 @@ func typedClimbSaid(typed string) string {
 // the path, and moves nothing: never slugged into another folder (x/../g
 // as x/g).
 func TestFolderMoveRefusesATypedClimb(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/f/c": "# C\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/f/c": "# C\n"})
 	for _, typed := range []string{"x/../g", "./g", ".. /g", "!!!"} {
 		w := d.do("alice", "POST", "/move-folder/"+d.rel("dev", "f"), url.Values{"space": {"dev"}, "path": {typed}})
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), typedClimbSaid(typed)) {
@@ -40,7 +38,7 @@ func TestFolderMoveRefusesATypedClimb(t *testing.T) {
 // (its space with no path, or no space and its folder as the path): the
 // view opens again with the refusal and nothing is moved.
 func TestFolderMoveRefusesTheMainSpacesTop(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"main/notes/c": "# C\n"})
+	d := linksDoorsWiki(t, map[string]string{"main/notes/c": "# C\n"})
 	for _, c := range [][2]string{{"main", ""}, {"main", " / "}, {"", ""}, {"", "main"}, {"", "main/"}, {"", "main/!!!"}} {
 		w := d.do("alice", "POST", "/move-folder/main/notes", url.Values{"space": {c[0]}, "path": {c[1]}})
 		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != "/folder/main/notes?move_to=" {
@@ -54,7 +52,7 @@ func TestFolderMoveRefusesTheMainSpacesTop(t *testing.T) {
 // and say why: a new page is a 400 saying so, a rename goes back to its
 // dialog, which says it, nothing renamed.
 func TestPageDoorsWriteNothingOfATypedClimb(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n"})
 	for _, typed := range []string{"ops/../dev/d", "dev/./d", "!!!", "dev/!!!", "~/alice/home/-/", "~alice/x"} {
 		if w := d.do("alice", "POST", "/new", url.Values{"slug": {typed}}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), typedClimbSaid(typed)) {
 			t.Errorf("new page %q: %d %q %q, want a 400 saying %s", typed, w.Code, w.Header().Get("Location"), w.Body.String(), typedClimbSaid(typed))

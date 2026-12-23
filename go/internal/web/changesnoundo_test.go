@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"zonewiki/internal/place"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -32,7 +31,7 @@ func changesNoUndoHead(t *testing.T, d *linksDoors, key string) string {
 // both rows to alice without an Undo on either, and offers one for her
 // edit of a page in ops made after.
 func TestChangesNoUndoOnMoveRow(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
 	storetest.GitOn(t, d.wk.Store)
 	if w := linksDoorsMoveConfirmed(d, "dev", "c", "ops"); w.Code != http.StatusFound || d.text("ops", "c") != "# C\n" {
 		t.Fatalf("the move: %d, ops/c %q", w.Code, d.text("ops", "c"))

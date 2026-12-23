@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -23,7 +22,7 @@ import (
 // public wiki, who reads main alone, reads at main/e that it moved to
 // another space, no name of ops's (Changes isn't theirs).
 func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/d": "# D\n", "main/e": "# E\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/d": "# D\n", "main/e": "# E\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "c", "ops"}, {"ops", "d", "dev"}, {"main", "e", "ops"}} {
 		if w := linksDoorsMoveConfirmed(d, m[0], m[1], m[2]); w.Code != http.StatusFound {
@@ -84,7 +83,7 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 // where it wasn't shared, that it was edited, and at dev/r no name of
 // dev/q; Changes has none of the three.
 func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "s", "ops"}, {"ops", "t", "dev"}} {
 		if w := linksDoorsMoveConfirmed(d, m[0], m[1], m[2]); w.Code != http.StatusFound {

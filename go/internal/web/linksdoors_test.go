@@ -1,10 +1,8 @@
 package web
 
-// A page's links through the doors under both layouts (design-6b, 6b5):
-// the marks a page view gives each reader, the offers of a missing link,
-// and what a rename re-points, on a wiki of each layout, the twins
-// side by side: the OneStore row is how it was before (a golden that
-// moves is a bug), the SpaceStores row its access answers.
+// A page's links through the doors (design-6b, 6b5): the marks a page
+// view gives each reader, the offers of a missing link, and what a rename
+// re-points.
 
 import (
 	"encoding/json"
@@ -18,68 +16,50 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// linksDoorsLayouts: the layouts each test of this file runs under.
-// SpaceStores alone: New makes a wiki of a repository per space, and
-// the OneStore rows (kept below, on onestore-tests.md) are the old
-// layout's, which no helper makes with pages.
-var linksDoorsLayouts = []place.StoreLayout{place.SpaceStores}
-
-// linksDoors: a wiki under one layout behind its doors (no git unless a
-// test sets it up): alice in
-// dev and ops, bob in none, carol in ops; its spaces main, dev, ops and
-// alice's own (~alice), each a store under SpaceStores.
+// linksDoors: a wiki behind its doors (no git unless a test sets it up):
+// alice in dev and ops, bob in none, carol in ops; its spaces main, dev,
+// ops and alice's own (~alice), each a store.
 type linksDoors struct {
 	t  *testing.T
-	l  place.StoreLayout
 	wk *wiki.Wiki
 	h  http.Handler
 }
 
-// linksDoorsWiki: the wiki under l with texts, by "key/inner" (key main,
+// linksDoorsWiki: the wiki with texts, by "key/inner" (key main,
 // dev, ops or ~alice), each text expanded (expand).
-func linksDoorsWiki(t *testing.T, l place.StoreLayout, texts map[string]string) *linksDoors {
+func linksDoorsWiki(t *testing.T, texts map[string]string) *linksDoors {
 	t.Helper()
-	d := &linksDoors{t: t, l: l}
+	d := &linksDoors{t: t}
 	pages := map[string]string{}
 	for at, text := range texts {
 		key, inner, _ := strings.Cut(at, "/")
 		pages[d.rel(key, inner)] = d.expand(text)
 	}
 	d.wk = wikitest.New(t, pages)
-	if l == place.SpaceStores {
-		wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home")
-	}
+	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home")
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
 	d.h = web(d.wk).NewHandler()
 	return d
 }
 
-// rel: the page inner of the space key, as the layout keeps it.
+// rel: the page inner of the space key.
 func (d *linksDoors) rel(key, inner string) string {
-	switch {
-	case d.l == place.SpaceStores && key == "~alice":
-		return "~/alice/home/" + inner
-	case d.l == place.SpaceStores:
-		return key + "/" + inner
-	case key == "main":
-		return inner
-	case key == "~alice":
-		return "spaces/~/alice/" + inner
+	if key == "~alice" {
+		key = "~/alice/home"
 	}
-	return "spaces/" + key + "/" + inner
+	return key + "/" + inner
 }
 
 var linksDoorsRefRE = regexp.MustCompile(`\{(on:)?([^/}]+)/([^}]*)\}`)
 
 // expand: s with each {key/inner} the page's link from the wiki's top
-// ("/dev/b", "/spaces/dev/b"), each {on:key/inner} its rel as a query
+// ("/dev/b"), each {on:key/inner} its rel as a query
 // value (dev%2Fb).
 func (d *linksDoors) expand(s string) string {
 	return linksDoorsRefRE.ReplaceAllStringFunc(s, func(m string) string {
@@ -116,13 +96,11 @@ func (d *linksDoors) text(key, inner string) string {
 	return string(b)
 }
 
-// The marks of a page view per reader, both layouts: a live link, a
-// missing one with the page as ?on= (under OneStore a bare link from a
-// group's page names the wiki's top: offered in dev, or marked as one
-// that creates a shared page where dev has the page), a link to a page
+// The marks of a page view per reader: a live link, a missing one with
+// the page as ?on=, a link to a page
 // not every reader sees marked for who sees it (👥, 🔒) and its label
 // alone to who doesn't, whether or not the page is there (a missing dev
-// page reads to bob as a hidden one does). Under SpaceStores a bare link
+// page reads to bob as a hidden one does). A bare link
 // is its space's, so dev's [[c]] is dev/c, live; a missing main page
 // from dev is marked as shared.
 func TestLinksDoorsMarksPerReader(t *testing.T) {
@@ -140,88 +118,75 @@ func TestLinksDoorsMarksPerReader(t *testing.T) {
 		`<a href="/page{dev/c}" class="wikilink wikilink-group" title="Links to a page of @dev: others see plain text">devc</a>`,
 		`<a href="/page{dev/none}" class="wikilink wikilink-missing">devnone</a>`,
 		`<a href="/page{~alice/d}" class="wikilink wikilink-private" title="Links to a private page: others see plain text">mine</a>`}
-	devB := map[place.StoreLayout][]string{
-		place.OneStore: {
-			`<a href="/page{main/c}?from=group:dev&amp;on={on:dev/b}" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">c</a>`,
-			`<a href="/page{main/nope}?from=group:dev&amp;on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`},
-		place.SpaceStores: {
-			`<a href="/page{dev/c}" class="wikilink">c</a>`,
-			`<a href="/page{dev/nope}?on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`},
+	devB := []string{
+		`<a href="/page{dev/c}" class="wikilink">c</a>`,
+		`<a href="/page{dev/nope}?on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`}
+	d := linksDoorsWiki(t, texts)
+	want := map[string][]string{
+		"alice main/a": mainA(devLinks...),
+		"bob main/a":   mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
+		"carol main/a": mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
+		"alice dev/b": append(devB, `<a href="/page{main/x}" class="wikilink">mainx</a>`,
+			`<a href="/page{main/gone2}?from=group:dev" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">maingone</a>`,
+			`<a href="/page{ops/o}" class="wikilink wikilink-group" title="Links to a page of @ops: others see plain text">opso</a>`),
 	}
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, texts)
-		want := map[string][]string{
-			"alice main/a": mainA(devLinks...),
-			"bob main/a":   mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
-			"carol main/a": mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
-			"alice dev/b": append(devB[l], `<a href="/page{main/x}" class="wikilink">mainx</a>`,
-				`<a href="/page{main/gone2}?from=group:dev" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">maingone</a>`,
-				`<a href="/page{ops/o}" class="wikilink wikilink-group" title="Links to a page of @ops: others see plain text">opso</a>`),
+	for who, links := range want {
+		user, at, _ := strings.Cut(who, " ")
+		key, inner, _ := strings.Cut(at, "/")
+		got := d.links(user, key, inner)
+		for i := range links {
+			links[i] = d.expand(links[i])
 		}
-		for who, links := range want {
-			user, at, _ := strings.Cut(who, " ")
-			key, inner, _ := strings.Cut(at, "/")
-			got := d.links(user, key, inner)
-			for i := range links {
-				links[i] = d.expand(links[i])
-			}
-			if strings.Join(got, "\n") != strings.Join(links, "\n") {
-				t.Errorf("%v, %s's view of %s:\n got %s\nwant %s", l, user, at, strings.Join(got, "\n     "), strings.Join(links, "\n     "))
-			}
+		if strings.Join(got, "\n") != strings.Join(links, "\n") {
+			t.Errorf("%s's view of %s:\n got %s\nwant %s", user, at, strings.Join(got, "\n     "), strings.Join(links, "\n     "))
 		}
 	}
 }
 
 // A missing link offers a relink (Did you mean) only where RelinkOp would
-// point it: a bare one, of the page's own space under SpaceStores, carries
+// point it: a bare one, of the page's own space, carries
 // the page as ?on=, its editor offers the page of that name alice sees
 // elsewhere, and the relink points the link there. A link from the
 // wiki's top into another space ([[/ops/plan]] from dev) carries no
 // ?on= (mdtext.TopLink), so its editor offers no relink: pointLinksOp
-// leaves such a link be and RelinkOp would refuse. Both layouts alike.
+// leaves such a link be and RelinkOp would refuse.
 func TestLinksDoorsRelinkOnlyWhereRelinkOpActs(t *testing.T) {
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, map[string]string{
-			"dev/b": "# B\n\n[[nope]] [[{ops/plan}|plan]]\n", "ops/nope": "# Nope\n", "dev/plan": "# Plan\n",
-		})
-		links := d.links("alice", "dev", "b")
-		if len(links) != 2 || !strings.Contains(links[0], "on="+d.expand("{on:dev/b}")) || strings.Contains(links[1], "on=") ||
-			!strings.Contains(links[1], `href="`+d.expand("/page{ops/plan}")+`"`) {
-			t.Fatalf("%v: alice's links on dev/b: %q", l, links)
-		}
-		follow := func(href string) string {
-			href = strings.ReplaceAll(href, "&amp;", "&")
-			for i := 0; i < 3; i++ {
-				w := d.do("alice", "GET", href, nil)
-				if w.Code != http.StatusFound {
-					return w.Body.String()
-				}
-				href = w.Header().Get("Location")
+	d := linksDoorsWiki(t, map[string]string{
+		"dev/b": "# B\n\n[[nope]] [[{ops/plan}|plan]]\n", "ops/nope": "# Nope\n", "dev/plan": "# Plan\n",
+	})
+	links := d.links("alice", "dev", "b")
+	if len(links) != 2 || !strings.Contains(links[0], "on="+d.expand("{on:dev/b}")) || strings.Contains(links[1], "on=") ||
+		!strings.Contains(links[1], `href="`+d.expand("/page{ops/plan}")+`"`) {
+		t.Fatalf("alice's links on dev/b: %q", links)
+	}
+	follow := func(href string) string {
+		href = strings.ReplaceAll(href, "&amp;", "&")
+		for i := 0; i < 3; i++ {
+			w := d.do("alice", "GET", href, nil)
+			if w.Code != http.StatusFound {
+				return w.Body.String()
 			}
-			t.Fatalf("%v: %s redirects on", l, href)
-			return ""
+			href = w.Header().Get("Location")
 		}
-		hrefOf := func(link string) string {
-			_, h, _ := strings.Cut(link, `href="`)
-			h, _, _ = strings.Cut(h, `"`)
-			return h
-		}
-		if body := follow(hrefOf(links[0])); !strings.Contains(body, `id="same-name-banner"`) || !strings.Contains(body, `value="`+d.rel("ops", "nope")+`"`) {
-			t.Errorf("%v: the editor of [[nope]] offers no relink to %s: %.2000s", l, d.rel("ops", "nope"), body)
-		}
-		if body := follow(hrefOf(links[1])); strings.Contains(body, `id="same-name-banner"`) {
-			t.Errorf("%v: the editor of %s offers a relink: %.2000s", l, d.rel("ops", "plan"), body)
-		}
-		missing, _, _ := strings.Cut(strings.TrimPrefix(hrefOf(links[0]), "/page/"), "?")
-		w := d.do("alice", "POST", "/relink", url.Values{"on": {d.rel("dev", "b")}, "slug": {missing}, "target": {d.rel("ops", "nope")}})
-		// Written from the top under OneStore bare, as before.
-		want := d.expand("# B\n\n[[{ops/nope}|nope]] [[{ops/plan}|plan]]\n")
-		if l == place.OneStore {
-			want = strings.Replace(want, "[[/", "[[", 1)
-		}
-		if w.Code != http.StatusSeeOther || d.text("dev", "b") != want {
-			t.Errorf("%v: relink: %d, dev/b %q, want %q", l, w.Code, d.text("dev", "b"), want)
-		}
+		t.Fatalf("%s redirects on", href)
+		return ""
+	}
+	hrefOf := func(link string) string {
+		_, h, _ := strings.Cut(link, `href="`)
+		h, _, _ = strings.Cut(h, `"`)
+		return h
+	}
+	if body := follow(hrefOf(links[0])); !strings.Contains(body, `id="same-name-banner"`) || !strings.Contains(body, `value="`+d.rel("ops", "nope")+`"`) {
+		t.Errorf("the editor of [[nope]] offers no relink to %s: %.2000s", d.rel("ops", "nope"), body)
+	}
+	if body := follow(hrefOf(links[1])); strings.Contains(body, `id="same-name-banner"`) {
+		t.Errorf("the editor of %s offers a relink: %.2000s", d.rel("ops", "plan"), body)
+	}
+	missing, _, _ := strings.Cut(strings.TrimPrefix(hrefOf(links[0]), "/page/"), "?")
+	w := d.do("alice", "POST", "/relink", url.Values{"on": {d.rel("dev", "b")}, "slug": {missing}, "target": {d.rel("ops", "nope")}})
+	want := d.expand("# B\n\n[[{ops/nope}|nope]] [[{ops/plan}|plan]]\n")
+	if w.Code != http.StatusSeeOther || d.text("dev", "b") != want {
+		t.Errorf("relink: %d, dev/b %q, want %q", w.Code, d.text("dev", "b"), want)
 	}
 }
 
@@ -230,26 +195,20 @@ func TestLinksDoorsRelinkOnlyWhereRelinkOpActs(t *testing.T) {
 // renamer's own space; in main (bob doesn't see dev) and ops (carol
 // doesn't) the links keep the old address. Where a link follows,
 // everyone who reads it sees the page, so no words are added (keepWords).
-// Both layouts alike; a bare link under OneStore names the wiki's top and
-// stays.
 func TestLinksDoorsRenameFollowsWhereAllSee(t *testing.T) {
 	link := "[[{dev/c}]] [[c]]\n"
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, map[string]string{
-			"dev/c": "# C\n", "main/a": link, "ops/o": link, "~alice/n": link, "dev/b": link,
-		})
-		if w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("dev", "c2")}}); w.Code != http.StatusFound {
-			t.Fatalf("%v: rename: %d %q", l, w.Code, w.Header().Get("Location"))
-		}
-		// Written from the top under OneStore bare, as before; a bare
-		// link of dev's under SpaceStores stays bare.
-		moved := map[place.StoreLayout]string{place.OneStore: "[[spaces/dev/c2]] [[c]]\n", place.SpaceStores: "[[/dev/c2]] [[c2]]\n"}
-		for at, want := range map[string]string{"main/a": d.expand(link), "ops/o": d.expand(link),
-			"~alice/n": strings.Replace(moved[l], "[[c2]]", "[[c]]", 1), "dev/b": moved[l]} {
-			key, inner, _ := strings.Cut(at, "/")
-			if got := d.text(key, inner); got != want {
-				t.Errorf("%v: %s after the rename: %q, want %q", l, at, got, want)
-			}
+	d := linksDoorsWiki(t, map[string]string{
+		"dev/c": "# C\n", "main/a": link, "ops/o": link, "~alice/n": link, "dev/b": link,
+	})
+	if w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("dev", "c2")}}); w.Code != http.StatusFound {
+		t.Fatalf("rename: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	moved := "[[/dev/c2]] [[c2]]\n" // a bare link of dev's stays bare
+	for at, want := range map[string]string{"main/a": d.expand(link), "ops/o": d.expand(link),
+		"~alice/n": strings.Replace(moved, "[[c2]]", "[[c]]", 1), "dev/b": moved} {
+		key, inner, _ := strings.Cut(at, "/")
+		if got := d.text(key, inner); got != want {
+			t.Errorf("%s after the rename: %q, want %q", at, got, want)
 		}
 	}
 }
@@ -267,7 +226,7 @@ func (d *linksDoors) notes(user string, notes, ids []string) []string {
 	d.h.ServeHTTP(w, r)
 	var out struct{ Notes []string }
 	if err := json.Unmarshal(w.Body.Bytes(), &out); w.Code != http.StatusOK || err != nil || len(out.Notes) != len(notes) {
-		d.t.Fatalf("%v: render-notes as %s: %d %v %.300s", d.l, user, w.Code, err, w.Body.String())
+		d.t.Fatalf("render-notes as %s: %d %v %.300s", user, w.Code, err, w.Body.String())
 	}
 	return out.Notes
 }
@@ -276,59 +235,46 @@ func (d *linksDoors) notes(user string, notes, ids []string) []string {
 // resolve from the task's owner's space, as the server looks it up from
 // the id: a shared task's [[x]] is main's x, alice's private task's [[d]]
 // her own d. Bob, who doesn't see her task,
-// gets that note from no space: under SpaceStores its bare link is its
-// label alone, under OneStore the wiki's top, as before.
+// gets that note from no space: its bare link is its label alone.
 func TestLinksDoorsNotesResolveFromTheirTask(t *testing.T) {
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
-		var team, mine *access.Task
-		d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			team = wikitest.NewTask(ph, t, d.wk, "alice", "Sweep", false)
-			mine = wikitest.NewTask(ph, t, d.wk, "alice", "Mine", true)
-		})
-		texts, ids := []string{"[[x]]", "[[d]]"}, []string{team.ID, mine.ID}
-		got := d.notes("alice", texts, ids)
-		if want := d.expand(`href="/page{main/x}"`); !strings.Contains(got[0], want) {
-			t.Errorf("%v: alice's shared note: %s, want %s", l, got[0], want)
-		}
-		wantMine := d.expand(`href="/page{~alice/d}"`)
-		if l == place.OneStore {
-			wantMine = `href="/page/d"` // the top, as before
-		}
-		if !strings.Contains(got[1], wantMine) {
-			t.Errorf("%v: alice's own note: %s, want %s", l, got[1], wantMine)
-		}
-		bob := d.notes("bob", texts, ids)
-		if want := d.expand(`href="/page{main/x}"`); !strings.Contains(bob[0], want) {
-			t.Errorf("%v: bob's shared note: %s, want %s", l, bob[0], want)
-		}
-		if refused := strings.Contains(bob[1], "wikilink-refused") && !strings.Contains(bob[1], "href"); refused != (l == place.SpaceStores) {
-			t.Errorf("%v: alice's note to bob: %s", l, bob[1])
-		}
+	d := linksDoorsWiki(t, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
+	var team, mine *access.Task
+	d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		team = wikitest.NewTask(ph, t, d.wk, "alice", "Sweep", false)
+		mine = wikitest.NewTask(ph, t, d.wk, "alice", "Mine", true)
+	})
+	texts, ids := []string{"[[x]]", "[[d]]"}, []string{team.ID, mine.ID}
+	got := d.notes("alice", texts, ids)
+	if want := d.expand(`href="/page{main/x}"`); !strings.Contains(got[0], want) {
+		t.Errorf("alice's shared note: %s, want %s", got[0], want)
+	}
+	wantMine := d.expand(`href="/page{~alice/d}"`)
+	if !strings.Contains(got[1], wantMine) {
+		t.Errorf("alice's own note: %s, want %s", got[1], wantMine)
+	}
+	bob := d.notes("bob", texts, ids)
+	if want := d.expand(`href="/page{main/x}"`); !strings.Contains(bob[0], want) {
+		t.Errorf("bob's shared note: %s, want %s", bob[0], want)
+	}
+	if refused := strings.Contains(bob[1], "wikilink-refused") && !strings.Contains(bob[1], "href"); !refused {
+		t.Errorf("alice's note to bob: %s", bob[1])
 	}
 }
 
 // A page moved to another space through the rename door, its question
 // answered as the dialog puts it (6b5 review L2): what the mover's
-// readers rule writes (FollowsInto, keepWords), both layouts. Under
-// SpaceStores the move lands across stores as a sequence (4e1), each
+// readers rule writes (FollowsInto, keepWords). The move lands across stores as a sequence (4e1), each
 // store's commit its own paths: the page in ops, gone from dev, the
 // link in ops followed, those in main and dev left as written.
 func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 	link := "[[{dev/c}]]\n"
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
-		storetest.GitOn(t, d.wk.Store)
-		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
-		if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want {
-			t.Errorf("%v: the confirmed move: %d %q, want %s", l, w.Code, got, want)
-		}
-		followed := "[[spaces/ops/c]]\n" // from the wiki's top, as each layout writes it
-		if l == place.SpaceStores {
-			followed = "[[/ops/c]]\n"
-		}
-		linksDoorsTexts(d, map[string]string{"main/a": d.expand(link), "ops/o": followed, "dev/b": d.expand(link), "ops/c": "# C\n", "dev/c": ""})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
+	storetest.GitOn(t, d.wk.Store)
+	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+	if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want {
+		t.Errorf("the confirmed move: %d %q, want %s", w.Code, got, want)
 	}
+	linksDoorsTexts(d, map[string]string{"main/a": d.expand(link), "ops/o": "[[/ops/c]]\n", "dev/b": d.expand(link), "ops/c": "# C\n", "dev/c": ""})
 }
 
 // A move across stores where the stores keep no history (this fixture
@@ -338,7 +284,7 @@ func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 // back to its dialog, which says the refusal (never a server error).
 func TestLinksDoorsMoveAcrossStoresWithoutHistoryRefused(t *testing.T) {
 	link := "[[{dev/c}]]\n"
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "ops/o": link})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": link})
 	w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("ops", "c")}})
 	where := "/page/" + d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c")
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
@@ -360,7 +306,7 @@ func linksDoorsMoveConfirmed(d *linksDoors, key, inner, to string) *httptest.Res
 	w := d.do("alice", "POST", "/rename/"+d.rel(key, inner), form)
 	m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
 	if w.Code != http.StatusFound || m == nil {
-		d.t.Fatalf("%v: the move asks nothing: %d %q", d.l, w.Code, w.Header().Get("Location"))
+		d.t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	form.Set("confirmed", html.UnescapeString(m[1]))
 	return d.do("alice", "POST", "/rename/"+d.rel(key, inner), form)
@@ -372,45 +318,43 @@ func linksDoorsTexts(d *linksDoors, want map[string]string) {
 	for at, text := range want {
 		key, inner, _ := strings.Cut(at, "/")
 		if got := d.text(key, inner); got != text {
-			d.t.Errorf("%v: %s after the move: %q, want %q", d.l, at, got, text)
+			d.t.Errorf("%s after the move: %q, want %q", at, got, text)
 		}
 	}
 }
 
 // Did you mean leaves out a page of the missing link's name in a space
-// the asker can't see (6b5 review L4), both layouts: carol (ops) is
+// the asker can't see (6b5 review L4): carol (ops) is
 // offered no relink for ops/b's [[nope]] where only dev and alice's
 // personal space have a nope; alice, who sees dev, is offered dev's.
 func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
-	for _, l := range linksDoorsLayouts {
-		d := linksDoorsWiki(t, l, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
-		for _, c := range []struct {
-			user   string
-			offers bool
-		}{{"carol", false}, {"alice", true}} {
-			links := d.links(c.user, "ops", "b")
-			if len(links) != 1 || !strings.Contains(links[0], "on=") {
-				t.Fatalf("%v: %s's links on ops/b: %q", l, c.user, links)
+	d := linksDoorsWiki(t, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
+	for _, c := range []struct {
+		user   string
+		offers bool
+	}{{"carol", false}, {"alice", true}} {
+		links := d.links(c.user, "ops", "b")
+		if len(links) != 1 || !strings.Contains(links[0], "on=") {
+			t.Fatalf("%s's links on ops/b: %q", c.user, links)
+		}
+		_, href, _ := strings.Cut(links[0], `href="`)
+		href, _, _ = strings.Cut(href, `"`)
+		href = strings.ReplaceAll(href, "&amp;", "&")
+		var body string
+		for i := 0; i < 3; i++ {
+			w := d.do(c.user, "GET", href, nil)
+			if body = w.Body.String(); w.Code != http.StatusFound {
+				break
 			}
-			_, href, _ := strings.Cut(links[0], `href="`)
-			href, _, _ = strings.Cut(href, `"`)
-			href = strings.ReplaceAll(href, "&amp;", "&")
-			var body string
-			for i := 0; i < 3; i++ {
-				w := d.do(c.user, "GET", href, nil)
-				if body = w.Body.String(); w.Code != http.StatusFound {
-					break
-				}
-				href = w.Header().Get("Location")
-			}
-			banner := strings.Contains(body, `id="same-name-banner"`)
-			if banner != c.offers || banner && !strings.Contains(body, `value="`+d.rel("dev", "nope")+`"`) {
-				t.Errorf("%v: %s offered a relink %v, want %v: %.1500s", l, c.user, banner, c.offers, body)
-			}
-			for _, hidden := range []string{d.rel("~alice", "nope"), d.rel("dev", "nope")} {
-				if !c.offers && strings.Contains(body, `value="`+hidden+`"`) {
-					t.Errorf("%v: %s is offered %s", l, c.user, hidden)
-				}
+			href = w.Header().Get("Location")
+		}
+		banner := strings.Contains(body, `id="same-name-banner"`)
+		if banner != c.offers || banner && !strings.Contains(body, `value="`+d.rel("dev", "nope")+`"`) {
+			t.Errorf("%s offered a relink %v, want %v: %.1500s", c.user, banner, c.offers, body)
+		}
+		for _, hidden := range []string{d.rel("~alice", "nope"), d.rel("dev", "nope")} {
+			if !c.offers && strings.Contains(body, `value="`+hidden+`"`) {
+				t.Errorf("%s is offered %s", c.user, hidden)
 			}
 		}
 	}
@@ -422,7 +366,7 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
 // who doesn't see the old place (carol, not in dev) is told without
 // its name. The folder view says a kept copy in the same fixed words.
 func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
 	storetest.GitOn(t, d.wk.Store)
 	aside := d.wk.Store.StatePath("aside")
 	wikitest.AfterSequenceGain(d.wk, func() error {

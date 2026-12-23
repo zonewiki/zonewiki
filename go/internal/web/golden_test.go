@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -20,6 +21,9 @@ import (
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki/wikitest"
 )
+
+// goldenPageLinkRE: a markdown link to a page by its address.
+var goldenPageLinkRE = regexp.MustCompile(`\]\(/page/([^)])`)
 
 // The text functions' answers on every string in Zonewiki's tests of 2026-10
 // and some edge cases, recorded then from the Python Zonewiki before it was
@@ -129,13 +133,23 @@ func TestGolden(t *testing.T) {
 		check("plain_task_title", text, mdtext.PlainTaskTitle(text), c["plain_task_title"])
 		check("slug_display_name", text, mdtext.SlugDisplayName(text), c["slug_display_name"])
 		targets := []string{}
-		from, _ := place.FromPage(place.OneStore, slug)
-		for s := range pagefiles.PageLinkTargets(text, from, nil) {
-			targets = append(targets, s)
+		from, _ := place.FromPage(place.SpaceStores, "main/"+slug)
+		inMain := goldenPageLinkRE.ReplaceAllString(text, "](/page/main/$1") // recorded on one store, where /page/x was main's x
+		linked := pagefiles.PageLinkTargets(inMain, from, nil)
+		for s := range linked {
+			// Recorded with a wikilink's target its slug alone, not its
+			// name as written beside it.
+			if slug := mdtext.ToSlug(s); slug == s || !linked[slug] {
+				targets = append(targets, strings.TrimPrefix(s, "main/"))
+			}
 		}
 		sort.Strings(targets)
 		check("page_link_targets", text, targets, c["page_link_targets"])
-		check("md_link_misses", text, pages.MdLinkMisses(text, from, func(string) bool { return true }, func(rel string) bool { return rel == "folder/a" || rel == "x" }), c["md_link_misses"])
+		misses := map[string]string{}
+		for link, rel := range pages.MdLinkMisses(inMain, from, func(string) bool { return true }, func(rel string) bool { return rel == "main/folder/a" || rel == "main/x" }) {
+			misses[strings.ReplaceAll(link, "](/page/main/", "](/page/")] = strings.TrimPrefix(rel, "main/")
+		}
+		check("md_link_misses", text, misses, c["md_link_misses"])
 		check("rewrite_page_links", text, wk.Pages.RewritePageLinks(text, "main/folder/a", "main/other/b", "main/"+slug, ""), c["rewrite_page_links"])
 		// Recorded on one store, where /page/x was main/x; on stores per space it
 		// is no page of main's, so its two such cases keep their /page/x.
@@ -153,7 +167,7 @@ func TestGolden(t *testing.T) {
 		check("note_as_section", text, []any{section, tags}, c["note_as_section"])
 		check("promoted_slug", text, mdtext.PromotedSlug("Folder X", text, "2026-01-02"), c["promoted_slug"])
 		check("page_wikilink", text, mdtext.PageWikilink("s", text), c["page_wikilink"])
-		check("note_slug_shape", text, place.OneStore.QuicknoteRE().MatchString(text), c["is_note"]) // recorded before users: the shape alone; IsQuicknote has its own tests
+		check("note_slug_shape", text, place.SpaceStores.QuicknoteRE().MatchString("~/alice/home/"+text), c["is_note"]) // recorded before users: the shape alone; IsQuicknote has its own tests
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
 		check("clean_list", text, nilIfEmpty(tasksyntax.CleanList(text)), c["clean_list"])
 		check("parse_date_word", text, nilIfEmpty(wk.Tasks.ParseDateWord(text, day)), c["parse_date_word"])

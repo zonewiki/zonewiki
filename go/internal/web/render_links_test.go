@@ -121,15 +121,12 @@ func TestRenderLinksRenderFrom(t *testing.T) {
 			t.Errorf("renderFrom(SpaceStores, %+v) = %+v; want %+v", c.o, got, c.want)
 		}
 	}
-	if got, want := renderFrom(place.OneStore, RenderOpts{Folder: "dev/imp"}), place.FromNowhere(place.OneStore); got != want {
-		t.Errorf("renderFrom(OneStore, Folder) = %+v; want %+v", got, want)
-	}
 }
 
 // renderMd from a From handed in (renderMdFrom), under SpaceStores: the
 // text's wikilinks resolve from it and refused hrefs (a markdown link's,
 // a raw HTML one's) have no target; from a page no one's (the zero From)
-// every page's href is refused, though the From says OneStore.
+// every page's href is refused.
 func TestRenderLinksUnderSpaceStores(t *testing.T) {
 	sv, rq := renderLinksWiki(t, nil)
 	text := "[[x]] [out](../../main/x.md) <a href=\"../../main/y\">raw</a> [in](../z.md)\n"

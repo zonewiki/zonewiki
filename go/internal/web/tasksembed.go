@@ -342,10 +342,10 @@ type listChoice struct {
 	// space's name), and what the screen calls that space (SpaceTitle).
 	Space      string `json:"space"`
 	SpaceTitle string `json:"space_title"`
-	// Store: under SpaceStores the key of the space its tasks' texts
-	// resolve their links from (place.OwnerSpace, as a task's "space":
-	// APITask), what a new task's text or one moved to the list completes
-	// from (js/completion.js taskTextPage); none under OneStore.
+	// Store: the key of the space its tasks' texts resolve their links
+	// from (place.OwnerSpace, as a task's "space": APITask), what a new
+	// task's text or one moved to the list completes from
+	// (js/completion.js taskTextPage).
 	Store string `json:"store,omitempty"`
 	// A group's list: the group, and its members, who see it (who of them
 	// its tasks can be given to: WritersSaid, with the people).
@@ -382,14 +382,11 @@ func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following stri
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
-		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(sv.wk.Store.Layout(), l.Owner)}
+		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(l.Owner)}
 }
 
-// listStore: listChoice's Store of a list of owner under l.
-func listStore(l place.StoreLayout, owner taskmodel.Owner) string {
-	if l != place.SpaceStores {
-		return ""
-	}
+// listStore: listChoice's Store of a list of owner.
+func listStore(owner taskmodel.Owner) string {
 	key, _ := place.OwnerSpace(owner)
 	return key
 }

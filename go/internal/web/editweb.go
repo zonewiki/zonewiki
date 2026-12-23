@@ -483,9 +483,6 @@ func (sv *Server) pointMadeLink(ph shared.PagesHeld, r *http.Request, s *pages.E
 	}
 	rq := sv.newReq(r)
 	target := sv.sharedNewOf(rq, link, on)
-	if target == "" && sv.wk.Store.Layout() != place.SpaceStores { // there only a link from the top, shared on purpose, names a shared page
-		target, _ = sv.spaceNewOf(rq, link, on)
-	}
 	if target == "" || target != s.Slug {
 		return false
 	}

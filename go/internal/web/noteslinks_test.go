@@ -38,7 +38,7 @@ func rawJSON6b2c(t *testing.T, v any) json.RawMessage {
 // SpaceStores a bare wikilink is in the task's space, a "/"-led one in
 // the space it names, and a markdown link or a raw HTML href that climbs
 // out of the space has no target; from no space a bare link resolves to
-// nothing; under OneStore every href goes where it always went.
+// nothing.
 func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -48,7 +48,6 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	got := sv.renderNotes(rq, []noteText{
 		{"[[x]] [[/main/w]] [up](../main/y) [in](z) <a href=\"../main/v\">v</a>", dev},
 		{"[[x]] [l](y)", place.FromNowhere(place.SpaceStores)},
-		{"[up](../main/y) <a href=\"../main/v\">v</a>", place.FromNowhere(place.OneStore)},
 	}, true)
 	for _, want := range []string{`href="/page/dev/x`, `href="/page/main/w`, `href="z"`, " up ", ">v</a>"} {
 		if !strings.Contains(got[0], want) {
@@ -62,11 +61,6 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	}
 	if !strings.Contains(got[1], "wikilink-refused") || strings.Contains(got[1], "href") {
 		t.Errorf("from no space, a bare link resolved:\n%s", got[1])
-	}
-	for _, want := range []string{`href="../main/y"`, `href="../main/v"`} {
-		if !strings.Contains(got[2], want) {
-			t.Errorf("under OneStore, %s missing:\n%s", want, got[2])
-		}
 	}
 }
 

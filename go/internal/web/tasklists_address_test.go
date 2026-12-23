@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
@@ -61,14 +60,14 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 	}
 }
 
-// Each list the task app offers says, under SpaceStores, the space its
+// Each list the task app offers says the space its
 // tasks' texts resolve their links from (Store, as a task's "space"), so
 // a new or moved task's text completes from there (completion.js
 // taskTextPage): the main space's list main, dev's dev, alice's own her
-// personal space, a private space's its own; under OneStore none
-// (listStore; a wiki on one store is the old layout's).
+// personal space, a private space's its own
+// (listStore).
 func TestListChoicesSayTheirStore(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, nil)
+	d := linksDoorsWiki(t, nil)
 	alice := access.AsUser("alice")
 	d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.MustList(ph, t, d.wk, "alice", "todo", false)
@@ -97,10 +96,7 @@ func TestListChoicesSayTheirStore(t *testing.T) {
 	if n != len(want) {
 		t.Errorf("choices %s, want %v", js, want)
 	}
-	if got := listStore(place.SpaceStores, taskmodel.PrivateSpaceOwner("alice", "journal")); got != "~/alice/journal" {
+	if got := listStore(taskmodel.PrivateSpaceOwner("alice", "journal")); got != "~/alice/journal" {
 		t.Errorf("a private space's list: store %q", got)
-	}
-	if got := listStore(place.OneStore, taskmodel.PrivateSpaceOwner("alice", "journal")); got != "" {
-		t.Errorf("OneStore: store %q", got)
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
@@ -21,7 +20,7 @@ import (
 // then refused as changed meanwhile, nothing moved.
 func moveChangedWiki(t *testing.T, pages map[string]string) *linksDoors {
 	t.Helper()
-	d := linksDoorsWiki(t, place.SpaceStores, pages)
+	d := linksDoorsWiki(t, pages)
 	storetest.GitOn(t, d.wk.Store)
 	wikitest.AtSequenceIntent(d.wk, func() {
 		text := "# O\n\nby hand\n"
@@ -86,7 +85,7 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 // words, as the door's code sends them back (with history, and ops/o
 // linking both, each move asks).
 func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole} {
 		if got := landingRefusedArg(refused); got != "&refused="+code {

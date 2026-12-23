@@ -71,9 +71,7 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 			return `<a href="` + anchor + `" class="wikilink">`, label, `</a>`
 		}
 		slug, ok := place.ResolveLink(f, page, isPage)
-		// Not ok under OneStore is a link of no slug alone ([[???]]), whose
-		// missing link to /page/ stays as it was.
-		if !ok && (f.Layout() == place.SpaceStores || place.LinkCandidates(f, page) == nil) {
+		if !ok {
 			return `<span class="wikilink-refused">`, label, `</span>`
 		}
 		if sv.wk.Pages.HiddenPage(rq, slug) {
@@ -232,13 +230,8 @@ func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from p
 }
 
 // hrefRefuser: render.Env.Refuses for a text whose links resolve from
-// from: place.RefusesHref's; nil where it refuses nothing
-// (place.RefusesAny: under OneStore), so such a render reads its raw
-// HTML as it always did.
+// from: place.RefusesHref's, asked whatever from is.
 func hrefRefuser(from place.From) func(href string) bool {
-	if !place.RefusesAny(from) {
-		return nil
-	}
 	return func(href string) bool { return place.RefusesHref(from, href) }
 }
 

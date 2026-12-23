@@ -129,13 +129,14 @@ func TestReadFileSaysAFailedRead(t *testing.T) {
 	}
 }
 
-// upload_file's page that names a task's short id where a page of that
-// name can't be looked at (a folder in its place) refuses: the file never
-// goes with the task, whose readers may not be the page's.
+// upload_file's page that names a task's short id where the store can't
+// say whether a page of that name is there (its folder taken, its stores
+// not read yet) refuses: the file never goes with the task, whose readers
+// may not be the page's.
 func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	t.Parallel()
-	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.OldLayout(t) // on one store, where a page may have a short id's name
+	wikitest.OnDiskOnly(t, "the stores of a wiki's folder")
+	wk := wikitest.New(t, nil)
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "", "water the roses", false, "list", wikitest.TeamList(ph, t, wk, ""))
@@ -145,10 +146,11 @@ func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err != nil || !isTask || id != task.ID {
 		t.Fatalf("the short id with no page of its name: %q %v %v", id, isTask, err)
 	}
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, short+".md"), 0o777); err != nil {
+	if err := wk.Store.TakeFolder(wk.Store.Cfg); err != nil {
 		t.Fatal(err)
 	}
-	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err == nil {
-		t.Errorf("a page of the short id's name that can't be looked at: %q %v, nil; want an error", id, isTask)
+	id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short)
+	if te := (*toolError)(nil); err == nil || errors.As(err, &te) {
+		t.Errorf("a page of the short id's name that can't be looked at: %q %v, %v; want the store's error", id, isTask, err)
 	}
 }

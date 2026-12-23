@@ -30,26 +30,23 @@ func TestNoteLists6b4(t *testing.T) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Mine", true)
 	})
 	sv, alice := web(wk), &shared.Req{User: asker.User("alice")}
-	// Under each layout: under OneStore every From is the top, under
-	// SpaceStores a shared list's (main), the Inbox's (alice's home) and no
-	// list's (no space) differ, so a wrong owner fails there.
+	// A shared list's From (main), the Inbox's (alice's home) and no list's
+	// (no space) differ, so a wrong owner fails.
 	if s, h, n := place.FromOwner(place.SpaceStores, taskmodel.SharedOwner()), place.FromOwner(place.SpaceStores, taskmodel.UserOwner("alice")), place.FromNowhere(place.SpaceStores); s == h || s == n || h == n {
 		t.Fatalf("SpaceStores Froms not told apart: %v %v %v", s, h, n)
 	}
-	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
-		got, ok := sv.noteLists(alice, l, make([]*access.Task, 5), rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
-		if !ok || len(got) != 5 || got[4] != nil {
-			t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
-		}
-		for i, want := range []place.From{place.FromOwner(l, taskmodel.SharedOwner()), place.FromOwner(l, taskmodel.UserOwner("alice")), place.FromNowhere(l), place.FromNowhere(l)} {
-			if got[i] == nil || *got[i] != want {
-				t.Errorf("%v, noteLists[%d] = %v; want %v", l, i, got[i], want)
-			}
+	l := place.SpaceStores
+	got, ok := sv.noteLists(alice, l, make([]*access.Task, 5), rawJSON6b2c(t, []any{board, "", secret, "nolist", nil}))
+	if !ok || len(got) != 5 || got[4] != nil {
+		t.Fatalf("%v, noteLists: %v, %v", l, got, ok)
+	}
+	for i, want := range []place.From{place.FromOwner(l, taskmodel.SharedOwner()), place.FromOwner(l, taskmodel.UserOwner("alice")), place.FromNowhere(l), place.FromNowhere(l)} {
+		if got[i] == nil || *got[i] != want {
+			t.Errorf("%v, noteLists[%d] = %v; want %v", l, i, got[i], want)
 		}
 	}
 	// A space's general not made yet is where a new task goes (no task
 	// given), never an existing one, as Save reads it.
-	l := place.SpaceStores
 	if got, ok := sv.noteLists(alice, l, []*access.Task{nil, task}, rawJSON6b2c(t, []any{"dev/general", "dev/general"})); !ok || len(got) != 2 ||
 		got[0] == nil || *got[0] != place.FromOwner(l, taskmodel.SpaceOwner("dev")) || got[1] == nil || *got[1] != place.FromNowhere(l) {
 		t.Errorf("general not made, new and existing: %v, %v", got, ok)

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
@@ -19,21 +18,17 @@ import (
 const SourceTrailerOutside = "https://en.wikipedia.org/wiki/Quill"
 
 // SourceTrailerCommit: a commit made by hand in the main space's store of
-// wk (a DoorsTwins wiki) by an author no user is (without one it would be
+// wk (a DoorsWikis wiki) by an author no user is (without one it would be
 // Zonewiki's, as the repository's config says), adding the page by-hand, written by an
 // assistant (its Assistant trailer) whose Source trailer names
 // SourceTrailerOutside, then alice's journal page and dev's (DoorsAims, in
 // a URL of the wiki and alone); its page's slug, and the two rels it names.
 func SourceTrailerCommit(t *testing.T, wk *wiki.Wiki) (slug string, named []string) {
 	t.Helper()
-	l := wk.Store.Layout()
-	aims := DoorsAims(l)
+	aims := DoorsAims()
 	journal, dev := aims["journal"].Rel, aims["dev"].Rel
-	dir := wk.Store.Cfg.Data
-	if l == place.SpaceStores {
-		dir = filepath.Join(dir, place.MainSpaceName)
-	}
-	slug = strings.TrimPrefix(l.MainFolder()+"/by-hand", "/")
+	dir := filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName)
+	slug = place.MainSpaceName + "/by-hand"
 	if err := os.WriteFile(filepath.Join(dir, "by-hand.md"), []byte("# By hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

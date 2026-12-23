@@ -26,7 +26,7 @@ import (
 
 // spacedDoorsAim: a place of the doors' probe as one wiki keeps it, with
 // the commit head of the store that keeps it, bare (Head) and with its
-// store (At: <hash>@<key> on SpaceStores, the bare hash on OneStore), and
+// store (At: <hash>@<key>), and
 // the main space's page as that wiki keeps it (Main).
 type spacedDoorsAim struct {
 	wikitest.DoorsAim
@@ -123,10 +123,10 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	},
 	"POST /new#in": spacedDoorsForm("/new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"sneaked"}, "in": {a.Folder}} }),
 	"POST /link-new": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {spacedDoorsGarden(a)}, "on": {a.Rel}}
+		return url.Values{"slug": {wikitest.DoorsGarden}, "on": {a.Rel}}
 	}),
 	"POST /relink": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {spacedDoorsGarden(a)}, "on": {a.Rel}, "target": {spacedDoorsGarden(a)}}
+		return url.Values{"slug": {wikitest.DoorsGarden}, "on": {a.Rel}, "target": {wikitest.DoorsGarden}}
 	}),
 	"POST /relink#target": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
 		return url.Values{"slug": {wikitest.DoorsPage}, "on": {a.Main}, "target": {a.Rel}}
@@ -467,7 +467,10 @@ func spacedDoorsRoutes(t *testing.T) []string {
 
 // Every route the package registers has a row in the doors' probe, or is
 // exempt with its reason, so a new route fails here until it is put in
-// one; no row or exempt entry is of a route there isn't.
+// one; no row or exempt entry is of a route there isn't. Every row has
+// its answer in the table, for each asker at each place they may not see
+// (a no one's place aside, which is held to the wiki without its files),
+// and the table has no other.
 func TestSpacedDoorsCoverEveryRoute(t *testing.T) {
 	routes := spacedDoorsRoutes(t)
 	rowed := map[string]bool{}
@@ -491,49 +494,52 @@ func TestSpacedDoorsCoverEveryRoute(t *testing.T) {
 			t.Errorf("exempt %s: no such route", r)
 		}
 	}
+	var asks []wikitest.DoorsAsk
+	for key := range spacedDoorsRows {
+		for _, ask := range spacedDoorsAsks {
+			for _, at := range ask.places {
+				if !slices.Contains(wikitest.DoorsNoOnes, at) {
+					asks = append(asks, spacedDoorsAsk(key, ask.who, at))
+				}
+			}
+		}
+	}
+	wikitest.ReadDoorsTable(t, spacedDoorsTableJSON).Covers(t, asks)
 }
 
-// spacedDoorsSide: one of the probe's wikis, its layout, its handler, and
+// spacedDoorsSide: one of the probe's wikis, its handler, and
 // the bearer of alice's connection given dev alone.
 type spacedDoorsSide struct {
 	wk     *wiki.Wiki
-	l      place.StoreLayout
 	h      http.Handler
 	bearer string
 }
 
-func spacedDoorsSideOf(t *testing.T, wk *wiki.Wiki, l place.StoreLayout) *spacedDoorsSide {
+func spacedDoorsSideOf(t *testing.T, wk *wiki.Wiki) *spacedDoorsSide {
 	t.Helper()
 	only := []string{"dev"}
 	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &spacedDoorsSide{wk: wk, l: l, h: web(wk).NewHandler(), bearer: tokens.Access}
+	return &spacedDoorsSide{wk: wk, h: web(wk).NewHandler(), bearer: tokens.Access}
 }
 
 // aim: the place a with the commit head of the store that keeps it
 // (main's for a place no store keeps).
 func (s *spacedDoorsSide) aim(t *testing.T, a wikitest.DoorsAim) spacedDoorsAim {
 	t.Helper()
-	dir, key := s.wk.Store.Cfg.Data, ""
-	if s.l == place.SpaceStores {
-		var ok bool
-		if key, _, ok = place.StoreOf(place.SpaceStores, a.Rel); !ok {
-			key = "main"
-		}
-		dir = filepath.Join(dir, filepath.FromSlash(key))
+	key, _, ok := place.StoreOf(place.SpaceStores, a.Rel)
+	if !ok {
+		key = "main"
 	}
+	dir := filepath.Join(s.wk.Store.Cfg.Data, filepath.FromSlash(key))
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Fatalf("git rev-parse in %s: %v", dir, err)
 	}
 	head := strings.TrimSpace(string(out))
-	at := head // form D: <hash>@<store>, the bare hash in OneStore's one store ""
-	if key != "" {
-		at += "@" + key
-	}
-	return spacedDoorsAim{a, head, at, wikitest.DoorsAims(s.l)["main"].Rel}
+	return spacedDoorsAim{a, head, head + "@" + key, wikitest.DoorsAims()["main"].Rel} // form D: <hash>@<store>
 }
 
 // ask: the probe of key (a route, or a route and "#…") aimed at a, as
@@ -564,7 +570,7 @@ func (s *spacedDoorsSide) ask(t *testing.T, key, who string, a wikitest.DoorsAim
 
 // spacedDoorsAnswer: what of a door's answer may tell a place: its status,
 // whether it sends elsewhere and names the page there or in its text (as
-// the asker's layout spells it), and the words it holds of the places
+// its rel spells it), and the words it holds of the places
 // the asker doesn't see (but not those it was asked, which a search
 // echoes).
 type spacedDoorsAnswer struct {
@@ -603,28 +609,6 @@ var spacedDoorsAsks = []struct {
 	{"alice", wikitest.DoorsNoOnes, []string{"Dev"}},
 }
 
-// spacedDoorsUnlike: the statuses that differ from their OneStore twin's
-// by the layout's own folders, alike whatever the place holds, and why;
-// the rest of the answer is held to the twin's still.
-var spacedDoorsUnlike = map[string]string{
-	// A private space's folder is a store's (SpaceTopByName, by its names
-	// alone): Move folder… refuses it as a space's own folder (400) for
-	// any ~/<user>/<name>, there or not (TestSpacedMoveFolderTellsNoSpace),
-	// where OneStore's spaces/~/alice/journal is no space's top to who
-	// isn't alice (404).
-	"POST /move-folder/{path...} bob journal": "a store's folder is a space's top",
-}
-
-// spacedDoorsOwnTest: the doors whose answer to who may not see a place
-// differs from their OneStore twin's by the layout's own commits, and
-// the test that holds it instead. A store's head commit under SpaceStores
-// changed its own place's files alone; OneStore's one head changed every
-// place's, some the asker sees (an undo of it is refused naming those).
-var spacedDoorsOwnTest = map[string]string{
-	"POST /changes/undo":    "TestSpacedUndoTellsNoVersion",
-	"POST /changes/undo#at": "TestSpacedUndoTellsNoVersion",
-}
-
 // spacedDoorsChanged: the files of now that aren't as in was (or gone),
 // by their path under data; and whether one of them held a word of unseen.
 func spacedDoorsChanged(data string, was, now map[string]string, unseen []string) (paths []string, touched bool) {
@@ -647,7 +631,8 @@ func spacedDoorsChanged(data string, was, now map[string]string, unseen []string
 }
 
 // spacedDoorsTableJSON: what each door answers who may not see a place, written
-// down from the wiki of one store (TestSpacedDoorsAnswerAsTheirOneStoreTwin).
+// down from the answers of a wiki kept in one repository, the layout
+// before a repository per space (the file's "about": bar two doors).
 //
 //go:embed testdata/doors.json
 var spacedDoorsTableJSON []byte
@@ -679,23 +664,6 @@ func (a spacedDoorsAnswer) String() string {
 	return out
 }
 
-// Every probe of a door has its answer in the table, for each asker at
-// each place they may not see (a no one's place aside, which is held to
-// the wiki without its files), and the table has no other.
-func TestSpacedDoorsTableHasEveryDoor(t *testing.T) {
-	var asks []wikitest.DoorsAsk
-	for key := range spacedDoorsRows {
-		for _, ask := range spacedDoorsAsks {
-			for _, at := range ask.places {
-				if !slices.Contains(wikitest.DoorsNoOnes, at) {
-					asks = append(asks, spacedDoorsAsk(key, ask.who, at))
-				}
-			}
-		}
-	}
-	wikitest.ReadDoorsTable(t, spacedDoorsTableJSON).Covers(t, asks)
-}
-
 // spacedDoorsAsk: the ask of key by who at a place as the table names it.
 func spacedDoorsAsk(key, who, at string) wikitest.DoorsAsk {
 	if who == "" {
@@ -704,56 +672,44 @@ func spacedDoorsAsk(key, who, at string) wikitest.DoorsAsk {
 	return wikitest.DoorsAsk{Door: key, Asker: who, Place: at}
 }
 
-// Under SpaceStores every door answers who may not see a place as its
-// OneStore twin answers the same probe of the same place (a no one's
-// place, which has none, as the same wiki without its files): its status,
-// whether it sends elsewhere and names the page, which the table has
-// (spacedDoorsTableJSON); neither tells a word of
-// a place the asker doesn't see. A refused write leaves every wiki's
-// files as they were; what alice writes at no one's places changes the
-// same files of both wikis she is asked on, none of a place she doesn't
-// see.
-func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
-	spacedWk, twinWk, bareWk := wikitest.DoorsTwins(t)
-	spaced, twin := spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)
-	bare := spacedDoorsSideOf(t, bareWk, place.SpaceStores)
-	spacedAims, twinAims := wikitest.DoorsAims(place.SpaceStores), wikitest.DoorsAims(place.OneStore)
+// Every door answers who may not see a place as the table has it
+// (spacedDoorsTableJSON), at a no one's place, which no table has, as the
+// same wiki without its files: its status, whether it sends elsewhere and
+// names the page; neither tells a word of a place the asker doesn't see.
+// A refused write leaves every wiki's files as they were; what alice
+// writes at no one's places changes the same files of both wikis, none of
+// a place she doesn't see. Each door writes in the same wiki, so the
+// table holds in this order.
+func TestSpacedDoorsAnswerAsTheTable(t *testing.T) {
+	spacedWk, bareWk := wikitest.DoorsWikis(t)
+	spaced, bare := spacedDoorsSideOf(t, spacedWk), spacedDoorsSideOf(t, bareWk)
+	aims := wikitest.DoorsAims()
 	table := wikitest.ReadDoorsTable(t, spacedDoorsTableJSON)
 	before := map[*spacedDoorsSide]map[string]string{}
-	for _, side := range []*spacedDoorsSide{spaced, twin, bare} {
+	for _, side := range []*spacedDoorsSide{spaced, bare} {
 		before[side] = wikitest.DoorsFiles(t, side.wk)
 	}
 	keys := slices.Sorted(maps.Keys(spacedDoorsRows))
 	for _, ask := range spacedDoorsAsks {
 		var unseen []string
 		for _, u := range ask.unseen {
-			unseen = append(unseen, spacedAims[u].Word)
+			unseen = append(unseen, aims[u].Word)
 		}
 		for _, key := range keys {
 			for _, at := range ask.places {
-				other, otherAim := twin, twinAims[at]
-				if slices.Contains(wikitest.DoorsNoOnes, at) {
-					other, otherAim = bare, spacedAims[at]
-				}
-				gotW, gotAsked := spaced.ask(t, key, ask.who, spacedAims[at])
-				wantW, wantAsked := other.ask(t, key, ask.who, otherAim)
-				got := spacedDoorsAnswerOf(gotW, gotAsked, spacedAims[at], unseen)
-				want := spacedDoorsAnswerOf(wantW, wantAsked, otherAim, unseen)
-				if len(got.Words) > 0 || len(want.Words) > 0 {
-					t.Errorf("%s by %q at %s tells %v (its twin %v)", key, ask.who, at, got.Words, want.Words)
-				}
-				got.Words, want.Words = nil, nil
-				if spacedDoorsUnlike[key+" "+ask.who+" "+at] != "" {
-					want.Code = got.Code
-				}
-				if other == twin {
-					table.Holds(t, spacedDoorsAsk(key, ask.who, at), got.String())
-					if spacedDoorsOwnTest[key] == "" {
-						table.Holds(t, spacedDoorsAsk(key, ask.who, at), want.String())
+				answer := func(side *spacedDoorsSide) spacedDoorsAnswer {
+					w, asked := side.ask(t, key, ask.who, aims[at])
+					a := spacedDoorsAnswerOf(w, asked, aims[at], unseen)
+					if len(a.Words) > 0 {
+						t.Errorf("%s by %q at %s tells %v", key, ask.who, at, a.Words)
 					}
+					return a
 				}
-				if !reflect.DeepEqual(got, want) && (spacedDoorsOwnTest[key] == "" || other == bare) {
-					t.Errorf("%s by %q at %s: %+v, its twin %+v", key, ask.who, at, got, want)
+				got := answer(spaced)
+				if !slices.Contains(wikitest.DoorsNoOnes, at) {
+					table.Holds(t, spacedDoorsAsk(key, ask.who, at), got.String())
+				} else if want := answer(bare); !reflect.DeepEqual(got, want) {
+					t.Errorf("%s by %q at %s: %+v, without its files %+v", key, ask.who, at, got, want)
 				}
 			}
 		}
@@ -762,7 +718,7 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 			now := wikitest.DoorsFiles(t, side.wk)
 			paths, touched := spacedDoorsChanged(side.wk.Store.Cfg.Data, files, now, unseen)
 			if touched || ask.who != "alice" && len(paths) > 0 {
-				t.Errorf("%q's writes under %v changed %v", ask.who, side.l, paths)
+				t.Errorf("%q's writes changed %v", ask.who, paths)
 			}
 			changed[side], before[side] = paths, now
 		}
@@ -776,9 +732,9 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 // ~/alice/<name> is refused alike whether she has that space (journal)
 // or not (nope).
 func TestSpacedMoveFolderTellsNoSpace(t *testing.T) {
-	spacedWk, _, _ := wikitest.DoorsTwins(t)
-	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
-	journal := wikitest.DoorsAims(place.SpaceStores)["journal"]
+	spacedWk, _ := wikitest.DoorsWikis(t)
+	spaced := spacedDoorsSideOf(t, spacedWk)
+	journal := wikitest.DoorsAims()["journal"]
 	nope := wikitest.DoorsAim{Folder: "~/alice/nope"}
 	key := "POST /move-folder/{path...}"
 	there, _ := spaced.ask(t, key, "bob", journal)
@@ -794,9 +750,9 @@ func TestSpacedMoveFolderTellsNoSpace(t *testing.T) {
 // commit: it is answered as an undo of a commit no store has, by the
 // bare hash and by <hash>@<store> alike.
 func TestSpacedUndoTellsNoVersion(t *testing.T) {
-	spacedWk, _, _ := wikitest.DoorsTwins(t)
-	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
-	aims := wikitest.DoorsAims(place.SpaceStores)
+	spacedWk, _ := wikitest.DoorsWikis(t)
+	spaced := spacedDoorsSideOf(t, spacedWk)
+	aims := wikitest.DoorsAims()
 	for _, ask := range spacedDoorsAsks[:3] {
 		header := http.Header{}
 		switch ask.who {
@@ -822,38 +778,34 @@ func TestSpacedUndoTellsNoVersion(t *testing.T) {
 	}
 }
 
-// The doors' probe asks something: on both wikis alice reads every
-// place's page, task and draft, and has her private space journal, bob
-// reads the main space's, and alice's connection reads dev's upload;
-// alice's /link-new at dev makes the page its link to garden misses
-// there on OneStore, where a link names the main space's page bare;
-// SpaceStores names it from the top ([[/main/garden]]), a link that is to
-// that page on purpose and stays (pointLinksOp), and whose page offers no
-// /link-new (its href holds no on), so the same ask is refused there.
+// The doors' probe asks something: alice reads every place's page, task
+// and draft, and has her private space journal, bob reads the main
+// space's, and alice's connection reads dev's upload; alice's /link-new
+// at dev is refused for its link to garden, which names the main space's
+// page from the top ([[/main/garden]]): a link that is to that page on
+// purpose and stays (pointLinksOp), and whose page offers no /link-new
+// (its href holds no on).
 func TestSpacedDoorsAskSomething(t *testing.T) {
-	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
-	for _, side := range []*spacedDoorsSide{spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)} {
-		aims := wikitest.DoorsAims(side.l)
-		for _, c := range []struct{ route, who, at string }{
-			{"GET /page/{slug...}", "alice", "main"}, {"GET /page/{slug...}", "alice", "dev"}, {"GET /page/{slug...}", "alice", "home"},
-			{"GET /page/{slug...}", "alice", "journal"}, {"GET /private/{space}", "alice", "journal"}, {"GET /page/{slug...}", "bob", "main"},
-			{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
-			{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
-			{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"}, {"POST /link-new", "alice", "dev"},
-		} {
-			w, _ := side.ask(t, c.route, c.who, aims[c.at])
-			if c.route == "GET /private/{space}" { // her space's home, made at the first visit
-				if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+aims[c.at].Folder+"/index" {
-					t.Errorf("%v: her private space journal: %d %q", side.l, w.Code, w.Header().Get("Location"))
-				}
-			} else if c.route == "POST /link-new" {
-				if side.l == place.SpaceStores && w.Code != http.StatusBadRequest ||
-					side.l == place.OneStore && (w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/edit/"+aims[c.at].Folder+"/garden") {
-					t.Errorf("%v: alice's /link-new at dev: %d %q %.300s", side.l, w.Code, w.Header().Get("Location"), w.Body.String())
-				}
-			} else if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), aims[c.at].Word) {
-				t.Errorf("%v: %s by %s at %s: %d %.300s", side.l, c.route, c.who, c.at, w.Code, w.Body.String())
+	wk, _ := wikitest.DoorsWikis(t)
+	side, aims := spacedDoorsSideOf(t, wk), wikitest.DoorsAims()
+	for _, c := range []struct{ route, who, at string }{
+		{"GET /page/{slug...}", "alice", "main"}, {"GET /page/{slug...}", "alice", "dev"}, {"GET /page/{slug...}", "alice", "home"},
+		{"GET /page/{slug...}", "alice", "journal"}, {"GET /private/{space}", "alice", "journal"}, {"GET /page/{slug...}", "bob", "main"},
+		{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
+		{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
+		{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"}, {"POST /link-new", "alice", "dev"},
+	} {
+		w, _ := side.ask(t, c.route, c.who, aims[c.at])
+		if c.route == "GET /private/{space}" { // her space's home, made at the first visit
+			if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+aims[c.at].Folder+"/index" {
+				t.Errorf("her private space journal: %d %q", w.Code, w.Header().Get("Location"))
 			}
+		} else if c.route == "POST /link-new" {
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("alice's /link-new at dev: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
+			}
+		} else if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), aims[c.at].Word) {
+			t.Errorf("%s by %s at %s: %d %.300s", c.route, c.who, c.at, w.Code, w.Body.String())
 		}
 	}
 }
@@ -861,12 +813,12 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 // A commit made by hand in main's store, on a page bob sees, whose message
 // names a path in alice's private space (a move out of it, say) tells him
 // nothing of it in the history: /changes shows the row with the path as
-// "a private page", as on OneStore (hideStoreWords: design-R7 section 5,
+// "a private page" (hideStoreWords: design-R7 section 5,
 // design-4 section 4.3).
 func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
-	spacedWk, _, _ := wikitest.DoorsTwins(t)
-	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
-	journal := wikitest.DoorsAims(place.SpaceStores)["journal"].Rel
+	spacedWk, _ := wikitest.DoorsWikis(t)
+	spaced := spacedDoorsSideOf(t, spacedWk)
+	journal := wikitest.DoorsAims()["journal"].Rel
 	main := filepath.Join(spacedWk.Store.Cfg.Data, place.MainSpaceName)
 	if err := os.WriteFile(filepath.Join(main, "by-hand.md"), []byte("# By hand\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -881,12 +833,6 @@ func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
 	if strings.Contains(body, journal) || !strings.Contains(body, "move a private page") {
 		t.Errorf("/changes tells bob %s, or shows no row of the commit: %.2000s", journal, body)
 	}
-}
-
-// spacedDoorsGarden: the missing page of the main space a's page links
-// to (wikitest.DoorsGarden), as the wiki of a spells it.
-func spacedDoorsGarden(a spacedDoorsAim) string {
-	return strings.TrimSuffix(a.Main, wikitest.DoorsPage) + "garden"
 }
 
 // spacedDoorsListKey: the address of a's list "general" by the store's
@@ -908,8 +854,8 @@ func spacedDoorsListKey(a spacedDoorsAim) string {
 // exist (no user nobody, no space nope of hers), by GET and POST
 // /api/tasks alike, its words but the names the same, none of her tasks'.
 func TestSpacedListKeysTellNoList(t *testing.T) {
-	spacedWk, _, _ := wikitest.DoorsTwins(t)
-	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	spacedWk, _ := wikitest.DoorsWikis(t)
+	spaced := spacedDoorsSideOf(t, spacedWk)
 	header := http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}, "Content-Type": {"application/json"}}
 	ask := func(method, list string) *httptest.ResponseRecorder {
 		if method == "GET" {
@@ -923,7 +869,7 @@ func TestSpacedListKeysTellNoList(t *testing.T) {
 		return w
 	}
 	files := wikitest.DoorsFiles(t, spacedWk)
-	aims := wikitest.DoorsAims(place.SpaceStores)
+	aims := wikitest.DoorsAims()
 	for _, c := range []struct{ there, gone, word, instead, held string }{
 		{"~alice/general", "~nobody/general", "alice", "nobody", aims["home"].Word},
 		{"~/alice/journal/general", "~/alice/nope/general", "journal", "nope", aims["journal"].Word},
@@ -942,7 +888,7 @@ func TestSpacedListKeysTellNoList(t *testing.T) {
 
 // spacedDoorsList: the address of a's list "general" as alice names it
 // (her own spaces' as private/...); bob's private/... is his own list, so
-// his asks of her lists are asks of his, on both wikis alike.
+// his asks of her lists are asks of his.
 func spacedDoorsList(a spacedDoorsAim) string {
 	switch a.Addr {
 	case "main":

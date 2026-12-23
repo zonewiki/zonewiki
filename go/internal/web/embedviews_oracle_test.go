@@ -73,13 +73,14 @@ func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) stri
 }
 
 func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, place.FromNowhere(place.OneStore), ""), sv.wk.News.MentionChips(rq, "")
+	from := place.FromNowhere(place.SpaceStores)
+	links, chips := sv.wikilinker(rq, nil, from, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
 		text, refs := oracleMaskTaskRefs(text)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := sv.markdown(nil, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
+		result := sv.markdown(nil, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Refuses: hrefRefuser(from)}, false)
 		out[i] = sv.injectTaskRefs(rq, result, refs)
 	}
 	return out
@@ -180,7 +181,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 				}
 			}
 			for _, lb := range []bool{false, true} {
-				got, want := sv.renderNotes(rq(), notesFrom6b2c(place.FromNowhere(place.OneStore), text, text+"x"), lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
+				got, want := sv.renderNotes(rq(), notesFrom6b2c(place.FromNowhere(place.SpaceStores), text, text+"x"), lb), sv.oracleRenderNotes(rq(), []string{text, text + "x"}, lb)
 				compared++
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("notes %s %q:\n got %q\nwant %q", name, text, got, want)

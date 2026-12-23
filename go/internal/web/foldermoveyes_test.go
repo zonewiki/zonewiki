@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
@@ -41,7 +40,7 @@ func folderMoveForm(d *linksDoors, where string) url.Values {
 // question about that space, and the form as the dialog then holds it,
 // answered with Yes, moves the pages there and nowhere else.
 func TestFolderMoveYesMovesToTheSpaceAskedAbout(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/f/c": "# C\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/f/c": "# C\n"})
 	storetest.GitOn(t, d.wk.Store)
 	post := "/move-folder/" + d.rel("dev", "f")
 	back := d.do("alice", "POST", post, url.Values{"space": {"ops"}, "path": {""}}).Header().Get("Location")
@@ -61,7 +60,7 @@ func TestFolderMoveYesMovesToTheSpaceAskedAbout(t *testing.T) {
 // A yes to a move to one space moves nothing to another, nor to another
 // path in the same one: the door asks again, about the new target.
 func TestFolderMoveYesCountsForNoOtherTarget(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/f/c": "# C\n"})
+	d := linksDoorsWiki(t, map[string]string{"dev/f/c": "# C\n"})
 	storetest.GitOn(t, d.wk.Store)
 	from := d.rel("dev", "f")
 	yes := folderMoveForm(d, "/folder/"+from+"?move_to=ops").Get("confirmed")
@@ -88,7 +87,7 @@ func folderMoveJournal(t *testing.T, journal map[string]string) *linksDoors {
 	for inner, text := range journal {
 		pages["~/alice/journal/"+inner] = text
 	}
-	d := &linksDoors{t: t, l: place.SpaceStores, wk: wikitest.New(t, pages)}
+	d := &linksDoors{t: t, wk: wikitest.New(t, pages)}
 	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home", "~/alice/journal")
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\n")
@@ -189,7 +188,7 @@ func TestOnSQLiteFolderMoveTakesAPrivateSpaceWhole(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"dev/x": "# X\n", "~/alice/journal/a": "# A\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	gitDoorSpaceFile(t, wk, "~alice/journal", "title = Journal\n")
-	d := &linksDoors{t: t, l: place.SpaceStores, wk: wk, h: web(wk).NewHandler()}
+	d := &linksDoors{t: t, wk: wk, h: web(wk).NewHandler()}
 	folderMoveMakeHome(d)
 	where := folderMoveWhole(d, "dev")
 	for slug, want := range map[string]bool{"dev/a": true, "~/alice/journal/a": false, "~/alice/journal/index": true, "main/a": false, "main/dev/a": false} {

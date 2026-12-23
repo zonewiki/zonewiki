@@ -893,7 +893,6 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 
 	today := map[string]int{
 		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
-		"internal/mcp/mcpargs.go notYoursWordsOf":        1, // a refusal, naming the folder
 		"internal/pages/merge.go placesScope":            1, // what lies uncommitted in the folder (OneStore)
 		"internal/store/initfolder.go olderWikisFolders": 1, // --init and a plain start refuse an older wiki's spaces/ at the top, never moved into main/
 	}
@@ -2796,6 +2795,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.Layout":                    true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
 	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
 	"internal/mcp Store.Settings":                  true,
+	"internal/mcp Store.TakeFolder":                true, // its tests alone: a wiki whose stores aren't read yet, which answers no page (TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask); no access given
 	"internal/mcp Store.UsageActive":               true,
 	"internal/mcp Store.Zone":                      true,
 	"internal/web Store.Cfg":                       true,
@@ -2836,7 +2836,6 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.Clock":           true,
 	"internal/wiki/wikitest Store.ConfigPath":      true,
 	"internal/wiki/wikitest Store.GitSetup":        true,
-	"internal/wiki/wikitest Store.Layout":          true, // DoorsTwins: where the doors' probe puts each place's files, as the wiki's layout keeps them; no access given
 	"internal/wiki/wikitest Store.PagesByHand":     true, // New, ImportOpWiki: a test's pages put in the store as a hand puts them, after the start it made; tests only, no access given (TestOnlyTestsSplitStores)
 	"internal/wiki/wikitest Store.Land":            true,
 	"internal/wiki/wikitest Store.ReloadMu":        true, // SetupReloadRace: holds a reload back while a test changes the settings file; tests only, no access given

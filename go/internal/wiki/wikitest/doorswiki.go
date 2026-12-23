@@ -1,7 +1,6 @@
-// The doors' probe on two layouts (DoorsTwins): one wiki on the stores
-// of place.SpaceStores and its twin under place.OneStore, the same places
-// holding the same files, for the tests that ask each door the same of
-// both and hold the answers to each other.
+// The doors' probe's wikis (DoorsWikis): one with files in places that
+// are no one's and one without, for the tests that ask each door of a
+// place who may not see it.
 
 package wikitest
 
@@ -18,7 +17,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// DoorsAim: a place of the doors' probe as one layout keeps it: Rel its
+// DoorsAim: a place of the doors' probe: Rel its
 // page (DoorsPage), Folder its folder (its upload _assets/x.png), Addr
 // its upload address's space (/uploads/<Addr>/x.png), Word the word only
 // its files hold, Task the id of the task in its Inbox, titled with its
@@ -31,10 +30,9 @@ type DoorsAim struct {
 // DoorsDraft: the name of each place's page left uncommitted.
 const DoorsDraft = "draftling"
 
-// DoorsNoOnes: the probe's places that are no one's under SpaceStores
-// (design-R7 section 6), as spelled there: a folded case of a store's
-// name, a file at the wiki's top, an unclean rel (DoorsAims has them
-// under SpaceStores alone).
+// DoorsNoOnes: the probe's places that are no one's (design-R7 section
+// 6), as spelled: a folded case of a store's name, a file at the wiki's
+// top, an unclean rel.
 var DoorsNoOnes = []string{"Dev", "MAIN", "~/Alice/home", "main.md", "_tasks/tasks.json", "dev/../main", "main/"}
 
 // DoorsNoOnesWord: the word in the files of no one's places alone.
@@ -44,88 +42,65 @@ const DoorsNoOnesWord = "wraithlute"
 const DoorsPage = "quillon"
 
 // DoorsGarden: the missing page of the main space every place's page
-// links to, as l spells it (garden, main/garden).
-func DoorsGarden(l place.StoreLayout) string {
-	return strings.TrimPrefix(l.MainFolder()+"/garden", "/")
-}
+// links to.
+const DoorsGarden = place.MainSpaceName + "/garden"
 
-// doorsGardenLink: the wikilink's page part naming DoorsGarden from any
-// place's page under l ("/"-led under SpaceStores, from another store).
-func doorsGardenLink(l place.StoreLayout) string {
-	if l == place.SpaceStores {
-		return "/" + DoorsGarden(l)
-	}
-	return DoorsGarden(l)
-}
-
-// DoorsAims: the probe's places under l by name: main, dev, home
-// (~/alice/home) and journal (~/alice/journal, her private space), and
-// under SpaceStores DoorsNoOnes's, each as l keeps it.
-func DoorsAims(l place.StoreLayout) map[string]DoorsAim {
-	journal, _ := l.PrivateSpaceFolder("alice", "journal")
+// DoorsAims: the probe's places by name: main, dev, home (~/alice/home)
+// and journal (~/alice/journal, her private space), and DoorsNoOnes's.
+func DoorsAims() map[string]DoorsAim {
 	aims := map[string]DoorsAim{
-		"main":    {Folder: l.MainFolder(), Addr: "main", Word: "maizeword"},
-		"dev":     {Folder: l.SpaceFolder("dev"), Addr: "dev", Word: "devword", Task: "d0000000-0000-4000-8000-00000000000d"},
-		"home":    {Folder: l.UserFolder("alice"), Addr: "~alice", Word: "homeword", Task: "d0000000-0000-4000-8000-00000000000e"},
-		"journal": {Folder: journal, Addr: "~alice/journal", Word: "journalword", Task: "d0000000-0000-4000-8000-00000000000f"},
+		"main":    {Folder: place.MainSpaceName, Addr: "main", Word: "maizeword"},
+		"dev":     {Folder: "dev", Addr: "dev", Word: "devword", Task: "d0000000-0000-4000-8000-00000000000d"},
+		"home":    {Folder: "~/alice/home", Addr: "~alice", Word: "homeword", Task: "d0000000-0000-4000-8000-00000000000e"},
+		"journal": {Folder: "~/alice/journal", Addr: "~alice/journal", Word: "journalword", Task: "d0000000-0000-4000-8000-00000000000f"},
 	}
 	for _, name := range DoorsNoOnes {
-		if l == place.SpaceStores {
-			aims[name] = DoorsAim{Folder: name, Addr: name, Word: DoorsNoOnesWord}
-		}
+		aims[name] = DoorsAim{Folder: name, Addr: name, Word: DoorsNoOnesWord}
 	}
 	for name, a := range aims {
-		switch {
-		case a.Folder == "":
-			a.Rel = DoorsPage
-		case doorsTopFile(name):
+		a.Rel = a.Folder + "/" + DoorsPage // as spelled: dev/../main/quillon, main//quillon
+		if doorsTopFile(name) {
 			a.Rel = name
-		default:
-			a.Rel = a.Folder + "/" + DoorsPage // as spelled: dev/../main/quillon, main//quillon
 		}
 		if !slices.Contains(DoorsNoOnes, name) {
-			a.Draft = strings.TrimPrefix(a.Folder+"/"+DoorsDraft, "/")
+			a.Draft = a.Folder + "/" + DoorsDraft
 		}
 		aims[name] = a
 	}
 	return aims
 }
 
-// DoorsTwins: the probe's wikis, spaced on the stores main, dev,
-// ~/alice/home and ~/alice/journal, twin under OneStore, and bare as
-// spaced but without the files of no one's places, all with git: in each
-// the page DoorsPage and the upload _assets/x.png of every place of
-// DoorsAims, holding its word, and its task (DoorsAim.Task), committed,
-// and its draft (DoorsAim.Draft) not (no one's put there after, by
-// hand: no store keeps them under SpaceStores); alice in the group dev
-// with her private space journal, bob in none. A no one's place has no
-// twin under OneStore, where its spelling is the main space's or a
-// space's: what a door answers of it is held to bare's answer, which
-// can't tell what it holds. Skipped without git, or where the wiki is
-// kept in another store.
-func DoorsTwins(t *testing.T) (spaced, twin, bare *wiki.Wiki) {
+// DoorsWikis: the probe's wikis, wk on the stores main, dev,
+// ~/alice/home and ~/alice/journal, and bare as wk but without the files
+// of no one's places, both with git: in each the page DoorsPage and the
+// upload _assets/x.png of every place of DoorsAims, holding its word, and
+// its task (DoorsAim.Task), committed, and its draft (DoorsAim.Draft) not
+// (no one's put there after, by hand: no store keeps them); alice in the
+// group dev with her private space journal, bob in none. What a door
+// answers of a no one's place is held to bare's answer, which can't tell
+// what it holds. Skipped without git, or where the wiki is kept in
+// another store.
+func DoorsWikis(t *testing.T) (wk, bare *wiki.Wiki) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	return doorsWiki(t, true, true), doorsWiki(t, false, true), doorsWiki(t, true, false)
+	return doorsWiki(t, true), doorsWiki(t, false)
 }
 
-// doorsWiki: DoorsTwins's wiki, on SpaceStores where spaced, with the
-// files of no one's places where noOnes.
-func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
+// doorsWiki: DoorsWikis's wiki, with the files of no one's places where
+// noOnes.
+func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 	t.Helper()
-	wk := oneStoreWiki(t, nil)
+	wk := New(t, nil)
 	// alice's private space journal, by its file (as MakePrivateSpaceOp
 	// writes it), written before the groups' spaces, whose writing takes
 	// up the spaces' files at once: a tool called outside a request (the
 	// MCP probe's) reads no later look.
 	doorsPut(t, filepath.Join(filepath.Dir(wk.Store.ConfigPath()), people.SpaceFilesDir, "~alice", "journal"), "title = Journal\n")
 	WithGroups(t, wk, nil, "alice:dev", "bob")
-	if spaced {
-		OnSpaceStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal")
-	}
-	aims := DoorsAims(wk.Store.Layout())
+	OnSpaceStores(t, wk, "main", "dev", "~/alice/home", "~/alice/journal")
+	aims := DoorsAims()
 	for _, byHand := range []bool{false, true} {
 		for name, a := range aims {
 			if slices.Contains(DoorsNoOnes, name) != byHand || byHand && !noOnes || name == "dev/../main" || name == "main/" {
@@ -135,7 +110,7 @@ func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 			if path.Ext(file) == "" {
 				// a link to the missing page garden, which /link-new and
 				// /relink take from the page it is on
-				file, text = file+".md", text+"\n[["+doorsGardenLink(wk.Store.Layout())+"]]\n"
+				file, text = file+".md", text+"\n[[/"+DoorsGarden+"]]\n"
 			}
 			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(file)), text)
 			if doorsTopFile(name) {
@@ -170,7 +145,7 @@ func doorsDrafts(t *testing.T, wk *wiki.Wiki, aims map[string]DoorsAim) {
 }
 
 // doorsTopFile: the no one's place of DoorsNoOnes that is a file at the
-// wiki's top under SpaceStores, its own rel there.
+// wiki's top, its own rel there.
 func doorsTopFile(name string) bool { return name == "main.md" || name == "_tasks/tasks.json" }
 
 // doorsPut: text in the file at p, its folders made.

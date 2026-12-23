@@ -17,27 +17,26 @@ import (
 )
 
 // The folder hints of import.html and new.html (wikiFolders) and of
-// users.html (usersData), here under the old layout, read as the folders
-// they name: each argument in its place (a private space's user before its
+// users.html (usersData) read as the folders they name: each argument in its place (a private space's user before its
 // name), the user mark escaped like the rest.
 func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 	sh := &pageShell{User: "alice", SpaceLabels: map[string]string{"dev": "Dev"}, MainLabel: "Everyone"}
-	old := wikiFolders{place.OneStore, "alice"}
+	folders := wikiFolders{place.SpaceStores, "alice"}
 	for _, c := range []struct {
 		name string
 		data viewData
 		want []string
 	}{
-		{"import.html", &importView{Folders: old, Main: true, Groups: []string{"dev"}, PrivateSpaces: []people.Space{{Name: "journal", Title: "Journal"}}},
-			[]string{"its members see the pages (spaces/dev/)", "your private pages (spaces/~/alice/)", "only you (spaces/~/alice/journal/)"}},
-		{"import.html", &importView{Folders: old, Main: true},
-			[]string{"only you see them (in spaces/~/alice/)"}},
-		{"new.html", &newPageView{Folders: old, Main: true, Groups: []string{"dev"}},
-			[]string{"its members see it (in spaces/dev/)", "Only you (in spaces/~/alice/)"}},
-		{"new.html", &newPageView{Folders: old, Main: true},
-			[]string{"only you see it (in spaces/~/alice/)"}},
-		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "spaces/~/bob"}}, UsersFolder: "spaces/~", Stray: []string{"spaces/~/gone"}},
-			[]string{"in <code>spaces/~/bob/</code>, seen by no one", "A folder <code>spaces/~/&lt;name&gt;/</code> is for"}},
+		{"import.html", &importView{Folders: folders, Main: true, Groups: []string{"dev"}, PrivateSpaces: []people.Space{{Name: "journal", Title: "Journal"}}},
+			[]string{"its members see the pages (dev/)", "your private pages (~/alice/home/)", "only you (~/alice/journal/)"}},
+		{"import.html", &importView{Folders: folders, Main: true},
+			[]string{"only you see them (in ~/alice/home/)"}},
+		{"new.html", &newPageView{Folders: folders, Main: true, Groups: []string{"dev"}},
+			[]string{"its members see it (in dev/)", "Only you (in ~/alice/home/)"}},
+		{"new.html", &newPageView{Folders: folders, Main: true},
+			[]string{"only you see it (in ~/alice/home/)"}},
+		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "~/bob/home"}}, UsersFolder: "~", Stray: []string{"~/gone"}},
+			[]string{"in <code>~/bob/home/</code>, seen by no one", "A folder <code>~/&lt;name&gt;/</code> is for"}},
 	} {
 		c.data.setShell(sh)
 		var b bytes.Buffer

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -17,12 +16,12 @@ import (
 // History (CommitSaid, HideSourceNames): alice and bob, who read main
 // whole, as written, as it was made by hand; a visitor and alice's
 // connection given dev alone read no rel of either (the connection may name
-// dev's page, which it reads, in another row); under OneStore it is shown
-// as written, as before the stores.
+// dev's page, which it reads, in another row).
 func TestSourceTrailerHiddenPerReader(t *testing.T) {
-	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
-	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
+	spacedWk, _ := wikitest.DoorsWikis(t)
+	spaced := spacedDoorsSideOf(t, spacedWk)
 	slug, named := wikitest.SourceTrailerCommit(t, spacedWk)
+	written := "from " + wikitest.SourceTrailerOutside + " and https://zone.example/" + named[0] + " and " + named[1]
 	for _, door := range []string{"/changes", "/history/" + slug} {
 		for _, who := range []string{"alice", "bob", "", "conn"} {
 			header := http.Header{}
@@ -39,17 +38,9 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 					t.Errorf("%s at %s: %s shown %v: %.3000s", who, door, rel, shown, body)
 				}
 			}
-			if (who == "alice" || who == "bob") && !strings.Contains(body, "from https://") {
-				t.Errorf("%s at %s: no Source: %.3000s", who, door, body)
+			if (who == "alice" || who == "bob") && !strings.Contains(body, written) {
+				t.Errorf("%s at %s: no %q: %.3000s", who, door, written, body)
 			}
-		}
-	}
-	twin := spacedDoorsSideOf(t, twinWk, place.OneStore)
-	slug, named = wikitest.SourceTrailerCommit(t, twinWk)
-	for _, door := range []string{"/changes", "/history/" + slug} {
-		body := gatesDo(t, twin.h, "GET", "localhost", door, http.Header{"Cookie": {gateSession(t, twinWk, "bob").String()}}, nil).Body.String()
-		if want := "from " + wikitest.SourceTrailerOutside + " and https://zone.example/" + named[0] + " and " + named[1]; !strings.Contains(body, want) {
-			t.Errorf("OneStore, bob at %s: no %q: %.3000s", door, want, body)
 		}
 	}
 }
@@ -59,9 +50,9 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 // as by her, naming her journal page and dev's, is partly hidden from bob, in main alone, at Changes and at
 // the page's History: neither page, but what stands before them; alice reads it whole.
 func TestSourceOfACommitZonewikiWroteIsPartlyHidden(t *testing.T) {
-	wk, _, _ := wikitest.DoorsTwins(t)
-	h := spacedDoorsSideOf(t, wk, place.SpaceStores).h
-	aims := wikitest.DoorsAims(place.SpaceStores)
+	wk, _ := wikitest.DoorsWikis(t)
+	h := spacedDoorsSideOf(t, wk).h
+	aims := wikitest.DoorsAims()
 	journal, dev := aims["journal"].Rel, aims["dev"].Rel
 	file := filepath.Join(wk.Store.Cfg.Data, "main", "for-alice.md")
 	if err := os.WriteFile(file, []byte("# For alice\n"), 0o600); err != nil {

@@ -3,14 +3,13 @@ package web
 import (
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 )
 
 // The view of a folder of the main space whose page named "page" the
 // wiki's guide pulls in is the main space's: its crumb leads to main's
 // folder, and its Move folder… dialog opens on main and the folder's path.
 func TestAFoldersViewIsItsPlacesNotAPulledPages(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{
+	d := linksDoorsWiki(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\n@notes/page.md\n", "main/notes/page": "# Page\n", "main/notes/x": "# X\n",
 	})
 	if !d.wk.Access.PlaceOf("main/notes/page").WikiGuide() {

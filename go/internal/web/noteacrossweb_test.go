@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"zonewiki/internal/pages"
-	"zonewiki/internal/place"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -38,7 +37,7 @@ func noteAcrossWebPromote(d *linksDoors, inner, name, linkFrom string) *httptest
 // the old copy is, as a rename does; filing another note out of her home
 // then is refused, the dialog saying why in the fixed words.
 func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
 	d.wk.Store.Cfg.Caps.History = true
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -69,7 +68,7 @@ func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
 // between the two parts, opens that page's editor saying its old copy is
 // still in alice's home, as the new page would.
 func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/hub": "# Hub\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/hub": "# Hub\n"})
 	d.wk.Store.Cfg.Caps.History = true
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -93,7 +92,7 @@ func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
 // and "Yes, append it", nothing written; sent with that yes it appends,
 // on to the section on ops' page.
 func TestNoteAcrossWebAppendAsksThenLands(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
 	d.wk.Store.Cfg.Caps.History = true
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -159,7 +158,7 @@ func noteAcrossWebGit(t *testing.T, d *linksDoors) {
 // then, refused only at its landing, brings the dialog back saying why
 // in the fixed words.
 func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
 	noteAcrossWebGit(t, d)
 	target := d.rel("ops", "x")
 	aside := d.wk.Store.StatePath("aside")
@@ -189,7 +188,7 @@ func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
 // yes to that append: the dialog comes back asking of ops/y, nothing
 // written.
 func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
 	noteAcrossWebGit(t, d)
 	note, other := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "y")
 	yes := noteAcrossWebAppendYes(d, "2026-01-02_10-00-00_idea", d.rel("ops", "x"), "Idea")
@@ -213,7 +212,7 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
 // the links it writes plain in the dialog's question, as text (a tag in
 // a link's words shows as written); the yes writes them as their words.
 func TestNoteAcrossWebAppendListsPlainLinks(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
+	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
 	d.wk.Store.Cfg.Caps.History = true
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)

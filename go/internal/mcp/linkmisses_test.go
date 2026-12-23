@@ -68,7 +68,6 @@ func TestLinkSuggestionWritesFromThePage(t *testing.T) {
 	byBase := map[string][]string{"idea": {"dev/idea"}, "home": {"main/home"}}
 	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
 	main, _ := place.FromPage(place.SpaceStores, "main/p")
-	one, _ := place.FromPage(place.OneStore, "dev/p")
 	for _, c := range []struct {
 		f         place.From
 		rel, want string
@@ -77,7 +76,6 @@ func TestLinkSuggestionWritesFromThePage(t *testing.T) {
 		{main, "main/Idea", " (maybe [[/dev/idea]]?)"},
 		{main, "", ""},
 		{main, "main/zzzzzzzzzzzz", ""},
-		{one, "old/Idea", " (maybe [[dev/idea]]?)"},
 	} {
 		if got := linkSuggestion(c.f, c.rel, all, byBase); got != c.want {
 			t.Errorf("linkSuggestion(%+v, %q): %q; want %q", c.f, c.rel, got, c.want)

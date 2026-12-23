@@ -65,34 +65,24 @@ func TestLandTextsLandsThroughTheWikisStore(t *testing.T) {
 	}
 }
 
-// DoorsTwins' wikis hold what the doors' probes read: each place's page
-// with its word and its link to DoorsGarden as the layout spells it, the
-// no one's places' files on the spaced wiki alone, and every page among
-// DoorsFiles.
-func TestDoorsTwinsHoldEachPlacesPage(t *testing.T) {
-	spaced, twin, bare := DoorsTwins(t)
+// DoorsWikis' wikis hold what the doors' probes read: each place's page
+// with its word and its link to DoorsGarden, the no one's places' files
+// on the first alone, and every page among DoorsFiles.
+func TestDoorsWikisHoldEachPlacesPage(t *testing.T) {
+	wk, bare := DoorsWikis(t)
 	for _, c := range []struct {
 		wk     *wiki.Wiki
-		l      place.StoreLayout
 		noOnes bool
-		link   string
-	}{
-		{spaced, place.SpaceStores, true, "[[/main/garden]]"},
-		{twin, place.OneStore, false, "[[garden]]"},
-		{bare, place.SpaceStores, false, "[[/main/garden]]"},
-	} {
-		if c.wk.Store.Layout() != c.l {
-			t.Errorf("layout %v, want %v", c.wk.Store.Layout(), c.l)
-		}
+	}{{wk, true}, {bare, false}} {
 		files := DoorsFiles(t, c.wk)
-		for name, a := range DoorsAims(c.l) {
+		for name, a := range DoorsAims() {
 			if name == "dev/../main" || name == "main/" || doorsTopFile(name) {
 				continue
 			}
 			text, there := files[filepath.Join(c.wk.Store.Cfg.Data, filepath.FromSlash(a.Rel+".md"))]
 			noOne := slices.Contains(DoorsNoOnes, name)
-			if there != (!noOne || c.noOnes) || there && (!strings.Contains(text, a.Word) || !strings.Contains(text, c.link)) {
-				t.Errorf("%v %s: there %v, %q", c.l, name, there, text)
+			if there != (!noOne || c.noOnes) || there && (!strings.Contains(text, a.Word) || !strings.Contains(text, "[[/main/garden]]")) {
+				t.Errorf("no one's files %v, %s: there %v, %q", c.noOnes, name, there, text)
 			}
 		}
 	}
@@ -116,22 +106,16 @@ func TestConfigWikiSpacesTakesUpTheSpacesFiles(t *testing.T) {
 }
 
 // SourceTrailerCommit commits its page by hand in the main space's store,
-// in either layout, with the Assistant trailer and a Source trailer that
-// names the two rels it returns and SourceTrailerOutside.
+// with the Assistant trailer and a Source trailer that names the two rels
+// it returns and SourceTrailerOutside.
 func TestSourceTrailerCommitCommitsItsPage(t *testing.T) {
-	spaced, twin, _ := DoorsTwins(t)
-	for _, wk := range []*wiki.Wiki{spaced, twin} {
-		slug, named := SourceTrailerCommit(t, wk)
-		dir := wk.Store.Cfg.Data
-		if wk.Store.Layout() == place.SpaceStores {
-			dir = filepath.Join(dir, place.MainSpaceName)
-		}
-		out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%B", "--name-only").CombinedOutput()
-		msg := string(out)
-		if err != nil || !strings.HasSuffix(slug, "by-hand") || len(named) != 2 || !strings.Contains(msg, "Assistant: Claude") ||
-			!strings.Contains(msg, SourceTrailerOutside) || !strings.Contains(msg, named[0]) || !strings.Contains(msg, named[1]) || !strings.Contains(msg, "by-hand.md") {
-			t.Errorf("%v: slug %q, named %q, last commit %q (%v)", wk.Store.Layout(), slug, named, msg, err)
-		}
+	wk, _ := DoorsWikis(t)
+	slug, named := SourceTrailerCommit(t, wk)
+	out, err := exec.Command("git", "-C", filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName), "log", "-1", "--format=%B", "--name-only").CombinedOutput()
+	msg := string(out)
+	if err != nil || slug != "main/by-hand" || len(named) != 2 || !strings.Contains(msg, "Assistant: Claude") ||
+		!strings.Contains(msg, SourceTrailerOutside) || !strings.Contains(msg, named[0]) || !strings.Contains(msg, named[1]) || !strings.Contains(msg, "by-hand.md") {
+		t.Errorf("slug %q, named %q, last commit %q (%v)", slug, named, msg, err)
 	}
 }
 

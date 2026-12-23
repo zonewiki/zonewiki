@@ -176,7 +176,7 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	// the same one at the three states: the clock moves between the rows only.
 	at := wikitest.Clock(t, wk, time.Now())
 	probeDoorsBobsNote(t, wk)
-	side := spacedDoorsSideOf(t, wk, place.SpaceStores)
+	side := spacedDoorsSideOf(t, wk)
 	only := []string{place.MainSpaceName}
 	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
 	if err != nil {

@@ -69,8 +69,8 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 
 // newIn: a test's wiki of a fresh folder with these pages (slug → text),
 // made a new wiki of a repository per space as a start makes it where
-// spaced (StartFolder), else left on one store (OneStore: no format
-// file), with the main space's first list.
+// spaced (StartFolder), else left without a format file, as only the
+// wiki's own copy is asked (internal/wiki/helpers_test.go), with the main space's first list.
 func newIn(t testing.TB, pages map[string]string, spaced bool) *wiki.Wiki {
 	t.Helper()
 	noshare := "noshare = #noshare, secret/\n"
@@ -93,14 +93,6 @@ func newIn(t testing.TB, pages map[string]string, spaced bool) *wiki.Wiki {
 		t.Fatal(err)
 	}
 	return wk
-}
-
-// oneStoreWiki: a wiki of the layout before a repository per space
-// (place.OneStore, no format file), for the helpers whose subject is
-// that layout (OldLayout, DoorsTwins' twin): pages by their slug.
-func oneStoreWiki(t testing.TB, pages map[string]string) *wiki.Wiki {
-	t.Helper()
-	return newIn(t, pages, false)
 }
 
 // WithUsers: the wiki's users are these names alone, without groups, each
@@ -396,107 +388,6 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 	storetest.GitOn(t, wk.Store)
 	return wk
 }
-
-// OldLayout: a wiki of the layout before a repository per space
-// (oneStoreWiki) with git and users (alice in dev and artemis, bob,
-// carol an admin in neither, vera a viewer in dev; artemis went by apollo)
-// whose history was written in the folders a user's and a group's pages
-// were kept in before spaces/ (private/<user>/, groups/<group>/), then
-// moved by one commit, as an upgrade moves them: private/alice/ to
-// spaces/~/alice/, private/bob/ to spaces/~/bob/, groups/dev/ to spaces/dev/.
-// What else was there stays on disk where it was (groups/apollo/,
-// private/ghost/, groups/nobody/, Private/Alice/, private/alice.md,
-// groups/x_y/), as a folder left by hand. Each commit's message names what
-// it did ("Create
-// private/alice/diary"); the move's is OldLayoutMove.
-func OldLayout(t *testing.T) *wiki.Wiki {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-	}
-	wk, _ := configWikiOn(t, oneStoreWiki(t, nil), user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
-		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
-	wk.Store.Cfg.Caps.History = true
-	wk.Store.GitSetup()
-	at := func(rel string) string { return filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)) }
-	commit := func(msg string, rels ...string) {
-		t.Helper()
-		var paths []string
-		for _, rel := range rels {
-			paths = append(paths, at(rel))
-		}
-		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: msg, Paths: paths}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write := func(rel, text, msg string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(at(rel)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(at(rel), []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		commit(msg, rel)
-	}
-	move := func(from, to, msg string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(at(from), at(to)); err != nil {
-			t.Fatal(err)
-		}
-		commit(msg, from, to)
-	}
-	remove := func(rel, msg string) {
-		t.Helper()
-		if err := os.Remove(at(rel)); err != nil {
-			t.Fatal(err)
-		}
-		commit(msg, rel)
-	}
-	long := "\n\nlong enough a text to be found again\nline\nline\n"
-	write("private/alice/diary.md", "# Diary\n\nfirst\n", "Create private/alice/diary")
-	write("private/alice/diary.md", "# Diary\n\nfirst\nsecond\n", "Update private/alice/diary")
-	write("private/alice/old.md", "# Old\n\nher old words\n", "Create private/alice/old")
-	remove("private/alice/old.md", "Delete private/alice/old")
-	write("private/bob/b.md", "# B\n", "Create private/bob/b")
-	write("groups/dev/plan.md", "# Plan\n\none\n", "Create groups/dev/plan")
-	write("groups/dev/plan.md", "# Plan\n\none\ntwo\n", "Update groups/dev/plan")
-	write("groups/dev/gone.md", "# Gone\n", "Create groups/dev/gone")
-	remove("groups/dev/gone.md", "Delete groups/dev/gone")
-	write("groups/apollo/a.md", "# A\n", "Create groups/apollo/a")
-	write("private/ghost/g.md", "# G\n", "Create private/ghost/g")
-	write("groups/nobody/n.md", "# N\n", "Create groups/nobody/n")
-	write("Private/Alice/caps.md", "# Caps\n", "Create Private/Alice/caps")
-	write("private/alice.md", "# Alice\n", "Create private/alice")
-	write("groups/x_y/z.md", "# Z\n", "Create groups/x_y/z")
-	write("notes/shared.md", "# Shared\n", "Create notes/shared")
-	write("private/alice/moved.md", "# Moved"+long, "Create private/alice/moved")
-	move("private/alice/moved.md", "notes/moved.md", "Rename private/alice/moved to notes/moved")
-	write("groups/dev/out.md", "# Out"+long, "Create groups/dev/out")
-	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
-	// The upgrade: the folders moved whole, in one commit.
-	var moved []string
-	for from, to := range map[string]string{"private/alice": place.OneStore.UserFolder("alice"), "private/bob": place.OneStore.UserFolder("bob"), "groups/dev": place.OneStore.SpaceFolder("dev")} {
-		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(at(from), at(to)); err != nil {
-			t.Fatal(err)
-		}
-		moved = append(moved, from, to)
-	}
-	commit(OldLayoutMove, moved...)
-	return wk
-}
-
-// OldLayoutMove: the message of OldLayout's commit that moves the folders.
-const OldLayoutMove = "Keep the users' and the groups' pages in spaces"
 
 // LandFiles: a test's setup commit of paths by user, through the store's
 // Land as every commit of content is (store.Landing), for the tests of the

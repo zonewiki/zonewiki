@@ -6,7 +6,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -41,8 +40,6 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{For(wk).NotYours("~/carol/home/x", asker.Asker{Name: "bob", NoPrivate: true}), `"~/carol/home/x": ~/ holds the users' private folders, and this connection wasn't given yours`},
 		{For(wk).NotYours("~/carol/home/x", access.AsUser("")), `"~/carol/home/x": ~/ holds the users' private folders, which only their users see`},
 		{access.GroupHomeURL("dev"), "/groups/dev"},
-		{place.OneStore.SpaceFolder("dev"), "spaces/dev"},
-		{place.OneStore.UserFolder("carol"), "spaces/~/carol"},
 		{wk.Access.PrivateFolder(access.AsUser("carol")), "~/carol/home"},
 	} {
 		if c.got != c.want {
