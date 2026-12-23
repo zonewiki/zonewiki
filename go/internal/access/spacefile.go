@@ -71,8 +71,11 @@ func (ac *Access) MainSpace() (people.Space, bool) {
 // space whose file can't be read is there, with Broken saying why; one
 // deleted for good (Erased) isn't, to no door, though its file keeps its
 // name taken (SpaceFileThere).
-func (ac *Access) Space(name string) (people.Space, bool) {
-	k := ac.Settings().Spaces().Space(name)
+func (ac *Access) Space(name string) (people.Space, bool) { return spaceIn(ac.Settings(), name) }
+
+// spaceIn: Space under the settings s.
+func spaceIn(s *people.Settings, name string) (people.Space, bool) {
+	k := s.Spaces().Space(name)
 	if k == nil || k.Erased {
 		return people.Space{}, false
 	}

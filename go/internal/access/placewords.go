@@ -275,17 +275,20 @@ func goneSaid(p place.Place) said.Said { return MsgListNoPrivateSpace.With(p.Spa
 // title (Wiki by default), a made space's (its name by default), a
 // private space's (privateTitle: the personal space "Private"); "" for
 // any other place.
-func (ac *Access) SpaceTitle(p place.Place) string {
+func (ac *Access) SpaceTitle(p place.Place) string { return spaceTitleIn(ac.Settings(), p) }
+
+// spaceTitleIn: SpaceTitle under the settings s.
+func spaceTitleIn(s *people.Settings, p place.Place) string {
 	switch p.Kind {
 	case place.OfEveryone:
-		return ac.mainTitle()
+		return mainTitleIn(s)
 	case place.OfSpace:
-		if sp, ok := ac.Space(p.Name); ok {
+		if sp, ok := spaceIn(s, p.Name); ok {
 			return sp.Title
 		}
 		return p.Name
 	case place.OfUser:
-		return ac.privateTitle(p)
+		return privateTitleIn(s, p)
 	}
 	return ""
 }
@@ -296,11 +299,14 @@ func (ac *Access) SpaceTitle(p place.Place) string {
 // place, for SpaceTitle and the words that carry no Wiki (FolderLabel),
 // so a private space is called as the personal one is. A title, never a
 // key: what names the space is its name.
-func (ac *Access) privateTitle(p place.Place) string {
+func (ac *Access) privateTitle(p place.Place) string { return privateTitleIn(ac.Settings(), p) }
+
+// privateTitleIn: privateTitle under the settings s.
+func privateTitleIn(s *people.Settings, p place.Place) string {
 	if p.Space == "" {
 		return "Private"
 	}
-	if k := ac.Settings().Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
+	if k := s.Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
 		return k.Title
 	}
 	return p.Space
@@ -384,9 +390,12 @@ func (ac *Access) GuideWhose(slug string) string {
 }
 
 // mainTitle: what the main space is called (its file's title, else Wiki).
-func (ac *Access) mainTitle() string {
-	if sp, ok := ac.MainSpace(); ok {
-		return sp.Title
+func (ac *Access) mainTitle() string { return mainTitleIn(ac.Settings()) }
+
+// mainTitleIn: mainTitle under the settings s.
+func mainTitleIn(s *people.Settings) string {
+	if k := s.Spaces().MainKept(); k != nil {
+		return k.Title
 	}
 	return people.MainSpaceTitle
 }

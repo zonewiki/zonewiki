@@ -133,8 +133,9 @@ func TestAWriteIsAskedOfTheSetItsRequestWasLetInUnder(t *testing.T) {
 }
 
 // Who was just taken off a space, or added to it, is told that they read
-// it alone, not that their connection only reads (they have none); who was
-// lowered, what the change says.
+// it alone, by the title it had when they were in it, not that their
+// connection only reads (they have none); who was lowered, what the change
+// says; whose account went, that they change nothing.
 func TestWhyARequestRunningAcrossAChangeIsRefused(t *testing.T) {
 	t.Parallel()
 	recipes := SpacePlace("recipes")
@@ -149,6 +150,13 @@ func TestWhyARequestRunningAcrossAChangeIsRefused(t *testing.T) {
 		"added":     {"", func(t *testing.T, ac *Access) { sinceMembers(t, ac, "bob:writes") }, recipes, reads},
 		"a viewer":  {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, sinceUsers("role = viewer\n")) }, recipes, MsgReadOnly.With()},
 		"a viewer, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, sinceUsers("role = viewer\n")) },
+			place.Place{}, MsgReadOnly.With()},
+		"taken off, retitled": {"bob:writes", func(t *testing.T, ac *Access) {
+			writeSpaceFile(t, ac, "recipes", "title = Secret plan\nmembers = alice:owns\n")
+		}, recipes, reads},
+		"disabled, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, sinceUsers("disabled = yes\n")) },
+			place.Place{}, MsgReadOnly.With()},
+		"removed, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, entriesUser("alice", "")) },
 			place.Place{}, MsgReadOnly.With()},
 	} {
 		ac := sinceWiki(t, "", c.entry)

@@ -242,7 +242,8 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
 	}
-	for _, q := range []string{"internal/spaces/spaceops.go ManagesSpace", "internal/tasks/taskby.go MayChangeComment", "internal/tasks/tasks.go MayDeleteTask"} {
+	for _, q := range []string{"internal/spaces/spaceops.go ManagesSpace", "internal/spaces/groupops.go mayMakeGroup", "internal/spaces/groupops.go managesGroup",
+		"internal/spaces/groupops.go mayLeave", "internal/tasks/taskby.go MayChangeComment", "internal/tasks/tasks.go MayDeleteTask"} {
 		if both[q] == nil {
 			t.Errorf("%s doesn't ask UnderBoth", q)
 		}

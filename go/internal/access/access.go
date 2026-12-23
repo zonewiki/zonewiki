@@ -260,35 +260,38 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // who sees the task, say what the task's place says (listedAs). Said
 // under the settings that refuse it (UnderBoth) and still take them in at
 // p; a change that takes them off it says what the settings before it do
-// (they read it alone), not that the space is closed, nor that their
-// connection only reads (refusedAs).
+// (they read it alone), not that the space is closed (refusedAs). The
+// connection's words only to one that was let only read.
 func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	user = ac.refusedAs(user, p)
 	p = ac.listedAs(p, user)
+	s := ac.SettingsUnder(user) // the title too: a new one of a space they were taken off isn't theirs to read
 	switch {
 	case ac.ClosedTo(p, user) && ac.closedForGood(p):
-		return MsgSpaceEndedPrivate.With(ac.SpaceTitle(p))
+		return MsgSpaceEndedPrivate.With(spaceTitleIn(s, p))
 	case ac.ClosedTo(p, user):
-		return MsgSpaceEndedClosed.With(ac.SpaceTitle(p))
+		return MsgSpaceEndedClosed.With(spaceTitleIn(s, p))
 	case ac.archivedTo(p, user):
-		return msgSpaceArchived.With(ac.SpaceTitle(p))
+		return msgSpaceArchived.With(spaceTitleIn(s, p))
 	case user.Name == store.Visitor:
 		return MsgVisitor.With()
-	case ac.IsViewer(ac.SettingsUnder(user), user.Name):
+	case ac.IsViewer(s, user.Name):
 		return MsgReadOnly.With()
-	case user.ReadOnly || !ac.Member(p, user).In():
+	case user.ReadOnly:
 		return MsgReadOnlyConnection.With()
 	case p.WikiGuide():
 		return MsgGuide.With()
+	case !ac.Member(p, user).In(): // an account gone, asked with no place: they change nothing, and no title is said
+		return MsgReadOnly.With()
 	}
-	return MsgSpaceReadsOnly.With(ac.SpaceTitle(p))
+	return MsgSpaceReadsOnly.With(spaceTitleIn(s, p))
 }
 
 // refusedAs: user as WriteRefused says why they may not write at p, under
 // the settings that refuse it (UnderBoth), where those take them in at p
 // or close a space they may reopen (ClosedTo); else those their request
-// was let in under (Since), so that who was just taken off p isn't told
-// that their connection only reads; those in effect where they weren't in
+// was let in under (Since), so that who was just taken off p is told what
+// they read there, by the title it had; those in effect where they weren't in
 // p then either (just added to it).
 func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	as := user

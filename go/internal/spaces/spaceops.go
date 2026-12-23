@@ -223,9 +223,10 @@ func withOwner(entries []people.SpaceEntry, name string) []people.SpaceEntry {
 
 // MayMakeSpace: user may make a space: a user of the wiki who may write
 // (not a viewer, not disabled, not a connection that only reads); never a
-// visitor, and nobody in a wiki not named yet. The same as for a group.
+// visitor, and nobody in a wiki not named yet. The same as for a group
+// (mayMakeGroup), under every set a write is asked under.
 func (sps *Spaces) MayMakeSpace(user access.Asker) bool {
-	return sps.MayMakeGroup(sps.LatestSettings(), user)
+	return sps.mayMakeGroup(user)
 }
 
 // MakeSpaceOp makes the space nameText for user, who owns it: its file,

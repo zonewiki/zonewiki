@@ -131,9 +131,9 @@ func (ac *Access) MayLeave(s *people.Settings, user Asker, group string) bool {
 
 // GroupKept: why the group can't be removed by user yet (nil: it can):
 // another group includes it and user is no admin (what a group is made of
-// is an admin's).
+// is an admin's), under s and the sets a write is asked under (AdminWrites).
 func (ac *Access) GroupKept(s *people.Settings, user Asker, group string) error {
-	if s.IsAdmin(user.Name) {
+	if s.IsAdmin(user.Name) && ac.AdminWrites(user) {
 		return nil
 	}
 	for _, g := range tasksyntax.SortedKeys(s.Includes) {

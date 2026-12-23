@@ -10,6 +10,7 @@ package access
 import (
 	"slices"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
@@ -25,6 +26,21 @@ func TestPublicModeNeedsUsers(t *testing.T) {
 	withUsers(t, ac, "alice")
 	if got := ac.PublicMode(); got != store.PublicView {
 		t.Errorf("with users: %q", got)
+	}
+}
+
+// PublicModeIn answers of the settings it is given, whichever are in
+// effect: the doors let a visitor in by the set they carry on with.
+func TestPublicModeInAsksTheSetGiven(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	ac.Cfg.Public = store.PublicView
+	if got := ac.PublicModeIn(&people.Settings{Users: map[string]*people.User{"alice": {Name: "alice"}}}); got != store.PublicView {
+		t.Errorf("a set with users, none in effect: %q", got)
+	}
+	withUsers(t, ac, "alice")
+	if got := ac.PublicModeIn(&people.Settings{}); got != "" {
+		t.Errorf("a set without users, some in effect: %q", got)
 	}
 }
 

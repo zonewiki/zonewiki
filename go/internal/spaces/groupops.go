@@ -35,6 +35,22 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 	}
 }
 
+// mayMakeGroup, managesGroup, mayLeave: the access layer's MayMakeGroup,
+// ManagesGroup and MayLeave as a write asks them, under the settings its
+// request was let in under, those in effect and a change waiting
+// (UnderBoth). Each write asks again of the file it changes, as read for it.
+func (sps *Spaces) mayMakeGroup(user access.Asker) bool {
+	return sps.UnderBoth(user, func(u access.Asker) bool { return sps.MayMakeGroup(sps.SettingsUnder(u), u) })
+}
+
+func (sps *Spaces) managesGroup(user access.Asker, group string) bool {
+	return sps.UnderBoth(user, func(u access.Asker) bool { return sps.ManagesGroup(sps.SettingsUnder(u), u.Name, group) })
+}
+
+func (sps *Spaces) mayLeave(user access.Asker, group string) bool {
+	return sps.UnderBoth(user, func(u access.Asker) bool { return sps.MayLeave(sps.SettingsUnder(u), u, group) })
+}
+
 // MakeGroupOp makes the group name for user, who is in it and its owner,
 // with the people named (users of the wiki): their names, and nothing else,
 // no folder and no page. Refused for who may not write, and for a name that
@@ -43,7 +59,7 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 // written (saveConfig): the group is in no space until a list names it.
 func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
 	s := sps.LatestSettings()
-	if !sps.MayMakeGroup(s, user) {
+	if !sps.mayMakeGroup(user) {
 		return "", access.ErrReadOnly
 	}
 	name, err := access.OneGroupName(nameText)
@@ -82,7 +98,7 @@ func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (stri
 // then, as a group made on the host). Returns who is no longer in it.
 func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
 	before := sps.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !sps.ManagesGroup(before, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !sps.managesGroup(user, group) {
 		return nil, refusal.ErrNotFound
 	}
 	members, err := access.UsersNamed(before, people)
@@ -93,7 +109,7 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 	if err != nil {
 		return nil, err
 	}
-	if len(own) == 0 && !before.IsAdmin(user.Name) {
+	if len(own) == 0 && !sps.AdminWrites(user) {
 		return nil, refusal.Refuse(msgGroupKeepsOwner)
 	}
 	err = sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
@@ -115,7 +131,7 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 // goes from their groups, and with it what is the group's from their sight
 // (to fewer, and only for the one who asks). Its owners put them back.
 func (sps *Spaces) LeaveGroupOp(user access.Asker, group string) error {
-	if !place.GroupNameRE.MatchString(group) || !sps.MayLeave(sps.LatestSettings(), user, group) {
+	if !place.GroupNameRE.MatchString(group) || !sps.mayLeave(user, group) {
 		return refusal.ErrNotFound
 	}
 	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
@@ -170,7 +186,7 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // stays as it is.
 func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
 	s := sps.LatestSettings()
-	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.ManagesGroup(s, user.Name, old) {
+	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {
 		return "", refusal.ErrNotFound
 	}
 	name, err := access.OneGroupName(nameText)
@@ -224,7 +240,7 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 // admin's to end (GroupKept).
 func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
 	s := sps.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !sps.ManagesGroup(s, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !sps.managesGroup(user, group) {
 		return refusal.ErrNotFound
 	}
 	if err := sps.GroupKept(s, user, group); err != nil {

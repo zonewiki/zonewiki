@@ -22,7 +22,8 @@ import (
 //   - A request's asker is made once, where its session or token is
 //     checked (askerMakers); everything after takes it from userOf(r).
 //     In web each is made as letIn(s, …), which has it carry the settings
-//     that let it in (Asker.Since), for a write to be asked under them too.
+//     that let it in (Asker.Since), for a write to be asked under them too;
+//     s is given its value once in the function, never read again.
 //   - AsUser(name) is the person themselves, with all they may (and so
 //     asker.User(name), which it calls, wherever the wiki's name for it
 //     isn't at hand: package people): only for
@@ -72,12 +73,16 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 				continue
 			}
 			held := map[ast.Expr]bool{} // what letIn is given with a set at hand: letIn(s, …)
+			given := timesGiven(fn)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
 					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "letIn" && len(x.Args) == 2 {
-						if _, atHand := x.Args[0].(*ast.Ident); atHand {
+						if s, atHand := x.Args[0].(*ast.Ident); atHand {
 							held[x.Args[1]] = true
+							if given[s.Name] != 1 {
+								t.Errorf("%s: %s is given a value %d times in %s: the settings that let an asker in are read once, or it may carry others", fset.Position(x.Pos()), s.Name, given[s.Name], fn.Name.Name)
+							}
 						}
 					}
 					if strings.HasPrefix(name, "internal/web/") && makesAsker(f, x) {
@@ -188,6 +193,39 @@ func wikiName(e ast.Expr) string {
 		}
 	}
 	return ""
+}
+
+// timesGiven: how often each name is given a value in fn: as a parameter
+// (its own or a function's in it), in a var or a range, by := or =.
+func timesGiven(fn *ast.FuncDecl) map[string]int {
+	given := map[string]int{}
+	count := func(es ...ast.Expr) {
+		for _, e := range es {
+			if id, ok := e.(*ast.Ident); ok {
+				given[id.Name]++
+			}
+		}
+	}
+	ast.Inspect(fn, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncType:
+			for _, p := range x.Params.List {
+				for _, id := range p.Names {
+					count(id)
+				}
+			}
+		case *ast.AssignStmt:
+			count(x.Lhs...)
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				count(id)
+			}
+		case *ast.RangeStmt:
+			count(x.Key, x.Value)
+		}
+		return true
+	})
+	return given
 }
 
 // makesAsker: x makes an asker of a user's name: AsUser(name), asker.User(name),
