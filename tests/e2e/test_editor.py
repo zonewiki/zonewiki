@@ -233,13 +233,23 @@ TRICKY_TASKS = (
 )
 
 
+def tick_and_follow(page, box):
+    """Clicks a box of the preview and waits for the preview that follows
+    the text. The box is checked from the click itself, so the content the
+    preview shows is marked first: the mark goes when it is replaced."""
+    page.locator("#editor-preview > *").first.evaluate("el => { el.dataset.before = ''; }")
+    box.click()
+    expect(page.locator("#editor-preview [data-before]")).to_have_count(0)
+    expect(box).to_be_checked()
+
+
 def test_preview_checkbox_toggles_matching_line(page, wiki):
     wiki.write("main/tasks", TRICKY_TASKS)
     page.goto("/edit/main/tasks")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
-    boxes.nth(0).click()
     editor = page_editor(page)
+    tick_and_follow(page, boxes.nth(0))
     # Ticked, it records when, as the page view does; the next box, after
     # the stamp, is still found where it is now.
     stamp = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d by:" + settings.TEST_USER + "-->"
@@ -562,16 +572,6 @@ HIDDEN_TASKS = (
     "- [ ] first ✓\n"
     "- [ ] second\n"
 )
-
-
-def tick_and_follow(page, box):
-    """Clicks a box of the preview and waits for the preview that follows
-    the text. The box is checked from the click itself, so the content the
-    preview shows is marked first: the mark goes when it is replaced."""
-    page.locator("#editor-preview > *").first.evaluate("el => { el.dataset.before = ''; }")
-    box.click()
-    expect(page.locator("#editor-preview [data-before]")).to_have_count(0)
-    expect(box).to_be_checked()
 
 
 def test_preview_ticks_the_box_the_server_rendered(page, wiki):
