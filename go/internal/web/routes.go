@@ -545,18 +545,11 @@ func seenRow(f pageFrame) template.HTML {
 	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Editing: f.Editing})
 }
 
-// viewMetaRow: the meta row's view (meta_row): what the page's author wrote
-// of it, then when it changed (File).
-type viewMetaRow struct {
-	metaRowView
-	File fileRowView
-}
-
 // metaRowOf: the meta row under a page's title (meta_row): the tags and the
 // tldr of its frontmatter, then when its file changed (file).
 func metaRowOf(content string, file fileRowView) template.HTML {
 	meta, _ := mdtext.ParseFrontmatter(content)
-	return macro("meta_row", viewMetaRow{metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr}, file})
+	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr, File: file})
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the

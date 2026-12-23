@@ -1567,8 +1567,10 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 		!sv.wk.Access.IsQuicknote(slug) && !sv.wk.Access.PlaceOf(slug).Personal()
 }
 
-// fileRowView: the row above a page's title (file_row): who sees the
-// page, when it last changed, and Commit while that change is uncommitted.
+// fileRowView: what holds of a page's file (fileRow): who sees the page, in
+// the row above its title (file_row), and when it last changed, with Commit
+// while that change is uncommitted (page_changed), in the view last in the
+// tags' row (meta_row), in the editor at the end of the row above.
 type fileRowView struct {
 	Private bool        // the page is the user's own: 🔒, in words
 	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
@@ -1579,7 +1581,7 @@ type fileRowView struct {
 	Watch   *watchMark // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
 }
 
-// watchMark: 👁 in the file row of a page its reader watches: the page
+// watchMark: 👁 in the tags' row of a page its reader watches: the page
 // (Slug, and the mark unwatches it) or the folder it is in (Folder, and
 // the mark leads to the list where the folder is unwatched), as the page
 // menu's Unwatch and Watched with folder/ say it.
@@ -1588,10 +1590,12 @@ type watchMark struct {
 	Folder string // the watched folder the page is in, "" when the page itself is watched
 }
 
-// metaRowView: the row below a page's title (meta_row): its tags and tldr.
+// metaRowView: the row below a page's title (meta_row): its tags and tldr,
+// what the page's author wrote of it, then when it changed (File).
 type metaRowView struct {
 	TagsHTML template.HTML
 	Tldr     string
+	File     fileRowView
 }
 
 // changedView: when a page last changed (Rel, "3 days ago", shown; At, its
@@ -1605,7 +1609,7 @@ type commitView struct {
 }
 
 // draftView: whose edits a page's text not yet in a version is, said in
-// its file row in place of "uncommitted" (draftOf): Words, the reader's
+// "Changed …" in place of "uncommitted" (draftOf): Words, the reader's
 // own among them ("Your and bob's edits, not saved yet": Own, with
 // Continue editing where Edit may, Save as a version where Commit
 // shows), or others' ("alice's and bob's edits, not saved yet", as the
