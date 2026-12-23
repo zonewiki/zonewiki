@@ -166,15 +166,15 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
-def editor_header(page):
-    """The page header's buttons, Done and the page's ⋯, on one line (their
-    middles): their box's width and height."""
+def editor_header(page, *before):
+    """The page header's buttons, Done and the page's ⋯ after the ones named in
+    before, on one line (their middles): the width from Done to the ⋯'s end,
+    and their box's height."""
     actions = page.locator(".page-header-actions")
-    expect(actions.locator(".btn:visible")).to_have_text(["Done", ""])
+    expect(actions.locator(".btn:visible")).to_have_text([*before, "Done", ""])
     done, more = box_of(actions.get_by_role("button", name="Done", exact=True)), box_of(actions.locator(".page-menu-btn"))
     assert abs(done["y"] + done["height"] / 2 - more["y"] - more["height"] / 2) < 1, (done, more)
-    at = box_of(actions)
-    return at["width"], at["height"]
+    return round(more["x"] + more["width"] - done["x"], 2), round(box_of(actions)["height"], 2)
 
 
 def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
@@ -186,8 +186,8 @@ def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
     page.goto("/page/main/odd")
     seen = box_of(page.locator(".page-header-actions"))
     visual_editor_open(page, "main/odd", "markdown")
-    at = editor_header(page)
-    assert at == (seen["width"], seen["height"]), (at, seen)
+    at = editor_header(page, "On this page")   # markdown's preview has the right column's place
+    assert at == (round(seen["width"], 2), round(seen["height"], 2)), (at, seen)
     page.locator(".edit-bar .page-menu-btn").click()
     expect(page.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually", "Rename…", "Delete…"])
     page.locator("#editor-switch-item").click()
@@ -202,13 +202,13 @@ def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
 
 
 def test_on_a_phone_the_menu_switches_the_editor(new_page, wiki):
-    # The home page can't be renamed or deleted: the menu holds the switch alone.
+    # The home page can't be renamed or deleted: the menu holds the contents and the switch.
     phone = new_page(**TOUCH_PHONE)
     visual_editor_open(phone, "main/index", "markdown")
     bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     bar.locator(".page-menu-btn").tap()
-    expect(phone.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually"])
+    expect(phone.locator("#page-menu [role=menuitem]:visible")).to_have_text(["On this page", "Edit visually"])
     phone.get_by_role("menuitem", name="Edit visually").tap()
     expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(phone.locator("#page-menu")).to_be_hidden()   # the menu closed
