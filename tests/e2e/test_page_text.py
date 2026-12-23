@@ -99,6 +99,39 @@ def test_a_task_list_in_a_page_keeps_the_tasks_size(new_page, wiki):
     assert text_style(page, "article .tasks-app", "fontSize") == ["14px"]
 
 
+def test_a_nested_list_is_one_step_in_under_a_box_as_under_a_bullet(page, wiki):
+    wiki.write("main/nested", """# Nested
+
+- plain
+  - [ ] box in plain
+  - bullet in plain
+- [ ] box
+  - [ ] box in box
+    - [ ] third
+  - bullet in box
+
+1. [ ] numbered
+   1. [ ] box in numbered
+""")
+    page.goto("/page/main/nested")
+    still(page)
+    # Where each item's first letter starts, and its box.
+    at = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('article.page-content li')].map(li => {
+        const t = [...li.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()), r = document.createRange();
+        const i = t.textContent.search(/\\S/);
+        r.setStart(t, i); r.setEnd(t, i + 1);
+        return [t.textContent.trim(), { text: r.getBoundingClientRect().x,
+            box: li.querySelector(':scope > input')?.getBoundingClientRect().x }];
+    }))""")
+    step = at["bullet in plain"]["text"] - at["plain"]["text"]
+    assert step > 20
+    text = lambda name: at[name]["text"]
+    for inner, outer in (("box in plain", "plain"), ("box in box", "box"), ("third", "box in box"),
+                         ("bullet in box", "box"), ("box in numbered", "numbered")):
+        assert abs(text(inner) - text(outer) - step) <= 5, (inner, at)
+    assert abs(at["box in box"]["box"] - at["box in plain"]["box"]) <= 3, at      # one column of boxes
+
+
 def test_the_text_is_42rem_on_a_sheet_of_48(new_page, wiki):
     wiki.write("main/garden", TEXT)
     wide = "| " + " | ".join(f"A column number {i}" for i in range(9)) + " |\n"

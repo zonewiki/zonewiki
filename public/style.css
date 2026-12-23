@@ -2066,6 +2066,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
    floats at the start of the first line, the rest wraps under it as text. */
 .task-list-item, .zv-host li[data-checked] { list-style: none; margin-left: -1.25rem; }
 .task-list-item-checkbox, .zv-host li[data-checked] > label > input { cursor: pointer; margin-right: .4rem; accent-color: var(--link); }
+/* A list in it is as far in from its text as one under a bullet. */
+.task-list-item > :is(ul, ol), .zv-host li[data-checked] > div > :is(ul, ol) { margin-left: 2.75rem; }
 .zv-host li[data-checked] > label { float: left; }
 /* Tiptap's task item starts with a paragraph; a block after it starts
    under the checkbox, never beside it. */
