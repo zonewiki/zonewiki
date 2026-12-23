@@ -1042,10 +1042,10 @@ Nothing is saved by itself: **Save** and **Discard** stand at the panel's foot o
 Ctrl+S, Ctrl+Enter and Enter in the title save too; a comment's Add and Follow save at once, as in the dialog.
 
 What isn't saved keeps the panel on its task (`unsaved` in `js/taskedit.js`), whatever becomes of the selection: another row, several, none, a filter, a tab, a refresh, a task that left the list.
-There is one door (`openIn`), and it opens the form on nothing else meanwhile; who chooses another row, or New, is told "“Order screws” has changes that aren’t saved: save or discard them first."
+There is one door (`openIn`), and it opens the form on nothing else meanwhile; who chooses another row, or New, is asked (Choosing another task with unsaved text).
 Saved or discarded, the panel follows the selection again.
 
-- **While a save is out** the foot says "Saving…" ("Waiting for a file…" while one uploads, when a second Save goes on without it) and Discard is off. The fields can be typed in: what is typed meanwhile is still to be saved, and stays. A row or New chosen meanwhile waits for the end (the opening's `next`).
+- **While a save is out** the foot says "Saving…" ("Waiting for a file…" while one uploads, when a second Save goes on without it) and Discard is off. The fields can be typed in: what is typed meanwhile is still to be saved, and stays. A row or New chosen meanwhile waits for the end (the opening's `next`), and the foot says so: "Saving, then “Paint the shed”…"; a later one takes its place.
 - **A save that isn't taken whole** (no title, a name that is no one, a comment or the task refused, no answer) leaves everything as it was typed, and forgets what waited.
 - **A comment typed on while it is saved** goes on as an edit of that comment. Save pressed meanwhile waits for the comment, then saves the rest.
 - **A box ticked in the description** counts as unsaved at once; where it is in the text is asked of the server, and Save waits for the answer. Without one the box goes back and a notice says "The box wasn’t changed. Try again."
@@ -1054,6 +1054,25 @@ Saved or discarded, the panel follows the selection again.
 - **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
 - **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded, and as long as the focus is in one of its fields; it is never printed.
 - **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`).
+
+#### Choosing another task with unsaved text
+
+"“Order screws” has changes that aren’t saved." **Save**, **Discard**, **Stay**: a dialog over the page (`#task-leave-modal`, `askToLeave` in `js/taskpanel.js`), each time.
+There is one way to another task, `leaveFor` in `js/taskedit.js` (`chooseTask` in `js/taskselect.js` where it is to be selected): at once with nothing unsaved, at the end of a save under way, else by the question.
+
+| Asks | Asks nothing, and the panel stays on its text |
+|---|---|
+| a click or tap on another row, a right-click, its description or comment sign, a double-click, Edit…, Tell…; `j`/`k`, `↑`/`↓`; a task from a section's count | several selected, selection mode, `Ctrl+A`, `Esc`, the filter, a tab, Closed, folding, Won't do or a tick on a row, a drag |
+| New (also `n`, `c t`, Discuss…) | choosing the panel's own task, which also forgets what waited for a save |
+
+- **Stay** (`Esc` too): nothing has happened, and the focus is where it was.
+- **Discard** is the foot's, then the panel goes to the task chosen.
+- **Save** is the foot's in all: the question closes, the act waits, and what a Save says or asks shows as it does there. An end that keeps the text (no title, a refusal, no answer, a change from outside still to be answered) forgets the act; what was typed on meanwhile is asked about.
+- A task only read by now offers Discard and Stay.
+
+With a mouse the click asks, not the press, which may become a drag.
+The focus starts on Stay; for 400 ms presses and keys answer nothing, and a key held down never does, so neither a double-click nor what was being typed does.
+A row gone by the time its act runs (filtered, closed, moved) is left alone.
 
 #### A task changed while the panel shows it
 

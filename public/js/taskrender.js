@@ -511,13 +511,22 @@ function wireListHandlers(was) {
       if (e.button !== 0 && st.selectedIds.has(id)) return;
       if (e.shiftKey && st.selectedId) { e.preventDefault(); app.extendSelection(id); }
       else if (e.ctrlKey || e.metaKey) { e.preventDefault(); app.toggleSelection(id); }
-      else {
+      else if (!app.unsaved() || app.opening().task.id === id) {   // else the click asks: a drag has none
         // Selected now, expanded when the button comes up: a press that
         // starts a drag leaves the card a line (pressPending, released below).
         st.pressedCard = el;
         st.pressPending = id;
         try { app.setSelected(id); } finally { st.pressedCard = null; }
       }
+    });
+    // (Touch: the tap handler in tasks.js.)
+    el.addEventListener('click', e => {
+      if (st.lastPointerType === 'touch' || st.selectMode || e.shiftKey && st.selectedId || e.ctrlKey || e.metaKey) return;
+      if (e.target.closest('input, button, a, label, .task-clickable-date, .enlargeable')) return;
+      const id = el.dataset.id;
+      if (!app.unsaved() && st.selectedIds.size === 1 && st.selectedId === id) return;   // the press chose it
+      st.pressedCard = el;
+      try { app.chooseTask(id); } finally { st.pressedCard = null; }
     });
   });
 }

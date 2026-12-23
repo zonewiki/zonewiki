@@ -417,8 +417,7 @@ listEl.addEventListener('click', e => {
   else if (!card || e.target.closest('input, button, a, label, .task-clickable-date, .enlargeable')) return;
   const id = card.dataset.id;
   if (pressedSelected) { openEditModal(id); return; }
-  setSelected(id);
-  expandSelected(id);
+  app.chooseTask(id, () => expandSelected(id));
 });
 
 Object.assign(app, initTaskTouch(app));

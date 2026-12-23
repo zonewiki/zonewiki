@@ -59,6 +59,27 @@ def saved(page):
     expect(foot.get_by_role("button")).to_have_text(["Won't do"])
 
 
+def asked(page, title):
+    """The question before another task takes the panel, about what isn't
+    saved of this one, its focus on Stay."""
+    question = page.get_by_role("dialog", name=f"“{title}” has changes that aren’t saved.")
+    expect(question).to_be_visible()
+    expect(question.get_by_role("button", name="Stay")).to_be_focused()
+    return question
+
+
+def answers(page, title, answer):
+    """The question answered, once it takes an answer (ASKED_WAIT in js/taskpanel.js)."""
+    question = asked(page, title)
+    page.wait_for_timeout(450)
+    question.get_by_role("button", name=answer).click()
+    expect(question).to_be_hidden()
+
+
+def not_asked(page):
+    expect(page.locator("#task-leave-modal")).to_be_hidden()
+
+
 def says(page, words):
     expect(panel(page).locator(".task-panel-words")).to_have_text(words)
     expect(page.locator(".task-panel #task-edit-form:visible")).to_have_count(0)
@@ -384,25 +405,21 @@ def test_every_kind_of_change_offers_save(page, wiki, change):
 
 
 def test_another_row_leaves_the_panel_on_its_text(page, tasks):
-    """It says why, once; so do New and Enter on that row. Saved, the panel
-    goes to the row chosen."""
+    """It asks each time, and Stay leaves all as it was. Saved, the panel goes
+    to the row chosen."""
     pick(page, "Two")
     title = panel(page).locator("#task-edit-title")
     title.fill("Two, typed")
-    why = page.get_by_text("“Two” has changes that aren’t saved: save or discard them first.")
+    for _ in range(2):
+        pick(page, "One")
+        answers(page, "Two", "Stay")
+        expect(row(page, "Two")).to_have_class(re.compile("task-selected"))
+        shows(page, "Two, typed")
+        unsaved(page)
     pick(page, "One")
-    expect(row(page, "One")).to_have_class(re.compile("task-selected"))
-    expect(why).to_have_count(1)
-    shows(page, "Two, typed")
-    page.keyboard.press("n")
-    expect(why.first).to_be_visible()
-    expect(page.locator("#task-edit-modal")).not_to_be_visible()
-    page.keyboard.press("Enter")
-    expect(page.locator("#task-edit-modal")).not_to_be_visible()
-    shows(page, "Two, typed")
-    unsaved(page)
-    panel(page).get_by_role("button", name="Save", exact=True).click()
+    answers(page, "Two", "Save")
     shows(page, "One")
+    expect(row(page, "One")).to_have_class(re.compile("task-selected"))
     assert stored(page, tasks[1]["id"])["title"] == "Two, typed"
 
 
@@ -511,13 +528,16 @@ def test_a_row_chosen_during_a_save_waits_for_its_end(page, tasks, answer):
     title.press("Control+s")
     row(page, "One").dblclick(position={"x": 300, "y": 10})
     shows(page, "Two, typed")
-    expect(page.get_by_text("save or discard them first")).to_have_count(0)
+    not_asked(page)
+    expect(panel(page).locator("#task-edit-state")).to_have_text("Saving, then “One”…")
     go()
     if answer == "taken":
         shows(page, "One")
         expect(title).to_be_focused()     # the double-click's: it led into the panel
     else:
-        expect(page.get_by_text("save or discard them first")).to_be_visible()
+        expect(panel(page).locator("#task-edit-state")).to_have_text("")
+        expect(row(page, "Two")).to_have_class(re.compile("task-selected"))
+        not_asked(page)
         shows(page, "Two, typed")
         unsaved(page)
 
@@ -619,7 +639,7 @@ def test_a_late_upload_leaves_the_focus_alone(page, tasks, focus):
     unsaved(page)
     if focus == "the list":
         page.keyboard.press("j")
-        expect(page.get_by_text("save or discard them first")).to_be_visible()
+        asked(page, "Two")
     else:
         page.keyboard.type("ped")
         expect(title).to_have_value("Two, typed")
@@ -699,7 +719,7 @@ def test_esc_keeps_a_comment_typed(page, tasks, comment):
     expect(field.locator).to_be_visible()
     expect(field.locator).not_to_be_focused()
     page.keyboard.press("j")
-    expect(page.get_by_text("save or discard them first")).to_be_visible()
+    answers(page, "Two", "Stay")
     unsaved(page)
     field.press("Control+Enter")
     wait_until(page, lambda: [c["text"] for c in stored(page, tasks[1]["id"]).get("comments") or []]
@@ -716,8 +736,8 @@ def test_esc_keeps_a_comment_typed(page, tasks, comment):
 
 @pytest.mark.parametrize("field", ["title", "description"])
 def test_what_is_typed_on_doesnt_go_into_the_next_task(page, tasks, field):
-    """Another row is chosen, then the caret is put back into the form and
-    Ctrl+S pressed: the panel goes on to that row, the keys to neither task."""
+    """Another row is chosen during a save, then the caret is put back into the
+    form: the panel goes on to that row, the keys to neither task."""
     pick(page, "Two")
     p = panel(page)
     if field == "description":
@@ -725,9 +745,11 @@ def test_what_is_typed_on_doesnt_go_into_the_next_task(page, tasks, field):
     caret = task_notes(page).locator if field == "description" else p.locator("#task-edit-title")
     caret.click()
     page.keyboard.type("x")
+    go = held_save(page, lambda r: r.continue_())
+    page.keyboard.press("Control+s")
     pick(page, "One")
     caret.click()
-    page.keyboard.press("Control+s")
+    go()
     shows(page, "One")
     panel_has_keys(page)
     before = page.request.get("/api/tasks").json()
@@ -836,13 +858,11 @@ def test_a_box_ticked_isnt_lost_to_another_row(page, wiki, end):
     boxes.nth(1).click()                      # one more while the first is out
     unsaved(page)
     pick(page, "Other")
-    expect(page.get_by_text("save or discard them first")).to_be_visible()
-    shows(page, "Shed")
-    if end == "saved":
-        panel(page).get_by_role("button", name="Save", exact=True).click()
-    elif end == "discarded":
-        panel(page).get_by_role("button", name="Discard").click()
+    answers(page, "Shed", {"saved": "Save", "discarded": "Discard"}.get(end, "Stay"))
+    if end == "discarded":
         shows(page, "Other")
+    else:
+        shows(page, "Shed")
     held[0].abort() if end == "refused" else held[0].continue_()
     if end == "refused":
         # The first is told; the second, asked for anew, is taken.
@@ -852,7 +872,8 @@ def test_a_box_ticked_isnt_lost_to_another_row(page, wiki, end):
     if end in ("taken", "refused"):
         shows(page, "Shed")
         unsaved(page)
-        panel(page).get_by_role("button", name="Save", exact=True).click()
+        pick(page, "Other")
+        answers(page, "Shed", "Save")
     shows(page, "Other")
     ticked = [line[:5] == "- [x]" for line in stored(page, t["id"])["description"].splitlines()]
     assert ticked == {"refused": [False, True], "discarded": [False, False]}.get(end, [True, True])
@@ -867,8 +888,11 @@ def test_a_box_refused_lets_the_panel_go_on(page, wiki):
     box = panel(page).locator("#task-edit-preview input[type=checkbox]")
     box.click()
     pick(page, "Other")
+    answers(page, "Shed", "Stay")
     held[0].abort()
     expect(page.get_by_text("The box wasn’t changed")).to_be_visible()
+    shows(page, "Shed")
+    pick(page, "Other")
     shows(page, "Other")
     saved(page)
 

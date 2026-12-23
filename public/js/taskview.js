@@ -259,10 +259,9 @@ function setExpanded(id, details = false) {
 // 📝, 💬 or →/←: open or close a task's details, selecting it.
 function toggleDetails(id, open = !(st.expandedId === id && st.detailsOpen)) {
   if (!hasDetails(id)) return false;
-  st.detailsMode = open;
-  if (st.selectedIds.size !== 1 || st.selectedId !== id) app.setSelected(id);
   // Closing keeps the whole title (a short one looks the same as its line).
-  setExpanded(id, open);
+  const show = () => { st.detailsMode = open; setExpanded(id, open); };
+  if (st.selectedIds.size === 1 && st.selectedId === id) show(); else app.chooseTask(id, show);
   return true;
 }
 // A task just selected: its details while they are open on the

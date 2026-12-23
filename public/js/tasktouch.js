@@ -236,8 +236,9 @@ app.listEl.addEventListener('contextmenu', e => {
   const card = e.target.closest('.task-item');
   if (!card || st.lastPointerType === 'touch' || e.target.closest('a, input, textarea')) return;
   e.preventDefault();
-  if (!app.inSelection(card.dataset.id)) app.setSelected(card.dataset.id);
-  app.openTaskMenu(card.dataset.id, card, { x: e.clientX, y: e.clientY });
+  const { id } = card.dataset, at = { x: e.clientX, y: e.clientY };
+  if (app.inSelection(id)) app.openTaskMenu(id, card, at);
+  else app.chooseTask(id, () => app.openTaskMenu(id, app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`), at));
 });
 
 return { dropSide, DROP_CLASSES };

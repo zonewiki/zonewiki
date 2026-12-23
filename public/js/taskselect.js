@@ -731,6 +731,17 @@ function setSelected(id) {
   }
 }
 
+// The task the user chose, then what goes with that. What isn't saved in the
+// panel beside the list is asked about first (leaveFor in js/taskedit.js); a
+// row gone by the time it is answered is left alone.
+function chooseTask(id, then) {
+  app.leaveFor(() => {
+    if (!app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`)) return;
+    setSelected(id);
+    then?.();
+  }, id);
+}
+
 function extendSelection(id) {
   if (!id) return;
   st.selectedId = id;
@@ -749,5 +760,5 @@ function visibleItems() {
   return Array.from(app.listEl.querySelectorAll('.task-item'));
 }
 
-return { moveTasks, assignTasks, openBulkTagModal, openBulkListModal, openBulkAssignModal, updateSelectionClasses, inSelection, toggleSelection, selectAllVisible, clearSelection, anyPlanned, enterSelectMode, exitSelectMode, syncSelBar, mayComplete, setImportance, runSelectionAction, startOn, completeMany, setSelected, extendSelection, visibleItems };
+return { moveTasks, assignTasks, openBulkTagModal, openBulkListModal, openBulkAssignModal, updateSelectionClasses, inSelection, toggleSelection, selectAllVisible, clearSelection, anyPlanned, enterSelectMode, exitSelectMode, syncSelBar, mayComplete, setImportance, runSelectionAction, startOn, completeMany, setSelected, chooseTask, extendSelection, visibleItems };
 }

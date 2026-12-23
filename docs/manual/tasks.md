@@ -188,7 +188,7 @@ On a touch screen, tap once to select and tap again to open.
 
 In a wide window the Tasks page shows the selected task's details beside the list: description, dates, comments and all.
 Change something there, and **Save** and **Discard** appear at the bottom.
-Until you choose one, the details stay on that task, also when you select another.
+Until you choose one, the details stay on that task; if you click another or press **New task**, Zonewiki asks: save, discard or stay.
 `Esc` takes you back to the list without discarding anything, a comment you are writing included.
 If the same field was changed elsewhere meanwhile, its new text shows above **Save**: **Take it** puts it in place of yours, **Keep mine** lets **Save** write yours over it.
 In a narrower window a task opens in a dialog instead, and so does a new task everywhere.

@@ -33,7 +33,7 @@
 // A host binds the form's keys to its element once (app.bindKeys) and tells
 // app.hostClosed(host) each time it has closed.
 import TasksCore from '../tasks-core.js';
-import { people, plainTitle, showNotice } from './taskutil.js';
+import { people, showNotice } from './taskutil.js';
 
 export function initTaskEdit(app) {
 const { st } = app;
@@ -55,7 +55,7 @@ const newOpening = host => ({
   saving: false,      // a Save is out
   commenting: false,  // a comment is
   tick: null,         // a box ticked in the description drawn: settled once the text has it (js/tasknotes.js)
-  next: null,         // what would leave the form meanwhile: done once all is saved
+  next: null,         // what would leave the form ({ act, id }): done once all is saved (leaveFor)
   sent: null,         // the fields a save without an answer had sent: they may arrive yet
   // The task changed from outside meanwhile (js/taskmerge.js):
   outside: {},        // the fields typed in and changed there too, with their value there
@@ -115,23 +115,30 @@ function saveState() {
   if (mine.saving || mine.commenting) return 'out';
   return mine.waits ? app.notesUploading() || app.commentUploading() ? 'file' : 'out' : '';
 }
-// Why the panel stays where it is, said to who chose another task.
-const sayUnsaved = () => showNotice(`“${plainTitle(opened.task.title)}” has changes that aren’t saved: save or discard them first.`);
-// Whether the form may go to another task (or a new one's) now. While a save
-// is under way, act waits for its end, a later one in its place.
-function mayLeave(act) {
-  if (!unsaved()) return true;
-  if (under(opened)) opened.next = act; else sayUnsaved();
-  return false;
+// The one way to another task, id (null: a new one), which act goes to: at
+// once where nothing would be lost, or for the task shown; while a save is
+// under way at its end, a later act in its place; else it is asked
+// (askToLeave in js/taskpanel.js: save, discard or stay).
+function leaveFor(act, id) {
+  if (!unsaved() || opened.task.id === id) {
+    opened.next = null;
+    act();
+    return;
+  }
+  opened.next = { act, id };
+  if (under(opened)) app.syncPanel(); else app.askToLeave();
 }
-// The end of a save, or of a comment's: act runs when all was taken (typed
-// on meanwhile, it says so), else it is forgotten and the text stays.
+// The end of a save, or of a comment's: what waited goes on when all was taken
+// (typed on meanwhile, it is asked about), else it is forgotten and the text stays.
 function saveEnded(mine, yes) {
   const { next } = mine;
   mine.next = null;
   if (opened !== mine) return;
   app.syncPanel();
-  if (yes && next) next();
+  if (yes && next) {
+    if (!unsaved()) app.holdKeys();   // the next key isn't the next task's text
+    leaveFor(next.act, next.id);
+  }
   app.follow();
 }
 // Why an upload that began in the opening mine links nowhere.
@@ -162,8 +169,9 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // A task whose row is beside the panel opens there, `byKey` with the focus in
 // its title, else by a finger without (no keyboard comes up); any other, and a
 // new one, in the dialog.
-function openEditModal(taskId, opts) {
-  if (opened.task?.id !== taskId && !mayLeave(() => openEditModal(taskId, opts))) return;
+const openEditModal = (taskId, opts) => leaveFor(() => openForm(taskId, opts), taskId);
+function openForm(taskId, opts) {
+  if (taskId && !st.tasks.some(t => t.id === taskId)) return;   // gone while it waited
   if (!(taskId && app.showInPanel(taskId)) && !openIn(app.dialogHost, taskId, opts)) return;
   const { task, reads, host } = opened;
   if (task && opts?.tell) app.startTell();   // Tell…: a comment that starts with @, the names offered at once
@@ -495,5 +503,5 @@ app.wontDoBtn.addEventListener('click', async () => {
   try { await app.markWontDo(id); } finally { app.wontDoBtn.disabled = false; }
 });
 
-return { openEditModal, openIn, adopt, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, sayUnsaved, saveEnded, whyEnded, hostClosed, bindKeys };
+return { openEditModal, openIn, adopt, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, leaveFor, saveEnded, whyEnded, hostClosed, bindKeys };
 }

@@ -1064,7 +1064,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `taskedit` | editing a task: opening the form, saving, what a refused save had typed; what a host of the form gives is at its head |
 | `taskmerge` | a task changed from outside while the panel shows it: merged into the form, or asked about at its foot |
 | `taskdialog` | the dialog the form stands in, its host: shown, closed, Cancel and Esc |
-| `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, edited there |
+| `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, edited there, and the question before another task takes it |
 | `taskselect` | selection and the selection bar with bulk tags |
 | `taskmenu` | the ⋯ menus and confirmations |
 | `taskkeys` | the keys |

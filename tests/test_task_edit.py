@@ -25,7 +25,7 @@ globalThis.document = { getElementById: el, body: { dataset: {} } };
 const leaving = [];
 globalThis.window = { addEventListener(type, f) { leaving.push(f); } };
 const log = [], asked = [];
-let reloads = 0, loads = () => true;
+let reloads = 0, loads = () => true, questions = 0;
 let shown = false, fields = {}, answer = null;
 const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = this; } }), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
   shown: () => shown, setReads(on) { log.push(`reads ${on}`); }, mayFocus: () => true,
@@ -45,7 +45,7 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
   takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), loadFor: async id => { reloads++; return loads() ? { task: app.st.tasks.find(t => t.id === id) || null } : { task: null, why: 'no answer' }; },
   saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
-  notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
+  askToLeave() { questions++; }, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads', 'markSeen', 'fitNotes',
   'focusFields', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
 const settle = () => new Promise(r => setTimeout(r, 0));
@@ -180,18 +180,20 @@ def test_the_door_stays_shut_while_something_isnt_saved(tmp_path):
         out = [app.openIn(panel, 'a'), app.opening() === mine];
         const held = app.opening(); fields.title = 'typed';
         out.push(app.openIn(panel, 'b'), app.openIn(host, null), app.openIn(panel, 'a'), app.opening() === held, fields.title);
-        app.openEditModal('b'); app.openEditModal(null); out.push(app.opening() === held, notices.length);
+        app.openEditModal('b'); app.openEditModal(null); out.push(app.opening() === held, questions, app.opening().next.id);
+        app.openEditModal('a'); out.push(app.opening().next, questions);
         fields.title = 'A'; app.notesUploading = () => true; out.push(app.openIn(panel, 'b'));
         app.notesUploading = () => false; app.commentTyped = () => true; out.push(app.openIn(panel, 'b'));
         app.commentTyped = () => false; out.push(app.openIn(panel, 'b'));""")
-    assert out == [True, False, False, False, False, True, "typed", True, 2, False, False, True]
+    assert out == [True, False, False, False, False, True, "typed", True, 2, None, None, 2, False, False, True]
 
 
 @pytest.mark.parametrize("end", ["taken", "typed on", "refused", "exception", "a comment refused", "no such name"])
 def test_what_would_leave_waits_for_all_to_be_saved(tmp_path, end):
     """The last act asked for runs when the save took everything; else it is
-    dropped, the text and the panel stay, and no save counts as under way."""
-    left, title, state, unsaved, said, later = edited(tmp_path, PANEL + f"const end = {json.dumps(end)};" + """
+    dropped, the text and the panel stay, and no save counts as under way. Typed
+    on meanwhile, it is asked about."""
+    left, title, state, unsaved, asks, waits, later = edited(tmp_path, PANEL + f"const end = {json.dumps(end)};" + """
         process.on('unhandledRejection', nothing);
         app.openIn(panel, 'a'); const mine = app.opening(); fields.title = 'typed';
         let comment; if (end === 'a comment refused') app.saveComment = () => new Promise(done => { comment = done; });
@@ -203,12 +205,13 @@ def test_what_would_leave_waits_for_all_to_be_saved(tmp_path, end):
         if (end === 'typed on') fields.title = 'typed on';
         if (comment) { comment(false); await settle(); }
         else if (end !== 'no such name') await answers(end === 'refused' ? null : { id: 'a', title: 'typed' });
-        out = [app.opening() !== mine, fields.title, app.saveState(), app.unsaved(), notices.length];
+        out = [app.opening() !== mine, fields.title, app.saveState(), app.unsaved(), questions, app.opening().next?.id];
         app.saveComment = async () => true; app.checkAssignee = () => true; app.writeTask = async () => ({ id: 'a' });
         const sees = app.opening(); await save(); out.push(app.opening() === sees);""")
     assert (left, title) == {"taken": (True, "B"), "typed on": (False, "typed on")}.get(end, (False, "typed"))
     assert state == "" and unsaved == (end != "taken")
-    assert said == (end == "typed on"), "the act ran though the save hadn't taken all"
+    assert asks == (end == "typed on"), "the act ran though the save hadn't taken all"
+    assert waits == ("b" if end == "typed on" else None)
     assert later, "an act that was dropped ran after a later save"
 
 

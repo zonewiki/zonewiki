@@ -7,10 +7,13 @@
 // form goes to no other task (the door, openIn in js/taskedit.js). A new
 // task, and one no row shows, has the dialog, which has the form until it
 // closes and its save is answered.
-import { loadPeople } from './taskutil.js';
+import { html, putHtml } from './html.js';
+import { loadPeople, plainTitle } from './taskutil.js';
 
 // j/k through ten tasks has seen none of them: this long in the panel has.
 const SEEN_AFTER = 1000;
+// A press or key this soon after the question came was meant for what it covers.
+const ASKED_WAIT = 400;
 
 export function initTaskPanel(app) {
 const { st } = app;
@@ -20,7 +23,6 @@ if (!panel) return { follow() {}, syncPanel() {}, holdKeys() {}, showInPanel: ()
 const stateEl = document.getElementById('task-edit-state' + app.sfx);
 let on = false;          // it shows the form (no while a task is being filled in)
 let seenTimer = 0;
-let told = '';           // the task chosen instead of the one it stays on, once said why
 
 // Words instead of a task.
 function say(text) {
@@ -66,13 +68,14 @@ function holdKeys() {
 // Its foot: Save and Discard once something isn't saved, Won't do before.
 // Called for what changes the form without an event, too. What had the focus
 // may be hidden by now, or off (a button of the foot, a field drawn as words).
-const STATE_WORDS = { file: 'Waiting for a file…', out: 'Saving…' };
+const STATE_WORDS = { file: 'Waiting for a file', out: 'Saving' };
+const titleOf = id => `“${plainTitle(st.tasks.find(t => t.id === id)?.title || '')}”`;
 function syncPanel() {
-  const state = app.saveState(), { reads, task } = app.lastOpening();
+  const state = app.saveState(), { reads, task, next } = app.lastOpening();
   app.drawOutside();
   panel.toggleAttribute('data-unsaved', app.unsaved());
   panel.classList.toggle('task-panel-nofoot', reads || !!task?.closed_at);   // no Won't do either
-  stateEl.textContent = STATE_WORDS[state] || '';
+  stateEl.textContent = !state ? '' : `${STATE_WORDS[state]}${next ? `, then ${next.id ? titleOf(next.id) : 'a new task'}` : ''}…`;
   // A request is out: what it saves can't be taken back from here.
   app.cancelBtn.disabled = state === 'out';
   const el = document.activeElement;
@@ -89,6 +92,45 @@ function discard() {
   syncPanel();
   follow();
 }
+
+// The question before another task takes the form (leaveFor in js/taskedit.js,
+// whose next waits for the answer; Esc is Stay). Its Save is the foot's in all:
+// what it asks or says shows there, and an end that keeps the text drops next.
+const leaveEl = document.getElementById('task-leave-modal' + app.sfx);
+let askedAt = 0, early = false;
+function askToLeave() {
+  const { task, reads } = app.lastOpening();
+  putHtml(document.getElementById('task-leave-text' + app.sfx), html`“${plainTitle(task.title)}” has changes that aren’t saved.`);
+  leaveEl.querySelector('[data-leave="save"]').hidden = reads;   // only read by now: nothing can be saved
+  askedAt = performance.now();
+  early = false;
+  if (!leaveEl.open) leaveEl.showModal();
+}
+// The second click of a double-click and a key held down answer nothing.
+function notMeant(e) {
+  early = !!e.repeat || performance.now() - askedAt < ASKED_WAIT;
+  if (early) e.preventDefault();   // nor does its press move the focus from Stay
+}
+leaveEl.addEventListener('mousedown', notMeant);
+leaveEl.addEventListener('keydown', notMeant);
+leaveEl.addEventListener('click', e => {
+  const answer = e.target.closest('[data-leave]')?.dataset.leave, mine = app.lastOpening(), { next } = mine;
+  if (!answer || early) return;
+  leaveEl.close();   // which gives the focus back
+  if (answer === 'save') app.form.requestSubmit();
+  if (app.saveState()) return;
+  mine.next = null;
+  if (answer !== 'discard' || !next) return;
+  holdKeys();
+  discard();
+  next.act();
+});
+// After Esc, too; a focus left on its button would take the list's keys.
+leaveEl.addEventListener('close', () => {
+  if (leaveEl.open) return;
+  if (!app.saveState()) app.lastOpening().next = null;
+  if (leaveEl.contains(document.activeElement)) document.activeElement.blur();
+});
 
 // The task shown counts as seen once it stood here a while, in a tab
 // someone looks at.
@@ -121,22 +163,14 @@ new ResizeObserver(() => {
 // or a drag is cleared (endPress in tasks.js, js/taskdnd.js, js/tasktouch.js):
 // under one nothing is opened. The task it shows is never opened anew: what
 // changed of it is merged into the form (js/taskmerge.js), typed in or not.
-// What isn't saved keeps the panel on its task; who chose another is told,
-// once, and not while a save is under way that may let it go.
+// What isn't saved keeps the panel on its task.
 function follow() {
   if (!room || st.pressed || st.draggedId || st.touchDrag) return;
   if (app.dialogHasForm()) return say(app.dialogOpen() ? IN_DIALOG : 'Saving…');
   if (on && app.mergeOpening()) seeSoon();
   const n = st.selectedIds.size, shown = on && app.opening().task.id;
   const task = n === 1 && !st.selectMode && st.tasks.find(t => st.selectedIds.has(t.id));
-  if (app.unsaved()) {
-    const other = task && task.id !== shown ? task.id : '';
-    if (other && app.saveState()) return;
-    if (other && other !== told) app.sayUnsaved();
-    told = other;
-    return;
-  }
-  told = '';
+  if (app.unsaved()) return;
   if (!task) return say(n > 1 || st.selectMode && n ? `${n} task${n > 1 ? 's' : ''} selected` : 'Select a task to see it here.');
   if (shown === task.id) return;
   holdKeys();
@@ -169,5 +203,5 @@ loadPeople().then(() => {
   follow();
 });
 
-return { follow, syncPanel, holdKeys, showInPanel };
+return { follow, syncPanel, holdKeys, showInPanel, askToLeave };
 }

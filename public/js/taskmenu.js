@@ -113,7 +113,7 @@ function headerTasksMenu(btn) {
   if (!list.length) return;
   const items = list.map(t => [t.id, plainTitle(t.title)]);
   const title = { due: `Due ${section.label}`, overdue: 'Overdue', carried: 'Carried over' }[which];
-  showMenu(title, items, id => { app.unfoldFor(id); app.setSelected(id); }, btn);
+  showMenu(title, items, id => app.leaveFor(() => { app.unfoldFor(id); app.chooseTask(id); }, id), btn);
 }
 
 // A menu's rows from its groups: what is not there dropped, a separator

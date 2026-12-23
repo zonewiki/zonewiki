@@ -51,7 +51,7 @@ document.addEventListener('keydown', async e => {
   // Ctrl+Z undo — works everywhere except inside the edit modal and where
   // text is typed (the filter field undoes its own text)
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && st.pendingUndo) {
-    if (app.dialogOpen() || app.deadlineModal.open) return;
+    if (app.dialogOpen() || document.querySelector('dialog[open].modal')) return;
     const focus = document.activeElement;
     if (focus && (focus.closest('textarea, [contenteditable]') || typesText(focus))) return;
     e.preventDefault();
@@ -198,10 +198,10 @@ document.addEventListener('keydown', async e => {
     if (currentIdx > 0) app.extendSelection(items[currentIdx - 1].dataset.id);
   } else if (e.key === 'ArrowDown' || e.key === 'j') {
     e.preventDefault();
-    app.setSelected(items[currentIdx < items.length - 1 ? currentIdx + 1 : 0].dataset.id);
+    app.chooseTask(items[currentIdx < items.length - 1 ? currentIdx + 1 : 0].dataset.id);
   } else if (e.key === 'ArrowUp' || e.key === 'k') {
     e.preventDefault();
-    app.setSelected(items[currentIdx > 0 ? currentIdx - 1 : items.length - 1].dataset.id);
+    app.chooseTask(items[currentIdx > 0 ? currentIdx - 1 : items.length - 1].dataset.id);
   } else if (e.key === ' ' && st.selectedId) {
     e.preventDefault();
     if (st.selectedIds.size > 1) {
