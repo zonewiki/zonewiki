@@ -162,7 +162,8 @@ def test_groups_is_where_an_admin_manages_every_group(client, wiki):
     assert "You are in no group." in mine
     for g in ("apollo", "design", "dev", "product"):                      # every group, each managed by her
         assert f'data-group="{g}"' in others and f'action="/groups/{g}/people"' in others and f'action="/groups/{g}/rename"' in others
-    assert others.count('action="/groups/includes"') == 5                 # each group's (design: one included, with nobody in it), and a group of groups
+    assert others.count('action="/groups/includes"') == 4                 # each group's (design: one included, with nobody in it)
+    assert mine.count('action="/groups/includes"') == 1                   # and a group of groups, under New group
     assert 'name="includes" value="design, dev" list="all-groups" data-pick="groups" data-pick-not="product"' in others
     assert '<datalist id="all-groups"><option value="apollo"><option value="design"><option value="dev"><option value="product"></datalist>' in others
     assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in others
@@ -468,19 +469,19 @@ def test_who_is_in_a_group_says_by_which_way_and_a_large_one_is_counted(client, 
     """/groups names the people a group is named on, then each group it
     includes with its people; past eight it says how many, and how."""
     who = lambda body, g: " ".join(re.sub(r"<[^>]+>", "", body.split(f'data-group="{g}"', 1)[1].split(
-        '<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
+        '<p class="users-help space-facts">', 1)[1].split("</p>", 1)[0]).split())
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev, product"}, "bob": {"groups": "design"},
                                                     "alice": {"groups": "dev"}, "dana": {"role": "admin"}})
     body = page(sign_in(client, "carol"))
-    assert who(body, "dev") == "alice, carol"
-    assert who(body, "product") == "carol, and everyone in design (bob) and dev (alice, carol)"
+    assert who(body, "dev") == "alice, carol · owned by no one · in dev" and ">2 people</span>" in body
+    assert who(body, "product") == "carol, and everyone in design (bob) and dev (alice, carol) · owned by no one · in product"
     many = {f"u{n}": (f"u{n}-pw", f"u{n}-token") for n in range(8)}
     monkeypatch.setattr(settings, "USERS", {**USERS, **many})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev, product"}, "dana": {"role": "admin"},
                                                     **{name: {"groups": "dev"} for name in many}})
     body = page(sign_in(client, "carol"))
-    assert who(body, "dev") == "9 people" and "u3" not in body.split('data-group="dev"', 1)[1].split("</li>", 1)[0].split("<details", 1)[0]
-    assert who(body, "product") == "9 people (everyone in design and dev, and 1 named on it)"
+    assert who(body, "dev") == "owned by no one · in dev" and "u3" not in body.split('<datalist', 1)[0] and body.count(">9 people</span>") == 2
+    assert who(body, "product") == "everyone in design and dev, and 1 named on it · owned by no one · in product"
 
 
 def test_a_member_leaves_a_group(client, wiki, launch):

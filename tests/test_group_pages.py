@@ -862,8 +862,8 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
-    who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
-    assert who("dev") == "alice, carol, vera" and who("product") == "everyone in dev (alice, carol, vera)"   # by which way
+    who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<p class="users-help space-facts">', 1)[1].split("</p>", 1)[0]).split())
+    assert who("dev") == "alice, carol, vera · owned by no one · in dev" and who("product") == "everyone in dev (alice, carol, vera) · owned by no one · in product"   # by which way
     assert "in dev" in body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]   # the space that names it, which she is in
     assert 'data-module="spaces" title="Your spaces"' in body and 'aria-current="page"' not in body.split("</nav>", 1)[0]   # Groups is people: no module's
     assert 'data-module="spaces" title="Your spaces" aria-current="page"' in client.get("/spaces", headers=HOST).get_data(as_text=True)
@@ -1105,7 +1105,7 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in body and layout.own("gone") not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]
-    assert '<span class="group-pages"></span>' in dev and "pages" not in dev.replace("group-pages", "") and SECRET not in body
+    assert "group-spaces" not in dev and "pages" not in dev and SECRET not in body
     # Emptying a group leaves the space that names it to no one.
     for who in ("alice", "carol", "vera"):
         client.post(f"/admin/users/{who}/groups", data={"groups": ""}, headers=HOST)

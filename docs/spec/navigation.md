@@ -322,6 +322,7 @@ On a touch screen the button takes a tap 44px across.
 
 **New …** (`.settings-new`): a page's form that makes one more of what it lists is a `<details>` right after the heading, its button on the heading's line at the right end.
 The form has an id (`#new`), which a link opens it by, and after a refusal the page comes with it open, the reason above it and the fields as they were sent.
+Groups has an admin's form for a group of groups in it too, under the other.
 
 Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py` and `tests/e2e/test_appearance.py`, the ? in `tests/e2e/test_help_tip.py`, and from the menu `tests/e2e/test_private.py`.
 

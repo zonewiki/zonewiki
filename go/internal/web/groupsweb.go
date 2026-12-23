@@ -52,7 +52,9 @@ type groupsView struct {
 	Stray          []string    // an admin's: folders in spaces/ that no one sees
 	Done, Error    string      // what the last change did, or why it was refused
 	// What the form that makes a group held when it was refused.
-	NewName, NewPeople string
+	NewName, NewPeople     string
+	NewOfName, NewIncludes string // the group of groups' form's
+	NewOpen                bool   // one of the two was refused: New group is open, and says why
 }
 
 // groupLink: a group as /groups lists it: who is in it and by which way (up
@@ -72,7 +74,7 @@ type groupLink struct {
 	// the user is in alone (GroupSpacesSeen): no space is named to anyone
 	// outside it.
 	Spaces  []string
-	Member  bool // the user is in it (an owner may be none)
+	Owns    bool // the user is an owner
 	Owners  []string
 	Manages bool
 	Leaves  bool // they may take themselves out (MayLeave)
@@ -152,6 +154,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !sv.wk.Access.IsViewer(s, user.Name)
 	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
 		MayMake: sv.wk.Access.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
+	v.openNew(r)
 	mine := slices.Clone(s.GroupsOf(user.Name))
 	for _, g := range tasksyntax.SortedKeys(s.Owners) {
 		if s.OwnerOf(user.Name, g) && !slices.Contains(mine, g) {
@@ -181,6 +184,16 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	sv.page(w, rq, status, "groups.html", "Groups", shell{settings: "groups"}, v)
 }
 
+// openNew: New group is open where r was refused making a group, or a group
+// of groups, whose fields the page then has as they were sent.
+func (v *groupsView) openNew(r *http.Request) {
+	ofGroups := r.URL.Path == "/groups/includes" && r.PostFormValue("new") == "1"
+	if ofGroups {
+		v.NewOfName, v.NewIncludes = r.PostFormValue("group"), r.PostFormValue("includes")
+	}
+	v.NewOpen = v.Error != "" && (ofGroups || r.Method == http.MethodPost && r.URL.Path == "/groups")
+}
+
 // adminsFolders: the folders list gives, as page shows them to an admin
 // alone: none where user is none in the settings they are listed under
 // (ForAdmin). One that can't be listed is logged.
@@ -203,7 +216,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 	for _, g := range groups {
 		who := s.GroupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.Spaces.GroupSpacesSeen(user, g),
-			Member: s.MemberOf(user.Name, g), Manages: sv.wk.Access.ManagesGroup(s, user.Name, g), Leaves: sv.wk.Access.MayLeave(s, user, g)}
+			Owns: s.OwnerOf(user.Name, g), Manages: sv.wk.Access.ManagesGroup(s, user.Name, g), Leaves: sv.wk.Access.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
 				link.Direct = append(link.Direct, name)

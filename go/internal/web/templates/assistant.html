@@ -13,7 +13,7 @@
 <div class="sheet settings assistant">
 {{- template "settings_tabs" .Shell}}
 <h1>Connect an assistant</h1>
-<p>An AI assistant (any MCP client) can search, read and write this wiki and its tasks as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more.{{if .Viewer}} You are a viewer: your assistant reads, and changes nothing.{{end}}{{with .Changes}} What it changed is in the history, where you can take it back: <a href="{{.}}">your assistants' changes</a>.{{end}}</p>
+<p>An assistant works as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more.{{if .Viewer}} You are a viewer, so yours only reads.{{end}}{{with .Changes}} <a href="{{.}}">See what it changed</a>{{end}}</p>
 <div class="assistant-address">
   <span class="assistant-label" id="assistant-address-label">It connects to</span>
   <div class="copy-line" role="group" aria-labelledby="assistant-address-label"><code>{{.URL}}</code>{{template "copy"}}</div>
@@ -26,7 +26,7 @@
 {{- end}}
 {{- with .Token}}
 <div class="assistant-token" role="status">
-  <p><strong>{{if $.TokenReads}}Your new token that only reads{{else}}Your new token{{end}}</strong>, shown only now: copy it into your assistant's settings. {{$.Shell.AppName}} keeps only its hash.</p>
+  <p><strong>{{if $.TokenReads}}Your new token that only reads{{else}}Your new token{{end}}</strong>, shown only now: copy it into your assistant's settings.</p>
   <div class="copy-line"><code id="assistant-token">{{.}}</code>{{template "copy"}}</div>
   <p>Claude Code, in a terminal:</p>
   <div class="copy-line"><code>claude mcp add --transport http zone {{$.URL}} --header "Authorization: Bearer {{.}}"</code>{{template "copy"}}</div>
@@ -35,27 +35,24 @@
 </div>
 {{- end}}
 {{- if .OAuth}}
-<h2>Sign in from the assistant</h2>
-<p>Give the assistant the address above. It opens this wiki in your browser, where you sign in and allow it: there is no token to copy.</p>
+<h2>Sign in from the assistant</h2>{{template "help_tip" (dict "ID" "help-sign-in" "About" "Sign in from the assistant" "Text" "The assistant opens this wiki in your browser, where you sign in and allow it. There is no token to copy.")}}
 <dl class="assistant-ways">
   <div>
     <dt>Claude, ChatGPT and other apps</dt>
     <dd>
-      <p>Add a custom connector (a remote MCP server) with the address.</p>
-      <p class="users-help">An assistant that runs on its maker's servers reaches only a wiki that is on the internet, over https.</p>
+      <p>Add a custom connector (a remote MCP server) with the address above.{{template "help_tip" (dict "ID" "help-apps-reach" "About" "which wikis these apps reach" "Text" "They run on their makers' servers, so they reach only a wiki that is on the internet, over https.")}}</p>
     </dd>
   </div>
   <div>
     <dt>Claude Code</dt>
     <dd>
-      <p>In a terminal, then <code>/mcp</code> in it to sign in:</p>
+      <p>In a terminal, then <code>/mcp</code> in it to sign in:{{template "help_tip" (dict "ID" "help-code-reach" "About" "which wikis Claude Code reaches" "Text" "It runs on this computer, so it reaches any wiki this computer does.")}}</p>
       <div class="copy-line"><code>claude mcp add --transport http zone {{.URL}}</code>{{template "copy"}}</div>
-      <p class="users-help">An assistant on this computer reaches any wiki this computer does.</p>
     </dd>
   </div>
 </dl>
 <h2>Connections</h2>
-{{- if .Connections}}
+{{- if .Connections}}{{template "help_tip" (dict "ID" "help-connections" "About" "Connections" "Text" "Change… sets what an assistant may do and see, from its next call on. An ended one is refused, but can ask again.")}}
 <table class="users-table assistant-connections">
   <thead><tr><th>Assistant</th><th>Answers to</th><th>May</th><th>Since</th><th>Last used</th><th></th></tr></thead>
   <tbody>
@@ -68,7 +65,7 @@
         <form method="post" action="/assistant/connections/{{.ID}}/change" class="assistant-change-form" data-client="{{.Client}}">
           {{- template "reach" .Reach}}
           <div class="assistant-change-password">
-            <p class="users-help">Giving it more than it has takes your password again, as Allow did; taking away doesn't.</p>
+            <p class="users-help">Giving it more takes your password; taking away doesn't.</p>
             <input type="text" name="username" value="{{$.User}}" autocomplete="username" hidden>
             <input type="password" name="password" placeholder="Your password" autocomplete="current-password" aria-label="Password">
           </div>
@@ -85,25 +82,21 @@
   </tbody>
 </table>
 <dialog id="connection-change-dialog" class="modal assistant-change-dialog" aria-labelledby="connection-change-label"><p class="modal-label" id="connection-change-label">Change</p></dialog>
-<p class="users-help">Change… sets what an assistant may do and see, from its next call on. An ended connection is refused; the assistant can ask again.</p>
 {{- else if .Unreadable}}
 <p class="assistant-none" role="alert">The connections can't be read just now, so none are listed: an assistant connected this way may still work.</p>
 {{- else}}
-<p class="assistant-none">No assistant is connected as you this way.</p>
+<p class="assistant-none">No assistant is connected this way.</p>
 {{- end}}
 {{- end}}
-<h2>Your token</h2>
-{{- if .OAuth}}
-<p>For a client that can't sign in through a browser, or a script: a token it sends with every call.</p>
-{{- end}}
+{{- $kept := print .Shell.AppName " keeps only its hash, so it can't show it again."}}
+<h2>Your token</h2>{{template "help_tip" (dict "ID" "help-token" "About" "Your token" "Text" (print "For a script, or an assistant that can't sign in through a browser: it sends the token with every call. " $kept))}}
 <div class="assistant-rows">
   <div class="assistant-row">
     <div>
       {{- if .Has}}
-      <p><span class="assistant-state assistant-state-on">Set</span> You have a token: an assistant that was given it can connect.</p>
-      <p class="users-help">{{.Shell.AppName}} can't show it again. A new token replaces it: the old one stops working.</p>
+      <p><span class="assistant-state assistant-state-on">Set</span>{{if not .Shared}} <span class="users-help">A new token replaces it: the old one stops working.</span>{{end}}</p>
       {{- else}}
-      <p><span class="assistant-state">None</span> You have no token: no assistant can connect as you{{if .OAuth}} with one{{end}}.</p>
+      <p><span class="assistant-state">None</span></p>
       {{- end}}
     </div>
     {{- if not .Shared}}
@@ -120,23 +113,21 @@
   </div>
   {{- else if .Has}}
   <div class="assistant-row">
-    <p class="users-help">Revoked, the token stops working: an assistant using it is refused from then on.</p>
+    <p class="users-help">Once revoked, an assistant using it is refused.</p>
     <form method="post" action="/assistant/revoke" class="assistant-form">
       <button type="submit" class="btn btn-danger">Revoke the token</button>
     </form>
   </div>
   {{- end}}
 </div>
-<h2>A token that only reads</h2>
-<p>For an assistant or a script that should search and read as you and change nothing: a second token, beside the one above.</p>
+<h2>A token that only reads</h2>{{template "help_tip" (dict "ID" "help-read-token" "About" "A token that only reads" "Text" (print "For an assistant or a script that should search and read as you and change nothing. You can have both tokens. " $kept))}}
 <div class="assistant-rows">
   <div class="assistant-row">
     <div>
       {{- if .HasRead}}
-      <p><span class="assistant-state assistant-state-on">Set</span> You have a token that only reads: an assistant that was given it can read, and its changes are refused.</p>
-      <p class="users-help">{{.Shell.AppName}} can't show it again. A new one replaces it: the old one stops working.</p>
+      <p><span class="assistant-state assistant-state-on">Set</span>{{if not .Shared}} <span class="users-help">A new one replaces it: the old one stops working.</span>{{end}}</p>
       {{- else}}
-      <p><span class="assistant-state">None</span> You have no read-only token.</p>
+      <p><span class="assistant-state">None</span></p>
       {{- end}}
     </div>
     {{- if not .Shared}}
@@ -150,7 +141,7 @@
   </div>
   {{- if and .HasRead (not .Shared)}}
   <div class="assistant-row">
-    <p class="users-help">Revoked, it stops working: an assistant using it is refused from then on.</p>
+    <p class="users-help">Once revoked, an assistant using it is refused.</p>
     <form method="post" action="/assistant/revoke" class="assistant-form">
       <input type="hidden" name="kind" value="read">
       <button type="submit" class="btn btn-danger">Revoke the read-only token</button>

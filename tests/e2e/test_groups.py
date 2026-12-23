@@ -444,6 +444,8 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     page.get_by_role("navigation", name="Settings").get_by_role("link", name="Groups").click()
     page.wait_for_url("**/groups")
     expect(page.locator(".groups-none")).to_have_text("You are in no group.")
+    expect(page.get_by_role("button", name="Make the group")).to_be_hidden()
+    page.locator(".settings-new > summary").click()
     page.get_by_label("The group's name").fill("apollo")
     page.get_by_role("combobox", name="Who else is in it").fill("ali")
     page.get_by_role("combobox", name="Who else is in it").press("Enter")              # the user offered: a pill
@@ -455,14 +457,15 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     row = page.locator('.groups-list li[data-group="apollo"]')
     expect(row.locator(".group-name")).to_have_text("apollo")
     expect(row.locator(".group-name a")).to_have_count(0)                               # it links to nothing
-    expect(row.locator(".group-who")).to_contain_text("alice, bob")
-    expect(row.locator(".group-who")).to_contain_text("owned by bob")
+    expect(row.locator(".group-who")).to_have_text("2 people · you own it")
+    expect(row.locator(".space-facts")).to_have_text("alice, bob · owned by bob")
+    expect(row.locator(".space-facts")).to_be_hidden()
     # A space naming it: the group's line says it, by the space's title.
     assert page.request.post("/spaces", form={"name": "moon", "title": "The moon", "members": "@apollo"}).ok
     page.goto("/groups")
-    expect(row.locator(".group-pages")).to_have_text("in The moon")
-    # Manage…: carol in, alice out; then another name.
     row.locator("summary").click()
+    expect(row.locator(".group-spaces")).to_have_text("in The moon")
+    # Manage…: carol in, alice out; then another name.
     people = row.get_by_role("combobox", name="People")
     row.get_by_role("button", name="Take out alice").click()
     people.fill("carol")
@@ -475,9 +478,9 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     assert "apollo" in (wiki.root / ".zone" / "config").read_text().split("[user alice]")[1].split("[")[0]
     sure.click()
     expect(page.locator(".users-done")).to_contain_text("No longer in it: alice")
-    expect(row.locator(".group-who")).to_contain_text("bob, carol")
+    expect(row.locator(".space-facts")).to_contain_text("bob, carol")
     row.locator("summary").click()
-    row.get_by_label("Name").fill("artemis")
+    row.get_by_label("Name", exact=True).fill("artemis")
     row.get_by_role("button", name="Rename").click()
     expect(page.locator(".users-done")).to_contain_text("The group is called artemis now")
     expect(page.locator(".groups-list .group-name")).to_have_text(["artemis"])
@@ -496,6 +499,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "groups": "dev"}, "bob": {"groups": "design"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/groups")
+    page.locator(".settings-new > summary").click()
     form = page.locator(".groups-new").first
     field = form.get_by_role("combobox", name="Who else is in it")
     field.fill("x")

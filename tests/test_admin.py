@@ -134,13 +134,13 @@ class TestChanges:
         assert 'name="includes" value="design, dev" list="all-groups" data-pick="groups" data-pick-not="product"' in page
         assert '<datalist id="all-groups"><option value="design"><option value="dev"><option value="product"></datalist>' in page
         who = lambda g: " ".join(re.sub(r"<[^>]+>", "", page.split(f'data-group="{g}"', 1)[1].split(
-            '<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
-        assert who("product") == "everyone in design (carol) and dev (bob)"    # Other groups: she is in none of them
+            '<p class="users-help space-facts">', 1)[1].split("</p>", 1)[0]).split())
+        assert who("product") == "everyone in design (carol) and dev (bob) · owned by no one"    # Other groups: she is in none of them
         assert who("dev") == "bob · owned by alice"
         assert ">Other groups</h2>" in page and ">Make a group of groups</button>" in page
         post(admin, "/admin/users/alice/groups", groups="product")         # named on it, beside the groups
         page = admin.get("/groups", headers=HOST).data.decode()
-        assert who("product") == "alice, and everyone in design (carol) and dev (bob)"
+        assert who("product") == "alice, and everyone in design (carol) and dev (bob) · owned by no one"
         post(admin, "/admin/users/alice/groups", groups="")
         page = admin.get("/admin/users", headers=HOST).data.decode()
         assert '<span class="user-also" title="By way of a group they are in (on Groups)">also in product</span>' in page

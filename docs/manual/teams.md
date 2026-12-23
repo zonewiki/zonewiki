@@ -303,13 +303,14 @@ A group can also be made of other groups.
 ### Seeing your groups
 
 **Settings** in the user menu, then the **Groups** tab, opens the Groups page.
-It lists the groups you are in or own: who is in each, its owners, and the spaces you are in that name it.
+It lists the groups you are in or own, each with how many people are in it.
+Click that number, or **Manage…** on a group you own, to see who they are, its owners, and the spaces you are in that name it.
 
 ### Making a group
 
 Every user except viewers can make a group, without waiting for an admin.
 
-1. Under **Make a group**, type a name: lowercase letters, digits and hyphens, at most 40.
+1. Click **New group** at the top of the Groups page and type a name: lowercase letters, digits and hyphens, at most 40.
    `private`, `main`, `everyone`, `admins` and `shared` are taken.
 2. Pick the other people: matching users are offered as you type.
 3. Click **Make the group**.
@@ -354,7 +355,7 @@ Only an admin can remove a group that is part of another group.
 ### Groups made of groups
 
 When two teams share something, an admin can make a larger group out of them instead of naming everyone twice.
-Under **A group of groups** on the Groups page, type a name (say `product`) and the groups it includes (`dev`, `design`), and click **Make a group of groups**.
+Click **New group** on the Groups page and, under **A group of groups**, type a name (say `product`) and the groups it includes (`dev`, `design`), and click **Make a group of groups**.
 Whoever is in `dev` or `design` is then in `product` too, including anyone who joins a team later.
 
 An admin changes what a group includes with **Everyone in** under its **Manage…**.

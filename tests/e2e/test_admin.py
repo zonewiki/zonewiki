@@ -155,6 +155,7 @@ def test_save_shows_once_a_field_is_edited(admin, wiki):
     expect(admin.get_by_role("button", name="Make a group of groups")).to_have_count(0)
     admin.locator('.sheet a[href="/groups"]').click()
     admin.wait_for_url("**/groups")
+    admin.locator(".settings-new > summary").click()
     expect(admin.get_by_role("button", name="Make a group of groups")).to_be_visible()
 
 

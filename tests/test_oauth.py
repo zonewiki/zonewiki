@@ -517,7 +517,7 @@ class TestConnections:
 
     def test_the_page_lists_them_and_ends_each(self, bob, wiki_dir):
         body = bob.get("/assistant", headers=HOST).data.decode()
-        assert "Sign in from the assistant" in body and "No assistant is connected as you this way" in body
+        assert "Sign in from the assistant" in body and "No assistant is connected this way" in body
         assert f"claude mcp add --transport http zone {BASE}/mcp</code>" in body
         _, one = connect(bob, "bob-pw", name="Claude")
         _, two = connect(bob, "bob-pw", "http://localhost:3118/callback", "Claude Code")

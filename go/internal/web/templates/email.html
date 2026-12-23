@@ -26,7 +26,6 @@
 {{- else}}
 {{- template "settings_tabs" .Shell}}
 <h1>Notifications</h1>
-<p>Zonewiki mails you only what you turn on here, and only at an address you confirmed by the link it sends there.</p>
 {{- with .Required}}
 <p class="users-error" role="alert">{{.}}</p>
 {{- end}}
@@ -36,7 +35,7 @@
 {{- with .Error}}
 <p class="users-error" role="alert">{{.}}</p>
 {{- end}}
-<h2>Mail address</h2>
+<h2>Mail address</h2>{{template "help_tip" (dict "ID" "help-mail-address" "About" "Mail address" "Text" "Zonewiki mails you only what you turn on here, and only once you confirmed the address by the link it sends there.")}}
 {{- if .Shared}}
 <p class="email-state"><strong>{{.User}}</strong> is an account several people sign in to: its mail address is set by whoever runs this wiki, not here.{{with .Email}} It is <strong>{{.}}</strong>.{{end}}</p>
 {{- else}}
@@ -46,9 +45,9 @@
   <form method="post" action="/email/resend"><button type="submit" class="btn">Send the link again</button></form>
 </div>
 {{- else if .Email}}
-<p class="email-state"><strong>{{.Email}}</strong> is confirmed: Zonewiki mails you there.</p>
+<p class="email-state"><strong>{{.Email}}</strong> is confirmed.</p>
 {{- else}}
-<p class="email-state">You have no mail address here: Zonewiki sends you no mail.</p>
+<p class="email-state">You have no mail address here.</p>
 {{- end}}
 {{- /* With an address, the form for another is folded: Change… */}}
 {{- if or .Email .Pending}}<details class="email-change"{{if .Error}} open{{end}}><summary class="btn">Change…</summary>{{end}}
@@ -81,7 +80,7 @@
   <fieldset>
     <legend>Each morning</legend>
     <label class="notify-check"><input type="checkbox" name="mail" value="digest"{{if .On}} checked{{end}}> <span><a href="/changes?watched=1">pages I watch</a> changed, or a page mentions me</span></label>
-    <p class="notify-hint">One mail, and only on a morning that has something.</p>
+    <p class="notify-hint">One mail, only when there is something.</p>
   </fieldset>
   {{- end}}
   {{- else}}
@@ -98,7 +97,7 @@
   <fieldset>
     <legend>Each morning</legend>
     <label class="notify-check"><input type="checkbox" name="mail" value="digest"{{if .On}} checked{{end}}> <span>the day starts: what is new on my tasks, which pages mention me, which <a href="/changes?watched=1">pages I watch</a> changed, and what is due today</span></label>
-    <p class="notify-hint">One mail, and only on a morning that has something.</p>
+    <p class="notify-hint">One mail, only when there is something.</p>
   </fieldset>
   {{- end}}
   {{- end}}

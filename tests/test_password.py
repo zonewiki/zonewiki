@@ -58,7 +58,7 @@ class TestWithUsers:
         resp = bob.get("/password", headers=HOST)
         body = resp.data.decode()
         assert resp.status_code == 200 and "<h1>Change your password</h1>" in body
-        assert "You sign in as <strong>bob</strong>" in body and 'role="status"' not in body
+        assert "A new password signs you out everywhere else; your assistants stay connected." in body and 'role="status"' not in body
         assert body.count('type="password"') == 3 and 'autocomplete="new-password"' in body
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
 

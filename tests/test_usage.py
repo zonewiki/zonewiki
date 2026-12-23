@@ -36,7 +36,7 @@ def page(client):
 def sums(text):
     """The first table: label → [last 7 days, last 30 days, last 8 weeks]."""
     table = re.search(r'<table class="usage-table usage-sums">(.*?)</table>', text, re.S).group(1)
-    rows = re.findall(r'<tr><th scope="row">([^<]+?)(?: <span class="usage-hint">[^<]*</span>)?</th>(.*?)</tr>', table, re.S)
+    rows = re.findall(r'<tr><th scope="row">([^<]+?)</th>(.*?)</tr>', table, re.S)
     return {label: [int(n) for n in re.findall(r"<td>(\d+)</td>", cells)] for label, cells in rows}
 
 

@@ -7,18 +7,17 @@
 <div class="sheet settings">
 {{- template "settings_tabs" .Shell}}
 <h1>Usage</h1>
-<p>How much this wiki is used, as numbers a day. Zonewiki counts no page, no task and no search's words, only how many.</p>
+<p>Numbers only, kept for {{.Weeks}} weeks: no page, task or search words. <a href="/help/teams#usage">More in the manual</a>{{template "help_tip" (dict "ID" "help-counts" "About" "the counts" "Text" "People active signed in or used an assistant. The search dialog asks as you type, so one search is often several. Changes to pages and tasks are people's; assistants' are counted apart, and their calls include reading.")}}</p>
 <table class="usage-table usage-sums">
   <thead><tr><th></th>{{range .Spans}}<th>{{.}}</th>{{end}}</tr></thead>
   <tbody>
   {{- range .Rows}}
-  <tr><th scope="row">{{.Label}}{{with .Hint}} <span class="usage-hint">{{.}}</span>{{end}}</th>{{range .Counts}}<td>{{.}}</td>{{end}}</tr>
+  <tr><th scope="row">{{.Label}}</th>{{range .Counts}}<td>{{.}}</td>{{end}}</tr>
   {{- end}}
   </tbody>
 </table>
 {{- if .Users}}
-<h2>Last active</h2>
-<p>The last day each user asked for something, signed in or through their assistant. A day, not a time.</p>
+<h2>Last active</h2>{{template "help_tip" (dict "ID" "help-last-active" "About" "Last active" "Text" "The last day each user asked for something, signed in or through their assistant. Zonewiki keeps the day, not the time.")}}
 <table class="usage-table usage-users">
   <thead><tr><th>Name</th><th>Last active</th></tr></thead>
   <tbody>
@@ -43,7 +42,5 @@
 {{- else}}
 <p class="usage-none">Nothing counted yet.</p>
 {{- end}}
-<h2>What is kept</h2>
-<p>Only these numbers and the day each user was last active, for {{.Weeks}} weeks, outside the wiki's history. <a href="/help/teams#usage">More in the manual</a>.</p>
 </div>
 {{end}}

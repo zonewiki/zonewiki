@@ -6,12 +6,11 @@
 <div class="sheet settings">
 {{- template "settings_tabs" .Shell}}
 <h1>Appearance</h1>
-<p>Show Zonewiki light or dark. Automatic follows your device.</p>
+<p>For this browser only.{{template "help_tip" (dict "ID" "help-appearance" "About" "Appearance" "Text" "Automatic follows your device. A printed page is always light.")}}</p>
 <form method="post" action="/appearance" class="theme-form" role="group" aria-label="Light or dark">
   {{- range .Choices}}
   <button type="submit" name="theme" value="{{.Value}}" class="btn" aria-pressed="{{.On}}">{{.Label}}</button>
   {{- end}}
 </form>
-<p class="notify-hint">Your choice holds for this browser only. A printed page is always light.</p>
 </div>
 {{end}}

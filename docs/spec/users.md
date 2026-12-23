@@ -725,7 +725,7 @@ A group without a section is its name on users, as above.
 ### A group of your own
 
 A project is six names from three teams, and nobody should wait for an admin to name them (`go/internal/access/groups.go`, `groups.html`).
-On **Groups** (`/groups`: a tab of the user menu's **Settings**, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
+On **Groups** (`/groups`: a tab of the user menu's **Settings**, a link in the shortcuts dialog) whoever may write makes a group with **New group** at the heading (New … under The settings pages in `docs/spec/navigation.md`): a name, and who else is in it.
 They are in it and are its **owner**.
 **Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
 A group made so is in no space: a space is its people's only once its member list names it, and an entry already naming it (left by a change by hand, or a file from a backup) is taken out first (Entries that name no one, in Group pages below).
@@ -760,8 +760,9 @@ A group of such a name already in the file (written by hand, or from before) isn
 
 ### A group's owners
 
-On `/groups` a group is a line: its name, who is in it, the spaces naming it that you are in ("in Recipes", by their titles: `GroupSpacesSeen`; a space you aren't in is never named, to an admin neither), and at the line's end **Leave…** and **Manage…** as far as they are yours;
+On `/groups` a group is a line: its name, how many people are in it, "you own it" to an owner, and at the line's end **Leave…** and **Manage…** as far as they are yours;
 Manage… and Leave… unfold under the line, the buttons staying where they are.
+Who they are by name, its owners, and the spaces naming it that you are in ("in Recipes", by their titles: `GroupSpacesSeen`; a space you aren't in is never named, to an admin neither) unfold with Manage…, and for who has none under the number of people (`group_facts` in `groups.html`), as a space's do on Spaces.
 Its owners say who is in it (`Settings.Owners`, `OwnerOf`, `ManagesGroup`): on `/groups` a group you own has **Manage…**, with **People** (the users named on it, `DirectMembers`; who is in it by way of a group it includes isn't listed and isn't this field's), **Owners**, and **Save** (`POST /groups/<group>/people`, `GroupPeopleOp`).
 An owner's change touches that one name on the users and the group's `owners`, nothing else of the settings file.
 Taking someone out is a narrowing, as an admin's is: they are no longer in the spaces they were in only by the group at their next request, and the page says who that was.
@@ -800,9 +801,9 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 
 | Part | Shows |
 |------|-------|
-| **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, and **Manage…**; of the spaces naming it only those the admin is in |
+| **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each as a line with **Manage…**, which unfolds who is in it and by which way, and "owned by anna" ("no one" where it has no owners); of the spaces naming it only those the admin is in |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
-| **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
+| **A group of groups** | under **New group**, below the form for a group: a new group's name and the groups it includes (**Make a group of groups**) |
 | **Seen by no one** | the folders at the wiki's top whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StraySpaces`) |
 
 The admin sees who is in the other groups, and nothing of a space they aren't in.
@@ -978,7 +979,7 @@ It is a tab of **Settings** (The settings pages in `docs/spec/navigation.md`).
 
 ### What the Usage page shows
 
-Three tables, and a line on what is kept:
+A line on what is kept, its **?** saying how the counts are to be read, and three tables:
 
 - **The counts** over the last 7 days, the last 30 days and the last 8 weeks (all that is kept), a row each (What is counted, below).
 - **Last active**: each user and the last day they asked for something, signed in or through their assistant, the latest first;

@@ -97,8 +97,8 @@ type usageView struct {
 // usageRow: one count over each span; People (who was active) has no sums:
 // its numbers are of users, from their last days.
 type usageRow struct {
-	Label, Hint string
-	Counts      []int
+	Label  string
+	Counts []int
 }
 
 // usageDayRow: a day that counted something, the newest first.
@@ -164,20 +164,20 @@ func (sv *Server) usagePage(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	row := func(label, hint string, of func(d *store.UsageDay) int) {
+	row := func(label string, of func(d *store.UsageDay) int) {
 		counts := make([]int, len(spans))
 		for i := range spans {
 			counts[i] = of(&sums[i])
 		}
-		v.Rows = append(v.Rows, usageRow{label, hint, counts})
+		v.Rows = append(v.Rows, usageRow{label, counts})
 	}
-	v.Rows = append(v.Rows, usageRow{"People active", "signed in, or through their assistant", people})
-	row("Sign-ins", "", func(d *store.UsageDay) int { return d.Logins })
-	row("Pages shown", "", func(d *store.UsageDay) int { return d.PageViews })
-	row("Searches", "in the browser; the search dialog asks as you type", func(d *store.UsageDay) int { return d.Searches })
-	row("Changes to pages", "by people", func(d *store.UsageDay) int { return d.PageEdits })
-	row("Changes to tasks", "by people", func(d *store.UsageDay) int { return d.TaskEdits })
-	row("Changes by assistants", "pages and tasks", func(d *store.UsageDay) int { return d.AssistantEdits })
-	row("Calls by assistants", "every tool an assistant used, reading included", func(d *store.UsageDay) int { return d.MCPCalls })
+	v.Rows = append(v.Rows, usageRow{"People active", people})
+	row("Sign-ins", func(d *store.UsageDay) int { return d.Logins })
+	row("Pages shown", func(d *store.UsageDay) int { return d.PageViews })
+	row("Searches", func(d *store.UsageDay) int { return d.Searches })
+	row("Changes to pages", func(d *store.UsageDay) int { return d.PageEdits })
+	row("Changes to tasks", func(d *store.UsageDay) int { return d.TaskEdits })
+	row("Changes by assistants", func(d *store.UsageDay) int { return d.AssistantEdits })
+	row("Calls by assistants", func(d *store.UsageDay) int { return d.MCPCalls })
 	sv.page(w, rq, http.StatusOK, "usage.html", "Usage", shell{noActions: false, settings: "usage"}, v)
 }

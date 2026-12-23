@@ -67,6 +67,11 @@ def mcp(client, token, tool=None, **args):
     return resp.status_code, text
 
 
+def states(body):
+    """What the page says of the user's two tokens, the full one first."""
+    return re.findall(r'<span class="assistant-state[^"]*">(\w+)</span>', body)
+
+
 class TestWithUsers:
 
     def test_the_menu_offers_it_and_the_page_says_where_to_connect(self, bob):
@@ -75,7 +80,7 @@ class TestWithUsers:
         body = resp.data.decode()
         assert resp.status_code == 200 and "<h1>Connect an assistant</h1>" in body
         assert "as you, <strong>bob</strong>" in body and "<code>http://localhost:5000/mcp</code>" in body
-        assert "You have no token" in body and "Revoke" not in body and not TOKEN.search(body)
+        assert states(body) == ["None", "None"] and "Revoke" not in body and not TOKEN.search(body)
         assert 'class="breadcrumb"' in body   # the top row, as on every view
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
 
@@ -94,7 +99,7 @@ class TestWithUsers:
         assert status == 200 and list((wiki_dir / layout.own("bob")).glob("*from-the-assistant*")), text
         # Shown once: the page says there is one, and how to end it.
         body = bob.get("/assistant", headers=HOST).data.decode()
-        assert "You have a token" in body and token not in body and "Revoke the token" in body
+        assert states(body) == ["Set", "None"] and token not in body and "A new token replaces it: the old one stops working." in body and "Revoke the token" in body
         assert "Make a new token" in body
 
     def test_making_one_takes_the_password(self, bob, wiki_dir):
@@ -125,7 +130,7 @@ class TestWithUsers:
         resp = bob.post("/assistant/revoke", headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/assistant?done=revoke"
         body = bob.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert "Revoked the token" in body and "You have no token" in body
+        assert "Revoked the token" in body and states(body) == ["None", "None"]
         assert "mcp-token" not in section(wiki_dir, "bob") and section(wiki_dir, "alice") == alices
         assert mcp(bob, token)[0] == 401 and mcp(bob, "alice-token")[0] == 200
 
@@ -192,7 +197,7 @@ class TestASharedAccount:
 
     def test_the_page_offers_no_token_form(self, demo):
         body = demo.get("/assistant", headers=HOST).data.decode()
-        assert "<h1>Connect an assistant</h1>" in body and "You have a token" in body
+        assert "<h1>Connect an assistant</h1>" in body and states(body) == ["Set", "None"] and "A new token" not in body
         assert 'action="/assistant/token"' not in body and 'action="/assistant/revoke"' not in body
         assert "its token is set by whoever runs this wiki, not here" in body
 
@@ -241,7 +246,7 @@ class TestATokenThatOnlyReads:
 
     def test_the_page_offers_it_beside_the_token(self, bob):
         body = bob.get("/assistant", headers=HOST).data.decode()
-        assert "<h2>A token that only reads</h2>" in body and "You have no read-only token" in body
+        assert "<h2>A token that only reads</h2>" in body and states(body) == ["None", "None"]
         assert "Make a read-only token" in body and '<input type="hidden" name="kind" value="read">' in body
 
     def test_it_reads_as_its_user_and_changes_nothing(self, bob, wiki_dir):
@@ -264,7 +269,7 @@ class TestATokenThatOnlyReads:
                         headers={**HOST, "Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
         body = bob.get("/assistant", headers=HOST).data.decode()
-        assert "You have a token that only reads" in body and token not in body and "Revoke the read-only token" in body
+        assert states(body) == ["None", "Set"] and token not in body and "Revoke the read-only token" in body
 
     def test_the_two_tokens_are_apart(self, bob, wiki_dir):
         _, full = make(bob, "bob-pw")

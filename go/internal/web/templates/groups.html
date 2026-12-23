@@ -1,24 +1,41 @@
-{{- /* /groups: the groups the user is in or owns, each with its people and
-    the spaces naming it that the user is in (a group is people: no folder,
-    no pages); for who manages one (its owners, an admin) the fields that
-    say who is in it, who owns it and what it is called; and for who may
-    write the form that makes a group. An admin sees every group here
-    (Other groups), says what a group includes and makes a group of groups,
-    and is told of folders in spaces/ no one sees (groups.go;
-    docs/spec/users.md, Groups). A field that takes users or groups offers
-    only those there are, as pills (js/namepick.js); without JavaScript it
-    is text, and the server takes nothing else either. */ -}}
+{{- /* /groups: the groups the user is in or owns, a short row each: its name,
+    how many people it has and whether they own it. Who they are, its owners
+    and the spaces naming it that the user is in unfold (group_facts): under
+    Manage… for who manages it (its owners, an admin), with the fields that
+    say who is in it, who owns it and what it is called, for anyone else
+    under the number of people. A group is people: no folder, no pages. New
+    group at the heading opens the form for who may write. An admin sees
+    every group here (Other groups), says what a group includes, makes a
+    group of groups under New group, and is told of folders in spaces/ no
+    one sees (groupsweb.go; docs/spec/users.md, Groups). A field that takes
+    users or groups offers only those there are, as pills (js/namepick.js);
+    without JavaScript it is text, and the server takes nothing else either.
+    The look is that of Spaces (spaces.html). */ -}}
+{{define "group_sum"}}<span class="space-count">{{if eq .Count 0}}nobody{{else if eq .Count 1}}1 person{{else}}{{.Count}} people{{end}}</span>{{if .Owns}}<span class="space-role"> · you own it</span>{{end}}{{end}}
+{{define "group_facts"}}
+      <p class="users-help space-facts">
+        {{- $named := .Named}}
+        {{- if .Counted}}{{with .Includes}}<span class="group-people">everyone in {{range $i, $g := .}}{{if $i}} and {{end}}{{$g}}{{end}}{{if $named}}, and {{$named}} named on it{{end}}</span> · {{end}}
+        {{- else}}<span class="group-people">
+          {{- range $i, $w := .Direct}}{{if $i}}, {{end}}{{$w}}{{end}}
+          {{- if .Via}}{{if .Direct}}, and {{end}}everyone in {{range $i, $v := .Via}}{{if $i}} and {{end}}{{$v.Name}} ({{range $k, $m := $v.Members}}{{if $k}}, {{end}}{{$m}}{{else}}nobody{{end}}){{end}}
+          {{- else if not .Direct}}nobody{{end}}</span> · {{end -}}
+        <span class="group-owners">owned by {{range $i, $o := .Owners}}{{if $i}}, {{end}}{{$o}}{{else}}no one{{end}}</span>
+        {{- with .Spaces}} · <span class="group-spaces" title="The spaces you are in whose member list names this group">in {{range $i, $sp := .}}{{if $i}}, {{end}}{{$sp}}{{end}}</span>{{end}}</p>
+{{- end}}
 {{define "group"}}
   <li data-group="{{.G.Name}}">
     <span class="group-name">{{template "sign_people"}} {{.G.Name}}</span>
-    <span class="group-who">
-      {{- $named := .G.Named}}{{if .G.Counted}}{{.G.Count}} people{{with .G.Includes}} <span class="user-you">(everyone in {{range $i, $g := .}}{{if $i}} and {{end}}{{$g}}{{end}}{{if $named}}, and {{$named}} named on it{{end}})</span>{{end}}
+    <div class="group-who">
+      {{- if .G.Manages}}
+      <span class="space-sum">{{template "group_sum" .G}}</span>
       {{- else}}
-      {{- range $i, $w := .G.Direct}}{{if $i}}, {{end}}{{$w}}{{end}}
-      {{- if .G.Via}}{{if .G.Direct}}, and {{end}}everyone in {{range $i, $v := .G.Via}}{{if $i}} and {{end}}<span class="group-via">{{$v.Name}}</span> <span class="user-you">({{range $k, $m := $v.Members}}{{if $k}}, {{end}}{{$m}}{{else}}nobody{{end}})</span>{{end}}
-      {{- else if not .G.Direct}}nobody{{end}}
-      {{- end}}{{with .G.Owners}} <span class="user-you group-owners">· owned by {{range $i, $o := .}}{{if $i}}, {{end}}{{$o}}{{end}}</span>{{end}}</span>
-    <span class="group-pages">{{with .G.Spaces}}<span title="The spaces you are in whose member list names this group">in {{range $i, $sp := .}}{{if $i}}, {{end}}{{$sp}}{{end}}</span>{{end}}</span>
+      <details class="space-who">
+        <summary>{{template "group_sum" .G}}</summary>
+        {{- template "group_facts" .G}}
+      </details>
+      {{- end}}
+    </div>
     {{- if .G.Leaves}}
     <details class="group-manage group-leave">
       <summary class="btn">Leave…</summary>
@@ -29,26 +46,27 @@
     </details>
     {{- end}}
     {{- if .G.Manages}}
-    <details class="group-manage">
+    <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
+      {{- template "group_facts" .G}}
       <form method="post" action="/groups/{{.G.Name}}/people" class="group-form">
         <label>People <input type="text" name="people" value="{{.G.PeopleText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
         <label>Owners <input type="text" name="owners" value="{{.G.OwnersText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="who says who is in it"></label>
         <button type="submit" class="btn">Save</button>
-        <p class="users-help">Whoever you take out is no longer in the spaces they are in only by it, at once{{with .G.Includes}}; whoever is in {{range $i, $g := .}}{{if $i}} or {{end}}{{$g}}{{end}} is in it without being named here{{end}}.</p>
+        <p class="users-help">Whoever you take out leaves the spaces they are in only by it, at once.</p>
       </form>
       {{- if .Admin}}
       <form method="post" action="/groups/includes" class="group-form">
         <input type="hidden" name="group" value="{{.G.Name}}">
-        <label>Everyone in <input type="text" name="includes" value="{{.G.IncludesText}}" list="all-groups" data-pick="groups" data-pick-not="{{.G.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dev, design"></label>
+        <span class="group-label"><label for="includes-{{.G.Name}}">Everyone in</label>{{template "help_tip" (dict "ID" (print "help-includes-" .G.Name) "About" "Everyone in" "Text" "Groups. Whoever is in one of them is in this group too, also who joins one later.")}}</span>
+        <input type="text" id="includes-{{.G.Name}}" name="includes" value="{{.G.IncludesText}}" list="all-groups" data-pick="groups" data-pick-not="{{.G.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dev, design">
         <button type="submit" class="btn">Save</button>
-        <p class="users-help">Whoever is in one of these groups is in {{.G.Name}}, also who joins one later.</p>
       </form>
       {{- end}}
       <form method="post" action="/groups/{{.G.Name}}/rename" class="group-form">
-        <label>Name <input type="text" name="name" value="{{.G.Name}}" required pattern="@?[a-z0-9][a-z0-9-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <span class="group-label"><label for="name-{{.G.Name}}">Name</label>{{template "help_tip" (dict "ID" (print "help-name-" .G.Name) "About" "Name" "Text" "Every space's member list that names the group names the new name instead. Nothing moves.")}}</span>
+        <input type="text" id="name-{{.G.Name}}" name="name" value="{{.G.Name}}" required pattern="@?[a-z0-9][a-z0-9-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false">
         <button type="submit" class="btn">Rename</button>
-        <p class="users-help">Every space's member list that names @{{.G.Name}} names the new name instead. Nothing moves.</p>
       </form>
       {{- /* Remove: the group ends, and its entries leave every space's member list. A group another is made of is an
           admin's to remove. */}}
@@ -57,7 +75,7 @@
       <p class="users-help" role="note"><strong>Remove the group:</strong> {{.G.KeptBy}}</p>
       {{- else}}
       <form method="post" action="/groups/{{.G.Name}}/remove" class="group-form">
-        <p class="users-help"><strong>Remove the group.</strong> Its people are no longer in it, and no space's member list names it any more: a space it alone owned is left without an owner.</p>
+        <p class="users-help">Removed, no space's member list names it any more: its people leave the spaces they are in only by it, and a space it alone owned is left without an owner.</p>
         <button type="submit" class="btn btn-danger">Remove {{.G.Name}}</button>
       </form>
       {{- end}}
@@ -71,41 +89,48 @@
 <div class="sheet settings groups-page">
 {{- template "settings_tabs" .Shell}}
 <h1>Groups</h1>
+{{- if or .MayMake .Admin}}
+<details class="settings-new"{{if .NewOpen}} open{{end}}>
+  <summary class="btn btn-primary">New group</summary>
+  {{- if .NewOpen}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
+  {{- if .MayMake}}
+  <form method="post" action="/groups" id="new" class="users-invite groups-new">
+    <p class="users-help">You own it and say who else is in it. <a href="/help/teams#groups">More in the manual</a></p>
+    <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
+    <input type="text" name="people" value="{{.NewPeople}}" placeholder="with: anna, bo" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
+    <button type="submit" class="btn btn-primary">Make the group</button>
+  </form>
+  {{- end}}
+  {{- if .Admin}}
+  <form method="post" action="/groups/includes" id="of-groups" class="users-invite groups-new"><input type="hidden" name="new" value="1">
+    <span class="group-label">A group of groups{{template "help_tip" (dict "ID" "help-of-groups" "About" "A group of groups" "Text" "Whoever is in one of its groups is in it, also who joins one later.")}}</span>
+    <input type="text" name="group" value="{{.NewOfName}}" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
+    <input type="text" name="includes" value="{{.NewIncludes}}" placeholder="everyone in: dev, design" required list="all-groups" data-pick="groups" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The groups it includes">
+    <button type="submit" class="btn">Make a group of groups</button>
+  </form>
+  {{- end}}
+</details>
+{{- end}}
 {{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}
-{{- with .Error}}<p class="users-error" role="alert">{{.}}</p>{{end}}
-<p>The groups you are in. A group is a named set of people: a space whose member list names it takes in whoever is in the group.</p>
+{{- if and .Error (not .NewOpen)}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
+<p class="users-help">A space that names a group in its member list takes in whoever is in the group.</p>
 {{- if .Groups}}
 <ul class="groups-list">
-  {{- range .Groups}}{{template "group" (dict "G" . "Admin" $.Admin "Writes" $.MayMake)}}{{end}}
+  {{- range .Groups}}{{template "group" (dict "G" . "Admin" $.Admin)}}{{end}}
 </ul>
 {{- else}}
 <p class="groups-none">You are in no group.</p>
 {{- end}}
 {{- if .MayMake}}
-<h2 id="new">Make a group</h2>
-<form method="post" action="/groups" class="users-invite groups-new">
-  <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
-  <input type="text" name="people" value="{{.NewPeople}}" placeholder="with: anna, bo" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
-  <button type="submit" class="btn btn-primary">Make the group</button>
-</form>
-<p class="users-help">For a team: name it once, in as many spaces as it should be. You own it and say who else is in it. <a href="/help/teams#groups">More in the manual</a>.</p>
 <datalist id="group-people">{{range .People}}<option value="{{.}}">{{end}}</datalist>
 {{- end}}
 {{- if .Admin}}
 {{- if .Others}}
-<h2 id="others">Other groups</h2>
-<p class="users-help">As an admin you manage these too: you see who is in them, and of the spaces naming them only those you are in.</p>
+<h2 id="others">Other groups</h2>{{template "help_tip" (dict "ID" "help-other-groups" "About" "Other groups" "Text" "As an admin you manage these too. You see who is in them, and of the spaces naming them only those you are in.")}}
 <ul class="groups-list">
-  {{- range .Others}}{{template "group" (dict "G" . "Admin" $.Admin "Writes" $.MayMake)}}{{end}}
+  {{- range .Others}}{{template "group" (dict "G" . "Admin" $.Admin)}}{{end}}
 </ul>
 {{- end}}
-<h2 id="of-groups">A group of groups</h2>
-<form method="post" action="/groups/includes" class="users-invite groups-new"><input type="hidden" name="new" value="1">
-  <input type="text" name="group" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
-  <input type="text" name="includes" placeholder="everyone in: dev, design" required list="all-groups" data-pick="groups" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The groups it includes">
-  <button type="submit" class="btn">Make a group of groups</button>
-</form>
-<p class="users-help">Whoever is in one of its groups is in it, also who joins one later.</p>
 <datalist id="all-groups">{{range .AllGroups}}<option value="{{.}}">{{end}}</datalist>
 {{- with .Stray}}
 <p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's member list takes anyone in there: the folder has no file in <code>.zone/spaces/</code>, one that can't be read, or one that names no one. Give it a file on the host, or move the folder.</p>
