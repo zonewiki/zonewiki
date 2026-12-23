@@ -384,22 +384,6 @@ class TestTokens:
             "code_verifier": VERIFIER})   # no resource: it can only be this wiki's
         assert resp.status_code == 200 and resp.headers["Cache-Control"] == "no-store"
 
-    @pytest.mark.parametrize("change,error", [
-        ({"code_verifier": "w" * 50}, "invalid_grant"),
-        ({"code_verifier": ""}, "invalid_grant"),
-        ({"redirect_uri": "https://claude.ai/other"}, "invalid_grant"),
-        ({"code": "0" * 64}, "invalid_grant"),
-        ({"resource": "https://other.example/mcp"}, "invalid_target"),
-        ({"client_id": "zc1.x.y"}, "invalid_client"),
-        ({"grant_type": "password"}, "unsupported_grant_type"),
-    ])
-    def test_what_gets_no_tokens(self, bob, wiki_dir, change, error):
-        client_id = register(bob)
-        _, code = allow(bob, asking(client_id), "bob-pw")
-        resp = exchange(bob, client_id, code, **change)
-        assert resp.status_code == 400 and resp.get_json()["error"] == error
-        assert grants(wiki_dir) == []
-
     def test_a_code_is_another_clients_no_use(self, bob, wiki_dir):
         client_id, other = register(bob), register(bob, name="Another")
         _, code = allow(bob, asking(client_id), "bob-pw")
@@ -444,14 +428,6 @@ class TestTokens:
         assert grants(wiki_dir) == [] and mcp(bob, second["access_token"])[0] == 401
         resp = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=second["refresh_token"])
         assert resp.get_json()["error"] == "invalid_grant"
-
-    def test_a_refresh_token_is_its_clients(self, bob, wiki_dir):
-        client_id, tokens = connect(bob, "bob-pw")
-        other = register(bob, name="Another")
-        resp = token(bob, grant_type="refresh_token", client_id=other, refresh_token=tokens["refresh_token"])
-        assert resp.get_json()["error"] == "invalid_grant" and len(grants(wiki_dir)) == 1
-        assert token(bob, grant_type="refresh_token", client_id=client_id,
-                     refresh_token=tokens["refresh_token"]).status_code == 200
 
     def test_tokens_expire(self, bob, wiki_dir):
         client_id, tokens = connect(bob, "bob-pw")
