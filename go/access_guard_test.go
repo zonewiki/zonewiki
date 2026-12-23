@@ -1402,7 +1402,7 @@ var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
 		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "KeepLists", "EndedSaid", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
-		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
+		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "ReadFrom", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
 	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
 	"Membership":     {"In", "Owns", "Writes"},

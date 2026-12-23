@@ -299,6 +299,12 @@ func (s *Settings) WithUsers(users map[string]*User) *Settings {
 // (WithSpaceBook).
 func (s *Settings) SameFile(old *Settings) bool { return s.from == old.from }
 
+// ReadFrom: text is what the settings file s was read from said ("": there
+// was none).
+func (s *Settings) ReadFrom(text string) bool {
+	return s.from == nil && text == "" || s.from != nil && s.from.Read == text
+}
+
 // LoadSettings: the settings the file f (nil: none) makes, or what is
 // wrong with them. The keys outside a section are read in the order of
 // settingParsers, so of several wrong ones the first there is the one told.

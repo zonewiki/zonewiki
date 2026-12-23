@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // SaveConfig writes f, if the settings it makes are good, and carries what
@@ -107,6 +108,7 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	if file, err := sps.takeOutEntries(h, by, come); err != nil {
 		return false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
+	sps.SettingsWrote.Store(&store.SettingsWrote{By: by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
 	if err = h.Write(f.Text()); err != nil {
 		return false, err
 	}
@@ -355,7 +357,7 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 	} else if err != nil {
 		return err
 	}
-	if err := sps.takeSettingsNow(user); err != nil {
+	if err := sps.takeSettingsNow(); err != nil {
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
 		if back := sps.settingsChangeTakenBack(f, existed); back != nil {
@@ -424,19 +426,19 @@ func (sps *Spaces) reloadSettings() error {
 	return err
 }
 
-// takeSettingsNow: reloadSettings at once, for a change user wrote to the
+// takeSettingsNow: reloadSettings at once, for a change written to the
 // settings file: the reset of the last look and the look come under one
 // hold of ReloadMu, so no other request's look falls between them. One
 // before them may have taken the change, or refused it: then the file is
 // as it was looked at last, and why that look refused it is returned
-// (SettingsError).
-func (sps *Spaces) takeSettingsNow(user string) error {
+// (SettingsError). So it is where a third look read an error written over a
+// change in effect already: the file isn't written over then, and the
+// refusal says that it may hold the change (settingsChangeTakenBack).
+func (sps *Spaces) takeSettingsNow() error {
 	look := func() (func(), error) {
 		sps.ReloadMu.Lock()
 		defer sps.ReloadMu.Unlock()
 		sps.LastLook = time.Time{}
-		sps.SettingsAuthor.Store(&user)
-		defer sps.SettingsAuthor.Store(nil) // taken already: no later change is theirs
 		rest, err := sps.lookAtSettings()
 		if why := sps.SettingsError(); err == nil && why != "" {
 			err = errors.New(why)

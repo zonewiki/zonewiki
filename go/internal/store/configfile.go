@@ -260,15 +260,21 @@ func (st *Store) PutInEffect(s *Settings) (rest func()) {
 	return rest
 }
 
+// SettingsWrote: a change of the settings file: who made it ("" a command),
+// the text it was written onto and the one it wrote. A set read from other
+// text than Text, or put in effect over one of other text than From, holds
+// someone else's change too, or theirs alone, and is named after no one.
+type SettingsWrote struct{ By, From, Text string }
+
 // swapSettings: s, a set never in effect before (PutInEffect), in effect;
-// rest is PutInEffect's. Who made a change of the settings file is taken
+// rest is PutInEffect's. Who made a change of the settings file is read
 // here, under ReloadMu, so its log line names no later change's.
 func (st *Store) swapSettings(s *Settings) (rest func()) {
 	old := st.Current.Swap(s)
 	by := ""
 	if old == nil || !s.SameFile(old) {
-		if a := st.SettingsAuthor.Swap(nil); a != nil && *a != "" {
-			by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
+		if w := st.SettingsWrote.Load(); w != nil && w.By != "" && old != nil && old.ReadFrom(w.From) && s.ReadFrom(w.Text) {
+			by = " (by " + w.By + ")" // a change on the Users tab (ChangeSettings)
 		}
 	}
 	return func() { st.tookRest(old, s, by) }

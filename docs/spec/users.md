@@ -439,7 +439,7 @@ one command at a time (the store's lock handle, `LockSettings`: `LockFile` on `.
 keeping the comments and order of the lines they don't change (`go/internal/settingsfile`: `File.Set`, `Unset`, `RemoveUser`, `Write`).
 Zonewiki logs a warning when others may read it.
 
-Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `SettingsAuthor`).
+Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `SettingsWrote`), whoever's request takes the change up; one taken up together with another change names no one.
 
 #### How reloading works
 
@@ -926,7 +926,7 @@ so a change that leaves the wiki without an admin is refused here too.
 
 A change is taken at once and logged with the admin: after the write Zonewiki reloads the file at once (`ChangeSettings`), not within the second;
 the change takes effect once the requests running (the admin's own too) have ended (Reloading, above), and the page lists the users as that change has them (`LatestSettings`).
-Its line in the log names the admin (`Change settings: bob's role (by alice)`, `SettingsAuthor`); the file isn't in git.
+Its line in the log names the admin (`Change settings: bob's role (by alice)`, `SettingsWrote`); the file isn't in git.
 
 ## The wiki's timezone
 

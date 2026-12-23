@@ -82,24 +82,37 @@ func TestNoSettingsAreInEffectTwice(t *testing.T) {
 	}
 }
 
-// Who made a change is said of that change alone: its line names them
-// though another's begins before what else the first does ran.
+// Who made a change is said of the look that takes that very change up,
+// whoever's look it is: not of one that finds the file as it was before it,
+// nor changed again since, and not of a change it was written onto and that
+// wasn't in effect yet.
 func TestAChangesAuthorIsItsOwn(t *testing.T) {
-	st := firstWriteStore(t, true)
-	st.SettingsTaken = func(_, _ *Settings) {}
-	of := func(name string) *Settings {
-		s, err := people.LoadSettings(nil)
-		if err != nil {
-			t.Fatal(err)
+	for name, c := range map[string]struct {
+		wrote SettingsWrote
+		named bool
+	}{
+		"her change":             {SettingsWrote{By: "alice", From: "", Text: "locale = de\n"}, true},
+		"written, not read yet":  {SettingsWrote{By: "alice", From: "locale = de\n", Text: "locale = fr\n"}, false},
+		"changed again since":    {SettingsWrote{By: "alice", From: "", Text: "locale = en\n"}, false},
+		"onto one not in effect": {SettingsWrote{By: "alice", From: "locale = en\n", Text: "locale = de\n"}, false},
+		"a command's":            {SettingsWrote{From: "", Text: "locale = de\n"}, false},
+	} {
+		st := firstWriteStore(t, true)
+		st.SettingsTaken = func(_, _ *Settings) {}
+		read := func(text string) *Settings {
+			f, err := people.ParseConfig(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return must(people.LoadSettings(f))
 		}
-		return s.WithUsers(map[string]*User{name: {Name: name}})
-	}
-	alice, bob := "alice", "bob"
-	st.SettingsAuthor.Store(&alice)
-	first := st.PutInEffect(of("carol"))
-	st.SettingsAuthor.Store(&bob)
-	log := finishStderr(t, first)
-	if !strings.Contains(log, "(by alice)") || strings.Contains(log, "bob") {
-		t.Errorf("the first change's line: %q", log)
+		st.PutInEffect(read(""))
+		st.SettingsWrote.Store(&c.wrote)
+		rest := st.PutInEffect(read("locale = de\n"))
+		st.SettingsWrote.Store(&SettingsWrote{By: "bob"}) // another's begins before what else the first does ran
+		log := finishStderr(t, rest)
+		if !strings.Contains(log, "Change settings: locale") || strings.Contains(log, "(by") != c.named || c.named && !strings.Contains(log, "(by alice)") {
+			t.Errorf("%s: the change's line: %q", name, log)
+		}
 	}
 }

@@ -172,10 +172,10 @@ type Store struct {
 		failed  bool // the last write failed, and it was said
 	}
 
-	// SettingsAuthor: who made the settings change being reloaded, so its
-	// line in the log names them (swapSettings); "" for a change by hand or
-	// a command.
-	SettingsAuthor atomic.Pointer[string]
+	// SettingsWrote: the last change of the settings file this Zonewiki
+	// wrote (saveConfig, under the file's lock), so the line in the log names
+	// who made it, whoever's look takes it up (swapSettings).
+	SettingsWrote atomic.Pointer[SettingsWrote]
 
 	// The settings: those in effect and their reloading when the file
 	// changes (configfile.go; the reload is in settingsedit.go).

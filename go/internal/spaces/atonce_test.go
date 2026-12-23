@@ -128,7 +128,7 @@ func TestAChangeAnotherLookRefusedIsRefused(t *testing.T) {
 		wk.LastLook = time.Time{}
 		wk.ReloadMu.Unlock()
 		wk.ReloadSettings() // another request's, between the change's write and its look
-		return wk.takeSettingsNow("dana")
+		return wk.takeSettingsNow()
 	}
 	if err := look("locale = de\n"); err == nil || !strings.Contains(err.Error(), "names no user now") || wk.Settings() != before {
 		t.Errorf("a file without users: %v", err)
