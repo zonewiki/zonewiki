@@ -340,6 +340,69 @@ func TestCopiesLeftSaysTheTasksIDs(t *testing.T) {
 	}
 }
 
+// A first part wholly in place, its store's history rewritten: no text is
+// put again, what is uncommitted is taken in and the move goes on. So a
+// later part in place, its store's history rewritten: the record closes.
+func TestFinishTakesInWhatIsPlacedWhereTheHistoryWasRewritten(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishFirstKilled(t, st, dev, SequenceMove, finishRestAll)
+	finishRestAnew(t, dev, ".gitignore")
+	finishStart(t, st)
+	if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || !strings.HasPrefix(sequenceLastMessage(dev), "dev gains\n") || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("dev's last commit %q, intents %v; want the move ended", sequenceLastMessage(dev), sequenceIntentDirs(t, st))
+	}
+
+	st, main, _, _ = routedStore(t)
+	finishRestBeside(t, st, SequenceMove)
+	finishFirstPut(t, main, "main/links.md", "to dev\n")
+	finishRestRemove(t, main, "index.md")
+	finishRestAnew(t, main, ".gitignore")
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none: every part is in place", dirs)
+	}
+}
+
+// finishRestAnew: r's history begun again by hand with file alone.
+func finishRestAnew(t *testing.T, r *repo, file string) {
+	t.Helper()
+	r.RunGit("checkout", "-q", "--orphan", "new")
+	r.RunGit("rm", "-r", "-q", "--cached", ".")
+	r.RunGit("add", "-f", file)
+	if c := r.RunGit("commit", "-q", "-m", "All anew"); c.Code != 0 {
+		t.Fatal(c.Stderr)
+	}
+}
+
+// A store with no version at all where the record knows one: whether the
+// half placed part was committed can't be told.
+func TestFinishFirstStaysWhereTheHistoryIsGone(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+	if c := dev.RunGit("update-ref", "-d", "HEAD"); c.Code != 0 {
+		t.Fatal(c.Stderr)
+	}
+	finishRestStays(t, st, main, dev, finishFirstHalf, "whether it was committed can't be told")
+}
+
+// A later part's store no longer one of the wiki's: the first isn't landed.
+func TestFinishFirstStaysWhereALaterStoreIsNoneOfTheWikis(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
+	dir := sequenceIntentDirs(t, st)[0]
+	for _, name := range []string{"intent.json", "part-2.json"} {
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(b), `"store": "main"`, `"store": "none"`, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finishRestStays(t, st, main, dev, finishFirstHalf, `its part in the store "none" can't follow, its store no longer the wiki's`)
+}
+
 // A first part committed and every file of it taken away since: the log
 // says so, not that nothing happened.
 func TestFinishFirstSaysACommittedPartWasTakenAway(t *testing.T) {
