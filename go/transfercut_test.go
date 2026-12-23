@@ -82,6 +82,11 @@ func cutHolds(t *testing.T, file string) (in []string) {
 	if err := transferSpacesImport(t, file, to); err != nil {
 		t.Fatalf("import: %v", err)
 	}
+	return cutPlaces(to)
+}
+
+// cutPlaces: the spaces the wiki in the folder to has the page precious in.
+func cutPlaces(to string) (in []string) {
 	for _, space := range []string{"dev", "main"} {
 		if _, err := os.Stat(filepath.Join(to, space, "precious.md")); err == nil {
 			in = append(in, space)
@@ -127,52 +132,45 @@ fi`, n))
 	return file, <-ended, true
 }
 
-// A page moved between two spaces while an export is made, by Zonewiki or
-// by hand with git, before any of the export's git calls (between two
-// clones, and in a round of comparing), is in the archive in one of the two
-// spaces: never in none, never in both.
+// A page moved between two spaces by hand with git while an export is
+// made, before any of the export's git calls (between two clones, and in a
+// round of comparing), is in the archive in one of the two spaces: never in
+// none, never in both. Moved by Zonewiki:
+// TestExportsMemberListsAreOfThePagesMoment.
 func TestExportHoldsAPageMovedMeanwhileOnce(t *testing.T) {
 	for _, way := range []struct{ from, to string }{{"main", "dev"}, {"dev", "main"}} {
-		for _, by := range []string{"Zonewiki", "git"} {
-			t.Run(by+" from "+way.from, func(t *testing.T) {
-				moved := 0
-				for n := 1; ; n++ {
-					data := cutWiki(t, way.from)
-					running := cutRunning(t, data)
-					file, err, reached := cutExportAt(t, data, n, func() {
-						if by == "Zonewiki" {
-							if err := cutMove(running, way.from+"/precious", way.to+"/precious"); err != nil {
-								t.Errorf("the move: %v", err)
-							}
-							return
-						}
-						if err := os.Rename(filepath.Join(data, way.from, "precious.md"), filepath.Join(data, way.to, "precious.md")); err != nil {
-							t.Error(err)
-						}
-						for _, space := range []string{way.to, way.from} {
-							transferSpacesGit(t, filepath.Join(data, space), "add", "-A")
-							transferSpacesGit(t, filepath.Join(data, space), "commit", "-q", "-m", "moved")
-						}
-					})
-					if err != nil {
-						t.Fatalf("call %d: %v", n, err)
+		t.Run("git from "+way.from, func(t *testing.T) {
+			moved := 0
+			for n := 1; ; n++ {
+				data := cutWiki(t, way.from)
+				cutRunning(t, data)
+				file, err, reached := cutExportAt(t, data, n, func() {
+					if err := os.Rename(filepath.Join(data, way.from, "precious.md"), filepath.Join(data, way.to, "precious.md")); err != nil {
+						t.Error(err)
 					}
-					if !reached {
-						break
+					for _, space := range []string{way.to, way.from} {
+						transferSpacesGit(t, filepath.Join(data, space), "add", "-A")
+						transferSpacesGit(t, filepath.Join(data, space), "commit", "-q", "-m", "moved")
 					}
-					in := cutHolds(t, file)
-					if len(in) != 1 {
-						t.Errorf("moved before git call %d: the archive has the page in %q", n, in)
-					}
-					if slices.Contains(in, way.to) {
-						moved++
-					}
+				})
+				if err != nil {
+					t.Fatalf("call %d: %v", n, err)
 				}
-				if moved < 4 { // before each clone, and in a round
-					t.Errorf("the archive had the moved page at its new place %d times only", moved)
+				if !reached {
+					break
 				}
-			})
-		}
+				in := cutHolds(t, file)
+				if len(in) != 1 {
+					t.Errorf("moved before git call %d: the archive has the page in %q", n, in)
+				}
+				if slices.Contains(in, way.to) {
+					moved++
+				}
+			}
+			if moved < 4 { // before each clone, and in a round
+				t.Errorf("the archive had the moved page at its new place %d times only", moved)
+			}
+		})
 	}
 }
 

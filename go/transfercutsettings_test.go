@@ -15,7 +15,8 @@ import (
 // Bob is never in dev while the page precious is there: he is put in once
 // it was moved out, or taken off before it is moved in. An export made
 // meanwhile, whichever of its git calls it falls before, never says he is,
-// nor does it keep the file of a space it copied in a round before.
+// nor does it keep the file of a space it copied in a round before; and it
+// has the page in exactly one of the two spaces.
 func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 	const with, without = "title = Dev\nmembers = alice:owns, bob:writes\n", "title = Dev\nmembers = alice:owns\n"
 	for _, way := range []struct{ name, from, to, before, after string }{
@@ -24,6 +25,7 @@ func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 	} {
 		t.Run(way.name, func(t *testing.T) {
 			var lists []string
+			moved := 0
 			for n := 1; ; n++ {
 				data := cutWiki(t, way.from)
 				transferSpacesWrite(t, data, map[string]string{
@@ -56,9 +58,15 @@ func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, err = os.Stat(filepath.Join(to, "dev", "precious.md"))
+				in := cutPlaces(to)
+				if len(in) != 1 {
+					t.Errorf("moved before git call %d: the archive has the page in %q", n, in)
+				}
+				if slices.Contains(in, way.to) {
+					moved++
+				}
 				bob := strings.Contains(string(b), "bob")
-				if bob && err == nil {
+				if bob && slices.Contains(in, "dev") {
 					t.Errorf("changed before git call %d: the archive has the page in dev and bob in it", n)
 				}
 				if what := map[bool]string{true: "with bob", false: "without"}[bob]; !slices.Contains(lists, what) {
@@ -67,6 +75,9 @@ func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 			}
 			if len(lists) != 2 { // from before the change, and from after it
 				t.Errorf("the archives had dev's list only %q", lists)
+			}
+			if moved < 4 { // before each clone, and in a round
+				t.Errorf("the archive had the moved page at its new place %d times only", moved)
 			}
 		})
 	}
