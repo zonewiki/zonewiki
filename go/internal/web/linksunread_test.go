@@ -11,7 +11,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -204,7 +203,6 @@ func TestAClosedSpacesAndARemovedUsersStoreUnreadTellNobodyOnSQLiteToo(t *testin
 	t.Run("closed", func(t *testing.T) {
 		wk, do := linksUnreadWeb(t)
 		gitDoorSpaceFile(t, wk, "dev", "members = bob:owns\nended = yes\n")
-		wikitest.Set(t, &people.ReloadEvery, 0)
 		do("bob", "GET", "/page/zeta/p", nil) // the file taken up
 		if wk.Access.CanSee(access.AsUser("bob"), "dev/p") {
 			t.Fatal("dev isn't closed")

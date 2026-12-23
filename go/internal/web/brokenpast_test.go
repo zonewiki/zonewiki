@@ -339,7 +339,6 @@ var pastVersionLink = regexp.MustCompile(`/(?:revision|diff)/[^"?#]+`)
 // its name; with its file back she reads it again.
 func TestThePastOfAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
 	wk, do := brokenPastWeb(t)
-	wikitest.Set(t, &people.ReloadEvery, 0) // the spaces' files taken up at the next request
 	taken := func() {
 		t.Helper()
 		do("alice", "GET", "/changes", nil)

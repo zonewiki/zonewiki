@@ -56,9 +56,6 @@ func gitDoorWiki(t *testing.T) *gitDoorSide {
 	s.Users["vera"].MCPToken, s.Users["vera"].Role = people.HashToken("vera-token"), people.RoleViewer
 	gitDoorSpaceFile(t, wk, "dev", "members = alice:owns, carol:writes, vera:reads\n")
 	gitDoorSpaceFile(t, wk, "garden", "members = alice:owns\nended = yes\n")
-	// New's start looked at the settings just now: the first request
-	// looks again at once, so it takes up the spaces' files above.
-	wikitest.Set(t, &people.ReloadEvery, 0)
 	sv := web(wk)
 	return &gitDoorSide{t: t, wk: wk, sv: sv, h: sv.NewHandler()}
 }

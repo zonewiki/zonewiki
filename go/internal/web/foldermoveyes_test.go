@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -92,7 +91,6 @@ func folderMoveJournal(t *testing.T, journal map[string]string) *linksDoors {
 	d := &linksDoors{t: t, l: place.SpaceStores, wk: wikitest.New(t, pages)}
 	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home", "~/alice/journal")
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
-	wikitest.Set(t, &people.ReloadEvery, 0) // the spaces' files taken up at the next request
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\n")
 	storetest.GitOn(t, d.wk.Store)
 	d.h = web(d.wk).NewHandler()
@@ -190,7 +188,6 @@ func folderMoveMakeHome(d *linksDoors) {
 func TestOnSQLiteFolderMoveTakesAPrivateSpaceWhole(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"dev/x": "# X\n", "~/alice/journal/a": "# A\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
-	wikitest.Set(t, &people.ReloadEvery, 0)
 	gitDoorSpaceFile(t, wk, "~alice/journal", "title = Journal\n")
 	d := &linksDoors{t: t, l: place.SpaceStores, wk: wk, h: web(wk).NewHandler()}
 	folderMoveMakeHome(d)

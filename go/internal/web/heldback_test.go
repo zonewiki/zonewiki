@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
 	"zonewiki/internal/people"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -70,9 +72,11 @@ func newHeldBackWiki(t *testing.T) *heldBackWiki {
 	return d
 }
 
-// heldBack: the intent text put in .zone/sequences.
+// heldBack: the intent text put in .zone/sequences, as just written: no
+// look at the settings comes between, which would take dev for closed.
 func (d *heldBackWiki) heldBack(text string) {
 	d.t.Helper()
+	d.wk.Spaces.LastLook = time.Now().Add(time.Hour)
 	dir := d.wk.Store.StatePath("sequences", "00000000000000aa")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		d.t.Fatal(err)

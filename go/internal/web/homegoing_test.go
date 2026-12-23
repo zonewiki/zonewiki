@@ -3,11 +3,10 @@ package web
 import (
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/people"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/wiki/wikitest"
 )
 
 // While the deletion for good of a user's home isn't finished, the note and
@@ -15,9 +14,9 @@ import (
 // connection that wasn't is still told so, and nobody else hears of it.
 func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
 	const going = "Your personal space, with its pages, notes and Inbox, is being deleted for good: nothing can be written there until that is done. Your other private spaces aren't part of it."
-	wikitest.Set(t, &people.ReloadEvery, 0)
 	d := newHeldBackWiki(t)
 	d.heldBack(`{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "dana", "at": "", "key": "~/alice/home", "direction": "erase", "erase": {"owner": "alice"}, "stage": ""}`)
+	d.wk.Spaces.LastLook = time.Time{}
 	d.form("/spaces", nil) // the intent taken up
 	for door, call := range map[string][2]string{
 		"note":         {"/api/notes", `{"title": "Milk", "content": "x"}`},
