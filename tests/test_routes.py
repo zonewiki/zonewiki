@@ -83,8 +83,9 @@ class TestViewPage:
             assert f'<body data-module="{module}"' in body, url
             # The current module's links (switcher, bar) are marked by the
             # server, so the highlight is there at first paint.
+            # Tasks' icon has a line beside it, All tasks (none for a list that isn't there).
             assert len(re.findall(rf'data-module="{module}"[^>]*aria-current="page"', body)) == 2, url
-            assert body.count('aria-current="page"') == 2, url
+            assert body.count('aria-current="page"') == (3 if url == "/tasks" else 2), url
         # The editor is in its page's frame: the page's module, marked alike.
         edit = client.get("/edit/main/my-page", headers=HOST).get_data(as_text=True)
         assert 'data-module="wiki"' in edit.split("<body", 1)[1].split(">", 1)[0]
@@ -99,7 +100,7 @@ class TestViewPage:
         for url in ("/page/main/my-page", "/tasks", "/notes"):
             body = client.get(url, headers=HOST).get_data(as_text=True)
             crumb = body.split('<nav class="sidebar', 1)[1].split("</nav>", 1)[0]
-            assert crumb.index('href="/"') < crumb.index('href="/tasks"') < crumb.index('href="/notes"'), url
+            assert crumb.index('href="/notes"') < crumb.index('data-module="wiki"') < crumb.index('href="/tasks"'), url
             assert '<span class="module-label">Wiki</span>' in crumb
 
     @staticmethod
@@ -233,12 +234,12 @@ class TestViewPage:
         # The page names the cookie for the script: over https the
         # __Host- one (the login page, as the session's is another there).
         for url in ("/page/main/my-page", "/edit/main/my-page", "/tasks"):
-            assert '<html lang="en" data-sharing-cookie="zone-sharing" data-nav-cookie="zone-nav">' in client.get(url, headers=HOST).get_data(as_text=True), url
+            assert '<html lang="en" data-sharing-cookie="zone-sharing" data-nav-cookie="zone-nav" data-fold-cookie="zone-nav-folded">' in client.get(url, headers=HOST).get_data(as_text=True), url
         https = {**HOST, "X-Forwarded-Proto": "https"}
         assert 'data-sharing-cookie="__Host-zone-sharing"' in client.get("/login", headers=https).get_data(as_text=True)
         client.set_cookie("zone-sharing", "1")
         for url in ("/page/main/my-page", "/edit/main/my-page", "/tasks"):
-            assert '<html lang="en" class="sharing" data-sharing-cookie="zone-sharing" data-nav-cookie="zone-nav">' in client.get(url, headers=HOST).get_data(as_text=True), url
+            assert '<html lang="en" class="sharing" data-sharing-cookie="zone-sharing" data-nav-cookie="zone-nav" data-fold-cookie="zone-nav-folded">' in client.get(url, headers=HOST).get_data(as_text=True), url
 
     def test_no_page_says_where_a_new_task_goes(self, client, wiki_dir):
         # c t and the New task button put a task in the Inbox, in no list:
@@ -2680,8 +2681,8 @@ class TestTasksPage:
         body = client.get("/page/main/index", headers=HOST).get_data(as_text=True)
         counts = ('<span class="module-counts"><span class="module-due">1</span>'
                   '<span class="module-focus">2</span><span class="module-new" hidden></span></span>')
-        assert body.count(counts) == 2   # switcher and tab bar
-        assert body.count('title="Tasks: 2 for today · 1 overdue"') == 2
+        assert body.count(counts) == 4   # the sidebar's heading, icon and line, the tab bar
+        assert body.count('title="Tasks: 2 for today · 1 overdue"') == 3   # the line says what it is
         # Zero is hidden, not "0".
         client.post("/api/tasks/batch-delete", json={"ids": [t["id"] for t in client.get(
             "/api/tasks", headers=HOST).get_json()]}, headers=HOST)

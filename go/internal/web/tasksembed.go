@@ -1105,23 +1105,36 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref, Counts: mine})
 	}
 	if sv.wk.Tasks.HasInboxFor(rq) {
-		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
-			Private: !sv.wk.Tasks.InboxOwner(user).Shared(),
-			Counts: sv.wk.Tasks.KeptCountsFor(rq, tasksyntax.InboxRef, func() wiki.TaskCounts {
-				return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, sv.inboxParams(user))
-			})}
+		p := sv.inboxPlace(user)
+		p.Counts = sv.wk.Tasks.KeptCountsFor(rq, tasksyntax.InboxRef, func() wiki.TaskCounts {
+			return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, sv.inboxParams(user))
+		})
 		out = append(out, p)
 	}
 	for _, l := range pinned {
 		if rq.ListHidden(l) {
 			continue
 		}
-		label := sv.listLabel(user, l)
-		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: label, Title: "Pinned list " + label, Href: tasksyntax.ListHref(l.Ref),
-			Pinned: true, Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(user, l),
-			Counts: sv.wk.Tasks.KeptCountsFor(rq, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, l.Params) })})
+		p := sv.listPlace(user, l)
+		p.Title, p.Pinned = "Pinned list "+p.Label, true
+		p.Counts = sv.wk.Tasks.KeptCountsFor(rq, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, l.Params) })
+		out = append(out, p)
 	}
 	return out
+}
+
+// inboxPlace: user's Inbox as a place of the switcher, without its counts.
+func (sv *Server) inboxPlace(user asker.Asker) TaskPlace {
+	return TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
+		Private: !sv.wk.Tasks.InboxOwner(user).Shared()}
+}
+
+// listPlace: the list l as user sees it among the switcher's places, without
+// counts.
+func (sv *Server) listPlace(user asker.Asker, l wiki.ListInfo) TaskPlace {
+	label := sv.listLabel(user, l)
+	return TaskPlace{Key: "list:" + l.Ref, Label: label, Title: "List " + label, Href: tasksyntax.ListHref(l.Ref),
+		Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(user, l)}
 }
 
 // listLabel: the list l as a person reads it on the Tasks page (its
@@ -1181,7 +1194,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		isPinned[l.Ref] = true
 	}
 	more, user := &TasksMore{Label: "More"}, rq.Who()
-	labels := map[string]string{} // by the list's ref, each worked out once
+	places := map[string]TaskPlace{} // by the list's ref, each worked out once
 	any := false
 	rest := make([]wiki.ListInfo, 0, len(lists))
 	for _, l := range lists {
@@ -1191,7 +1204,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		any = true
 		if !isPinned[l.Ref] {
 			rest = append(rest, l)
-			labels[l.Ref] = sv.listLabel(user, l)
+			places[l.Ref] = sv.listPlace(user, l)
 		}
 	}
 	if !any {
@@ -1203,7 +1216,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		if c := cmp.Compare(btoi(!a.Owner.Shared()), btoi(!b.Owner.Shared())); c != 0 {
 			return c
 		}
-		if c := strings.Compare(strings.ToLower(labels[a.Ref]), strings.ToLower(labels[b.Ref])); c != 0 {
+		if c := strings.Compare(strings.ToLower(places[a.Ref].Label), strings.ToLower(places[b.Ref].Label)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Ref, b.Ref)
@@ -1219,8 +1232,8 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 		}
 	}
 	for _, l := range rest {
-		p := TaskPlace{Key: "list:" + l.Ref, Label: labels[l.Ref], Title: "List " + labels[l.Ref], Href: tasksyntax.ListHref(l.Ref),
-			Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(user, l), Current: place == "list:"+l.Ref}
+		p := places[l.Ref]
+		p.Current = place == p.Key
 		if p.Current {
 			more.Label, more.Current = p.Label, true
 		}

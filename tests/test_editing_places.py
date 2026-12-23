@@ -7,6 +7,8 @@ is told no one, and the page view carries no line. Which lines are
 noted and told is Go's (TestAnEditorsPlaceIsALineOfThePage); here the
 route's wiring and who may ask."""
 
+import re
+
 import pytest
 
 from tests import layout
@@ -98,5 +100,5 @@ def test_the_page_view_has_no_place(client, wiki):
     login(client, "bob")
     view = client.get(f"/page/{SLUG}", headers=HOST).get_data(as_text=True)
     assert "alice is editing now" in view
-    assert '"line"' not in view and "data-place" not in view
+    assert '"line"' not in view and not re.search(r'data-place="\d', view)  # the sidebar's are words
     assert others(client, hash=content_hash(typed)) == [{"name": "alice", "line": 8}]

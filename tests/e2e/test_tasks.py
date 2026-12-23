@@ -1299,7 +1299,7 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
     expect(tasks.locator(".module-due")).to_have_text("2")
     expect(tasks.locator(".module-focus")).to_have_text("4")
     expect(tasks).to_have_attribute("title", "Tasks: 4 for today · 1 overdue · 1 due today")
-    tasks.click()
+    page.locator(".sidebar .lists-rail-item[data-place=all]").click()   # where the sidebar has its names
     expect(page).to_have_url(re.compile(r"/tasks$"))
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(page.locator(".task-inbox-divider--only")).to_have_count(0)   # no Due section

@@ -103,8 +103,10 @@ def test_the_strip_names_what_its_icons_are(page, wiki):
     due = box_of(lines["Tasks 1"].locator(".module-due"))
     assert due["x"] + due["width"] <= STRIP, due
     assert nav.evaluate("el => el.scrollWidth <= el.clientWidth")
-    # Wider, each says its name.
+    # Wider, each says its name; Tasks' line is My tasks', here without a list All tasks'.
     page.set_viewport_size({"width": 1100, "height": 700})
+    expect(lines.pop("Tasks 1")).to_be_hidden()
+    expect(nav.get_by_role("link", name="All tasks 1", exact=True)).to_be_visible()
     for name, line in lines.items():
         assert box_of(line.locator(".sidebar-label, .module-label"))["width"] > 20, name
 
@@ -143,12 +145,12 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     box = box_of(skip)
     assert box["x"] >= 0 and box["y"] >= 0 and skip.evaluate("el => getComputedStyle(el).clipPath") == "none"
     seen = []
-    for _ in range(10):
+    for _ in range(12):
         page.keyboard.press("Tab")
         seen.append(focused())
     assert [name for _, name in seen[:4]] == ["Zonewiki home", "Sidebar", "Search", "Updates"]
-    assert seen[8][1] == f"{settings.TEST_USER}: account menu", seen
-    assert page.locator(".sidebar .module-link").count() == 4 and all("module-link" in cls for cls, _ in seen[4:8]), seen
+    assert [cls for cls, _ in seen[4:10]] == ["module-link", "module-link", "sidebar-heading", "module-link", "sidebar-heading", "lists-rail-item lists-rail-all"], seen
+    assert seen[10][1] == f"{settings.TEST_USER}: account menu", seen
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), seen    # then the page
     # The link past it: the next Tab is in the page.
     skip.focus()
@@ -716,3 +718,91 @@ def test_forced_colours_show_the_focus_on_its_button(page, wiki):
     page.keyboard.press("Tab")
     _button(page).focus()
     assert _button(page).evaluate("el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth]; }") == ["double", "5px"]
+
+
+# ── Its sections ─────────────────────────────────────────────────────────────
+
+def _section(page, name):
+    return page.locator(f'.nav-section[data-section="{name}"]')
+
+
+def _lines(section):
+    return section.locator("a:visible").all_inner_texts()
+
+
+def _fold_cookie(page):
+    return [c["value"] for c in page.context.cookies() if c["name"] == "zone-nav-folded"]
+
+
+def test_a_section_folds_to_the_views_line_on_every_page_after(page, wiki):
+    _sidebar_wiki(page, wiki)
+    page.request.post("/api/tasks", data={"title": "Milk", "due_date": "2020-01-01"})
+    page.goto("/page/main/garden")
+    spaces, tasks = _section(page, "spaces"), _section(page, "tasks")
+    heading = page.get_by_role("button", name="Spaces", exact=True)
+    expect(heading).to_have_attribute("aria-expanded", "true")
+    names = _lines(spaces)
+    # The count is on My tasks; folded, on the heading.
+    count = tasks.locator(".sidebar-heading .module-due")
+    expect(count).to_be_hidden()
+    expect(tasks.locator(".lists-rail .module-due")).to_have_text("1")
+    tasks.locator(".sidebar-heading").click()
+    expect(tasks.locator("a:visible")).to_have_count(0)
+    expect(count).to_have_text("1")
+    page.request.post("/api/tasks", data={"title": "Bread", "due_date": "2020-01-01"})
+    page.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
+    expect(count).to_have_text("2")
+    # The keyboard folds Spaces: the view's line, the wiki's, stays.
+    heading.focus()
+    page.keyboard.press("Enter")
+    expect(heading).to_have_attribute("aria-expanded", "false")
+    expect(heading).to_be_focused()
+    assert _lines(spaces) == names[:1] and _fold_cookie(page) == ["tasks.spaces"]
+    # So on the next page, as the server draws it; on another's none of them.
+    page.goto("/notes")
+    assert _lines(spaces) == _lines(tasks) == []
+    page.goto("/tasks?list=work")
+    assert _lines(tasks) == ["work"]
+    # It stays too where More lists, which has it, was shut by hand.
+    fold = tasks.locator(".sidebar-heading")
+    fold.click()
+    tasks.locator(".lists-rail-more").click()
+    expect(tasks.locator("a", has_text="work")).to_be_hidden()
+    fold.click()
+    assert _lines(tasks) == ["work"]
+    page.set_viewport_size({"width": 800, "height": 700})           # the strip shows every icon
+    expect(page.locator(".sidebar .module-link:visible")).to_have_count(4)
+    page.set_viewport_size({"width": 1280, "height": 700})
+    for section in (spaces, tasks):
+        section.locator(".sidebar-heading").click()
+    assert _lines(spaces) == names and len(_lines(tasks)) > 3 and _fold_cookie(page) == []
+
+
+@pytest.mark.parametrize("width", [800, 1280])
+def test_nothing_above_the_lists_moves_between_views(page, wiki, width):
+    _sidebar_wiki(page, wiki)
+    page.set_viewport_size({"width": width, "height": 900})
+    places = []
+    for url in ("/page/main/garden", "/tasks?list=shop", "/notes", "/updates"):
+        page.goto(url)
+        lines = page.locator(".sidebar :is(.top-search, .top-updates, .module-link, .sidebar-heading):visible")
+        places.append([(line.get_attribute("title"), box_of(line)) for line in lines.all()])
+        assert page.locator('.sidebar [aria-current="page"]:visible').count() == 1, url
+    assert len(places[0]) > 5 and places[0] == places[1] == places[2] == places[3], places
+
+
+def test_a_thin_line_sets_the_sections_apart_and_the_arrow_shows_when_asked(new_page, wiki):
+    page = new_page(viewport={"width": 1280, "height": 800})
+    page.goto("/page/main/index")
+    for name in ("spaces", "tasks"):
+        assert _section(page, name).evaluate("el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderTopStyle]; }") == ["1px", "solid"]
+    arrow = _section(page, "spaces").locator(".nav-fold-caret")
+    shown = lambda a: a.evaluate("el => getComputedStyle(el).visibility")  # noqa: E731
+    page.mouse.move(900, 400)
+    assert shown(arrow) == "hidden"
+    page.get_by_role("button", name="Spaces", exact=True).hover()
+    assert shown(arrow) == "visible"
+    touch = new_page(viewport={"width": 1280, "height": 800}, has_touch=True, is_mobile=True)
+    touch.goto("/page/main/index")
+    assert shown(_section(touch, "spaces").locator(".nav-fold-caret")) == "visible"
+    assert box_of(touch.get_by_role("button", name="Spaces", exact=True))["height"] == 40

@@ -431,7 +431,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     new(alice, "Own one", list="private/own", due_date=today)
     new(alice, "Some day", list="private/someday", due_date=today)   # left out
     alice.goto("/page/main/index")
-    link = alice.locator(".sidebar .module-link[data-module=tasks]")
+    link = alice.locator(".sidebar .lists-rail-item[data-place=mine]")
     expect(link.locator(".module-due")).to_have_text("4")    # what My tasks shows
     link.click()
     alice.wait_for_url("**/tasks?list=mine")

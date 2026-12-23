@@ -80,7 +80,7 @@ def test_a_lists_new_task_in_a_page_works_as_a_plain_button(page, controls_wiki)
 
 CHOSEN = [("/tasks?view=open&group=day", "#tasks-tabs .active"), ("/tasks?view=open&group=day", ".tasks-cut [aria-pressed=true]"),
           ("/tasks?list=mine", ".lists-rail-item[aria-current]"), ("/assistant", ".admin-tabs a[aria-current]"),
-          ("/tasks", ".module-link[aria-current]")]
+          ("/notes", ".module-link[aria-current]")]
 
 
 def test_what_is_chosen_is_neutral_and_framed_in_high_contrast(new_page, controls_wiki):

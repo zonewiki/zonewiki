@@ -26,16 +26,15 @@
 </div>
 {{end}}
 
-{{- /* The lists in the sidebar, under Tasks (sidebar.html): there without a
-    list too, for the first one made while the page is open (js/listsrow.js). */}}
-{{define "nav_lists"}}
-<div class="nav-lists">{{template "lists_rail" .}}</div>
-{{- end}}
+{{- /* The lists in the sidebar, under Tasks (sidebar.html): without a list its
+    lines of every view, in whose place the first one made while the page is
+    open brings these (js/listsrow.js). */}}
+{{define "nav_lists"}}{{if .More}}{{template "lists_rail" .}}{{else}}{{template "nav_tasks" .}}{{end}}{{end}}
 
-{{- /* The lists as lines, in groups: the views (My tasks, the Inbox, All tasks), then
-    Pinned (the pins in their order), then every list More holds (Lists;
-    Your lists and Other lists when there are both); many of them are folded
-    under More lists, open when the page shows one of them. My tasks,
+{{- /* The lists as lines: the views (My tasks, the Inbox, All tasks), the
+    pins in their order, then under More lists every list More holds (Lists;
+    Your lists and Other lists when there are both): open when the page shows
+    one of them, and where nothing is pinned and they are few. My tasks,
     the Inbox and the pins carry the pills' counts, which js/chrome.js
     refreshes by data-place; the others none. Names start in one line:
     the only marks, a lock or people for whose a list is, come after the
@@ -47,21 +46,18 @@
 <div class="lists-rail-group lists-rail-places">
 {{- range $.Places}}{{if not .Pinned}}<a href="{{.Href}}" class="lists-rail-item lists-rail-place" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>{{template "module_counts" .Counts}}</a>{{end}}{{end}}
 <a href="/tasks" class="lists-rail-item lists-rail-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-rail-name">All tasks</span></a></div>
-{{- if $.HasPins}}<div class="lists-rail-group lists-rail-pins"><p class="lists-rail-head">Pinned</p>
+{{- if $.HasPins}}<div class="lists-rail-group lists-rail-pins">
 {{- range $.Places}}{{if .Pinned}}{{template "lists_rail_item" .}}{{end}}{{end}}</div>{{end}}
-{{- if or .Lists .Others}}
-{{- if .Filter}}<details class="lists-rail-group lists-rail-rest"{{if and .Current (not .All)}} open{{end}}><summary class="lists-rail-more">More lists<span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
-{{- ""}}<input type="search" class="lists-rail-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">
-{{- else}}<div class="lists-rail-group lists-rail-rest">{{end}}
-{{- if and .Lists .Others}}<p class="lists-rail-head">Your lists</p>{{else if not .Filter}}<p class="lists-rail-head">Lists</p>{{end}}
+{{- if or .Lists .Others}}<details class="lists-rail-group lists-rail-rest"{{if or (and .Current (not .All)) (not (or $.HasPins .Filter))}} open{{end}}><summary class="lists-rail-more">More lists<span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
+{{- if .Filter}}<input type="search" class="lists-rail-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
+{{- if and .Lists .Others}}<p class="lists-rail-head">Your lists</p>{{end}}
 {{- range .Lists}}{{template "lists_rail_item" .}}{{end}}
 {{- if and .Lists .Others}}<p class="lists-rail-head">Other lists</p>{{end}}
-{{- range .Others}}{{template "lists_rail_item" .}}{{end}}{{if .Filter}}</details>{{else}}</div>{{end}}{{end}}
+{{- range .Others}}{{template "lists_rail_item" .}}{{end}}</details>{{end}}
 </nav>{{end}}
 {{- end}}
 {{- /* A list's line: a pin's has data-place's counts (lists-rail-place); any other has data-list, for the find field. */}}
-{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>
-{{- if .Private}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_people"}}</span>{{end}}
+{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
 {{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
 {{- end}}
 

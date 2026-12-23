@@ -573,7 +573,8 @@ main {
   .sidebar-backdrop:not([hidden]) {
     display: block; position: fixed; z-index: 940; inset: var(--notice-h) 0 0 var(--nav-w); background: var(--backdrop);
   }
-  .sidebar-places { display: flex; flex-direction: column; gap: 2px; margin-top: .75rem; }
+  /* A thin line sets each section apart, on the strip too. */
+  .nav-section { display: flex; flex-direction: column; flex: none; gap: 2px; margin-top: .375rem; padding-top: .5rem; border-top: 1px solid var(--border); }
   :is(.sidebar-heading, .nav-spaces) { display: none; }
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
@@ -633,7 +634,9 @@ main {
 }
 @media screen and (min-width: 641px) and (pointer: coarse) {
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { min-height: 2.5rem; }
+  .sidebar .nav-section > .sidebar-heading { min-height: 2.5rem; }
 }
+@media (hover: none), (pointer: coarse) { .sidebar .nav-fold-caret { visibility: visible; } }
 /* On the strip Spaces and Private stand for the spaces' lines too: shaded
    where one of those is the view's (aria-current="true"), as in High contrast. */
 @container nav not (min-width: 12rem) {
@@ -650,7 +653,21 @@ main {
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
   .nav-lists { display: block; flex: none; }
   .nav-spaces { display: flex; flex-direction: column; gap: 2px; }
-  .sidebar .sidebar-heading { display: block; padding: .5rem .625rem .375rem; font-size: var(--text-xs); font-weight: 600; color: var(--muted); }
+  /* A section's heading folds it: of its lines the view's alone stays, and
+     Tasks' heading has the count its lines had. The strip has no headings and
+     shows every icon. */
+  .sidebar .sidebar-heading {
+    display: flex; align-items: center; gap: .25rem; min-height: 1.75rem; padding: 0 .625rem;
+    border: 0; border-radius: var(--radius-m); background: none; font: inherit; font-size: var(--text-xs); font-weight: 600; color: var(--muted); text-align: start; cursor: pointer;
+  }
+  .sidebar .sidebar-heading:hover { color: var(--fg); }
+  .nav-fold-caret { display: inline-flex; visibility: hidden; }
+  .nav-section.folded .nav-fold-caret { rotate: -90deg; }
+  :is(.sidebar-heading:is(:hover, :focus-visible), .folded > .sidebar-heading) .nav-fold-caret { visibility: visible; }
+  .nav-section:not(.folded) > .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
+  .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item, .lists-rail-more, .lists-rail-filter, .lists-rail-head):not([aria-current="page"]) { display: none; }
+  /* The strip's icon: here its lines stand (nav_tasks, lists_rail). */
+  .sidebar .nav-section > .module-link[data-module="tasks"] { display: none; }
   .sidebar .module-label ~ :is(.module-lock, .module-counts) { position: static; background: none; box-shadow: none; }
   .sidebar .module-label ~ .module-lock { padding: 0; }
   .sidebar .module-counts { margin-left: auto; }

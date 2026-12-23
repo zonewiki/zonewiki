@@ -262,7 +262,7 @@ type tasksPageView struct {
 	TasksHTML, BreadcrumbHTML template.HTML
 }
 
-// HasPins: a pinned list is among the places (the sidebar's Pinned).
+// HasPins: a pinned list is among the places (More lists starts folded).
 func (v *tasksPageView) HasPins() bool {
 	for _, p := range v.Places {
 		if p.Pinned {

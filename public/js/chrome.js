@@ -333,6 +333,10 @@ if (tocButton) {
 // switcher's places (.tasks-place, and their lines in the sidebar,
 // .lists-rail-place) carry counts too, refreshed with them.
 const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]');
+// Where else their counts stand: the heading of the sidebar's Tasks, and
+// away from /tasks its first line (sidebar.html nav_tasks).
+const tasksHeading = document.querySelector('.nav-section[data-section="tasks"] > .sidebar-heading');
+const tasksLine = document.querySelector('.nav-lists .lists-rail-item:not(.lists-rail-place):has(.module-counts)');
 // (Asked for at each refresh: the row is drawn again when a list is made on
 // the page, js/listsrow.js.)
 const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place]');
@@ -386,10 +390,11 @@ export async function refreshDueBadge(poll = false) {
     // the lists' load, so a list that was busy is told again next minute.
     if (word && had && poll !== true) document.body.dataset.tasksWord = word;
     if (changed) document.dispatchEvent(new CustomEvent('zone:tasks-changed'));
-    tasksLinks.forEach(a => {
+    [...tasksLinks, tasksHeading, tasksLine].forEach(a => {
+      if (!a) return;
       showCount(a.querySelector('.module-due'), c.count);
       showCount(a.querySelector('.module-focus'), c.focus);
-      a.title = taskCountsTitle(c);
+      if (a !== tasksLine) a.title = taskCountsTitle(c);
     });
     // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));

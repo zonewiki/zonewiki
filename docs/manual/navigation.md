@@ -10,13 +10,18 @@ On a computer, the sidebar at the left of every page has:
 - the green Z and **Zonewiki**, which take you home;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Updates**, a bell, with how many things are new for you ([Updates](#updates));
-- the modules: **Wiki** (or your wiki's title), **Tasks**, with how many are due, and **Notes**;
-- under them **Private**, your private pages, and above it the spaces you're in;
+- **Notes**, and **Private**, your private pages;
+- **Spaces**: **Wiki** (or your wiki's title) and the spaces you're in;
+- **Tasks**: **My tasks**, with how many are due, and the list you had open last; on the Tasks page, all your lists;
 - at its foot your initial and your name, which open [the user menu](#the-user-menu), and Zonewiki's version.
 
 A globe beside the logo says that the wiki can be reached from other computers.
 
 Click a line to go there; the one you're in is shaded.
+Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and again to open it.
+Folded, only the line you're in stays, and **Tasks** shows how many are due.
+Zonewiki remembers it in this browser.
+
 **Private** and **Notes** carry a small lock: only you see what's in them.
 A viewer has neither.
 
@@ -34,7 +39,7 @@ The button then opens it over the page: `Esc` or a click beside it closes it.
 With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
 On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
 
-Once you have private spaces besides your private pages, up to five have a line each under **Private**; with more, **All private spaces** opens a menu of them.
+Once you have private spaces besides your private pages, they have a heading of their own, **Private spaces**: **Private** first, then up to five with a line each; with more, **All private spaces** opens a menu of them.
 On the strip and on a phone, the icons **Spaces** and **Private** stand for all of these.
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 

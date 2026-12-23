@@ -993,7 +993,7 @@ They share code by `import`, not through `window`:
 | `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, delete) |
 | `js/discuss.js` | Discuss…: a task that links to the page or a section, with the selection as a quote; a page's linked tasks in their dialog on the page, and its Linked tasks kept current |
 | `js/listsrow.js` | The Tasks page's lists, the row and the sidebar's lines: More (closing, its filter), the sidebar's filter, lists new to this browser, and dragging the pins into another order; draws both again when a list is made on the page (`zone:list-made`) |
-| `js/sidebar.js` | The sidebar's button: collapsing it, opening it over the page (Collapsing the sidebar in `navigation.md`) |
+| `js/sidebar.js` | The sidebar's button: collapsing it, opening it over the page (Collapsing the sidebar in `navigation.md`); folding its sections (Sections and folding, there) |
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
 | `js/surface-markdown.js` | `markdownSurface`: a markdown field behind the editor surface's interface (The editor surface in `editor.md`), over `markdownEditor` |

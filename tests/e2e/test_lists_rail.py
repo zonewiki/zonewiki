@@ -30,19 +30,21 @@ def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
     rail = page.locator(".lists-rail")
     expect(rail).to_be_visible()
     expect(page.locator(".tasks-places")).to_be_hidden()
-    # The views (My tasks, Updates, the Inbox, All tasks), Pinned, every other list A–Z.
+    # The views (My tasks, the Inbox, All tasks), the pins, every other list A–Z under More lists.
+    page.locator(".lists-rail-more").click()
     expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "shop", "garden", "work"])
-    expect(rail.locator(".lists-rail-head")).to_have_text(["Pinned", "Lists"])
+    expect(rail.locator(".lists-rail-head")).to_have_count(0)
+    # One line of the whole sidebar is shaded.
+    assert page.locator('.sidebar [aria-current="page"]:visible').count() == 1
     shop = rail.locator('[data-place="list:shop"]')
     expect(shop).to_have_attribute("aria-current", "page")
     expect(shop.locator("svg")).to_have_count(0)                  # no pin: the heading says it
     expect(shop.locator(".module-due")).to_have_text("1")
     expect(rail.locator('[data-place="list:work"] .module-counts')).to_have_count(0)   # no counts on the others
-    # One rhythm: the names start in one line, every line as high, the
-    # same room before each group's heading, a heading smaller
-    # than a list's name, both in the sidebar's quiet colour.
+    # One rhythm: the names start in one line, that of the sidebar's others, every line as high.
     names = [b for b in (box_of(n) for n in rail_names(page).all())]
-    assert len({round(b["x"]) for b in names}) == 1, names
+    wiki_name = box_of(page.locator(".sidebar .module-link[data-module=wiki] .module-label"))
+    assert len({round(b["x"]) for b in [*names, wiki_name]}) == 1, (names, wiki_name)
     # A small icon before every name: a view its own, every list the list's.
     icon = lambda sel: rail.locator(sel).evaluate(
         "el => { const s = getComputedStyle(el, '::before');"
@@ -57,14 +59,6 @@ def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
         assert name["x"] - left >= 13, (name, left)
     lines = [box_of(i)["height"] for i in rail.locator(".lists-rail-item").all()]
     assert len({round(h) for h in lines}) == 1, lines
-    heads = rail.locator(".lists-rail-head")
-    gaps = [heads.nth(i).evaluate("h => h.getBoundingClientRect().top - h.previousElementSibling?.getBoundingClientRect().bottom"
-                                  " || h.getBoundingClientRect().top - h.parentElement.previousElementSibling.lastElementChild.getBoundingClientRect().bottom")
-            for i in range(heads.count())]
-    assert max(gaps) - min(gaps) < 1, gaps
-    style = lambda loc: loc.evaluate("el => [parseFloat(getComputedStyle(el).fontSize), getComputedStyle(el).color]")
-    (hsize, hcolor), (nsize, ncolor) = style(heads.first), style(rail.locator(".lists-rail-item").first)
-    assert hsize < nsize and hcolor == ncolor
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         page.screenshot(path=str(SCREENSHOT_DIR / f"lists-rail-{scheme}.png"))
@@ -90,8 +84,8 @@ def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
     # list's Backlinks at the end and in the breadcrumb's chip); the row of
     # pills below, collapsed, and beside a page the sidebar is open over.
     page = new_page(viewport={"width": 1440, "height": 800})
-    page.goto("/tasks")                                  # no list, no lines
-    expect(page.locator(".nav-lists")).to_be_empty()
+    page.goto("/tasks")                                  # no list: the one line
+    expect(rail_names(page)).to_have_text(["All tasks"])
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=shop pin=1]]\n")
     make_list(page, "work")
     page.goto("/tasks?list=shop")
@@ -103,16 +97,19 @@ def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
         expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
         expect(page.locator(".breadcrumb-right")).to_be_visible()
         expect(page.locator(".rail")).to_have_count(0)
-    tasks, first = box_of(page.locator(".sidebar .module-link[data-module=tasks]")), box_of(rail)
-    notes = box_of(page.locator(".sidebar .module-link[data-module=notes]"))
-    assert tasks["y"] + tasks["height"] <= first["y"] and first["y"] + first["height"] <= notes["y"]
+    tasks, first = box_of(page.get_by_role("button", name="Tasks", exact=True)), box_of(rail)
+    wiki_line = box_of(page.locator(".sidebar .module-link[data-module=wiki]"))
+    assert wiki_line["y"] + wiki_line["height"] < tasks["y"] and tasks["y"] + tasks["height"] <= first["y"]
     page.set_viewport_size({"width": 800, "height": 800})
     page.locator(".sidebar-toggle").click()
     expect(rail).to_be_visible()
     expect(row).to_be_visible()
-    # No other view has them.
+    # Another view has My tasks and the list last shown, which leads back.
+    page.set_viewport_size({"width": 1440, "height": 800})
     page.goto("/notes")
-    expect(page.locator(".nav-lists")).to_have_count(0)
+    expect(rail_names(page)).to_have_text(["My tasks", "shop"])
+    page.locator(".lists-rail-item", has_text="shop").click()
+    page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
 
 
 def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
@@ -412,7 +409,7 @@ def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wi
     assert page.evaluate("scrollY") == 0
     assert page.evaluate("document.documentElement.scrollWidth") <= 1280
     account = page.locator(".sidebar .top-user")
-    assert box_of(account)["y"] >= box_of(page.locator(".sidebar .module-link[data-module=notes]"))["y"] + 34   # after it, not over it
+    assert box_of(account)["y"] >= box_of(page.locator(".lists-rail"))["y"] + box_of(page.locator(".lists-rail"))["height"]   # after it, not over it
     account.click()
     expect(page.locator(".module-menu[aria-label=Account]")).to_be_visible()
 
@@ -421,7 +418,7 @@ def test_a_finger_has_the_sidebars_line_height(new_page, wiki):
     page = new_page(viewport={"width": 1280, "height": 900}, has_touch=True, is_mobile=True)
     _many_lists(page)
     page.goto("/tasks?list=list0")
-    want = box_of(page.locator(".sidebar .module-link[data-module=tasks]"))["height"]
+    want = box_of(page.locator(".sidebar .module-link[data-module=wiki]"))["height"]
     assert want == 40
     for sel in (".lists-rail-all", ".lists-rail-more", ".lists-rail-filter", ".lists-rail-rest [aria-current]"):
         assert box_of(page.locator(sel))["height"] == want, sel

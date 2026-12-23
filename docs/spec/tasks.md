@@ -2345,7 +2345,7 @@ then **More ▾**.
 **The row says which pills are views and which are lists**: My tasks and the Inbox each start with their icon, the sidebar's (a person, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
 a hairline follows them (`.tasks-places-rule`),
 and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list <name>"), each its name, with its space but the main space's (A list's address), and More.
-A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the sidebar's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
+A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as what stands before More lists in the sidebar); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
 The Inbox, always yours, has its tray and no lock, as in the sidebar.
 
 The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and a lock for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
@@ -2400,22 +2400,23 @@ With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** 
 
 **On `/tasks` the lists stand in the sidebar, under Tasks**: the same entries as the row's, a line each (`nav_lists` and `lists_rail` in `templates/tasks_page.html`, in the sidebar's block of that name; `.nav-lists`, `.lists-rail`).
 They are there wherever the sidebar shows its names, so also where it is opened over the page, and on no other view: they count every pinned list.
+Elsewhere Tasks has My tasks and the view last shown (The Tasks section in `docs/spec/navigation.md`), and so it has here in a wiki without lists: All tasks alone.
 **The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is.
 The page is its sheet alone, at most 48rem wide, where a page's is, with no right column at any width: a list's Backlinks, which a page has there, are the breadcrumb's `← N` chip and stand under the list.
-In groups, from the top:
+From the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
-**Pinned**, the pinned lists in their order;
-**Lists**, every other list A–Z (**Your lists** and **Other lists**, as in More).
-From 8 of those on (`moreFilterFrom`) they are folded under **More lists** (`details.lists-rail-rest`), open when the page shows one of them, with a find field (Esc empties it; the next Esc closes a sidebar open over the page), so Notes and Spaces stay near.
-The current view's line is shaded, as Tasks' is.
-Lines and headings are the sidebar's own, a step in;
-the names start in one line, with no pin (the heading says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
+**the pinned lists** in their order;
+**More lists**, a fold (`details.lists-rail-rest`) with every other list A–Z (under **Your lists** and **Other lists** where there are both, as in More).
+It is open when the page shows one of its lists, and when nothing is pinned and it has fewer than 8; from 8 on (`moreFilterFrom`) it has a find field (Esc empties it; the next Esc closes a sidebar open over the page).
+The current view's line is shaded, and it alone.
+Lines are the sidebar's own;
+the names start in one line with the other lines', with no pin (their place says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
 **Every line starts with a small icon**, so they read as places at a glance: a person for My tasks, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
-in the text's colour and faint, stronger on the current line and under the mouse (masks in CSS, `.lists-rail-item::before`, `--rail-icon`; nothing in the HTML).
+in the text's colour, as the sidebar's other icons (masks in CSS, `.lists-rail-item::before`, `--rail-icon`; nothing in the HTML).
 The row of pills has the views' icons alone (a list's pill is its name): The list switcher, above.
 My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too); the other lists none, as under More.
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
-A list new to this browser has "new" beside its name there as under More, and counts as seen once its line has shown; under More lists shut it hasn't, and More lists has the dot too.
+A list new to this browser has "new" beside its name there as under More, and counts as seen once More lists was open with it; shut, More lists has the dot too.
 A sidebar longer than the window scrolls, the current line brought into view, the user button at its end.
 
 ### Pins

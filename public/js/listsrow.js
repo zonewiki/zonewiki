@@ -2,7 +2,7 @@
 // the row (.tasks-places in tasks_page.html): My tasks, the Inbox and the
 // pinned lists as pills, then More, a details holding the other lists and
 // All tasks; and the sidebar's lines under Tasks (.lists-rail): every list a
-// line, the pins after the views, the others below, many of them folded under
+// line, the pins after the views, the others folded under
 // More lists. Where the sidebar shows them beside the page the row hides.
 // Here: More closes as a menu does; both can be filtered by name; a list
 // this browser hasn't shown before is marked new; and the pins can be
@@ -234,7 +234,7 @@ if (more) {
   let unseen = fresh.size > 0;
   for (const b of buttons) b.classList.toggle('has-new', unseen);
   noteSeen = () => {
-    if (!unseen || !(more.open || (shows(rail) && (!railMore || railMore.open)))) return;
+    if (!unseen || !(more.open || (railMore?.open && shows(railMore.querySelector('summary'))))) return;
     unseen = false;
     for (const key of under) seen.add(key);
     writeSeen(seen);
@@ -294,10 +294,10 @@ document.addEventListener('zone:list-made', async e => {
       else document.querySelector(into)?.prepend(now);
     };
     const folded = () => document.querySelector('details.lists-rail-rest');
-    const open = folded()?.open;
+    const was = folded(), open = was?.open;
     swap('.tasks-places', '.sheet');
     swap('.lists-rail', '.nav-lists');
-    if (open && folded()) folded().open = true;
+    if (was && folded()) folded().open = open;
     initRow();
   } catch (_) {}
 });

@@ -182,17 +182,18 @@ def test_the_menu_leads_to_change_password(alice, wiki):
 
 
 def test_private_stands_apart_from_the_modules(alice):
-    # Wiki, Tasks and Notes, then Private; a lock in Private and in Notes,
-    # as only you see them.
+    # Notes and Private stand together, the wiki and Tasks in sections below;
+    # a lock in Private and in Notes, as only you see them.
     alice.goto("/page/main/index")
     links = alice.locator(".sidebar .module-link")
-    expect(links.locator(".module-label")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
+    expect(links.locator(".module-label")).to_have_text(["Notes", "Private", "Wiki", "Tasks"])
     for key in ("private", "notes"):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_be_visible()
     for key in ("wiki", "tasks"):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_have_count(0)
-    wiki, tasks, notes, private = (box_of(line)["y"] for line in links.all())
-    assert tasks - wiki == notes - tasks < private - notes
+    notes, private, wiki = (box_of(line)["y"] for line in links.all()[:3])
+    tasks = box_of(alice.locator(".sidebar .lists-rail-item").first)["y"]
+    assert private - notes < wiki - private and private - notes < tasks - wiki
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
     alice.get_by_role("link", name="Private", exact=True).click()
     alice.wait_for_url("**/page/~/alice/home/index")
@@ -617,8 +618,8 @@ def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki)
 
 # ── The lines' labels ───────────────────────────────────────────────────────────
 
-_PILL_LABEL_GAPS = """() => [...document.querySelectorAll('.module-switch .module-link')].map(a => {
-  const r = a.getBoundingClientRect(), label = a.querySelector('.module-label');
+_PILL_LABEL_GAPS = """() => [...document.querySelectorAll('.module-switch :is(.module-link, .lists-rail-item)')].filter(a => a.getClientRects().length).map(a => {
+  const r = a.getBoundingClientRect(), label = a.querySelector('.module-label, .lists-rail-name');
   const cs = getComputedStyle(label);
   const ctx = document.createElement('canvas').getContext('2d');
   ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -636,6 +637,6 @@ def test_the_sidebars_labels_are_vertically_centred(alice):
     # put Wiki, Private, Tasks and Notes high in their lines with other fonts.
     alice.goto("/page/main/index")
     rows = alice.evaluate(_PILL_LABEL_GAPS)
-    assert [r[0] for r in rows] == ["Wiki", "Tasks", "Notes", "Private"]
+    assert [r[0] for r in rows][:3] == ["Notes", "Private", "Wiki"] and len(rows) > 3
     for label, above, below in rows:
         assert abs(above - below) <= 1.0, f"{label}: {above:.1f}px above vs {below:.1f}px below"

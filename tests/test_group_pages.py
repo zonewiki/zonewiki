@@ -840,15 +840,15 @@ def test_the_place_is_named_not_the_path(client, wiki):
     # The place with its sign, never the bare folder; "dev ·" of the page's footer is the version's.
     shown = results.split("<main", 1)[1].split("</main>", 1)[0]
     assert "[people Shared] dev" in shown and "[private] Private/notes" in shown and not re.search(r"(?<!\[people Shared\] )dev ·", shown)
-    # The sidebar: Spaces, under the modules, before Private; on a space's page it is where you are.
+    # The sidebar: Spaces, a section after Notes and Private; on a space's page it is where you are.
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="sidebar', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert [m for m, _ in nav(body)] == ["wiki", "tasks", "notes", "spaces", "private"]
+    assert [m for m, _ in nav(body)] == ["notes", "private", "wiki", "spaces", "tasks"]
     assert 'href="/groups/dev" class="module-link" data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current="page"' in body
     assert 'data-module="spaces"' in plans and 'data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current' not in plans
     # One space: the line is called by it, under the heading Spaces, and there is no menu.
     switch = plans.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">dev</span>' in switch and '<div class="sidebar-heading">Spaces</div>' in switch and "spaces-menu" not in plans
+    assert '<span class="module-label">dev</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch and "spaces-menu" not in plans
     assert '<span class="action-label">Spaces</span>' in plans              # the phone's tab keeps the word
     # In several spaces, Spaces goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
@@ -857,7 +857,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
     # Several: a line each under the heading, none the scripts take for the link to Spaces, and that link, which has them as a menu.
-    assert '<span class="module-label">All your spaces</span>' in switch and '<div class="sidebar-heading">Spaces</div>' in switch
+    assert '<span class="module-label">All your spaces</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch
     assert re.findall(r'<a href="([^"]*)" class="nav-space" title="([^"]*)">', switch) == [("/groups/dev", "dev"), ("/groups/ops", "ops"), ("/groups/product", "product")]
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
@@ -1019,7 +1019,7 @@ def test_sharing_mode_names_no_space_around_the_page(client, wiki):
         assert 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in body
     assert crumbs(body).startswith(f"› [people Shared] dev › Diary {SECRET}")             # the page's own space
     _spaces(wiki, orchard="title = Moonlit quince\nmembers = bob:owns\n")      # one space: not called by it
-    assert _switcher(client)[0] == ("Spaces", [])
+    assert _switcher(client)[0] == ("All your spaces", [])
     body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert "/groups/dev" not in body and 'title="dev:' not in body
     client.delete_cookie("zone-sharing")

@@ -528,22 +528,25 @@ def test_c_n_opens_a_new_note_and_g_n_g_a_go_to_notes_and_all_tasks(page, wiki):
 
 
 # ── The modules on desktop ───────────────────────────────────────────────────
-# The sidebar has them: Wiki, Tasks, Notes, and Private under them.
+# The sidebar has them: Notes and Private, then Spaces with Wiki, then Tasks.
 
 def test_the_sidebar_switches_modules(page, wiki):
     wiki.write("main/garden", "# Garden\n\nBeds.\n")
     page.goto("/page/main/garden")
     switch = page.locator(".sidebar .module-link")
-    expect(switch.locator(".module-label")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
-    expect(switch.nth(0)).to_have_attribute("aria-current", "page")
-    assert switch.nth(0).evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
+    expect(switch.locator(".module-label")).to_have_text(["Notes", "Private", "Wiki", "Tasks"])
+    wiki_line = page.locator(".sidebar .module-link[data-module=wiki]")
+    expect(wiki_line).to_have_attribute("aria-current", "page")
+    assert wiki_line.evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
     # A line each, one under the other; the path begins with the place.
-    boxes = [box_of(m) for m in switch.all()]
+    lines = page.locator(".sidebar :is(.module-link, .lists-rail-item):visible")
+    expect(lines).to_have_count(4)
+    boxes = [box_of(m) for m in lines.all()]
     assert all(a["y"] + a["height"] <= b["y"] and a["x"] == b["x"] for a, b in zip(boxes, boxes[1:])), boxes
     expect(page.locator(".breadcrumb > :visible").first).to_have_text("The main space")
-    page.locator(".sidebar .module-link[data-module=tasks]").click()
+    page.locator(".sidebar .lists-rail-item").click()
     page.wait_for_url("**/tasks")
-    expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_have_attribute("aria-current", "page")
+    expect(page.locator(".sidebar .lists-rail-item")).to_have_attribute("aria-current", "page")
     page.locator(".sidebar .module-link[data-module=notes]").click()
     page.wait_for_url("**/notes")
 
@@ -590,7 +593,7 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
         assert page.request.post("/api/tasks", data={"title": title, "list": name, "due_date": date.today().isoformat(),
                                                      **({"assignee": who} if who else {})}).ok
     page.goto("/page/main/garden")
-    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .lists-rail-item[data-place=mine]")
     expect(tasks.locator(".module-due")).to_have_text("2")   # not the task of the list left out
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))

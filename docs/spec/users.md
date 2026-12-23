@@ -1493,7 +1493,7 @@ Signed out it goes to the login; a viewer has no private home (404); a wiki not 
 
 ### The Private module and the user menu
 
-**Private** is a module (Modules in `docs/spec/navigation.md`): a line of the sidebar under the modules, its icon a lock, as Notes has one (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
+**Private** is a module (Modules in `docs/spec/navigation.md`): a line of the sidebar under Notes, or with several private spaces the first of the section Private spaces, its icon a lock, as Notes has one (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
 Private views (a page in your folder, the home included, and a page of any of your private spaces) make it current, notes make Notes current.
 Private spaces besides the personal one have lines under it (Where private spaces appear in `docs/spec/spaces.md`).
 

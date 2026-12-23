@@ -80,7 +80,6 @@ OPACITIES = {
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
     (".tasks-place-view::before", ".8"): SIGN,
     (".tasks-places .tasks-place.is-dragging", ".45"): DRAGGED,
-    (".lists-rail-item::before", ".8"): SIGN,
     (".lists-rail-mark", ".8"): SIGN,
     (".lists-rail .lists-rail-item.is-dragging", ".45"): DRAGGED,
     (".board-day-fold::after", "0"): HOVER,

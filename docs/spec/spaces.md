@@ -268,7 +268,7 @@ A member list that can't be read takes in no one, and the mark says so ("nobody 
 The breadcrumb starts with people and the **title** in a space you are in, a lock and **Private** in your personal space and a lock and the **title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the tooltip of the people sign there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
-The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** line above Private.
+The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in have theirs under the wiki's, in the section **Spaces**; Private stands above them (The order in `docs/spec/navigation.md`).
 **Private** goes to `/private`, and your other private spaces have lines under it (Where private spaces appear, below).
 With one space the line is named by its title and goes to its home; with several, up to five have a line each and **All your spaces** opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
 In sharing mode no space is named around the page: the line says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
@@ -357,7 +357,7 @@ A request already running when the space closes writes its tasks no more either 
 
 ### Where private spaces appear
 
-**Private spaces besides the personal one have lines in the sidebar under Private**, up to five, by title, and always the one on screen; Private itself goes to `/private`.
+**Private spaces besides the personal one have lines in the sidebar under Private**, in the section **Private spaces**, up to five, by title, and always the one on screen; Private itself goes to `/private`.
 A menu has them all, **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten: **All private spaces** opens it where there are more than five, the strip's and the phone's Private always (The Private line in `docs/spec/navigation.md`).
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).

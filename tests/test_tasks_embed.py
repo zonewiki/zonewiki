@@ -284,14 +284,15 @@ class TestListSwitcher:
         write_page(wiki_dir, "main/work", "# Work\n\n[[tasks: tag=work]]\n")
         html = self.get(client, "/tasks")
         assert places(html) == [] and more(html) is None and "lists-more" not in html
-        # The lists' place in the sidebar is there (empty), for the first one made.
-        assert '<div class="nav-lists"></div>' in html and 'class="lists-rail"' not in html
+        # The lists' place in the sidebar has All tasks alone, for the first one made to take.
+        rail = html.split('<div class="nav-lists">', 1)[1].split("</nav>", 1)[0]
+        assert re.findall(r'<span class="lists-rail-name">([^<]*)</span>', rail) == ["All tasks"]
 
     def test_the_lists_in_the_sidebar(self, client, wiki_dir):
-        # Under Tasks the sidebar has every list, a line each, in
-        # groups: the views (My tasks and the Inbox with their counts, All
-        # tasks), Pinned (with counts), Lists (none); the same entries as
-        # the row. Names start in one line: no pin, marks after the name.
+        # Under Tasks the sidebar has every list, a line each: the views
+        # (My tasks and the Inbox with their counts, All tasks), the pins
+        # (with counts), under More lists the others (none); the same entries
+        # as the row. Names start in one line: no pin, marks after the name.
         self.wiki(client, wiki_dir)
         create_task(client, title="Report", list="task", due_date=date.today().isoformat())
         html = self.get(client, "/tasks?list=shop")
@@ -304,18 +305,17 @@ class TestListSwitcher:
             ("/tasks", "", "All tasks", False),
             ("/tasks?list=task", "list:task", "task", False),
             ("/tasks?list=gifts", "list:gifts", "gifts", False), ("/tasks?list=shop", "list:shop", "shop", True)]
-        heads = re.findall(r'<p class="lists-rail-head">([^<]*)</p>', rail)
-        assert heads == ["Pinned", "Lists"]
+        assert "lists-rail-head" not in rail
         pins = rail.split('<div class="lists-rail-group lists-rail-pins">', 1)[1].split("</div>", 1)[0]
-        assert re.search(r'class="module-due"[^>]*>1<', pins) and "<svg" not in pins   # no pin: the heading says it
-        rest = rail.split('<div class="lists-rail-group lists-rail-rest">', 1)[1]
+        assert re.search(r'class="module-due"[^>]*>1<', pins) and "<svg" not in pins   # no pin: the place says it
+        rest = rail.split('<details class="lists-rail-group lists-rail-rest" open>', 1)[1]   # the page's list is in it
         assert "module-counts" not in rest
-        assert "lists-rail-filter" not in rail and "<details" not in rail     # folded, with a find field, from 8 lists
+        assert "lists-rail-filter" not in rail     # a find field from 8 lists
         assert "data-reorder" in html.split('<nav class="lists-rail"', 1)[1].split(">", 1)[0]
-        # All tasks is the current line on /tasks; no pins, no Pinned.
+        # All tasks is the current line on /tasks; no pins, no group of them.
         client.post("/tasks/pin-list", data={"list": "task", "pin": "0"}, headers=HOST)
         rail = self.get(client, "/tasks").split('<nav class="lists-rail"', 1)[1].split("</nav>", 1)[0]
-        assert "lists-rail-pins" not in rail and ">Pinned<" not in rail
+        assert "lists-rail-pins" not in rail
         assert re.search(r'class="lists-rail-item lists-rail-all"[^>]*aria-current="page"', rail)
 
     def test_the_lists_and_all_above_the_heading(self, client, wiki_dir):

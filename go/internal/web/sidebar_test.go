@@ -35,12 +35,12 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
-		{who: "bob", lines: "Wiki / · Tasks /tasks · Notes /notes · All your spaces /spaces · Private /private",
-			menu: "/groups/dev /groups/zeta /spaces", has: `<div class="sidebar-heading">Spaces</div>`, not: "nav-spaces-all"},
-		{who: "alice", lines: "Wiki / · Tasks /tasks · zeta /groups/zeta", has: `<div class="sidebar-heading">Spaces</div>`, not: "quince|/groups/dev|spaces-menu"},
-		{who: "dana", lines: "Wiki / · Tasks /tasks · Notes /notes · Private /private", not: "quince|/groups/|sidebar-heading|spaces-menu"},
-		{who: "bob, sharing", lines: "Wiki / · Tasks /tasks · Notes /notes · Spaces /spaces · Private /private", not: "quince|/groups/|sidebar-heading|spaces-menu"},
-		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|sidebar-places|module-counts`},
+		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
+			menu: "/groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-spaces-all"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu"},
+		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
+		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
+		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
 		_, after, ok := strings.Cut(body, `<nav class="sidebar module-switch" aria-label="Zonewiki" id="the.sidebar">`)
@@ -106,6 +106,7 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{moduleLink{Key: "spaces", Label: "Spaces", Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}},
 		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, NotHere: true, Name: "dev"}, []string{`>dev</span>`}},
 		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}},
+		{moduleLink{Key: "spaces", Label: "Spaces"}, []string{`>All your spaces</span>`}},
 		{moduleLink{Key: "notes", Label: "Notes"}, []string{`title="Notes"`}},
 		{moduleLink{Key: "notes", Label: "Notes", Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}},
 	} {
@@ -210,6 +211,67 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 		}
 		if strings.Contains(w.Body.String(), "planted") {
 			t.Errorf("%q is on the page", c.cookies)
+		}
+	}
+}
+
+// The sidebar's lines in their sections: private spaces have one of their own
+// once there are several, whoever isn't in the main space has none of its
+// line, and a section without a line is none. A visitor has lines alone.
+func TestTheSidebarsSections(t *testing.T) {
+	several := []placeLine{{}}
+	wiki, spaces, private, tasks, notes, menu := moduleLink{Key: "wiki"}, moduleLink{Key: "spaces"}, moduleLink{Key: "private"}, moduleLink{Key: "tasks"}, moduleLink{Key: "notes"}, moduleLink{Key: "menu", Menu: true}
+	for _, c := range []struct {
+		links   []moduleLink
+		folded  string
+		visitor bool
+		want    string
+	}{
+		{links: []moduleLink{wiki, private, tasks, notes, menu}, want: "notes private | spaces: wiki | tasks: tasks"},
+		{links: []moduleLink{wiki, spaces, {Key: "private", Lines: several}, tasks, notes, menu}, folded: "tasks.nope.private", want: "notes | private- : private | spaces: wiki spaces | tasks- : tasks"},
+		{links: []moduleLink{{Key: "wiki", LogoOnly: true}, private, tasks, notes, menu}, folded: "spaces", want: "notes private | tasks: tasks"},
+		{links: []moduleLink{wiki, tasks, menu}, want: " | spaces: wiki | tasks: tasks"},
+		{links: []moduleLink{wiki}, visitor: true, want: "wiki"},
+	} {
+		first, sections := navSections(c.links, strings.Split(c.folded, "."), c.visitor)
+		keys := func(links []moduleLink) string {
+			var out []string
+			for _, l := range links {
+				out = append(out, l.Key)
+			}
+			return strings.Join(out, " ")
+		}
+		got := keys(first)
+		for _, s := range sections {
+			got += " | " + s.Key + map[bool]string{true: "- "}[s.Folded] + ": " + keys(s.Links)
+		}
+		if got != c.want {
+			t.Errorf("%s\nwant %s", got, c.want)
+		}
+	}
+}
+
+// A section this browser folded (zone-nav-folded, by its scheme's name) is
+// drawn folded, its heading saying so; nothing else of the cookie counts or
+// is on the page.
+func TestAFoldedSectionIsDrawnFromItsCookie(t *testing.T) {
+	wk, _ := brokenPastWeb(t)
+	bob := gateSession(t, wk, "bob")
+	h := web(wk).NewHandler()
+	for _, c := range []struct{ cookies, want string }{
+		{"", "spaces true tasks true"},
+		{"zone-nav-folded=tasks", "spaces true tasks- false"},
+		{"zone-nav-folded=private.tasks.spaces", "spaces- false tasks- false"},
+		{"zone-nav-folded=planted.spaces.", "spaces- false tasks true"},
+		{"__Host-zone-nav-folded=tasks", "spaces true tasks true"},
+	} {
+		w := gatesDo(t, h, "GET", "localhost:5000", "/page/main/p", http.Header{"Cookie": {bob.String() + "; " + c.cookies}}, nil)
+		var got []string
+		for _, m := range regexp.MustCompile(`<div class="nav-section( folded)?" data-section="(\w+)"[^>]*>\s*<button [^>]*aria-expanded="(\w+)"`).FindAllStringSubmatch(w.Body.String(), -1) {
+			got = append(got, m[2]+map[bool]string{true: "-"}[m[1] != ""]+" "+m[3])
+		}
+		if strings.Join(got, " ") != c.want || strings.Contains(w.Body.String(), "planted") {
+			t.Errorf("%q: %v, want %s", c.cookies, got, c.want)
 		}
 	}
 }

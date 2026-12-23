@@ -174,7 +174,7 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
   Its home page is `~/<you>/<name>/index`.
 - A folder of that name in your Private stays there, with its pages; to bring them into the space, move the folder (**Move folder…**).
 - It has task lists of its own, seen by you alone; on its pages `[[tasks: list=todo]]` means the space's own list `todo`.
-- It has a line in the sidebar, under **Private**.
+- It has a line in the sidebar, under **Private spaces**.
 - Viewers have no private spaces.
 
 **Settings › Spaces** lists your private spaces under **Only you**, each with **Manage…** to change its title or **Close…** it.

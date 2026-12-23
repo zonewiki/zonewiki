@@ -272,7 +272,7 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     the group and leads back."""
     alice.goto("/page/main/index")
     switch = alice.locator(".module-switch .module-link")
-    expect(switch).to_have_text(["Wiki", "Tasks", "Notes", "dev", "Private"])
+    expect(switch).to_have_text(["Notes", "Private", "Wiki", "dev", "Tasks"])
     expect(alice.locator(".spaces-menu")).to_have_count(0)
     switch.nth(3).click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
@@ -296,7 +296,7 @@ def test_no_spaces_pill_for_who_is_in_none(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     page.goto("/page/main/index")
-    expect(page.locator(".module-switch .module-link")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
+    expect(page.locator(".module-switch .module-link")).to_have_text(["Notes", "Private", "Wiki", "Tasks"])
     page.keyboard.press("g"); page.keyboard.press("g")
     page.wait_for_timeout(300)
     assert page.url.endswith("/page/main/index")

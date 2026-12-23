@@ -423,10 +423,10 @@ class TestModuleMenu:
         login(client, "alice", "alice-pw")
         body = client.get("/page/main/index", headers=HOST).data.decode()
         crumb, bar = self.parts(body)
-        groups = crumb.split('<div class="sidebar-places">')
-        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["wiki", "tasks", "notes"], ["private"]]
-        assert "sidebar-heading" not in crumb                       # Private alone: no heading Spaces
-        assert 'href="/private"' in groups[1] and 'href="/notes"' in groups[0]
+        groups = crumb.split('<div class="nav-section"')
+        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["notes", "private"], ["wiki"], ["tasks"]]
+        assert 'data-section="private"' not in crumb                # Private alone: no section of its own
+        assert 'href="/private"' in groups[0] and 'href="/notes"' in groups[0]
         # A lock in Private and in Notes: only you see them; not in Wiki or Tasks.
         links = dict(re.findall(r'data-module="(\w+)"(.*?)</a>', crumb, re.S))
         assert [k for k, v in links.items() if "module-lock" in v] == ["notes", "private"]
@@ -440,8 +440,8 @@ class TestModuleMenu:
         assert bar.index('data-module="private"') < bar.index('class="action-sep"') < bar.index('data-module="tasks"')
         assert "module-menu-btn" not in bar
         # The user button at the sidebar's foot, once on the page, opens the menu: who, Settings (Connect an assistant, its first tab), Help and Sign out only.
-        assert 'class="top-user module-menu-btn"' in groups[1] and body.count("top-user") == 1 and 'class="top-search"' in crumb
-        assert '>A</span></button>' in groups[1] and 'title="alice"' in groups[1] and 'aria-haspopup="menu" aria-expanded="false"' in groups[1]
+        assert 'class="top-user module-menu-btn"' in groups[-1] and body.count("top-user") == 1 and 'class="top-search"' in crumb
+        assert '>A</span></button>' in groups[-1] and 'title="alice"' in groups[-1] and 'aria-haspopup="menu" aria-expanded="false"' in groups[-1]
         assert body.count('class="module-menu page-menu"') == 1 and 'module-menu' not in bar
         menu = body.split('class="module-menu page-menu"', 1)[1].split("</div></div>", 1)[0]
         assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/changes?watched=1", "/assistant", "/help"]

@@ -176,9 +176,8 @@ func diffLines(diff string) []diffLine {
 // "private" for a page in your private folder); the matching links are
 // aria-current, and js/actions.js makes "New" create that module's kind.
 // The phone's bar has two groups by kind, the pages (Wiki, Private)
-// and your tools (Tasks, Notes); the sidebar the modules, then the places
-// beside the wiki (IsPlace). Private and Notes carry a lock, as only you
-// see them. Who has no private folder (a visitor) has one group.
+// and your tools (Tasks, Notes); the sidebar has an order of its own
+// (navSections). Private and Notes carry a lock, as only you see them. Who has no private folder (a visitor) has one group.
 var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
@@ -217,22 +216,62 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 // tasks (/tasks) to who has none (a viewer: HasMine). With no list in the
 // wiki /tasks, which is the same tasks.
 func (sv *Server) tasksLinkHref(rq *shared.Req) string {
+	_, href := sv.tasksLinkPlace(rq)
+	return href
+}
+
+// tasksLinkPlace: the key of the view the Tasks links go to (tasksLinkHref),
+// and where it is.
+func (sv *Server) tasksLinkPlace(rq *shared.Req) (place, href string) {
 	if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 {
-		return "/tasks"
+		return "all", "/tasks"
 	}
-	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
+	place = rq.TasksPlace // on /tasks the view it shows, else the cookie's
 	if place == "" && rq.Asked != nil {
 		if value, ok := rq.Asked.Cookie(tasksPlaceCookie); ok {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
 	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" {
-		return href
+		return place, href
 	}
 	if !sv.wk.Tasks.HasMine(rq.Who()) {
-		return "/tasks"
+		return "all", "/tasks"
 	}
-	return tasklogic.MineHref
+	return "mine", tasklogic.MineHref
+}
+
+// tasksLines: the lines of the sidebar's section Tasks where the lists
+// themselves don't stand (every view but /tasks): My tasks (All tasks for who
+// has none, and in a wiki without lists) with the Tasks link's counts, which
+// are its, and the view the link goes back to (tasksLinkPlace) where that is
+// another, without a number.
+func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace {
+	all := TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
+	mine := TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
+	place, _ := sv.tasksLinkPlace(rq)
+	first := all
+	if len(sv.wk.Tasks.TaskListsFor(rq)) > 0 && sv.wk.Tasks.HasMine(rq.Who()) {
+		first = mine
+	}
+	first.Counts = counts
+	out := []TaskPlace{first}
+	if place != first.Key {
+		last := all
+		switch ref, isList := strings.CutPrefix(place, "list:"); {
+		case isList:
+			if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
+				last = sv.listPlace(rq.Who(), l)
+			}
+		case place == tasksyntax.InboxRef:
+			last = sv.inboxPlace(rq.Who())
+		}
+		out = append(out, last)
+	}
+	for i := range out {
+		out[i].Current = rq.TasksPlace == out[i].Key
+	}
+	return out
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
@@ -394,6 +433,8 @@ type moduleLink struct {
 	// line does it itself).
 	Lines []placeLine
 	More  bool
+	// Tasks: the Tasks link's lines in the sidebar (tasksLines).
+	Tasks []TaskPlace
 	// NotHere: the view is of a space the sidebar doesn't name (an archived
 	// one), so the line called by another isn't current; the tab is.
 	NotHere bool
@@ -438,14 +479,61 @@ func (l moduleLink) LineLabel() string {
 	switch {
 	case l.Name != "":
 		return l.Name
-	case l.Key == "spaces" && len(l.Lines) > 0:
+	case l.Key == "spaces":
 		return "All your spaces"
 	}
 	return l.Label
 }
 
-// IsPlace: a place of pages beside the wiki's, under the modules in the sidebar.
-func (l moduleLink) IsPlace() bool { return l.Key == "spaces" || l.Key == "private" }
+// TaskLines: the Tasks link's lines (tasksLines), for the sidebar.
+func (sh *pageShell) TaskLines() []TaskPlace {
+	for _, l := range sh.ModuleLinks {
+		if l.Key == "tasks" {
+			return l.Tasks
+		}
+	}
+	return nil
+}
+
+// navSection: a section of the sidebar (Key, its name in foldCookie), its
+// heading and the lines under it. Folded: this browser shows of them only the
+// one of the view.
+type navSection struct {
+	Key, Title string
+	Links      []moduleLink
+	Folded     bool
+}
+
+// navSections: links (moduleLinks) as the sidebar has them: first the lines
+// before its sections, Notes and with one private space Private; then the
+// sections: Private spaces with several, Spaces (the main space's line and the
+// made spaces'), and Tasks. visitor: a public wiki's, who has the wiki's line
+// alone and no section to fold.
+func navSections(links []moduleLink, folded []string, visitor bool) (first []moduleLink, sections []navSection) {
+	private, spaces, tasks := navSection{Key: "private", Title: "Private spaces"}, navSection{Key: "spaces", Title: "Spaces"}, navSection{Key: "tasks", Title: "Tasks"}
+	for _, l := range links {
+		switch {
+		case l.Menu || l.LogoOnly:
+		case l.Key == "notes" || visitor:
+			first = append([]moduleLink{l}, first...)
+		case l.Key == "private" && len(l.Lines) == 0:
+			first = append(first, l)
+		case l.Key == "private":
+			private.Links = append(private.Links, l)
+		case l.Key == "tasks":
+			tasks.Links = append(tasks.Links, l)
+		default:
+			spaces.Links = append(spaces.Links, l)
+		}
+	}
+	for _, s := range []navSection{private, spaces, tasks} {
+		if len(s.Links) > 0 {
+			s.Folded = slices.Contains(folded, s.Key)
+			sections = append(sections, s)
+		}
+	}
+	return first, sections
+}
 
 // LineTitle: the tooltip of its line in the sidebar, which names it where
 // the strip shows the icon alone.
@@ -621,7 +709,7 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 		if m[0] == "tasks" {
 			counts := sv.taskCountsOnce(rq)
 			counts.New = 0 // the news is Updates', on the bell
-			link.Counts = &counts
+			link.Counts, link.Tasks = &counts, sv.tasksLines(rq, counts)
 		}
 		out = append(out, link)
 	}
@@ -783,10 +871,13 @@ type pageShell struct {
 	Module             string       // the module the page is in (currentModule)
 	ModuleLinks        []moduleLink // the sidebar's and the action bar's links (moduleLinks); none before a login
 	Sharing, Users     bool
-	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
-	NavCookie          string // navCookie's, likewise; "" where there is no sidebar
-	NavCollapsed       bool   // the sidebar is a strip of icons at every width (navCookie)
-	Semantic           string // SemanticStatus
+	SharingCookie      string       // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
+	NavFirst           []moduleLink // the sidebar's lines before its sections, and
+	NavSections        []navSection // those (navSections)
+	NavCookie          string       // navCookie's, likewise; "" where there is no sidebar
+	FoldCookie         string       // foldCookie's, likewise
+	NavCollapsed       bool         // the sidebar is a strip of icons at every width (navCookie)
+	Semantic           string       // SemanticStatus
 	AppName, Version   string
 	Build, SourceURL   string
 	Commit             string // the build's commit, "" when unknown
@@ -905,7 +996,9 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	sh.Module = sv.currentModule(rq)
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
+		sh.NavFirst, sh.NavSections = navSections(sh.ModuleLinks, navFolded(rq), rq.Who().Name == store.Visitor)
 		sh.NavCookie, sh.NavCollapsed = prefCookieName(rq, navCookie), navCollapsed(rq)
+		sh.FoldCookie = prefCookieName(rq, foldCookie)
 		sh.Changes = sv.wk.Store.Cfg.Caps.History
 		if sh.Updates = sv.wk.Tasks.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
@@ -1024,6 +1117,21 @@ func navCollapsed(rq *shared.Req) bool {
 	}
 	v, _ := rq.Asked.Cookie(navCookie)
 	return v == "1"
+}
+
+// foldCookie: the keys of the sidebar's sections this browser has folded
+// (navSection), joined by dots, cleared when none is (js/sidebar.js), named as
+// sharingCookie is (pageShell.FoldCookie). Only whether a section's key is
+// among them is read; it names no space, so signing out leaves it.
+const foldCookie = "zone-nav-folded"
+
+// navFolded: what the request's foldCookie holds.
+func navFolded(rq *shared.Req) []string {
+	if rq.Asked == nil {
+		return nil
+	}
+	v, _ := rq.Asked.Cookie(foldCookie)
+	return strings.Split(v, ".")
 }
 
 // prefCookieName: what the preference cookie name, one the browser's script
