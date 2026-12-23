@@ -119,8 +119,7 @@ func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 // A user of the name again, in effect or in the settings file alone, keeps
 // the files, and the deletion ends; where that can't be told they stay and
 // the deletion is kept open.
-func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) {
-	t.Parallel()
+func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) { // not beside others: it reads what goes to stderr
 	config := func(text string) func(t *testing.T, wk *spacesTestWiki) {
 		return func(t *testing.T, wk *spacesTestWiki) {
 			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(text), 0o600))
