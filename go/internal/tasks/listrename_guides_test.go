@@ -73,27 +73,34 @@ func listRenameGuidesLoop(t *testing.T, cn *Tasks) {
 	}
 }
 
-// listRenameGuidesPulled: a wiki whose guides (the wiki's, dev's) and
-// the pages they pull in name #board.
+// listRenameGuidesPulled: a wiki whose guides (the wiki's, dev's), the
+// pages they pull in and main/plans.md, no guide's, name #board. What the
+// guides pull in was read while the wiki was made, before these files: it
+// is forgotten, as a hand's commit is seen only once that reading is a
+// second old.
 func listRenameGuidesPulled(t *testing.T) *Tasks {
 	t.Helper()
-	return listRenameGuidesWiki(t,
+	cn := listRenameGuidesWiki(t,
+		"main/plans.md", "# P\n\n[[tasks: list=board]]\n",
 		"main/wiki-guide.md", "# Guide\n\n@notes/style.md\n\n[[tasks: list=board]]\n",
 		"main/notes/style.md", "# S\n\n[[tasks: list=board]]\n",
 		layouttest.Space("dev", "AGENTS.md"), "# Dev guide\n\n@style.md\n\n[[tasks: list=main/board]]\n",
 		layouttest.Space("dev", "style.md"), "# S\n\n[[tasks: list=main/board]]\n")
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
+	return cn
 }
 
 // A list's rename as no user (Asker{}) is asked as any asker's is: the
-// guides, which it doesn't write (GuideRefused), are left as they were.
+// guides and the pages they pull in, which it doesn't write
+// (GuideRefused), are left as they were; any other page is re-pointed.
 func TestAListRenameAsNoUserSkipsGuides(t *testing.T) {
 	t.Parallel()
 	cn := listRenameGuidesPulled(t)
 	if err := listRenameGuidesApply(t, cn); err != nil {
 		t.Fatalf("the rename refused: %v", err)
 	}
-	listRenameGuidesRepointed(t, cn, "main/notes/style.md", "board")
-	for _, rel := range []string{"main/wiki-guide.md", layouttest.Space("dev", "AGENTS.md"), layouttest.Space("dev", "style.md")} {
+	listRenameGuidesRepointed(t, cn, "main/plans.md", "board")
+	for _, rel := range []string{"main/wiki-guide.md", "main/notes/style.md", layouttest.Space("dev", "AGENTS.md"), layouttest.Space("dev", "style.md")} {
 		if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
 			t.Errorf("%s, a guide no user wrote, re-pointed: %q", rel, b)
 		}
