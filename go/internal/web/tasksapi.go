@@ -395,7 +395,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	if c.New > 0 {
 		out["new"] = c.New
 	}
-	// updates: what is new for the user, of every kind: the top bar's bell.
+	// updates: what is new for the user, of every kind: the sidebar's bell.
 	if n := sv.updatesCount(rq); n > 0 {
 		out["updates"] = n
 	}

@@ -19,5 +19,5 @@ Change them, break them, delete them: they're yours.
 ## Removing these pages
 
 They came in as one change.
-On **Changes** (in the menu at the top right, or press `g` then `c`), the change "Add the example pages" has an **Undo** button that takes all of them away, and the link on the home page with them.
+On **Changes** (in the user menu, or press `g` then `c`), the change "Add the example pages" has an **Undo** button that takes all of them away, and the link on the home page with them.
 Once you have changed them, delete them one by one instead (⋯ → **Delete**).

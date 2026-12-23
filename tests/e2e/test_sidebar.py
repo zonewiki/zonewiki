@@ -6,7 +6,7 @@ phone or on paper."""
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, box_of, list_page, make_list, still
+from conftest import PHONE, TOUCH_PHONE, box_of, list_page, make_list, still
 from tests import settings
 
 STRIP, WIDE = 56, 232
@@ -132,11 +132,12 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     box = box_of(skip)
     assert box["x"] >= 0 and box["y"] >= 0 and skip.evaluate("el => getComputedStyle(el).clipPath") == "none"
     seen = []
-    for _ in range(7):
+    for _ in range(9):
         page.keyboard.press("Tab")
         seen.append(focused())
-    assert [name for _, name in seen[:2]] == ["Zonewiki home", "Search"]
-    assert page.locator(".sidebar .module-link").count() == 4 and all("module-link" in cls for cls, _ in seen[2:6]), seen
+    assert [name for _, name in seen[:3]] == ["Zonewiki home", "Search", "Updates"]
+    assert seen[7][1] == f"{settings.TEST_USER}: account menu", seen
+    assert page.locator(".sidebar .module-link").count() == 4 and all("module-link" in cls for cls, _ in seen[3:7]), seen
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), seen    # then the page
     # The link past it: the next Tab is in the page.
     skip.focus()
@@ -179,3 +180,133 @@ def test_it_starts_under_a_notice(page, wiki, monkeypatch):
     notice, side = box_of(page.locator(".wiki-notice")), box_of(page.locator(".sidebar"))
     assert notice["x"] == 0 and side["y"] == notice["y"] + notice["height"]
     assert side["y"] + side["height"] == page.viewport_size["height"]
+
+
+# ── Updates, the user button and Sign in ─────────────────────────────────────
+
+DEEP = "main/garden/beds/a-page-with-a-rather-long-name"
+
+
+@pytest.mark.parametrize("width, nav", [(800, STRIP), (1100, WIDE)])
+def test_updates_and_the_user_button_are_lines_of_the_sidebar(page, wiki, width, nav):
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto("/page/main/index")
+    bell, user = page.locator(".sidebar > .top-updates"), page.locator(".sidebar > .top-user")
+    b, u, search, wiki_line = (box_of(x) for x in (bell, user, page.locator(".top-search"), page.locator(".sidebar .module-link").first))
+    assert search["y"] + search["height"] <= b["y"] and b["y"] + b["height"] <= wiki_line["y"]
+    assert u["y"] + u["height"] > 700 - (50 if nav == WIDE else 20) and u["y"] + u["height"] <= 700     # the foot
+    for line, name in ((bell, "Updates"), (user, f"{settings.TEST_USER}: account menu")):
+        expect(line).to_have_accessible_name(name)
+        assert line.get_attribute("title"), name
+    label = box_of(bell.locator(".sidebar-label"))
+    assert label["width"] > 40 if nav == WIDE else label["width"] <= 1
+    # Three digits: whole, in the sidebar, on a ground of their own, and the bell is still seen.
+    count = bell.locator(".top-updates-count")
+    count.evaluate("el => { el.hidden = false; el.textContent = '128'; }")
+    c = box_of(count)
+    assert count.evaluate("el => el.scrollWidth <= el.clientWidth") and c["x"] >= 0 and c["x"] + c["width"] <= nav, c
+    assert count.evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
+    icon = box_of(bell.locator("svg"))
+    assert c["x"] >= icon["x"] + icon["width"] or c["y"] + c["height"] <= icon["y"] + icon["height"] / 2, (c, icon)
+
+
+@pytest.mark.parametrize("width, height", [(700, 260), (1100, 260), (800, 800), (1440, 800)])
+def test_the_account_menu_opens_by_its_line_inside_the_window(page, wiki, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto("/page/main/index")
+    user, menu = page.locator(".top-user"), page.locator(".module-menu:not(.spaces-menu)")
+    user.click()
+    expect(menu).to_be_visible()
+    m, u = box_of(menu), box_of(user)
+    assert m["x"] >= 0 and m["y"] >= 0 and m["x"] + m["width"] <= width and m["y"] + m["height"] <= height, m
+    assert abs(m["x"] - u["x"]) <= 4 and (height == 260 or m["y"] + m["height"] <= u["y"]), (m, u)
+    last = menu.get_by_role("menuitem", name="Sign out")
+    page.keyboard.press("ArrowUp")                 # from the first round to the last, scrolled to
+    expect(last).to_be_focused()
+    assert box_of(last)["y"] + box_of(last)["height"] <= height
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(user).to_be_focused()
+
+
+def test_forced_colours_show_that_updates_is_open_and_the_focus(page, wiki):
+    page.goto("/updates")
+    page.emulate_media(forced_colors="active")
+    for width in (390, 800, 1280):
+        page.set_viewport_size({"width": width, "height": 700})
+        page.evaluate("document.activeElement.blur()")
+        outline = lambda sel: page.locator(sel).evaluate(  # noqa: E731
+            "el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth]; }")
+        assert (outline(".top-updates"), outline(".top-user")[0]) == (["solid", "2px"], "none"), width
+        page.keyboard.press("Tab")
+        for sel in (".top-updates", ".top-user"):
+            page.locator(sel).focus()
+            assert outline(sel) == ["double", "5px"], (width, sel)
+
+
+def test_a_visitor_signs_in_at_the_sidebars_foot(page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+    page.request.post("/logout")
+    for width, nav in ((800, STRIP), (1100, WIDE)):
+        page.set_viewport_size({"width": width, "height": 700})
+        page.goto("/page/main/index")
+        expect(page.locator(".top-updates, .top-user")).to_have_count(0)
+        line = page.get_by_role("link", name="Sign in", exact=True)
+        expect(line).to_have_count(1)
+        assert line.get_attribute("title") == "Sign in"
+        box, icon = box_of(line), box_of(line.locator("svg"))
+        assert box["x"] >= 0 and box["x"] + box["width"] <= nav and box["y"] > 600 and icon["width"] >= 16, (box, icon)
+        assert (box_of(line.locator(".sidebar-label"))["width"] > 30) == (nav == WIDE)
+
+
+def _on_the_row(phone, top):
+    """The bell (if any) and the user button at the end of a phone's top row,
+    which starts top px from the window's; the path is clear of them."""
+    row = box_of(phone.locator(".top-bar > .breadcrumb"))
+    lying = [box_of(x) for x in phone.locator(".sidebar > :visible").all()]
+    for box in lying:
+        assert box["width"] == box["height"] == 36 and abs(box["y"] - row["y"]) <= 1, (box, row)
+        assert row["x"] + row["width"] <= box["x"], (row, box)
+    assert abs(lying[-1]["x"] + 36 - (390 - 16)) <= 1 and abs(row["y"] - (top + 12)) <= 1, (lying, row)
+    assert all(a["x"] + 36 <= b["x"] for a, b in zip(lying, lying[1:])), lying
+    for crumb in phone.locator(".breadcrumb > :visible").all():
+        assert box_of(crumb)["x"] + box_of(crumb)["width"] <= lying[0]["x"], lying
+    # On top: each takes its own clicks.
+    for sel in (".top-updates", ".top-user"):
+        for el in phone.locator(sel).all():
+            assert el.evaluate("el => { const b = el.getBoundingClientRect();"
+                               " return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }"), sel
+    return len(lying), row["width"]
+
+
+def test_a_phones_bell_and_user_button_stand_on_the_top_row(new_page, wiki):
+    wiki.write(DEEP, "# A page with a rather long name\n\n" + "Words.\n\n" * 80)
+    phone = new_page(**TOUCH_PHONE)
+    phone.goto(f"/page/{DEEP}")
+    count, room = _on_the_row(phone, 0)
+    assert count == 2
+    # They scroll away with the row.
+    phone.evaluate("scrollTo(0, 400)")
+    still(phone)
+    for sel in (".top-updates", ".top-user", ".top-bar"):
+        box = box_of(phone.locator(sel))
+        assert box["y"] + box["height"] < 0, (sel, box)
+    # In the editor its own buttons have their place.
+    phone.goto(f"/edit/{DEEP}")
+    expect(phone.locator(".edit-bar")).to_be_visible()
+    expect(phone.locator(".sidebar > :visible")).to_have_count(0)
+    expect(phone.get_by_role("navigation", name="Zonewiki")).to_have_count(0)   # nor an empty landmark
+    # No bell in sharing mode: the path has its room.
+    phone.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": phone.evaluate("location.origin")}])
+    phone.goto(f"/page/{DEEP}")
+    count, wider = _on_the_row(phone, 0)
+    assert count == 1 and wider >= room + 44
+
+
+def test_a_phones_bell_and_user_button_stand_below_a_notice(new_page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "CONFIG_FILE", "notice = Down for an hour on Friday\n")
+    wiki.write(DEEP, "# A page with a rather long name\n")
+    phone = new_page(**TOUCH_PHONE)
+    phone.goto(f"/page/{DEEP}")
+    notice = box_of(phone.locator(".wiki-notice"))
+    assert _on_the_row(phone, notice["y"] + notice["height"])[0] == 2

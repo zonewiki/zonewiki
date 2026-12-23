@@ -251,7 +251,7 @@ def test_where_it_is_found(client, wiki_dir):
     assert 'href="/changes"' in client.get("/history/main/index", headers=HOST).get_data(as_text=True)
     assert f'href="/changes?assistant=1&amp;user={settings.TEST_USER}"' in client.get(
         "/assistant", headers=HOST).get_data(as_text=True)
-    # The menu at the top right, its first group with Watched pages, and g c
+    # The user menu, its first group with Watched pages, and g c
     # (docs/spec/navigation.md, The user menu).
     page = client.get("/page/main/index", headers=HOST).get_data(as_text=True)
     assert '<a href="/changes" role="menuitem" class="menu-changes" data-key="g c">Changes</a>' in page

@@ -972,7 +972,7 @@ They share code by `import`, not through `window`:
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
-| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, a page's right column, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
+| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, a page's right column, the Tasks links' counts (`refreshDueBadge`), the user menu |
 | `js/editcopy.js` | The copy of an editor's unsaved text kept in the browser (`copyStore`, A copy kept in the browser in `editor.md`): another user's removed at every page, all at Sign out, none written after it |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
@@ -1104,7 +1104,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     `tests/e2e/test_controls.py` checks the green buttons view by view, what is chosen, in high contrast too, and the controls' heights.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
-- The modules and Search are in the sidebar on desktop, a strip of icons below 1024px, Sharing mode, the bell and the user button at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
+- The modules, Search, the bell and the user button are in the sidebar on desktop, a strip of icons below 1024px, the Sharing chip at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column on the left from there (The lists in the left column in `docs/spec/tasks.md`).
 - No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.

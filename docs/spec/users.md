@@ -1479,7 +1479,7 @@ Private views (a page in your folder, the home included, and a page of any of yo
 With a private space besides the personal one the line opens a menu of them, the personal space first (Where private spaces appear in `docs/spec/spaces.md`).
 
 **The user menu** holds who is signed in and **Sign out**, on every screen.
-It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the top right, after the bell; on a phone at the right end of the breadcrumb's row.
+It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the sidebar's foot; on a phone at the right end of the breadcrumb's row, after the bell.
 
 ### The lock
 

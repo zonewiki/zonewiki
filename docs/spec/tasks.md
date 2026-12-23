@@ -1638,7 +1638,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 
 ### Updates
 
-**Updates** (`/updates`) is where the news is: a page of its own, reached by the bell in the top bar from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
+**Updates** (`/updates`) is where the news is: a page of its own, reached by the bell from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
 Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
 the ones that aren't yours to do among them: what you gave away (someone commented, it was done), what mentions you, what you follow, a task closed this month or last.
 It is not a view of Tasks and has no entry in its list switcher (a place there that left Tasks for a page without its lists' column jumped; the bell is on every page): `/tasks?updates=1`, where it was, redirects there.
@@ -1669,7 +1669,7 @@ A card in Updates has no small mark beside your name (The marks and the counts):
 **From My tasks a line leads there** while there is news, "2 updates for you →" (`.tasks-updates-note`, under the heading; kept current with the counts by `js/chrome.js`);
 in a wiki without lists, which has no switcher, the line is on `/tasks`.
 The Tasks links don't come back to Updates (it is looked into, not worked in): they keep going to the view shown before it (The Tasks link in `docs/spec/navigation.md`).
-For one not signed in there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and the top bar has no bell (`hasUpdates`).
+For one not signed in there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and there is no bell (`hasUpdates`).
 No embed shows it (`[[tasks: updates=1]]` is All tasks).
 
 #### How Updates works

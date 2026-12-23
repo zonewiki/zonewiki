@@ -1,5 +1,5 @@
 """Watching a page in the browser (docs/spec/navigation.md, Watching pages):
-Watch in the page's menu, the number on the top bar's bell and the row on
+Watch in the page's menu, the number on the sidebar's bell and the row on
 Updates when someone else changed the page, the row marked new in Changes."""
 
 import re

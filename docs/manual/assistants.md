@@ -5,7 +5,7 @@ It works on your behalf: it sees and changes what you may, never more, and every
 
 ## Connect in five minutes
 
-You connect and manage assistants on the **Assistant** tab of **Settings**: open the menu at the top right (your initial) and choose **Settings**.
+You connect and manage assistants on the **Assistant** tab of **Settings**: open the user menu (your initial at the foot of the sidebar, on a phone at the top right) and choose **Settings**.
 The tab's page is called **Connect an assistant**.
 
 At its top is the wiki's assistant address, with a copy button: your wiki's address followed by `/mcp`, such as `https://wiki.example.com/mcp` or `http://localhost:5080/mcp`.

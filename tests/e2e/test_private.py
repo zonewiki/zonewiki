@@ -41,10 +41,10 @@ def test_the_menu_opens_by_click_and_closes_on_escape(alice):
     # A shortcut at its item's right, no part of its name.
     expect(menu.locator(".menu-changes")).to_have_attribute("data-key", "g c")
     assert menu.locator(".menu-changes").evaluate("e => getComputedStyle(e, '::after').content").startswith('"g c"')
-    # The first item has the focus; it sits under the button.
+    # The first item has the focus; the menu sits over the button, which is at the window's foot.
     expect(menu.get_by_role("menuitem").first).to_be_focused()
     b, m = box_of(btn), box_of(menu)
-    assert m["y"] >= b["y"] + b["height"] and abs(m["x"] - b["x"]) < 4
+    assert m["y"] >= 0 and m["y"] + m["height"] <= b["y"] and abs(m["x"] - b["x"]) < 4
     alice.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     # A note is private with users: the dialog says so.
@@ -251,7 +251,7 @@ def test_the_trail_is_its_users_alone(alice, wiki):
 def test_the_menu_and_g_c_open_changes(page, wiki):
     # Signed in (tester): Changes is in the account menu.
     page.goto("/page/main/index")
-    page.locator(".top-actions .top-user").click()
+    page.locator(".sidebar .top-user").click()
     page.locator(".module-menu").get_by_role("menuitem", name="Changes").click()
     page.wait_for_url("**/changes")
     page.goto("/page/main/index")
@@ -274,7 +274,7 @@ def test_the_phone_has_private_and_quicknote_tabs(new_page, wiki, monkeypatch):
     expect(lock).to_be_visible()
     t, l, lab = box_of(tab), box_of(lock), box_of(tab.locator(".action-label"))
     assert t["x"] <= l["x"] and l["x"] + l["width"] <= t["x"] + t["width"] and l["y"] + l["height"] <= lab["y"]
-    # The user button is the desktop's, alone at the top right; Sign out is in its menu.
+    # The user button is at the top right; Sign out is in its menu.
     expect(phone.locator(".top-user")).to_be_visible()
     expect(phone.locator(".top-search")).to_be_hidden()
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()

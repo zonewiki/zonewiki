@@ -294,7 +294,7 @@ export async function refreshDueBadge(poll = false) {
       showCount(a.querySelector('.module-focus'), c.focus);
       a.title = taskCountsTitle(c);
     });
-    // What is new for the user, of every kind: the top bar's bell (Updates).
+    // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));
     // The counts as they are now, for a page that shows what they count
     // (Updates asks for its rows again: js/updates.js).
@@ -317,8 +317,8 @@ if (tasksLinks.length) {
 
 // ── The user menu, and the spaces' ───────────────────────────────────────────
 // A menu rendered hidden, opened as a popover under the button that was
-// pressed. ↑/↓ move, Esc closes and returns focus. The button at the top
-// right opens one for whoever is signed in (.module-menu: Settings, Help,
+// pressed. ↑/↓ move, Esc closes and returns focus. The user button
+// (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
 // who is signed in, Sign out); for who is in several spaces the sidebar's Spaces line opens
 // another (.spaces-menu: each space's home), where a click on the link
 // itself would go to the list of them (/spaces, which is what a phone's tab
@@ -358,7 +358,8 @@ function popoverMenu(menu, backdrop, buttons) {
     }
     menu.hidden = backdrop.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
-    // Under the button, flipped up if it doesn't fit below (the tab bar's).
+    // Under the button, flipped up if it doesn't fit below (the tab bar's,
+    // the user button), over it where neither has the room.
     const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
     const top = r.bottom + 4 + m.height > window.innerHeight ? r.top - 4 - m.height : r.bottom + 4;
     menu.style.top = `${Math.max(4, top)}px`;

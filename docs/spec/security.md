@@ -145,7 +145,7 @@ It is valid only while they are a user and their password is the one it was sign
 A wrong name costs the same time as a wrong password.
 An old wiki `password` or MCP token line together with users refuses to start.
 
-**Sign out** is the last entry of the menu at the top right while someone is signed in (The user menu in `docs/spec/navigation.md`), on a phone too.
+**Sign out** is the last entry of the user menu while someone is signed in (The user menu in `docs/spec/navigation.md`), on a phone too.
 A view without that menu (the setup page, for a session of an old wiki password before the wiki is named) has it as a button: in the bottom-right corner, on phones in a row at the top, out of sight while typing (Status badges in `docs/spec/navigation.md`).
 It is hidden with `visibility`, keeping its place: taken out, the page would jump when a field loses the focus, and a tap on a form's button right after typing would miss.
 
@@ -608,7 +608,7 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 
 **The interface** (`pageShell.Visitor`, `body[data-visitor]`):
 
-- **Sign in** at the top right (on a phone too, at the right end of the breadcrumb's row), which comes back to the page.
+- **Sign in** at the sidebar's foot (on a phone at the right end of the breadcrumb's row), which comes back to the page.
 - The sidebar shows the wiki alone; no New note or New task, no uncommitted badge, no Commit.
 - With `view` no Edit, as for a viewer.
 - With `edit`, Edit and the editor, without Rename, Delete, Attach, Task list, Make task and Link to a task.

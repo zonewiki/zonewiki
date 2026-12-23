@@ -4,7 +4,7 @@
 // and the tasks with news for them, which is
 // the task app in its Updates mode (tasksembed.go: UpdatesScope), embedded
 // as it is in a page. It is a page of its own, not
-// a view of Tasks: what it tells of is not tasks alone. The top bar's bell
+// a view of Tasks: what it tells of is not tasks alone. The bell
 // leads here and says how many there are (updatesCount).
 
 package web
@@ -62,7 +62,7 @@ type updatesView struct {
 func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 || v.WatchUnread != "" }
 
 // updatesCount: how many things are new for the request's user: what the
-// top bar's bell says, and Updates shows.
+// bell says, and Updates shows.
 func (sv *Server) updatesCount(rq *shared.Req) int {
 	if !sv.wk.Tasks.HasUpdatesFor(rq) {
 		return 0

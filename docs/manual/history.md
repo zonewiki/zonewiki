@@ -61,7 +61,7 @@ Nothing is thrown away: the page as it was before the restore stays in its histo
 ## Changes across the wiki
 
 **Changes** lists what changed in the whole wiki, newest first, grouped by day.
-Open it from the user menu at the top right, with `g` then `c`, from the search dialog (`Ctrl+P`), or with **Changes across the wiki** on a page's history.
+Open it from [the user menu](navigation.md#the-user-menu), with `g` then `c`, from the search dialog (`Ctrl+P`), or with **Changes across the wiki** on a page's history.
 
 Each row shows:
 
@@ -106,7 +106,7 @@ Watch a page, and Zonewiki tells you when someone else changes it.
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.
   This covers every page in it, also pages made later.
 
-When someone else changes a page you watch, the **bell** at the top right counts it, and [Updates](navigation.md#updates) lists it under **Pages you watch**.
+When someone else changes a page you watch, the **bell** in the sidebar counts it, and [Updates](navigation.md#updates) lists it under **Pages you watch**.
 There, **What changed** shows everything since you last looked, in one view.
 For every change to what you watch, choose **Watched pages** in the user menu; changes you haven't looked at are marked **new**.
 
@@ -169,7 +169,7 @@ It comes from:
 - ticking a checkbox on a page;
 - editing the files directly on disk, with another editor or a script.
 
-When there are some, a badge with their number appears at the top right, before the bell.
+When there are some, a badge with their number appears at the top right.
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
 **Commit All** commits each file on its own.
 A page with an uncommitted change also says "— uncommitted" after **Changed …**, with a **Commit** link.

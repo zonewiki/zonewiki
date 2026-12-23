@@ -148,7 +148,7 @@ In Claude, add it as a custom connector. In Claude Code, run `claude mcp add --t
 You sign in, click **Allow**, and it is connected as you.
 Claude.ai and ChatGPT connect from their makers' servers, so they need a wiki on the internet over https; Claude Code reaches any wiki your computer does.
 
-**With a token** (any wiki, any client): open **Settings** from the menu at the top right in the browser (its **Assistant** tab), or **Connect an AI assistant** in the `?` dialog, or run `./zonewiki user token NAME` (`./run.sh user token NAME` in a container).
+**With a token** (any wiki, any client): open **Settings** from the user menu in the browser (its **Assistant** tab), or **Connect an AI assistant** in the `?` dialog, or run `./zonewiki user token NAME` (`./run.sh user token NAME` in a container).
 Then add an MCP server at `http://localhost:5080/mcp` with the header `Authorization: Bearer <token>`.
 In Claude Code: `claude mcp add --transport http zone http://localhost:5080/mcp --header "Authorization: Bearer <token>"`.
 

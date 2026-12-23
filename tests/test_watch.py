@@ -36,7 +36,7 @@ def count(client):
 
 
 def bell(client):
-    """The number on the top bar's bell: what is new for who is signed in."""
+    """The number on the sidebar's bell: what is new for who is signed in."""
     return client.get("/api/tasks/due-count", headers=HOST).get_json().get("updates", 0)
 
 
@@ -128,7 +128,7 @@ def test_someone_elses_change_is_news_until_you_look(alice, wiki_dir):
     assert rows[0] == ("Update main/roadmap", True, ["main/roadmap"])      # bob's, marked new
     assert all(pages == ["main/roadmap"] for _, _, pages in rows)     # only the page she watches
     assert [new for _, new, _ in rows[1:]] == [False] * (len(rows) - 1)
-    # The top bar's bell says so on every page, and Updates lists it: who, and what the change did.
+    # The sidebar's bell says so on every page, and Updates lists it: who, and what the change did.
     home = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
     assert '<span class="top-updates-count menu-count">1</span>' in home
     assert 'class="menu-watched">Watched pages</a>' in home and "top-user-new" not in home     # no count of its own

@@ -416,14 +416,13 @@ class TestModuleMenu:
     @staticmethod
     def parts(body):
         crumb = body.split('<nav class="sidebar', 1)[1].split("</nav>", 1)[0]
-        top = body.split('<div class="top-actions">', 1)[1].split("</div>", 1)[0] if '<div class="top-actions">' in body else ""
         bar = body.split('<nav class="action-buttons"', 1)[1].split("</nav>", 1)[0]
-        return crumb, bar, top
+        return crumb, bar
 
     def test_pages_and_tools_are_a_group_each(self, client, users):
         login(client, "alice", "alice-pw")
         body = client.get("/page/main/index", headers=HOST).data.decode()
-        crumb, bar, top = self.parts(body)
+        crumb, bar = self.parts(body)
         groups = crumb.split('<div class="sidebar-places">')
         assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["wiki", "tasks", "notes"], ["private"]]
         assert "sidebar-heading" not in crumb                       # Private alone: no heading Spaces
@@ -439,10 +438,10 @@ class TestModuleMenu:
         assert bar.count('class="action-lock"') == 1
         assert bar.index('data-module="notes"') < bar.index('class="action-lock"') < bar.index('class="action-label"', bar.index('data-module="notes"'))
         assert bar.index('data-module="private"') < bar.index('class="action-sep"') < bar.index('data-module="tasks"')
-        assert "module-menu-btn" not in bar and "module-menu-btn" not in crumb
-        # The user button at the top right opens the menu: who, Settings (Connect an assistant, its first tab), Help and Sign out only.
-        assert 'class="top-user module-menu-btn"' in top and 'class="top-search"' in crumb
-        assert '>A</span></button>' in top and 'title="alice"' in top and 'aria-haspopup="menu" aria-expanded="false"' in top
+        assert "module-menu-btn" not in bar
+        # The user button at the sidebar's foot, once on the page, opens the menu: who, Settings (Connect an assistant, its first tab), Help and Sign out only.
+        assert 'class="top-user module-menu-btn"' in groups[1] and body.count("top-user") == 1 and 'class="top-search"' in crumb
+        assert '>A</span></button>' in groups[1] and 'title="alice"' in groups[1] and 'aria-haspopup="menu" aria-expanded="false"' in groups[1]
         assert body.count('class="module-menu page-menu"') == 1 and 'module-menu' not in bar
         menu = body.split('class="module-menu page-menu"', 1)[1].split("</div></div>", 1)[0]
         assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/changes?watched=1", "/assistant", "/help"]
@@ -487,7 +486,7 @@ class TestModuleMenu:
                             ("/page/main/plans", "wiki"), ("/tasks", "tasks")]:
             body = client.get(url, headers=HOST).data.decode()
             assert f'<body data-module="{module}"' in body, url
-            crumb, bar, top = self.parts(body)
+            crumb, bar = self.parts(body)
             for part in (crumb, bar):
                 current = re.findall(r'data-module="(\w+)"[^>]*aria-current="page"', part)
                 assert current == [module], (url, current)

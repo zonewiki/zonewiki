@@ -234,7 +234,7 @@ def test_a_page_without_its_tasks(client, wiki, mode):
     assert "tasks-app" not in page and "tasks-initial" not in page and "[[tasks:" not in page   # no task list
     assert "Linked tasks" not in page and 'class="task-ref task-ref-missing"' in page   # the reference names nothing
     assert 'data-visitor="1"' in page
-    assert '<a class="btn top-signin" href="/login?next=%2Fpage%2Fmain%2Fgarden">Sign in</a>' in page
+    assert '<a class="btn top-signin" href="/login?next=%2Fpage%2Fmain%2Fgarden" title="Sign in">' in page
     assert 'data-module="wiki"' in page
     for gone in ('data-module="tasks"', 'data-module="notes"', 'data-module="private"', "uncommitted-badge",
                  'action="/logout"', "signout-user", "module-menu", 'data-team="1"', "data-user=", "data-tasks-tags"):

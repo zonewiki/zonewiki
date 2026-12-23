@@ -198,7 +198,7 @@ export function toggleSharing() {
   location.reload();
 }
 document.querySelectorAll('.top-sharing').forEach(b => b.addEventListener('click', toggleSharing));
-// The desktop's buttons at the top right (templates/partials/top_actions.html).
+// The sidebar's Search (templates/partials/sidebar.html).
 document.querySelector('.top-search')?.addEventListener('click', openSearchModal);
 // The sidebar's Search names its shortcut; on a Mac that is ⌘P.
 if (/Mac|iPhone|iPad/.test(navigator.platform)) {

@@ -238,7 +238,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 ### The user menu
 
-The **user menu**, opened by the **user button** at the top right, a round initial, on every screen, has who is signed in, then its items in groups, a line between them (`.task-menu-sep`, as in a task's ⋯ menu):
+The **user menu**, opened by the **user button** (a round initial, with the name beside it where the sidebar shows names) at the sidebar's foot, on a phone at the top right, has who is signed in, then its items in groups, a line between them (`.task-menu-sep`, as in a task's ⋯ menu):
 
 1. what changed: **Changes** (`/changes`, **g c**; with git: Version history in `docs/spec/routes.md`) and **Watched pages** (every change to what you watch; which of them are news is on Updates; Watching pages, below);
 2. the settings: **Settings** (the settings pages, below) and **Admin** (admins; Managing users in `docs/spec/users.md`);
@@ -247,7 +247,8 @@ The **user menu**, opened by the **user button** at the top right, a round initi
 
 A group with nothing in it is left out, with its line (no git: no Changes and no Watched pages).
 An item with a shortcut shows its key at its right where there is a keyboard (`data-key`, as a task's menu does, no part of its name): **g c**, **?**.
-On a phone it is at the right end of the breadcrumb's row and opens the same menu, as a sheet from the bottom edge: Changes, Settings, Admin, Help and Sign out are there, and nothing of them in a row of the page's own (Top actions, below).
+It opens over its line, inside the window (scrolling in a low one); Esc closes it and gives the button the focus back.
+On a phone the button is at the right end of the breadcrumb's row and opens the same menu, as a sheet from the bottom edge: Changes, Settings, Admin, Help and Sign out are there, and nothing of them in a row of the page's own (Top actions, below).
 
 Past the first-run page everyone has a name, so the menu always has its user button; the pages a wiki not named yet shows (setup, the old wiki password's login) have no menu.
 A public wiki's visitor has no menu, only **Sign in**.
@@ -300,15 +301,16 @@ The server marks the matching `.module-link`s `aria-current="page"` (`moduleLink
 
 ### The sidebar
 
-The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
-From the top: the logo with the word Zonewiki, leading to `/`; **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
+The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki; the phone's tab bar is Modules) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
+From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
+At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`), and under it, where the names show, the build (`.zone-build`; elsewhere the `?` dialog has it).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
-It lists what `moduleLinks` gives and nothing else: once per view, in `page`.
+Its modules and places are what `moduleLinks` gives and nothing else: once per view, in `page`.
 
 | Window | Navigation |
 |---|---|
-| to 640px | none: the tab bar at the bottom (Action bar, below), the logo at the breadcrumb's start |
-| 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners |
+| to 640px | none: the tab bar at the bottom (Action bar, below), the logo at the breadcrumb's start, and at the top row's right end the bell and the user button, or Sign in (Top actions, below) |
+| 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners, the initial or Sign in's icon at the foot |
 | from 1024px | 14.5rem, with the names |
 | the editor with its preview beside it, below 1600px | the strip, so the text and the preview (at least 20rem) have the room |
 
@@ -336,24 +338,22 @@ The trail is its user's: it is kept in `sessionStorage` with who visited (the bo
 ### Top actions
 
 The **top bar** (`.top-bar` in `layout.html`, first in `<main>`) is one row of flex items: the breadcrumb (a view's block `crumbs`), the status badges and the top actions, which end on the content's right edge; the path takes the room they leave.
-The breadcrumb comes last in the markup and first in the row (`order`), so Tab reaches the uncommitted count and the top actions before the path.
+The breadcrumb comes last in the markup and first in the row (`order`), so Tab reaches the uncommitted count and the Sharing chip before the path.
 Its height is one CSS variable, `--top-bar-h` (the 2.25rem row and a .5rem band above and below it, which its margins take back).
 While the editor is open (`body.editing`, at every width) the whole bar sticks where it is (`--top-bar-top` from the window's top, below a wiki notice; the page's colour above and beside it covers what scrolls there), so it doesn't move when the text scrolls; what sticks under it (the right column, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
 That padding also takes the editor's bar (`--edit-bar-h`, on a phone too) and a line more, so the line typed on or moved to with the arrows stays in view; no script measures the caret.
 Where the path has less room than its separators and "…" need (about 641px), it runs on under the badges and the top actions, which lie over it on the page's colour and keep their clicks.
 A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`, set on `:root`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
 
-The **top actions** (`templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
-in this order:
-
-- **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on: a click turns it off (see Sharing mode);
-- **Updates**, the bell (Updates, below);
-- the menu's button: the user button, a round initial (The user menu).
-
-Sharing mode takes no room here while it is off: it is switched now and then, and the switch on is **S**.
+The **top actions** (`templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end: **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on, a click turns it off (see Sharing mode).
+It takes no room while it is off: it is switched now and then, and the switch on is **S**.
+Without it the element stays, empty: CSS tells the pages before a login by its absence.
+The row's last item, the chip or the uncommitted count, ends on the content's right edge; the chip has a fixed width, so the row's width doesn't depend on the font.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
-The chip has a fixed width, so the row's width doesn't depend on the font; the last button ends on the content's right edge.
-**On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's. While the editor is open neither shows: the editor's Preview, Done and ⋯ have their place (The editor's bar in `docs/spec/editor.md`).
+**On a phone (≤640px) the bell and the user button** (a visitor's **Sign in**) are at the right end of the breadcrumb's row; Search is in the tab bar, and the Sharing chip is a desktop's.
+They are in the markup once, as the sidebar's own children: there its `nav` has no height, everything else in it is `display: none` (for a screen reader too), and these lie over the row's end (`position: absolute`, below a notice), scrolling away with it.
+`.top-actions` keeps their room, by what is there (`--top-end`, by `:has()`), so the path ends before them.
+While the editor is open neither shows: the editor's Preview, Done and ⋯ have their place (The editor's bar in `docs/spec/editor.md`).
 So a phone's page starts with the top bar, with no row above it: the row is as high as the button (2.25rem, a finger's size).
 They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
 
@@ -422,7 +422,7 @@ They replaced the separate due badge at the top left.
 
 **They show one number** (CSS, `.module-link .module-focus`): what is due.
 How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`), and a Today tab, where a view has one, says its own.
-What is new for you is not a count of Tasks: the bell at the top right has it (Updates, below).
+What is new for you is not a count of Tasks: Updates' bell has it (Updates, below).
 The other counts are still in the page, for the tooltip and the list switcher's pills, which keep their numbers.
 
 #### How they stay current
@@ -436,10 +436,11 @@ The **status badges** (`.top-badges`) are the uncommitted count and, in a view w
 The uncommitted count is asked from `/api/uncommitted` when a page loads, when its tab comes back and every 30 seconds while someone uses the page (`whileUsed`, as the Tasks counts above).
 The tasks' due count is on the Tasks module links (Counts, above).
 
-They are in the top bar (Top actions, above), after the remote 🌐 `.remote-badge`, which on desktop stands before the path.
-On desktop they sit in the top row, left of the top actions, centred on the row.
-The row aligns to `main`'s side padding (`--main-pad`): the path starts on the content's left edge, the last button ends on its right edge.
-At ≤640px they are in the breadcrumb's row too, left of the menu's button, and 🌐 is hidden, since on a phone remote access is a given.
+They are in the top bar (Top actions, above).
+The remote 🌐 (`.remote-badge`) is in the sidebar, beside the logo; a view without one has it in the top bar.
+On desktop they sit at the top row's end, before the Sharing chip, centred on the row.
+The row aligns to `main`'s side padding (`--main-pad`): the path starts on the content's left edge, the last item ends on its right edge.
+At ≤640px they are in the breadcrumb's row too, left of the bell and the user button, and 🌐 is hidden, since on a phone remote access is a given.
 The path gives the count its room once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
 
 **A view without the top actions** (the pages before a login: Top actions are not there) has no menu, so there the badges hold what the menu would:
@@ -455,8 +456,8 @@ Anyone signed in by name has no Sign out there: it is in the menu of the page on
 
 | | |
 |---|---|
-| The bell | in the top bar, beside the search, on every page and on a phone: `.top-updates`, a link to `/updates` |
-| Its number | how many things are new for you (`updatesCount`), on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
+| The bell | the sidebar's line under Search, on a phone at the top right, on every page: `.top-updates`, a link to `/updates` |
+| Its number | how many things are new for you (`updatesCount`), at the line's end, on a strip and a phone on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
 | The page | a section a kind of news, **only the kinds that have some**, each heading with how many of its rows are unread (`.updates-count`); the numbers add up to the bell's. Its sheet is as wide as any view's without side columns (Notes, Changes) |
 | **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page's title (its heading) and the folder it is in, who wrote it, how long ago (the exact time when you point at it), and under them **what the text says where it names you**, a line or two. The row leads to the page, at the name (Mentions on pages, below). A page someone told you of is a row here too: "**anna** wants you to see this", and under it the line she wrote; it leads to the page (Telling someone about a page, below) |
 | **Asks to join** | who asked to join a space you own, within a day: the space's title, "**carol** asks to join", how long ago, and under them where to add them; the row leads to Spaces (Ask to join in `docs/spec/users.md`) |
@@ -474,7 +475,7 @@ Anyone signed in by name has no Sign out there: it is in the menu of the page on
 It is grouped by kind, not one list by time: a kind is read as a whole, as in the morning's mail.
 The list switcher of Tasks has no entry for it, as it is no view of Tasks (Updates in `docs/spec/tasks.md`); `/tasks?updates=1` redirects here.
 
-How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
+How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/sidebar.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
 **The rows** are `MentionsShown` (`go/internal/news/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/news/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
 **Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`MarkReadUndo`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
 A page opened is read for good: nothing of it is kept.
@@ -578,7 +579,7 @@ What an assistant reads for you is no look of yours.
 
 ### Where the news shows
 
-- **Updates** has them under **Pages you watch**, and the top bar's bell counts them with everything else that is new for you, on every page and on a phone (Updates, above).
+- **Updates** has them under **Pages you watch**, and the bell counts them with everything else that is new for you, on every page and on a phone (Updates, above).
   The user menu's **Watched pages** has no count of its own, and its button no dot.
 - **Watched pages** opens Changes with **Only what I watch** ticked (`/changes?watched=1`): the changes to the pages you watch and nothing else, with the other filters as ever.
   A change that is news is marked **new** (`.changes-new`), in the unfiltered Changes too.
@@ -783,7 +784,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **g** then **a** | anywhere | Navigate: all tasks (`/tasks`) |
 | **g** then **t** | anywhere | Navigate: Tasks (its home) |
 | **g** then **c** | anywhere | Navigate: Changes (with git; the user menu's **Changes**) |
-| **g** then **u** | anywhere | Navigate: Updates (the top bar's bell) |
+| **g** then **u** | anywhere | Navigate: Updates (the bell) |
 | **g** then **p** | anywhere | Navigate: your private home |
 | **g** then **g** | anywhere | Navigate: your space's home, or the list of your spaces (in a made space) |
 | **c** then **n** | anywhere | Create: note |

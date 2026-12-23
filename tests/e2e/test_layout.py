@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
+from test_sharing import sharing_on
 from test_visual_editor import visual_editor_default
 from tests import layout
 from tests import said as say
@@ -121,26 +122,26 @@ def test_mobile_preview_button_only_on_phone(new_page, wiki):
     expect(desktop.locator("#mobile-preview-btn")).to_be_hidden()
 
 
-def test_version_bottom_left_only_beside_the_column(new_page, wiki):
-    wide = new_page(viewport={"width": 1640, "height": DESKTOP["height"]})
-    wide.goto("/page/main/index")
-    build = wide.locator(".zone-build")
-    expect(build).to_be_visible()
-    expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
-    box, col = box_of(build), box_of(wide.locator(".page-col"))
-    assert 232 < box["x"] < 232 + 20 and box["y"] + box["height"] > DESKTOP["height"] - 20, "bottom left, beside the sidebar"
-    assert box["x"] + box["width"] < col["x"], "left of the sheet"
-    wide.goto("/edit/main/index")
-    expect(wide.locator(".zone-build")).to_be_hidden()
-    # Under 1640px the margin beside the sheet is too narrow for it.
-    narrow = new_page(viewport={"width": 1000, "height": 700})
-    narrow.goto("/page/main/index")
-    for width in (1000, 1140, 1639):
-        narrow.set_viewport_size({"width": width, "height": 700})
-        expect(narrow.locator(".zone-build")).to_be_hidden()
-    phone = new_page(viewport=PHONE)
-    phone.goto("/page/main/index")
-    expect(phone.locator(".zone-build")).to_be_hidden()
+def test_the_version_is_at_the_foot_of_the_open_sidebar(new_page, wiki):
+    page = new_page(viewport={"width": 1440, "height": 800})
+    for url, width, shown in (("/page/main/index", 1440, True), ("/edit/main/index", 1600, True), ("/page/main/index", 1024, True),
+                              ("/page/main/index", 1023, False), ("/page/main/index", 641, False), ("/page/main/index", 390, False)):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.goto(url)
+        build = page.locator(".zone-build")
+        expect(build).to_have_count(1)
+        expect(build).to_be_visible(visible=shown)
+        if shown:
+            expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
+            box, user = box_of(build), box_of(page.locator(".top-user"))
+            assert box["x"] >= 0 and box["x"] + box["width"] <= 232 and user["y"] + user["height"] <= box["y"], (box, user)
+            assert 780 < box["y"] + box["height"] <= 800, box
+    # Before a login there is no sidebar: the corner has it, on a big screen.
+    page.request.post("/logout")
+    for width, shown in ((1440, True), (1200, False)):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.goto("/login")
+        expect(page.locator(".zone-build")).to_be_visible(visible=shown)
 
 
 def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wiki):
@@ -845,7 +846,7 @@ def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
     rows = []
     for url in ("/page/main/release", "/notes", "/tasks"):
         page.goto(url)
-        sw, ta = box_of(page.locator(".breadcrumb")), box_of(page.locator(".top-actions"))
+        sw, ta = box_of(page.locator(".breadcrumb")), box_of(page.locator(".top-bar"))
         header = box_of(page.locator(".page-header").first)
         rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(header["x"] + header["width"] / 2)))
     assert len(set(rows)) == 1, rows
@@ -1112,26 +1113,35 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
 @pytest.mark.parametrize("width", [1920, 1000])
 def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
     # Regression: the status badges were fixed to the window's corner, above
-    # and left of the row, and the icons' padding pushed them inside the
-    # content's edge. Now badges, path and icons share the row's centre
-    # line, and the last button ends on the content's right edge.
+    # and left of the row. Badge and path share the row's centre line, and the
+    # last item ends on the content's right edge: the Sharing chip while
+    # sharing mode is on, which hides the badge, else the badge. 🌐 is in the
+    # sidebar, by the logo.
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
     _side_wiki(wiki)                                   # uncommitted pages: the badge shows
     page = new_page(viewport={"width": width, "height": 700})
     page.goto("/page/main/release")
-    expect(page.locator("#uncommitted-badge")).to_be_visible()
-    centre = lambda sel: (lambda b: b["y"] + b["height"] / 2)(box_of(page.locator(sel).first))
-    row = centre(".breadcrumb > a:not(.breadcrumb-home)")
-    for sel in (".remote-badge", "#uncommitted-badge", ".top-actions button"):
-        assert abs(centre(sel) - row) < 1.5, sel
-    last = box_of(page.locator(".top-actions button").last)
+    middle = lambda sel: (lambda b: b["y"] + b["height"] / 2)(box_of(page.locator(sel).first))  # noqa: E731
     edge = box_of(page.locator(".top-bar"))
-    assert abs(last["x"] + last["width"] - (edge["x"] + edge["width"])) < 1
-    badges = box_of(page.locator("#uncommitted-badge"))
-    assert badges["x"] + badges["width"] < box_of(page.locator(".top-actions"))["x"]
-    # 🌐 before the path, on the content's edge.
-    globe, path = box_of(page.locator(".remote-badge")), box_of(page.locator(".breadcrumb"))
-    assert globe["x"] + globe["width"] <= path["x"] and abs(globe["x"] - edge["x"]) < 1
+
+    def ends_the_row(selector):
+        expect(page.locator(selector)).to_be_visible()
+        box = box_of(page.locator(selector))
+        assert abs(middle(selector) - middle(".breadcrumb > a:not(.breadcrumb-home)")) < 1.5, selector
+        assert abs(box["x"] + box["width"] - (edge["x"] + edge["width"])) < 1, (selector, box, edge)
+        path = box_of(page.locator(".breadcrumb"))
+        assert path["x"] == edge["x"] and path["x"] + path["width"] < box["x"], (selector, path)
+
+    ends_the_row("#uncommitted-badge")
+    globe, logo, side = (box_of(page.locator(f".sidebar {sel}")) for sel in (".remote-badge", ".sidebar-home svg", ".top-search"))
+    expect(page.locator(".remote-badge")).to_have_count(1)
+    expect(page.locator(".remote-badge")).to_have_attribute("title", "Remote access enabled")
+    assert globe["x"] >= side["x"] - 1 and globe["x"] + globe["width"] <= side["x"] + side["width"] + 1 and globe["y"] + globe["height"] <= side["y"]
+    if width >= 1024:
+        assert abs(globe["y"] + globe["height"] / 2 - (logo["y"] + logo["height"] / 2)) < 1.5, (globe, logo)
+    with page.expect_navigation():
+        page.keyboard.press("Shift+S")
+    ends_the_row(".top-sharing")
 
 
 def test_history_flow(page, wiki):
@@ -1387,7 +1397,9 @@ def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
     wiki.write("main/garden/beds/a-long-page-name-here", "# A long page name here\n")
     page = new_page(viewport={"width": 641, "height": 700})
     page.goto("/page/main/garden/beds/a-long-page-name-here")
-    for sel in ("#uncommitted-badge", ".top-updates"):
+    for sel in ("#uncommitted-badge", ".top-sharing"):
+        if sel == ".top-sharing":   # sharing mode hides the badge
+            sharing_on(page)
         expect(page.locator(sel)).to_be_visible()
         # Every point of the box, across its centre line, is the item's own.
         missed = page.locator(sel).evaluate(

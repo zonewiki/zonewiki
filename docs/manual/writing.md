@@ -342,7 +342,7 @@ Write `@` and a user's name, such as `@anna`, to tell that person about the page
 Type `@` and the editor lists who can be named on this page; pick one with `Enter` or a click.
 On the page the name shows as a small chip; your own name is highlighted, so you spot where you are named.
 
-When you choose **Done**, Anna sees your line under **Updates** (the bell at the top right), with a mail if Anna asked for one ([Notifications](teams.md#notifications)).
+When you choose **Done**, Anna sees your line under **Updates** (the bell in the sidebar), with a mail if Anna asked for one ([Notifications](teams.md#notifications)).
 The link leads to the place where the name is.
 
 - A person is told once: editing the page again doesn't tell them again.

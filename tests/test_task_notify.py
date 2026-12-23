@@ -212,7 +212,7 @@ def test_the_tasks_links_count_what_is_new_for_you(alice, smtp):
     assert "updates" not in counts["places"]
     assert "new" not in counts["places"]["mine"] and "new" not in counts["places"]["inbox"]
     page = alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
-    # On every page the top bar's bell has it; the Tasks links say what is due, not the news.
+    # On every page the sidebar's bell has it; the Tasks links say what is due, not the news.
     assert '<span class="top-updates-count menu-count">1</span>' in page
     assert '<span class="module-new">' not in page and 'title="Tasks"' in page and "update for you" not in page
     # Not in the list's own counts (its pill, once pinned).
@@ -327,7 +327,7 @@ def test_the_count_is_of_every_task_with_news_for_you(alice, smtp):
 def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     """Updates (/updates; Updates in docs/spec/navigation.md): a page of its
     own, not a view of Tasks, whose Tasks section is the task app with the
-    tasks that have news for who looks, and nobody else's. The top bar's
+    tasks that have news for who looks, and nobody else's. The sidebar's
     bell leads there from every page, and so does the list switcher."""
     given = new(alice, title="Check the invoice", assignee="bob")
     new(alice, title="Hers", assignee="alice")

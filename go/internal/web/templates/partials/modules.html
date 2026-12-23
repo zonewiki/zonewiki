@@ -22,11 +22,11 @@
 {{- end}}{{end -}}
 {{- end}}
 
-{{- /* The menu at the top right, in every wiki. In groups, as a task's ⋯
+{{- /* The user menu, in every wiki. In groups, as a task's ⋯
     menu is, a line between them:
     - what changed: Changes (with git) and Watched pages, the changes to
       what the user watches (which of them are news is Updates', counted on
-      the top bar's bell);
+      its bell);
     - the settings: Settings (the settings pages, which are tabs of each
       other: Connect an assistant, Change password, Groups, Usage;
       settingsTabs in views.go); Admin for an admin;
@@ -35,7 +35,7 @@
     It is the user menu: who is signed in first. A phone has the
     same menu. An item with a shortcut shows its key
     where there is a keyboard (data-key, as a task's menu does). Opened by
-    the top right's button (js/chrome.js). Outside the tab bar's nav: its
+    the user button, at the sidebar's foot, a phone's top right (js/chrome.js). Outside the tab bar's nav: its
     touch handling picks a tab by position. */}}
 {{define "module_menu" -}}
 <div class="module-menu-backdrop" hidden></div><div class="module-menu page-menu" role="menu" aria-label="Account" hidden>
@@ -76,11 +76,11 @@
     divider: the modules, the two "new" actions (js/actions.js), and Search.
     Hidden on desktop, which has the sidebar. */}}
 {{define "action_bar" -}}
-<nav class="action-buttons" aria-label="{{.AppName}}">
+<nav class="action-buttons" aria-label="Modules">
 {{- $group := 0 -}}
 {{- range .ModuleLinks -}}
 {{- if or .Menu .LogoOnly -}}
-{{- /* the menu's button is at the top right (top_actions); who isn't in the main space has no tab for it */ -}}
+{{- /* the menu's button is the user button (sidebar); who isn't in the main space has no tab for it */ -}}
 {{- else -}}
 {{- if ne .Group $group}}<span class="action-sep" aria-hidden="true"></span>{{$group = .Group}}{{end -}}
 {{template "nav_item" (dict "link" .)}}

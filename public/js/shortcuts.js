@@ -97,7 +97,7 @@ document.addEventListener('keydown', e => {
     if (spaces) dest.g = spaces.getAttribute('href');
     // gc=Changes: where the menu has it (git keeps the history).
     if (document.querySelector('.menu-changes')) dest.c = '/changes';
-    // gu=Updates: where the top bar has its bell.
+    // gu=Updates: for who has the bell (the sidebar).
     if (document.querySelector('.top-updates')) dest.u = '/updates';
     if (dest[e.key]) { e.preventDefault(); window.location.href = dest[e.key]; }
     return;

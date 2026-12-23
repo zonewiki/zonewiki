@@ -62,6 +62,21 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 				t.Errorf("%q: %s is on the page", c.who, not)
 			}
 		}
+		// Updates, the user button and Sign in: whoever has one has it once, here.
+		_, foot, _ := strings.Cut(nav, `data-module="wiki"`)
+		for _, l := range []struct {
+			class, in string
+			has       bool
+		}{
+			{`class="top-updates"`, nav, c.who != "" && c.who != "bob, sharing"},
+			{`class="top-user module-menu-btn"`, foot, c.who != ""},
+			{`class="btn top-signin"`, foot, c.who == ""},
+			{`class="zone-build"`, foot, true},
+		} {
+			if want := map[bool]int{true: 1}[l.has]; strings.Count(l.in, l.class) != want || strings.Count(body, l.class) != want {
+				t.Errorf("%q: %s is %d times in its place, %d on the page, want %d", c.who, l.class, strings.Count(l.in, l.class), strings.Count(body, l.class), want)
+			}
+		}
 		menus, _, _ := strings.Cut(after, "<main")
 		var items []string
 		for _, m := range sidebarMenuRE.FindAllStringSubmatch(menus, -1) {
@@ -71,7 +86,7 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 			t.Errorf("%q: the menu has %s, want %s", c.who, got, c.menu)
 		}
 	}
-	if body := do("", "GET", "/login", nil).Body.String(); strings.Contains(body, "sidebar") || strings.Contains(body, "skip-link") || !strings.Contains(body, `class="top-bar"`) {
+	if body := do("", "GET", "/login", nil).Body.String(); strings.Contains(body, "sidebar") || strings.Contains(body, "top-actions") || strings.Count(body, `class="zone-build"`) != 1 || strings.Contains(body, "skip-link") || !strings.Contains(body, `class="top-bar"`) {
 		t.Error("the login page has a sidebar, or is not there")
 	}
 }
@@ -123,5 +138,23 @@ func TestAViewAsksForItsModuleLinksOnce(t *testing.T) {
 	}
 	if !slices.Equal(calls, []string{"views.go"}) {
 		t.Errorf("moduleLinks is called in %v", calls)
+	}
+}
+
+// 🌐 is by the logo where remote access is on, and not in the top bar too; a
+// page before a login has it there.
+func TestTheSidebarSaysThatRemoteAccessIsOn(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	for _, on := range []bool{false, true} {
+		wikitest.Set(t, &wk.Store.Cfg.AllowRemote, on)
+		want := map[bool]int{true: 1}[on]
+		page := do("bob", "GET", "/page/main/p", nil).Body.String()
+		top, _, _ := strings.Cut(page, `class="top-search"`)
+		if strings.Count(top, `class="remote-badge"`) != want || strings.Count(page, `class="remote-badge"`) != want {
+			t.Errorf("remote access %v: not %d by the logo alone", on, want)
+		}
+		if n := strings.Count(do("", "GET", "/welcome/none", nil).Body.String(), `class="remote-badge"`); n != want {
+			t.Errorf("remote access %v: %d on a page before a login", on, n)
+		}
 	}
 }

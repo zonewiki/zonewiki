@@ -9,8 +9,12 @@ On a computer, the sidebar at the left of every page has:
 
 - the green Z and **Zonewiki**, which take you home;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
+- **Updates**, a bell, with how many things are new for you ([Updates](#updates));
 - the modules: **Wiki** (or your wiki's title), **Tasks**, with how many are due, and **Notes**;
-- under them **Private**, your private pages, and above it the spaces you're in.
+- under them **Private**, your private pages, and above it the spaces you're in;
+- at its foot your initial and your name, which open [the user menu](#the-user-menu), and Zonewiki's version.
+
+A globe beside the logo says that the wiki can be reached from other computers.
 
 Click a line to go there; the one you're in is shaded.
 **Private** and **Notes** carry a small lock: only you see what's in them.
@@ -51,20 +55,14 @@ You see only folders and pages you may see.
 
 The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 
-## Top actions
+## The user menu
 
-At the top right of each page, on a computer:
-
-| Button | Does |
-|--------|------|
-| **Sharing** | Only while [Sharing mode](#sharing-mode) is on: turns it off |
-| The bell | **Updates**, with how many things are new (see [Updates](#updates)) |
-| Your initial | The user menu, with **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out** |
+Your initial at the foot of the sidebar opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
 
 On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
 Search is in the tab bar there.
 
-There are no "new" buttons here: a new note is `c n`, a new task `c t`, and a new page comes from a link to it (see [Pages](pages.md)).
+On a computer there are no "new" buttons: a new note is `c n`, a new task `c t`, and a new page comes from a link to it (see [Pages](pages.md)).
 
 While you are the only one in the wiki, Zonewiki leaves out what is for working with others:
 
@@ -107,7 +105,7 @@ See [Tasks](tasks.md).
 
 ## Updates
 
-The **bell** at the top right says how many things are new for you, on every page.
+The **bell** in the sidebar, on a phone at the top right, says how many things are new for you, on every page.
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 
@@ -236,7 +234,7 @@ These act on the selected tasks:
 | `Shift+F10` or `Menu` | The task's ⋯ menu |
 | `Ctrl+Z` | Undo the last action, while its notice shows |
 
-`@` and `a` work only once someone else uses the wiki (see [Top actions](#top-actions)).
+`@` and `a` work only once someone else uses the wiki (see [Teams](teams.md)).
 
 ### In a task's dialog
 

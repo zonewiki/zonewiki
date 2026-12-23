@@ -346,7 +346,7 @@ def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, m
     # the form led to is waited for: its script opens the menu, and a click
     # before it ran opened nothing on a busy machine.
     page.wait_for_load_state("load")
-    btn = page.locator(".top-actions .top-user")
+    btn = page.locator(".sidebar .top-user")
     expect(btn).to_have_attribute("title", "alice")
     btn.click()
     menu = page.locator(".module-menu:not(.spaces-menu)")

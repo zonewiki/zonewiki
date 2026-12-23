@@ -137,14 +137,14 @@
   {{- /* The site's top bar, one row (style.css, Top bar): the view's
       breadcrumb (the block crumbs, which a view defines), the badges and
       the top actions. The breadcrumb comes last, so Tab reaches the badge
-      and the actions first; the row shows it first. While the editor is
+      and the Sharing chip first; the row shows it first. While the editor is
       open the row sticks to the window's top. "Skip to the page" leads to
       it, by an id no heading can have (the dot). */}}
   <div class="top-bar" id="the.page">
-  {{- /* The login page shows it in its form instead (badge_in_form): it has
-      no breadcrumb row for it to sit beside. */}}
-  {{- if and .Shell.AllowRemote (not .Shell.BadgeInForm)}}
-  <div class="remote-badge" title="Remote access enabled">{{template "sign_everyone" "Remote access enabled"}}</div>
+  {{- /* 🌐 is in the sidebar; a page before a login has none, and the login
+      page shows it in its form instead (badge_in_form). */}}
+  {{- if and .Shell.AllowRemote (not .Shell.ModuleLinks) (not .Shell.BadgeInForm)}}
+  {{template "remote_badge"}}
   {{- end}}
   <div class="top-badges">
     {{- /* Not for a public wiki's visitor, who commits nothing. */}}
@@ -157,9 +157,9 @@
     {{- /* A view without the top actions (the pages before a
         login): Sign in for a public wiki's visitor, and Sign out for a
         session with the wiki's password before naming (the setup page).
-        Every other view has both at the top right, on every
-        screen: Sign in in the top actions, Sign out in the menu their last
-        button opens (top_actions, module_menu). */}}
+        Every other view has both in the sidebar, a phone at the right end
+        of this row: Sign in, or Sign out in the menu the user button opens
+        (sidebar, module_menu). */}}
     {{- if not .Shell.ShowActions}}
     {{- with .Shell.SignIn}}<a class="btn signin-link" href="{{.}}">Sign in</a>{{end}}
     {{- if and .Shell.SignOut (not .Shell.User)}}
@@ -181,9 +181,9 @@
   </footer>
   {{- end}}
   {{- if .Shell.ShowActions}}{{template "action_bar" .Shell}}{{end}}
-  {{- /* Version and the commit it was built from, quietly in the corner; the
-      full build (commit date, +dirty) on hover and in the ? modal. */}}
-  <div class="zone-build"{{with .Shell.Commit}} title="Build {{text $.Shell.Build}}"{{end}}>{{.Shell.AppName}} {{.Shell.Version}}{{with .Shell.Commit}} · {{text .}}{{if $.Shell.Dirty}}+dirty{{end}}{{end}}</div>
+  {{- if not .Shell.ModuleLinks}}
+  {{template "zone_build" .Shell}}
+  {{- end}}
 </body>
 </html>
 {{end}}

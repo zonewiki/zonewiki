@@ -184,7 +184,7 @@ var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
 // overdue · 1 due today" (js/chrome.js taskCountsTitle builds the same).
-// Not the news: that is Updates', counted on the top bar's bell.
+// Not the news: that is Updates', counted on the bell.
 func taskCountsTitle(c wiki.TaskCounts) string {
 	var parts []string
 	if c.Focus > 0 {
@@ -524,7 +524,7 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 		}
 		if m[0] == "tasks" {
 			counts := sv.taskCountsOnce(rq)
-			counts.New = 0 // the news is Updates', on the top bar's bell
+			counts.New = 0 // the news is Updates', on the bell
 			link.Counts = &counts
 		}
 		out = append(out, link)
@@ -685,7 +685,7 @@ type pageShell struct {
 	User        string // who is signed in; "" for a visitor
 	Watches     bool   // they can watch pages: the menu has Watched pages
 	Changes     bool   // git keeps the wiki's history: the menu has Changes
-	// Updates: they have Updates (hasUpdates): the top bar has its bell,
+	// Updates: they have Updates (hasUpdates): the sidebar has its bell,
 	// with UpdatesNew, how many things are new for them (updatesCount);
 	// UpdatesOpen: this view is it.
 	Updates     bool
@@ -796,7 +796,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		}
 		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Store.Cfg.Caps.History
 	}
-	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
+	// The build's commit, shown at the sidebar's foot (zone_build): "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(sv.wk.Store.Cfg.Build); sv.wk.Store.Cfg.Build != "unknown" && len(fields) > 0 {
 		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.Store.Cfg.Build, "+dirty")
 	}

@@ -258,7 +258,7 @@ A tag sorts tasks; a list holds them.
 A task is in one list and can have any number of tags.
 
 The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
-Each pill counts what is due today or overdue there. What is new for you is behind the **bell** at the top right ([News about your tasks](#news-about-your-tasks)).
+Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
 On a wide screen the lists are a column on the left instead.
 Zonewiki remembers the pill you picked: go to the wiki and click Tasks again, and you are back on it.
 
@@ -377,7 +377,7 @@ Tags, the title and the order are not news.
 
 - **On the card** a mark says what happened, in every list: **new**, **anna commented**, **ben closed it**, **ben moved the date**.
   Opening the task takes the mark away.
-- **Updates**, behind the **bell** at the top right ([Updates](navigation.md#updates)), holds every task with news, latest first, also those that aren't yours to do.
+- **Updates**, behind the **bell** in the sidebar ([Updates](navigation.md#updates)), holds every task with news, latest first, also those that aren't yours to do.
   Each card says what happened since you last looked ("ben commented twice · anna closed it") and shows the latest comment.
 - **Reading**: open the task, or click **Mark read** on its card in Updates; **Mark all read** clears them all.
   **Mark unread** makes one news again, and **Undo** beside the heading takes **Mark all read** back.

@@ -320,41 +320,34 @@ def test_tab_bar_takes_taps_below_its_box(new_page, wiki):
 
 
 # ── Action buttons on desktop ────────────────────────────────────────────────
-# At the top right, in line with the breadcrumb: the Updates bell and the
-# user's button that opens the account menu, before them the Sharing chip
-# while sharing mode is on. Search is in the sidebar.
+# In the sidebar: Search, Updates and, at its foot, the user's button that
+# opens the account menu. At the top right, in line with the breadcrumb, the
+# Sharing chip while sharing mode is on.
 # New notes and tasks come from the keyboard; the bottom bar is the phone's.
 
 def test_top_actions_on_desktop(page, wiki):
     page.goto("/page/main/index")
     expect(page.locator(".action-buttons")).to_be_hidden()
-    # The bell and the menu's button: sharing mode, used now and then, takes no room while off.
-    expect(page.locator(".top-actions > *")).to_have_count(2)
-    assert page.locator(".top-actions > *").evaluate_all("els => els.map(e => e.ariaLabel)") == \
-        ["Updates", f"{settings.TEST_USER}: account menu"]
-    buttons = page.locator(".sidebar .top-search")
+    # Sharing mode, used now and then, takes no room while off: the path has the row.
+    expect(page.locator(".top-actions")).to_have_count(1)
+    expect(page.locator(".top-actions > *")).to_have_count(0)
+    row = box_of(page.locator(".top-bar"))
     crumb = box_of(page.locator(".top-bar > .breadcrumb"))
-    vw = page.viewport_size["width"]
-    sheet = box_of(page.locator(".page-col"))
-    b = box_of(buttons)
+    assert abs(crumb["x"] + crumb["width"] - (row["x"] + row["width"])) < 1
     # Search, the one used most, is labelled and has its shortcut.
-    assert b["width"] > 100
-    expect(buttons).to_contain_text("Search")
-    expect(buttons.locator("kbd")).to_have_text("Ctrl P")
-    # The menu's button in line with the path, the last thing in the row.
-    m = box_of(page.locator(".top-actions .top-user"))
-    assert abs((m["y"] + m["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2
-    assert abs(m["x"] + m["width"] - (sheet["x"] + sheet["width"])) < 2 and m["x"] + m["width"] <= vw
-    _clear_of_the_breadcrumb(page, box_of(page.locator(".top-actions .top-updates")))
-    # While sharing mode is on, the amber Sharing chip comes before it, and
-    # the breadcrumb keeps clear of both.
+    search = page.locator(".sidebar .top-search")
+    assert box_of(search)["width"] > 100
+    expect(search).to_contain_text("Search")
+    expect(search.locator("kbd")).to_have_text("Ctrl P")
+    # While sharing mode is on, the amber Sharing chip ends the row, and
+    # the breadcrumb keeps clear of it.
     with page.expect_navigation():
         page.keyboard.press("Shift+S")
     chip = page.locator(".top-actions .top-sharing")
     expect(chip).to_have_text("Sharing")
-    c, b = box_of(chip), box_of(page.locator(".top-actions .top-user"))
-    assert abs((c["y"] + c["height"] / 2) - (b["y"] + b["height"] / 2)) < 2
-    assert c["x"] + c["width"] < b["x"]
+    c = box_of(chip)
+    assert abs((c["y"] + c["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2
+    assert abs(c["x"] + c["width"] - (row["x"] + row["width"])) < 1
     _clear_of_the_breadcrumb(page, c)
 
 
@@ -367,13 +360,19 @@ def _clear_of_the_breadcrumb(page, box):
     assert b["x"] + b["width"] - pad <= box["x"]
 
 
-def test_a_phone_has_the_bell_and_the_menus_button_alone_of_the_top_actions(new_page, wiki):
+def test_a_phone_has_the_bell_and_the_menus_button_alone_of_the_sidebar(new_page, wiki):
     # Search is in the bar.
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/main/index")
-    expect(phone.locator(".top-actions > :visible")).to_have_count(2)
-    expect(phone.locator(".top-actions .top-updates")).to_be_visible()
-    expect(phone.locator(".top-actions .top-user")).to_be_visible()
+    expect(phone.locator(".top-actions > :visible")).to_have_count(0)
+    expect(phone.locator(".sidebar > :visible")).to_have_count(2)
+    expect(phone.locator(".sidebar > .top-updates")).to_be_visible()
+    expect(phone.locator(".sidebar > .top-user")).to_be_visible()
+    # Nor for a screen reader: nothing else is a control or a word there.
+    nav = phone.get_by_role("navigation", name="Zonewiki")
+    expect(nav).to_have_count(1)   # the tab bar has a name of its own
+    expect(phone.get_by_role("navigation", name="Modules")).to_have_count(1)
+    assert nav.get_by_role("link").count() == nav.get_by_role("button").count() == 1
     expect(phone.locator(".top-search")).to_be_hidden()
     expect(phone.locator(".action-buttons")).to_be_visible()
 
@@ -687,13 +686,12 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
 
 
 def test_editor_has_the_views_top_row(page, wiki):
-    # The editor is in the page's frame: the sidebar and the top actions as
-    # on the view.
+    # The editor is in the page's frame: the sidebar as on the view.
     page.goto("/edit/main/index")
     expect(page.locator(".sidebar .module-link[data-module=wiki] svg")).to_be_visible()
     expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_be_visible()
     expect(page.locator(".sidebar .top-search")).to_be_visible()
-    expect(page.locator(".top-actions .top-user")).to_be_visible()
+    expect(page.locator(".sidebar .top-user")).to_be_visible()
 
 
 def test_desktop_toast_clear_of_the_buttons(page, wiki):
@@ -702,7 +700,7 @@ def test_desktop_toast_clear_of_the_buttons(page, wiki):
     page.locator(".task-list-item-checkbox").check()
     toast = page.locator(".task-undo-toast")
     expect(toast).to_be_visible()
-    assert not _overlap(box_of(toast), box_of(page.locator(".top-actions")))
+    assert not _overlap(box_of(toast), box_of(page.locator(".top-bar")))
 
 
 def test_no_action_buttons_in_desktop_editor(page, wiki):

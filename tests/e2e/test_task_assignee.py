@@ -573,7 +573,7 @@ def test_notifications_turn_the_mails_on(page, wiki, monkeypatch):
 
 
 def test_the_tasks_link_says_that_something_is_new_for_you(alice):
-    # bob gives alice a task with no date: the top bar's bell counts it as
+    # bob gives alice a task with no date: the sidebar's bell counts it as
     # new, on any page, and no longer once she has touched it. The Tasks link
     # says what is due, not the news.
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -1367,7 +1367,7 @@ def test_the_tasks_link_has_one_number_and_a_dot(alice):
 
 
 def test_the_bell_is_on_every_page_and_follows_what_is_read(alice):
-    """Updates are listed on Updates; the top bar's bell says how many there
+    """Updates are listed on Updates; the sidebar's bell says how many there
     are, on every page, and follows without a reload."""
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     new(alice, "From bob", assignee="alice")

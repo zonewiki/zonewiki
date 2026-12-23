@@ -45,7 +45,7 @@ def test_a_visitor_reads_the_wiki(visitor, wiki, monkeypatch):
     expect(page.locator(".tasks-app")).to_have_count(0)
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.locator("#uncommitted-badge")).to_have_count(0)
-    # Sign in, once, at the top right; it comes back to this page.
+    # Sign in, once, at the sidebar's foot; it comes back to this page.
     signin = page.locator("a:visible", has_text="Sign in")
     expect(signin).to_have_count(1)
     expect(signin).to_have_attribute("href", "/login?next=%2Fpage%2Fmain%2Findex")

@@ -19,7 +19,7 @@ A new wiki first asks for its first user's name and password: that user becomes 
 
 Open the wiki, type your user name or confirmed mail address and your **Password**, and click **Sign in**.
 
-Once signed in, the round button with your initial at the top right opens your user menu ([Top actions](navigation.md#top-actions)).
+Once signed in, the round button with your initial, at the foot of the sidebar (on a phone at the top right), opens your [user menu](navigation.md#the-user-menu).
 Its **Settings** has the tabs **Assistant**, **Password**, **Notifications**, **Groups** and **Spaces** (and **Usage** for admins).
 
 ### Notifications
@@ -524,7 +524,7 @@ Whoever runs the server sets this where Zonewiki is started (in `.env`, or as an
 Visitors see only the main space, and only while `everyone` is in it: never tasks, notes, private pages or the pages of other spaces.
 They can't upload, rename, delete or change a guide.
 Their edits are saved as "anonymous".
-A **Sign in** button at the top right lets users sign in as usual.
+A **Sign in** button at the foot of the sidebar, on a phone at the top right, lets users sign in as usual.
 
 > [!WARNING]
 > Everything shared is public then, with its whole history, and so is every uploaded file in the shared `_assets/` folder for whoever knows its name.
