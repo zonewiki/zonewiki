@@ -17,6 +17,7 @@ import pytest
 
 from tests import layout
 from tests import settings
+from tests.asked import AskedWiki, ask_all
 from tests.conftest import HOST, notes_zip, write_page
 
 REPO = Path(__file__).resolve().parent.parent
@@ -293,17 +294,57 @@ EXEMPT = {
 }
 
 
-@pytest.mark.parametrize("route,method,path,kwargs",
-                         [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
-def test_a_viewer_changes_nothing_shared(client, wiki, route, method, path, kwargs):
-    kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, heads = shared_state(wiki), roles_heads(wiki)
-    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert resp.status_code in (403, 404), resp.data.decode()[:300]
-    assert shared_state(wiki) == before, resp.data.decode()[:300]
-    assert roles_heads(wiki) == heads
+class CarolsWiki(AskedWiki):
+    """The wiki of make_wiki asked by carol, signed in or through her
+    assistant: a viewer (member None), who changes nothing of it, or a
+    member of the main space (AS_MEMBER), whose own folder is hers to
+    change."""
+
+    def __init__(self, member, client, path, monkeypatch):
+        self.member = member
+        members, user = AS_MEMBER[member] if member else (None, {"carol": {"role": "viewer"}})
+        super().__init__(client, make_wiki(client, path, monkeypatch, user, members))
+
+    def kept(self):
+        """The files and every space's HEAD (not_hers for a member)."""
+        state = shared_state(self.wiki)
+        heads = roles_heads(self.wiki, layout.own("carol") if self.member else None)
+        return {**(not_hers(state) if self.member else state), **{f"HEAD of {repo}": head for repo, head in heads.items()}}
+
+    def open(self, method, path, kwargs):
+        return super().open(method, fill(path, self.wiki), {k: v if callable(v) else fill(v, self.wiki) for k, v in kwargs.items()})
+
+    def ask(self, tool, args):
+        return mcp(self.client, tool, **fill(args, self.wiki))
+
+    def check_targets(self):
+        """The shared page, its change not committed, the shared tasks and
+        the comment are there, carol's own too unless the last probe
+        changed them, and she still reads the page."""
+        assert "main/plans.md" in shared_state(self.wiki) and "plans.md" in git(self.wiki / layout.MAIN, "diff", "--name-only")
+        there = "\n".join([*shared_state(self.wiki), *(data.decode(errors="replace") for data in shared_state(self.wiki).values())])
+        lost = [name for name, id in IDS.items() if id not in there and (name in ("task", "done", "comment") or self.as_built())]
+        assert not lost, f"lost: {lost}"
+        resp = self.open("GET", "/page/main/plans", {})
+        assert resp.status_code == 200 and "shared words, uncommitted" in resp.data.decode(), resp.status
+        assert "shared words, uncommitted" in self.ask("read_page", {"slug": "main/plans"})
 
 
+def ask_carol(member, table, tmp_path, probe_one, may_change=False):
+    """Asks every probe of WRITES or MCP_WRITES of a CarolsWiki (ask_all)."""
+    probes = [(f"{' '.join(probe[-3:-1])} {i}", probe[-3:]) for i, probe in enumerate(table)]
+    ask_all(probes, lambda *at: CarolsWiki(member, *at), tmp_path, probe_one, may_change)
+
+
+def test_a_viewer_changes_nothing_shared(tmp_path):
+    def changes_nothing(at, method, path, kwargs):
+        resp = at.open(method, path, kwargs)
+        assert resp.status_code in (403, 404), resp.data.decode()[:300]
+        at.check_unchanged(resp.data.decode()[:300])
+    ask_carol(None, WRITES, tmp_path, changes_nothing)
+
+
+# Tool, arguments: the same through carol's assistant.
 MCP_WRITES = [
     ("write_page", {"slug": "main/plans", "content": "# Carol\n", "overwrite": True}),
     ("write_page", {"slug": "main/carols-shared", "content": "# Carol\n"}),
@@ -348,11 +389,12 @@ MCP_WRITES = [
 ]
 
 
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
-def test_a_viewers_assistant_changes_nothing_shared(client, wiki, tool, args):
-    before = shared_state(wiki)
-    text = mcp(client, tool, **fill(args, wiki))
-    assert READ_ONLY in text and shared_state(wiki) == before, text
+def test_a_viewers_assistant_changes_nothing_shared(tmp_path):
+    def changes_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        assert READ_ONLY in text, text
+        at.check_unchanged(text)
+    ask_carol(None, MCP_WRITES, tmp_path, changes_nothing)
 
 
 # ── One who reads the main space, and one who writes there through a group ──
@@ -386,50 +428,38 @@ def shared_commits(wiki, heads):
     return sorted(rel for rel, head in roles_heads(wiki, layout.own("carol")).items() if heads.get(rel, "new") != head)
 
 
-@pytest.mark.parametrize("member", ["reads"], indirect=True)
-@pytest.mark.parametrize("route,method,path,kwargs",
-                         [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
-def test_who_reads_the_main_space_changes_nothing_of_it(client, member, route, method, path, kwargs):
+def test_who_reads_the_main_space_changes_nothing_of_it(tmp_path):
     """Every write a viewer is refused, by carol who reads the main space
     through everyone:reads: nothing outside her own folder changes, and
     nothing there is committed (what is hers alone she still writes)."""
-    wiki = member
-    kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
-    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert resp.status_code < 500, resp.data.decode()[:300]
-    assert not_hers(shared_state(wiki)) == before, resp.data.decode()[:300]
-    assert shared_commits(wiki, heads) == []
+    def changes_nothing(at, method, path, kwargs):
+        resp = at.open(method, path, kwargs)
+        assert resp.status_code < 500, resp.data.decode()[:300]
+        at.check_unchanged(resp.data.decode()[:300])
+    ask_carol("reads", WRITES, tmp_path, changes_nothing)
 
 
-@pytest.mark.parametrize("member", ["reads"], indirect=True)
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
-def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(client, member, tool, args):
-    wiki = member
-    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
-    text = mcp(client, tool, **fill(args, wiki))
-    assert not_hers(shared_state(wiki)) == before, text
-    assert shared_commits(wiki, heads) == [], text
+def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(tmp_path):
+    def changes_nothing(at, tool, args):
+        at.check_unchanged(at.ask(tool, args))
+    ask_carol("reads", MCP_WRITES, tmp_path, changes_nothing)
 
 
-@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
-@pytest.mark.parametrize("route,method,path,kwargs",
-                         [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
-def test_who_also_writes_through_a_group_is_never_held_to_reading(client, member, route, method, path, kwargs):
+def test_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path):
     """The same writes by carol who reads the main space and writes there
     through crew: the highest role wins, so no answer refuses her as one
     who reads it alone (what refuses her does so for its own reasons)."""
-    wiki = member
-    kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert READS_ALONE not in resp.data.decode(), resp.data.decode()[:300]
+    def not_held(at, method, path, kwargs):
+        resp = at.open(method, path, kwargs)
+        assert READS_ALONE not in resp.data.decode(), resp.data.decode()[:300]
+    ask_carol("reads-and-writes", WRITES, tmp_path, not_held, may_change=True)
 
 
-@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
-def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(client, member, tool, args):
-    text = mcp(client, tool, **fill(args, member))
-    assert READS_ALONE not in text, text
+def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path):
+    def not_held(at, tool, args):
+        text = at.ask(tool, args)
+        assert READS_ALONE not in text, text
+    ask_carol("reads-and-writes", MCP_WRITES, tmp_path, not_held, may_change=True)
 
 
 @pytest.mark.parametrize("member", ["reads"], indirect=True)
