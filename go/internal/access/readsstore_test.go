@@ -78,8 +78,8 @@ func TestReadsStoreFollowsTheSettings(t *testing.T) {
 	}
 }
 
-// A wiki of one store, or kept in another store, has no store anyone reads
-// whole. Not parallel: the opener is the process's.
+// A wiki kept in another store has no store anyone reads whole, nor is the
+// wiki's whole folder ("") or one of no space such a store. Not parallel: the opener is the process's.
 func TestReadsStoreOnlyWithARepositoryPerSpace(t *testing.T) {
 	ac := cloneJudgeAccess(t)
 	before := store.OpenerInUse()
@@ -91,10 +91,9 @@ func TestReadsStoreOnlyWithARepositoryPerSpace(t *testing.T) {
 		t.Error("kept in another store, alice reads dev whole")
 	}
 	store.UseStore(before)
-	ac.SplitStores(place.OneStore, []storage.StoreKey{"", "main", "spaces/dev"})
-	for _, key := range []storage.StoreKey{"", "main", "spaces/dev", "dev"} {
+	for _, key := range []storage.StoreKey{"", "spaces/dev", "Dev"} {
 		if ac.PastSeer(AsUser("alice")).ReadsStore(key) {
-			t.Errorf("one store, alice reads %q whole", key)
+			t.Errorf("no space's store, alice reads %q whole", key)
 		}
 	}
 }

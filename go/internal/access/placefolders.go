@@ -114,7 +114,7 @@ func (ac *Access) FolderLies(folders ...string) bool {
 // gone, what a user taken out of the settings by hand left, any stray
 // entry (the store's StorePlaceOnDisk: there, notFolder, or an error where it can't
 // be told). Nothing for any other folder, whose store answers, and for a
-// wiki kept whole (the one store "": OneStore, SQLite), no folder on the
+// wiki kept whole (the one store "": SQLite), no folder on the
 // disk being a space's there. A git wiki whose pages can't be opened
 // names "" too: the store, asked, tells it by its error.
 func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) {
@@ -128,9 +128,8 @@ func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) 
 // place that none of the wiki's stores is kept at or below, so the disk is
 // asked what lies there; the store's error where the pages can't be opened.
 func (ac *Access) noStoreKeeps(folder string) (bool, error) {
-	l := ac.Layout()
-	ofUser, ok := l.PrivateStoresFolder(path.Base(folder))
-	if l != place.SpaceStores || !place.IsStoreKey(folder) && (!ok || ofUser != folder) {
+	ofUser, ok := ac.Layout().PrivateStoresFolder(path.Base(folder))
+	if !place.IsStoreKey(folder) && (!ok || ofUser != folder) {
 		return false, nil
 	}
 	keys := ac.HistoryKeys()

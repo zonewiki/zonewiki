@@ -47,8 +47,7 @@ func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
 	check("SpaceStores again", spaced)
 }
 
-// _tasks/ at the top is the shared owner's under OneStore alone: under
-// SpaceStores it is no one's, and main/_tasks/ is shared; at the task
+// _tasks/ at the top is no one's, and main/_tasks/ is shared; at the task
 // store (FileOwner, ListsOwner), and at the file rule.
 func TestLayoutRulesTopTasksAreMainsFolders(t *testing.T) {
 	ac := placeSpacedAccess(t)
@@ -73,21 +72,6 @@ func TestLayoutRulesTopTasksAreMainsFolders(t *testing.T) {
 	}
 	if o, ok := ac.TaskFiles.FileOwner("dev/_tasks/tasks.json"); !ok || o != taskmodel.SpaceOwner("dev") {
 		t.Errorf("dev's task file: %q %v", o, ok)
-	}
-	ac.SplitStores(place.OneStore, nil)
-	for _, rel := range []string{"_tasks/tasks.json", "_tasks/lists.json"} {
-		file, fok := ac.TaskFiles.FileOwner(rel)
-		list, lok := ac.TaskFiles.ListsOwner(rel)
-		if !(fok && file == shared || lok && list == shared) || !rules.FileOK(rel) {
-			t.Errorf("OneStore: %q isn't the shared owner's", rel)
-		}
-	}
-	for _, rel := range []string{"main/_tasks/tasks.json", "/_tasks/tasks.json", "/_tasks/lists.json", "spaces/~/_tasks/tasks.json"} {
-		_, fok := ac.TaskFiles.FileOwner(rel)
-		_, lok := ac.TaskFiles.ListsOwner(rel)
-		if fok || lok || rules.FileOK(rel) {
-			t.Errorf("OneStore: %q has an owner", rel)
-		}
 	}
 }
 

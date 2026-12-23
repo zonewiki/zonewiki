@@ -2,7 +2,6 @@ package access
 
 import (
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -55,19 +54,6 @@ func TestOddNameOwnFilesReadWhole(t *testing.T) {
 		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s: %q, seeing %q: %q, want %q", c.who, c.msg, c.seen, got, c.want)
 		}
-	}
-}
-
-// On format 3's paths a name its reader doesn't see ends its line too.
-func TestOddNameOnOneStoresPaths(t *testing.T) {
-	ac := placeSpacedAccess(t)
-	ac.SplitStores(place.OneStore, []storage.StoreKey{""})
-	msg := "Append to plans: Taken from spaces/dev/Plan (wombat), and more"
-	if got := ac.HideNames(AsUser("bob"), msg+"\n\nWhy: plans", nil); got != "Append to plans: Taken from a group's page\n\nWhy: plans" {
-		t.Errorf("bob: %q", got)
-	}
-	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
-		t.Errorf("alice: %q", got)
 	}
 }
 

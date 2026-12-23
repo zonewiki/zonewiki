@@ -225,8 +225,8 @@ func TestGuideSpacedNoLayoutForgetsAndRefuses(t *testing.T) {
 
 // Under SpaceStores, where the wiki's guide's reading failed, writesUnread
 // itself refuses alice (a main writer who is no admin) every spelling of
-// a main page no store holds as spelled (unclean, another case, no one's)
-// and any page under a layout that is neither, not only because PlaceOf
+// a main page no store holds as spelled (unclean, another case, no one's),
+// not only because PlaceOf
 // reads it as no one's (asked with the place main's, as a PlaceOf that
 // folded would answer); dev's page and her own stay hers to write.
 func TestGuideSpacedUnreadRefusesUncleanSpellings(t *testing.T) {
@@ -247,9 +247,5 @@ func TestGuideSpacedUnreadRefusesUncleanSpellings(t *testing.T) {
 		if !ac.writesUnread(slug, ac.PlaceOf(slug), alice) {
 			t.Errorf("%s: refused, outside the main space's folder", slug)
 		}
-	}
-	ac.SplitStores(place.StoreLayout(99), nil)
-	if ac.writesUnread("dev/x", ac.PlaceOf("dev/x"), alice) {
-		t.Error("dev/x written under a layout that is neither, the guide's reading unread")
 	}
 }

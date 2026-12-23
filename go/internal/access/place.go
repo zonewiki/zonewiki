@@ -1,13 +1,12 @@
 // Which place a path is, with the wiki's users and spaces (docs/spec/users.md):
-// a folder in spaces/ is one user's (spaces/~/<user>/, which
-// only that user sees) or a made space's (spaces/<name>/, which whoever its
-// file's member list takes in sees: a group's folder is the space of its
-// name), and anything outside spaces/ is everyone's; what else lies under
-// spaces/ (a page in spaces/ itself, a folder of no user, of no space's
-// name) is no one's; private/ and groups/ at the top, where Zonewiki 0.7
-// kept a user's and a group's pages, are main-space folders as any other.
-// A wiki not named yet has no users: what is in spaces/ is no one's there,
-// as a folder of no user is. What a place is, its kinds and where it keeps
+// each space is a folder (place.StoreOf's stores): main/ is everyone's,
+// <name>/ a made space's (which whoever its file's member list takes in
+// sees: a group's folder is the space of its name), ~/<user>/home/ one
+// user's, which only that user sees, and ~/<user>/<name>/ their private
+// space of that name. A path is read as spelled, and what is in no store's
+// folder, or in one of no user or space there is, is no one's, never the
+// main space's. A wiki not named yet has no users: what is in ~/ is no
+// one's there. What a place is, its kinds and where it keeps
 // what is its, which doesn't depend on the wiki, are package place's (Place,
 // StoreLayout.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
 // wiki's names in placealias.go); here a place is found for a path, an
@@ -45,9 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -58,109 +55,48 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// SpacesFolderKey: the watch key is spaces/ itself or spaces/~/ (holdsFolders):
-// no one's place, whose watch lists only what its user sees below it.
-// The watch keys are today's layout's (6e moves them), so it asks today's
-// reading (holdsFoldersOneStore), not the wiki's layout.
+// SpacesFolderKey: the watch key is spaces/ itself (in any case) or
+// spaces/~/: no one's place, whose watch lists only what its user sees
+// below it. A watch key is spelled as an address is (spaces/…), not as
+// the folders lie.
 func SpacesFolderKey(key string) bool {
 	folder, ok := strings.CutSuffix(key, "/")
-	return ok && holdsFoldersOneStore(folder)
+	dir, rest, below := strings.Cut(folder, "/")
+	return ok && strings.EqualFold(dir, place.SpacesDir) && (!below || rest == place.UserMark)
 }
 
 // mainPagesScope: the store's scope of the main space's pages
-// (WalkMainPages) under the wiki's layout: under OneStore the whole wiki
-// but spaces/, which it doesn't go into (one spelled in another case is
-// left out by its pages, holdsFolders); under SpaceStores main's folder
-// (MainFolder), nothing beside it. A layout that is neither: the zero
-// Scope, no page.
-func (ac *Access) mainPagesScope() storage.Scope {
-	switch l := ac.Layout(); l {
-	case place.OneStore:
-		return storage.Whole().But(place.SpacesDir)
-	case place.SpaceStores:
-		return storage.Under(l.MainFolder())
-	}
-	return storage.Scope{}
-}
+// (WalkMainPages): main's folder (MainFolder), nothing beside it.
+func (ac *Access) mainPagesScope() storage.Scope { return storage.Under(ac.Layout().MainFolder()) }
 
-// holdsFolders: rel (slash-separated, cleaned) is a folder that holds
-// places' folders and is no place itself, where what is put straight in it
-// is no one's, so no folder a page may be put in, but walked, watched and
-// listed for the places below it: under OneStore spaces/ itself or the
-// users' folder in it, spaces/~, spaces in any case
-// (holdsFoldersOneStore); under SpaceStores, as spelled, the wiki's top
-// (""), ~ and ~/<user>, a name a user may have (spacedHoldsFolders). A
-// layout that is neither holds none.
+// holdsFolders: rel (slash-separated) is a folder that holds places'
+// folders and is no place itself, where what is put straight in it is no
+// one's, so no folder a page may be put in, but walked, watched and listed
+// for the places below it: as spelled, the wiki's top (""), ~ and
+// ~/<user>, a name UserNameRE takes ("~/Alice" holds no store StoreOf
+// reads, so it is no such folder).
 func (ac *Access) holdsFolders(rel string) bool {
-	switch ac.Layout() {
-	case place.OneStore:
-		return holdsFoldersOneStore(rel)
-	case place.SpaceStores:
-		return spacedHoldsFolders(rel)
-	}
-	return false
-}
-
-// spacedHoldsFolders: holdsFolders under SpaceStores: "", "~" and
-// "~/<user>" as spelled, with a name UserNameRE takes ("~/Alice" holds no
-// store StoreOf reads, so it is no such folder).
-func spacedHoldsFolders(rel string) bool {
 	user, mine := strings.CutPrefix(rel, place.UserMark+"/")
 	return rel == "" || rel == place.UserMark || mine && place.UserNameRE.MatchString(user)
 }
 
-// holdsFoldersOneStore: holdsFolders under OneStore, its body before the
-// layouts.
-func holdsFoldersOneStore(rel string) bool {
-	dir, rest, found := strings.Cut(rel, "/")
-	return strings.EqualFold(dir, place.SpacesDir) && (!found || rest == place.UserMark)
-}
-
 // SpaceTopByName: folder is a space's own folder or one above it by its
-// names alone: under OneStore the wiki's top, spaces, spaces/<name>,
-// spaces/~ and spaces/~/<name>, spelt as PlaceOf reads them (the top
-// folder as EqualFold folds it: spaceſ too); under SpaceStores, as
-// spelled, a folder that holds stores (holdsFolders: "", ~, ~/<user>) or
-// a store's own folder (main, dev, ~/alice/home, ~/alice/journal: a key
-// place.StoreOf reads back). Not by PlaceOf, which takes a folder of no
-// user for no one's: so what a door answers of it (Move folder…'s
-// refusal, SpaceTop) is alike whether the space or user is there or not.
-// A layout that is neither: false.
+// names alone, as spelled: a folder that holds stores (holdsFolders: "",
+// ~, ~/<user>) or a store's own folder (main, dev, ~/alice/home,
+// ~/alice/journal: a key place.StoreOf reads back). Not by PlaceOf, which
+// takes a folder of no user for no one's: so what a door answers of it
+// (Move folder…'s refusal, SpaceTop) is alike whether the space or user is
+// there or not.
 func (ac *Access) SpaceTopByName(folder string) bool {
-	switch ac.Layout() {
-	case place.OneStore:
-		return spaceTopByNameOneStore(folder)
-	case place.SpaceStores:
-		key, _, ok := place.StoreOf(place.SpaceStores, folder+"/x")
-		return spacedHoldsFolders(folder) || ok && key == folder
-	}
-	return false
-}
-
-// spaceTopByNameOneStore: SpaceTopByName under OneStore, its body before
-// the layouts.
-func spaceTopByNameOneStore(folder string) bool {
-	parts := strings.Split(folder, "/")
-	if place.OneStore.MainHolds(folder) {
-		return folder == place.OneStore.MainFolder()
-	}
-	if !strings.EqualFold(parts[0], place.SpacesDir) {
-		return false
-	}
-	return len(parts) <= 2 || len(parts) == 3 && parts[1] == place.UserMark
+	key, _, ok := place.StoreOf(ac.Layout(), folder+"/x")
+	return ac.holdsFolders(folder) || ok && key == folder
 }
 
 // privateTop: folder is a private space's own folder as PlaceOf finds
-// the space (PlaceAt): under OneStore spaces/~/<user>/<name>, in any case
-// it folds; under SpaceStores ~/<user>/<name> exactly as spelled (PlaceOf
-// folds no case there). A layout that is neither: false, as PlaceOf
-// answers no one's.
+// the space (PlaceAt): ~/<user>/<name> exactly as spelled.
 func (ac *Access) privateTop(folder string) bool {
-	p, l := ac.PlaceOf(folder+"/x"), ac.Layout()
-	if l == place.SpaceStores {
-		return p.Space != "" && l.LinkedFolder(p) == folder
-	}
-	return p.Space != "" && strings.EqualFold(l.LinkedFolder(p), folder)
+	p := ac.PlaceOf(folder + "/x")
+	return p.Space != "" && ac.Layout().LinkedFolder(p) == folder
 }
 
 // taskFilesOwner: whose folder the files of the task id are kept in: the
@@ -170,10 +106,10 @@ func (ac *Access) privateTop(folder string) bool {
 // deleted for good there). ok false while a task file can't be read
 // (FindStrict's error) and none that can has the task: it may be in the
 // one that can't, so whose they are can't be told, and they are no one's;
-// nor while the uploads' records can't be (UnsavedBy). Under a layout other than OneStore also
-// ok false while the task store keeps some owner's files elsewhere than
-// the layout's folder of that owner (taskStoreOnLayout): an absent task
-// there would read as a free id, its files main's.
+// nor while the uploads' records can't be (UnsavedBy); nor while the task
+// store keeps some owner's files elsewhere than the layout's folder of
+// that owner (taskStoreOnLayout): an absent task there would read as a
+// free id, its files main's.
 func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 	if !ac.taskStoreOnLayout() {
 		return Owner{}, false
@@ -195,14 +131,11 @@ func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 	return taskmodel.SharedOwner(), true
 }
 
-// taskStoreOnLayout: under OneStore true; else the task store's folder of
-// every owner it reads (EveryOwner) is the layout's (OwnerFolder), so a
-// task missing from its files is missing from the wiki.
+// taskStoreOnLayout: the task store's folder of every owner it reads
+// (EveryOwner) is the layout's (OwnerFolder), so a task missing from its
+// files is missing from the wiki.
 func (ac *Access) taskStoreOnLayout() bool {
 	l := ac.Layout()
-	if l == place.OneStore {
-		return true
-	}
 	for _, o := range ac.TaskFiles.EveryOwner() {
 		if ac.TaskFiles.Folder(o) != l.OwnerFolder(o) {
 			return false
@@ -211,10 +144,10 @@ func (ac *Access) taskStoreOnLayout() bool {
 	return true
 }
 
-// taskOwnerOnLayout: owner, ok false where under a layout other than
-// OneStore the task store's folder of it is not the layout's.
+// taskOwnerOnLayout: owner, ok false where the task store's folder of it
+// is not the layout's.
 func (ac *Access) taskOwnerOnLayout(owner Owner) (Owner, bool) {
-	if l := ac.Layout(); l != place.OneStore && ac.TaskFiles.Folder(owner) != l.OwnerFolder(owner) {
+	if ac.TaskFiles.Folder(owner) != ac.Layout().OwnerFolder(owner) {
 		return Owner{}, false
 	}
 	return owner, true
@@ -242,19 +175,19 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 
 // taskFilesKept: the folder of the uploads of the task id of owner under
 // l (TaskFilesFolder's _assets); ok false for an id that is no folder's
-// name, and under a layout other than OneStore for an owner no store
-// keeps (OwnerFolder's NoOwnersFolder: the visitor's, a private space
-// home's), which keeps none: never spaces/~/_tasks/files/<id>.
+// name, and for an owner no store keeps (OwnerFolder's NoOwnersFolder: the
+// visitor's, a private space home's), which keeps none: never
+// spaces/~/_tasks/files/<id>.
 func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
 	folder, named := l.TaskFilesFolder(owner, id)
-	if l != place.OneStore && l.OwnerFolder(owner) == place.NoOwnersFolder {
+	if l.OwnerFolder(owner) == place.NoOwnersFolder {
 		return "", false
 	}
 	return folder + "/_assets", named
 }
 
 // TaskFolderAnywhere: some space's folder holds files of the task id's
-// (anything at all under _tasks/files/<id> at the top or in spaces/*/, not
+// (anything at all under _tasks/files/<id> in a store's folder, not
 // only the uploads in its _assets the store serves: a file beside
 // _assets, in a folder in it, a dot file), as the file system spells it:
 // an id whose files are there, a deleted task's among them; and where the
@@ -321,85 +254,44 @@ func (ac *Access) taskFolderHeld(files storage.Files, id string) (bool, error) {
 }
 
 // TaskFilesFolders: every space's folder of tasks' files there may be,
-// relative to the wiki, as the file system spells them: of each folder
-// the store holds something in (foldersOnDisk). Under OneStore
-// _tasks/files at the top, spaces/<name>/_tasks/files and
-// spaces/~/<user>/_tasks/files; under SpaceStores <key>/_tasks/files of
-// each store's folder (main, dev, ~/alice/home, ~/alice/journal), main's
-// whether or not it holds a file (as the top's under OneStore: a link
-// alone in it is none, and hides nothing), none at the top. With an error where those can't be listed (those found so far
-// then). Under SpaceStores listed from the router (foldersOnDisk): a
-// store a rescan dropped from the table (a space without its file, a user
-// removed) is not among them, nor its task files.
+// relative to the wiki: <key>/_tasks/files of each store's folder that
+// holds something (foldersOnDisk: main, dev, ~/alice/home,
+// ~/alice/journal), main's whether or not it holds a file (a link alone in
+// it is none, and hides nothing), none at the top. With an error where
+// those can't be listed (those found so far then). A store a rescan
+// dropped from the table (a space without its file, a user removed) is not
+// among them, nor its task files.
 func (ac *Access) TaskFilesFolders() ([]string, error) {
-	var out []string
-	if ac.Layout() == place.OneStore {
-		out = append(out, place.TaskFilesDir)
-	}
 	folders, err := ac.foldersOnDisk()
-	if ac.Layout() == place.SpaceStores && !slices.Contains(folders, place.MainSpaceName) {
+	if !slices.Contains(folders, place.MainSpaceName) {
 		folders = append(folders, place.MainSpaceName)
 		slices.Sort(folders)
 	}
+	var out []string
 	for _, folder := range folders {
 		out = append(out, folder+"/"+place.TaskFilesDir)
 	}
 	return out, err
 }
 
-// foldersOnDisk: the folders of places that hold a file (the store's
-// Folders: a folder holding nothing holds no task's files), relative to
-// the wiki, whoever's they are or not. Under OneStore those in spaces/
-// and in spaces/~/ as the file system spells them (spaces/dev,
-// spaces/~/alice), not spaces/~ itself; under SpaceStores the stores'
-// folders (spacedStoreFolders). An error where one of the folders listed
-// is there and can't be listed: never "none". A layout that is neither:
-// none, and the error. Under SpaceStores listed from the router, not the
-// disk (StrayPrivate's StoreFoldersOnDisk): a store a rescan dropped from
-// the table is not seen, and could not be read through the router anyway.
-func (ac *Access) foldersOnDisk() ([]string, error) {
-	switch ac.Layout() {
-	case place.OneStore:
-	case place.SpaceStores:
-		return ac.spacedStoreFolders()
-	default:
-		return nil, errNoLayout
-	}
-	var out []string
-	for _, dir := range []string{place.SpacesDir, place.UsersDir} {
-		folders, err := ac.wikiPages().Folders(context.Background(), dir)
-		if err != nil {
-			return out, fmt.Errorf("%s/ can't be listed: %w", dir, err)
-		}
-		for _, f := range folders {
-			if f != place.UsersDir {
-				out = append(out, f)
-			}
-		}
-	}
-	slices.Sort(out)
-	return out, nil
-}
-
-// errNoLayout: a listing of places' folders under a layout that is
-// neither OneStore nor SpaceStores, which knows none: never "none".
-var errNoLayout = errors.New("the wiki's layout of stores is none known: its folders can't be listed")
-
-// spacedStoreFolders: foldersOnDisk under SpaceStores: the folders of the
-// stores that hold something, through the router's Folders alone (never
-// the disk): main and the made spaces' at the top, and in ~ each user's
-// folder's spaces (~/alice/home, ~/alice/journal), A–Z, as spelled. A
-// name there that is no store's folder (StoreOf's key) is left out. Any
+// foldersOnDisk: the folders of the stores that hold a file (a folder
+// holding nothing holds no task's files), relative to the wiki, whoever's
+// they are or not, through the router's Folders alone, never the disk
+// (StrayPrivate's StoreFoldersOnDisk): main and the made spaces' at the
+// top, and in ~ each user's folder's spaces (~/alice/home,
+// ~/alice/journal), A–Z, as spelled. A name there that is no store's
+// folder (StoreOf's key) is left out; a store a rescan dropped from the
+// table is not seen, and could not be read through the router anyway. Any
 // listing's error is the error, with what was found: never "none".
-func (ac *Access) spacedStoreFolders() ([]string, error) {
+func (ac *Access) foldersOnDisk() ([]string, error) {
 	var out []string
-	err := ac.spacedListFolders("", func(folder string) error {
+	err := ac.listFolders("", func(folder string) error {
 		if folder != place.UserMark {
 			out = appendStoreFolder(out, folder)
 			return nil
 		}
-		return ac.spacedListFolders(folder, func(user string) error {
-			return ac.spacedListFolders(user, func(space string) error {
+		return ac.listFolders(folder, func(user string) error {
+			return ac.listFolders(user, func(space string) error {
 				out = appendStoreFolder(out, space)
 				return nil
 			})
@@ -409,8 +301,13 @@ func (ac *Access) spacedStoreFolders() ([]string, error) {
 	return out, err
 }
 
-// appendStoreFolder: out with folder where it is a store's folder under
-// SpaceStores (StoreOf reads it back as its key).
+// errNoLayout: a listing of places' folders under a layout that is
+// neither OneStore nor SpaceStores, which knows none: never "none"
+// (StraySpaces).
+var errNoLayout = errors.New("the wiki's layout of stores is none known: its folders can't be listed")
+
+// appendStoreFolder: out with folder where it is a store's folder
+// (StoreOf reads it back as its key).
 func appendStoreFolder(out []string, folder string) []string {
 	if key, _, ok := place.StoreOf(place.SpaceStores, folder+"/x"); ok && key == folder {
 		return append(out, folder)
@@ -418,10 +315,10 @@ func appendStoreFolder(out []string, folder string) []string {
 	return out
 }
 
-// spacedListFolders: each folder the router's Folders lists directly in
+// listFolders: each folder the router's Folders lists directly in
 // under handed to each, A–Z; the listing's error, or the first each
 // returns, ends it and is the error (with "under/ can't be listed").
-func (ac *Access) spacedListFolders(under string, each func(string) error) error {
+func (ac *Access) listFolders(under string, each func(string) error) error {
 	folders, err := ac.wikiPages().Folders(context.Background(), under)
 	if err != nil {
 		return fmt.Errorf("%s can't be listed: %w", cmp.Or(under, "the wiki's top"), err)
@@ -436,23 +333,14 @@ func (ac *Access) spacedListFolders(under string, each func(string) error) error
 }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
-// the made space's of that name (SpaceName), anything else in spaces/ no
-// one's (spaces/~ and what lies straight in it, a folder of no user, a
-// name starting with "~" as spaces/~alice/), and so is spaces itself,
-// the rest everyone's (private/ and groups/ too). A space's folder is its space's whether
-// or not its list takes anyone in, or there is a file of it: so what is
-// shared never depends on who is in which space, and emptying a list
-// publishes nothing. The users' folders are in spaces/~/, a name no
-// space's starts with, so spaces/alice/ is the space alice's, never the
-// user's. It is judged as SafePath
-// opens it, cleaned ("spaces/~/bob/../alice/x" is alice's), and in any
-// case: where file names don't tell case apart, "Spaces/~/Alice" is
-// spaces/~/alice, and so is "SPACES" or "ſpaces" (ſ is an s to a
-// case-insensitive volume, which folds case as EqualFold does). The names
-// below are folded so too (place.FoldName), as the store's Taken compares
-// a name taken: "spaces/Kiln" is kiln's, "spaces/lİft" no one's, never
-// lift's, as strings.ToLower would have it.
+// relative to the wiki), as SpaceStoresPlaceOf reads it with the settings
+// of the time, the wiki's guide (AGENTS.md and what it pulls in) apart
+// (OfGuide). A made space's folder is its space's whether or not its list
+// takes anyone in, or there is a file of it: so what is shared never
+// depends on who is in which space, and emptying a list publishes nothing.
+// The users' folders are in ~/, a name no space has, so alice/ is the
+// space alice's, never the user's. No rel is cleaned and no case folded:
+// "Main/x" and "main//x" are no one's.
 func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
@@ -472,22 +360,13 @@ func (ac *Access) PlaceIn(folder string) place.Place {
 	return ac.placeApart(folder + "/page") // not cleaned: an unclean one is no one's
 }
 
-// placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls), under
-// the wiki's layout of the time (ac.Layout(), read on every call): today's
-// reading (placeOfOneStore) or a space's store's (placeOfSpaced). A layout
-// that is neither is no one's, never the main space's.
+// placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
 func (ac *Access) placeOf(rel string, pulls bool) place.Place {
-	switch ac.Layout() {
-	case place.OneStore:
-		return ac.placeOfOneStore(rel, pulls)
-	case place.SpaceStores:
-		return ac.placeOfSpaced(ac.Settings(), rel, pulls)
-	}
-	return place.Place{Kind: place.OfNoOne}
+	return ac.placeOfSpaced(ac.Settings(), rel, pulls)
 }
 
-// placeOfSpaced: placeOf under SpaceStores (design-R7 section 2):
-// SpaceStoresPlaceOf's reading under the settings s, but for a page of
+// placeOfSpaced: placeOf (design-R7 section 2): SpaceStoresPlaceOf's
+// reading under the settings s, but for a page of
 // main's that is the wiki's guide's (wikiGuide, its pulls counted or not).
 // s: the settings of the time (placeOf), or those a judgement was put
 // under (storePlace).
@@ -507,10 +386,9 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 	return p
 }
 
-// SpaceStoresPlaceOf: the place of rel under SpaceStores as PlaceOf reads
-// it with the settings s, but for the wiki's guide, which it reads as the
-// main space's (Everyone), as OneStorePlaceOf does under OneStore: the rel
-// read as spelled, somebody's only where it is clean and in a store
+// SpaceStoresPlaceOf: the place of rel as PlaceOf reads it with the
+// settings s, but for the wiki's guide, which it reads as the main space's
+// (Everyone): the rel read as spelled, somebody's only where it is clean and in a store
 // (spacedStore), the place then the store's owner's (FolderOwner of its
 // key): main's everyone's, a made space's that space's, ~/<user>/home a
 // user's personal space, ~/<user>/<name> a private space where the book
@@ -551,75 +429,14 @@ func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
 // mayBeMains: the page file (slash-separated, from the wiki, with .md),
 // in its place p, may be one the wiki's guide pulls in, as far as a
 // failed reading of it refuses a write (writesUnread): where it may pull
-// one in (guidePullable); under any layout but OneStore also every file
-// not shown to lie in a someone's store: unclean (main/a/../notes.md,
-// main//notes.md), of no one's place (Main/notes.md, which a volume that
-// folds reads as main's), and any file under a layout that is neither. So it fails closed by itself, never
-// only because PlaceOf reads such a file as no one's.
+// one in (guidePullable), and every file not shown to lie in a someone's
+// store: unclean (main/a/../notes.md, main//notes.md), or of no one's
+// place (Main/notes.md, which a volume that folds reads as main's). So it
+// fails closed by itself, never only because PlaceOf reads such a file as
+// no one's.
 func mayBeMains(l place.StoreLayout, file string, p place.Place) bool {
-	if l == place.OneStore {
-		return guidePullable(l, file)
-	}
 	_, _, ok := place.SpacedStore(file)
-	return l != place.SpaceStores || !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
-}
-
-// placeOfOneStore: placeOf under OneStore: the wiki's guide where the
-// rel is in the main space's folder and the guide (wikiGuide), else
-// OneStorePlaceOf's reading with the settings of the time.
-func (ac *Access) placeOfOneStore(rel string, pulls bool) place.Place {
-	s := ac.Settings()
-	clean := path.Clean(rel)
-	dir, found := oneStoreTop(clean)
-	if s != nil && place.OneStore.MainHolds(dir) && ac.wikiGuide(clean, dir, found, pulls) {
-		return place.Place{Kind: place.OfGuide}
-	}
-	return OneStorePlaceOf(s, rel)
-}
-
-// oneStoreTop: the first name of the cleaned rel clean, without .md where
-// it is all of it (the page of that name, as git names its file), and
-// whether more follows.
-func oneStoreTop(clean string) (dir string, found bool) {
-	dir, _, found = strings.Cut(clean, "/")
-	if !found {
-		dir = strings.TrimSuffix(dir, ".md")
-	}
-	return dir, found
-}
-
-// OneStorePlaceOf: the place of rel (slash-separated, relative to the
-// wiki) under OneStore as PlaceOf reads it with the settings s, but for
-// the wiki's guide, which it reads as the main space's (Everyone): cleaned
-// and its folders' names folded (PlaceOf), a user's folder theirs only
-// where s has the user, a private space's only where s's space book has
-// its file (PrivateIn), else that user's personal space. No one's for nil
-// settings, so nothing reads as the main space's before they load. Free of
-// an Access, so that the format (internal/reformat) reads a wiki's old
-// layout with the very reading of a running wiki.
-func OneStorePlaceOf(s *people.Settings, rel string) place.Place {
-	if s == nil {
-		return place.Place{Kind: place.OfNoOne}
-	}
-	dir, found := oneStoreTop(path.Clean(rel))
-	switch {
-	case place.OneStore.MainHolds(dir):
-		return place.Everyone()
-	case !strings.EqualFold(dir, place.SpacesDir) || !found:
-		return place.Place{Kind: place.OfNoOne} // in no space's folder, or spaces itself
-	}
-	_, rest, _ := strings.Cut(path.Clean(rel), "/")
-	name, after, inside := strings.Cut(place.FoldName(rest), "/")
-	user, below, in := strings.Cut(after, "/")
-	switch {
-	case !inside:
-		return place.Place{Kind: place.OfNoOne}
-	case name == place.UserMark && in && user != "" && s.Users[user] != nil:
-		return place.Place{Kind: place.OfUser, Name: user, Space: s.Spaces().PrivateIn(user, below)}
-	case !strings.HasPrefix(name, place.UserMark):
-		return SpacePlace(name)
-	}
-	return place.Place{Kind: place.OfNoOne}
+	return !ok || p.Kind == place.OfNoOne || guidePullable(l, file)
 }
 
 // SpacesKept: the spaces the settings s keep, whatever lies on disk: the
@@ -658,8 +475,8 @@ func SpaceFilesUnread(s *people.Settings) []string {
 	return s.Spaces().Unreadable()
 }
 
-// wikiGuide: the path clean (its path from the wiki: cleaned under
-// OneStore, as spelled and clean under SpaceStores; dir its first name in
+// wikiGuide: the path clean (its path from the wiki, as spelled and clean;
+// dir its first name in
 // the main space's folder, without .md where it is all of it, found: there
 // is more) in the main space's folder is the wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
 // CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
@@ -695,7 +512,7 @@ func pullableIn(rel string) bool {
 }
 
 // SpacePlace: the place of the made space name, whose folder is
-// spaces/<name>/: who is in it is what its file says, and with no file no
+// <name>/: who is in it is what its file says, and with no file no
 // one; no one's for a name no space can have (SpaceName).
 func SpacePlace(name string) place.Place {
 	if place.SpaceName(name) {
@@ -706,105 +523,32 @@ func SpacePlace(name string) place.Place {
 
 // KeptNowhere: what nothing can be kept at rel (slash-separated,
 // relative to the wiki), by its name alone, whoever asks and whoever the
-// users are: the name spaces itself (a page or a file of that name at the
-// top, never in it), in any case as PlaceOf reads it. Not a path in
-// spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
-// a user's depends on who the users are, which a refusal doesn't tell.
-// Under SpaceStores every rel no store holds as spelled (spacedStore: at
-// the top, in no store's folder, unclean, a folded case), "~/ghost/home/x"
-// not. Under a layout that is neither, every rel.
+// users are: every rel no store holds as spelled (place.SpacedStore: at
+// the top, in no store's folder, unclean, a folded case). Not one that is
+// no one's in a store's folder (~/ghost/home/x): whether that is a user's
+// depends on who the users are, which a refusal doesn't tell.
 func (ac *Access) KeptNowhere(rel string) bool {
-	if ac.Settings() == nil {
-		return false
-	}
-	switch ac.Layout() {
-	case place.OneStore:
-	case place.SpaceStores:
-		_, _, ok := place.SpacedStore(rel)
-		return !ok
-	default:
-		return true
-	}
-	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	return !found && !place.OneStore.MainHolds(strings.TrimSuffix(dir, ".md"))
+	_, _, ok := place.SpacedStore(rel)
+	return ac.Settings() != nil && !ok
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
-// rel (a file as git names it, or a slug): PlaceOf's, but what the history
-// holds in spaces/ is read in any ASCII case alone, as git's icase pathspec
-// finds a folder for the name checks (FolderHasHistory), a user's (~) and a
-// group's folder alike: a letter only Unicode folds to one of theirs (the
-// Kelvin sign, ſ) makes the path no one's, so no name check misses what is
-// read here, where PlaceOf, for what is on disk, folds every case; spaces/
-// itself no one's. A path anywhere else, in private/ and groups/ too, is
-// read as any main-space path: PlaceOf's. Cleaned. For the doors that read
-// the past alone (CanSeeInHistory). Under SpaceStores read as spelled
-// (historyPlaceOfSpaced); under a layout that is neither, no one's.
+// rel (a file as git names it, or a slug): as PlaceOf reads the rel (as
+// spelled, a failed step no one's), but in a user's store
+// (~/<user>/home, ~/<user>/<name>) the user's place without its Space: the
+// past of a private space is its user's only while its file is there and
+// it is open (PrivateSpace), and keeps its Space only while the home
+// itself is going (SpaceGoneIn), which no one sees then; without its file,
+// closed, or where that can't be told, it is no one's, as its pages are. A
+// user the settings don't have, no one's. For the doors that read the past
+// alone (CanSeeInHistory).
 func (ac *Access) HistoryPlaceOf(rel string) place.Place {
-	switch ac.Layout() {
-	case place.OneStore:
-	case place.SpaceStores:
-		return ac.historyPlaceOfSpaced(rel)
-	default:
-		return place.Place{Kind: place.OfNoOne}
-	}
-	s := ac.Settings()
-	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
-	name, after, inside := strings.Cut(place.ASCIILower(rest), "/")
-	user, _, in := strings.Cut(after, "/")
-	switch {
-	case s == nil: // no settings yet: no one's, as PlaceOf says then
-		return place.Place{Kind: place.OfNoOne}
-	case place.ASCIILower(dir) == place.SpacesDir && !inside:
-		return place.Place{Kind: place.OfNoOne}
-	case place.ASCIILower(dir) == place.SpacesDir && name == place.UserMark && in && place.UserNameRE.MatchString(user) && s.Users[user] != nil:
-		return place.Place{Kind: place.OfUser, Name: user}
-	case place.ASCIILower(dir) == place.SpacesDir && place.GroupNameRE.MatchString(name):
-		return SpacePlace(name)
-	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
-		return place.Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
-	case place.OneStore.MainHolds(dir):
-		return ac.PlaceOf(rel)
-	}
-	return place.Place{Kind: place.OfNoOne}
-}
-
-// OnePast: files at a and at b (as git names them) are in one place as
-// the history reads it (HistoryPlaceOf), the wiki's guide counted as the
-// main space's (whose people find it, and each version is still asked of
-// its own path): a rename between them is one a page's history follows,
-// one between two places a move to another space, where its history
-// starts (GitLog). Under SpaceStores also only within one store (equal
-// StoreOf keys, as spelled): ~/alice/home and ~/alice/journal are both
-// alice's to the history, but two stores, two histories; a rel no store
-// holds is in no one past with anything (false: the history starts
-// there, never followed across).
-func (ac *Access) OnePast(a, b string) bool {
-	if ac.Layout() == place.SpaceStores {
-		ka, _, oka := place.SpacedStore(a)
-		kb, _, okb := place.SpacedStore(b)
-		if !oka || !okb || ka != kb {
-			return false
-		}
-	}
-	return ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
-}
-
-// historyPlaceOfSpaced: HistoryPlaceOf under SpaceStores: as PlaceOf
-// reads the rel (placeOfSpaced, as spelled, a failed step no one's), but
-// in a user's store (~/<user>/home, ~/<user>/<name>) the user's place
-// without its Space, as for OneStore above: the past of a private space
-// is its user's only while its file is there and it is open
-// (PrivateSpace), and keeps its Space only while the home itself is going
-// (SpaceGoneIn), which no one sees then; without its file, closed, or where that can't be told,
-// it is no one's, as its pages are. A user the settings don't have, no one's.
-func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	s := ac.Settings()
 	key, _, ok := place.SpacedStore(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
-	owner, ok := place.SpaceStores.FolderOwner(key)
+	owner, ok := ac.Layout().FolderOwner(key)
 	if u, user := owner.User(); ok && user {
 		space, private := owner.Space()
 		if s.Users[u] == nil || private && !s.Spaces().PrivateSpace(u, space) {
@@ -819,14 +563,28 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	return ac.PlaceOf(rel)
 }
 
+// OnePast: files at a and at b (as git names them) are in one place as
+// the history reads it (HistoryPlaceOf), the wiki's guide counted as the
+// main space's (whose people find it, and each version is still asked of
+// its own path), and in one store (equal keys, as spelled): a rename
+// between them is one a page's history follows, one between two places a
+// move to another space, where its history starts (GitLog).
+// ~/alice/home and ~/alice/journal are both alice's to the history, but
+// two stores, two histories; a rel no store holds is in no one past with
+// anything (false: the history starts there, never followed across).
+func (ac *Access) OnePast(a, b string) bool {
+	ka, _, oka := place.SpacedStore(a)
+	kb, _, okb := place.SpacedStore(b)
+	return oka && okb && ka == kb && ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
+}
+
 // PlaceAt: the place whose folder (StoreLayout.LinkedFolder) is folder, exactly as it
-// is spelled: a user's ("spaces/~/alice", of a user there is) or a group's
-// ("spaces/dev", a name a group can have), as a route or a link names it.
+// is spelled: a user's ("~/alice/home", of a user there is) or a group's
+// ("dev", a name a group can have), as a route or a link names it.
 // ok false for any other folder (one that only folds to a place's,
-// "spaces/~/Alice"; of no user; everyone's; no one's), and the place then
+// "~/Alice/home"; of no user; everyone's; no one's), and the place then
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
-// wouldn't give. The folder is the layout's (LinkedFolder of
-// ac.Layout(): "dev", "~/alice/home" under SpaceStores).
+// wouldn't give.
 func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 	l := ac.Layout()
 	if p := ac.PlaceOf(folder + "/x"); l.LinkedFolder(p) != "" && l.LinkedFolder(p) == folder {
@@ -835,18 +593,18 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 	return place.Place{}, false
 }
 
-// storePlace: the place whose store's folder (place.StoreFolder) is key
-// under SpaceStores, read under the settings s as PlaceOf reads it
+// storePlace: the place whose store's folder (place.StoreFolder) is key,
+// read under the settings s as PlaceOf reads it
 // (placeOfSpaced), exactly as spelled: the main space's "main", a made
 // space's "dev", a user's "~/alice/home", a private space's
 // "~/alice/journal" while s has its file. ok false for any other key (one
 // that only folds to a place's, "Dev"; a path into a store; of no user;
-// no one's), under any other layout, and the place then no one's. Whether
+// no one's), and the place then no one's. Whether
 // key is a store at all is the store's table's to say (Repositories), not
 // this.
 func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Place, bool) {
 	l, folder := ac.Layout(), place.StoreFolder(string(key))
-	if l != place.SpaceStores || folder == "" {
+	if folder == "" {
 		return place.Place{}, false
 	}
 	p := ac.placeOfSpaced(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
@@ -888,24 +646,21 @@ func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool)
 }
 
 // addressedFolder: the folder of the space an address names (the
-// layout's AddressedFolder): false where it is no space's store under
-// SpaceStores ("main", "~alice/home", "Dev"), and there also for a name
-// ending in "/" ("~alice/" would read as ~/alice/home): OneStore's PlaceAt
-// refuses that spelling (spaces/~/alice/ is no place's folder), so it is
-// refused alike, never taken for another address.
+// layout's AddressedFolder): false where it is no space's store ("main",
+// "~alice/home", "Dev"), and for a name ending in "/" ("~alice/" would
+// read as ~/alice/home), never taken for another address.
 func (ac *Access) addressedFolder(name string) (string, bool) {
-	l := ac.Layout()
-	if l == place.SpaceStores && strings.HasSuffix(name, "/") {
+	if strings.HasSuffix(name, "/") {
 		return "", false
 	}
-	return l.AddressedFolder(name)
+	return ac.Layout().AddressedFolder(name)
 }
 
 // GroupPlace: the place of the group named group, as a route, a form or a
 // tool names it: its folder's (PlaceAt of SpaceFolder), when that is a
 // group's place. ok false for any other name, and the place no one's: a
 // name no group can have, and above all a personal space's ("~alice",
-// whose SpaceFolder spaces/~alice is no one's), which is never a group's.
+// which has no SpaceFolder), which is never a group's.
 func (ac *Access) GroupPlace(group string) (place.Place, bool) {
 	if p, ok := ac.PlaceAt(ac.Layout().SpaceFolder(group)); ok && p.Kind == place.OfSpace {
 		return p, true
@@ -914,30 +669,14 @@ func (ac *Access) GroupPlace(group string) (place.Place, bool) {
 }
 
 // ListsOwnerAt: whose lists a plain list name means on the page at path:
-// its place's (ListsOwner), but in a folder of a user's that may be a
-// private space the space book can't read (PrivateUnread) that space's,
-// whose lists no one reads while it can't (SeesTasksAt): no list, never
-// its user's own.
-//
-// Under SpaceStores a private space is its own store, never a folder of
-// the personal one, so the place alone says it; a path of no one's names
-// no one's lists (the zero Owner, which the task store refuses), never
-// the shared ones: a private space whose file is gone or can't be read is
-// no one's there (PlaceOf), and so are its lists.
+// its place's (ListsOwner). A path of no one's names no one's lists (the
+// zero Owner, which the task store refuses), never the shared ones: a
+// private space whose file is gone or can't be read is no one's
+// (PlaceOf), and so are its lists, never its user's own.
 func (ac *Access) ListsOwnerAt(path string) Owner {
 	p := ac.PlaceOf(path)
-	if ac.Layout() != place.OneStore { // SpaceStores; under a layout that is neither every path is no one's
-		if p.Kind == place.OfNoOne {
-			return Owner{}
-		}
-		return p.ListsOwner()
-	}
-	if p.Kind != place.OfUser || p.Space != "" {
-		return p.ListsOwner()
-	}
-	below, _ := strings.CutPrefix(place.FoldName(place.FoldTop(path)), place.OneStore.UserFolder(p.Name)+"/")
-	if space, unread := ac.Settings().Spaces().PrivateUnread(p.Name, below); unread {
-		return taskmodel.PrivateSpaceOwner(p.Name, space)
+	if p.Kind == place.OfNoOne {
+		return Owner{}
 	}
 	return p.ListsOwner()
 }
@@ -967,8 +706,7 @@ func (ac *Access) AddressedPlace(folder string) (place.Place, bool) {
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
 // (PlaceOf). The zero Owner's is no one's (OwnerFolder files it so). A
-// user's is labelled by the name alone, a user's or not: the visitor's
-// tasks (store.Visitor, no user in the settings) are their place's; so
+// user's is labelled by the name alone, a user's or not; so
 // one of a name no user has is seen only by an asker of that very name
 // (Sees), as a removed user's folder isn't (PlaceOf).
 func (ac *Access) OwnerPlace(owner Owner) place.Place {
@@ -978,8 +716,7 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	if g, ok := owner.Group(); ok {
 		return SpacePlace(g)
 	}
-	// The layout's OwnerFolder: under SpaceStores also the visitor's
-	// ("_visitor"), an "@" name and a private space home, which no store
+	// The layout's OwnerFolder: also the visitor's ("_visitor"), an "@" name and a private space home, which no store
 	// keeps, are no one's (the zero Place), never a user's.
 	if ac.Layout().OwnerFolder(owner) == place.NoOwnersFolder {
 		return place.Place{}
@@ -989,51 +726,17 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	return place.Place{Kind: place.OfUser, Name: u, Space: space}
 }
 
-// StrayPrivate: what lies in spaces/~/ outside every user's folder (seen
-// by no one), and in spaces/ under a name starting with "~" but the users'
-// folder, for a warning at start: the folder of a user who was removed, a
-// file so named, a folder spelled as no user's is (spaces/~alice/), or
-// spaces/~ itself as a file. What else lies in spaces/ that no one sees is
-// StraySpaces'. A wiki not named yet has no users: every folder in
-// spaces/~/ is listed. A folder that can't be listed (but isn't there) is
-// the error, with what was read. Under SpaceStores (spacedStrayPrivate)
-// what the router's stores hold in ~ and in each user's folder there.
-func (ac *Access) StrayPrivate() ([]string, error) {
-	switch ac.Layout() {
-	case place.OneStore:
-	case place.SpaceStores:
-		return ac.spacedStrayPrivate()
-	default:
-		return nil, errNoLayout
-	}
-	var stray []string
-	entries, err := ac.strayEntries(place.SpacesDir)
-	if err != nil {
-		return stray, err
-	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.name, place.UserMark) && (e.name != place.UserMark || !e.folder) {
-			stray = append(stray, place.OneStore.SpaceFolder(e.name))
-		}
-	}
-	entries, err = ac.strayEntries(place.UsersDir)
-	for _, e := range entries {
-		if !e.folder || ac.Settings().Users[place.FoldName(e.name)] == nil {
-			stray = append(stray, place.OneStore.UserFolder(e.name))
-		}
-	}
-	return stray, err
-}
-
-// spacedStrayPrivate: StrayPrivate under SpaceStores, as spelled, from
+// StrayPrivate: what lies in ~/ outside every user's folder (seen by no
+// one), for a warning at start: the folder of a name that is no user's
+// (~/ghost: one who was removed, one spelled as no user's is). Read from
 // what lies in ~ (strayEntries; never the router's table, which a rescan
-// leaves the strays out of): the folder of a name that is
-// no user's (~/ghost), as OneStore lists only folders of no user. A
-// user's spaces are never listed, a private space's store without its
-// file neither: an admin is told no user's private space names, and no
-// read of the space book is asked (none can fail into "nothing there").
-// A listing's error is the error, never "none stray".
-func (ac *Access) spacedStrayPrivate() ([]string, error) {
+// leaves the strays out of), as spelled. A wiki not named yet has no
+// users: every folder in ~/ is listed. A user's spaces are never listed, a
+// private space's store without its file neither: an admin is told no
+// user's private space names, and no read of the space book is asked (none
+// can fail into "nothing there"). A listing's error is the error, never
+// "none stray". What else lies there that no one sees is StraySpaces'.
+func (ac *Access) StrayPrivate() ([]string, error) {
 	entries, err := ac.strayEntries(place.UserMark)
 	if err != nil {
 		return nil, err
@@ -1054,31 +757,21 @@ type strayEntry struct {
 	folder bool
 }
 
-// strayEntries: what lies directly in the folder dir (slash-separated,
-// relative to the wiki: spaces, spaces/~), by name, A–Z, for StraySpaces
-// and StrayPrivate. Where the wiki is kept as files, os.ReadDir's (an
-// empty folder among them); in another store (store.OpenerInUse()), the
-// folders it holds something in (Folders: none the rules refuse, which
-// it never lands, as spaces/~alice) and the files lying directly there
-// (Files' Entries, whatever the rules say: a page as its file,
-// spaces/loose.md). A folder that isn't there is none; any other error,
-// a store that can't be opened among them, is the error (on disk with
-// what was read): never "none stray". Under SpaceStores on disk the
-// stores' folders alone, listed in the settings or not
-// (spacedStrayEntries): what lies outside every store's folder is no
-// store's to list.
+// strayEntries: what lies directly in the folder dir ("" the wiki's top,
+// ~), by name, A–Z, for StraySpaces and StrayPrivate. Where the wiki is
+// kept as files, the stores' folders on disk alone, listed in the settings
+// or not (strayFolders): what lies outside every store's folder is no
+// store's to list. In another store (store.OpenerInUse()), the folders it
+// holds something in (Folders: none the rules refuse, which it never
+// lands) and the files lying directly there (Files' Entries, whatever the
+// rules say: a page as its file). A folder that isn't there is none; any
+// other error, a store that can't be opened among them, is the error:
+// never "none stray".
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
-	var out []strayEntry
 	if store.OpenerInUse() == nil {
-		if ac.Layout() == place.SpaceStores {
-			return ac.spacedStrayEntries(dir)
-		}
-		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
-		for _, e := range entries {
-			out = append(out, strayEntry{e.Name(), e.IsDir()})
-		}
-		return out, err
+		return ac.strayFolders(dir)
 	}
+	var out []strayEntry
 	ctx := context.Background()
 	folders, err := ac.wikiPages().Folders(ctx, dir)
 	if err != nil {
@@ -1098,11 +791,10 @@ func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	return out, nil
 }
 
-// spacedStrayEntries: strayEntries under SpaceStores on disk, from the stores'
-// folders on disk (store's StoreFoldersOnDisk, listed or not): the first
-// name below dir ("" the wiki's top, ~) of each, a folder where something
+// strayFolders: strayEntries on disk, from the stores' folders there (store's StoreFoldersOnDisk, listed or not): the first
+// name below dir of each, a folder where something
 // lies below it, once each. A listing that fails is the error.
-func (ac *Access) spacedStrayEntries(dir string) ([]strayEntry, error) {
+func (ac *Access) strayFolders(dir string) ([]strayEntry, error) {
 	found, err := ac.StoreFoldersOnDisk()
 	if err != nil {
 		return nil, err
@@ -1121,65 +813,24 @@ func (ac *Access) spacedStrayEntries(dir string) ([]strayEntry, error) {
 	return slices.CompactFunc(out, func(a, b strayEntry) bool { return a.name == b.name }), nil
 }
 
-// readDirThere: os.ReadDir of dir, a folder that isn't there none; any
-// other error the error, with what was read.
-func readDirThere(dir string) ([]os.DirEntry, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
-	}
-	return entries, err
-}
-
-// madeSpaces: the names of the folders in spaces/ that are made spaces'
-// (SpaceName: not the users' folder, ~), A–Z, whatever the spaces' files
-// say: a folder with no file is a space, no one's. Where the wiki is kept
-// as files, those on disk (an empty one among them); in another store
-// (store.OpenerInUse()), those it holds something in (Folders), as no folder
-// is kept there but by what is in it. No spaces/ is none; one that can't
-// be listed, or a store that can't be opened, is the error, never none.
-// Under SpaceStores the made spaces' stores at the top that the router
-// lists (InSpaceFolder: not main, not ~), as spelled, whatever keeps the
-// wiki; a layout that is neither: the error.
+// madeSpaces: the names of the made spaces' stores at the top that the
+// router lists (InSpaceFolder: not main, not ~), as spelled, A–Z, whatever
+// the spaces' files say and whatever keeps the wiki: a folder with no file
+// is a space, no one's. A top that can't be listed, or a store that can't
+// be opened, is the error, never none.
 func (ac *Access) madeSpaces() ([]string, error) {
-	l := ac.Layout()
-	dir := place.SpacesDir
-	switch {
-	case l == place.SpaceStores:
-		dir = ""
-	case l != place.OneStore:
-		return nil, errNoLayout
-	case store.OpenerInUse() == nil:
-		return ac.madeSpacesOnDisk()
-	}
-	folders, err := ac.wikiPages().Folders(context.Background(), dir)
+	folders, err := ac.wikiPages().Folders(context.Background(), "")
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	for _, f := range folders {
-		if name := path.Base(f); place.SpaceName(name) && (l == place.OneStore || l.InSpaceFolder(f)) {
-			names = append(names, name)
+		if place.SpaceName(f) && ac.Layout().InSpaceFolder(f) {
+			names = append(names, f)
 		}
 	}
 	slices.Sort(names)
 	return names, nil
-}
-
-// madeSpacesOnDisk: madeSpaces where the wiki is kept as files under
-// OneStore: the folders in spaces/ on disk.
-func (ac *Access) madeSpacesOnDisk() ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
-	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() && place.SpaceName(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	return names, err
 }
 
 // privateNameRE: a page's or file's path in a user's or a group's folder
@@ -1193,79 +844,35 @@ func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 // by hand) is alice's too, and is named to no one else either.
 var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + place.PathNameClass + `./~-])((?:` + place.SpacesDir + `|` + place.TaskFilesDir + `)/[` + place.PathNameClass + `./~-]*[` + place.PathNameClass + `/])`)
 
-// taskFileIn: the id of the task whose file rel is under the wiki's
-// layout: under OneStore taskFileAt's; under SpaceStores
-// <key>/_tasks/files/<id>/… in any store, as spelled (spacedTaskFile).
-// ok false for any other path, and for every path under a layout that is
-// neither (whose PlaceOf is no one's).
+// taskFileIn: the id of the task whose file rel is:
+// <key>/_tasks/files/<id>/… in any store, as spelled (SpacedTaskFile).
+// ok false for any other path.
 func (ac *Access) taskFileIn(rel string) (id string, ok bool) {
-	switch ac.Layout() {
-	case place.OneStore:
-		return place.TaskFileAt(rel)
-	case place.SpaceStores:
-		_, id, ok := place.SpacedTaskFile(rel)
-		return id, ok
-	}
-	return "", false
+	_, id, ok = place.SpacedTaskFile(rel)
+	return id, ok
 }
 
-// isTaskFile: rel is a task's file under the wiki's layout (taskFileIn).
+// isTaskFile: rel is a task's file (taskFileIn).
 func (ac *Access) isTaskFile(rel string) bool {
 	_, ok := ac.taskFileIn(rel)
 	return ok
 }
 
-// isMainTaskFile: rel is a task's file in the main space's folder under
-// the wiki's layout: under OneStore mainTaskFile; under SpaceStores in
-// the store main, as spelled. False for every path under a layout that
-// is neither: its callers then hide more, never less.
+// isMainTaskFile: rel is a task's file in the main space's folder, as
+// spelled.
 func (ac *Access) isMainTaskFile(rel string) bool {
-	switch ac.Layout() {
-	case place.OneStore:
-		return mainTaskFile(rel)
-	case place.SpaceStores:
-		key, _, ok := place.SpacedTaskFile(rel)
-		return ok && key == place.SpaceStores.MainFolder()
-	}
-	return false
+	key, _, ok := place.SpacedTaskFile(rel)
+	return ok && key == ac.Layout().MainFolder()
 }
 
-// inTasksFolder: rel is in a tasks' folder, which no visitor sees, under
-// the wiki's layout: under OneStore inTasksDir; under SpaceStores
-// <key>/_tasks/… as spelled. Fail-closed: under SpaceStores a rel no
-// store holds (spacedStore) and every rel under a layout that is neither
-// count as in one, so a visitor is refused them.
+// inTasksFolder: rel is in a tasks' folder (<key>/_tasks/… as spelled),
+// which no visitor sees. Fail-closed: a rel no store holds
+// (place.SpacedStore) counts as in one, so a visitor is refused it.
 func (ac *Access) inTasksFolder(rel string) bool {
-	if ac.Layout() == place.OneStore {
-		return inTasksDir(rel)
-	}
 	_, inner, ok := place.SpacedStore(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	tasks, _, _ := strings.Cut(place.TaskFilesDir, "/")
-	return ac.Layout() != place.SpaceStores || !ok || found && dir == tasks
-}
-
-// taskFile: rel is a task's file (_tasks/files/<id>/… of any space's
-// folder), whose place is the task's and its space's (seesTaskFilesAt),
-// not the folder's alone: in any case, as EqualFold folds it (taskFileAt).
-func taskFile(rel string) bool {
-	_, ok := place.TaskFileAt(rel)
-	return ok
-}
-
-// mainTaskFile: rel is a task's file in the main space's folder
-// (_tasks/files/<id>/… at the wiki's top), in any case (taskFileOf).
-func mainTaskFile(rel string) bool {
-	_, ok := place.TaskFileOf(rel)
-	return ok
-}
-
-// inTasksDir: rel is in the tasks' folder (_tasks/, any case as EqualFold
-// folds it): a task file or a task's file, which no visitor sees.
-func inTasksDir(rel string) bool {
-	dir, _, _ := strings.Cut(place.TaskFilesDir, "/")
-	first, _, found := strings.Cut(rel, "/")
-	return found && strings.EqualFold(first, dir)
+	return !ok || found && dir == tasks
 }
 
 // strayMarksShown: how many of StrayMarks a line names, the rest counted.
@@ -1293,14 +900,10 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	if n := len(paths); n > strayMarksShown {
 		shown = append(slices.Clone(paths[:strayMarksShown]), fmt.Sprintf("and %d more", n-strayMarksShown))
 	}
-	l, in := ac.Layout(), ""
-	if spaces, ok := l.SpacesFolderKept(); ok {
-		in = " in " + spaces + "/"
-	}
-	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder%s may start with one (%s/), so Zonewiki doesn't `+
+	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. "+
 		`Rename each without the "~"; the links to it then need re-pointing by hand.`,
-		strings.Join(shown, ", "), in, l.UserFolder("<name>"))
+		strings.Join(shown, ", "), ac.Layout().UserFolder("<name>"))
 }
 
 // userFolderWord: a user's folder a message names alone (Rel "~/bob"),

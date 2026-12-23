@@ -135,25 +135,6 @@ func TestClonesStoreNarrowedMain(t *testing.T) {
 	})
 }
 
-// Under one store the wiki is no space's store: nothing is cloned, the
-// wiki's whole folder ("") least of all.
-func TestClonesStoreOneStoreNoOne(t *testing.T) {
-	ac := spacesWiki(t)
-	ac.Settings().Clone = true
-	writeSpace(t, ac, "dev", "members = alice:owns\n")
-	keys := []storage.StoreKey{"", "main", "spaces/dev", "spaces/~/alice"}
-	// A table that lists the places' folders too, as no one store has:
-	// still nothing, as the layout isn't SpaceStores.
-	ac.SplitStores(place.OneStore, keys)
-	for _, key := range keys {
-		for _, user := range []Asker{AsUser("dana"), AsUser("alice")} {
-			if got := ac.clonesStore(user, key); !reflect.DeepEqual(got, cloneNo) {
-				t.Errorf("one store, %s at %q: %+v", user.Name, key, got)
-			}
-		}
-	}
-}
-
 // storePlace reads a store's key as spelled: the place whose store's
 // folder it is, never one it only folds to or a path into one, nor the
 // wiki's whole folder.
@@ -172,10 +153,6 @@ func TestStorePlaceAsSpelled(t *testing.T) {
 		if got, ok := ac.storePlace(ac.Settings(), key); ok || got.Kind != place.OfNoOne {
 			t.Errorf("storePlace(%q) = %+v %v, want no one's", key, got, ok)
 		}
-	}
-	ac.SplitStores(place.OneStore, nil)
-	if got, ok := ac.storePlace(ac.Settings(), ""); ok {
-		t.Errorf("one store, the wiki's folder: %+v", got)
 	}
 }
 

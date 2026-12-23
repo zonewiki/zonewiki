@@ -160,6 +160,23 @@ func guidePartsReading(ac *Access, fails map[string]error) GuideReading {
 	return r.reading(nil, nil, nil)
 }
 
+// guidePartsUntold: a wiki whose parts can't be told: its folder just
+// taken, its stores not scanned yet; in the SQLite store its spaces' files
+// not listed.
+func guidePartsUntold(t *testing.T) *Access {
+	t.Helper()
+	ac := testAccess(t, nil)
+	if store.OpenerInUse() == nil {
+		mustDo(t, ac.TakeFolder(ac.Cfg))
+		return ac
+	}
+	dir := ac.StatePath("spaces")
+	mustDo(t, os.Chmod(dir, 0))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	configAccessTake(t, ac, entriesUser("alice", "")) // the files read again
+	return ac
+}
+
 // A part whose listing fails, or skips an entry it doesn't name, is unread
 // alone; so is a folder it names. Where the parts can't be told every
 // place is unread.
@@ -179,9 +196,7 @@ func TestGuidePartsKeepsWhatAPartMissed(t *testing.T) {
 			t.Errorf("the whole: %v; every part listed, yet some unread", whole)
 		}
 	}
-	none := testAccess(t, nil)
-	none.SplitStores(place.OneStore, nil)
-	if g := guidePartsReading(none, map[string]error{"": failed}); !g.unread(dev) || !g.unread(zeta) {
+	if g := guidePartsReading(guidePartsUntold(t), map[string]error{"": failed}); !g.unread(dev) || !g.unread(zeta) {
 		t.Error("no parts told, yet a place read")
 	}
 }
@@ -226,8 +241,8 @@ func TestEveryPartIsOnePlacesFolder(t *testing.T) {
 	}
 }
 
-// Where the parts can't be told it is the error, never fewer: another
-// layout's, and in the SQLite store the spaces' files not listed, where
+// Where the parts can't be told it is the error, never fewer: a folder not
+// scanned yet, and in the SQLite store the spaces' files not listed, where
 // then every place's guides are unread.
 func TestEveryPartUntoldIsAnError(t *testing.T) {
 	if store.OpenerInUse() != nil {
@@ -255,10 +270,8 @@ func TestEveryPartUntoldIsAnError(t *testing.T) {
 			t.Error("the parts can't be told, yet the main space's guides are read")
 		}
 	}
-	none := testAccess(t, nil)
-	none.SplitStores(place.OneStore, nil)
-	if parts, err := none.EveryPart(); err == nil {
-		t.Errorf("the layout before: %q, no error", parts)
+	if parts, err := guidePartsUntold(t).EveryPart(); err == nil {
+		t.Errorf("the parts can't be told: %q, no error", parts)
 	}
 }
 

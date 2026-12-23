@@ -156,18 +156,6 @@ func TestListingsSpacedPrivateSpaceWithoutItsFile(t *testing.T) {
 	}
 }
 
-// While the task store's folders are not the layout's, whose a task's
-// files are can't be told (a task of dev would read as no task, its
-// files main's): no folder keeps any (design-R7 R7e round 1, M2).
-func TestListingsSpacedTaskFilesNoOnesOffTheLayout(t *testing.T) {
-	ac := listingsSpacedAccess(t)
-	ac.TaskFiles.Folder = place.OneStore.OwnerFolder // OneStore's, as before R7d
-	const free = "0a1b2c3d-0000-4000-8000-00000000aaaa"
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(free)); ok {
-		t.Errorf("KeptFolder(free) = %q while the task store reads OneStore's folders", folder)
-	}
-}
-
 // A claimed id's files are kept in no folder while the task store keeps
 // its claimant's files elsewhere than the layout's folder of them, even
 // with every owner the store reads on the layout (taskOwnerOnLayout's
@@ -216,7 +204,7 @@ func TestListingsSpacedTaskOfDevKeptInDev(t *testing.T) {
 // A task whose owner no store keeps (the visitor's, a private space
 // home's, the zero Owner: place.OwnerSpace's refusal, NoOwnersFolder)
 // keeps its files in no folder under SpaceStores, never
-// spaces/~/_tasks/files/<id> (round 1, L2); OneStore's answers today's.
+// spaces/~/_tasks/files/<id> (round 1, L2).
 func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	const id = "0a1b2c3d-0000-4000-8000-00000000cccc"
 	for _, owner := range []Owner{taskmodel.UserOwner(store.Visitor), taskmodel.PrivateSpaceOwner("alice", "home"), {}} {
@@ -226,9 +214,6 @@ func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	}
 	if folder, ok := taskFilesKept(place.SpaceStores, taskmodel.SpaceOwner("dev"), id); !ok || folder != "dev/_tasks/files/"+id+"/_assets" {
 		t.Errorf("taskFilesKept(dev) = %q %v", folder, ok)
-	}
-	if folder, ok := taskFilesKept(place.OneStore, taskmodel.UserOwner(store.Visitor), id); !ok || folder != "spaces/~/_visitor/_tasks/files/"+id+"/_assets" {
-		t.Errorf("taskFilesKept(OneStore, visitor) = %q %v: not today's", folder, ok)
 	}
 }
 
@@ -284,70 +269,5 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	}
 	if names, ok := ac.spaceListNames(); ok {
 		t.Errorf("spaceListNames = %v: read while dev can't be listed", names)
-	}
-}
-
-// A layout that is neither lists nothing as "none": each listing is the
-// error, the main pages' scope empty.
-func TestListingsSpacedUnknownLayoutIsTheError(t *testing.T) {
-	ac := listingsSpacedAccess(t)
-	ac.SplitStores(place.StoreLayout(9), listingsSpacedKeys)
-	for name, err := range map[string]error{
-		"foldersOnDisk": second(ac.foldersOnDisk()), "madeSpaces": second(ac.madeSpaces()),
-		"StraySpaces": second(ac.StraySpaces()), "StrayPrivate": second(ac.StrayPrivate()),
-	} {
-		if err == nil {
-			t.Errorf("%s: no error", name)
-		}
-	}
-	if !ac.mainPagesScope().Empty() {
-		t.Error("mainPagesScope: not empty")
-	}
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask("t1")); ok {
-		t.Errorf("KeptFolder = %q", folder)
-	}
-}
-
-// second: the error of a listing's two answers.
-func second[T any](_ T, err error) error { return err }
-
-// Under OneStore the answers are today's, and again so once a wiki on
-// SpaceStores is put back on it (nothing captured at the first ask).
-func TestListingsSpacedOneStoreUnchanged(t *testing.T) {
-	ac := listingsSpacedAccess(t)
-	alice := AsUser("alice")
-	if ac.PrivateFolder(alice) != "~/alice/home" {
-		t.Fatal("SpaceStores' answer not given before the flip")
-	}
-	ac.SplitStores(place.OneStore, []storage.StoreKey{""})
-	listingsSpacedWrite(t, ac, "spaces/dev/x.md", "# X\n")
-	listingsSpacedWrite(t, ac, "spaces/~/alice/journal/x.md", "# X\n")
-	for _, c := range []struct{ got, want string }{
-		{ac.PrivateFolder(alice), "spaces/~/alice"},
-		{ac.PrivateSpaceHome(alice, "journal"), "spaces/~/alice/journal/index"},
-		{ac.privateOffered(alice, "private:journal"), "spaces/~/alice/journal"},
-		{ac.GroupHomeSlug("dev"), "spaces/dev/index"},
-	} {
-		if c.got != c.want {
-			t.Errorf("got %q, want %q", c.got, c.want)
-		}
-	}
-	if got, err := ac.foldersOnDisk(); err != nil || !slices.Equal(got, []string{"spaces/dev", "spaces/~/alice"}) {
-		t.Errorf("foldersOnDisk = %q, %v", got, err)
-	}
-	if got, err := ac.TaskFilesFolders(); err != nil || len(got) == 0 || got[0] != place.TaskFilesDir {
-		t.Errorf("TaskFilesFolders = %q, %v: not the top's first", got, err)
-	}
-	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"dev"}) {
-		t.Errorf("madeSpaces = %q, %v", got, err)
-	}
-	if !ac.mainPagesScope().Covers("page.md") || ac.mainPagesScope().Covers("spaces/dev/x.md") {
-		t.Error("mainPagesScope: not the whole wiki but spaces/")
-	}
-	if !ac.IsQuicknote("spaces/~/alice/2026-12-20_10-00-00_idea") || ac.IsQuicknote("~/alice/home/2026-12-20_10-00-00_idea") {
-		t.Error("IsQuicknote: not today's")
-	}
-	if folder, ok := ac.KeptFolder(place.Place{Kind: place.OfSpace, Name: "dev"}); !ok || folder != "spaces/dev/_assets" {
-		t.Errorf("KeptFolder(dev) = %q %v", folder, ok)
 	}
 }
