@@ -43,7 +43,7 @@ func redirectsStart(t *testing.T, st *Store, meanwhile func()) {
 // one, leads nowhere and the wiki starts all the same; the one of the
 // folder before is forgotten.
 func TestStartStoresReadsTheRedirects(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	const table = "\tmain\nspaces/dev\tdev\n"
 	if to := redirectsTaken(t, st, table, "spaces/dev/a"); to != "dev/a" {
 		t.Fatalf("spaces/dev/a went to %q", to)
@@ -70,7 +70,7 @@ func TestStartStoresReadsTheRedirects(t *testing.T) {
 // still ending when the folder was taken may have blocked a deleted
 // space's rules since.
 func TestTheRedirectsAreReadUnderTheFoldersLock(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	redirectsTaken(t, st, "\tmain\nspaces/dev\tdev\n", "x")
 	redirectsStart(t, st, func() { placesPut(t, st, "redirects", "\tmain\nspaces/dev\t\n") })
 	if to, ok := st.MovedTo("spaces/dev/a"); ok {
@@ -84,7 +84,7 @@ func TestTheRedirectsAreReadUnderTheFoldersLock(t *testing.T) {
 // A damaged table's line may name a private space: the log gives its file
 // and number alone.
 func TestADamagedRedirectTablesLineStaysOutOfTheLog(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	for _, bad := range []string{"spaces/~/alice/secret-diary\n", "spaces/~/alice/secret-diary\ta\nspaces/~/alice/Secret-Diary\tb\n"} {
 		said := finishStderr(t, func() { redirectsTaken(t, st, "\tmain\n"+bad, "x") })
 		line := "line " + strconv.Itoa(1+strings.Count(bad, "\n"))
@@ -97,7 +97,7 @@ func TestADamagedRedirectTablesLineStaysOutOfTheLog(t *testing.T) {
 // A space deleted for good: no old address leads into the next one of its
 // name, also where the file couldn't be written; the others lead on.
 func TestBlockSpaceRedirectsBlocksTheTableInMemory(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	redirectsTaken(t, st, "\tmain\nspaces/dev\tdev\nspaces/ops\tops\nspaces/~/al\t~/al/home\n", "x")
 	if err := st.BlockSpaceRedirects("dev"); err != nil {
 		t.Fatal(err)

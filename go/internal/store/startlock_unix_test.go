@@ -18,9 +18,14 @@ import (
 // A folder that can't be opened is such a reason. Where locking is
 // unsupported (ENOTSUP, ENOSYS), the start goes on without it, logged.
 func TestStartLockErrorRefuses(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: the start's lock, taken before the folder is.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Data += "/gone"
-	err := st.TakeFolderLock()
+	err = st.TakeFolderLock()
 	if err == nil || errors.Is(err, ErrFolderTaken) || !strings.Contains(err.Error(), "start again") {
 		t.Errorf("a lock that can't be had: %v, want refused", err)
 	}
@@ -43,7 +48,12 @@ func TestStartLockErrorRefuses(t *testing.T) {
 // has no format file is refused by the new wiki's check, before the
 // start writes the format file: what it holds can't be seen.
 func TestStartRefusesUnlistableNewWiki(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: a new wiki's folder, before its first start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "notes.md"), []byte("# n\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

@@ -92,8 +92,13 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 // file), git on where git is installed; taken (TakeFolder), its error.
 func startFolderStore(t *testing.T, format string, entries ...string) (*Store, error) {
 	t.Helper()
-	st := testStore(t, nil)
-	_, err := exec.LookPath("git")
+	// A raw store: a folder before its start, which the test takes.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
+	_, err = exec.LookPath("git")
 	st.Cfg.Caps.History = err == nil
 	files := map[string]string{people.SpaceFileName("dev"): "title = Dev\n"}
 	if format != "" {

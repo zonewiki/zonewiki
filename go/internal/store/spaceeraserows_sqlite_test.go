@@ -34,7 +34,7 @@ func eraseRowsWiki(t *testing.T) (*Store, storage.Store, *sql.DB) {
 			}
 			return s, err
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
 	all := func(string) bool { return true }
 	st.OpenPages(storage.NameRules{Page: all, File: all})

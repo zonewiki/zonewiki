@@ -23,7 +23,12 @@ func startKindStore(t *testing.T, format, text string) *Store {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, as StartKind reads it.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)

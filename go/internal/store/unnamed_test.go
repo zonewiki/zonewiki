@@ -28,7 +28,12 @@ func startUnnamedText(t *testing.T, st *Store) string {
 // of the first that refused.
 func startUnnamedNext(t *testing.T, st *Store, init, users bool) (*Store, error) {
 	t.Helper()
-	next := testStore(t, nil)
+	// A raw store: not started, it takes st's folder as the next start does.
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(next) })
 	cfg := *st.Cfg
 	cfg.Init = init
 	next.Cfg = &cfg

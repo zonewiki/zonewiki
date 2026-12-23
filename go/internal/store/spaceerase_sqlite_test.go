@@ -45,7 +45,7 @@ func spaceEraseSQLite(t *testing.T) (*Store, *spaceEraseSQLiteBend) {
 			t.Cleanup(func() { s.Close() })
 			return spaceEraseSQLiteStore{s, bend}, nil
 		}})
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
 	all := func(string) bool { return true }
 	st.OpenPages(storage.NameRules{Page: all, File: all})

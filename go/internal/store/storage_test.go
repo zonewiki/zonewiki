@@ -48,7 +48,7 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 }
 
 func TestCheckRoom(t *testing.T) {
-	st := testStore(t, map[string]string{"index": strings.Repeat("x", 900)})
+	st := startedStore(t, map[string]string{"main/index": strings.Repeat("x", 900)})
 	freshUsage(t, st)
 	if err := st.CheckRoom(1 << 30); err != nil {
 		t.Errorf("no storage-max: %v", err)
@@ -75,7 +75,7 @@ func TestCheckRoom(t *testing.T) {
 	s.StorageMax = 1000
 	// A file deleted on disk: a figure that says full is walked again, but
 	// not on every check.
-	if err := os.Remove(filepath.Join(st.Cfg.Data, "index.md")); err != nil {
+	if err := os.Remove(filepath.Join(st.Cfg.Data, "main", "index.md")); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.CheckRoom(101); err == nil {
@@ -93,9 +93,9 @@ func TestCheckRoom(t *testing.T) {
 // an error (never a smaller figure), CheckRoom refusing an add where
 // storage-max is set (its own words, no figure) and not where it isn't.
 func TestCheckRoomRefusesASizeItCantTell(t *testing.T) {
-	st := testStore(t, map[string]string{"index": "12345", "hidden/a": "123"})
+	st := startedStore(t, map[string]string{"main/index": "12345", "main/hidden/a": "123"})
 	freshUsage(t, st)
-	hidden := filepath.Join(st.Cfg.Data, "hidden")
+	hidden := filepath.Join(st.Cfg.Data, "main", "hidden")
 	if err := os.Chmod(hidden, 0); err != nil {
 		t.Fatal(err)
 	}

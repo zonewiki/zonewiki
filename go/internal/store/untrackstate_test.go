@@ -21,7 +21,13 @@ func trackedStateStore(t *testing.T) *Store {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
+	// A raw store: an older wiki's folder before its start: a repository at its
+	// top, tracking .zone/.
+	st, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -117,7 +123,12 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	plain := testStore(t, map[string]string{"index": "# Home\n"})
+	// A raw store: a folder before its start, a repository at its top.
+	plain, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(plain) })
 	plain.Cfg.Caps.History = true
 	if err := plain.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -128,14 +139,24 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 		t.Errorf("a commit where nothing was tracked")
 	}
 
-	nogit := testStore(t, map[string]string{"index": "# Home\n"})
+	// A raw store: a folder before its start, which has no repository.
+	nogit, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(nogit) })
 	nogit.Cfg.Caps.History = true
 	nogit.UntrackState()
 	if pagefiles.Exists(filepath.Join(nogit.Cfg.Data, ".git")) {
 		t.Errorf("a repository made")
 	}
 
-	unborn := testStore(t, map[string]string{"index": "# Home\n"})
+	// A raw store: a folder before its start, a repository with no commit.
+	unborn, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(unborn) })
 	unborn.Cfg.Caps.History = true
 	gitIn(t, unborn, "init", "-q")
 	gitIn(t, unborn, "add", "-f", ".zone/config")

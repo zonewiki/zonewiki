@@ -43,7 +43,12 @@ func pinnedStoreOuter(t *testing.T, damage func(git string) error) (*Store, stri
 			t.Fatalf("outer git %v: %v %s", args, err, out)
 		}
 	}
-	st := testStore(t, nil)
+	// A raw store: a wiki's folder before its start, with a repository of its own inside another.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Data, st.Cfg.Caps.History = wiki, true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)

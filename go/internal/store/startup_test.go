@@ -21,7 +21,12 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 	}
 	for _, name := range []string{"empty", "only HEAD"} {
 		for _, settings := range []bool{true, false} {
-			st := testStore(t, nil)
+			// A raw store: the folder's check, on a folder before its start.
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { settleStore(st) })
 			st.Cfg.Caps.History = true
 			outer := st.Cfg.Data
 			if r := st.RunGit("init", "-q"); r.Code != 0 {
@@ -53,7 +58,6 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 			}
 			ctx := context.Background()
 			atStart := func() error { _, err := up.AtStart(ctx); return err }
-			var err error
 			for _, step := range []func() error{func() error { return up.Check(ctx) }, atStart} { // the start's order
 				if err = step(); err != nil {
 					break
@@ -85,7 +89,12 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	st := testStore(t, nil)
+	// A raw store: the folder's check, on a folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -151,7 +160,12 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	// A raw store: the folder's check, on a folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	src := st.Cfg.Data
 	if r := st.RunGit("init", "-q"); r.Code != 0 {

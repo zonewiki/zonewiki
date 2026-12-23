@@ -53,7 +53,12 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 		"a users' folder, no format": {stage: "x", "~/alice/home/a.md": "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			st := testStore(t, nil)
+			// A raw store: a folder before its start, which an import didn't finish in.
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { settleStore(st) })
 			dir := t.TempDir()
 			for rel, text := range files {
 				path := filepath.Join(dir, filepath.FromSlash(rel))
@@ -88,7 +93,12 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 // it can't be looked for (here the wiki's folder is a file), the folder
 // is refused with the reason, never taken as whole.
 func TestAnUnfinishedImportThatCantBeLookedForRefuses(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, which an import didn't finish in.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	c := *st.Cfg
 	c.Data = filepath.Join(t.TempDir(), "wiki")
 	c.Init = true

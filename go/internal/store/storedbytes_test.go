@@ -91,7 +91,12 @@ func TestMakeSpaceRepoStoresFilesAsTheyAre(t *testing.T) {
 
 // So does the repository a start makes of a folder that has none.
 func TestGitSetupStoresFilesAsTheyAre(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, which has no repository.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	storedBytesWrite(t, st.Cfg.Data)
 	if err := st.GitSetup(); err != nil {
@@ -165,10 +170,14 @@ func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
 		}
 		return
 	}
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, which has no repository.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	storedBytesWrite(t, st.Cfg.Data)
-	var err error
 	said := finishStderr(t, func() { err = st.GitSetup() })
 	if err != nil || !strings.Contains(said, "so there is no history") {
 		t.Errorf("the start: %v, log %q", err, said)
@@ -188,7 +197,12 @@ func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
 // A repository made by someone else between the look and Zonewiki's git init,
 // which says it found one, is never taken away: an error stops the start.
 func TestGitSetupKeepsARepositoryMadeMeanwhile(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, where a repository is made meanwhile.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	git := filepath.Join(st.Cfg.Data, ".git")
 	makeRepoGit(t, st.Cfg.Data, "init", "-q")
@@ -206,7 +220,12 @@ func TestGitSetupKeepsARepositoryMadeMeanwhile(t *testing.T) {
 
 // A repository that was there stays, whatever its attributes are.
 func TestGitSetupKeepsARepositoryThatWasThere(t *testing.T) {
-	st := testStore(t, nil)
+	// A raw store: a folder before its start, which has a repository.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	makeRepoGit(t, st.Cfg.Data, "init", "-q")
 	info := filepath.Join(st.Cfg.Data, ".git", "info")

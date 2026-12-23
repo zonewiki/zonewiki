@@ -10,7 +10,7 @@ import (
 // that can't be read: a change compares with what it read, and a file it
 // can't read is no "none there" to write over.
 func TestSettingsLockTextKeepsAbsentApartFromUnreadable(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	h, err := st.LockSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestSettingsLockTextKeepsAbsentApartFromUnreadable(t *testing.T) {
 
 // Write puts the text in place, 0600; Remove takes it away.
 func TestSettingsLockWriteAndRemove(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	h, err := st.LockSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestSettingsLockWriteAndRemove(t *testing.T) {
 // flock per open, so a second take in this process waits as another
 // process's would.
 func TestSettingsLockSecondHolderWaits(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	first, err := st.LockSettings()
 	if err != nil {
 		t.Fatal(err)

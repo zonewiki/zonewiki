@@ -14,7 +14,7 @@ import (
 // file: LockSettings) waits for both; a shared take waits for it in turn.
 // No format holds it, so none says it waits (FormatHeld).
 func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	var said atomic.Int32
 	st.FormatHeld = func() { said.Add(1) }
 	first, err := st.ShareSettings()
@@ -66,7 +66,7 @@ func TestShareSettingsWaitsOnlyForLockSettings(t *testing.T) {
 // The take refuses once it has the lock (errFormatRan): what its command
 // checked before may be of the layout before the format.
 func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	var said atomic.Int32
 	st.FormatHeld = func() { said.Add(1) }
 	h, err := st.LockSettingsForFormat()
@@ -105,7 +105,7 @@ func TestFormatHeldSaidOnlyForAFormat(t *testing.T) {
 // lock file's time tells it. One that waits with no format meanwhile
 // takes it.
 func TestSettingsLockRefusesAfterAFormatBegan(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.FormatHeld = func() {}
 	other := &Store{Cfg: st.Cfg} // another process's hold: without FormatHeld
 	for _, format := range []bool{false, true} {

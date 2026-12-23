@@ -14,7 +14,7 @@ import (
 // the counts of whatever test ran before forgotten.
 func countingStore(t *testing.T) *Store {
 	t.Helper()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.UsageStats.Lock()
 	st.UsageStats.on = true
 	st.UsageStats.Unlock()
@@ -42,7 +42,7 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 	st.UsageStats.Unlock()
 	st.CountUsage(func(d *UsageDay) { d.Logins++ })
 	st.UsageActive("")
-	st.usageCommit("Update index", []string{"index.md"})
+	st.usageCommit("Update index", []string{"main/index.md"})
 	st.FlushUsage()
 	if _, err := os.Stat(st.usageDir()); !os.IsNotExist(err) {
 		t.Fatalf("a command's work was counted: %v", err)
@@ -52,15 +52,15 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 func TestUsageCommitsByKind(t *testing.T) {
 	t.Parallel()
 	st := countingStore(t)
-	st.usageCommit("Update index", []string{"index.md"})
-	st.usageCommit("Add a file", []string{layouttest.Uploads(layouttest.Main, "a.png"), "notes/a.md"})
+	st.usageCommit("Update index", []string{"main/index.md"})
+	st.usageCommit("Add a file", []string{layouttest.Uploads(layouttest.Main, "a.png"), "main/notes/a.md"})
 	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Main)})
 	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Own("ana")), layouttest.TasksFile(layouttest.Space("dev"), "x")})
-	st.usageCommit("Rename a page", []string{"a.md", layouttest.TasksFile(layouttest.Main)}) // a rename re-points tasks: a page's change
-	st.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"index.md"})
+	st.usageCommit("Rename a page", []string{"main/a.md", layouttest.TasksFile(layouttest.Main)}) // a rename re-points tasks: a page's change
+	st.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"main/index.md"})
 	st.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{layouttest.TasksFile(layouttest.Main)})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
-	st.usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
+	st.usageCommit("Update Assistant: notes", []string{"main/assistant-notes.md"})
 	st.FlushUsage()
 	got := *readCounts(t, st).Days[st.Now().Format(UsageDateFormat)]
 	if want := (UsageDay{PageEdits: 4, TaskEdits: 2, AssistantEdits: 2}); got != want {
@@ -156,7 +156,7 @@ func TestUsageIsWrittenAtMostOnceAMinute(t *testing.T) {
 func TestUsageCountsALandingWithoutGit(t *testing.T) {
 	t.Parallel()
 	st := countingStore(t)
-	if _, err := st.Land(Landing{Message: "Update index", Paths: []string{filepath.Join(st.Cfg.Data, "index.md")}}); err != nil {
+	if _, err := st.Land(Landing{Message: "Update index", Paths: []string{filepath.Join(st.Cfg.Data, "main/index.md")}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.Land(Landing{Message: "Update task", Paths: []string{filepath.Join(st.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Main)))}}); err != nil {
@@ -172,7 +172,7 @@ func TestUsageCountsALandingWithoutGit(t *testing.T) {
 // A store counts nothing till StartUsage, and from then on each count.
 func TestUsageCountsFromStartUsageOn(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	clock(t, st, time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC))
 	logins := func() int {
 		st.UsageStats.Lock()

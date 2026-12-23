@@ -8,7 +8,7 @@ import (
 // Remembers: a wrong try is remembered for a day after it, and a right one
 // for the same account forgets it; a client's total alone isn't asked.
 func TestThrottleRemembersADay(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	at := clock(t, st, time.Unix(1_000_000, 0))
 	th := NewThrottle()
 	if th.Remembers(st) {

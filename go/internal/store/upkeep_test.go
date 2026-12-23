@@ -19,7 +19,12 @@ func TestTheGitStoresUpkeepIsTheStartsGitWork(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, map[string]string{"index.md": "# Home\n"})
+	// A raw store: a new wiki's folder, before its first start.
+	st, err := NewIn(t.TempDir(), map[string]string{"index.md": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps.History = true
 	up, ok := storage.UpkeepOf(st.Side())
 	if !ok {

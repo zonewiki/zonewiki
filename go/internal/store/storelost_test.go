@@ -16,7 +16,12 @@ import (
 // start takes it (its folder, its settings, its scan).
 func storeLostRestart(t *testing.T, st *Store) *Store {
 	t.Helper()
-	next := testStore(t, nil)
+	// A raw store: not started, it takes st's folder as the next start does.
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(next) })
 	next.Cfg.Data, next.Cfg.Caps = st.Cfg.Data, st.Cfg.Caps
 	if err := takeFolderScan(t, next); err != nil {
 		t.Fatalf("the start is stopped: %v", err)
@@ -221,7 +226,12 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 	}
 	_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# New\n")
 	storeWayRefused(t, "a write", err)
-	next := testStore(t, nil)
+	// A raw store: not started, it takes st's folder as the next start does.
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(next) })
 	next.Cfg.Data, next.Cfg.Caps = st.Cfg.Data, st.Cfg.Caps
 	if err := takeFolderScan(t, next); err == nil {
 		t.Error("a start goes on")

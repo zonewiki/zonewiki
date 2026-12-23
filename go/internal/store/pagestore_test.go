@@ -24,31 +24,31 @@ func pagestoreAny(string) bool { return true }
 // tried again on the next: the folder there, its pages are read, held to
 // the rules it was opened on.
 func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
-	st := testStore(t, map[string]string{"a": "# A\n"})
+	st := startedStore(t, map[string]string{"main/a": "# A\n"})
 	ctx := context.Background()
 	data := st.Cfg.Data
 	st.Cfg.Data = filepath.Join(t.TempDir(), "later")
-	if _, _, err := st.OpenPages(pagestoreRules).Read(ctx, "a"); err == nil || errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.OpenPages(pagestoreRules).Read(ctx, "main/a"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Read in a folder that isn't there: %v", err)
 	}
 	if err := os.Symlink(data, st.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	if text, _, err := st.OpenPages(pagestoreRules).Read(ctx, "a"); err != nil || text != "# A\n" {
+	if text, _, err := st.OpenPages(pagestoreRules).Read(ctx, "main/a"); err != nil || text != "# A\n" {
 		t.Errorf("Read once the folder is there: %q, %v", text, err)
 	}
-	if err := os.WriteFile(filepath.Join(data, "b.md"), []byte("# B\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(data, "main", "b.md"), []byte("# B\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	only := storage.NameRules{Page: func(slug string) bool { return slug == "a" }}
+	only := storage.NameRules{Page: func(slug string) bool { return slug == "main/a" }}
 	st.Cfg.Data = filepath.Join(t.TempDir(), "held")
 	if err := os.Symlink(data, st.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.OpenPages(only).Read(ctx, "b"); !errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.OpenPages(only).Read(ctx, "main/b"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Read of a name its rules refuse: %v", err)
 	}
-	if _, _, err := st.OpenPages(pagestoreRules).Read(ctx, "b"); !errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.OpenPages(pagestoreRules).Read(ctx, "main/b"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Read of a name the rules it was opened on refuse: %v", err)
 	}
 }

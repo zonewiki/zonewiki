@@ -16,7 +16,12 @@ import (
 // the layout is set. Opening the pipe to write waits for TakeFolder to
 // open it to read, so the read below falls in that window, no sleeps.
 func TestRescanTakeFolderWindowRefuses(t *testing.T) {
-	st := testStore(t, map[string]string{"index": "# Home\n"})
+	// A raw store: TakeFolder of a folder before its start.
+	st, err := NewIn(t.TempDir(), map[string]string{"index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
 	}

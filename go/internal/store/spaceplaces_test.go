@@ -35,7 +35,7 @@ func placesPairing(from, to string) string {
 // damaged one stays and is an error that gives nothing of it, the others
 // done all the same.
 func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	if err := st.DropSpaceMoves("dev"); err != nil {
 		t.Fatalf("no moves at all: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
 // The table in .zone is written with the rule blocked; one that isn't a
 // table stays as it is and is an error.
 func TestBlockSpaceRedirectsWritesTheTable(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	if err := st.BlockSpaceRedirects("dev"); err != nil || placesThere(st.StatePath("redirects")) {
 		t.Fatalf("no table: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestBlockSpaceRedirectsWritesTheTable(t *testing.T) {
 // An adopt's archives of the key go whole; those of a neighbour, a name
 // that fits another key too, a link and a file stay, the last ones named.
 func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	if left, err := st.DropSpaceArchives("dev"); err != nil || left != nil {
 		t.Fatalf("no archives: %v %v", left, err)
 	}
@@ -150,7 +150,7 @@ func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
 // nothing in it is deleted.
 func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
 	for _, link := range [][]string{{"archive", "adopted"}, {"archive"}} {
-		st := testStore(t, nil)
+		st := startedStore(t, nil)
 		outside := t.TempDir()
 		kept := filepath.Join(outside, "dev-17")
 		if len(link) == 1 {
@@ -170,7 +170,7 @@ func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
 // too, and is an error: what is mounted in it can't be told. SQLite is
 // in the name for both builds to run it.
 func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	page := placesPut(t, st, "archive/adopted/dev-17/a/markedpage.md", "text")
 	shut := filepath.Dir(placesPut(t, st, "archive/adopted/dev-17/z/p.md", "text"))
 	other := filepath.Dir(placesPut(t, st, "archive/adopted/dev-18/p.md", "text"))

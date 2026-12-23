@@ -20,7 +20,12 @@ func writeFormatFile(t *testing.T, st *Store, text string) {
 // file that says anything else, or a format a newer Zonewiki wrote, is refused.
 func TestWikiFormatRead(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	// A raw store: the format files of a folder before its start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	if n, err := st.CheckWikiFormat(); n != 0 || err != nil {
 		t.Errorf("without the file: %d, %v", n, err)
 	}
@@ -46,7 +51,7 @@ func TestWikiFormatRead(t *testing.T) {
 		}
 	}
 	writeFormatFile(t, st, strconv.Itoa(WikiFormat+1)+"\n")
-	_, err := st.CheckWikiFormat()
+	_, err = st.CheckWikiFormat()
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (%s), which a newer Zonewiki wrote", WikiFormat+1, FormatFileName)) {
 		t.Errorf("a newer format: %v", err)
 	}

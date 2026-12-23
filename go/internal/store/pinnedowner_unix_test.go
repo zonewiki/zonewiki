@@ -30,7 +30,12 @@ func pinnedOwnerChown(t *testing.T, path string) {
 func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 	for _, owned := range []string{"folder", "folder without .git", ".git", "repository a .git file names"} {
 		t.Run(owned, func(t *testing.T) {
-			st := testStore(t, nil)
+			// A raw store: the folder's check, on a folder before its start.
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { settleStore(st) })
 			st.Cfg.Caps.History = true
 			st.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
 			git := filepath.Join(st.Cfg.Data, ".git")
@@ -56,7 +61,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 					pinnedOwnerChown(t, st.Cfg.Data)
 				}
 			}
-			err := st.WikiFolderError()
+			err = st.WikiFolderError()
 			if err == nil || !strings.Contains(err.Error(), "another user") {
 				t.Errorf("the start goes on: %v", err)
 			}

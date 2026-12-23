@@ -101,7 +101,12 @@ func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
 			}
 			return s, err
 		}})
-	st := testStore(t, nil)
+	// A raw store: a folder before its first start.
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps = openStore.Caps
 	dbMissingDo(t, WriteUnnamedIn(st.Cfg.Data))
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
