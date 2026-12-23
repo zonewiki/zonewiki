@@ -19,3 +19,5 @@ go/zonewiki
 !tests/requirements.txt
 !tests/eslint/package.json
 !tests/eslint/package-lock.json
+# A local .env in a folder that is copied stays out too.
+**/.env

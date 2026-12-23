@@ -165,7 +165,7 @@ def test_the_builds_are_sent_only_what_they_copy():
     sent = {line[1:] for line in ignore if line.startswith("!")}
     folders = tuple(entry for entry in sent if entry.endswith("/"))
     assert [source for source in copied if source not in sent and not source.startswith(folders)] == []
-    assert [entry for entry in sent if not any(source.startswith(entry) for source in copied)] == []
+    assert sent <= copied
 
 
 def test_the_root_module_is_there_for_go_mod_download():
