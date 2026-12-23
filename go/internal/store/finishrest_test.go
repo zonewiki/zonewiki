@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -330,12 +331,15 @@ func TestFinishFirstStaysWhereTheOldPageIsDeleted(t *testing.T) {
 	}
 }
 
-// The log says of a copied task's file that both places have its id.
+// The log says of a copied task's file that both places have its id, and
+// names the lists.json that holds the space's other lists as no copy.
 func TestCopiesLeftSaysTheTasksIDs(t *testing.T) {
-	if said := copiesLeft("dev", []string{"dev/_tasks/lists/board/tasks.json"}); !strings.Contains(said, "has the id") {
+	f := partFile{Store: "dev", Expect: []partExpect{{Rel: "dev/_tasks/lists/board/tasks.json"}, {Rel: "dev/_tasks/lists.json", SHA256: "read"}, {Rel: "dev/a.md"}}}
+	said := f.copiesLeft([]string{"dev/_tasks/lists/board/tasks.json", "dev/_tasks/lists.json"})
+	if !strings.Contains(said, "has the id") || !strings.Contains(said, `copies left in the store "dev": dev/_tasks/lists/board/tasks.json, changed in the store "dev", no copies: dev/_tasks/lists.json (`) {
 		t.Errorf("of a task file: %q", said)
 	}
-	if said := copiesLeft("dev", []string{"dev/a.md"}); strings.Contains(said, "id") {
+	if said := f.copiesLeft([]string{"dev/a.md"}); strings.Contains(said, "id") {
 		t.Errorf("of a page: %q", said)
 	}
 }
@@ -415,5 +419,88 @@ func TestFinishFirstSaysACommittedPartWasTakenAway(t *testing.T) {
 	log := finishStderr(t, func() { finishStart(t, st) })
 	if strings.Contains(log, "nothing happened") || sequenceFile(main, "main/index.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Errorf("the log %q, main/index.md %q", log, sequenceFile(main, "main/index.md"))
+	}
+}
+
+// The gain's file taken away by hand while the old place is whole: nothing
+// more is put, so the old place keeps its lists.json with the list too.
+func TestFinishBesideStaysWhereTheGainIsGone(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	finishRestBeside(t, st, SequenceMove)
+	finishRestRemove(t, dev, "moved.md")
+	finishRestStays(t, st, main, dev, nil, `its gain in the store "dev" isn't there any more`)
+}
+
+// The second part committed and not noted, its file edited since: the old
+// place isn't whole any more, so the record is kept for an admin.
+func TestFinishBesideKeepsTheRecordOfACommittedPart(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	finishRestBeside(t, st, SequenceMove)
+	f, err := readPartFile(sequenceIntentDirs(t, st)[0], 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishFirstPut(t, main, "main/links.md", "to dev\n")
+	finishRestCommit(t, main, f.Message)
+	finishFirstPut(t, main, "main/links.md", "to dev, edited\n")
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
+		t.Fatalf("intents %v, want the record kept", dirs)
+	}
+	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLeft || f.Parts[2].State != partLeft || sequenceFile(main, "main/index.md") != "# main\n" {
+		t.Errorf("parts %+v, main/index.md %q; want both left, the page there", f.Parts, sequenceFile(main, "main/index.md"))
+	}
+}
+
+// A move with a page re-pointed in a third store: where the old place
+// can't follow, that page isn't put either; put already, the log says it
+// was changed and never calls it a copy to take away.
+func TestFinishBesideOfThreeStores(t *testing.T) {
+	for _, landed := range []int{1, 2} {
+		t.Run(strconv.Itoa(landed), func(t *testing.T) {
+			st, main, _, _ := routedStore(t)
+			st.repos.keys = append(st.repos.keys, "ops")
+			ops := st.repoOf("ops")
+			finishFirstPut(t, ops, "ops/index.md", "# ops\n")
+			if err := st.GitSetup(); err != nil {
+				t.Fatal(err)
+			}
+			parts := 0
+			st.Steps = func(step Step, _ Landing) error {
+				if step == StepPart {
+					parts++
+				}
+				if parts == landed {
+					return errors.New("killed")
+				}
+				return nil
+			}
+			pages, err := st.openPagesNow()
+			if err != nil {
+				t.Fatal(err)
+			}
+			now, err := sequenceRead(t.Context(), pages, "ops/index.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := sequenceIntentMove(t, st)
+			l.Writes = append(l.Writes, routedText("ops/index.md", "to dev\n"), routedText("main/links.md", "to dev\n"))
+			l.Expect = append(l.Expect, storage.Expect{Rel: "ops/index.md", At: now.at}, storage.Expect{Rel: "main/links.md"})
+			_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
+			st.Steps = nil
+			if _, f := sequenceIntentOf(t, st); len(f.Parts) != 4 || !f.Parts[landed-1].placed() || f.Parts[landed].placed() {
+				t.Fatalf("parts %+v, want %d of 4 landed", f.Parts, landed)
+			}
+			finishFirstPut(t, main, "main/index.md", "# edited\n")
+			log := finishStderr(t, func() { finishStart(t, st) })
+			want := map[int]string{1: "# ops\n", 2: "to dev\n"}[landed]
+			if sequenceFile(ops, "ops/index.md") != want || sequenceFile(main, "main/links.md") != "" || sequenceFile(main, "main/index.md") != "# edited\n" || len(sequenceIntentDirs(t, st)) != 0 {
+				t.Errorf("ops/index.md %q, main/links.md %q, main/index.md %q, intents %v", sequenceFile(ops, "ops/index.md"), sequenceFile(main, "main/links.md"), sequenceFile(main, "main/index.md"), sequenceIntentDirs(t, st))
+			}
+			if !strings.Contains(log, `copies left in the store "dev": dev/moved.md`) || strings.Contains(log, `copies left in the store "ops"`) ||
+				strings.Contains(log, `changed in the store "ops", no copies: ops/index.md`) != (landed == 2) {
+				t.Errorf("the log %q", log)
+			}
+		})
 	}
 }

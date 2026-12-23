@@ -756,31 +756,54 @@ func (in *sequenceIntent) oldPlaceWhole(files []partFile, i int) bool {
 
 // finishBeside: whether in stays as it is before its part i (judged j).
 // Asked only of a part after the first that only puts, with nothing of it
-// in place and the old place whole (oldPlaceWhole), else false: where one of the parts to come can't follow (restStays)
-// nothing more is put nor taken away, so the old place doesn't lose a
-// list from its lists.json while the list's tasks stay. The parts before have
-// their commits; the intent's folder is removed and what they put logged
-// as copies left. Never asked of moved tasks (SequenceTasks): their
-// record, kept, is what has each read once (access.openTaskMoves); nor
-// where part i's own upload is lost: that is left for an admin (leave).
+// in place and the old place whole (oldPlaceWhole), else false: where a
+// file put before it is gone, so that no loss would land (replayLoss), or
+// one of the parts to come can't follow (restStays), nothing more is put
+// nor taken away, so the old place doesn't lose a list from its lists.json
+// while the list's tasks stay. The parts before have their commits; the
+// intent's folder is removed and what they put logged (copiesLeft). Never
+// asked of moved tasks (SequenceTasks): their record, kept, is what has
+// each read once (access.openTaskMoves); nor where part i's own upload is
+// lost, or it was committed before the kill, or that can't be told, and a
+// file of it changed since: that is left for an admin (leave).
 func (st *Store) finishBeside(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey, j judged) (bool, error) {
 	if i == 0 || j.placed > 0 || j.why != "" || files[i].loses() || in.f.Kind == SequenceTasks || !in.oldPlaceWhole(files, i) {
 		return false, nil
 	}
-	why, err := st.restStays(ctx, pages, in, files, keys)
+	if j.expect == nil {
+		switch v, _, err := placedVersion(ctx, pages, in, i); {
+		case v != "" || errors.Is(err, storage.ErrNoVersion):
+			return false, nil
+		case err != nil:
+			return false, fmt.Errorf("whether its part in the store %q was committed can't be told: %w", files[i].Store, err)
+		}
+	}
+	why, copies, err := gainsGone(ctx, pages, files[:i])
+	if why == "" && err == nil {
+		why, err = st.restStays(ctx, pages, in, files, keys)
+	}
 	if why == "" || err != nil {
 		return false, err
 	}
-	copies := ""
-	for _, f := range files[:i] {
-		there, _, err := putThere(ctx, pages, f)
-		if err != nil {
-			return false, fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
-		}
-		copies += copiesLeft(f.Store, there)
-	}
 	oplog.Logf("A sequence %s stopped with %d of its %d parts landed (%s): nothing more put, nothing taken away%s", in.f.ID, i, len(files), why, copies)
 	return true, in.remove()
+}
+
+// gainsGone: why no loss can follow the parts files, landed: a file one put
+// isn't there any more ("" where all are); and what the log says of those
+// that are (copiesLeft). An error where one can't be read.
+func gainsGone(ctx context.Context, pages Pages, files []partFile) (why, copies string, err error) {
+	for _, f := range files {
+		there, all, err := putThere(ctx, pages, f)
+		if err != nil {
+			return "", "", fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
+		}
+		if !all {
+			why = fmt.Sprintf("its gain in the store %q isn't there any more (a file it put is gone)", f.Store)
+		}
+		copies += f.copiesLeft(there)
+	}
+	return why, copies, nil
 }
 
 // finishAsRead: part i of in after the first, its files as read or as it
@@ -842,7 +865,7 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 		}
 	}
 	if why != "" {
-		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed; %s): nothing taken away%s", in.f.ID, j.placed, j.of, why, copiesLeft(f.Store, f.placed(j)))
+		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed; %s): nothing taken away%s", in.f.ID, j.placed, j.of, why, f.copiesLeft(f.placed(j)))
 		return true, in.remove()
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
@@ -858,17 +881,31 @@ func (f partFile) placed(j judged) []string {
 	return slices.DeleteFunc(rels, func(rel string) bool { return end[rel].gone || !j.done[rel] })
 }
 
-// copiesLeft: what the log says of rels, the files a part put in the store
-// key: left where they are, beside the ones they are copies of; "" where
-// there are none. Of task files it says how to be rid of them: a door that
-// deletes or closes a task goes by its id, which both have.
-func copiesLeft(key storage.StoreKey, rels []string) string {
-	if len(rels) == 0 {
-		return ""
+// copiesLeft: what the log says of rels, files the part f put: left where
+// they are, beside the ones they are copies of; "" where there are none.
+// Those there before (all but what f read as not there) it names apart:
+// taken away as copies, a space's lists.json with its other lists, or a
+// page re-pointed, would be lost. Of task files it says how to be rid of
+// the copies: a door that deletes or closes a task goes by its id, which
+// both have.
+func (f partFile) copiesLeft(rels []string) string {
+	var copies, changed []string
+	for _, rel := range rels {
+		if slices.Contains(f.Expect, partExpect{Rel: rel}) {
+			copies = append(copies, rel)
+		} else {
+			changed = append(changed, rel)
+		}
 	}
-	said := fmt.Sprintf(", copies left in the store %q: %s", key, strings.Join(rels, ", "))
+	said := ""
+	if len(copies) > 0 {
+		said += fmt.Sprintf(", copies left in the store %q: %s", f.Store, strings.Join(copies, ", "))
+	}
+	if len(changed) > 0 {
+		said += fmt.Sprintf(", changed in the store %q, no copies: %s", f.Store, strings.Join(changed, ", "))
+	}
 	if slices.ContainsFunc(rels, func(rel string) bool { return storage.KindOf(storage.NameRules{}, rel) == storage.KindTask }) {
-		said += " (a copied task has the id of the one at the old place: deleted or closed in one place, it goes from the other too; take the files of the copies you don't want off the host instead)"
+		said += " (a copied task has the id of the one at the old place: deleted or closed in one place, it goes from the other too; to be rid of the copies, take off the host the files named as copies, unless more was written there since, and out of a file named as changed only what was copied)"
 	}
 	return said
 }
@@ -948,8 +985,9 @@ func (st *Store) intoClosed(files []partFile) (string, error) {
 }
 
 // firstStays: why f, a first part judged j, isn't landed by the start:
-// none of its files is placed and it has no commit (nothing happened yet); one is neither as
-// read nor as put, or an upload's bytes are lost (j.expect nil: judgePart);
+// none of its files is placed and it has no commit (nothing happened yet);
+// one is neither as read nor as put, or an upload's bytes are lost
+// (j.expect nil: judgePart);
 // it has its commit already (v), so a file as read was put back since; or
 // it is to write a file it noted no reading of, so that the file is as
 // the part found it can't be told. "" where it can be landed.
