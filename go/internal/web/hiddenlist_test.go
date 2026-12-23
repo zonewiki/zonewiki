@@ -2,9 +2,12 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
@@ -60,6 +63,26 @@ func TestAHiddenListIsNotNamedBesideItsTask(t *testing.T) {
 			if strings.Contains(got, "team") == sharing {
 				t.Errorf("%s, sharing %v: %s", name, sharing, got)
 			}
+		}
+	}
+}
+
+// A refusal of the tasks' API says no list's name in sharing mode: the one
+// chosen was called "(hidden)", or isn't there to say whether it hides.
+func TestARefusalNamesNoListInSharingMode(t *testing.T) {
+	sv, _ := hiddenListTask(t)
+	_, err := sv.wk.Tasks.CreateTask(access.AsUser("alice"), jsonobj.Obj{"title": json.RawMessage(`"x"`), "list": json.RawMessage(`"layoffs"`)}, "")
+	for _, sharing := range []bool{true, false} { // one refusal said to both
+		r, w := httptest.NewRequest("POST", "/api/tasks", nil), httptest.NewRecorder()
+		want := "No list #layoffs"
+		if sharing {
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+			want = "No list (hidden)"
+		}
+		tasksRoute(func(http.ResponseWriter, *http.Request) error { return err })(w, r)
+		var got struct{ Error string }
+		if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
+			t.Errorf("sharing %v: %d %s, want %q", sharing, w.Code, w.Body, want)
 		}
 	}
 }

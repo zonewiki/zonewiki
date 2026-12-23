@@ -2397,7 +2397,7 @@ and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: l
 With no list there is no switcher.
 Another user's private list is not in it; in sharing mode a list that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
 Its tasks still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
-In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave such a list out (`NamedListsFor`), and the `[[task:` completion reads "(hidden)".
+In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave such a list out (`NamedListsFor`), the `[[task:` completion reads "(hidden)", and a refusal of the tasks' API says "(hidden)" for any list.
 
 **The row is one line**: with more pills than fit, it scrolls sideways, the current pill brought into view (`js/listsrow.js`),
 and an end with pills out of sight that way fades into the capsule (`.more-before`, `.more-after` on `.tasks-places`, set by `fadeEnds`; overlays, since a mask on the scrolling line would hide More's panel too), so the row says it goes on.

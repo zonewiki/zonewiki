@@ -4,7 +4,10 @@
 // wiki's. go/messages_guard_test.go holds every text said to the catalog.
 package said
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Message: a text of the catalog, a format its values are put into.
 type Message string
@@ -22,6 +25,12 @@ type Said struct {
 
 // With: the text m with its values, said.
 func (m Message) With(values ...any) Said { return Said{m, values} }
+
+// Unlisted: s with "(hidden)" for each list it names, which the catalog's
+// texts write as "#%s" (sharing mode: the tasks' API).
+func (s Said) Unlisted() Said {
+	return Said{Message(strings.ReplaceAll(string(s.key), "#%s", "%.0s(hidden)")), s.values}
+}
 
 // String: the text with its values put in its verbs.
 func (s Said) String() string { return fmt.Sprintf(string(s.key), s.values...) }

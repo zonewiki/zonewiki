@@ -41,11 +41,19 @@ import (
 // 404, or 503 when a task list file is unreadable (the client retries), in
 // ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
 // errors.Join) goes to the log, never to the client; a write the store
-// placed and couldn't finish a 500 {"error": landingSaid's words}.
+// placed and couldn't finish a 500 {"error": landingSaid's words}. In
+// sharing mode a refusal names no list (Said.Unlisted): the page called the
+// one chosen "(hidden)", and of one that is gone nothing says if it hid.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
 		rf, refused := refusal.RefusalOf(err)
+		text := ""
+		if refused && sharingOn(r) {
+			text = rf.Unlisted().String()
+		} else if refused {
+			text = rf.Text()
+		}
 		ask := (*shared.AskError)(nil)
 		switch {
 		case err == nil:
@@ -58,9 +66,9 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": taskfiles.ErrCorrupt.Error()})
 		case refused && (rf.Kind == refusal.RefusedInvalid || rf.Kind == refusal.RefusedReadOnly || rf.Kind == refusal.RefusedConflict):
 			// tasks.js shows the error (a viewer's: MsgReadOnly).
-			writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
+			writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": text})
 		case refused:
-			http.Error(w, rf.Text(), refusalStatus(rf.Kind))
+			http.Error(w, text, refusalStatus(rf.Kind))
 		default:
 			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 			if said, ok := landingSaid(err); ok {
