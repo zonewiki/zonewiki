@@ -466,6 +466,22 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
 
 
+def test_test_vets_and_runs_the_sqlite_tests(sandbox):
+    """test's lists for the SQLite store's build: what it vets and where it
+    runs the SQLite tests; a package gone from one is a package not tested."""
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "test"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
+    assert ("go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/store/storetest "
+            "./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks "
+            "./internal/content ./internal/mcp ./internal/taskfiles ./internal/search ./internal/news "
+            "./internal/wiki ./internal/wiki/wikitest ./internal/web && ") in run
+    assert ("$gotest -tags sqlitestore -run SQLite . ./internal/store ./internal/store/storetest "
+            "./internal/access ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks "
+            "./internal/content ./internal/mcp ./internal/wiki ./internal/web && ") in run
+
+
 GUARDS_LEFT_OUT = "In CI the guards are left out"
 
 
