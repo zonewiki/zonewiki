@@ -12,7 +12,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, make_list, more_menu, say_yes, today_tabs, wait_until
+from conftest import box_of, filter_field, make_list, more_menu, say_yes, today_tabs, wait_until
 from editor_driver import page_editor, task_comment
 from tests import layout
 from tests import said as say
@@ -202,7 +202,7 @@ def test_the_name_list_stays_when_the_filter_is_left_and_entered_again(alice, wi
     # completed nothing (on a busy machine, in the test below).
     new(alice, "Bob's", assignee="bob")
     alice.goto("/tasks?view=open&group=none")
-    search = alice.locator("#task-filter-search")
+    search = filter_field(alice)
     search.focus()
     search.blur()
     search.type("@b")
@@ -218,7 +218,7 @@ def test_the_filter_takes_names_me_and_none(alice, wiki):
     new(alice, "No one's")
     alice.goto("/tasks?view=open&group=none")
     expect(card(alice, "Mine")).to_be_visible()
-    search = alice.locator("#task-filter-search")
+    search = filter_field(alice)
     assert "@name" in search.get_attribute("title") and "@me" in search.get_attribute("title")   # the tooltip says so
     search.fill("@me")
     expect(alice.locator(".task-item")).to_have_count(1)
@@ -241,7 +241,7 @@ def test_the_filter_takes_names_me_and_none(alice, wiki):
     # Tab takes what the list offers: once it offers @bob alone, not before.
     expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
-    expect(alice.locator(".tasks-toolbar .tag-chip-label")).to_have_text(["@bob"])
+    expect(alice.locator(".tasks-filter .tag-chip-label")).to_have_text(["@bob"])
     expect(alice.locator(".task-item")).to_have_count(2)
     # A new task here starts with the filter's assignee.
     alice.locator("#task-add-btn").click()
@@ -266,7 +266,7 @@ def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeyp
     name = card(alice, "Bob's").locator(".task-assignee")
     expect(name).to_have_text("@bob")
     expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
-    search = alice.locator("#task-filter-search")
+    search = filter_field(alice)
     search.fill("@none")
     expect(alice.locator(".task-item")).to_have_count(1)
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's"])
@@ -281,8 +281,9 @@ def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeyp
     modal.get_by_role("button", name="Save").click()
     wait_for_assignee(alice, "Bob's old one", "bob")
     # Handed on, and the undo of a save that took it out of the view puts bob back.
-    search.fill("@bob")
+    filter_field(alice).fill("@bob")
     expect(alice.locator(".task-item")).to_have_count(1)
+    alice.keyboard.press("Escape")            # the completion's list lies over the card
     modal = open_edit(alice, "Bob's old one")
     modal.locator(".task-field-assignee .tag-chip-x").click()
     modal.locator("#task-edit-assignee").fill("alice")
@@ -302,7 +303,7 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     wiki.write("main/mine", "# Mine\n\n[[tasks: assignee=me view=open group=none]]\n")
     alice.goto("/page/main/mine")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Alice's"])
-    chip = alice.locator(".tasks-toolbar .tag-chip")
+    chip = alice.locator(".tasks-filter .tag-chip")
     expect(chip.locator(".tag-chip-label")).to_have_text(["@me"])
     expect(chip.locator(".tag-chip-x")).to_have_count(0)            # set by the page
     alice.locator("#task-add-btn").click()
@@ -322,7 +323,7 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     # ?assignee= on /tasks gives an ordinary chip.
     alice.goto("/tasks?view=open&group=none&assignee=none")
     expect(alice.locator(".task-item .task-title")).to_have_text(["No one's"])
-    expect(alice.locator(".tasks-toolbar .tag-chip .tag-chip-x")).to_have_count(1)
+    expect(alice.locator(".tasks-filter .tag-chip .tag-chip-x")).to_have_count(1)
 
 
 def test_the_settings_dialog_sets_whose_tasks_a_list_shows(alice, wiki):
@@ -443,7 +444,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(4)
     assert sorted(titles.all_text_contents()) == ["Alice's", "Hers elsewhere", "Loose", "Own one"]
-    expect(alice.locator(".tasks-toolbar .tag-chip")).to_have_count(0)        # no filter: the view is the rule
+    expect(alice.locator(".tasks-filter .tag-chip")).to_have_count(0)        # no filter: the view is the rule
     expect(card(alice, "Hers elsewhere").locator(".task-tag-list")).to_have_text("side")
     expect(card(alice, "Loose").locator(".task-tag-list")).to_have_count(0)
     expect(card(alice, "Loose").locator(".task-private")).to_be_visible()
@@ -1138,7 +1139,7 @@ def test_the_closed_view_shows_a_page_and_asks_for_more(alice):
     expect(cards).to_have_count(53)
     expect(more).to_have_count(0)
     # The filter is the server's too: all of what it matches, counted.
-    field = alice.locator("#task-filter-search")
+    field = filter_field(alice)
     field.fill("#odd")
     field.press("Enter")
     expect(cards).to_have_count(26)
@@ -1598,7 +1599,7 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
     expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t see this list anymore: it counts as no one’s")
     expect(card(page, "Carol's").locator(".task-assignee")).not_to_have_class(re.compile(r"\btask-assignee-former\b"))
     expect(page.locator(".tasks-unassigned")).to_contain_text("1 unassigned")
-    search = page.locator("#task-filter-search")
+    search = filter_field(page)
     search.fill("@none")
     expect(page.locator(".task-item .task-title")).to_have_text(["Bob's"])
     search.fill("@bob")
@@ -1637,7 +1638,7 @@ def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     card(alice, "Bob's work").locator(".task-title").click(button="right")
     expect(alice.get_by_role("menuitem", name="Unfollow", exact=True)).to_be_visible()
     alice.keyboard.press("Escape")
-    alice.locator("#task-filter-search").fill("is:following")
+    filter_field(alice).fill("is:following")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's work"])
     # Not hers to do: My tasks has nothing of it, until bob comments.
     alice.goto("/tasks?list=mine")

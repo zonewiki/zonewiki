@@ -103,7 +103,7 @@ A list opens on the tab its **Opens on** setting names ([Pins and list settings]
 **My tasks** opens on **Today** at first.
 A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
 `Tab` and `Shift+Tab` switch tabs.
-Tabs that would leave the filter field too little room go under **More ▾** at the end of the line, the last ones first.
+Tabs that don't fit beside the buttons go under **More ▾** at the end of the line, the last ones first.
 On a phone the row of tabs scrolls sideways instead, and fades at the edge where it goes on.
 
 ### Saving tabs
@@ -119,7 +119,7 @@ On a phone the row of tabs scrolls sideways instead, and fades at the edge where
 So a Today tab you deleted is back with ⋯ › **Add a tab…** › **Today**.
 To save a filter of your own:
 
-1. Type a filter, such as `#work by:+1`.
+1. Click the funnel and type a filter, such as `#work by:+1`.
 2. Click the disk at the end of the filter field (**Save as tab**), or **Save as tab…** in the ⋯ menu.
 3. Give it a name.
 
@@ -238,7 +238,11 @@ A bar at the bottom then acts on all of them: **All**, **Tag…**, **List…**, 
 
 ### Filtering a list
 
-Type in the filter field (`/`; on a phone, tap the funnel first) to narrow the list:
+Click the funnel above the list (or press `/`) and type to narrow the list.
+The filter field closes when you click elsewhere, press `Esc` or click the funnel again, and the filter then stands above the list as text: click it to change it, or its **×** to clear it.
+The funnel stays marked while a filter is on.
+
+These words filter:
 
 | Word | Shows the tasks |
 |------|-----------------|

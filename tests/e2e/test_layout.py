@@ -406,9 +406,8 @@ def test_backlinks_chip_desktop_hover_and_click(page, wiki):
     page.wait_for_function("() => scrollY > 0")
 
 
-TASKS_HEADER_PARTS = ["#tasks-tabs", "#task-filter-search", "#task-add-btn"]
-# On a phone the filter field is behind the search button, on the tabs' line.
-PHONE_HEADER_PARTS = ["#tasks-tabs", ".tasks-filter-btn", "#task-add-btn"]
+# The filter field is behind the filter button, on the tabs' line.
+TASKS_HEADER_PARTS = ["#tasks-tabs", ".tasks-filter-btn", "#task-add-btn"]
 
 
 def tasks_header_rows(pg, parts=TASKS_HEADER_PARTS) -> int:
@@ -419,34 +418,28 @@ def tasks_header_rows(pg, parts=TASKS_HEADER_PARTS) -> int:
     return 1 + sum(1 for a, b in zip(centres, centres[1:]) if b - a > 8)
 
 
-@pytest.mark.parametrize("ctx,rows", [({"viewport": DESKTOP}, 1), (TOUCH_PHONE, 1)],
-                         ids=["desktop", "phone"])
-def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx, rows):
-    # Tabs, search and New task: one line on desktop and on a phone, where the
-    # filter field is behind the search button (it used to be two lines on a
-    # phone, and before that five); the Open tab's control and order are on
-    # a second one, and the field, asked for, on a third.
+@pytest.mark.parametrize("ctx", [{"viewport": DESKTOP}, TOUCH_PHONE], ids=["desktop", "phone"])
+def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx):
+    # Tabs, filter button and New task: one line on desktop and on a phone;
+    # there the Open tab's control and order are on a second one. The field,
+    # asked for, is on a line below, and left empty it is put away again.
     pg = new_page(**ctx)
     seed(wiki, pg)
     open_view(pg, "/page/main/tasks", "open")
     phone = ctx is TOUCH_PHONE
-    assert tasks_header_rows(pg, PHONE_HEADER_PARTS if phone else TASKS_HEADER_PARTS) == rows
+    assert tasks_header_rows(pg) == 1
+    rows = 2 if phone else 1
+    assert tasks_header_rows(pg, TASKS_HEADER_PARTS + ["#task-sort"]) == rows
     field = pg.locator("#task-filter-search")
-    if phone:
-        expect(field).to_be_hidden()
-        assert tasks_header_rows(pg, PHONE_HEADER_PARTS + ["#task-sort"]) == 2
-        pg.locator(".tasks-filter-btn").tap()
-        expect(field).to_be_focused()
-        assert tasks_header_rows(pg, PHONE_HEADER_PARTS + ["#task-sort", "#task-filter-search"]) == 3
-        # Left empty it is put away again; while it filters it stays.
-        pg.locator("#tasks-list").tap(position={"x": 5, "y": 5})
-        expect(field).to_be_hidden()
-        pg.locator(".tasks-filter-btn").tap()
-        field.fill("zzz")
-        pg.locator("#tasks-list").tap(position={"x": 5, "y": 5})
-        expect(field).to_be_visible()
+    expect(field).to_be_hidden()
+    press = (lambda at: at.tap()) if phone else (lambda at: at.click())
+    press(pg.locator(".tasks-filter-btn"))
+    expect(field).to_be_focused()
+    assert tasks_header_rows(pg, TASKS_HEADER_PARTS + ["#task-sort", "#task-filter-search"]) == rows + 1
     assert box_of(field)["width"] >= 100
     assert horizontal_overflow(pg) <= 0
+    press(pg.locator("h1").first)
+    expect(field).to_be_hidden()
 
 
 def test_a_deep_path_fits_on_phone(new_page, wiki):

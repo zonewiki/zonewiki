@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, _new_page, box_of, list_page, make_list, quick_touch, settle, still, wait_until
+from conftest import PHONE, TABLET, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, still, wait_until
 from editor_driver import task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
@@ -436,7 +436,7 @@ def test_a_selection_that_goes_takes_no_text(page, tasks, gone):
     title.fill("Two, typed")
     title.press("Escape")               # the keys are the list's again; nothing discarded
     if gone == "filtered":
-        page.locator("#task-filter-search").fill("One")
+        filter_field(page).fill("One")
         expect(page.locator(".task-item")).to_have_count(1)
     elif gone == "Escape":
         page.keyboard.press("Escape")
@@ -1606,7 +1606,7 @@ def test_the_panel_keeps_up_with_its_task(page, tasks):
     page.keyboard.press("i")
     expect(p.locator("#task-edit-importance")).to_have_value("high")
     expect(p.locator("#task-edit-history")).to_have_attribute("open", "")
-    page.locator("#task-filter-search").fill("One")
+    filter_field(page).fill("One")
     expect(page.locator(".task-item")).to_have_count(1)
     says(page, SELECT)
     pick(page, "One")
@@ -2048,7 +2048,7 @@ def test_edit_in_the_panels_menu_needs_no_row(page, tasks):
     p = panel(page)
     title = p.locator("#task-edit-title")
     title.fill("One, typed")
-    page.locator("#task-filter-search").fill("Three")
+    filter_field(page).fill("Three")
     expect(row(page, "One")).to_have_count(0)
     p.get_by_role("button", name="Task actions").click()
     page.get_by_role("menuitem", name="Edit…").click()

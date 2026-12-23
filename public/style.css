@@ -308,7 +308,7 @@ body {
 @media (forced-colors: active) {
   :focus-visible { --frame: 5px double CanvasText; --frame-in: -5px; }
   :is(.view-tabs button.active, .tasks-cut button[aria-pressed="true"], .tasks-toolbar select.tasks-sort--on,
-    .tasks-filter-btn[aria-expanded="true"], .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
+    .tasks-filter-btn:is([aria-expanded="true"], .tasks-filter-on), .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
     .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
     .sidebar :is(.module-link, .nav-space, .top-updates)[aria-current="page"], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current],

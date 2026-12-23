@@ -291,7 +291,6 @@ if (app.filterSearch) {
   inline.className = 'chip-input-save';
   inline.title = 'Save this filter as a tab';
   inline.setAttribute('aria-label', 'Save as tab');
-  inline.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
   inline.addEventListener('click', () => saveAsTab());
   (app.filterSearch.parentElement.querySelector('.chip-input-clear') || app.filterSearch).after(inline);
 }

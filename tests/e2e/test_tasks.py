@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, today_tabs, box_of, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, filter_field, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, today_tabs, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
@@ -199,7 +199,7 @@ def test_the_filter_saved_as_a_tab_is_there_after_a_reload(page, wiki):
     page.goto("/tasks?list=mine&view=open")
     save = page.locator(".chip-input-save")
     expect(save).to_be_hidden()
-    page.locator("#task-filter-search").fill("#work")
+    filter_field(page).fill("#work")
     # A disk, on any width: what it does is in its hover and its name.
     expect(save).to_be_visible()
     expect(save).to_have_text("")
@@ -208,6 +208,7 @@ def test_the_filter_saved_as_a_tab_is_there_after_a_reload(page, wiki):
     assert box_of(save)["width"] <= 28
     assert save.evaluate("el => { const s = getComputedStyle(el, '::before'); return (s.maskImage || s.webkitMaskImage).startsWith('url('); }")
     page.locator(".tasks-cut [data-group=none]").click()
+    page.locator(".tasks-filter-text").click()     # the field closed, its words opened again
     save.click()
     tabs_edit_save(page, name="Jobs")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Jobs"])
@@ -328,22 +329,20 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
     expect(page.locator(".task-menu")).to_have_count(0)
 
 
-def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, wiki):
+def test_the_header_gives_up_the_label_before_a_tab(page, wiki):
     """A header as its line gets shorter: New task drops its words
-    first, with every tab still there and the toolbar beside them, and the
-    field keeps its 10rem, × and disk counted (js/taskfit.js); wide again, the label is
-    back."""
+    first, with every tab still there and the toolbar beside them
+    (js/taskfit.js); wide again, the label is back."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
-                          {"name": "Errands", "filter": "#t"}])
+                          {"name": "Errands", "filter": "#t"}, {"name": "Garden", "filter": "#g"}, {"name": "Waiting", "filter": "#w"}])
     label = page.locator("#task-add-btn .task-add-label")
+    page.set_viewport_size({"width": 1000, "height": 800})     # no details beside the list
     expect(label).to_be_visible()
     was = page.viewport_size
     state = lambda: page.evaluate("""() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({
         label: !!document.querySelector('#task-add-btn .task-add-label').getClientRects().length,
         more: !document.querySelector('.tasks-tabs-more').hidden,
-        fit: document.querySelector('.tasks-header').dataset.fit,
-        field: [...document.querySelectorAll('#task-filter-search, .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save')].reduce((w, e) => w + e.getBoundingClientRect().width, 0),
-        rem: parseFloat(getComputedStyle(document.documentElement).fontSize)}))))""")
+        fit: document.querySelector('.tasks-header').dataset.fit}))))""")
     for width in range(was["width"], 648, -8):
         page.set_viewport_size({"width": width, "height": was["height"]})
         now = state()
@@ -352,7 +351,6 @@ def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, 
     else:
         raise AssertionError("the label never went")
     assert now["fit"] == "label" and not now["more"] and header_lines(page)["lines"] == 1, now
-    assert now["field"] >= 10 * now["rem"], now
     page.set_viewport_size(was)
     expect(label).to_be_visible()
 
@@ -378,72 +376,46 @@ def test_tabs_that_dont_fit_go_under_more(page, wiki):
 
 
 def header_lines(page):
-    """The header's tabs and its toolbar: on one line or two, the tabs drawn,
-    and the filter field's room (with its × and disk, as js/taskfit.js counts it)."""
+    """The header's tabs and its toolbar: on one line or two, and the tabs drawn."""
     return page.evaluate("""() => {
         const tabs = document.querySelector('#tasks-tabs').getBoundingClientRect();
         const bar = document.querySelector('.tasks-toolbar').getBoundingClientRect();
         return {lines: bar.top >= tabs.bottom - 1 ? 2 : 1,
                 tabs: [...document.querySelectorAll('#tasks-tabs [role=tab]')].filter(b => b.getClientRects().length).length,
-                field: [...document.querySelectorAll('#task-filter-search, .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save')].reduce((w, e) => w + e.getBoundingClientRect().width, 0),
                 fit: document.querySelector('.tasks-header').dataset.fit}
     }""")
 
 
 def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
-    """More tabs than leave the filter its room beside them: the last go
-    under More ▾ and the toolbar stays on the tabs' line, with the field's
-    10rem to type in."""
+    """More tabs than leave the toolbar its room beside them: the last go
+    under More ▾ and the toolbar stays on the tabs' line."""
     page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
-                   + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
+                   + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 12)])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
     wait_until(page, lambda: header_lines(page)["lines"] == 1)
     now = header_lines(page)
-    assert 3 <= now["tabs"] < 7 and now["field"] >= 159 and "wrap" not in now["fit"], now
-    # Sorted, the Order says its name and takes room: more tabs fold, on one
-    # line, the field with its room.
+    assert 5 <= now["tabs"] < 13 and "wrap" not in now["fit"], now
+    # Sorted, the Order says its name and takes room: more tabs fold, on one line.
     open_tab(page, "open")
     page.locator("select.tasks-sort").select_option("due")
-    wait_until(page, lambda: header_lines(page)["field"] >= 159)
-    assert header_lines(page)["lines"] == 1
-
-
-def test_typing_in_the_filter_moves_nothing_in_the_header(page, wiki):
-    """The × and the disk come with the first letter; their room was kept, so
-    at any width the header is the same before and after it."""
-    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
-                          {"name": "Somewhat longer tab name", "filter": "#x"}])
-    shape = "h => { const r = s => h.querySelector(s).getBoundingClientRect();" \
-            " const t = r('.tasks-toolbar'), b = r('div.chip-input');" \
-            " return [h.dataset.fit || '', t.top, t.left, b.width, h.querySelectorAll('[data-folded]').length]; }"
-    field = page.locator("#task-filter-search")
-    # The fit runs in the frame after a change: two frames on, it has.
-    frames = lambda: page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-    for width in range(1000, 660, -20):
-        page.set_viewport_size({"width": width, "height": 800})
-        field.fill("")
-        frames()
-        before = page.locator(".tasks-header").evaluate(shape)
-        field.press_sequentially("m")
-        expect(page.locator(".chip-input-save")).to_be_visible()
-        frames()
-        assert page.locator(".tasks-header").evaluate(shape) == before, width
+    still(page)
+    assert header_lines(page)["lines"] == 1 and header_lines(page)["tabs"] < now["tabs"]
 
 
 def test_long_tab_names_dont_push_the_toolbar_down(page, wiki):
-    """Three long tab names in the sheet's 710px, beside Flat/Plan: tabs
-    fold down to the one shown, and the toolbar stays on their line."""
+    """Long tab names beside Flat/Plan: tabs fold down to those that fit,
+    and the toolbar stays on their line."""
     page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "This whole week", "filter": "by:+7"},
-                          {"name": "Waiting for others", "filter": "#w"}])
+                          {"name": "Waiting for others", "filter": "#w"}, {"name": "Someday or never", "filter": "#s"}])
     open_tab(page, "open")
     expect(page.locator(".tasks-cut")).to_be_visible()
-    wait_until(page, lambda: header_lines(page)["field"] >= 159)
-    now = header_lines(page)
-    assert now["lines"] == 1 and "wrap" not in now["fit"] and now["tabs"] < 3, now
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
+    still(page)
+    now = header_lines(page)
+    assert now["lines"] == 1 and "wrap" not in now["fit"] and now["tabs"] < 4, now
 
 
 def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
@@ -462,7 +434,7 @@ def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
       };
       tabs.querySelectorAll('[data-folded]').forEach(b => { delete b.dataset.folded; });
       const open = tabs.querySelector('.active');
-      open.textContent = 'M'.repeat(20);     // the filter has no room beside it
+      open.textContent = 'M'.repeat(20);     // the toolbar has no room beside it
       widen(open, tabs, .4);
       widen(cut, cut, 0);
       header.style.width = `${Math.floor(width(tabs)) + width(cut) + parseFloat(getComputedStyle(header).columnGap)}px`;
@@ -474,7 +446,7 @@ def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
 
 
 def test_the_toolbar_takes_a_second_line_under_a_tab_that_long(page, wiki):
-    """The tab shown so long that it alone leaves the filter no room: the
+    """The tab shown so long that it alone leaves the toolbar no room: the
     toolbar takes a line of its own, and the tabs' line holds what fits."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
                    + [{"name": f"{'M' * 28} {i}", "filter": f"#t{i}"} for i in range(1, 4)])
@@ -482,7 +454,7 @@ def test_the_toolbar_takes_a_second_line_under_a_tab_that_long(page, wiki):
     page.get_by_role("menuitem", name=f"{'M' * 28} 1").click()
     wait_until(page, lambda: header_lines(page)["lines"] == 2)
     now = header_lines(page)
-    assert now["fit"].startswith("wrap") and now["field"] >= 159, now
+    assert now["fit"] == "wrap", now
     header = page.locator(".tasks-header")
     assert box_of(page.locator("#tasks-tabs"))["x"] + box_of(page.locator("#tasks-tabs"))["width"] <= box_of(header)["x"] + box_of(header)["width"] + 1
 
@@ -543,7 +515,7 @@ def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
     today_tabs(page)
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
@@ -575,7 +547,7 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     page.request.post("/login", form={"username": "pat", "password": "pw"})
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
-    page.locator("#task-filter-search").fill("#mine")
+    filter_field(page).fill("#mine")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of yours on this list")
@@ -629,7 +601,7 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-whose", re.compile(".*"))
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
-    page.locator("#task-filter-search").fill("#x")
+    filter_field(page).fill("#x")
     expect(page.locator(".chip-input-save")).to_have_count(0)
     more_menu(page)
     expect(page.get_by_role("menuitem", name="Export tasks")).to_be_visible()
@@ -644,7 +616,7 @@ def test_a_list_box_saves_the_lists_tabs_and_a_tag_box_all_tasks(page, wiki):
     today_tabs(page, "shop", opens_on="")
     page.goto("/page/main/shopping")
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     page.locator(".chip-input-save").click()
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
@@ -830,7 +802,7 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     before = shared.read_text() if shared.exists() else ""
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
-    page.locator("#task-filter-search").fill("#mine")
+    filter_field(page).fill("#mine")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     tabs_edit_save(page, name="Mine")
@@ -876,7 +848,7 @@ def test_the_owner_saves_a_tab_for_everyone(page, wiki):
     today_tabs(page, opens_on="")
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
-    page.locator("#task-filter-search").fill("#team")
+    filter_field(page).fill("#team")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
@@ -895,7 +867,7 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
     private list) the dialog asks nothing and says where the tab goes."""
     make_list(page, "shop")
     shared = list_tabs_e_shared(page)
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     dialog = page.locator("#task-tab-modal")
@@ -910,7 +882,7 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
     assert list_tabs_e_shared(page) == shared
     # My tasks: its tabs are yours, no choice.
     page.goto("/tasks?list=mine")
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     page.locator(".chip-input-save").click()
     expect(dialog.locator("[data-tab-whom]")).to_be_hidden()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of My tasks")
@@ -918,7 +890,7 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
     # A private list: its set is its own alone.
     page.goto(make_list(page, "errands", private=True).headers["location"])
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "shared")
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     page.locator(".chip-input-save").click()
     expect(dialog.locator("[data-tab-whom]")).to_be_hidden()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, which only you see")
@@ -961,7 +933,7 @@ def test_add_a_tab_adds_one_from_presets(page, wiki):
     expect(page.locator(".task-undo-toast")).to_contain_text("Two tabs are called")
     # With words in the field the menu is the same: they are saved by Save as tab.
     page.goto("/tasks?list=shop")
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     menu = add_tab_menu(page)
     expect(menu.locator(":scope > [role=menuitem]")).to_have_text(["Today", "Tomorrow", "Next 7 days"])
 
@@ -1016,7 +988,7 @@ def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today mine"])
     expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
     # Save as tab: the words follow the name typed, and Everyone takes them away.
-    page.locator("#task-filter-search").fill("#team")
+    filter_field(page).fill("#team")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     page.locator("#task-tab-modal [name=name]").fill("today")
@@ -1065,7 +1037,7 @@ def test_the_inbox_asks_no_whom(page, wiki):
     """The Inbox's tabs are one's own: Save as tab and Add a tab… ask no Just
     me / Everyone, and a preset is added to its set."""
     page.goto("/tasks?list=inbox")
-    page.locator("#task-filter-search").fill("#food")
+    filter_field(page).fill("#food")
     page.locator(".chip-input-save").click()
     expect(page.locator("#task-tab-modal [data-tab-whom]")).to_be_hidden()
     page.locator("#task-tab-modal").get_by_role("button", name="Cancel").click()
@@ -1093,7 +1065,7 @@ def test_no_choice_of_whom_saves_nothing(page, wiki):
     """Neither Just me nor Everyone chosen (a value the page doesn't know):
     the dialog sends nothing, never a tab for everyone."""
     page.goto("/tasks?view=open")
-    page.locator("#task-filter-search").fill("#team")
+    filter_field(page).fill("#team")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
     page.evaluate("document.querySelectorAll('#task-tab-modal [name=whom]').forEach(r => { r.checked = false; })")
@@ -1139,6 +1111,7 @@ def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
     page.request.post("/login", form={"username": "pat", "password": "pw"})
     page.goto("/tasks?view=open")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-own"))
+    page.set_viewport_size({"width": 1600, "height": 800})     # every tab on the line
     own = [{"name": "Today", "filter": "by:+1"}, {"name": "Mine", "filter": "#mine"}, {"name": "Later", "filter": "#later"}]
     assert page.request.post("/api/tasks/settings", data={"all": True, "own": True, "tabs": own, "was_tabs": was}).ok
     page.goto("/tasks?view=open")
@@ -1701,7 +1674,7 @@ def test_list_and_tag_taskss_fold_too(page, wiki, embed):
     expect(card(page, "Loose")).to_be_visible()
     fold(page, "unplanned")
     expect(card(page, "Loose")).to_have_count(0)
-    page.locator("#task-filter-search").fill("loo")         # the viewer's own filter
+    filter_field(page).fill("loo")         # the viewer's own filter
     expect(card(page, "Loose")).to_be_visible()
 
 
@@ -1722,7 +1695,7 @@ def test_filter_shows_folded_sections(page, wiki):
     open_board(page, wiki)
     fold(page, "unplanned")
     expect(card(page, "Hidden match")).to_have_count(0)
-    page.locator("#task-filter-search").fill("match")
+    filter_field(page).fill("match")
     expect(card(page, "Hidden match")).to_be_visible()
     expect(page.locator(".board-day-fold")).to_have_count(0)
 
@@ -1769,7 +1742,7 @@ def test_number_keys_start_selected_tasks_on_that_day(page, wiki):
     # server has it: Ctrl+Z before that would undo the step before.
     expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks unplanned")
     # In the filter field Ctrl+Z is the field's own: the task stays as it is.
-    page.locator("#task-filter-search").focus()
+    filter_field(page).focus()
     page.keyboard.press("Control+z")
     page.wait_for_timeout(300)
     assert task_by_title(page, "Second")["start_date"] is None
@@ -2377,7 +2350,7 @@ def test_a_filter_does_not_load_the_closed_tasks(page, wiki):
     page.on("request", lambda r: asked.append(r.url) if "/api/tasks/closed" in r.url and "closed-count" not in r.url else None)
     page.goto("/page/main/tasks?view=open&group=none")
     link = page.locator("#task-closed-link")
-    search = page.locator("#task-filter-search")
+    search = filter_field(page)
     expect(link).to_have_text("Closed (2) →")
     expect(page.locator("#task-closed-link-1")).to_have_text("Closed →")   # the embed's tag is a filter
 
@@ -2393,7 +2366,7 @@ def test_a_filter_does_not_load_the_closed_tasks(page, wiki):
     assert asked
 
     link.click()
-    search.fill("")
+    filter_field(page).fill("")
     expect(link).to_have_text("Closed (2) →")
     # Any word of the filter takes the number away: ! and is:updated too
     # (they once left it, and it read as what the filter leaves).
@@ -2416,14 +2389,14 @@ def test_a_lists_closed_link_counts_its_closed_tasks(page, wiki):
             page.request.put(f"/api/tasks/{tid}", data={"completed": True})
     page.goto("/tasks?list=groceries")
     link = page.locator("#task-closed-link")
-    expect(page.locator(".tasks-toolbar .tag-chip")).to_have_text(["groceries"])
+    expect(page.locator(".tasks-filter .tag-chip")).to_have_text(["groceries"])
     expect(link).to_have_text("Closed (2) →")
-    page.locator("#task-filter-search").fill("milk")       # a word of the viewer's is a filter
+    filter_field(page).fill("milk")       # a word of the viewer's is a filter
     expect(link).to_have_text("Closed →")
-    page.locator("#task-filter-search").fill("")
+    filter_field(page).fill("")
     expect(link).to_have_text("Closed (2) →")
     page.goto("/tasks?list=inbox")
-    expect(page.locator(".tasks-toolbar .tag-chip")).to_have_text(["Inbox"])
+    expect(page.locator(".tasks-filter .tag-chip")).to_have_text(["Inbox"])
     expect(page.locator("#task-closed-link")).to_have_text("Closed (1) →")
     # A page's embed of the list too.
     wiki.write("main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
@@ -2530,7 +2503,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     open_tab(page, "open")
     expect(card(page, "Loose end")).to_be_visible()
     expect(card(page, "Oat milk")).to_have_count(0)
-    chip = page.locator(".tasks-toolbar .tag-chip")
+    chip = page.locator(".tasks-filter .tag-chip")
     expect(chip).to_have_text(["Inbox"])
     expect(chip.locator(".tag-chip-x")).to_have_count(0)               # the view's own: locked
     # A new task here goes into the Inbox.
@@ -2568,10 +2541,10 @@ def test_tag_embed_filter_is_locked_and_says_when_a_task_leaves(page, wiki):
     page.request.post("/api/tasks", data={"title": "Review PR", "tags": "task,sam"})
     wiki.write("main/sam", "# Sam\n\n[[tasks: tag=sam]]\n")
     page.goto("/page/main/sam?view=open&group=none")
-    filt = page.locator(".tasks-toolbar .tag-chip")
+    filt = page.locator(".tasks-filter .tag-chip")
     expect(filt).to_have_text(["#sam"])
     expect(filt.locator(".tag-chip-x")).to_have_count(0)
-    page.locator("#task-filter-search").click()
+    filter_field(page).click()
     page.keyboard.press("Backspace")
     expect(filt).to_have_text(["#sam"])
     modal = open_edit(page, "Review PR")
@@ -2586,7 +2559,7 @@ def test_tag_embed_filter_is_locked_and_says_when_a_task_leaves(page, wiki):
 
 def test_url_tag_chip_stays_removable(page, wiki):
     page.goto("/tasks?tag=task&view=open&group=none")
-    filt = page.locator(".tasks-toolbar .tag-chip")
+    filt = page.locator(".tasks-filter .tag-chip")
     expect(filt.locator(".tag-chip-label")).to_have_text(["#task"])
     expect(filt.locator(".tag-chip-x")).to_have_count(1)
 
@@ -3236,11 +3209,11 @@ def test_new_task_in_a_list_embed_goes_into_the_list(page, wiki):
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=groceries]]\n")
     page.goto("/page/main/shop?view=open&group=none")
     # The filter says which list this is: a chip of the list's, with no ×.
-    filt = page.locator(".tasks-toolbar .tag-chip")
+    filt = page.locator(".tasks-filter .tag-chip")
     expect(filt).to_have_text(["groceries"])
     expect(filt).to_have_class(re.compile(r"\btag-chip-list\b"))
     expect(filt.locator(".tag-chip-x")).to_have_count(0)
-    page.locator("#task-filter-search").click()
+    filter_field(page).click()
     page.keyboard.press("Backspace")      # a locked chip stays
     expect(filt).to_have_text(["groceries"])
     page.locator("#task-add-btn").click()
@@ -3291,11 +3264,11 @@ def test_filter_marks_the_list_and_takes_list_words(page, wiki):
     page.request.post("/api/tasks", data={"title": "Screws", "list": "groceries", "tags": "weekly,dairy"})
     wiki.write("main/shop", "# Shop\n\n[[tasks: list=groceries tag=weekly]]\n")
     page.goto("/page/main/shop?view=open&group=none")
-    filt = page.locator("#task-filter-search")
+    filt = filter_field(page)
     filt.click()
     page.keyboard.type("#dai")                   # chips come from completion
     page.keyboard.press("Enter")
-    chips = page.locator(".tasks-toolbar .tag-chip")
+    chips = page.locator(".tasks-filter .tag-chip")
     expect(chips.locator(".tag-chip-label")).to_have_text(["groceries", "#weekly", "#dairy"])
     bgs = chips.evaluate_all("cs => cs.map(c => getComputedStyle(c).backgroundColor)")
     assert bgs[1] == bgs[2] and bgs[0] != bgs[1]   # the list tinted only
@@ -3304,6 +3277,7 @@ def test_filter_marks_the_list_and_takes_list_words(page, wiki):
     expect(card(page, "Screws")).to_be_visible()
     # A tag named as a list finds nothing of the list; list: does, on any view.
     page.goto("/tasks?view=open&group=none")
+    filt = filter_field(page)
     filt.fill("#groceries")
     expect(card(page, "Screws")).to_have_count(0)
     filt.fill("list:groceries")
@@ -3874,11 +3848,11 @@ def test_ticked_tasks_go_when_the_view_shows_something_else(page, wiki):
     card(page, "Beta").locator("input[type=checkbox]").check()
     ticked(page, "Beta")
     wait_until(page, lambda: open_titles(page) == ["Gamma"])
-    page.locator("#task-filter-search").fill("a")
+    filter_field(page).fill("a")
     expect(card(page, "Gamma")).to_be_visible()
     expect(card(page, "Beta")).to_have_count(0)
     # They are under Closed.
-    page.locator("#task-filter-search").fill("")
+    filter_field(page).fill("")
     open_tab(page, "closed")
     expect(card(page, "Alpha")).to_be_visible()
     expect(card(page, "Beta")).to_be_visible()
@@ -4775,9 +4749,9 @@ def test_notes_and_comments_render_as_on_a_page(page, wiki):
     expect(card(page, "Fence").locator(".task-card-comments strong")).to_have_text("primed")
     # Highlighted where it is drawn (js/tasktexts.js highlightIn), again
     # after the list is drawn anew.
-    page.locator("#task-filter-search").fill("fence")
+    filter_field(page).fill("fence")
     expect(card(page, "Fence").locator(".task-desc pre code.hljs .hljs-number")).to_have_text("1")
-    page.locator("#task-filter-search").fill("")
+    filter_field(page).fill("")
     card(page, "Fence").dblclick()
     expect(page.locator("#task-edit-comment-list strong")).to_have_text("primed")
     expect(page.locator("#task-edit-comment-list pre code.hljs .hljs-number")).to_have_text("2")
@@ -5066,12 +5040,12 @@ def test_filter_excludes_tags(page, wiki):
     for title, tags in (("Plan trip", "tags,gernot"), ("Call vet", "tags,mary"), ("Untagged", "")):
         page.request.post("/api/tasks", data={"title": title, "tags": tags})
     page.goto("/tasks?view=open&group=none")
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     page.keyboard.type("-#ma")
     expect(page.locator(".tag-ac-item").first).to_have_text("#mary")
     page.keyboard.press("Enter")
-    expect(page.locator(".tasks-toolbar .tag-chip-label")).to_have_text(["-#mary"])
+    expect(page.locator(".tasks-filter .tag-chip-label")).to_have_text(["-#mary"])
     expect(field).to_have_value("")
     expect(card(page, "Call vet")).to_have_count(0)
     expect(card(page, "Plan trip")).to_be_visible()
@@ -6433,7 +6407,7 @@ def test_importance_in_quick_add_and_the_filter(page, wiki):
     modal.locator("#task-edit-title").press("Enter")
     expect(card(page, "Tidy desk").locator(".task-importance-low")).to_have_count(1)
     # The filter field: !high (or !), !low.
-    search = page.locator("#task-filter-search")
+    search = filter_field(page)
     search.fill("!high")
     expect(page.locator(".task-item .task-title")).to_have_text(["Call the bank"])
     search.fill("!low")
@@ -7889,17 +7863,17 @@ def test_a_long_section_draws_its_top_and_shows_the_rest_on_request(page, wiki):
     expect(card(page, "Task 229")).to_be_visible()          # newest first
     expect(card(page, "Task 000")).to_have_count(0)
     # The filter finds what isn't drawn.
-    page.locator("#task-filter-search").fill("Task 000")
+    filter_field(page).fill("Task 000")
     expect(card(page, "Task 000")).to_be_visible()
     expect(page.locator(".task-item")).to_have_count(1)
-    page.locator("#task-filter-search").fill("")
+    filter_field(page).fill("")
     expect(page.locator(".task-item")).to_have_count(200)
     # The rest on request, and it stays through a redraw.
     more.click()
     expect(page.locator(".task-item")).to_have_count(230)
     expect(page.locator("[data-draw-more]")).to_have_count(0)
-    page.locator("#task-filter-search").fill("x")
-    page.locator("#task-filter-search").fill("")
+    filter_field(page).fill("x")
+    filter_field(page).fill("")
     expect(page.locator(".task-item")).to_have_count(230)
     # A link to a task past the window: its section shows whole, the task selected.
     page.goto(f"/tasks?view=open&group=none&task={tasks[0]['id']}")

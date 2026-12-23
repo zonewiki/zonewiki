@@ -1071,7 +1071,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `tasktouch` | touch gestures |
 | `tasksettings` | the settings dialog |
 | `taskeditabs` | saving and editing tabs, and a tab's menu |
-| `taskfit` | the header as it fits its width: what gives way so the filter field keeps room, the tabs under More ▾ |
+| `taskfit` | the header as it fits its width: what gives way so it stays one line, the tabs under More ▾ |
 
 `app` holds what a part uses of the app (its elements and functions, as getters what is set later or changes), `app.st` the state the parts share (`st.tasks`, `st.activeView`, `st.selectedIds` …); what one part alone uses stays its own variable.
 What the parts know of the task being edited is on its opening, a new object each time the form opens on a task:

@@ -447,6 +447,17 @@ def quick_touch(page, cdp, start, first_move):
     raise AssertionError("the machine is too busy to send a quick touch")
 
 
+def filter_field(page):
+    """The filter field of the page's (first) task list, open and with the
+    cursor in it: the filter button is clicked where it is closed. It closes
+    when the focus leaves it, so a test asks for it again to type more."""
+    field = page.locator("#task-filter-search")
+    if field.is_hidden():
+        page.locator("#tasks-app .tasks-filter-btn").click()
+    expect(field).to_be_focused()
+    return field
+
+
 def open_tab(page, view: str):
     """Switch the tasks to a view by its name (open/plan/focus/closed).
     Completed has no tab; its link under the list opens it. Open and Plan

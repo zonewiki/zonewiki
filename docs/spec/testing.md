@@ -588,6 +588,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `test_surface_markdown.py` | editor.md | The markdown surface: each member of the editor surface on a textarea of its own (undo, input events, focus, Make task's selection) |
 | `test_tables.py` | rendering.md | Sortable tables |
 | `test_task_assignee.py` | tasks.md | Assignees, My tasks, news and following, a group's list's dialogs |
+| `test_task_filter.py` | tasks.md | The header in one line, the filter button, its field and the filter in words, on a phone too |
 | `test_task_inbox.py` | tasks.md | Filing Inbox tasks, Leave out of My tasks, where Delete… sends tasks |
 | `test_task_refs.py` | tasks.md | Ticking task chips, completion, Make task |
 | `test_tasks.py` | tasks.md | The task app: views, boards, selection, drag, lists' dialogs and pills, long lists |

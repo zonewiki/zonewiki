@@ -205,7 +205,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(2)
     assert sorted(titles.all_text_contents()) == ["Free one", "Free two"]
-    expect(alice.locator(".tasks-toolbar .tag-chip-label")).to_have_text(["team", "@none"])
+    expect(alice.locator(".tasks-filter .tag-chip-label")).to_have_text(["team", "@none"])
     # Taken (a, then her name), a task is no longer counted.
     card(alice, "Free one").locator(".task-title").click()
     alice.keyboard.press("a")

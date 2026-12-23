@@ -30,13 +30,20 @@
       <button type="button" data-group="list" aria-pressed="false" title="By list (d)" hidden>By list</button>
     </div>
     <div class="tasks-toolbar">
-      {{- /* On a phone the filter field is behind this (tasks.css, js/tasktabs.js): the list starts under the tabs. */}}
-      <button type="button" class="btn tasks-filter-btn" aria-label="Filter" aria-expanded="false" title="Filter (/)">{{template "icon_filter"}}</button>
-      <input type="text" id="task-filter-search{{.Sfx}}" placeholder="Filter… #tag" title="Text filters by title and description · #tag filters by tag · #a #b = both tags · #a|b = either · -#tag = without · list:name = in that list (list:inbox) · !high, !low = that importance · by:fri = for today by then (start or due) · due:today, start:+3, due:&lt;today, start:&gt;=2026-10-03 = that date · due:none = without one{{if .News}} · is:updated = with news for you{{end}}{{if .Team}} · is:following = what you follow{{end}}" autocomplete="off">
+      {{- /* Opens the filter field on a line of its own, below (js/tasktabs.js showFilter): without it the header is one line. */}}
+      <button type="button" class="btn tasks-filter-btn" aria-label="Filter" aria-expanded="false" aria-controls="task-filter{{.Sfx}}" title="Filter (/)">{{template "icon_filter"}}</button>
       <select class="tasks-sort" id="task-sort{{.Sfx}}" aria-label="Order" title="Order (o): {{if .Mine}}My order (yours alone: ranking here moves nothing in a list){{else}}Manual{{end}}, Due date or Created" hidden><option value="manual">{{if .Mine}}My order{{else}}Manual{{end}}</option><option value="due">Due date</option><option value="created">Created</option></select>
       {{- /* The list's ⋯ menu (js/tasksettings.js): List settings… (the dialog where this app's params can be changed), the tabs' Add a tab… and Save as tab… (js/taskeditabs.js), and its tasks as a file, Export (whoever sees them) and Import… (who may write them). */}}
       {{if .Menu}}<button type="button" class="btn tasks-more-btn" id="task-more-btn{{.Sfx}}" aria-haspopup="menu" aria-label="More" title="More: list settings, export, import">{{template "sign_dots"}}</button>{{end}}
       <button class="btn btn-primary" id="task-add-btn{{.Sfx}}" aria-label="New task" title="New task (n)">{{template "sign_plus"}}<span class="task-add-label">New task</span></button>
+    </div>
+    <div class="tasks-filter" id="task-filter{{.Sfx}}" hidden>
+      <input type="text" id="task-filter-search{{.Sfx}}" placeholder="Filter… #tag" title="Text filters by title and description · #tag filters by tag · #a #b = both tags · #a|b = either · -#tag = without · list:name = in that list (list:inbox) · !high, !low = that importance · by:fri = for today by then (start or due) · due:today, start:+3, due:&lt;today, start:&gt;=2026-10-03 = that date · due:none = without one{{if .News}} · is:updated = with news for you{{end}}{{if .Team}} · is:following = what you follow{{end}}" autocomplete="off">
+    </div>
+    {{- /* In the field's place while it is closed and filters: what by, in words; a click opens the field. */}}
+    <div class="tasks-filter-line" hidden>
+      <button type="button" class="tasks-filter-text"></button>
+      <button type="button" class="tasks-filter-clear" aria-label="Clear the filter" title="Clear the filter">{{template "sign_clear"}}</button>
     </div>
   </div>
   <ul class="tasks-list" id="tasks-list{{.Sfx}}"></ul>

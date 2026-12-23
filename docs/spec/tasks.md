@@ -412,7 +412,6 @@ What the page offers is what `data-tabs-whose` names, which is where the save wo
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
 In the field it is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
-Off a phone the disk and the field's × keep their room while they are not shown, so the first letter typed moves nothing in the header; the fit counts them as the field's room (The header).
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
 
@@ -895,24 +894,39 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 ### The header
 
-Tabs, filter and **New task** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 16rem`), every control 34px high (`--control-h`), with no line under them.
+Tabs, how the Open tab shows its tasks, the filter button (a funnel), the **Order** and **New task** sit on one line, every control 34px high (`--control-h`), with no line under them.
+The filter field is not on it: it opens on a line of its own below (The filter's line).
 The tab shown is shaded, and has a caret where a click on it opens its menu.
 **New task** is the tasks' main action and filled; in a page's task list it is a plain button.
-What stands beside the filter is small on any width, so the header has one shape on every list: **Save as tab** a disk, the **Order** an icon until a sort is on.
-The filter field keeps 10rem (its × and disk counted) on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **New task**'s words (`label`: a plus stands for them), then tabs, from the last on and never the one shown.
+The **Order** is an icon until a sort is on, so the header has one shape on every list.
+Where the line is too short (`js/taskfit.js`, `data-fit` on `.tasks-header`), the header gives up, in this order, **New task**'s words (`label`: a plus stands for them), then tabs, from the last on and never the one shown.
 They go under **More ▾** at the line's end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
-Only when the tab shown is so long that it alone leaves the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
+Only when the tab shown is so long that it alone leaves the toolbar no room does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back.
 So a list with many tabs, or a few with long names, keeps one line.
-It is measured, not set by the window's width: a list's column is 710px at most on any wide screen, and what crowds it is its tabs, the words in the field (Save as tab comes with them) and a sort's name.
+It is measured, not set by the window's width: a list's column is as narrow on a wide screen as the details beside it make it, and what crowds it is its tabs and a sort's name.
 The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 
-On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen.
+On a phone (≤640px) the tabs share their line with the filter button, ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen.
 Tabs with more than their room scroll sideways, the chosen one in sight and a fade at an edge with more beyond it (`scrollTabs` in `js/scrollhint.js`, as the settings' tabs).
-The line under it holds what the tab adds (how it shows its tasks, the Order).
-The filter field is behind the filter button (`.tasks-filter-btn`, `showFilter` in `js/tasktabs.js`): it shows once asked for (the button, or `/`, `#`, `@`), is put away when left empty, and stays for as long as it filters (`.tasks-filtered`), so what narrows the list is never out of sight.
+The line under it holds what the tab adds (how it shows its tasks, the Order), and the filter's line comes after it.
 Where nothing is grouped or filtered (Today, most days) the list starts right under the tabs.
-A page's locked words (a list's name, an embed's `tag=`) are in the field, not on that line: the page's heading says what it shows.
+
+#### The filter's line
+
+The filter field shows only while it is used, by the same rules at every width (`showFilter`, `syncFilterShown` and `closeWhenLeft` in `js/tasktabs.js`):
+
+| The filter | Under the header |
+|------------|------------------|
+| not asked for, nothing filtered | nothing: the list starts there |
+| asked for: a click on the filter button (`.tasks-filter-btn`, "Filter (/)"), or `/`, `#`, `@` | the field (`.tasks-filter`), the cursor in it |
+| left with words in it, or set by what isn't the field (an address with `?tag=`, `?search=`, `?assignee=` or `?from=`) | the words as one line of text (`.tasks-filter-line`), a long one cut with an ellipsis and whole in its tooltip, and an **×** that clears them |
+
+A click on the words, or Enter with the focus on them, opens the field again.
+The field closes with a second click on the button, with Esc (an open completion takes the first), and when the focus leaves it for elsewhere: not for its own chips, buttons and completion, nor for the **Save as tab** dialog, which gives the focus back.
+A press of the mouse elsewhere closes it only once the button is up, so the click lands on what it was made on; the words' line is as tall as the field, so one in the other's place moves nothing.
+While the list is filtered the button is shaded and its sign in the accent colour (`.tasks-filter-on`), so what narrows the list is never out of sight.
+Only the viewer's words count (`viewerFilter`): a filter tab's are said by the tab, and a page's locked ones (a list's name, an embed's `tag=`) by the page's heading; those are chips in the field once it is open.
 
 ### Filtering
 
@@ -943,8 +957,8 @@ on Closed the wiki's (`Today()`), where the server filters the page, and the bro
 in `search_tasks`' query the wiki's too (`DateWords`; `search_tasks` in `docs/spec/mcp.md`).
 Its prefix is of any case; a word whose day is none (`due:xyz`, `by:`, `by:<today`, `by:none`) finds nothing, in the server's filter and the browser's alike (`takeDateWord`, `TasksCore.dateWord`; `search_tasks` refuses it, naming the word); several must all hold; a leading `-` (`-by:today`) leaves it text.
 
-`/` focuses it and `#` focuses it and starts a tag; with someone else in the wiki `@` focuses the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
-Esc leaves the field.
+The filter button opens it (The filter's line), as do `/` and `#`, which starts a tag; with someone else in the wiki `@` opens the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
+Esc leaves the field, which closes it.
 Its tooltip lists the syntax (the date words too), `is:updated` too where there is Updates (any name, not in sharing mode), and `is:following` with someone else in the wiki, where Follow is.
 While it holds something of yours (text, or a chip the page didn't set) an **×** at its end (`.chip-input-clear`, "Clear the filter") empties it: the text and your chips go, a page's locked chips stay, and the cursor stays in the field.
 
@@ -1778,7 +1792,7 @@ What you see and do there:
 | **Mark all read** | beside the page's heading, while there is news: all of them read at once, with the page's other news; it then says **Undo**, which puts them back (Updates in `docs/spec/navigation.md`) |
 | A task read | stays where it was, muted, its mark quiet, **until you leave the page**: nothing goes away while you look, and what you just read can be opened again |
 | Nothing there | no Tasks section: the page shows the kinds of news that have some, and one line when there is none at all |
-| The filter field | from eight cards on; fewer need none |
+| The filter button | from eight cards on; fewer need none |
 
 It has **no tabs, no order of your own and no new task**: nothing is dragged or ranked there, no Closed link, no settings, export or import.
 A task given to you is also in My tasks, as before, where it is ranked; Updates only says that it came.
@@ -2496,7 +2510,7 @@ Like a link in a title it keeps its own click: it selects nothing, and a double-
 On touch it sits in the line a thumb taps to select, so the first tap on it selects the card, as a tap on the title does, and a tap on the selected card's chip opens the list (`pressedSelected`, The edit dialog); a swipe or a long press may start on it, as on a date chip.
 In selection mode a tap or click on it adds or drops the card, like any other.
 The chip in the Move to list… dialog is a label, no link.
-In a list's view the filter field holds a chip without × for it (`list:<name>`, shown as its name; `chipField`'s `locked`, `.tag-chip-locked`; Backspace skips it), so the page always shows what it says; an embed's `tag=` and `assignee=` words are locked the same way, and a URL `?tag=` stays removable.
+In a list's view the filter field holds a chip without × for it (`list:<name>`, shown as its name; `chipField`'s `locked`, `.tag-chip-locked`; Backspace skips it), so the open field always shows what the page says; an embed's `tag=` and `assignee=` words are locked the same way, and a URL `?tag=` stays removable.
 
 #### When a task leaves the view
 
@@ -2665,9 +2679,9 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | **o** | On every tab: the order, manual, by deadline, newest first (Sorting) |
 | **d** | On every tab: how it shows its tasks, in turn: one list, Plan, by person, by list, as far as the view offers them (The tabs and the Open tab's control) |
 | **Tab** / **Shift+Tab** | The next / previous tab (on the Tasks page, or on another page while a task is selected or the focus is in the list; Closed is not in the cycle) |
-| **/** | The filter field (Esc leaves it) |
-| **#** | The filter field, starting a tag |
-| **@** | With someone else in the wiki: the filter field, starting an assignee's name |
+| **/** | Opens the filter field (Esc closes it) |
+| **#** | Opens the filter field, starting a tag |
+| **@** | With someone else in the wiki: the filter field opens, starting an assignee's name |
 | In a suggestion list: **↑**/**↓**, **Tab**/**Enter**, **Esc** | Pick, take, close (Tag completion) |
 | In a chip field: **Backspace** at its start | Remove the last chip (Tag chips) |
 | In a menu or a list dialog: **↑**/**↓**, **Enter**, **Esc** | Go through the rows, pick, close |

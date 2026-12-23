@@ -48,6 +48,9 @@ document.addEventListener('keydown', async e => {
   if (document.querySelector('.sidebar.over, .rail.open')) return;
   if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.sidebar :is(a, button, summary)')) return;
 
+  // Likewise the filter button and the filter in words under the header.
+  if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.tasks-filter-btn, .tasks-filter-line')) return;
+
   if (dialogOver()) return;
 
   // Ctrl+Z undo — works everywhere except under a dialog and where
@@ -69,11 +72,10 @@ document.addEventListener('keydown', async e => {
     return;
   }
 
-  // '/' focuses the filter field; '#' focuses it and starts a tag word
+  // '/' opens the filter field; '#' opens it and starts a tag word
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !focus?.closest('input, textarea, select, [contenteditable]')) {
     e.preventDefault();
     app.showFilter();
-    app.filterSearch?.focus();
     return;
   }
   // ('@' in a team: an assignee; AltGr, which types it on many keyboards,
@@ -85,8 +87,6 @@ document.addEventListener('keydown', async e => {
       const v = app.filterSearch.value.trimEnd();
       app.filterSearch.value = v ? v + ' ' + sigil : sigil;
       app.showFilter();
-      app.filterSearch.focus();
-      app.filterSearch.setSelectionRange(app.filterSearch.value.length, app.filterSearch.value.length);
       app.filterSearch.dispatchEvent(new Event('input'));
     }
     return;

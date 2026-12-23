@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list, still, wait_until
+from conftest import TOUCH_PHONE, box_of, filter_field, make_list, still, wait_until
 from test_tasks import tabs_edit_mine
 from tests import settings
 
@@ -231,8 +231,9 @@ def test_a_phones_task_tabs_scroll_to_the_last(new_page, controls_wiki):
 def test_the_task_headers_controls_are_one_height(new_page, controls_wiki):
     page = controls_sign_in(new_page(viewport={"width": 1440, "height": 900}))
     page.goto("/tasks?view=open&group=day")
+    filter_field(page)
     parts = {sel: box_of(page.locator(sel))["height"] for sel in
-             ("#tasks-tabs", ".tasks-cut", ".tasks-toolbar .chip-input", ".tasks-sort", "#task-add-btn", ".page-menu-btn")}
+             ("#tasks-tabs", ".tasks-cut", ".tasks-filter-btn", ".tasks-filter .chip-input", ".tasks-sort", "#task-add-btn", ".page-menu-btn")}
     assert set(parts.values()) == {34}, parts
     expect(page.locator("#task-add-btn")).to_have_text("New task")
     expect(page.locator("#task-add-btn > .ic")).to_be_hidden()   # the words say it

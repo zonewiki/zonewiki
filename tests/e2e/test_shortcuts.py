@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, SCREENSHOT_DIR, box_of
+from conftest import PHONE, SCREENSHOT_DIR, box_of, filter_field
 from tests import settings
 
 PUBLIC = Path(__file__).parents[2] / "public"
@@ -125,7 +125,7 @@ def test_a_team_key_is_neither_shown_nor_answered_for_a_user_alone(signed_in, mo
     rows = set(dialog.locator("dd").all_inner_texts())
     assert "Filter by a tag" in rows and not rows & {"Filter by a person", "Assign"}, rows
     page.goto("/tasks")
-    search = page.locator("#task-filter-search")
+    search = filter_field(page)
     page.locator("body").click(position={"x": 5, "y": 5})
     page.keyboard.press("#")
     expect(search).to_have_value("#")

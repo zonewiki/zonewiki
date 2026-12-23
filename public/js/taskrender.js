@@ -555,7 +555,7 @@ function render() {
   app.applyGroup();   // who can be assigned may have arrived since
   app.syncClosedLink();
   tellUpdates();
-  app.syncFilterShown();   // a phone shows the filter field while it filters
+  app.syncFilterShown();   // the filter in words, while its field is closed
   const filtered = app.filterTasks();
   // A filter tab as a board: its tasks (filterTasks) in their sections, and
   // nothing to say when there are none.

@@ -225,7 +225,7 @@ The search syntax (`"a phrase"`, `-word`, `#tag`, `edited:`, `after:`, `before:`
 | `Tab` / `Shift+Tab` | Next / previous tab |
 | `o` | Order: manual, by due date, newest |
 | `d` | Show as a list, a plan, by person or by list |
-| `/` | Filter |
+| `/` | Open the filter |
 | `#` | Filter by a tag |
 | `@` | Filter by a person |
 

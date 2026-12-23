@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, today_tabs, wait_until
+from conftest import TOUCH_PHONE, box_of, filter_field, make_list, quick_touch, still, today_tabs, wait_until
 from editor_driver import page_editor
 
 
@@ -34,19 +34,20 @@ def seed_tasks(page, wiki, embed="[[tasks:]]"):
 
 def filter_chips(page):
     """The filter field's chips (completed tag words), as their labels."""
-    return page.locator(".tasks-toolbar .tag-chip-label")
+    return page.locator(".tasks-filter .tag-chip-label")
 
 
 def tag_chips(page):
     """The edit modal Tags field's chips."""
     return page.locator("#task-edit-modal .tag-chip-label")
 
+
 def test_tag_suggestions_after_free_text(page, wiki):
     # Regression: suggestions came only from tasks matching the whole rest of
     # the field, text included, so "some text #ho" (text matching no task yet)
     # suggested nothing. Free text no longer narrows the suggestions.
     seed_tasks(page, wiki)
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     field.press_sequentially("some text #ho")
     expect(page.locator(".tag-ac-dropdown .tag-ac-item")).to_have_text(["#home"])
@@ -63,7 +64,7 @@ def test_hash_key_starts_a_tag_word(page, wiki):
     seed_tasks(page, wiki)
     page.locator("body").click(position={"x": 5, "y": 5})
     page.keyboard.press("#")
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     expect(field).to_be_focused()
     expect(field).to_have_value("#")
 
@@ -72,8 +73,8 @@ def test_filter_field_clear_button(page, wiki):
     # An × at the field's end while it holds text or a chip of the viewer's:
     # it empties the field, keeps the page's own chips and the focus.
     seed_tasks(page, wiki, "[[tasks: tag=work]]")
-    field = page.locator("#task-filter-search")
-    clear = page.locator(".tasks-toolbar .chip-input-clear")
+    field = filter_field(page)
+    clear = page.locator(".tasks-filter .chip-input-clear")
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(clear).to_be_hidden()               # only the page's chip: nothing to clear
     assert "@name" in field.get_attribute("title")       # with users: '@' names a person
@@ -106,7 +107,7 @@ def test_embed_tag_param_lands_in_filter_field(page, wiki):
 
 def test_new_task_takes_tags_from_filter(page, wiki):
     seed_tasks(page, wiki)
-    page.locator("#task-filter-search").fill("#work|home #urgent text")
+    filter_field(page).fill("#work|home #urgent text")
     page.get_by_role("button", name="New task").click()
     # Only unambiguous (single-tag) words become default tags.
     expect(tag_chips(page)).to_have_text(["#urgent"])
@@ -495,7 +496,7 @@ def seed_tags(page, wiki):
 
 def test_filter_tab_completes_to_best_match(page, wiki):
     seed_tags(page, wiki)
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     field.press_sequentially("#wo")
     items = page.locator(".tag-ac-dropdown .tag-ac-item")
@@ -513,7 +514,7 @@ def test_exact_match_comes_first(page, wiki):
     for title in ("F", "G", "H", "I"):   # workshop now more used than work
         page.request.post("/api/tasks", data={"title": title, "tags": "workshop"})
     page.reload()
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     field.press_sequentially("#work")
     expect(page.locator(".tag-ac-dropdown .tag-ac-item").first).to_have_text("#work")
@@ -521,7 +522,7 @@ def test_exact_match_comes_first(page, wiki):
 
 def test_hover_moves_the_highlight(page, wiki):
     seed_tags(page, wiki)
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     field.press_sequentially("#wo")
     items = page.locator(".tag-ac-dropdown .tag-ac-item")
@@ -624,7 +625,7 @@ def test_tag_with_space_is_findable_in_filter(page, wiki):
     page.request.post("/api/tasks", data={"title": "Other"})
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/main/tasks?view=open&group=none")
-    field = page.locator("#task-filter-search")
+    field = filter_field(page)
     field.click()
     field.press_sequentially("#locallm")
     field.press("Tab")

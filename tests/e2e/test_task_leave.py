@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, box_of, make_list, settle, wait_until
+from conftest import TABLET, box_of, filter_field, make_list, settle, wait_until
 from editor_driver import task_comment, task_notes
 from test_task_inbox import held_route, start_upload
 from test_task_panel import (REFUSED, SELECT, answers, asked, held_save, lines, new, not_asked, outside, panel,
@@ -118,7 +118,7 @@ def test_everything_else_asks_nothing(page, tasks, act):  # noqa: F811
         pick(page, "One", modifiers=["Control" if act == "Ctrl+click" else "Shift"])
         expect(row(page, "One")).to_have_class(CHOSEN)
     elif act == "filter":
-        page.locator("#task-filter-search").fill("One")
+        filter_field(page).fill("One")
         expect(page.locator(".task-item")).to_have_count(1)
     elif act == "tick":
         row(page, "One").locator(".task-checkbox").click()
@@ -390,7 +390,7 @@ def test_a_row_gone_by_then_is_left_alone(page, tasks):  # noqa: F811
     pick(page, "One")
     go = held_save(page, lambda r: r.continue_())
     answers(page, "Two", "Save")
-    page.locator("#task-filter-search").fill("Three")
+    filter_field(page).fill("Three")
     expect(page.locator(".task-item")).to_have_count(1)
     page.evaluate("document.activeElement.blur()")
     go()
@@ -511,7 +511,7 @@ def test_a_save_that_takes_its_own_row_from_view_still_goes_on(page, wiki):
     for title in ("One", "Two"):
         new(page, title)
     page.goto("/tasks")
-    page.locator("#task-filter-search").fill("o")
+    filter_field(page).fill("o")
     expect(page.locator(".task-item")).to_have_count(2)
     go = saving(page, "click")
     go()

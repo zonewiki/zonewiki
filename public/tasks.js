@@ -856,6 +856,7 @@ if (filterSearch) {
   const initFrom = /^[a-z0-9-]+$/i.test(urlParams.get('from') || '') ? ['from:' + urlParams.get('from').toLowerCase()] : [];
   filterChips.set([...tagParamToQuery(initTag).split(' '), ...tagParamToQuery(initAssignee, '@').split(' '), ...initFrom].filter(Boolean), true);
   filterSearch.value = initSearch || '';
+  app.syncFilterShown();   // now, not with the tasks: the list then draws in its place
 }
 // Precedence when a page is opened: URL ?view= > the embed's own view= >
 // tab remembered this session > the source's Opens on (data-source-view)

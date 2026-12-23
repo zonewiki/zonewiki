@@ -8,6 +8,7 @@ import { putHtml } from './html.js';
 import { ICONS } from './icons.js';
 import { scrollTabs } from './scrollhint.js';
 import { people, todayStr } from './taskutil.js';
+import { dialogOver } from './util.js';
 
 const { parseFilter, tagParamToQuery } = TasksCore;
 
@@ -151,35 +152,87 @@ const filterChips = app.filterSearch && app.chipField(app.filterSearch, {
 function filterQuery(but = '') {
   return [...(filterChips?.words() || []).filter(w => !but || w.toLowerCase() !== but), app.filterSearch?.value || ''].join(' ').trim();
 }
-// Whether the viewer filters: words beyond the embed's locked ones (a
-// list= tasks always has its list's tag in the field, and isn't filtered).
-function userFiltering() {
+// What the viewer filters by, as words: chips beyond the embed's locked ones
+// (a list= tasks always has its list's tag in the field, and isn't
+// filtered) and the text typed.
+function viewerFilter() {
   const locked = new Set(embedFilterWords.map(w => w.toLowerCase()));
-  return (filterChips?.words() || []).some(w => !locked.has(w.toLowerCase())) || !!app.filterSearch?.value.trim();
+  return [...(filterChips?.words() || []).filter(w => !locked.has(w.toLowerCase())), app.filterSearch?.value || ''].join(' ').trim();
+}
+const userFiltering = () => !!viewerFilter();
+
+// The filter field is behind the header's filter button: open, it has a line
+// of its own under the header, for as long as it has the focus (the button;
+// / # @, which go to the field: showFilter). Closed, the line says in words
+// what the viewer filters by, if anything (syncFilterShown, with each draw),
+// so what narrows the list is never out of sight.
+const part = sel => app.appEl?.querySelector(sel);
+const fieldEl = part('.tasks-filter'), lineEl = part('.tasks-filter-line');
+const textBtn = part('.tasks-filter-text'), filterBtn = part('.tasks-filter-btn');
+function syncFilterShown() {
+  if (!app.filterSearch) return;
+  const words = viewerFilter();
+  filterBtn.classList.toggle('tasks-filter-on', !!words);
+  lineEl.hidden = !words || !fieldEl.hidden;
+  textBtn.textContent = textBtn.title = words;
+  textBtn.setAttribute('aria-label', `Edit the filter: ${words}`);
+}
+function showFilter(show = true) {
+  if (!app.filterSearch) return;
+  fieldEl.hidden = !show;
+  filterBtn.setAttribute('aria-expanded', String(show));
+  syncFilterShown();
+  if (!show) return;
+  app.filterSearch.focus();
+  app.filterSearch.setSelectionRange(app.filterSearch.value.length, app.filterSearch.value.length);
+}
+let searchTimer = null;
+function clearFilter() {
+  clearTimeout(searchTimer);
+  app.filterSearch.value = '';
+  filterChips.set([]);   // the page's own words stay (locked); draws the list
 }
 
-// On a phone the filter field is behind the header's 🔍 (tasks.css): shown
-// once it is asked for (the button; / # @, which go to the field:
-// showFilter), and for as long as the viewer filters (syncFilterShown, with
-// each draw), so what narrows the list is never out of sight.
-const headerEl = app.appEl?.querySelector('.tasks-header');
-const filterBtn = app.appEl?.querySelector('.tasks-filter-btn');
-function showFilter(show = true) {
-  headerEl?.classList.toggle('tasks-filter-open', show);
-  filterBtn?.setAttribute('aria-expanded', String(show));
+// The field closes when the focus leaves it, not into a dialog it opened
+// (Save as tab), which gives the focus back. Left by a press of the mouse, it
+// closes once the press is over: what is under the pointer would move away
+// from it between the press and the click.
+function closeWhenLeft() {
+  let pressed = false, leaves = false;
+  document.addEventListener('mousedown', () => { pressed = true; }, true);
+  for (const end of ['mouseup', 'dragend']) {
+    document.addEventListener(end, () => {
+      if (leaves) setTimeout(() => showFilter(document.activeElement === app.filterSearch));
+      pressed = leaves = false;
+    }, true);
+  }
+  app.filterSearch.addEventListener('blur', () => {
+    // Only the window lost the focus: the field has it still.
+    if (document.activeElement === app.filterSearch) return;
+    if (pressed) leaves = true;
+    else if (!dialogOver()) showFilter(false);
+  });
+  // A dialog that closes gives the focus back without the caret (Chrome),
+  // and what is typed then goes nowhere.
+  app.filterSearch.addEventListener('focus', () => app.filterSearch.setSelectionRange(app.filterSearch.selectionStart, app.filterSearch.selectionEnd));
 }
-const syncFilterShown = () => headerEl?.classList.toggle('tasks-filtered', userFiltering());
-filterBtn?.addEventListener('click', () => {
-  const open = !headerEl.classList.contains('tasks-filter-open');
-  showFilter(open);
-  if (open) app.filterSearch?.focus();
-});
-// Left empty, it is put away again.
-app.filterSearch?.addEventListener('blur', () => { if (!userFiltering()) showFilter(false); });
 
 if (app.filterSearch) {
+  closeWhenLeft();
+  // Nothing beside the text takes the focus from the field: its chips and
+  // buttons, the completion's list, the button that closes it.
+  for (const el of [fieldEl, filterBtn]) el.addEventListener('mousedown', e => { if (e.target !== app.filterSearch) e.preventDefault(); });
+  filterBtn.addEventListener('click', () => {
+    if (fieldEl.hidden) { showFilter(); return; }
+    app.filterSearch.blur();
+    showFilter(false);
+  });
+  textBtn.addEventListener('click', () => showFilter());
+  part('.tasks-filter-clear').addEventListener('click', e => {
+    clearFilter();
+    if (!e.detail) filterBtn.focus();   // by key: the × is gone, the focus stays near
+  });
   // Debounced — render() rebuilds the whole list, too heavy per keystroke.
-  let searchTimer = null;
   app.filterSearch.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(app.render, 150);
@@ -195,15 +248,9 @@ if (app.filterSearch) {
   putHtml(clear, ICONS.close);
   clear.title = 'Clear the filter';
   clear.setAttribute('aria-label', 'Clear the filter');
-  clear.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
-  clear.addEventListener('click', () => {
-    clearTimeout(searchTimer);
-    app.filterSearch.value = '';
-    filterChips.set([]);   // the page's own words stay (locked); draws the list
-    app.filterSearch.focus();
-  });
+  clear.addEventListener('click', () => { clearFilter(); app.filterSearch.focus(); });
   app.filterSearch.after(clear);
-  // Esc leaves the field (an open tag dropdown takes the first Esc).
+  // Esc leaves the field, which closes it (an open tag dropdown takes the first Esc).
   app.filterSearch.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); app.filterSearch.blur(); }
   });

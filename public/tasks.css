@@ -172,8 +172,8 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
 .lists-rail[data-reorder] .lists-rail-pins .lists-rail-item[draggable="true"] { cursor: grab; }
 .lists-rail .lists-rail-item.is-dragging { opacity: .45; }
 
-/* Single compact header band: tabs on the left, filters + sort + New task on the
-   right. Wraps to a second line only when the viewport can't fit both. */
+/* The header: tabs on the left, filter button, sort and New task on the right,
+   one line; under it the filter's, while there is one. */
 .tasks-header {
   display: flex; align-items: center; gap: .5rem;
   margin-bottom: .75rem; flex-wrap: wrap;
@@ -186,8 +186,12 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
 [data-rendered] .tasks-header .btn-primary { background: var(--field); color: var(--btn-fg); border-color: var(--control-border); box-shadow: none; }
 [data-rendered] .tasks-header .btn-primary:hover { border-color: var(--accent); color: var(--accent); }
 [data-rendered] .tasks-header .btn-primary:focus-visible { outline-color: var(--accent); }
-/* The phone's way to the filter field (below); elsewhere the field is there. */
-.tasks-filter-btn { display: none; }
+/* The filter button: shaded while its field is open, its sign in the accent
+   while a filter narrows the list. */
+.tasks-filter-btn { color: var(--muted); }
+.tasks-filter-btn svg { width: 1rem; height: 1rem; }
+.tasks-filter-btn:is([aria-expanded="true"], .tasks-filter-on) { color: var(--fg); background: var(--picked); }
+.tasks-filter-btn.tasks-filter-on { color: var(--link); }
 
 /* View selector — a segmented control: every view visible, one click to
    switch, the current one shaded. */
@@ -215,16 +219,14 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
   background: var(--surface); color: var(--fg); font-weight: 400;
 }
 
-/* Filters/sort/New sit inline at the right end of the header band, on the
-   tabs' line. The 16rem basis (not the fields' natural width: the filter's
-   10rem, the Order's icon, +) is what keeps them there: the band wraps under
-   the tabs only when less than that is left. */
+/* At the right end of the tabs' line; under it only where js/taskfit.js finds
+   no way to fit both. */
 .tasks-toolbar {
-  display: flex; gap: .5rem; flex: 1 1 16rem; min-width: 0;
+  display: flex; gap: .5rem; flex: 1 1 auto; min-width: 0;
   align-items: center; justify-content: flex-end;
 }
-.tasks-toolbar > :is(select, input, .chip-input) { min-height: var(--control-h); }
-.tasks-toolbar select, .tasks-toolbar input {
+.tasks-toolbar > select, .tasks-filter > .chip-input { min-height: var(--control-h); box-sizing: border-box; }
+.tasks-toolbar select {
   padding: .25rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m);
   background: var(--field); color: var(--fg); font-size: var(--text-s);
 }
@@ -235,18 +237,30 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
   background-repeat: no-repeat;
   background-position: right .5rem center;
 }
-/* Search + tag inputs grow equally to fill the space up to the sort dropdown. */
-.tasks-toolbar input { flex: 1 1 0; min-width: 5rem; }
+/* The filter's line under the header: its field while it is open
+   (js/tasktabs.js showFilter), else what it filters by in words, as tall as
+   the field, so that one in the other's place moves nothing. */
+.tasks-filter, .tasks-filter-line { flex: 1 0 100%; min-width: 0; box-sizing: border-box; }
+.tasks-filter input { color: var(--fg); font-size: var(--text-s); }
+.tasks-filter-line { display: flex; align-items: center; gap: .15rem; min-height: var(--control-h); }
+:is(.tasks-filter, .tasks-filter-line)[hidden] { display: none; }
+.tasks-filter-line button {
+  border: none; background: none; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: var(--text-s); line-height: 1.4; border-radius: var(--radius-s);
+}
+.tasks-filter-line button:hover { color: var(--fg); background: var(--btn-bg); }
+.tasks-filter-text { min-width: 0; padding: .15rem .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-filter-clear { flex: none; display: inline-flex; padding: .25rem; }
+@media (pointer: coarse) { .tasks-filter-line button { min-height: 2.25rem; } .tasks-filter-clear { align-items: center; padding: .3rem .55rem; } }
 /* A field with tag chips (chipField in tasks.js): the box looks like the
    field, the input inside it has no frame of its own. Element-qualified to
-   outrank `.tasks-toolbar input` and `.task-field input`. */
+   outrank `.task-field input`. */
 div.chip-input {
   display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; min-width: 0;
   padding: .15rem .3rem; border: 1px solid var(--control-border); border-radius: var(--radius-m);
   background: var(--field); cursor: text;
 }
 div.chip-input:focus-within { border-color: var(--link); }
-.tasks-toolbar div.chip-input { flex: 1 1 0; min-width: 5rem; }
 .task-field div.chip-input { padding: .3rem .4rem; min-height: 2.15rem; }   /* as tall as the fields around it */
 div.chip-input > input {
   flex: 1 1 4rem; min-width: 3rem; border: none; outline: none; background: transparent;
@@ -274,14 +288,6 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { disp
 .chip-input-save:hover { background: var(--btn-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-save,
 div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { display: block; }
-/* Off a phone the × and the disk keep their room while they are not there,
-   so the first letter typed moves nothing in the header (js/taskfit.js
-   counts them as the field's room). */
-@media not all and (max-width: 640px) {
-  .tasks-toolbar .chip-input-clear, .tasks-toolbar .chip-input-save { display: block; visibility: hidden; }
-  .tasks-toolbar div.chip-input:has(> input:not(:placeholder-shown)) > :is(.chip-input-clear, .chip-input-save),
-  .tasks-toolbar div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > :is(.chip-input-clear, .chip-input-save) { visibility: visible; }
-}
 /* The tab shown, where it has a menu (js/taskeditabs.js): a caret, since
    a click on it opens the menu. */
 .view-tabs[data-tab-menu] button.active[data-menu]::after {
@@ -322,8 +328,8 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 @media (pointer: coarse) { .tag-chip-x { padding: .35rem .45rem; } }
 .tasks-toolbar .btn { flex: none; }
 
-/* The header as it fits (js/taskfit.js, data-fit): what it gives up so the
-   filter field keeps room to type. */
+/* The header as it fits (js/taskfit.js, data-fit): what it gives up to stay
+   one line. */
 .tasks-header[data-fit~="label"] .task-add-label { display: none; }
 .tasks-header[data-fit~="label"] .btn-primary { width: var(--control-h); padding-inline: 0; }
 .tasks-header[data-fit~="label"] .btn-primary > .ic { display: block; }
@@ -1137,7 +1143,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   /* iOS Safari zooms the page on focusing a field under 16px */
   /* (element-qualified so it outranks the later .task-field input rules) */
   :is(dialog.task-edit-modal, .task-edit-form) :is(input, textarea, select, .date-trigger),
-  .tasks-toolbar input, .tasks-toolbar select { font-size: var(--text-input); }
+  .tasks-filter input, .tasks-toolbar select { font-size: var(--text-input); }
 }
 
 
@@ -1170,7 +1176,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 
 
 /* Updates (/updates: the task app on that page): news, in no tab and no order: the filter
-   field alone above the list. A task read since stays, muted; Mark read
+   button alone above the list. A task read since stays, muted; Mark read
    sees one without opening it. */
 .tasks-app[data-init-updates] .view-tabs, .tasks-app[data-init-updates] .tasks-cut, .tasks-app[data-init-updates] .tasks-sort,
 .tasks-app[data-init-updates] [id^="task-add-btn"], .tasks-app[data-init-updates] .tasks-footer { display: none; }
@@ -1464,16 +1470,14 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 
 @media (max-width: 640px) {
   /* A phone's header: the tabs with search, ⋯ and "+" on one line; under it
-     what the tab adds (how it shows its tasks, the order); and the filter
-     field once it is asked for (the 🔍, or / # @) or while it filters. So
+     what the tab adds (how it shows its tasks, the order); and the filter's
+     line, as everywhere. So
      where nothing is grouped or filtered (Today, most days) the list starts
      right under the tabs. The toolbar's parts are the header's own here. */
   .tasks-toolbar { display: contents; }
   .view-tabs { display: flex; flex: 1 1 0; min-width: 0; order: 1; }
-  .tasks-filter-btn { display: inline-flex; order: 2; color: var(--muted); }
+  .tasks-filter-btn { order: 2; }
   .tasks-header :is(.tasks-filter-btn, .tasks-more-btn, .btn-primary) { width: 2.5rem; padding-inline: 0; }
-  .tasks-filter-btn svg { width: 1rem; height: 1rem; }
-  .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--picked); }
   .tasks-header .tasks-more-btn { order: 3; }
   .tasks-header [id^="task-add-btn"] { order: 4; }
   /* The line's end, where a second one follows. */
@@ -1483,8 +1487,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   .tasks-cut { order: 6; display: flex; flex: 1 1 0; }
   .tasks-cut button { flex: 1 1 0; padding: 0 .45rem; }
   .tasks-header select.tasks-sort { order: 7; }
-  .tasks-header div.chip-input, .tasks-header > input, .tasks-toolbar > input { order: 8; flex: 1 1 100%; }
-  .tasks-header:not(.tasks-filter-open):not(.tasks-filtered) :is(div.chip-input, .tasks-toolbar > input) { display: none; }
+  .tasks-filter, .tasks-filter-line { order: 8; }
   /* Task editor: full screen on phones (it is a whole form, not a popup). */
   .task-edit-modal {
     width: 100%; max-width: none; height: 100dvh; max-height: none;
@@ -1499,7 +1502,6 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
     padding: .4rem .5rem calc(.6rem + env(safe-area-inset-bottom));
   }
   .view-tabs button { flex: 1 1 0; padding: 0 .25rem; }
-  .tasks-toolbar #task-filter-search { min-width: 0; }
   .tasks-toolbar select { padding-right: 1.4rem; background-position: right .4rem center; }
   .task-add-label { display: none; }
   .tasks-header .btn-primary > .ic { display: block; }
