@@ -143,3 +143,37 @@ func TestSyncPacksFailsWhereTheFolderCantBeLookedAt(t *testing.T) {
 		t.Error("taken for nothing to sync")
 	}
 }
+
+// SyncWhole syncs .git with HEAD and config in it, says the disk's error,
+// and does nothing for a repository that doesn't sync.
+func TestSyncWholeSyncsTheRepositorysOwnFolder(t *testing.T) {
+	r := repo(t)
+	var mu sync.Mutex
+	var seen []string
+	var answer error
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, f.Name())
+		return answer
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	r.Sync = false
+	if err := r.SyncWhole(); err != nil || len(seen) != 0 {
+		t.Errorf("a repository that doesn't sync: %v, synced %q", err, seen)
+	}
+	r.Sync = true
+	if err := r.SyncWhole(); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".git", ".git/HEAD", ".git/config"} {
+		if !slices.Contains(seen, filepath.Join(r.Dir, rel)) {
+			t.Errorf("%s isn't synced", rel)
+		}
+	}
+	answer = errors.New("the disk refuses")
+	if err := r.SyncWhole(); !errors.Is(err, answer) {
+		t.Errorf("a disk that refuses gives %v", err)
+	}
+}

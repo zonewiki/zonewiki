@@ -306,3 +306,19 @@ func TestKeptWholeOf(t *testing.T) {
 		}
 	}
 }
+
+// Two private spaces whose keys are one with dashes for the slashes are
+// told apart from a key that only one can have; a made space's is its own.
+func TestDashedKeyAnothers(t *testing.T) {
+	for key, want := range map[string]bool{
+		"~/a-b/c": true,
+		"~/a/b-c": true,
+		"~/a/b":   false,
+		"a-b":     false,
+		"":        false,
+	} {
+		if got := place.DashedKeyAnothers(key); got != want {
+			t.Errorf("DashedKeyAnothers(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
