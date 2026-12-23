@@ -39,8 +39,8 @@ At the top right of every page, in line with its path (on a phone beside its tit
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
-Under the title, a row shows the page's tags and a **tldr** switch for its summary. Above the title, at the page's top edge, a small line says who sees the page, if not everyone, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
-The row starts with who sees the page where that isn't everyone: a lock and **Only you see this page.** on a private page, and on a space's page two people, the space's name and its people.
+Under the title, a row shows the page's tags, a **tldr** switch for its summary and when the page last changed (**Changed 3 days ago**; point at it for the day and time).
+Above the title, at the page's top edge, a small line says who sees the page where that isn't everyone: a lock and **Only you see this page.** on a private page, and on a space's page two people, the space's name and its people.
 
 ### Looking at a link before you open it
 

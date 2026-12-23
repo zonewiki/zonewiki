@@ -10,6 +10,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
+from conftest import box_of
 from tests import layout
 from tests import settings
 
@@ -57,7 +58,10 @@ def offers_nothing_to_change(page, slug, sha):
     expect(page.locator(".page-reads")).to_have_count(1)
     expect(page.locator(".page-reads")).to_contain_text(READS_ALONE)
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
-    expect(page.locator(".page-file-row .commit-file-form")).to_have_count(0)
+    expect(page.locator(".page-changed")).to_contain_text("Changed")
+    expect(page.locator(".commit-file-form")).to_have_count(0)
+    why, changed = box_of(page.locator(".page-reads")), box_of(page.locator(".page-changed"))
+    assert 4 <= changed["y"] - why["y"] - why["height"] <= 12, ("under why they only read it", why, changed)
     page.locator(".page-header-actions .page-menu-btn").first.click()
     menu = page.locator("#page-menu")
     expect(menu.get_by_role("menuitem", name="Watch")).to_be_visible()
@@ -110,7 +114,7 @@ def test_a_main_space_reader_who_writes_through_a_group_gets_everything(bob, wik
     bob.goto("/page/main/plan")
     expect(bob.locator(".page-content")).to_contain_text("Roses, uncommitted.")
     expect(bob.get_by_role("link", name="Edit", exact=True)).to_be_visible()
-    expect(bob.locator(".page-file-row").get_by_role("button", name="Commit")).to_be_visible()
+    expect(bob.locator(".page-changed").get_by_role("button", name="Commit")).to_be_visible()
     expect(bob.locator(".page-reads")).to_have_count(0)
     bob.locator(".page-header-actions .page-menu-btn").first.click()
     expect(bob.locator("#page-menu").get_by_role("menuitem", name="Rename…")).to_be_visible()

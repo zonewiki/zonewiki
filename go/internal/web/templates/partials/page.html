@@ -268,37 +268,41 @@
 </p><code title="{{.Link}}">{{.Link}}</code></div><button type="button" class="btn paste-hint-copy">{{if .Copied}}Copy{{else}}Copy link{{end}}</button><button type="button" class="paste-hint-close" aria-label="Close" title="Close">{{template "sign_close"}}</button></div>
 {{- end}}
 
-{{- /* Above the title, at the sheet's top edge, what holds of the page's
-    file: at its start who sees the page (where that isn't everyone: 🔒 and
-    the words, or its space's 👥, title and people, a link to its home), at
-    its end "Changed …" (and Commit while uncommitted), then 👁 while the
-    reader watches the page (watchMark: Unwatch at a click, or the
-    folder it is watched with, leading to the watched list). In the editor
-    (Editing) who else is editing comes after who sees the page, shown
-    while anyone is (js/editor.js editingNote). */}}
+{{- /* Above the title, at the sheet's top edge, who sees the page, where
+    that isn't everyone: 🔒 and the words, or its space's 👥, title and
+    people, a link to its home. In the editor (Editing), which has no meta
+    row, who else is editing comes after it, shown while anyone is
+    (js/editor.js editingNote), and "Changed …" at the row's end. */}}
 {{define "file_row" -}}
-{{if or .Private .Mark.Title .Changed .Editing .Watch -}}
+{{if or .Private .Mark.Title .Editing -}}
 <div class="page-file-row">
 {{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}{{template "sign_private"}}{{else}}{{template "sign_people"}}{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">{{template "sign_private"}} Only you see this page.</span>{{end -}}
-{{- if .Editing}}<span id="editing-note" class="editing-note" role="status" hidden></span>{{end -}}
-{{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
-{{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
-{{- else}}{{if $.Commit}} — uncommitted{{end}}
-{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}
-{{- with $.Watch}}{{template "watch_mark" .}}{{end}}</div>
-{{- else}}{{with .Watch}}{{template "watch_mark" .}}{{end}}{{end -}}
+{{- if .Editing}}<span id="editing-note" class="editing-note" role="status" hidden></span>{{template "page_changed" .}}{{end -}}
 </div>
 {{- end}}
 {{- end}}
 
-{{- /* The file row's 👁 (watchMark): in "Changed …"'s group, so it wraps
-    with it, or alone at the row's end where there is none. */}}
+{{- /* When the page last changed (and Commit while uncommitted), then 👁
+    while the reader watches the page (watchMark: Unwatch at a click, or the
+    folder it is watched with, leading to the watched list): one group, last
+    in the view's meta row; in the editor's file row the time alone. */}}
+{{define "page_changed" -}}
+{{with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
+{{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
+{{- else}}{{if $.Commit}} — uncommitted{{end}}
+{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}
+{{- with $.Watch}}{{template "watch_mark" .}}{{end}}</div>
+{{- else}}{{with .Watch}}{{template "watch_mark" .}}{{end}}{{end}}
+{{- end}}
+
+{{- /* 👁 (watchMark): in "Changed …"'s group, so it wraps with it, or
+    alone where there is none. */}}
 {{define "watch_mark" -}}
 {{if .Folder}}<a class="page-watched" href="/changes?watched=1" title="You watch the folder {{.Folder}}/, and this page with it">{{template "sign_watching"}} Watched with {{.Folder}}/</a>
 {{- else}}<form method="post" action="/watch" class="page-watched-form"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="0"><button type="submit" class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">{{template "sign_watching"}} Watching</button></form>{{end}}
 {{- end}}
 
-{{- /* In the file row, in place of "— uncommitted", whose edits the page's
+{{- /* After "Changed …", in place of "— uncommitted", whose edits the page's
     text not yet in a version is (draftView's Words): the reader's own
     among them, with Continue editing and Save as a version (the Commit
     form), or others', named as the history names them (a visitor's
@@ -311,15 +315,15 @@
 {{- else}} · <a href="{{url "diff-uncommitted" .Slug}}">see changes</a>{{end}}</span>{{end}}
 {{- end}}
 
-{{- /* Below the title, what the page's author wrote of it: its tags and
-    the tldr toggle. The toggle is a
+{{- /* Below the title, what the page's author wrote of it, its tags and
+    the tldr toggle, then "Changed …" (page_changed). The toggle is a
     checkbox before the row, its label inside, the text after it: as
     siblings the label stays on the tags line while the text takes a
     full-width line below. CSS only. */}}
 {{define "meta_row" -}}
-{{if or .TagsHTML .Tldr}}
+{{if or .TagsHTML .Tldr .File.Changed .File.Watch}}
 {{- if .Tldr}}<input type="checkbox" id="tldr-toggle" class="tldr-toggle">{{end -}}
-<div class="page-meta-wrapper">{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div>
+<div class="page-meta-wrapper">{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}{{template "page_changed" .File}}</div>
 {{- if .Tldr}}<p class="page-tldr">{{.Tldr}}</p>{{end}}
 {{- end}}
 {{- end}}

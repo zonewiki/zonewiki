@@ -26,9 +26,9 @@ def watch(client, on=True, back="", **what):
     return client.post("/watch", data={**what, "on": "1" if on else "0", "back": back}, headers=HOST)
 
 
-def file_row(page):
-    """The row above the page's title (file_row), "" where there is none."""
-    return say.signs(page).split('<div class="page-file-row">', 1)[1].split('<header', 1)[0] if '<div class="page-file-row">' in page else ""
+def meta_row(page):
+    """The row under the page's title (meta_row)."""
+    return say.signs(page).split('<div class="page-meta-wrapper">', 1)[1].split('<article', 1)[0]
 
 
 def count(client):
@@ -95,10 +95,10 @@ def test_watch_and_unwatch_are_the_users_and_no_commit(alice, wiki_dir):
     assert list(kept(wiki_dir, "alice")["watch"]) == ["main/roadmap"]
     page = alice.get("/page/main/roadmap", headers=HOST).get_data(as_text=True)
     assert ">Unwatch</button>" in page
-    # The row above the title says so too, and unwatches at a click; the editor's doesn't.
-    row = file_row(page)
+    # The row under the title says so too, and unwatches at a click; the editor doesn't.
+    row = meta_row(page)
     assert 'class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">[watching] Watching</button>' in row and 'name="page" value="main/roadmap"' in row and 'name="on" value="0"' in row
-    assert "page-watched" not in file_row(alice.get("/edit/main/roadmap", headers=HOST).get_data(as_text=True))
+    assert "page-watched" not in alice.get("/edit/main/roadmap", headers=HOST).get_data(as_text=True)
     assert commit_messages(wiki_dir) == before                   # nothing in the wiki changed
     assert "roadmap" not in (wiki_dir / "main/roadmap.md").read_text().replace("# Roadmap", "")
     assert watching(wiki_dir, "bob") is None                         # hers alone
@@ -189,7 +189,7 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
     # The page says it is watched with its folder.
     page = alice.get("/page/main/projects/leaf", headers=HOST).get_data(as_text=True)
     assert '<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder main/projects/, and this page with it">Watched with main/projects/</a>' in page
-    row = file_row(page)
+    row = meta_row(page)
     assert '<a class="page-watched" href="/changes?watched=1" title="You watch the folder main/projects/, and this page with it">[watching] Watched with main/projects/</a>' in row
     assert count(alice) == 0
     as_user(alice, "bob", "main/projects/leaf", "# Leaf\n\nGrows.\n")

@@ -389,7 +389,8 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		spaceImport = sv.wk.SpaceImport(rq, slug)
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
 		f.Menu.Contents = len(toc) >= railTocMinHeadings
-		f.FileRowHTML, metaRow = sv.fileRowOf(rq, f, path, content, true), metaRowOf(content)
+		row := sv.fileRow(rq, f, path, content, true)
+		f.FileRowHTML, metaRow = macro("file_row", row), metaRowOf(content, row)
 	}
 	if f.Menu != nil && f.Menu.Renamable {
 		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -441,15 +442,11 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	return f, macro("backlinks_chip", pageLinks(backlinks)), nil
 }
 
-// fileRowOf: the row above a page's title (file_row), what holds of its
-// file: who sees it and when it last changed, with Commit where it is
+// fileRow: what holds of a page's file: who sees it (file_row, above the
+// title) and when it last changed (page_changed: in the view beside the
+// tags, in the editor at the file row's end), with Commit where it is
 // uncommitted and commits is set (and the user may commit it), and there
 // whose edits it is (draftOf).
-func (sv *Server) fileRowOf(rq *shared.Req, f pageFrame, path, content string, commits bool) template.HTML {
-	return macro("file_row", sv.fileRow(rq, f, path, content, commits))
-}
-
-// fileRow: fileRowOf's view.
 func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, commits bool) fileRowView {
 	slug := f.Slug
 	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
@@ -463,7 +460,7 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
 }
 
-// watchMarkOf: the file row's 👁 of the page in f, where its reader
+// watchMarkOf: the 👁 after "Changed …" of the page in f, where its reader
 // watches it, from its menu (menuWatches); none in the editor, whose row
 // is about the editing.
 func watchMarkOf(f pageFrame) *watchMark {
@@ -548,11 +545,18 @@ func seenRow(f pageFrame) template.HTML {
 	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Editing: f.Editing})
 }
 
-// metaRowOf: the meta row under a page's title (meta_row), what its
-// author wrote of it in the frontmatter: its tags and its tldr.
-func metaRowOf(content string) template.HTML {
+// viewMetaRow: the meta row's view (meta_row): what the page's author wrote
+// of it, then when it changed (File).
+type viewMetaRow struct {
+	metaRowView
+	File fileRowView
+}
+
+// metaRowOf: the meta row under a page's title (meta_row): the tags and the
+// tldr of its frontmatter, then when its file changed (file).
+func metaRowOf(content string, file fileRowView) template.HTML {
 	meta, _ := mdtext.ParseFrontmatter(content)
-	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr})
+	return macro("meta_row", viewMetaRow{metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr}, file})
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
@@ -610,7 +614,7 @@ type pageFrame struct {
 	Mark                                          access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
 	ReadOnly                                      bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
-	FileRowHTML                                   template.HTML // the row above the title: who sees the page, when it changed (fileRowOf, seenRow)
+	FileRowHTML                                   template.HTML // the row above the title: who sees the page, in the editor when it changed too (fileRow, seenRow)
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
 	LinksUnread                                   bool          // the listing Backlinks and Related go by failed for what the reader sees: said in their place (links_unread)
 	Outlinks                                      []pageLink    // the right column's Links to

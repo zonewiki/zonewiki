@@ -395,7 +395,7 @@ A page may start with a leading `---`-fenced block declaring these keys:
 | `sources:` | where the page's facts come from, a list |
 
 Any other key is parsed and ignored.
-Dates aren't fields: the page's history has them ("Changed …" above the title, and its revisions).
+Dates aren't fields: the page's history has them ("Changed …" under the title, and its revisions).
 
 ### A tldr over several lines
 
@@ -433,29 +433,24 @@ The live preview pane shows the parsed tldr/tags block (both, at the top of the 
 
 ### The meta row
 
-**`pageViewOf` is the exception**: it parses frontmatter itself and renders the tags pills and a tldr toggle in the `page-meta-wrapper` row below the H1 instead (`meta_row`, `metaRowOf`), left-aligned: what the page's author wrote of it.
+**`pageViewOf` is the exception**: it parses frontmatter itself and renders the tags pills and a tldr toggle in the `page-meta-wrapper` row below the H1 instead (`meta_row`, `metaRowOf`), left-aligned: what the page's author wrote of it, then when it last changed (Changed, beside the tags, below).
 It renders with `RenderOpts{HideTags: true, HideTldr: true}` so nothing frontmatter-related is duplicated in the article body.
-A page without tags and tldr has no such row: its text starts under the title.
+A page without tags and tldr has the row for "Changed …" alone; one whose change isn't known either has none, and its text starts under the title.
 
 `.page-meta-wrapper` is a normal-flow block after `.page-top`, the box of the file row and the header (not nested inside it, not absolutely positioned),
 so the meta row can grow (e.g. an expanded tldr) and push the article below it down instead of overlapping it.
 It uses a small negative top margin (`margin: -1.25rem 0 1.625rem`) to sit close under the header despite being a separate block, taking back the header's own.
 
-### The file row
+### Changed, beside the tags
 
-What holds of the page's file, not what its author wrote, is above the title (`.page-file-row`, the `file_row` template, the frame's `FileRowHTML` from `fileRowOf`), small and out of the text's way:
-at its start who sees the page where it isn't everyone's (`.page-seen`: The mark and the Spaces line in `docs/spec/spaces.md`),
-at its end "Changed 3 days ago" (`.page-changed`),
+Last in the meta row, after the tags and the tldr toggle, the view says "Changed 3 days ago" (`.page-changed`, the `page_changed` template, whose data `fileRow` makes),
 followed,
 when the file is uncommitted,
 by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row,
 or, for a draft whose writer is noted, whose edits it is (`draft_note`; Edits not saved yet in `docs/spec/routes.md`);
-after it, in the view, while the reader watches the page, an eye and "Watching" (`.page-watched`, `watchMarkOf`), which unwatches it at a click as the menu's Unwatch does, or for a page watched with its folder "Watched with projects/", leading to the watched list where the folder is unwatched (Watching a page or a folder in `docs/spec/navigation.md`); at the row's end where there is no "Changed …", and not on paper.
-On a wide screen the row is at the sheet's very top edge, out in its corners: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
-A phone has no sheet: the row is the page's first line, and where both don't fit "Changed …" goes below, still at the end.
-In the editor the row comes close under the editor's bar (`docs/spec/editor.md`).
-A page from the uncommitted list, a section's editor and a new page's have the row with who sees the page alone (`seenRow`); a page everyone sees whose change isn't known has none.
-`tests/e2e/test_layout.py` holds the row in the corners above the title, and the tags under it.
+after it, while the reader watches the page, an eye and "Watching" (`.page-watched`, `watchMarkOf`), which unwatches it at a click as the menu's Unwatch does, or for a page watched with its folder "Watched with projects/", leading to the watched list where the folder is unwatched (Watching a page or a folder in `docs/spec/navigation.md`); alone where there is no "Changed …", and not on paper.
+It is one group: where the tags' line has no room for it, it goes under them, from the row's start, and wraps there.
+The editor, which has no meta row, says "Changed …" at the end of its file row, without what follows it.
 
 #### Last changed
 
@@ -464,6 +459,15 @@ What git says of the page for that line (`lastChanged` in `go/internal/web/views
 so a view of a page seen before starts no git process;
 a repository without a reflog, or whose index can't be looked at, is asked at every view;
 a page the store can't look at (a link in its file's place) shows no line and no **Commit**, and nothing is kept for it.
+
+### The file row
+
+Who sees the page, where it isn't everyone's, is above the title (`.page-file-row`, the `file_row` template, the frame's `FileRowHTML`), small and out of the text's way (`.page-seen`: The mark and the Spaces line in `docs/spec/spaces.md`); a page everyone sees has no such row in the view.
+On a wide screen the row is at the sheet's very top edge, out in its corner: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
+A phone has no sheet: the row is the page's first line.
+In the editor the row is always there, close under the editor's bar (`docs/spec/editor.md`): who sees the page, who else is editing, and at its end "Changed …", which goes below, still at the end, where a phone has no room for both.
+A section's editor and a new page's have it without "Changed …", and a page from the uncommitted list has who sees it alone (`seenRow`).
+`tests/e2e/test_layout.py` holds the row in the corner above the title, and Changed, beside the tags under it.
 
 ### The tldr toggle
 

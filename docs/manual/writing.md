@@ -40,7 +40,7 @@ You don't need to save by hand.
 Auto-save keeps your text safe; **Done** makes a version in the page's history.
 An edit left open is saved as a version in your name after 10 minutes without typing (2 minutes when you only ticked checkboxes); you can go on typing, and a **Done** later makes another version.
 Text that's auto-saved but not yet Done counts as an [uncommitted change](history.md#uncommitted-changes).
-Until then the page says **Your edits, not saved yet** above its title, with **Continue editing** to go back to it and **Save as a version** to make the version without opening the editor; others who see the page read your name there, as in **alice's edits, not saved yet**. When someone else typed into the same page meanwhile, it names you both (**Your and bob's edits, not saved yet**), and the version names you both too.
+Until then the page says **Your edits, not saved yet** under its title, with **Continue editing** to go back to it and **Save as a version** to make the version without opening the editor; others who see the page read your name there, as in **alice's edits, not saved yet**. When someone else typed into the same page meanwhile, it names you both (**Your and bob's edits, not saved yet**), and the version names you both too.
 
 There's no Cancel button.
 To take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
@@ -172,7 +172,7 @@ Above the text, beside who sees the page, a tinted note says who else has the pa
 It goes away within half a minute of Ben leaving his editor or no longer using it.
 A small pill with Ben's name sits to the right of the line Ben's cursor is in (in the visual editor, of the paragraph, heading, list item, table row or code line it is in), and follows it within a few seconds of his moving it; on a phone it is a thin coloured bar at the line's left edge.
 That line or block is also lightly tinted, so you see at a glance where Ben is.
-On the page itself, while Ben's edits aren't saved as a version yet and he is still in the editor, the line above the title says **Ben is editing now**.
+On the page itself, while Ben's edits aren't saved as a version yet and he is still in the editor, the line under the title says **Ben is editing now**.
 
 ### When changes clash
 

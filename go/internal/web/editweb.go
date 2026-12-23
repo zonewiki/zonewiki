@@ -135,7 +135,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	}
 	f.Editing = true // the file row holds who else is editing (file_row)
 	if !a.isNew && !v.HasSection {
-		f.FileRowHTML = sv.fileRowOf(rq, f, path, a.content, false)
+		f.FileRowHTML = macro("file_row", sv.fileRow(rq, f, path, a.content, false))
 	}
 	if f.FileRowHTML == "" {
 		f.FileRowHTML = seenRow(f) // a section, a new page: who sees it alone

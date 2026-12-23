@@ -84,7 +84,7 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 	if d := draftNoteRow(sv, alice, "main/p", true).Draft; d == nil || d.Words != "bob is editing now" || d.Now != "" {
 		t.Errorf("while bob edits: %+v", d)
 	}
-	row := string(macro("file_row", draftNoteRow(sv, alice, "main/p", true)))
+	row := string(macro("page_changed", draftNoteRow(sv, alice, "main/p", true)))
 	if !strings.Contains(row, "bob is editing now · <a") || strings.Contains(row, "not saved yet") {
 		t.Errorf("the row while bob edits: %s", row)
 	}

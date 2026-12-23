@@ -47,7 +47,7 @@ def test_editors_say_who_else_is_editing(page, new_page, wiki, monkeypatch):
 
     # alice leaves her editor for the page: bob's draft, bob still at it.
     alice.goto("/page/main/garden")
-    note = alice.locator(".page-file-row .page-draft")
+    note = alice.locator(".page-meta-wrapper .page-draft")
     expect(note).to_have_text("— bob is editing now · see changes")
     expect(note.get_by_role("link", name="see changes")).to_have_attribute("href", "/diff-uncommitted/main/garden")
 

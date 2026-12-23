@@ -1009,13 +1009,16 @@ main {
   font-size: var(--text-s);
   color: var(--muted);
 }
+/* After why the reader may not change the page, whose margin is smaller
+   than the header's. */
+.page-reads ~ .page-meta-wrapper { margin-top: -.5rem; }
 
-/* The file row (file_row): above the title, what holds of the page's file,
-   small at the sheet's top edge and out in its corners (past the sheet's
-   padding, and the text's width where the sheet is wider): who sees the
-   page at its start, "Changed …" at its end, which goes below, still at
-   the end, where a phone has no room for both. A phone has no sheet: the
-   row is the page's first line. In the editor it comes under the bar. */
+/* The file row (file_row): above the title, who sees the page, small at the
+   sheet's top edge and out in its corner (past the sheet's padding, and the
+   text's width where the sheet is wider). A phone has no sheet: the row is
+   the page's first line. In the editor it comes under the bar, with
+   "Changed …" at its end, which goes below, still at the end, where a
+   phone has no room for both. */
 .page-file-row {
   display: flex;
   align-items: center;
@@ -1031,12 +1034,17 @@ main {
   .page-file-row { margin: calc(.2rem - var(--sheet-pad-top)) calc(.45rem - var(--sheet-pad-x)) .8rem; }
   .page-grid.editing .page-file-row { margin-top: -.15rem; }
 }
+/* "Changed …" and what follows it (page_changed): one group, which goes to
+   a line of its own under the tags where theirs has no room for it, and
+   wraps there. */
 .page-changed {
   display: inline-flex;
   align-items: center;
-  gap: .5rem;
-  margin-inline-start: auto;
+  flex-wrap: wrap;
+  gap: .15rem .5rem;
 }
+.page-changed > span:first-child { white-space: nowrap; }
+.page-file-row > .page-changed { margin-inline-start: auto; }
 /* Commit, as one more word on the "— uncommitted" line rather than a
    button on a row of its own. */
 .commit-link {
@@ -1044,27 +1052,18 @@ main {
   color: var(--link); cursor: pointer;
 }
 .commit-link:hover { text-decoration: underline; }
-/* Whose edits aren't saved yet (draft_note): its links look as Commit
-   does; where the row is narrow the note goes under "Changed …" rather
-   than squeezing it onto two lines. */
-.page-changed:has(.page-draft) { flex-wrap: wrap; justify-content: flex-end; row-gap: .15rem; }
-.page-changed:has(.page-draft) > span:first-child { white-space: nowrap; }
+/* Whose edits aren't saved yet (draft_note): its links look as Commit does. */
 .page-draft a { color: var(--link); font-weight: 600; text-decoration: none; }
 .page-draft a:hover { text-decoration: underline; }
 /* 👁 after "Changed …" while the reader watches the page (watchMark): a
    quiet word of the row, Unwatch at a click (or the watched list, for a
-   page watched with its folder); not on paper. In "Changed …"'s group,
-   going under it at the end where the line is too narrow; at the row's
-   end where there is no "Changed …". */
+   page watched with its folder); not on paper. */
 .page-watched-form { display: inline; margin: 0; }
 .page-watched {
   background: none; border: none; padding: 0; font: inherit; color: inherit;
   text-decoration: none; cursor: pointer; white-space: nowrap;
 }
 .page-watched:hover { color: var(--accent); text-decoration: underline; }
-.page-file-row > :is(.page-watched, .page-watched-form) { margin-inline-start: auto; }
-.page-changed:has(.page-watched) { flex-wrap: wrap; justify-content: flex-end; row-gap: .15rem; }
-.page-changed:has(.page-watched) > span:first-child { white-space: nowrap; }
 @media print { :is(.page-watched, .page-watched-form) { display: none; } }
 @media (pointer: coarse) { .page-watched { padding-block: .35rem; margin-block: -.35rem; } }
 .commit-link:disabled { color: var(--muted); cursor: default; text-decoration: none; }

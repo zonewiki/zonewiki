@@ -28,13 +28,13 @@ def test_an_auto_saved_page_says_whose_edits(page, new_page, wiki, monkeypatch):
     assert saved.value.ok
 
     alice.goto("/page/main/garden")
-    note = alice.locator(".page-file-row .page-draft")
+    note = alice.locator(".page-meta-wrapper .page-draft")
     expect(note).to_have_text("— bob's edits, not saved yet · see changes")
     expect(note.get_by_role("link", name="see changes")).to_have_attribute("href", "/diff-uncommitted/main/garden")
     expect(alice.locator(".page-changed")).not_to_contain_text("uncommitted")
 
     bob.goto("/page/main/garden")
-    own = bob.locator(".page-file-row .page-draft")
+    own = bob.locator(".page-meta-wrapper .page-draft")
     expect(own).to_contain_text("Your edits, not saved yet")
     expect(own.get_by_role("link", name="Continue editing")).to_have_attribute("href", "/edit/main/garden")
     expect(own.get_by_role("button", name="Save as a version")).to_be_visible()

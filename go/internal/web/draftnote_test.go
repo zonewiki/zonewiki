@@ -104,16 +104,16 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 			t.Errorf("%s: no Commit for a page not committed", c.name)
 		}
 	}
-	other := html.UnescapeString(string(macro("file_row", draftNoteRow(sv, alice, "main/p", true))))
+	other := html.UnescapeString(string(macro("page_changed", draftNoteRow(sv, alice, "main/p", true))))
 	if !strings.Contains(other, "bob's edits, not saved yet") || !strings.Contains(other, `href="/diff-uncommitted/main/p"`) || strings.Contains(other, "uncommitted</") {
 		t.Errorf("another's draft's row: %s", other)
 	}
-	own := string(macro("file_row", draftNoteRow(sv, bob, "main/p", true)))
+	own := string(macro("page_changed", draftNoteRow(sv, bob, "main/p", true)))
 	if !strings.Contains(own, "Your edits, not saved yet") || !strings.Contains(own, `href="/edit/main/p"`) ||
 		!strings.Contains(own, ` data-version>`) || !strings.Contains(own, ">Save as a version</button>") {
 		t.Errorf("one's own draft's row: %s", own)
 	}
-	if hand := string(macro("file_row", draftNoteRow(sv, alice, "main/h", true))); !strings.Contains(hand, " — uncommitted") || strings.Contains(hand, "not saved yet") {
+	if hand := string(macro("page_changed", draftNoteRow(sv, alice, "main/h", true))); !strings.Contains(hand, " — uncommitted") || strings.Contains(hand, "not saved yet") {
 		t.Errorf("a hand edit's row: %s", hand)
 	}
 }
@@ -157,7 +157,7 @@ func TestDraftNoteNamesEveryWriter(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.name, d, c.want)
 		}
 	}
-	row := html.UnescapeString(string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: &draftView{Words: "alice's and bob's edits, not saved yet", Now: "bob is editing now", Slug: "v"}})))
+	row := html.UnescapeString(string(macro("page_changed", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: &draftView{Words: "alice's and bob's edits, not saved yet", Now: "bob is editing now", Slug: "v"}})))
 	if !strings.Contains(row, "— alice's and bob's edits, not saved yet · bob is editing now · <a href=\"/diff-uncommitted/v\">see changes</a>") {
 		t.Errorf("others' draft's row: %s", row)
 	}
@@ -195,7 +195,7 @@ func TestDraftNoteNamesNoVisitor(t *testing.T) {
 		t.Errorf("a visitor's draft: %+v", d)
 	}
 	d.Slug = "v"
-	row := html.UnescapeString(string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: d})))
+	row := html.UnescapeString(string(macro("page_changed", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: d})))
 	if !strings.Contains(row, "A visitor's edits, not saved yet") || !strings.Contains(row, `href="/diff-uncommitted/v"`) {
 		t.Errorf("a visitor's draft's row: %s", row)
 	}

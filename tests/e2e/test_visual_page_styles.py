@@ -194,8 +194,9 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
 
 
 # A page with its title (35 characters, two lines on a phone), above it the
-# file row (who sees it, a private page; when it changed) and under it a
-# meta row (its tags, with frontmatter).
+# file row (who sees it, a private page) and under it the meta row (its
+# tags, with frontmatter; when it changed, which the editor has in the file
+# row).
 FRAME_PAGE = "# The garden shed and its winter plan\n\nThe first paragraph.\n\n## Later\n\nMore.\n"
 FRAME_FRONT = "---\ntags: [garden, plans]\n---\n"
 FRAME_SLUG = layout.own("tester", "shed")
@@ -215,8 +216,7 @@ FRAME_JS = """(edit) => {
 def bar_row(view, edit):
     """How much lower than the view the editor has what follows the file
     row: the view's row is at the card's top edge (a phone: the column's
-    top), the editor's close under its bar; the view's may take a line
-    more on a phone (Commit, which the editor's doesn't have)."""
+    top), the editor's close under its bar."""
     under = edit["file"]["y"] - (edit["bar"]["y"] + edit["bar"]["height"])
     assert 0 <= under <= edit["barGap"], ("the file row is close under the bar", edit["file"], edit["bar"])
     end = lambda f: f["file"]["y"] + f["file"]["height"]
@@ -231,7 +231,8 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     (the view's header, with the rule under it); the page's file row,
     which starts with who sees it, read-only and outside the editable
     text, above it; the first paragraph where the view has it, less the
-    view's row of tags, which the editor's box has. The
+    view's row of tags and "Changed …", which the editor has in its box
+    and its file row. The
     editor's bar comes first, the toolbar, Done and ⋯ in it, and all of it
     is lower by what the bar takes: on a wide screen the bar is the card's
     top edge, on a phone it reaches the screen's sides. With frontmatter
@@ -276,15 +277,12 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
         for d in ("x", "y", "width", "height") if k == "title" else ("x", "y"):
             moved = (shift if k == "title" else edit["file"]["y"] - view["file"]["y"]) if d == "y" else 0
             assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}, moved {moved}"
-    # The first paragraph follows the title as in the view, where the row
-    # of tags (the editor has none: its box has them) comes between.
-    assert bool(view["meta"]) == bool(front) and not edit["meta"], (view["meta"], edit["meta"])
+    # The first paragraph follows the title as in the view, where the meta
+    # row (the editor has none) comes between.
+    assert view["meta"] and not edit["meta"], (view["meta"], edit["meta"])
     after = lambda f: f["first"]["y"] - (f["title"]["y"] + f["title"]["height"])
     assert abs(view["first"]["x"] - edit["first"]["x"]) <= 1, (view["first"], edit["first"])
-    if front:
-        assert 0 < after(view) - after(edit) <= view["meta"]["height"] + 8, (view, edit)
-    else:
-        assert abs(after(view) - after(edit)) <= 1, (view, edit)
+    assert 0 < after(view) - after(edit) <= view["meta"]["height"] + 8, (view, edit)
     if front:
         expect(page.locator(".page-file-row .page-tags")).to_have_count(0)
         expect(page.locator(".zv-box-frontmatter")).to_contain_text("2 tags")
@@ -378,7 +376,7 @@ def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, mon
     """A made space's page says who sees it (👥, its title and people) in
     the row above the title, in the view and the editor: its long title
     breaks where the view's does, in the view's box lower by the editor's
-    bar, the first paragraph as much lower."""
+    bar, the first paragraph as much lower, less the view's meta row."""
     page = new_page(viewport={"width": 1440, "height": 900})
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -399,7 +397,9 @@ def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, mon
     edit = page.evaluate(FRAME_JS, True)
     assert view["title"]["height"] > 60, "the title takes two lines"
     row = bar_row(view, edit)
-    for k in ("title", "seen", "first"):
+    meta_row = view["first"]["y"] + row - edit["first"]["y"]   # what the view has between the title and the text
+    assert 0 < meta_row <= view["meta"]["height"] + 8, (view, edit)
+    for k in ("title", "seen"):
         for d in ("x", "y", "width", "height") if k == "title" else ("x", "y"):
             moved = row if d == "y" else 0
             assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}"

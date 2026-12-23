@@ -578,7 +578,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`SeesIn` in `go/internal/access/access.go`), so `spaces/` for who is in a group or has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
-A watched page says so in the row above its title too (The file row in `docs/spec/rendering.md`): an eye and **Watching**, which unwatches it at a click, or **Watched with projects/**, leading to that list; the editor's row doesn't.
+A watched page says so in the row under its title too, after "Changed …" (Changed, beside the tags in `docs/spec/rendering.md`): an eye and **Watching**, which unwatches it at a click, or **Watched with projects/**, leading to that list; the editor doesn't.
 A note has no Watch: it is yours alone.
 An assistant watches for its user with `watch_page` (`docs/spec/mcp.md`).
 

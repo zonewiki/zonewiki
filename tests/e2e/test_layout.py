@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, _new_page, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
+from test_page_text import text_style
 from test_sharing import sharing_on
 from test_visual_editor import visual_editor_default
 from tests import layout
@@ -144,44 +145,81 @@ def test_the_version_is_at_the_foot_of_the_open_sidebar(new_page, wiki):
         expect(page.locator(".zone-build")).to_be_visible(visible=shown)
 
 
-def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wiki):
-    """Who sees the page and "Changed …" (with Commit) are above the title:
-    on a wide screen out in the sheet's top corners, on a phone the page's
-    first lines, "Changed …" below at the end where both don't fit. Tags
-    and tldr stay under the title."""
+def test_who_sees_a_page_is_above_its_title_and_changed_beside_its_tags(new_page, wiki):
+    """Who sees the page is above the title, on a wide screen out in the
+    sheet's top corner; "Changed …" (with Commit) is under the title, after
+    the tags and the tldr: on their line, on a phone wrapped as one group
+    from the row's start, no gap between the lines."""
     slug = layout.own(settings.TEST_USER, "stress")
     wiki.write(slug, STRESS)   # not committed: the row's longest form
-    parts = lambda pg: [box_of(pg.locator(s)) for s in (
-        ".page-col", ".page-file-row > .page-seen", ".page-file-row > .page-changed", ".page-header", ".page-meta-wrapper")]
-    wide = new_page(viewport={"width": 1440, "height": 900})
-    wide.goto("/page/" + slug)
-    expect(wide.locator(".page-file-row > .page-seen")).to_have_text(say.PRIVATE_PAGE)
-    expect(wide.locator(".page-file-row > .page-changed")).to_contain_text("uncommitted")
-    expect(wide.locator(".page-file-row > .page-changed").get_by_role("button", name="Commit")).to_be_visible()
-    expect(wide.locator(".page-meta-wrapper")).not_to_contain_text("Changed")
-    still(wide)
-    card, seen, changed, header, tags = parts(wide)
     end = lambda b: b["x"] + b["width"]
-    assert 0 < seen["y"] - card["y"] <= 8 and 0 < seen["x"] - card["x"] <= 12, (card, seen)
-    assert 0 < end(card) - end(changed) <= 12 and abs(changed["y"] - seen["y"]) <= 3, (card, changed, seen)
-    assert seen["x"] < header["x"] and end(changed) > end(header), "out past the text's width"
-    assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
-    phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/" + slug)
-    still(phone)
-    card, seen, changed, header, tags = parts(phone)
-    assert abs(seen["x"] - header["x"]) < 1 and seen["y"] + seen["height"] <= changed["y"] + 1, (seen, changed, header)
-    assert abs(end(changed) - end(header)) <= 1 and end(changed) <= PHONE["width"], (changed, header)
-    assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
+    middle = lambda b: b["y"] + b["height"] / 2
+    for opts in ({"viewport": {"width": 1440, "height": 900}}, TOUCH_PHONE):
+        pg = new_page(**opts)
+        pg.goto("/page/" + slug)
+        expect(pg.locator(".page-file-row")).to_have_text(say.PRIVATE_PAGE)
+        group = pg.locator(".page-meta-wrapper > .page-changed:last-child")
+        expect(group).to_contain_text("uncommitted")
+        expect(group.get_by_role("button", name="Commit")).to_be_visible()
+        still(pg)
+        card, seen, header, row, tags, tldr, changed, commit = (box_of(pg.locator(s)) for s in (
+            ".page-col", ".page-file-row > .page-seen", ".page-header", ".page-meta-wrapper", ".page-meta-wrapper > .page-tags",
+            ".tldr-label", ".page-changed", ".page-changed .commit-link"))
+        assert seen["y"] + seen["height"] <= header["y"] and header["y"] + header["height"] <= row["y"], (seen, header, row)
+        assert text_style(pg, ".page-changed", "fontSize", "color") == text_style(pg, ".page-meta-wrapper", "fontSize", "color")
+        assert text_style(pg, ".page-changed", "fontSize") == ["14px"]
+        assert end(changed) <= end(row) + 1 and horizontal_overflow(pg) <= 0, (changed, row)
+        assert abs(middle(commit) - middle(changed)) <= 3, "Changed, uncommitted and Commit are one line"
+        if opts is TOUCH_PHONE:
+            assert abs(seen["x"] - header["x"]) < 1 and abs(changed["x"] - row["x"]) < 1, (seen, header, changed, row)
+            above = max(b["y"] + b["height"] for b in (tags, tldr))
+            assert 0 <= changed["y"] - above <= 10, ("wrapped without a gap", tags, tldr, changed)
+        else:
+            assert 0 < seen["y"] - card["y"] <= 8 and 0 < seen["x"] - card["x"] <= 12, (card, seen)
+            assert max(map(middle, (tags, tldr, changed))) - min(map(middle, (tags, tldr, changed))) <= 3, (tags, tldr, changed)
+            assert end(tags) < tldr["x"] and end(tldr) < changed["x"], (tags, tldr, changed)
+
+
+def test_a_page_without_tags_says_when_it_changed_under_its_title(new_page, wiki):
+    """A page without tags and tldr that everyone sees: no row above its
+    title, "Changed …" where the tags would be, the text under it."""
+    wiki.write("main/orchard", "# Orchard\n\nApples.\n")
+    for opts in ({"viewport": {"width": 1440, "height": 900}}, TOUCH_PHONE):
+        pg = new_page(**opts)
+        pg.goto("/page/main/orchard")
+        expect(pg.locator(".page-file-row")).to_have_count(0)
+        expect(pg.locator(".page-meta-wrapper > *")).to_have_count(1)
+        still(pg)
+        header, changed, text = (box_of(pg.locator(s)) for s in (".page-header", ".page-meta-wrapper > .page-changed", "article > p"))
+        assert abs(changed["x"] - header["x"]) < 1, (changed, header)
+        assert 0 <= changed["y"] - header["y"] - header["height"] <= 12, (header, changed)
+        assert text["y"] > changed["y"] + changed["height"], (changed, text)
+
+
+def test_changed_goes_under_many_tags_as_one_group(new_page, wiki):
+    """Tags that fill their line and more, a long name to commit: "Changed
+    …" is under them from the row's start, the page no wider."""
+    slug = "main/a-long-name-for-a-page-about-the-orchard-and-everything-in-it"
+    tags = ", ".join(f"variety-number-{i}" for i in range(12))
+    wiki.write(slug, f"---\ntags: [{tags}]\n---\n# {'The orchard and everything in it ' * 3}\n\nApples.\n")
+    for opts in ({"viewport": {"width": 1440, "height": 900}}, TOUCH_PHONE):
+        pg = new_page(**opts)
+        pg.goto("/page/" + slug)
+        still(pg)
+        row, tags_box, changed, text = (box_of(pg.locator(s)) for s in (
+            ".page-meta-wrapper", ".page-meta-wrapper > .page-tags", ".page-changed", "article > p"))
+        assert abs(changed["x"] - row["x"]) < 1 and _right(changed) <= _right(row) + 1, (changed, row)
+        assert 0 <= changed["y"] - tags_box["y"] - tags_box["height"] <= 10, (tags_box, changed)
+        assert changed["y"] + changed["height"] < text["y"] and horizontal_overflow(pg) <= 0, (changed, text)
 
 
 def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page, wiki):
-    """👁 Watching follows "Changed …" on its line at the row's end (on a
-    phone too, inside the screen), and a click unwatches the page."""
+    """👁 Watching follows "Changed …" on its line (on a phone too, inside
+    the screen), and a click unwatches the page."""
     wiki.write("main/orchard", "# Orchard\n\nApples.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    mark, changed = ".page-file-row .page-watched", ".page-file-row > .page-changed > span:first-child"
+    mark, changed = ".page-meta-wrapper .page-watched", ".page-meta-wrapper > .page-changed > span:first-child"
     end = lambda b: b["x"] + b["width"]
     for name, opts in (("wide", {"viewport": {"width": 1440, "height": 900}}), ("phone", TOUCH_PHONE)):
         pg = new_page(**opts)
@@ -193,8 +231,8 @@ def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page,
         m, c, card = box_of(pg.locator(mark)), box_of(pg.locator(changed)), box_of(pg.locator(".page-col"))
         assert m["x"] > end(c) and abs((m["y"] + m["height"] / 2) - (c["y"] + c["height"] / 2)) <= 3, (name, m, c)
         assert end(m) <= end(card) and end(m) <= opts.get("viewport", PHONE)["width"], (name, m, card)
-        assert pg.locator(".page-file-row > .page-changed .page-watched").count() == 1, "in Changed's group"
-        pg.locator(".page-file-row").screenshot(path=str(SCREENSHOT_DIR / f"watch-mark-{name}.png"))
+        assert pg.locator(".page-meta-wrapper > .page-changed .page-watched").count() == 1, "in Changed's group"
+        pg.locator(".page-meta-wrapper").screenshot(path=str(SCREENSHOT_DIR / f"watch-mark-{name}.png"))
     pg.locator(mark).click()
     pg.wait_for_load_state()
     expect(pg.locator(mark)).to_have_count(0)
@@ -1010,8 +1048,7 @@ def test_a_phone_keeps_the_pages_buttons_at_the_title(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     phone.goto(f"/page/{ACTIONS_PAGE}")
     actions, title = box_of(phone.locator(".page-header-actions")), box_of(phone.locator(".page-header h1"))
-    file_row = box_of(phone.locator(".page-file-row"))
-    assert file_row["y"] + file_row["height"] <= title["y"] < actions["y"] < title["y"] + 10, (file_row, title, actions)
+    assert title["y"] < actions["y"] < title["y"] + 10, (title, actions)
     assert abs(_right(actions) - _right(title)) < 1
     text = phone.locator(".page-header h1").evaluate(
         "h => { const r = document.createRange(); r.selectNodeContents(h.firstChild); return r.getBoundingClientRect().right; }")
@@ -1020,7 +1057,7 @@ def test_a_phone_keeps_the_pages_buttons_at_the_title(new_page, wiki):
 
 
 def test_tab_goes_from_the_path_to_the_pages_buttons(new_page, wiki):
-    # The count, the path, Edit, ⋯, then the page: its file row's links first.
+    # The count, the path, Edit, ⋯, then the page: its title's link, then Commit under it.
     slug = layout.own("tester", "beds/plan")
     wiki.write(slug, "# Plan\n\nText.\n")
     page = new_page(viewport={"width": 800, "height": 700})
@@ -1031,14 +1068,14 @@ def test_tab_goes_from_the_path_to_the_pages_buttons(new_page, wiki):
     for _ in range(12):
         page.keyboard.press("Tab")
         seen.append(page.evaluate("""() => { const el = document.activeElement;
-          return ['.breadcrumb', '.page-header-actions', '.page-file-row'].find(s => el.closest(s)) || el.tagName; }"""))
-        if seen[-1] == ".page-file-row":
+          return ['.breadcrumb', '.page-header-actions', '.page-header h1', '.page-meta-wrapper'].find(s => el.closest(s)) || el.tagName; }"""))
+        if seen[-1] == ".page-meta-wrapper":
             break
         if seen[-1] == ".page-header-actions":
             style = page.evaluate("() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)]; }")
             assert style[0] != "none" and style[1] >= 1, style
     path = seen.count(".breadcrumb")
-    assert path > 0 and seen == [".breadcrumb"] * path + [".page-header-actions"] * 2 + [".page-file-row"], seen
+    assert path > 0 and seen == [".breadcrumb"] * path + [".page-header-actions"] * 2 + [".page-header h1", ".page-meta-wrapper"], seen
 
 
 def test_a_page_from_the_uncommitted_list_keeps_its_row(new_page, wiki):

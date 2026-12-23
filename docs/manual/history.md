@@ -101,7 +101,7 @@ Watch a page, and Zonewiki tells you when someone else changes it.
 
 - **Watch a page**: in its **⋯** menu, choose **Watch** (**Unwatch** to stop).
   A page inside a watched folder says **Watched with projects/** instead; unwatch the folder to stop.
-- A page you watch says **Watching**, after an eye, above its title, next to when it last changed; click it to unwatch the page.
+- A page you watch says **Watching**, after an eye, under its title, next to when it last changed; click it to unwatch the page.
   A page inside a watched folder says **Watched with projects/** there.
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.
   This covers every page in it, also pages made later.
@@ -172,7 +172,7 @@ It comes from:
 When there are some, a badge with their number appears at the top right.
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
 **Commit All** commits each file on its own.
-A page with an uncommitted change also says "— uncommitted" after **Changed …**, with a **Commit** link.
+A page with an uncommitted change also says "— uncommitted" after **Changed …** under its title, with a **Commit** link.
 When the change is auto-saved text, the page says whose instead, naming everyone who wrote some of it:
 
 - **Your edits, not saved yet**, or **Your and bob's edits, not saved yet** when bob wrote some too, with **Continue editing** and **Save as a version**, when you are one of them;

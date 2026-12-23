@@ -2,7 +2,7 @@ package web
 
 import "testing"
 
-// The file row's 👁 follows the page menu's watch state (watchMarkOf): the
+// The 👁 after "Changed …" follows the page menu's watch state (watchMarkOf): the
 // page itself before its folder, as the menu's Unwatch and Watched with
 // folder/ say it; nothing where the reader may not watch, without a menu,
 // or in the editor.

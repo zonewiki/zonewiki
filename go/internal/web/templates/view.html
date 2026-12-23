@@ -21,7 +21,7 @@
   {{- end}}
 {{- end}}
 
-{{- /* Why they only read it, the meta row (tags, tldr), the page, its end. */}}
+{{- /* Why they only read it, the meta row (tags, tldr, when it changed), the page, its end. */}}
 {{define "frame_main"}}
 {{- with .OldCopy}}<p class="page-reads old-copy" role="status" data-said="old_copy old_at">{{.}}</p>{{end}}
 {{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}

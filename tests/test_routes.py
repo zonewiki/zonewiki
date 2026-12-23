@@ -374,14 +374,13 @@ class TestViewPage:
         assert text.count('<p class="page-tldr">') == 1
         assert '<p class="page-tldr">' in text[meta_start:article_start]
         assert '<p class="page-tldr">' not in text[article_start:]
-        # "Changed …" is the file's, in the row above the title; tags and the
-        # tldr toggle label sit together in the row under it.
-        file_start = text.index('class="page-file-row"')
-        header_start = text.index('class="page-header frame-header"')
-        assert file_start < header_start < meta_start
-        assert "Changed <time" in text[file_start:header_start] and "Changed <time" not in text[header_start:]
-        assert 'class="task-tag page-tag"' not in text[file_start:header_start]
-        assert 'class="tldr-label"' in text[meta_start:article_start]
+        # Under the title, in this order: the tags, the tldr toggle's label,
+        # "Changed …"; no row above it for a page everyone sees.
+        assert 'class="page-file-row"' not in text
+        assert text.index('class="page-header frame-header"') < meta_start
+        row = text[meta_start:article_start]
+        assert row.index('class="task-tag page-tag"') < row.index('class="tldr-label"') < row.index("Changed <time")
+        assert text.count("Changed <time") == 1
 
     def test_tldr_toggle_is_sibling_of_row_and_text(self, client, wiki_dir):
         write_page(
