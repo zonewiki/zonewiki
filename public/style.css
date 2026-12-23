@@ -227,10 +227,11 @@ body {
   --sign-everyone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.75'/%3E%3Cpath d='M2.25 8h11.5M8 2.25c3.2 3.4 3.2 8.1 0 11.5c-3.2-3.4-3.2-8.1 0-11.5z'/%3E%3C/svg%3E");
   --sign-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='12' height='10' rx='1.5'/%3E%3Ccircle cx='5.75' cy='6.5' r='1.25'/%3E%3Cpath d='M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3'/%3E%3C/svg%3E");
   --sign-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 0 9 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
+  --sign-edit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13l.75-3 6.75-6.75a1.4 1.4 0 0 1 2 0l.25.25a1.4 1.4 0 0 1 0 2L6 12.25z'/%3E%3C/svg%3E");
 }
 /* A sign beside a text, drawn before or after it: its rule sets --sign. The
    empty content of old browsers first; the words are a screen reader's. */
-:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before, .tldr-label::before {
+:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before, .tldr-label::before, .section-edit-btn::before {
   content: "";
   display: inline-block;
   width: .875em; height: .875em;
@@ -241,7 +242,7 @@ body {
   print-color-adjust: exact;
 }
 @media (forced-colors: active) {
-  a.external-image::before { background: LinkText; }
+  a.external-image::before, .section-edit-btn::before { background: LinkText; }
   .tldr-label::before { background: CanvasText; }
   /* No plate behind the joiner: it would cover the sign. */
   :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after { forced-color-adjust: none; color: LinkText; }
@@ -1218,9 +1219,10 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 .section-header-h3 { margin: 1.75rem 0 .5rem; }
 .section-header > :is(h2, h3) { margin: 0; }
 /* A section's ✎ is always shown, muted, so a phone has it without a tap
-   on the heading first. */
+   on the heading first. The character is the link's name; the icon is drawn
+   in its place. */
 .page-content .section-edit-btn {
-  font-size: var(--text-xs);
+  font-size: 0;
   color: var(--muted);
   text-decoration: none;
   flex-shrink: 0;
@@ -1229,6 +1231,7 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
   transition: background .15s, color .15s;
   line-height: 1;
 }
+.page-content .section-edit-btn::before { --sign: var(--sign-edit); width: .875rem; height: .875rem; vertical-align: -.125rem; }
 .page-content .section-edit-btn:hover {
   background: var(--btn-bg);
   color: var(--fg);

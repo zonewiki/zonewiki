@@ -8,9 +8,10 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, add_tab_menu, today_tabs, box_of, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, today_tabs, box_of, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
+from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -5469,14 +5470,14 @@ def test_rows_are_flat_with_a_line_between_and_a_selected_one_is_whole(page, wik
 
 def rows_fit(page, title):
     """How far ⋯ ends inside its row, the height of the row, and whether the
-    marks and dates that show are whole and clear of the title and tags."""
+    marks and dates that show are whole and clear of the title, the tags and ⋯."""
     return card(page, title).evaluate("""row => {
         const box = e => e.getBoundingClientRect(), R = box(row), right = row.querySelector('.task-meta-right');
-        const left = Math.max(...[...row.querySelectorAll('.task-content, .task-tags-right > *')].map(e => box(e).right));
-        const end = box(row.querySelector('.task-actions')).left;
+        const others = [...row.querySelectorAll('.task-content, .task-tags-right > *, .task-actions')].map(box);
+        const clear = b => others.every(o => b.left >= o.right || b.right <= o.left || b.top >= o.bottom - 3 || b.bottom <= o.top + 3);      // a finger's target reaches past its text
         const marks = [...right.children].filter(e => e.checkVisibility({ checkVisibilityCSS: true })).map(box);
         return { inside: R.right - box(row.querySelector('.task-menu-btn')).right, height: R.height,
-                 whole: marks.every(b => b.left >= left && b.right <= end && b.top >= R.top && b.bottom <= R.bottom),
+                 whole: marks.every(b => clear(b) && b.left >= R.left && b.right <= R.right && b.top >= R.top && b.bottom <= R.bottom),
                  lines: new Set(marks.map(b => Math.round((b.top + b.bottom) / 2 / 8))).size }; }""")
 
 
@@ -5499,8 +5500,8 @@ def test_a_rows_dates_wrap_when_it_is_short_of_room(page, new_page, wiki):
             fit = rows_fit(page, title)
             assert fit["inside"] >= 7.5 and fit["whole"], (width, title, fit)
         assert fit["height"] < 40, (width, fit)      # the title is cut before the dates wrap
-        if width in (1024, 641):
-            assert (rows_fit(page, private)["lines"] > 1) == (width == 641)
+        if width in (1024, 641):      # the narrower list gives them a line of their own
+            assert rows_fit(page, private)["lines"] == 1, width
     tablet = new_page(**{**TOUCH_PHONE, "viewport": {"width": 768, "height": 900}})
     tablet.goto("/tasks?view=open&group=none")
     for title in (private, shared, long):
@@ -5508,12 +5509,107 @@ def test_a_rows_dates_wrap_when_it_is_short_of_room(page, new_page, wiki):
         assert fit["inside"] >= 7.5 and fit["whole"], (title, fit)
 
 
+NARROW_ROWS = {      # a row's lines in a narrow list (None: as many as its tags need)
+    "Paint the fence": 2,
+    "Water the seedlings in the greenhouse every single morning before the sun is up": 2,
+    "Late bill": 1,
+    "One tag, a date and a title that goes on and on until the row has no room left": 1,
+    "Nothing but a title": 1,
+    "Many tags": None,
+}
+
+
+def narrow_rows(page):
+    """The list with NARROW_ROWS in it."""
+    make_list(page, "house")
+    full = {"list": "house", "tags": ["garden", "outside"], "start_date": _day(3), "due_date": f"{date.today().year + 1}-01-08",
+            "recurrence": {"type": "weekly"}, "description": "- [ ] a"}
+    has = [full, full, {"list": "house", "tags": ["money"], "due_date": _day(3)}, {"tags": ["work"], "due_date": _day(5)}, {},
+           {"tags": ["garden", "outside", "waiting-for-reply", "tools", "spring", "weekend", "neighbours", "borrowed"], "due_date": _day(5)}]
+    for title, extra in zip(NARROW_ROWS, has, strict=True):
+        assert page.request.post("/api/tasks", data={"title": title, **extra}).ok
+    page.goto("/tasks?view=open&group=none")
+
+
+def narrow_rows_fit(page, title):
+    """rows_fit of a row under the mouse; hovering it changes no height, and
+    its tags, marks and dates all end inside it."""
+    row = card(page, title)
+    page.mouse.move(0, 0)
+    before = box_of(row)["height"]
+    row.hover()
+    fit = rows_fit(page, title)
+    assert fit["height"] == before, (title, before, fit)
+    out = row.evaluate("""row => { const R = row.getBoundingClientRect();
+        return [...row.querySelectorAll('.task-content, .task-tag, .task-meta-right > *')].filter(e => e.checkVisibility())
+            .filter(e => { const b = e.getBoundingClientRect(); return b.right > R.right - 7 || b.left < R.left || b.bottom > R.bottom; }).map(e => e.className); }""")
+    assert out == [] and fit["inside"] >= 7.5, (title, out, fit)
+    return fit
+
+
+def test_a_narrow_lists_row_takes_two_lines_at_most(page, wiki):
+    """Beside a task's details: what doesn't fit beside the title goes on a
+    second line, whole, and a row that fits keeps its one."""
+    narrow_rows(page)
+    for width in (1241, 1280, 1360, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        still(page)
+        expect(page.locator(".task-panel")).to_be_visible()
+        for title, lines in NARROW_ROWS.items():
+            height = narrow_rows_fit(page, title)["height"]
+            if width == 1440:
+                assert lines != 1 or abs(height - 39) < .6, (title, height)
+            elif lines:
+                assert abs(height - (39 if lines == 1 else 65)) < .6, (width, title, height)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+
+def test_a_narrow_lists_row_opens_under_its_lines(page, wiki):
+    """The description as wide as the row, under tags and dates; closing it
+    brings the row's height back. ⋯ stays on the title's line."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    narrow_rows(page)
+    row = card(page, "Paint the fence")
+    row.hover()
+    was = box_of(row)["height"]
+    row.locator(".task-expand-btn").click()
+    expect(row.locator(".task-desc")).to_be_visible()
+    desc, meta, whole = box_of(row.locator(".task-desc")), box_of(row.locator(".task-tag").last), box_of(row)
+    assert desc["y"] >= meta["y"] + meta["height"], (desc, meta)
+    assert abs(desc["x"] + desc["width"] - (whole["x"] + whole["width"] - 8)) < 1, (desc, whole)
+    dots, title = box_of(row.locator(".task-menu-btn")), box_of(row.locator(".task-title"))
+    assert abs(dots["y"] + dots["height"] / 2 - title["y"] - title["height"] / 2) < 2, (dots, title)
+    row.locator(".task-expand-btn").click()
+    expect(row.locator(".task-desc")).to_be_hidden()
+    assert box_of(row)["height"] == was
+
+
+def test_a_narrow_lists_rows_hold_with_larger_text_and_on_touch(large_text_browser, new_page, base_url, wiki):
+    ctx, page = _new_page(large_text_browser, base_url)
+    narrow_rows(page)
+    for width in (1280, 1700, 2520):      # with the details in the last; the first's list is as narrow as a phone's
+        page.set_viewport_size({"width": width, "height": 900})
+        still(page)
+        assert page.locator(".task-panel").is_visible() == (width == 2520)
+        for title, lines in NARROW_ROWS.items():
+            height = narrow_rows_fit(page, title)["height"]
+            assert not lines or width == 1280 or height <= (79 if lines == 1 else 131), (width, title, height)
+    ctx.close()
+    tablet = new_page(**{**TOUCH_PHONE, "viewport": {"width": 700, "height": 900}})
+    tablet.goto("/tasks?view=open&group=none")
+    for title, lines in NARROW_ROWS.items():
+        fit = rows_fit(tablet, title)
+        assert fit["inside"] >= 7.5 and fit["whole"] and fit["height"] >= 44, (title, fit)
+        assert not lines or fit["height"] <= (46 if lines == 1 else 77), (title, fit)
+
+
 def test_a_rows_title_marks_and_dates_stand_on_one_line(new_page, wiki):
     """On one centre, checkbox and ⋯ too, whatever the row has: on /tasks and
     in a page, whose own text is larger."""
     today, both = date.today().isoformat(), {"tags": ["shed"], "description": "Some"}
-    for ctx in ({}, TOUCH_PHONE):
+    for ctx in ({}, {"viewport": {"width": 700, "height": 900}}, TOUCH_PHONE):
         page = new_page(**ctx)
+        phone = ctx is TOUCH_PHONE
         if not ctx:
             wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
             for title, extra in (("Bare", {}), ("Tagged", {**both, "due_date": today})):
@@ -5528,11 +5624,11 @@ def test_a_rows_title_marks_and_dates_stand_on_one_line(new_page, wiki):
                 return { height: row.getBoundingClientRect().height, box: mid(row.querySelector('.task-checkbox input')),
                          title: base(row.querySelector('.task-title')), text: all(base, '.task-tag, .task-due'),
                          signs: all(mid, '.task-meta .ic'), dots: mid(row.querySelector('.task-menu-btn')) }; }""") for t in ("Bare", "Tagged")}
-            if not ctx:
+            if not phone:
                 assert abs(rows["Bare"]["height"] - rows["Tagged"]["height"]) < .1, (url, rows)
             for name, r in rows.items():
                 assert abs(r["box"] - r["dots"]) < .6 and 4 < r["title"] - r["box"] < 6, (url, r)
-                texts = r["text"] if ctx else [r["title"], *r["text"]]      # a phone has them on a second line
+                texts = r["text"] if phone else [r["title"], *r["text"]]      # a phone has them on a second line
                 assert not texts or max(texts) - min(texts) < .6, (url, name, r)
                 line = min(texts) - 5 if texts else r["box"]                # half a capital above the baseline
                 assert r["signs"] and all(abs(s - line) < 1 for s in r["signs"]), (url, name, r)

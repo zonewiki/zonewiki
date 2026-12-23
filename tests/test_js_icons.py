@@ -85,7 +85,7 @@ def test_the_server_and_the_stylesheet_draw_a_sign_as_the_browser_does(icons):
              for name, url in re.findall(r'--sign-(\w+): url\("data:image/svg\+xml,([^"]+)"\)', css)}
     image = re.search(r'eq \. "image"\}\}(.*)', TEMPLATE.read_text(encoding="utf-8")).group(1)
     wanted = {"lock": browser["private"], "people": browser["people"], "everyone": server["everyone"],
-              "image": ("0 0 16 16", image), "caret": browser["caret"]}
+              "image": ("0 0 16 16", image), "caret": browser["caret"], "edit": browser["edit"]}
     assert {k: (box, drawn.replace("'", '"')) for k, (box, drawn) in masks.items()} == wanted
 
 

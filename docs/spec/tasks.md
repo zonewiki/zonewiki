@@ -1354,10 +1354,10 @@ The description is plain text under the title, the task's own; only the comments
 The open card ends with room before the next task (`.task-details`: padding below).
 
 **Every card shows every tag**.
-The title and the tags share the line (desktop: `.task-meta` is `display: contents`, its tags and dates are grid columns of their own, `tags` and `dates`, with a `1fr` spacer between): each is as wide as it needs when both fit;
+In a list of 40rem and more (640px; a narrower one is below) the title and the tags share the line (`.task-meta` is `display: contents`, its tags and dates are grid columns of their own, `tags` and `dates`, with a `1fr` spacer between): each is as wide as it needs when both fit;
 short of room, both grow from their minimum (6rem for the title, the widest tag for the tags) by the same amount, so a long title can't push the tags out and many tags can't squeeze the title away.
 The tags then wrap onto more lines under the first, which makes a card two (or more) lines tall; the title is cut off with ….
-Dates and markers are never clipped, and keep to one line at the right end while the title has its 6rem and the tags a tag's width beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
+Dates and markers are never clipped, and there keep to one line at the right end while the title has its 6rem and the tags a tag's width beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
 CSS works that out from the list's width (`.tasks-list` is a size container, `.task-meta-right`'s `max-width`), taking 7.25rem for the widest tag: a longer one in a narrow list with many marks can still push ⋯ out.
 The title, the tags' first line and the dates' stand on one line, in a page as on `/tasks`: the text sizes and line heights are the row's own, not the page's.
 The first line has one fixed height (`--line`), expanded or not, so expanding a card moves nothing on its line.
@@ -1374,11 +1374,15 @@ and a card with none of them stays one line, a private one's lock at its end (`.
 rows are ≥44px as a whole.
 There every tag shows: the tags flow in that line (`display: contents`) and wrap onto more lines rather than drop out, the dates following the last tag at the right end, or on the next line when they don't fit beside it, and wrap there too when they are wider than it.
 
+In a list narrower than 40rem beside a mouse or on a tablet (as beside a task's details up to a window of about 1430px, or at a larger text) a row that fits stays one line, 39px high: title, tags, then dates at the right end, the title cut off down to its 6rem.
+Where they don't fit beside that, tags, markers and dates go to a second line as on a phone, with the row's whole width, the dates under ⋯ too where they need the room, so a row with a list, two tags, two dates, a repeat and a box is two lines; only more tags than a line holds take another.
+CSS alone does it (a container query on `.tasks-list`): the row is a line of flex items that wraps, the checkbox and ⋯ lie in its padding; how tags and dates flow is said once, for it and the phone.
+
 ### One line per task
 
 Every card is its first line (title cut off with …, description and comments hidden; 📝 says a line has a description, 💬 N that it has comments).
 It is the only way a list shows: there are no full cards, and no switch (`compact=1` in an embed and the **v** key do nothing).
-Tags that don't fit beside the title wrap onto a second line rather than drop out (Cards).
+Tags that don't fit beside the title go to a second line rather than drop out (Cards).
 Rows stay ≥44px on touch.
 
 #### Expanding a task

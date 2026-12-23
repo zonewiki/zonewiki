@@ -422,7 +422,7 @@ Never taking or misplacing the other's text wins over taking back my step; the m
 
 Each `##`/`###` directly in the page has a ✎ button linking to `/edit/<slug>?section=N&h=<key>`.
 The editor loads only that section's text, from its heading up to the next `##` or `###`.
-The ✎ is always shown (muted, full on hover), not only on hovering the heading, so a phone has it without a tap first.
+The ✎ (the character is the link's name, `--sign-edit` is drawn in its place) is always shown (muted, full on hover), not only on hovering the heading, so a phone has it without a tap first.
 
 - **Back where the reader was:** the page opened again from the section's editor (Done or Cancel) scrolls back to where the ✎ was clicked: the section's heading at the same place in the window, or, its heading renamed or gone, the same scroll position (`page.js`, remembered for the browser's tab in `sessionStorage`). Taken once, and not when the page opens at a `#anchor`, a search's highlight, or from anywhere but its editor.
 
