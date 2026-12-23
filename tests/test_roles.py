@@ -278,6 +278,7 @@ EXEMPT = {
     "POST /assistant/token", "POST /assistant/revoke",  # their own MCP token (test_assistant.py)
     "POST /password",                                   # their own password (test_password.py)
     "POST /email", "POST /email/resend", "POST /email/confirm/{token}",   # their own mail address (test_email.py)
+    "POST /appearance",                                 # light or dark, a cookie of their browser (go/internal/web/appearance_test.go)
     "POST /notifications",                              # which mail they want, beside their watches: nothing of the wiki (test_email.py)
     "POST /updates/read", "POST /updates/unread",       # the mentions of them read, and unread again, beside their watches: nothing of the wiki (test_page_mentions.py)
     "POST /watch", "POST /watch/read",                  # what they watch and have seen of it: theirs, nothing of the wiki (test_watch.py)

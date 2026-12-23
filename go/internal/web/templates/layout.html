@@ -7,7 +7,8 @@
 <!DOCTYPE html>
 <html lang="en"
   {{- if or .Shell.Sharing .Shell.NavCollapsed}} class="{{if .Shell.Sharing}}sharing{{end}}{{if and .Shell.Sharing .Shell.NavCollapsed}} {{end}}{{if .Shell.NavCollapsed}}nav-collapsed{{end}}"{{end}} data-sharing-cookie="{{.Shell.SharingCookie}}"
-  {{- with .Shell.NavCookie}} data-nav-cookie="{{.}}" data-fold-cookie="{{$.Shell.FoldCookie}}"{{end}}>
+  {{- with .Shell.NavCookie}} data-nav-cookie="{{.}}" data-fold-cookie="{{$.Shell.FoldCookie}}"{{end}}
+  {{- with .Shell.Theme}} data-theme="{{.}}"{{end}}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -17,11 +18,17 @@
   <link rel="manifest" href="{{public "manifest.json"}}">
   <link rel="apple-touch-icon" href="{{public "apple-touch-icon.png"}}">
   <meta name="apple-mobile-web-app-title" content="Zonewiki">
-  {{- /* Paper is light, whatever the screen is (style.css, Print). */}}
-  <link rel="stylesheet" href="{{public "vendor/highlight/github.min.css"}}" media="print, (prefers-color-scheme: light)">
-  <link rel="stylesheet" href="{{public "vendor/highlight/github-dark.min.css"}}" media="screen and (prefers-color-scheme: dark)">
+  {{- /* Light or dark as this browser chose, else as its device (themeMedia in
+      appearance.go); paper is light, whatever the screen is (style.css, Print). */}}
+  <link rel="stylesheet" href="{{public "vendor/highlight/github.min.css"}}" media="{{.Shell.LightMedia}}">
+  {{- with .Shell.DarkMedia}}
+  <link rel="stylesheet" href="{{public "vendor/highlight/github-dark.min.css"}}" media="{{.}}">
+  {{- end}}
   <link rel="stylesheet" href="{{public "style.css"}}">
   <link rel="stylesheet" href="{{public "tasks.css"}}">
+  {{- with .Shell.DarkMedia}}
+  <link rel="stylesheet" href="{{public "dark.css"}}" media="{{.}}">
+  {{- end}}
   <script src="{{public "vendor/highlight/highlight.min.js"}}" defer></script>
   {{- /* Before the first paint: js/chrome.js gives a page with something wide
       its wider sheet, and the column beside it would jump. */}}

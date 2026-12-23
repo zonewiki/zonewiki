@@ -537,6 +537,7 @@ func (sv *Server) routes() *http.ServeMux {
 	sv.forgotRoutes(mux)
 	sv.assistantRoutes(mux)
 	sv.passwordRoutes(mux)
+	sv.appearanceRoutes(mux)
 	sv.emailRoutes(mux)
 	sv.updatesRoutes(mux)
 	sv.usageRoutes(mux)
@@ -668,7 +669,8 @@ var viewerWrites = map[string]bool{
 	"POST /assistant/token": true, "POST /assistant/revoke": true, // their own MCP token, whose writing tools are refused
 	"POST /password": true,                                                                  // their own password
 	"POST /email":    true, "POST /email/resend": true, "POST /email/confirm/{token}": true, // their own mail address
-	"POST /watch": true, "POST /watch/read": true, // what they watch and have seen of it: theirs, nothing of the wiki
+	"POST /appearance": true,                           // light or dark, a cookie of their browser
+	"POST /watch":      true, "POST /watch/read": true, // what they watch and have seen of it: theirs, nothing of the wiki
 	"POST /notifications":      true, // which mail they want: kept with their watches
 	"POST /updates/read":       true, // the mentions of them read: kept with their watches
 	"POST /updates/unread":     true, // and unread again

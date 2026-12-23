@@ -15,7 +15,7 @@ from tests import settings
 PICKED = "rgb(233, 230, 220)"   # --picked, light
 
 VIEWS = ["/tasks", "/tasks?list=mine", "/notes", "/new", "/changes", "/search?q=board", "/uncommitted", "/page/main/board", "/edit/main/board",
-         "/import", "/assistant", "/password", "/notifications", "/groups", "/spaces", "/usage", "/admin/users", "/admin/wiki", "/updates"]
+         "/import", "/assistant", "/password", "/notifications", "/appearance", "/groups", "/spaces", "/usage", "/admin/users", "/admin/wiki", "/updates"]
 
 
 @pytest.fixture()

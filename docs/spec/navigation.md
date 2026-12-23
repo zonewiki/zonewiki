@@ -283,24 +283,25 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 | **Assistant** | Connect an assistant: your MCP token and your assistants' connections (`/assistant`, `docs/spec/mcp.md`) | everyone |
 | **Password** | Change password (`/password`, Signing in in `docs/spec/users.md`) | whoever signed in with a password of their own: not a shared account |
 | **Notifications** | your mail address, set and confirmed, and what Zonewiki mails you (`/notifications`, Notifications in `docs/spec/users.md`) | a user of a wiki that sends mail |
+| **Appearance** | light, dark, or as your device, for this browser (`/appearance`, Light and dark in `docs/spec/rendering.md`) | everyone |
 | **Groups** | your groups, and where you make one (`/groups`, Groups in `docs/spec/users.md`) | everyone |
 | **Spaces** | your spaces, and where you make and manage one (`/spaces`, Making and managing a space in `docs/spec/users.md`) | everyone |
 | **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
-The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces line's page: The Spaces line).
+The breadcrumb of Connect an assistant, Change password, Appearance and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces line's page: The Spaces line).
 Help and Sign out are not settings and stay in the menu, as Admin does: it is about the wiki's people, not about you.
 
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.
 `settingsTabs` in `go/internal/web/views.go` says which pages who asks has; the page shell carries them (`Settings`) for the menu, and the view that is one of them says which (`shell{settings: …}`, `SettingsTab`), for the row (`settings_tabs` in `templates/partials/settings_tabs.html`, the admin page's `.admin-tabs`).
 With fewer than two pages there is no row and no Settings: the menu names the one page.
-Everyone with a name has at least three (Assistant, Groups, Spaces), so that is only a safeguard.
+Everyone with a name has at least four (Assistant, Appearance, Groups, Spaces), so that is only a safeguard.
 **One look**: the settings pages and the admin page's tabs are `.sheet.settings` (`style.css`):
 the tabs (the current one shaded), the page's heading, a line on what the page is for, then its parts;
 three sizes of text (the page's, help and what stands beside at .85rem, labels and table heads at .8rem), links in the link colour, code in the mono face,
 and buttons and fields in the page's font, not the browser's own for controls.
 Help under a form is a sentence or two; the manual has the rest, linked where there is more to say.
-Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py`, and from the menu `tests/e2e/test_private.py`.
+Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py` and `tests/e2e/test_appearance.py`, and from the menu `tests/e2e/test_private.py`.
 
 ### The team's doors
 

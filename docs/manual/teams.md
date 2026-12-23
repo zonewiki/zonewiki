@@ -20,7 +20,7 @@ A new wiki first asks for its first user's name and password: that user becomes 
 Open the wiki, type your user name or confirmed mail address and your **Password**, and click **Sign in**.
 
 Once signed in, the round button with your initial, at the foot of the sidebar (on a phone at the top right), opens your [user menu](navigation.md#the-user-menu).
-Its **Settings** has the tabs **Assistant**, **Password**, **Notifications**, **Groups** and **Spaces** (and **Usage** for admins).
+Its **Settings** has the tabs **Assistant**, **Password**, **Notifications**, **Appearance**, **Groups** and **Spaces** (and **Usage** for admins).
 
 ### Notifications
 

@@ -309,7 +309,10 @@ Folded sections print unfolded, and a page always prints light, even when your s
 ## Light and dark
 
 Zonewiki follows your device: when your system is set to dark mode, so is Zonewiki.
-There's no switch in Zonewiki itself; change it in your system's or browser's settings.
+To choose yourself, open **Settings**, then the **Appearance** tab, and click **Light** or **Dark**; **Automatic** follows your device again.
+
+You choose while signed in. The choice holds for the browser you make it in for a year, also after you sign out, so your phone and your computer can differ.
+Printed pages are always light.
 
 ## Zonewiki on your home screen
 

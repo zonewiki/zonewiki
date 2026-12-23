@@ -264,6 +264,8 @@ var spacedDoorsExempt = map[string]string{
 	"POST /setup":                               "the first-run page, only before the wiki is named",
 	"GET /signup":                               "asks for an account by mail, signed out",
 	"POST /signup":                              "asks for an account by mail, signed out",
+	"GET /appearance":                           "light or dark for this browser",
+	"POST /appearance":                          "light or dark for this browser",
 	"GET /password":                             "the caller's own password",
 	"POST /password":                            "the caller's own password",
 	"GET /password/forgot":                      "asks for a reset link by mail, signed out",

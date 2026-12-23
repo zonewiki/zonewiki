@@ -407,6 +407,7 @@ EXEMPT = {
     "POST /spaces/{space}/listed",   # a space listed by its owners alone; refused as for no space to who isn't in it (test_spaces_listed.py)
     "POST /spaces/{space}/ask",   # tells a listed space's owners who asks; refused as for no space unless it is listed to the asker (test_spaces_ask.py)
     "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
+    "GET /appearance", "POST /appearance",   # light or dark, a cookie of the browser, no page (go/internal/web/appearance_test.go)
     "GET /password", "POST /password",   # the caller's own password, no page (test_password.py)
     # the caller's own mail address, no page; an admin's: a user's address (test_email.py)
     "GET /notifications", "POST /notifications", "POST /email", "POST /email/resend", "GET /email/confirm/{token}", "POST /email/confirm/{token}",

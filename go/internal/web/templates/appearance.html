@@ -1,0 +1,17 @@
+{{- /* /appearance: Settings, Appearance (appearance.go; Light and dark in
+    docs/spec/rendering.md): three buttons of one form, each a choice that
+    applies at once, without a script. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "body"}}
+<div class="sheet settings">
+{{- template "settings_tabs" .Shell}}
+<h1>Appearance</h1>
+<p>Show Zonewiki light or dark. Automatic follows your device.</p>
+<form method="post" action="/appearance" class="theme-form" role="group" aria-label="Light or dark">
+  {{- range .Choices}}
+  <button type="submit" name="theme" value="{{.Value}}" class="btn" aria-pressed="{{.On}}">{{.Label}}</button>
+  {{- end}}
+</form>
+<p class="notify-hint">Your choice holds for this browser only. A printed page is always light.</p>
+</div>
+{{end}}

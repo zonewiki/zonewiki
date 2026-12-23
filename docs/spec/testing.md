@@ -555,6 +555,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 |--------|------|--------|
 | `test_admin.py` | users.md | The Users tab: the list fits its sheet, a row's ⋯ menu, its dialogs and buttons |
 | `test_settings.py` | navigation.md, users.md | The settings pages: one look, the tabs on a phone, a group's line, the folded address form |
+| `test_appearance.py` | rendering.md | Light or dark chosen against the device's: ground, controls, code, a diagram, paper; without JavaScript |
 | `test_changes.py` | rendering.md | Changes found, filtered, leading to a diff, on a phone |
 | `test_watch.py` | navigation.md | Watch in the page menu, the dot and the count, a change marked new and read |
 | `test_discuss.py` | tasks.md | Discuss… from the page menu and a heading's bubble, the quote, the list asked for, the page's linked tasks without a reload and in their dialog |

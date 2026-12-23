@@ -107,7 +107,7 @@ Zonewiki makes no PDF itself: no renderer on the server, and the file looks as t
   Not Zonewiki around it: the breadcrumb, the top row and the phone's bar, the side columns, Edit and ⋯, the section ✎ and task chips, what links to the page, a link's preview card, the build string; a task list embed shows its tasks without its tabs, toolbar and menus.
   The sheet's border and padding go (the paper is the sheet).
   The text is 16px (12pt), as on a phone; headings keep their sizes, and a callout says its kind in a word (Callouts, below).
-- **Always light**: the dark variables and dark rules are for screens (`@media screen and (prefers-color-scheme: dark)`), and code is highlighted with the light theme (`media="print, …"` on its stylesheet in `layout.html`), so a dark screen prints dark ink on white.
+- **Always light**: the dark variables and dark rules (`dark.css`) are linked for screens only, and code is highlighted with the light theme (its stylesheet's `media` always covers print; Light and dark, below), so a dark screen prints dark ink on white, whether the device or the reader chose dark.
 - **Page breaks**: none right after a heading; code blocks, quotes, callouts, images, diagrams and table rows are kept whole where they fit; code wraps instead of being cut off where the screen would scroll.
 - **Folded sections** print unfolded (`beforeprint`, see Folding sections).
 - **Print…** (`printPage` in `js/pagemenu.js`) does two things Ctrl+P can't:
@@ -532,7 +532,7 @@ The source-side text functions agree with the parser:
 ### Diagrams
 
 **Diagrams** (Mermaid): a ` ```mermaid ` fence becomes `<div class="mermaid-diagram">` with the SVG (`securityLevel: 'strict'`: no scripts or click handlers from a diagram's text), in the sheet's own colours, light or dark (`diagramColours` in `js/figures.js` reads them from the stylesheet's variables, so those it reads stay plain `#hex`; for paper from an element with `.on-paper`, which has the light ones on a dark screen too).
-When the system turns light or dark while the page is open, what is drawn is drawn again (`redrawDiagrams`, as for paper).
+Light or dark is the page's (`<html data-theme>`, Light and dark), else the system's: when that turns light or dark while the page is open, what is drawn is drawn again (`redrawDiagrams`, as for paper).
 A label's HTML (`<b>`, `<br>`) stays, but not what makes or submits a form, a refresh or a frame, nor ids and names: Mermaid cleans labels with DOMPurify's defaults, which keep form controls, so `js/figures.js` gives it its own list (`dompurifyConfig`, which a diagram's `%%{init}%%` can't change: `secure`) and takes those out of the drawn SVG before it goes into the page (`defuseDiagram`; No form in a page posts to Zonewiki in `docs/spec/security.md`).
 A diagram that doesn't parse keeps its source, with a `.mermaid-error` line under it (`Diagram: <Mermaid's message>`).
 The SVGs are kept per source and scheme (the last 50), so the editor's preview, redrawn as you type, doesn't flash the source.
@@ -1083,7 +1083,7 @@ A part's functions go back into `app` for the others.
 
 ## Styling guidelines
 
-Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
+Read this before changing `public/style.css`, `public/tasks.css`, `public/dark.css` or a page's look (Styling in `AGENTS.md` is the short form).
 
 - Widths: a page's text at most 42rem (`--text-w`) on a sheet of 48rem (`--sheet-w`), centred; code, tables and images may go wider (Middle: the text in `docs/spec/routes.md`).
 - `--nav-w` on `:root` is the width of the sidebar at the window's left (The sidebar in `docs/spec/navigation.md`), `0px` where there is none; `body` is padded by it.
@@ -1094,9 +1094,15 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Headings in pages: `#` 30px, `##` 22px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size, space and a thin line (`--border`) under each `##` set sections apart; other headings have none, nor a slide's, and a folded section has its wavy line in its place.
 - Tables: 14px, the header row a step smaller and muted; lines only under rows.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
-- Light/dark mode via `prefers-color-scheme` media query; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.
-- Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
-  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs.
+- **Light and dark**: as the device (`prefers-color-scheme`), or as chosen for this browser under Settings, Appearance (`/appearance`, `go/internal/web/appearance.go`: **Automatic**, **Light**, **Dark**).
+  - The dark values and rules are in one file, `dark.css`, with no media query in it; `layout.html` links it last, and the highlight.js themes, with the `media` the server writes (`themeMedia`): Automatic `screen and (prefers-color-scheme: dark)`, Dark `screen`, Light doesn't link the dark ones at all.
+    So no script changes a page, and none flashes in the other colours as it loads; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.
+  - The choice is the cookie `zone-theme` (The preference cookies in `docs/spec/security.md`), `light` or `dark`, any other value being Automatic, which clears it; the login page and a public wiki's pages follow it too.
+    A page already open in another tab follows when it is next loaded.
+  - A script that needs to know asks `<html data-theme>` first (absent on Automatic), then the device, as `js/figures.js` does.
+  - Tests: `go/internal/web/appearance_test.go`, in a browser `tests/e2e/test_appearance.py`.
+- Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too (`dark.css` has their dark values): a rule takes one instead of a value of its own.
+  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in `dark.css`, so a rule needs a dark twin only where more than the colour differs.
     The sheet sets `--bg` anew for what is inside it; a variable in `:root` made of another (`--error-text`) keeps the page's value there.
   - The look, light and dark: warm paper with a white sheet, and a petrol ground with a lighter petrol sheet; the accent is a deep green on the first, a light mint on the second.
     So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
@@ -1118,13 +1124,13 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 30px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
-  - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
+  - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     `tests/e2e/test_controls.py` checks the green buttons view by view, what is chosen, in high contrast too, and the controls' heights.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - The modules, Search, the bell and the user button are in the sidebar on desktop, a strip of icons below 1024px, the Sharing chip at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has a task's details there instead, from 60rem of room (The details beside the list in `docs/spec/tasks.md`); its lists stand in the sidebar (The lists in the sidebar in `docs/spec/tasks.md`).
-- No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
+- No external CSS frameworks — keep `style.css`, `tasks.css` (the task app's) and `dark.css` self-contained.
 - The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.
 - Mobile breakpoint at `640px`: page content readable, tables/pre scroll horizontally, larger touch targets.
   The editor is fully usable on phones (Mobile editor in `docs/spec/editor.md`).

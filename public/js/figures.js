@@ -94,7 +94,9 @@ async function renderMath(root, anchor) {
 const svgs = new Map();
 let diagrams = 0;
 
-const darkScreen = matchMedia('(prefers-color-scheme: dark)');
+// Dark as this browser chose under Settings, Appearance (themeMedia in
+// go/internal/web/appearance.go), else as its device.
+const darkScreen = matchMedia({ light: 'not all', dark: 'all' }[document.documentElement.dataset.theme] || '(prefers-color-scheme: dark)');
 
 // Paper is light: on a dark screen the page's diagrams are drawn again in
 // the light colours before it is printed (on), and in the screen's after (off).

@@ -1,6 +1,6 @@
 """The settings pages (docs/spec/navigation.md, The settings pages): the
 menu has one entry, Settings, for Connect an assistant, Change password,
-Groups and (for an admin) Usage, which show each other as a row of tabs.
+Appearance, Groups, Spaces and (for an admin) Usage, which show each other as a row of tabs.
 Each keeps its address."""
 import re
 
@@ -53,7 +53,7 @@ def crumbs(text):
     return re.findall(r'class="breadcrumb-sep">›</span><(?:span|a [^>]*)>([^<]+)<', text)
 
 
-ALL = [("/assistant", "Assistant"), ("/password", "Password"), ("/groups", "Groups"), ("/spaces", "Spaces")]
+ALL = [("/assistant", "Assistant"), ("/password", "Password"), ("/appearance", "Appearance"), ("/groups", "Groups"), ("/spaces", "Spaces")]
 
 
 class TestWithUsers:
@@ -69,6 +69,7 @@ class TestWithUsers:
     @pytest.mark.parametrize("path, label, heading", [
         ("/assistant", "Assistant", "Connect an assistant"),
         ("/password", "Password", "Change your password"),
+        ("/appearance", "Appearance", "Appearance"),
         ("/groups", "Groups", "Groups"),
         ("/spaces", "Spaces", "Spaces")])
     def test_each_page_shows_the_others_as_tabs(self, client, users, path, label, heading):
@@ -86,7 +87,7 @@ class TestWithUsers:
 
     def test_the_breadcrumb_says_settings(self, client, users):
         login(client, "bob")
-        for path in ("/assistant", "/password"):
+        for path in ("/assistant", "/password", "/appearance"):
             assert crumbs(body(client, path)) == ["Settings"]
         # Groups is the Groups module's page too, and keeps its own.
         assert crumbs(body(client, "/groups")) == ["Groups"]
@@ -106,7 +107,7 @@ class TestWithUsers:
     def test_a_shared_account_has_no_password_tab(self, client, users):
         login(client, "demo")
         text = body(client, "/assistant")
-        assert tabs(text) == ([("/assistant", "Assistant"), ("/groups", "Groups"), ("/spaces", "Spaces")], "Assistant")
+        assert tabs(text) == ([("/assistant", "Assistant"), ("/appearance", "Appearance"), ("/groups", "Groups"), ("/spaces", "Spaces")], "Assistant")
         assert menu(text)[2] == ("/assistant", "Settings")
         # Its password page, opened by its address, says why, under the tabs it has.
-        assert tabs(body(client, "/password")) == ([("/assistant", "Assistant"), ("/groups", "Groups"), ("/spaces", "Spaces")], None)
+        assert tabs(body(client, "/password")) == ([("/assistant", "Assistant"), ("/appearance", "Appearance"), ("/groups", "Groups"), ("/spaces", "Spaces")], None)

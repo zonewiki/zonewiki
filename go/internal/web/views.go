@@ -109,7 +109,7 @@ var views = func() map[string]*template.Template {
 		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
 		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "forgot.html", "assistant.html",
-		"password.html", "email.html", "usage.html", "oauth.html", "help.html",
+		"password.html", "appearance.html", "email.html", "usage.html", "oauth.html", "help.html",
 		"setup.html", "import.html"} {
 		views[name] = template.Must(template.Must(partials.Clone()).ParseFS(templateFS, "templates/"+name))
 	}
@@ -745,7 +745,7 @@ func (sv *Server) currentPlace(rq *shared.Req) (module string, at wiki.Place) {
 		return "notes", at
 	case "/spaces":
 		return "spaces", at
-	case "/groups", "/search", "/login", "/assistant", "/password", "/notifications", "/oauth/authorize", "/updates":
+	case "/groups", "/search", "/login", "/assistant", "/password", "/appearance", "/notifications", "/oauth/authorize", "/updates":
 		return "", at
 	}
 	if p == "/admin" || strings.HasPrefix(p, "/admin/") { // in no module
@@ -877,7 +877,10 @@ type pageShell struct {
 	NavCookie          string       // navCookie's, likewise; "" where there is no sidebar
 	FoldCookie         string       // foldCookie's, likewise
 	NavCollapsed       bool         // the sidebar is a strip of icons at every width (navCookie)
-	Semantic           string       // SemanticStatus
+	Theme              string       // light or dark, chosen for this browser (themeCookie); "": as the device
+	LightMedia         string       // the media the light stylesheets are linked for, and the dark ones (themeMedia)
+	DarkMedia          string
+	Semantic           string // SemanticStatus
 	AppName, Version   string
 	Build, SourceURL   string
 	Commit             string // the build's commit, "" when unknown
@@ -987,6 +990,8 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	}
 	sh.SharingCookie = prefCookieName(rq, sharingCookie)
 	carrySharingOn(w, rq)
+	sh.Theme = chosenTheme(rq)
+	sh.LightMedia, sh.DarkMedia = themeMedia(sh.Theme)
 	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssignIn(s, sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.Access.SpacesFor(rq.User))
@@ -1064,9 +1069,9 @@ func (sv *Server) mayChangePassword(rq *shared.Req) bool {
 // as one entry, Settings, and which show each other as a row of tabs
 // (partials/settings_tabs.html): Connect an assistant, Change password
 // where there is one of theirs to change, Notifications for a user of a
-// wiki that sends mail (email.go), Groups, Spaces, and Usage for an admin
-// (seesUsage). Each keeps its own address; the menu's entry opens the
-// first. Nil for a visitor, and for no name (fewer than two tabs).
+// wiki that sends mail (email.go), Appearance, Groups, Spaces, and Usage
+// for an admin (seesUsage). Each keeps its own address; the menu's entry
+// opens the first. Nil for a visitor.
 func (sv *Server) settingsTabs(rq *shared.Req) []settingsTab {
 	if rq == nil || rq.Asked == nil || rq.User.Name == store.Visitor {
 		return nil
@@ -1078,6 +1083,7 @@ func (sv *Server) settingsTabs(rq *shared.Req) []settingsTab {
 	if sv.hasMailTab(rq) {
 		tabs = append(tabs, settingsTab{"notifications", "Notifications", "/notifications"})
 	}
+	tabs = append(tabs, settingsTab{"appearance", "Appearance", "/appearance"})
 	if rq.User.Name != "" {
 		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"}, settingsTab{"spaces", "Spaces", "/spaces"})
 	}

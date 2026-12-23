@@ -1,0 +1,70 @@
+/* The dark look: style.css's colours (:root) in dark, and the few rules that
+   need more than another colour. The one copy of them: every page links it
+   last, for the screens it is for (themeMedia in go/internal/web/appearance.go:
+   a dark device's, or all where Dark was chosen under Settings, Appearance).
+   So no @media for dark here or in another stylesheet; paper stays light. */
+
+:root {
+  color-scheme: dark;   /* the browser's own parts: scrollbars, boxes, lists of options */
+  --bg:           #07171b;
+  --fg:           #eaf3ef;
+  --muted:        #a3bdb8;
+  --border:       rgba(190, 230, 220, .18);
+  --border-strong: rgba(190, 230, 220, .34);
+  --control-border: rgba(190, 230, 220, .26);
+  --nav-bg:       #06151a;
+  --code-bg:      #122a30;
+  --link:         #8ce0c3;
+  --link-hover:   #d3f8ea;
+  --link-missing: #f2a9a9;
+  --btn-bg:       #1b3238;
+  --btn-fg:       #c9ddd6;
+  --btn-primary:  #8ce0c3;
+  --btn-primary-hover: #d3f8ea;
+  --btn-primary-fg: #06231c;
+  --accent:       #8ce0c3;
+  --picked:       rgba(140, 224, 195, .17);
+  --row-picked:   rgba(140, 224, 195, .14);
+  --divider:      rgba(190, 230, 220, .12);
+  --surface:      #0b2127;
+  --field:        rgba(190, 230, 220, .07);
+  --shadow:       0 1px 3px rgba(0, 0, 0, .4);
+  --sheet-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 24px 60px rgba(0, 0, 0, .45);
+  --btn-primary-shadow: 0 6px 22px rgba(140, 224, 195, .28);
+  --float-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 0 0 1px rgba(190, 230, 220, .12), 0 16px 40px rgba(0, 0, 0, .6);
+
+  --due:                #ffb59a;
+  --overdue:            #ff989f;
+  --sharing:            #f0b45a;
+  --error-bg:           rgba(255, 140, 148, .13);
+  --conflict-text:      #ffcf7a;
+  --conflict-bg:        rgba(240, 198, 116, .14);
+  --conflict-border:    #a8854a;
+  --callout-tint:       12%;
+  --callout-note:       #a9cdf2;
+  --callout-important:  #d9b8ea;
+  --callout-warning:    #f0c674;
+  --code-keyword:       #ff9f9f;
+  --code-name:          #d9b8ea;
+  --code-value:         #a9cdf2;
+  --code-string:        #c5e29a;
+  --code-builtin:       #f0c674;
+  --diff-add-text:      #a5dfae;
+  --diff-add-bg:        rgba(140, 224, 160, .12);
+  --sharing-text:       #ffcf7a;
+  --warning-text:       #ffcf7a;
+  --hit:                #f0c674;
+  --hit-current:        #ffcf7a;
+  --hit-ground:         color-mix(in srgb, var(--hit) 35%, transparent);
+}
+
+.uncommitted-badge {
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+}
+.uncommitted-badge:hover {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+/* A selected task's tick (tasks.css) in the dark ink of --btn-primary-fg,
+   which a picture can't take. */
+.tasks-selecting .task-item.task-selected .task-checkbox::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%2306231c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }

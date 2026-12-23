@@ -19,6 +19,7 @@ import pytest
 
 PUBLIC = Path(__file__).parent.parent / "public"
 SHEETS = ("style.css", "tasks.css")
+DARK = "dark.css"   # linked last where the screen is dark; its rules are marked with it
 
 STEPS = {
     "--text-xs": ".8125rem", "--text-s": ".875rem", "--text-m": "1rem",
@@ -136,14 +137,16 @@ def css_rules(text):
 
 @pytest.fixture(scope="module")
 def look_rules():
-    return [rule for name in SHEETS for rule in css_rules((PUBLIC / name).read_text(encoding="utf-8"))]
+    rules = [rule for name in SHEETS for rule in css_rules((PUBLIC / name).read_text(encoding="utf-8"))]
+    return rules + [((DARK, *around), selector, decls)
+                    for around, selector, decls in css_rules((PUBLIC / DARK).read_text(encoding="utf-8"))]
 
 
 def look_colours(rules, dark):
-    """The variables of :root, in dark with the dark block's over them."""
+    """The variables of :root, in dark with dark.css's over them."""
     found = {}
     for around, selector, decls in rules:
-        if ":root" in selector.split(", ") and (not around or dark and around == ("@media screen and (prefers-color-scheme: dark)",)):
+        if ":root" in selector.split(", ") and (not around or dark and around == (DARK,)):
             found.update(d for d in decls if d[0].startswith("--"))
     return found
 
@@ -188,6 +191,12 @@ def test_every_text_size_and_corner_is_a_step_or_a_named_exception(look_rules):
                 off.append((selector, value))
     assert set(off) - set(OFF_THE_SCALE) == set(), "off the scale: take a step (--text-…, --radius-…)"
     assert set(OFF_THE_SCALE) - set(off) == set(), "an exception that is gone: take it off the list"
+
+
+def test_the_dark_look_is_dark_css_alone(look_rules):
+    """A media query for dark in a stylesheet would follow the device where
+    the reader chose Light or Dark (Light and dark in docs/spec/rendering.md)."""
+    assert [r[:2] for r in look_rules if "prefers-color-scheme" in " ".join(r[0])] == []
 
 
 # ── What is filled with the accent ───────────────────────────────────────────

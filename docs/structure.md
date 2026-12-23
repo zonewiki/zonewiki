@@ -177,8 +177,8 @@ web. Each imports of Zonewiki only what is below it
 
 ## public/: the browser code
 
-No build step: served as it is. style.css (the look's tokens in :root)
-and tasks.css; zonewiki.js, the entry module every page loads, imports
+No build step: served as it is. style.css (the look's tokens in :root),
+tasks.css and dark.css; zonewiki.js, the entry module every page loads, imports
 js/ (ES modules: the editor, search, menus, the page's parts, and the task
 app's parts js/task*.js, which tasks.js puts together; see Client code in
 `docs/spec/rendering.md`); tasks-core.js, pure task logic shared with the
