@@ -47,7 +47,7 @@ modal-sort modal-unlinked modal-where new new-note-cancel new-note-form
 new-note-title notes-filter notes-filter-count of-groups others closed-spaces listed-spaces archived-spaces private-spaces
 page-append-cancel page-append-dialog page-delete-cancel
 page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-cancel page-tell-dialog
-page-privacy-dialog page-promote-cancel page-promote-dialog
+page-privacy-dialog page-promote-cancel page-promote-dialog page-rail
 page-rename-cancel page-rename-dialog page-rename-input pick-menu
 present-btn promote-copied promote-folder promote-folders
 promote-keep-date promote-link-from promote-name promote-slug
@@ -73,7 +73,7 @@ task-edit-more-keep task-edit-more-lead task-edit-more-repeat
 task-edit-notes-edit-btn task-edit-preview task-edit-preview-btn
 task-edit-props task-edit-quick task-edit-rec-from
 task-edit-rec-interval task-edit-rec-note task-edit-rec-type
-task-edit-rec-unit task-edit-start task-edit-tags task-edit-target
+task-edit-rec-unit task-edit-start task-edit-state task-edit-tags task-edit-target
 task-edit-title task-edit-wontdo task-filter-search task-import-cancel
 task-import-error task-import-file task-import-form task-import-modal
 task-import-tag task-import-title task-more-btn task-new-list-cancel
