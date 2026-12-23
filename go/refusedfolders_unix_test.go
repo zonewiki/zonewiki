@@ -150,6 +150,7 @@ func refusedCases(t *testing.T, kind string) []refusedCase {
 		{"format 2", older("2")},
 		{"format 3", older("3")},
 		{"format 4", wiki},
+		{"format 4, not named, its main/ not made yet", files(store.FormatFileName, "4 unnamed\n")},
 		{"format 5", files(store.FormatFileName, "5\n")},
 		{"format unread", files(store.FormatFileName, "four\n")},
 		{"format 3, the switch cut off", all(older("3"), journal)},

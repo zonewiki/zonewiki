@@ -88,14 +88,16 @@ func TestStartWritesNothingBeforeLock(t *testing.T) {
 	}
 }
 
-// The start refuses what it doesn't serve, through the format's one
-// check (FormatRefusalIn), saying what to do, and writes nothing: format
+// The start refuses what it doesn't serve, saying what to do, and writes
+// nothing. Through the format's one check (FormatRefusalIn): format
 // 3 names zonewiki format; formats 1 and 2, a wiki served before the
 // format file and one imported from an archive of before it have no upgrade;
 // a folder with repositories Zonewiki made (.zone/repos) and no format
 // file says the file is missing, one with someone else's how to take them
 // in, never to write the file; a root .git under format 4 is refused once, for the root,
 // and the cut-off store in .zone/tmp is kept: refused, nothing is swept.
+// Through the store's own check alone (storesCheck), once the stores are
+// read: a bare repository in main/.
 func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 	startFlipSkipNoGit(t)
 	for _, c := range []struct {
@@ -113,6 +115,10 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 		{"another's repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "zonewiki space adopt dev"},
 		{"root repository in format 4", map[string]string{store.FormatFileName: "4\n", ".git": "", "main/.git": "",
 			".zone/tmp/store-1/store/x.md": "x"}, "no repository holds another"},
+		{"a bare repository in main/", map[string]string{store.FormatFileName: "4\n", store.OldFormatFileName: "4\n",
+			"main/.git/HEAD": "ref: refs/heads/main\n", "main/.git/config": "[core]\n\trepositoryformatversion = 0\n\tbare = true\n",
+			"main/.git/objects/": "", "main/.git/refs/": "", ".zone/" + store.ReposListName: "main\tstart\t\n",
+			people.ConfigName(): "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"}, "is a bare repository"},
 	} {
 		dir := startFlipFolder(t, c.files)
 		before := startFlipTree(t, dir)
