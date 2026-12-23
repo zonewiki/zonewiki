@@ -5180,7 +5180,7 @@ def rows_fit(page, title):
     marks and dates that show are whole and clear of the title, the tags and ⋯."""
     return card(page, title).evaluate("""row => {
         const box = e => e.getBoundingClientRect(), R = box(row), right = row.querySelector('.task-meta-right');
-        const others = [...row.querySelectorAll('.task-content, .task-tags-right > *, .task-actions')].map(box);
+        const others = [...row.querySelectorAll('.task-content, .task-tags > *, .task-signs > *, .task-assignee, .task-actions')].map(box);
         const clear = b => others.every(o => b.left >= o.right || b.right <= o.left || b.top >= o.bottom - 3 || b.bottom <= o.top + 3);      // a finger's target reaches past its text
         const marks = [...right.children].filter(e => e.checkVisibility({ checkVisibilityCSS: true })).map(box);
         return { inside: R.right - box(row.querySelector('.task-menu-btn')).right, height: R.height,
@@ -5248,7 +5248,7 @@ def narrow_rows_fit(page, title):
     fit = rows_fit(page, title)
     assert fit["height"] == before, (title, before, fit)
     out = row.evaluate("""row => { const R = row.getBoundingClientRect();
-        return [...row.querySelectorAll('.task-content, .task-tags-right > *, .task-meta-right > *')].filter(e => e.checkVisibility())
+        return [...row.querySelectorAll('.task-content, .task-tags > *, .task-signs > *, .task-assignee, .task-meta-right > *')].filter(e => e.checkVisibility())
             .filter(e => { const b = e.getBoundingClientRect(); return b.right > R.right - 7 || b.left < R.left || b.bottom > R.bottom; }).map(e => e.className); }""")
     assert out == [] and fit["inside"] >= 7.5, (title, out, fit)
     return fit
@@ -5264,8 +5264,9 @@ def test_a_narrow_lists_row_takes_two_lines_at_most(page, wiki):
         expect(page.locator(".task-panel")).to_be_visible()
         for title, lines in NARROW_ROWS.items():
             height = narrow_rows_fit(page, title)["height"]
-            if width == 1440:
-                assert lines != 1 or abs(height - 39) < .6, (title, height)
+            if width == 1440:      # a wide list, whose tags go under a title that is cut off beside them
+                one = lines == 1 and not title.startswith("One tag")
+                assert not one or abs(height - 39) < .6, (title, height)
             elif lines:
                 assert abs(height - (39 if lines == 1 else 65)) < .6, (width, title, height)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
@@ -5387,7 +5388,7 @@ def test_tags_that_wrap_start_under_the_first(new_page, wiki):
     for ctx in ({"viewport": {"width": 1440, "height": 900}}, TOUCH_PHONE):
         page = new_page(**ctx)
         if ctx is not TOUCH_PHONE:
-            page.request.post("/api/tasks", data={"title": "Many " + "words " * 20, "tags": ["work", "a-rather-long-tag-name", "garden", "waiting-for-reply", "money", "another-long-tag-name"]})
+            page.request.post("/api/tasks", data={"title": "Many " + "words " * 20, "tags": ["work", "a-rather-long-tag-name", "garden", "waiting-for-reply", "money", "another-long-tag-name", "and-one-more-that-is-long", "spring-cleaning", "neighbours"]})
         page.goto("/tasks?view=open&group=none")
         starts = page.locator(".task-item").evaluate("""row => {
             const text = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
@@ -6590,31 +6591,32 @@ def test_phone_card_menu_sits_on_the_title_line(new_page, wiki):
 
 
 def test_every_card_shows_every_tag(page, wiki):
-    # Short of room, the tags wrap onto more lines (the dates stay at the
-    # first line's end): a line gets two lines rather than drop a tag. A long title doesn't push
-    # them out, nor do they squeeze the title: both get their share.
+    # Short of room, the tags all go under the title (the dates stay at the
+    # first line's end) and wrap there rather than drop out. They don't
+    # squeeze the title: it has the line up to the dates.
     page.set_viewport_size({"width": 800, "height": 800})
     page.request.post("/api/tasks", data={"title": "Call the insurance about the broken window in the kitchen and the hallway",
-                                         "tags": "home,insurance,money,calls,waiting,landlord,repairs",
+                                         "tags": "home,insurance,money,calls,waiting,landlord,repairs,insurance-papers,before-the-holiday,ask-the-neighbours",
                                          "due_date": tomorrow()})
     page.request.post("/api/tasks", data={"title": "Plain"})
     page.goto("/tasks?view=open&group=none")
     item = card(page, "Call the insurance about the broken window in the kitchen and the hallway")
     tags = item.locator(".task-tag")
-    expect(tags).to_have_count(7)
+    expect(tags).to_have_count(10)
 
     def check():
         box, due = box_of(item), box_of(item.locator(".task-due"))
         title = box_of(item.locator(".task-content"))
         for tag in tags.all():
             b = box_of(tag)
-            assert box["x"] <= b["x"] and b["x"] + b["width"] <= due["x"]     # whole, left of the dates
-            assert b["x"] >= title["x"] + title["width"]                      # right of the title
+            assert box["x"] <= b["x"] and b["x"] + b["width"] <= box["x"] + box["width"]     # whole
+            assert b["y"] > title["y"] + title["height"] - 8                  # under the title
             assert b["y"] + b["height"] <= box["y"] + box["height"]           # inside the card
         first = box_of(tags.first)
         assert box_of(tags.last)["y"] > first["y"]                    # wrapped
-        assert abs((due["y"] + due["height"] / 2) - (first["y"] + first["height"] / 2)) < 2
-        assert title["width"] > 200                                           # the title keeps its share
+        assert abs(first["x"] - title["x"]) < 1
+        assert abs((due["y"] + due["height"] / 2) - (title["y"] + title["height"] / 2)) < 2
+        assert title["width"] > 300                                           # the title has the line
         return box
 
     page.mouse.move(0, 0)
@@ -7068,7 +7070,7 @@ def test_a_dragged_task_does_not_expand(page, wiki):
 
 
 def test_expanded_task_keeps_its_line(page, wiki):
-    # Expanding keeps the first line as it is (tags and dates don't move);
+    # Expanding keeps the first line as it is (signs and dates don't move);
     # the title wraps instead of being cut off, the notes open below.
     page.request.post("/api/tasks", data={"title": "Renew the passport before the trip to Lisbon in spring next year, with new photos from the shop on Main Street and the form",
                                           "tags": "admin", "due_date": "2026-11-15", "description": "At the shop."})
@@ -7076,7 +7078,7 @@ def test_expanded_task_keeps_its_line(page, wiki):
     page.goto("/tasks?view=open&group=none")
     item = page.locator(".task-item").first
     item.locator(".task-content").hover()   # as when clicking it: hover shows the empty 📅 too
-    before = {sel: box_of(item.locator(sel).first) for sel in (".task-tag", ".task-due")}
+    before = {sel: box_of(item.locator(sel).first) for sel in (".task-has-notes", ".task-due")}
     title = item.locator(".task-content")
     text_wider = "el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width > el.clientWidth + 1; }"
     assert title.evaluate(text_wider)                                    # cut off in the line

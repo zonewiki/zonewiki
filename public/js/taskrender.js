@@ -153,8 +153,9 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const skipBtnHtml = (!task.closed_at && task.recurrence)
     ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)" aria-label="Skip this occurrence">${ICONS.skip}</button>`
     : '';
-  // Who has it, after the tags: your own name set apart, the name of
-  // someone who can no longer be given tasks struck through.
+  // Who has it, after the tags or in a wide list's column (tasks.css, which
+  // hides the @ there): your own name set apart, the name of someone who can
+  // no longer be given tasks struck through.
   const assignee = task.assignee || '';
   const formerAssignee = TasksCore.assigneeGone(task, people);
   const leftList = formerAssignee && !!people.users?.has(assignee);   // none of the list's members now
@@ -194,20 +195,22 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // task is under Unassigned).
   const sectionSays = st.activeView === 'plan' && st.cut === 'person' && !formerAssignee;
   // In My tasks every shared task is yours: its card doesn't say so.
-  const assigneeDisplay = !assignee || sectionSays || (app.initMine && assignee === people.me) ? newDisplay
-    : html`${newDisplay}<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
+  const assigneeDisplay = !assignee || sectionSays || (app.initMine && assignee === people.me) ? ''
+    : html`<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
         leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
-          : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}">@${assignee}</span>`;
+          : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}"><span class="task-at">@</span>${assignee}</span>`;
   // What the task has, beside its title; its dates stand alone at the row's end.
-  const tagsRight = tags || assigneeDisplay || notesDisplay || commentsDisplay
-    ? html`<span class="task-tags-right">${tags}${assigneeDisplay}${notesDisplay}${commentsDisplay}</span>` : '';
+  const tagsBox = tags && html`<span class="task-tags">${tags}</span>`;
+  const signs = newDisplay || notesDisplay || commentsDisplay
+    ? html`<span class="task-signs">${newDisplay}${notesDisplay}${commentsDisplay}</span>` : '';
+  const tagsRight = tagsBox || signs ? html`<span class="task-tags-right">${tagsBox}${signs}</span>` : '';
   const privateDisplay = task.private
     ? html`<span class="task-private" title="Private: only you see it">${named('private', 'Private')}</span>` : '';
-  const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight;
+  const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || assigneeDisplay;
   // Nothing in it that a line of its own on a phone is for: at most the lock.
-  const bare = !(tagsRight || recIcon || closedDisplay || task.due_date || !startSaid);
-  const metaHtml = hasMeta ? html`<div class="task-meta${bare ? ' task-meta--bare' : ''}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
+  const bare = !(tagsRight || assigneeDisplay || recIcon || closedDisplay || task.due_date || !startSaid);
+  const metaHtml = hasMeta ? html`<div class="task-meta${bare ? ' task-meta--bare' : ''}">${tagsRight}${assigneeDisplay}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
   // A card's details (its description, its latest comments) are in it, shown
   // when it is opened. Their HTML is the server's (htmlOf), and in a long
   // list it isn't fetched for every task up front (taskdata.js lazyTexts):
@@ -568,6 +571,7 @@ function render() {
   }
   const was = selectedBox();
   putHtml(app.listEl, st.activeView === 'plan' ? planHTML(filtered) : listHTML(orderedTasks));
+  app.fitTags();
   highlightIn(app.listEl);
   renderFigures(app.listEl);
   wireListHandlers(was);

@@ -593,7 +593,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   border-radius: var(--radius-s); color: var(--muted);
 }
 
-/* Who has the task, after its tags: a plain word like them,
+/* Who has the task: a plain word like its tags,
    your own name stronger, a name that can no longer be given tasks struck
    through. */
 .task-assignee { font-size: var(--text-xs); padding: .1rem .2rem; border-radius: var(--radius-s); color: var(--muted); white-space: nowrap; }
@@ -606,27 +606,24 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .task-assignee-former, .tag-chip-former .tag-chip-label { text-decoration: line-through; color: var(--muted); }
 
 /* The space between them is the gap's, so a line of them starts at its left edge. */
-.task-tags-right { display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: center; }
-.task-tags-right > :not(.task-new) { padding-inline: 0; }
+:is(.task-tags, .task-signs) > :not(.task-new), .task-meta > .task-assignee { padding-inline: 0; }
 
 /* Cards (tasks.js taskHTML): the same markup for every card, laid out here for
    a list of 40rem and more; a phone's and a narrow list's are below. The first line:
-   checkbox, title, the tags right after it, markers and dates at the right
-   end, the actions. Under it the notes, then the latest comments. A card
+   checkbox, title, the tags and signs right after it, who has it, markers and
+   dates at the right end, the actions. Under it the tags that don't fit there,
+   the notes, then the latest comments. A card
    shows only its line (title cut off with …, notes and comments hidden),
    except the expanded one (selected: its whole title; .task-details: the
    notes and comments too).
-   Every tag always shows. The title and the tags share the line: each as
-   wide as it needs when both fit; short of room, both grow from their
-   minimum (6rem for the title, the widest tag for the tags) by the same
-   amount (the grid's "maximize tracks" step), so a long title can't push
-   the tags out and many tags can't squeeze the title away. The tags then
-   wrap onto more lines (the card gets taller), the title is cut off with …
-   (it wraps on the expanded card); dates and markers are never cut: once the
-   title and a tag are at their minimum, they wrap under each other. */
+   Every tag always shows: beside the title when they all fit there and it is
+   whole, else all of them on a line of their own under it, as wide as the row
+   (.task-tags-below, js/taskrows.js). A title too long for the line is cut off
+   with … (it wraps on the expanded card); dates and markers are never cut:
+   once the title is at its minimum (6rem), they wrap under each other. */
 .tasks-app .task-item {
-  grid-template-columns: auto minmax(6rem, max-content) minmax(min-content, max-content) minmax(0, 1fr) max-content auto;
-  grid-template-areas: "check title tags . dates actions" ". desc desc desc desc desc" ". comments comments comments comments comments";
+  grid-template-columns: auto minmax(6rem, max-content) max-content minmax(0, 1fr) max-content auto;
+  grid-template-areas: "check title tags . dates actions" ". below below below below below" ". desc desc desc desc desc" ". comments comments comments comments comments";
   /* The first line's height, expanded or not, so expanding a card moves
      nothing; every item in it has it. --pad: above and below the lines. */
   --line: 2.375rem; --pad: 0rem;
@@ -646,39 +643,60 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
    their own. Every tag shows: they wrap onto more lines rather than drop out;
    the dates follow the last tag, at the right end, or take the next line. */
 .tasks-app .task-item .task-meta { flex-wrap: wrap; gap: .2rem .5rem; min-height: 0; }
-.tasks-app .task-tags-right { display: contents; }
+.tasks-app :is(.task-tags-right, .task-tags, .task-signs) { display: contents; }
+/* There who has it stands between the tags and the signs. */
+.task-meta > .task-assignee { order: 1; }
+.task-signs > :not(.task-new) { order: 2; }
+.task-meta > .task-meta-right, .tasks-app .task-meta::after { order: 3; }
 .tasks-app :is(.task-tag, .task-assignee) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 641px) {
   /* Their first line is the title's: a line of 1.5em and .2rem, 1px lower
      than the middle, as smaller letters stand higher in their line. */
   .tasks-app .task-item .task-meta { --mark-line: calc(1.5em + .2rem); --mark-top: calc((var(--line) - var(--mark-line)) / 2 + 1px); font-size: var(--text-xs); line-height: var(--mark-line); }
-  .tasks-app .task-tags-right > * { padding-block: 0; }
+  .tasks-app :is(.task-tags > *, .task-signs > *, .task-assignee) { padding-block: 0; }
   /* What is higher than the line takes no more of it. */
   .tasks-app .task-meta-right > .task-skip-btn { margin-block: -.1rem; }
 }
 @media (min-width: 641px) and (pointer: coarse) {
   .tasks-app .task-meta-right > .task-clickable-date { margin-block: -.25rem; }
 }
-/* A list of 40rem and more has them beside the title: the meta's two parts are
-   the grid's, the tags in their column, wrapping onto more lines under the
-   first, the dates at the line's right end. */
+/* A list of 40rem and more has them beside the title: the meta's parts are the
+   grid's, tags and signs in a column after the title, who has it at the left
+   of the dates' column, whose padding is its room. That column has one width in
+   every row (--dates) with a date or two signs, so the names line up; more
+   dates make it wider, and the name moves left with it. */
 @media (min-width: 641px) {
   @container (min-width: 40rem) {
     .tasks-app .task-item .task-meta { display: contents; }
-    .tasks-app :is(.task-tags-right, .task-meta-right) {
+    .tasks-app .task-item { --who: clamp(4rem, 10cqi, 8rem); --dates: clamp(8.75rem, 100cqi - 31.25rem, 11rem); }
+    .tasks-app .task-item :is(.task-tags-right, .task-signs, .task-assignee, .task-meta-right) {
       align-self: start; align-content: flex-start;
       padding-block: var(--mark-top) calc(var(--mark-top) - 2px);
     }
-    .tasks-app .task-tags-right { grid-area: tags; display: flex; }
-    .tasks-app :is(.task-tag, .task-assignee) { max-width: none; overflow: visible; }
+    .tasks-app :is(.task-tags-right, .task-tags, .task-signs) { display: flex; gap: .2rem .5rem; }
+    .tasks-app .task-tags-right { grid-area: tags; }
+    .tasks-app .task-item .task-tags-right > .task-signs { padding-block: 0; }
+    /* Under the title, the signs left beside it. */
+    .tasks-app .tasks-list:not(.tasks-fitting) .task-tags-below .task-tags-right { display: contents; }
+    .tasks-app .tasks-list:not(.tasks-fitting) .task-tags-below .task-signs { grid-area: tags; padding-block: var(--mark-top) calc(var(--mark-top) - 2px); }
+    .tasks-app .tasks-list:not(.tasks-fitting) .task-tags-below .task-tags { grid-area: below; flex-wrap: wrap; margin-top: -.375rem; padding-bottom: .375rem; }
+    /* An open one's title keeps its first line's place as it wraps, off the tags. */
+    .tasks-app .task-tags-below.task-expanded .task-content { padding-block: calc((var(--line) - 1.3 * var(--text-s)) / 2); }
+    /* Measured, an open row too: its title on one line. */
+    .tasks-app .tasks-fitting .task-item .task-content { display: block; overflow: hidden; white-space: nowrap; }
+    .tasks-app .task-item .task-assignee { grid-area: dates; justify-self: start; box-sizing: border-box; width: var(--who); }
+    /* The @ is a screen reader's here. */
+    .tasks-app .task-at { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
     /* As wide as the row leaves beside the rest at its least (--rest: the row's
-       padding, gaps, checkbox and ⋯, the title's 6rem; --tag: a tag of usual
-       length), and at least a date. */
+       padding, gaps, checkbox and ⋯, the title's 6rem; --signs: as many as there
+       are, with news in words; --name: the name), and at least a date. */
     .tasks-app .task-meta-right {
-      grid-area: dates; row-gap: .2rem; --rest: 14rem; --tag: 0rem;
-      max-width: max(9.5rem, 100cqi - var(--rest) - var(--tag));
+      grid-area: dates; row-gap: .2rem; box-sizing: border-box; --rest: 14rem; --signs: 0rem; --name: 0rem;
+      max-width: max(9.5rem + var(--name), 100cqi - var(--rest) - var(--signs));
     }
-    .tasks-app .task-tags-right + .task-meta-right { --tag: 7.25rem; }
+    .tasks-app .task-tags-right ~ .task-meta-right { --signs: 5rem; }
+    .tasks-app .task-tags-right:has(.task-new) ~ .task-meta-right { --signs: 13rem; }
+    .tasks-app .task-assignee + .task-meta-right { --name: calc(var(--who) + .5rem); padding-left: var(--name); min-width: calc(var(--name) + var(--dates)); }
   }
 }
 @media (min-width: 641px) and (pointer: coarse) {
@@ -725,7 +743,7 @@ div.task-card-comment > .task-comment-when { display: block; }
    title, wrapped; only one with its details open (.task-details: 📝, 💬
    or →) shows notes and comments. */
 .tasks-app .task-item:not(.task-details) {
-  grid-template-areas: "check title tags . dates actions";
+  grid-template-areas: "check title tags . dates actions" ". below below below below below";
 }
 .tasks-app .task-item:not(.task-expanded) .task-content { display: block; line-height: var(--line); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tasks-app .task-item:not(.task-details) :is(.task-desc, .task-card-comments) { display: none; }
@@ -1105,9 +1123,9 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    their room, empty until then, is between the tags and the dates. */
 @media (hover: hover) and (min-width: 641px) {
   @container (min-width: 40rem) {
-    .tasks-app .task-item { grid-template-columns: auto minmax(6rem, max-content) minmax(min-content, max-content) minmax(0, 1fr) auto max-content; }
-    .tasks-app .task-item .task-actions { grid-column: 5; }
-    .tasks-app .task-item .task-meta-right { grid-column: 6; }
+    .tasks-app .task-item { grid-template-columns: auto minmax(6rem, max-content) max-content minmax(0, 1fr) auto max-content; }
+    .tasks-app .task-item .task-actions { grid-column: 5; margin-left: -.5rem; }   /* the empty column before it has a gap too */
+    .tasks-app .task-item :is(.task-assignee, .task-meta-right) { grid-column: 6; }
   }
 }
 /* Beside the title its room is kept, as the empty dates' is. */
@@ -1196,10 +1214,10 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    says (two lines at most; the task has it whole). A row of the card's grid
    between its line and its details. */
 .tasks-app .task-item.task-update {
-  grid-template-areas: "check title tags . dates actions" ". news news news news news" ". desc desc desc desc desc" ". comments comments comments comments comments";
+  grid-template-areas: "check title tags . dates actions" ". below below below below below" ". news news news news news" ". desc desc desc desc desc" ". comments comments comments comments comments";
 }
 .tasks-app .task-item.task-update:not(.task-details) {
-  grid-template-areas: "check title tags . dates actions" ". news news news news news";
+  grid-template-areas: "check title tags . dates actions" ". below below below below below" ". news news news news news";
   padding-bottom: .35rem;
 }
 .task-news { grid-area: news; min-width: 0; font-size: var(--text-xs); line-height: 1.4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; }

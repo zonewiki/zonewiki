@@ -77,8 +77,8 @@ def test_the_card_names_who_has_it(alice):
     expect(bobs).to_have_text("@bob")
     expect(bobs).not_to_have_class(re.compile(r"task-assignee-(me|former)"))
     expect(card(alice, "No one's").locator(".task-assignee")).to_have_count(0)
-    # After the list and the tags.
-    expect(card(alice, "Mine").locator(".task-tags-right > *")).to_have_text(["team", "#work", "@alice"])
+    # The list, then the tags; the name in its column (test_task_rows.py).
+    expect(card(alice, "Mine").locator(".task-tags > *")).to_have_text(["team", "#work"])
 
 
 @pytest.mark.task_dialog

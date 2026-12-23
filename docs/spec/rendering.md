@@ -1026,7 +1026,7 @@ They share code by `import`, not through `window`:
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |
 | `js/tasktexts.js` | Task descriptions and comments rendered as pages are, for every task app on the page (`renderTexts`, `renderedHtml`, `textsOf`; `highlightIn`: their code highlighted in place, the server's HTML kept as it came) |
 | `tasks.js`, `tasks-core.js` | The task app (exports `initTaskApps`, `openTasksEdit`) and its pure logic (`TasksCore`; The task app's modules, below) |
-| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskmerge.js`, `js/taskdialog.js`, `js/taskpanel.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
+| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskmerge.js`, `js/taskdialog.js`, `js/taskpanel.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js`, `js/taskrows.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
 | `js/datepicker.js` | The task app's calendar popup (`openDatePicker`) and `swallowNextClick` |
 
 ### Shared text functions
@@ -1072,6 +1072,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `tasksettings` | the settings dialog |
 | `taskeditabs` | saving and editing tabs, and a tab's menu |
 | `taskfit` | the header as it fits its width: what gives way so it stays one line, the tabs under More ▾ |
+| `taskrows` | a wide list's tags: beside the title, or all of them under it |
 
 `app` holds what a part uses of the app (its elements and functions, as getters what is set later or changes), `app.st` the state the parts share (`st.tasks`, `st.activeView`, `st.selectedIds` …); what one part alone uses stays its own variable.
 What the parts know of the task being edited is on its opening, a new object each time the form opens on a task:

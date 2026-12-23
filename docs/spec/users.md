@@ -2192,7 +2192,7 @@ Not in a private list you chose for the task, nor in the Inbox once you chose it
 
 ### On the card
 
-`.task-assignee`, after the tags: `@anna`, your own name in the accent colour, a former assignee's struck through.
+`.task-assignee`, after the tags (in a wide list a column left of the dates, without the @: `tasks.md`, Cards): `@anna`, your own name in the accent colour, a former assignee's struck through.
 Not where the view says it: in My tasks your own name (every shared task there is yours), By person any name but a former assignee's.
 **The History** reads "Assigned to bob (was anna)" and "Unassigned (was bob)".
 

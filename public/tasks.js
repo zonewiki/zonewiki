@@ -43,6 +43,7 @@ import { initTaskTouch } from './js/tasktouch.js';
 import { initTaskSettings } from './js/tasksettings.js';
 import { initTabEdit } from './js/taskeditabs.js';
 import { initTaskFit } from './js/taskfit.js';
+import { initTaskRows } from './js/taskrows.js';
 import { dateOffset, DATES, formatDate, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
 import { renderTexts, textsOf } from './js/tasktexts.js';
 
@@ -786,6 +787,7 @@ function cutBuckets(list) {
 }
 
 Object.assign(app, initTaskRender(app));
+Object.assign(app, initTaskRows(app));
 const { render } = app;
 // Page completion in the title ([[ and [text](, linkAutocomplete in
 // js/completion.js, shared with the editor).

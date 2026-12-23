@@ -1415,7 +1415,7 @@ Wiring: `setupBoardDragAndDrop` per card plus list-level handlers attached once.
 ### Cards
 
 The same markup for every card (`taskHTML`, tasks.css "Cards"), laid out by the list's width: from 40rem as here, narrower and on phones as below.
-The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it, markers and dates at the right end (`.task-meta` sits in the line). ⋯ stands left of the dates with a mouse in a list of 40rem and more, elsewhere last.
+The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it, in a wide list who has it in a column left of the dates, markers and dates at the right end (`.task-meta` sits in the line). ⋯ stands left of the dates with a mouse in a list of 40rem and more, elsewhere last.
 **Nothing jumps on hover**: what is always shown stays put, 📝 and 💬 after the tags, markers and dates at the right end; ⋯ and the expand button have their room beside it (left of it in a wide list with a mouse, so the dates end at the row's end) and, with a mouse, show on hover, on the selected card and with the focus inside (by opacity, so a key or a screen reader gets there), on touch always; what else hover adds (⏭, the empty ⏰ 📅, at 80% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
 A task with a description shows 📝 (`.task-has-notes`) on every card, since its line hides the description.
 
@@ -1424,12 +1424,14 @@ The description is plain text under the title, the task's own; only the comments
 The open card ends with room before the next task (`.task-details`: padding below).
 
 **Every card shows every tag**.
-In a list of 40rem and more (640px; a narrower one is below) the title and the tags share the line (`.task-meta` is `display: contents`, its tags and dates are grid columns of their own, `tags` and `dates`, with a `1fr` spacer between): each is as wide as it needs when both fit;
-short of room, both grow from their minimum (6rem for the title, the widest tag for the tags) by the same amount, so a long title can't push the tags out and many tags can't squeeze the title away.
-The tags then wrap onto more lines under the first, which makes a card two (or more) lines tall; the title is cut off with ….
-Dates and markers are never clipped, and there keep to one line at the right end while the title has its 6rem and the tags a tag's width beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
-CSS works that out from the list's width (`.tasks-list` is a size container, `.task-meta-right`'s `max-width`), taking 7.25rem for the widest tag: a longer one in a narrow list with many marks can still push ⋯ out.
-The title, the tags' first line and the dates' stand on one line, in a page as on `/tasks`: the text sizes and line heights are the row's own, not the page's.
+In a list of 40rem and more (640px; a narrower one is below) the title and the tags share the line when all of them fit beside the whole title (`.task-meta` is `display: contents`, its parts are the row's grid items);
+else they all go to a line of their own under it, as wide as the row, and wrap there (`.task-tags-below`), while 📝, 💬 and news stay on the first line by the title, which is cut off with … only if it is too long without them.
+CSS can't keep those on the first line when the tags leave it, so `js/taskrows.js` measures the rows that have tags, all in one layout, when they are drawn and when the list's width changes.
+**Who has it** stands there in a column at the right, just left of the dates, muted and without its @ (which a screen reader still reads), so the names line up down the list; a long one is cut off with …, its tooltip has it whole.
+The column is the left of the dates' (`--who`, `--dates`): that is as wide in every row with a name, unless its dates need more, which moves the name left; a row no one has keeps no room for a name.
+Dates and markers are never clipped, and there keep to one line at the right end while the title has its 6rem and the signs and the name their room beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
+CSS works that out from the list's width (`.tasks-list` is a size container, `.task-meta-right`'s `max-width`), taking 5rem for the signs, 13rem with news in words.
+The title, the tags beside it, the name and the dates' first line stand on one line, in a page as on `/tasks`: the text sizes and line heights are the row's own, not the page's.
 The first line has one fixed height (`--line`), expanded or not, so expanding a card moves nothing on its line.
 Empty date placeholders (⏰ 📅 to set one) show on hover, left of the dates; with a mouse their room, and ⏭'s, is kept while hidden (`visibility`), so hovering a card that is short of room rewraps nothing; touch, which has no hover, sets dates in the modal or from ⋯.
 A double-click anywhere on a card but its controls opens the modal (titles are edited there, not in place).
@@ -1452,7 +1454,7 @@ CSS alone does it (a container query on `.tasks-list`): the row is a line of fle
 
 Every card is its first line (title cut off with …, description and comments hidden; 📝 says a line has a description, 💬 N that it has comments).
 It is the only way a list shows: there are no full cards, and no switch (`compact=1` in an embed and the **v** key do nothing).
-Tags that don't fit beside the title go to a second line rather than drop out (Cards).
+Tags that don't all fit beside the title go under it rather than drop out (Cards).
 Rows stay ≥44px on touch.
 
 #### Expanding a task
@@ -1522,7 +1524,7 @@ Under the pointer its ground is `--btn-bg`; a selected one has `--row-picked` an
 | a start, today's too | muted | 400 | calendar, "Start" |
 
 - Due today and overdue differ by their words too, not by colour alone: "Today", or a day past, and the icon's name. Neither is bold: in a list with many overdue tasks that singled out none.
-- What a task has (📝 or ☑, 💬) follows its title, tags and person (`.task-tags-right`); its dates stand alone at the row's end.
+- What a task has (📝 or ☑, 💬) follows its title and tags (`.task-tags-right`); who has it and its dates stand at the row's end (Cards).
 - High importance is a bold **!**; a low task's title is muted and lighter, as is a task's read since on Updates; a closed one's is muted and struck through.
 - The list, tags, the lock, 📝, 💬 and the person are muted, your own name in bold.
 - News (**new**, **bob commented**) has a neutral ground or frame.
