@@ -4,7 +4,7 @@
 // app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
-import { putHtml } from './html.js';
+import { html, putHtml } from './html.js';
 import { ICONS } from './icons.js';
 import { scrollTabs } from './scrollhint.js';
 import { people, todayStr } from './taskutil.js';
@@ -135,14 +135,14 @@ app.closedLink?.addEventListener('click', () => {
 });
 
 // The filter: its chips (completed tag words) plus the text typed after them.
-// The embed's own filter words (list= and tag=) are locked: the page says
+// The embed's own filter words (list=, tag=, assignee=) are locked: the page says
 // what it shows. A URL ?tag= (e.g. g t) gives ordinary chips.
-const embedFilterWords = [
-  ...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []),
+const pageWords = [
   ...tagParamToQuery(app.appEl?.dataset.initTag || '').split(' ').filter(Boolean),
   // [[tasks: assignee=…]]: whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
 ];
+const embedFilterWords = [...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []), ...pageWords];
 // A chip that names a list (list:groceries) is marked as a list.
 const filterChips = app.filterSearch && app.chipField(app.filterSearch, {
   onChange: () => app.render(), locked: embedFilterWords,
@@ -165,18 +165,21 @@ const userFiltering = () => !!viewerFilter();
 // The filter field is behind the header's filter button: open, it has a line
 // of its own under the header, for as long as it has the focus (the button;
 // / # @, which go to the field: showFilter). Closed, the line says in words
-// what the viewer filters by, if anything (syncFilterShown, with each draw),
-// so what narrows the list is never out of sight.
+// what the page's tag= and assignee= narrow and what the viewer filters by,
+// if anything (syncFilterShown, with each draw); the button's mark and the ×
+// are for the viewer's words alone.
 const part = sel => app.appEl?.querySelector(sel);
 const fieldEl = part('.tasks-filter'), lineEl = part('.tasks-filter-line');
-const textBtn = part('.tasks-filter-text'), filterBtn = part('.tasks-filter-btn');
+const textBtn = part('.tasks-filter-text'), filterBtn = part('.tasks-filter-btn'), clearBtn = part('.tasks-filter-clear');
 function syncFilterShown() {
   if (!app.filterSearch) return;
-  const words = viewerFilter();
+  const words = viewerFilter(), page = pageWords.join(' '), said = page && `. Set by the page: ${page}`;
   filterBtn.classList.toggle('tasks-filter-on', !!words);
-  lineEl.hidden = !words || !fieldEl.hidden;
-  textBtn.textContent = textBtn.title = words;
-  textBtn.setAttribute('aria-label', `Edit the filter: ${words}`);
+  lineEl.hidden = !(words || page) || !fieldEl.hidden;
+  clearBtn.hidden = !words;
+  putHtml(textBtn, html`${page && html`<span class="tasks-filter-page">${page}</span> `}<span>${words}</span>`);
+  textBtn.title = (words + said).replace(/^\. /, '');
+  textBtn.setAttribute('aria-label', `Edit the filter${words && `: ${words}`}${said}`);
 }
 function showFilter(show = true) {
   if (!app.filterSearch) return;
@@ -229,7 +232,7 @@ if (app.filterSearch) {
     showFilter(false);
   });
   textBtn.addEventListener('click', () => showFilter());
-  part('.tasks-filter-clear').addEventListener('click', e => {
+  clearBtn.addEventListener('click', e => {
     clearFilter();
     if (!e.detail) filterBtn.focus();   // by key: the × is gone, the focus stays near
   });

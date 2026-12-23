@@ -2459,8 +2459,8 @@ def test_a_tap_edits_the_description_in_the_tap_itself(new_page, wiki):
     phone.keyboard.type("Buy long nails")
     modal.get_by_role("button", name="Preview", exact=True).tap()
     expect(drawn(modal)).to_have_text("Buy long nails")
-    phone.evaluate("""() => addEventListener('click', () => {
-        window.inTheTap = !!document.activeElement.closest('#task-edit-desc'); }, { once: true })""")
+    notes.locator.evaluate("""el => addEventListener('click', () => {
+        window.inTheTap = el.contains(document.activeElement); }, { once: true })""")
     drawn(modal).get_by_text("Buy long nails").tap()
     expect(notes.locator).to_be_focused()
     assert phone.evaluate("window.inTheTap")

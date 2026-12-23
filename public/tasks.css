@@ -238,17 +238,19 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
   background-position: right .5rem center;
 }
 /* The filter's line under the header: its field while it is open
-   (js/tasktabs.js showFilter), else what it filters by in words, as tall as
+   (js/tasktabs.js showFilter), else what the page and the viewer filter by in words, as tall as
    the field, so that one in the other's place moves nothing. */
 .tasks-filter, .tasks-filter-line { flex: 1 0 100%; min-width: 0; box-sizing: border-box; }
 .tasks-filter input { color: var(--fg); font-size: var(--text-s); }
 .tasks-filter-line { display: flex; align-items: center; gap: .15rem; min-height: var(--control-h); }
-:is(.tasks-filter, .tasks-filter-line)[hidden] { display: none; }
+:is(.tasks-filter, .tasks-filter-line, .tasks-filter-clear)[hidden] { display: none; }
 .tasks-filter-line button {
   border: none; background: none; color: var(--muted); cursor: pointer;
   font: inherit; font-size: var(--text-s); line-height: 1.4; border-radius: var(--radius-s);
 }
 .tasks-filter-line button:hover { color: var(--fg); background: var(--btn-bg); }
+.tasks-filter-line .tasks-filter-text { color: var(--fg); }
+.tasks-filter-page { color: var(--muted); }   /* the page's own words, before the viewer's */
 .tasks-filter-text { min-width: 0; padding: .15rem .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tasks-filter-clear { flex: none; display: inline-flex; padding: .25rem; }
 @media (pointer: coarse) { .tasks-filter-line button { min-height: 2.25rem; } .tasks-filter-clear { align-items: center; padding: .3rem .55rem; } }

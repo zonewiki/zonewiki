@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, filter_field, still, wait_until
+from conftest import TOUCH_PHONE, box_of, filter_field, make_list, still, wait_until
 
 FEW_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
 MANY_TABS = FEW_TABS + [{"name": f"Some tab {i}", "filter": f"#t{i}"} for i in range(1, 9)]
@@ -259,28 +259,55 @@ def test_a_filter_from_the_address_shows_in_words(page, wiki, query, words, left
         "[document.querySelector('#tasks-list').offsetTop - document.querySelector('.tasks-header').offsetTop]")
 
 
-def test_a_tabs_and_a_pages_own_words_are_not_said(page, wiki):
-    """What narrows a list by itself, a filter tab's words or a page's tag=,
-    is said by the tab and the page: no line, no marked button. A page's are
-    in the open field, locked."""
+def test_a_tabs_own_words_and_a_pages_list_are_not_said(page, wiki):
+    """The marked tab says its words, the page's heading its list's name."""
     filter_seed(page, wiki)
-    wiki.write("main/work", "# Work\n\n[[tasks: tag=work]]\n")
+    make_list(page, "shop")
+    wiki.write("main/shop", "# Shop\n\n[[tasks: list=shop]]\n")
     page.goto("/tasks?view=today")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(filter_line(page)).to_be_hidden()
-    page.goto("/page/main/work?view=open&group=none")
-    expect(filter_titles(page)).to_have_count(2)
+    page.goto("/page/main/shop?view=open")
+    expect(page.locator(".tasks-app[data-loaded]")).to_be_visible()
     expect(filter_line(page)).to_be_hidden()
-    expect(filter_button(page)).not_to_have_class(re.compile(r"\btasks-filter-on\b"))
-    filter_field(page).fill("fence")
-    expect(page.locator(".tasks-filter .tag-chip-locked")).to_have_text(["#work"])
-    page.keyboard.press("Escape")
-    expect(filter_text(page)).to_have_text("fence")          # the viewer's alone
+
+
+@pytest.mark.parametrize("window", [{}, TOUCH_PHONE], ids=["wide", "phone"])
+def test_a_pages_own_words_are_said_before_the_viewers(new_page, wiki, window):
+    """What a page's tag= and assignee= narrow stands under the header while
+    the field is closed, quieter than the viewer's words and without an ×;
+    the button is marked for the viewer's alone."""
+    page = new_page(**window)
+    make_list(page, "shop")
+    for title in ("Fix bug", "Fix fence"):
+        assert page.request.post("/api/tasks", data={"title": title, "tags": "work", "list": "shop"}).ok
+    wiki.write("main/work", "# Work\n\n[[tasks: assignee=none tag=work]]\n")
+    page.goto("/page/main/work?view=open&group=none")
+    text, clear = filter_text(page), page.locator(".tasks-filter-clear")
+    marked = re.compile(r"\btasks-filter-on\b")
+
+    def pages_alone():
+        expect(filter_titles(page)).to_have_count(2)
+        expect(text).to_have_text("#work @none")
+        expect(text).to_have_accessible_name("Edit the filter. Set by the page: #work @none")
+        expect(clear).to_be_hidden()
+        expect(filter_button(page)).not_to_have_class(marked)
+
+    pages_alone()
+    text.click()
+    expect(filter_line(page)).to_be_hidden()
+    expect(page.locator(".tasks-filter .tag-chip-locked")).to_have_text(["#work", "@none"])
     filter_field(page).fill("fence  #work")
     page.keyboard.press("Escape")
-    expect(filter_text(page)).to_have_text("fence")          # the page's word typed narrows nothing
-    page.locator(".tasks-filter-clear").click()
-    expect(filter_titles(page)).to_have_count(2)
+    expect(filter_titles(page)).to_have_text(["Fix fence"])
+    expect(text).to_have_text("#work @none fence")           # the page's word typed again narrows nothing
+    expect(text).to_have_accessible_name("Edit the filter: fence. Set by the page: #work @none")
+    expect(text).to_have_attribute("title", "fence. Set by the page: #work @none")
+    expect(filter_button(page)).to_have_class(marked)
+    colours = text.locator("span").evaluate_all("els => els.map(e => getComputedStyle(e).color)")
+    assert len(set(colours)) == 2
+    clear.click()
+    pages_alone()
 
 
 def test_the_second_list_of_a_page_has_a_field_of_its_own(page, wiki):

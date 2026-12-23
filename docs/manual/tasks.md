@@ -240,7 +240,8 @@ A bar at the bottom then acts on all of them: **All**, **Tag…**, **List…**, 
 
 Click the funnel above the list (or press `/`) and type to narrow the list.
 The filter field closes when you click elsewhere, press `Esc` or click the funnel again, and the filter then stands above the list as text: click it to change it, or its **×** to clear it.
-The funnel stays marked while a filter is on.
+The funnel stays marked while a filter of yours is on.
+On a wiki page whose task list shows only some tags or people, those stand there too, in grey: the page sets them, so they have no **×**.
 
 These words filter:
 
