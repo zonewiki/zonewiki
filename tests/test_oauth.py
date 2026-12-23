@@ -652,10 +652,15 @@ def mcp_error(client, access, tool, **args):
     return result["content"][0]["text"], result["isError"]
 
 
-def tool_names(client, access):
+def tool_args(client, access):
+    """Each tool shown to the connection, and the names of its arguments."""
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {access}"},
                        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-    return [t["name"] for t in resp.get_json()["result"]["tools"]]
+    return {t["name"]: set(t["inputSchema"].get("properties", {})) for t in resp.get_json()["result"]["tools"]}
+
+
+def tool_names(client, access):
+    return list(tool_args(client, access))
 
 
 def wiki_state(wiki):
@@ -694,14 +699,18 @@ class TestReadOnly:
         writing = [t for t in every if t not in shown]
         assert "write_page" in writing and "undo_changes" in writing and "upload_file" in writing and len(writing) >= 14
         assert {"search_wiki", "read_page", "history", "read_guides", "read_file"} <= set(shown)
-        # Called all the same, each is refused before it looks at anything, and nothing changes.
+        # Called all the same, each with arguments it has, each is refused before it looks at anything,
+        # and nothing changes. So with one it doesn't have: the name isn't what is wrong.
         before = wiki_state(wiki_dir)
+        args = dict(slug="main/garden", content="x", title="x", versions="abcdef1", new_slug="main/yard", find="Beds",
+                    replace="x", dry_run=False, tag="a", new_tag="b", name="x", list="x", new_name="y", id="x",
+                    version="abcdef1", filename="x.txt", content_base64="eA==", old_string="Beds", new_string="x")
+        has = tool_args(bob, full["access_token"])
         for name in writing:
-            text, refused = mcp_error(bob, access, name, slug="main/garden", content="x", title="x", versions="abcdef1",
-                                      new_slug="main/yard", find="Beds", replace="x", dry_run=False, tag="a", new_tag="b",
-                                      name="x", list="x", new_name="y", id="x", version="abcdef1", filename="x.txt",
-                                      content_base64="eA==", old_string="Beds", new_string="x")
-            assert refused and text.startswith("This connection only reads"), (name, text)
+            own = {k: v for k, v in args.items() if k in has[name]}
+            for given in (own, {**own, "no_such": "x"}):
+                text, refused = mcp_error(bob, access, name, **given)
+                assert refused and text.startswith("This connection only reads"), (name, given, text)
         assert wiki_state(wiki_dir) == before
         # The same user's other connection writes.
         assert not mcp_error(bob, full["access_token"], "append_to_page", slug="main/garden", content="Paths.")[1]

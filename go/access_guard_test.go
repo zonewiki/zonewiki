@@ -107,6 +107,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/importsweb.go Server.importForm":        1, // Import pages' form, on which the place is chosen
 		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
+		"internal/mcp/mcp.go Tools.HandleMCP":                 1, // whether a wrong argument is named: no write, and who changes nothing is refused the tool by runMCPTool
 		"internal/web/mcpweb.go Server.runMCPTool":            1, // a writing tool, refused before it reads what it is to write
 		"internal/content/tagrename.go RenameTagOp":           1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // is Import pages listed: its place is chosen on the form

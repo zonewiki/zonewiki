@@ -193,9 +193,11 @@ func Answers(method string) bool {
 }
 
 // calledKnown: callTool of the tool name with args, unless they hold one it
-// doesn't have (unknownArgs: refused, the tool not run).
-func calledKnown(name string, args jsonobj.Obj, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) ([]ToolContent, error) {
-	if err := unknownArgs(name, args); err != nil {
+// doesn't have (unknownArgs: refused, the tool not run). Who changes nothing
+// (reads: a viewer, a connection that only reads) isn't asked: callTool
+// refuses them the tool, whatever the arguments are called.
+func calledKnown(reads bool, name string, args jsonobj.Obj, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) ([]ToolContent, error) {
+	if err := unknownArgs(name, args); err != nil && !reads {
 		return nil, err
 	}
 	return callTool(name, args)
@@ -255,7 +257,7 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool f
 		}
 		tl.wk.Store.CountUsage(func(d *store.UsageDay) { d.MCPCalls++ })
 		tl.wk.Store.UsageActive(user.Name)
-		content, err := calledKnown(name, args, callTool)
+		content, err := calledKnown(tl.wk.Access.ChangesNothing(user), name, args, callTool)
 		isError := false
 		if err != nil {
 			var te *toolError

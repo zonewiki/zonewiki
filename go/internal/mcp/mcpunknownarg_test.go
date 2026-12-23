@@ -66,6 +66,25 @@ func TestAWritingToolRefusesAnArgumentItDoesntHave(t *testing.T) {
 	}
 }
 
+// A connection that only reads isn't told of a wrong argument's name first:
+// the call goes on to the door that refuses it the tool (web's
+// callMCPTool).
+func TestAReadOnlyConnectionIsntToldOfAnArgumentsNameFirst(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	for _, reads := range []bool{true, false} {
+		ran := false
+		_, err := toolsFor(wk).HandleMCP(json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_page","arguments":{"text":"x"}}}`),
+			asker.Asker{Name: "alice", ReadOnly: reads}, func(string, jsonobj.Obj) ([]ToolContent, error) {
+				ran = true
+				return nil, ToolErr("only reads")
+			})
+		if err != nil || ran != reads {
+			t.Errorf("only reading %v: the call went on %v, %v", reads, ran, err)
+		}
+	}
+}
+
 // replace_in_pages that finds nothing says "in pages you may change" where
 // its user reads a page there they can't change, and only there.
 func TestReplaceFindsNothingInPagesTheUserMayChange(t *testing.T) {

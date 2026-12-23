@@ -713,7 +713,7 @@ class TestGuidesAreAnAdmins:
         body = client.get(f"/page/{slug}", headers=HOST).data.decode()
         assert 'class="page-col read-only"' in body and f'href="/edit/{slug}"' not in body
         for tool, args in [("write_page", {"slug": slug, "content": "# Mine\n", "overwrite": True}),
-                           ("edit_page", {"slug": slug, "old_text": "keep it short", "new_text": "mine"}),
+                           ("edit_page", {"slug": slug, "old_string": "keep it short", "new_string": "mine"}),
                            ("append_to_page", {"slug": slug, "content": "mine"}), ("delete_page", {"slug": slug}),
                            ("rename_page", {"slug": slug, "new_slug": "main/elsewhere"})]:
             assert refused_as(slug) in mcp(client, tool, token="bob-token", **args), tool
