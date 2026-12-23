@@ -68,7 +68,7 @@ func TestASpaceOfAReservedNameWorksAsBefore(t *testing.T) {
 		if err := wk.SetSpaceMembers("alice", name, entries(t, wk, "alice:owns, bob:reads")); err != nil {
 			t.Errorf("%s's list: %v", name, err)
 		}
-		if err := wk.SetSpaceTitle("alice", name, "New"); err != nil {
+		if err := wk.SetSpaceTitle("alice", name, "New", nil); err != nil {
 			t.Errorf("%s's title: %v", name, err)
 		}
 		sp := people.ReadSpace(filepath.Join(wk.Cfg.Data, ".zone", "spaces", name), name)

@@ -995,7 +995,7 @@ var accessImports = map[string]string{
 	"zonewiki/internal/pagefiles":    "the pages as files: a page's file and path, the walk of pages",
 	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which access asks",
 	"zonewiki/internal/place":        "what a place is and where it is kept, which access asks of a place",
-	"zonewiki/internal/refusal":      "a refusal and its kind, which a write refused gets (ErrReadOnly, WriteRefused)",
+	"zonewiki/internal/refusal":      "a refusal and its kind, which a write refused gets (WriteRefused)",
 	"zonewiki/internal/said":         "the type of the catalog's texts (messages.go)",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly, for a space's file",
 	"zonewiki/internal/storage":      "the storage interface: the name rules access hands the store for the pages (pageRules)",

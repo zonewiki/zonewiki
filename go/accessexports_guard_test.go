@@ -71,7 +71,7 @@ var accessExports = []string{
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
 	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.ReadsStore", "PastSeer.Seer",
-	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HomeText",
+	"AccountGone", "Deref", "EntryWords", "GroupSpaceEntries", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceSign", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
 	"UnreadableTasks", "UploadedBy", "UsersNamed",
@@ -234,8 +234,7 @@ var accessForDoors = []string{
 // own name and names errors no other way (accessErrorsIsIn). Not seen: a
 // change through reflection or unsafe, by errors.Is's err (an Is method of
 // its own is handed the variable: access's errors have no field it could
-// set), or by a caller of spaces' group operation through the refusal it
-// returned (ErrReadOnly).
+// set).
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
@@ -377,8 +376,6 @@ var accessVarReads = map[string][]string{
 	// An entry read (not written) of the guides' names: pages' guide
 	// names and import, spaces' share of a folder's guides.
 	"GuideFiles[]": {"internal/pages", "internal/spaces"},
-	// The refusal returned as it is: spaces' group operation on a viewer.
-	"ErrReadOnly return": {"internal/spaces"},
 }
 
 // accessVarUses: adds to found, under "access.X", each place where a file of

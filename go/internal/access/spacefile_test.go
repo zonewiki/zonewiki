@@ -221,7 +221,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.SetSpaceTitle("bob", "recipes", "Kitchen"); err != nil {
+	if err := ac.SetSpaceTitle("bob", "recipes", "Kitchen", nil); err != nil {
 		t.Fatal(err)
 	}
 	text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes"))
@@ -475,7 +475,7 @@ func TestASpacesTitleTurnsNoText(t *testing.T) {
 	if sp, ok := ac.Space("recipes"); !ok || sp.Title != "Re‮cipes" || sp.Broken != "" {
 		t.Fatalf("read: %+v", sp)
 	}
-	if err := ac.SetSpaceTitle("bob", "recipes", "Kit⁧chen"); err == nil {
+	if err := ac.SetSpaceTitle("bob", "recipes", "Kit⁧chen", nil); err == nil {
 		t.Error("the title is set")
 	}
 	if text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {

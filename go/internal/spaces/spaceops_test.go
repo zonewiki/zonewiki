@@ -864,7 +864,7 @@ func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = frank:owns\n")
-	if err := wk.SetSpaceTitle("frank", "shed", "The shed"); err != nil {
+	if err := wk.SetSpaceTitle("frank", "shed", "The shed", nil); err != nil {
 		t.Fatal(err)
 	}
 	set := func(text string) {

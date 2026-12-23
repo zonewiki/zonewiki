@@ -38,7 +38,8 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 // mayMakeGroup, managesGroup, mayLeave: the access layer's MayMakeGroup,
 // ManagesGroup and MayLeave as a write asks them, under the settings its
 // request was let in under, those in effect and a change waiting
-// (UnderBoth). Each write asks again of the file it changes, as read for it.
+// (UnderBoth). Each write of a group asks again of the file it changes, as
+// read for it.
 func (sps *Spaces) mayMakeGroup(user access.Asker) bool {
 	return sps.UnderBoth(user, func(u access.Asker) bool { return sps.MayMakeGroup(sps.SettingsUnder(u), u) })
 }
@@ -60,7 +61,7 @@ func (sps *Spaces) mayLeave(user access.Asker, group string) bool {
 func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
 	s := sps.LatestSettings()
 	if !sps.mayMakeGroup(user) {
-		return "", access.ErrReadOnly
+		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
 	name, err := access.OneGroupName(nameText)
 	if err != nil {
@@ -77,6 +78,10 @@ func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (stri
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
+		if !sps.MayMakeGroup(now, user) {
+			user.Under = now // the words, too, are the file's
+			return refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
+		}
 		if access.GroupNameTaken(now, name) {
 			return refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(name))
 		}
@@ -116,6 +121,9 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
+		}
+		if len(own) == 0 && !now.IsAdmin(user.Name) {
+			return refusal.Refuse(msgGroupKeepsOwner)
 		}
 		setMembers(f, now, group, members)
 		SetOwners(f, group, own)

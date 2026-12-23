@@ -275,7 +275,7 @@ func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
 	t.Parallel()
 	ac := membersWiki(t)
 	writeSpace(t, ac, "ops", "title = Ops\nmembers = alice:owns, vera\n")
-	if err := ac.SetSpaceTitle("", "design", "Secret merger"); err != nil {
+	if err := ac.SetSpaceTitle("", "design", "Secret merger", nil); err != nil {
 		t.Fatal(err)
 	}
 	if ac.Sees(SpacePlace("design"), AsUser("alice")) {

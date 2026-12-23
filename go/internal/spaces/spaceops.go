@@ -262,7 +262,12 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 	if sps.SpaceNameTaken(name) {
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
-	return name, sps.writeNewSpace(user.Name, name, title, entries)
+	return name, sps.writeNewSpace(user.Name, name, title, entries, func() error {
+		if !sps.MayMakeSpace(user) { // lowered while this waited for the lock
+			return refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
+		}
+		return nil
+	})
 }
 
 // spaceFilesAway: why no space is made while the spaces' files' folder
@@ -296,11 +301,21 @@ func (sps *Spaces) spaceFilesUnread() bool {
 // one that can't be read), or an adopt cut off in its switch or a
 // space's deletion left open names the name (keyHeld): adopt holds the
 // settings lock from its last check to its file, so a maker that checked
-// before it sees one of the two here (design-8 S6).
-func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry) error {
-	return sps.writeNewSpaceFile(name, title, entries, sps.keyHeld, func(edit people.SpaceEdit) error {
-		return sps.ChangeSpaceFile(by, name, edit)
+// before it sees one of the two here (design-8 S6). may (nil for the
+// host) is asked under the lock first; its error is why nothing is written.
+func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry, may func() error) error {
+	var refused error
+	err := sps.writeNewSpaceFile(name, title, entries, sps.keyHeld, func(edit people.SpaceEdit) error {
+		return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+			if may != nil {
+				refused = may()
+			}
+			if refused == nil {
+				edit(f, was, line)
+			}
+		})
 	})
+	return pages.ErrOrElse(refused, err)
 }
 
 // writeNewSpaceFile: writeNewSpace through write (ChangeSpaceFile, or
@@ -530,7 +545,9 @@ func (ss sentences) String() string {
 // The question is asked, and its yes checked, on the list in the space's
 // file under its lock, the lock the write is made under: another owner's
 // change written meanwhile, taken up yet or not, is never undone unasked.
-// It holds at the people's next request.
+// It holds at the people's next request. That user manages the space is
+// asked again under that lock (as for its title, listed and archived):
+// they may have been lowered while this waited for it.
 func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
@@ -542,6 +559,9 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 		return refusal.Refuse(msgSpaceKeepsOwner)
 	}
 	return sps.editSpaceMembers(user.Name, name, func(was people.Space) ([]people.SpaceEntry, error) {
+		if _, _, err := sps.spaceToManage(user, name); err != nil {
+			return nil, err
+		}
 		if asked := sps.membersAsked(was, entries); asked != nil && confirmed != asked.Digest() {
 			return nil, asked
 		}
@@ -570,7 +590,10 @@ func (sps *Spaces) SpaceTitleOp(user access.Asker, name, title string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
 	}
-	return sps.SetSpaceTitle(user.Name, name, title)
+	return sps.SetSpaceTitle(user.Name, name, title, func() error {
+		_, _, err := sps.spaceToManage(user, name)
+		return err
+	})
 }
 
 // OwnsSpace: user is one of the owners of the made space name (OwnedBy),
@@ -601,6 +624,31 @@ func (sps *Spaces) ListingOn() bool {
 // else it is refused as managing it is (spaceToManage), and to an admin
 // outside it as for owners only.
 func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) error {
+	if err := sps.listedRefused(user, name); err != nil {
+		return err
+	}
+	var refused error
+	err := sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+		if _, there := f.Top["members"]; was.Ended || !there { // ended, or gone, meanwhile
+			refused = refusal.ErrNotFound
+			return
+		}
+		if refused = sps.listedRefused(user, name); refused != nil {
+			return
+		}
+		if listed {
+			f.Set("", "listed", "yes")
+		} else {
+			f.Unset("", "listed")
+		}
+		line.Listed = &listed
+	})
+	return pages.ErrOrElse(refused, err)
+}
+
+// listedRefused: why user doesn't mark the space name listed, or not
+// (SpaceListedOp); nil where they do.
+func (sps *Spaces) listedRefused(user access.Asker, name string) error {
 	sp, _, err := sps.spaceToManage(user, name)
 	switch {
 	case err != nil:
@@ -612,20 +660,7 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 	case !sps.ListingOn():
 		return refusal.Refuse(msgSpaceListingOff)
 	}
-	var refused error
-	err = sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if _, there := f.Top["members"]; was.Ended || !there { // ended, or gone, meanwhile
-			refused = refusal.ErrNotFound
-			return
-		}
-		if listed {
-			f.Set("", "listed", "yes")
-		} else {
-			f.Unset("", "listed")
-		}
-		line.Listed = &listed
-	})
-	return pages.ErrOrElse(refused, err)
+	return nil
 }
 
 // SpaceArchiveOp archives the space name (archived) or brings it back,
@@ -646,6 +681,9 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 	err = sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		if was.Ended {
 			refused = refusal.ErrNotFound
+			return
+		}
+		if _, _, refused = sps.spaceToManage(user, name); refused != nil {
 			return
 		}
 		if archived {
@@ -748,7 +786,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	case !folderExists && sps.SpaceNameTaken(name):
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
-	return name, sps.writeNewSpace("", name, "", entries)
+	return name, sps.writeNewSpace("", name, "", entries, nil)
 }
 
 // spaceFolderHolds: the space's folder (SpaceFolder: spaces/<name>, or <name> alone) lies there as a folder, as
@@ -857,7 +895,7 @@ func (sps *Spaces) SpaceTitleOnHost(name, title string) error {
 	if sp, ok := sps.spaceOf(name); !ok || sp.Ended {
 		return refusal.ErrNotFound
 	}
-	return sps.SetSpaceTitle("", name, title)
+	return sps.SetSpaceTitle("", name, title, nil)
 }
 
 // SpaceOnHost: the space name's file as read (main: the main space's),

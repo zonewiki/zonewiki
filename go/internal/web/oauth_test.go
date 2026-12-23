@@ -219,7 +219,7 @@ func TestAConnectionsReach(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Access.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
+	if err := wk.Access.SetSpaceTitle("", "dev", "Developers", nil); err != nil { // takes the main space's file up too
 		t.Fatal(err)
 	}
 	if f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers (dev)" {

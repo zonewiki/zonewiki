@@ -254,7 +254,8 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // an archived one is unarchived first, which its owners do on Spaces;
 // the wiki's guide is its admins' to write; elsewhere they read there
 // alone), the account's (a visitor signs in first, a viewer changes
-// nothing) or the connection's (it was let only read). Asked of who sees
+// nothing, nor does who was disabled or removed) or the connection's (it
+// was let only read). Asked of who sees
 // p, or may reopen it (ClosedTo); with no place (Place{}) by a door that refuses before it knows one,
 // which then says the account's or the connection's. A task's files, to
 // who sees the task, say what the task's place says (listedAs). Said
@@ -275,13 +276,15 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 		return msgSpaceArchived.With(spaceTitleIn(s, p))
 	case user.Name == store.Visitor:
 		return MsgVisitor.With()
+	case s.Users != nil && AccountGone(s, user.Name):
+		return msgAccountGone.With()
 	case ac.IsViewer(s, user.Name):
 		return MsgReadOnly.With()
 	case user.ReadOnly:
 		return MsgReadOnlyConnection.With()
 	case p.WikiGuide():
 		return MsgGuide.With()
-	case !ac.Member(p, user).In(): // an account gone, asked with no place: they change nothing, and no title is said
+	case !ac.Member(p, user).In(): // asked with no place, or not in it: no title is said
 		return MsgReadOnly.With()
 	}
 	return MsgSpaceReadsOnly.With(spaceTitleIn(s, p))
@@ -292,7 +295,8 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 // or close a space they may reopen (ClosedTo); else those their request
 // was let in under (Since), so that who was just taken off p is told what
 // they read there, by the title it had; those in effect where they weren't in
-// p then either (just added to it).
+// p then either (just added to it). With no place, whose account is gone
+// is put under the set it is gone from, which UnderBoth asks nothing of.
 func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	as := user
 	if s := since(user); s != nil && user.Under == nil {
@@ -309,7 +313,21 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 		}
 		return writes
 	})
+	if s := ac.goneFrom(user); s != nil && p == (place.Place{}) {
+		as.Under = s
+	}
 	return as
+}
+
+// goneFrom: the settings, in effect or waiting, under which user can't sign
+// in (AccountGone); nil where there are none, or user is asked under a set.
+func (ac *Access) goneFrom(user Asker) *people.Settings {
+	for _, s := range []*people.Settings{ac.Settings(), ac.LatestSettings()} {
+		if user.Under == nil && s != nil && s.Users != nil && AccountGone(s, user.Name) {
+			return s
+		}
+	}
+	return nil
 }
 
 // GuideRefused: slug is a guide (guidePage) that user doesn't
@@ -496,9 +514,6 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 func (ac *Access) ReadOnly(user Asker, slug string) bool {
 	return ac.CanSee(user, slug) && !ac.CanWrite(user, slug)
 }
-
-// ErrReadOnly: a viewer's change to something shared, refused.
-var ErrReadOnly = refusal.RefuseAs(refusal.RefusedReadOnly, MsgReadOnly)
 
 // CanSeeTask: user may see the task t: who sees its place (OwnerPlace):
 // everyone a shared one, a user their own, a group's members the group's

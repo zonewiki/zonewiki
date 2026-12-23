@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -23,7 +24,8 @@ import (
 //     checked (askerMakers); everything after takes it from userOf(r).
 //     In web each is made as letIn(s, …), which has it carry the settings
 //     that let it in (Asker.Since), for a write to be asked under them too;
-//     s is given its value once in the function, never read again.
+//     s is given its value once in the function, and no other set is read
+//     there under another name (letInJudgedByOneSet).
 //   - AsUser(name) is the person themselves, with all they may (and so
 //     asker.User(name), which it calls, wherever the wiki's name for it
 //     isn't at hand: package people): only for
@@ -73,16 +75,15 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 				continue
 			}
 			held := map[ast.Expr]bool{} // what letIn is given with a set at hand: letIn(s, …)
-			given := timesGiven(fn)
+			for _, why := range letInJudgedByOneSet(fset, fn) {
+				t.Error(why)
+			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
 					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "letIn" && len(x.Args) == 2 {
-						if s, atHand := x.Args[0].(*ast.Ident); atHand {
+						if _, atHand := x.Args[0].(*ast.Ident); atHand {
 							held[x.Args[1]] = true
-							if given[s.Name] != 1 {
-								t.Errorf("%s: %s is given a value %d times in %s: the settings that let an asker in are read once, or it may carry others", fset.Position(x.Pos()), s.Name, given[s.Name], fn.Name.Name)
-							}
 						}
 					}
 					if strings.HasPrefix(name, "internal/web/") && makesAsker(f, x) {
@@ -193,6 +194,64 @@ func wikiName(e ast.Expr) string {
 		}
 	}
 	return ""
+}
+
+// letInJudgedByOneSet: why fn, where it calls letIn(s, …), may judge an
+// asker by other settings than s, which the asker then carries: s given a
+// value more than once; a read of the settings kept besides the one s is
+// (Settings(), LatestSettings(); any at all where s is a parameter), under
+// whatever name or handed on; PublicMode(), which reads them itself. A read
+// asked for one thing on the spot (Settings().UploadLimit()) isn't kept.
+func letInJudgedByOneSet(fset *token.FileSet, fn *ast.FuncDecl) (why []string) {
+	given, params := timesGiven(fn), map[string]bool{}
+	for _, p := range fn.Type.Params.List {
+		for _, id := range p.Names {
+			params[id.Name] = true
+		}
+	}
+	calls, may := false, 1
+	askedOf := map[ast.Expr]bool{} // x of x.Name
+	var reads []*ast.CallExpr
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			askedOf[x.X] = true
+		case *ast.CallExpr:
+			name := ""
+			switch f := x.Fun.(type) {
+			case *ast.Ident:
+				name = f.Name
+			case *ast.SelectorExpr:
+				name = f.Sel.Name
+			}
+			switch {
+			case name == "letIn" && len(x.Args) == 2:
+				calls = true
+				if s, ok := x.Args[0].(*ast.Ident); ok {
+					if given[s.Name] != 1 {
+						why = append(why, fmt.Sprintf("%s: %s is given a value %d times in %s: the settings that let an asker in are read once, or it may carry others", fset.Position(x.Pos()), s.Name, given[s.Name], fn.Name.Name))
+					}
+					if params[s.Name] {
+						may = 0
+					}
+				}
+			case name == "PublicMode":
+				why = append(why, fmt.Sprintf("%s: PublicMode() reads the settings in effect in %s, which lets an asker in: PublicModeIn(s)", fset.Position(x.Pos()), fn.Name.Name))
+			case (name == "Settings" || name == "LatestSettings") && !askedOf[x]:
+				reads = append(reads, x)
+			}
+		}
+		return true
+	})
+	if !calls {
+		return nil
+	}
+	for i, x := range reads {
+		if i >= may {
+			why = append(why, fmt.Sprintf("%s: the settings are read again in %s, which lets an asker in: judge it by the set it carries (letIn(s, …))", fset.Position(x.Pos()), fn.Name.Name))
+		}
+	}
+	return why
 }
 
 // timesGiven: how often each name is given a value in fn: as a parameter
