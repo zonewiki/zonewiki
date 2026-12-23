@@ -79,10 +79,10 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 // In sharing mode a row names the other side of a move only where that
 // side shows too: alice moved dev/s, tagged noshare, to ops/s, and ops/t
 // to dev/t, ops a noshare folder, and renamed dev/r, tagged noshare, to
-// dev/q in one store. Sharing her screen she reads at dev/s and dev/t,
-// and in Changes, the one-sided words, no name of ops's and no link to
-// it, but at dev/t, which came from where it wasn't shared, that it was
-// edited; at dev/r no name of dev/q, nor in Changes.
+// dev/q in one store. Sharing her screen she reads at dev/s the one-sided
+// words, no name of ops's and no link to it, at dev/t, which came from
+// where it wasn't shared, that it was edited, and at dev/r no name of
+// dev/q; Changes has none of the three.
 func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	storetest.GitOn(t, d.wk.Store)
@@ -100,7 +100,7 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 		"/history/dev/s": {"Moved to another space"},
 		"/history/dev/t": {"Edited"},
 		"/history/dev/r": nil,
-		"/changes":       {"Move the page dev/s to another space", "Move the page dev/t in from another space"},
+		"/changes":       nil,
 	} {
 		w := gatesDo(t, d.h, "GET", "localhost", target, http.Header{"Cookie": {cookie}}, nil)
 		body := w.Body.String()
@@ -113,12 +113,9 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 				t.Errorf("alice's %s, sharing, doesn't say %q", target, s)
 			}
 		}
-		if target == "/history/dev/t" && strings.Contains(body, "Moved in") {
-			t.Errorf("alice's %s, sharing, says that it was moved", target)
-		}
-		for _, s := range []string{"ops/s", "ops/t", "dev/q"} {
+		for _, s := range []string{"ops/s", "ops/t", "dev/q", "Moved in from", "Move the page dev/"} {
 			if i := strings.Index(body, s); i >= 0 {
-				t.Errorf("alice's %s, sharing, names %s: %s", target, s, body[max(0, i-200):min(len(body), i+50)])
+				t.Errorf("alice's %s, sharing, says %s: %s", target, s, body[max(0, i-200):min(len(body), i+50)])
 			}
 		}
 	}

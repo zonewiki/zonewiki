@@ -64,7 +64,7 @@ func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf, lim
 // changesOnce: changesShown, worked out once.
 func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limit int, shown func(sha, path string) bool) ([]history.LogEntry, error) {
 	user := past.Seer
-	see, keep := shown, changesKept(past, of, shown)
+	see, keep := shown, cn.changesKept(past, of, shown)
 	var paths []string
 	if of.Under != "" {
 		paths = []string{of.Under + "/"}
@@ -183,16 +183,22 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 }
 
 // changesKept: whether ChangesSeen lists a commit (changesLog's keep) to
-// the reader of past, of the files it sees (shown): as of filters it.
-func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
+// the reader of past, of the files it sees (shown): as of filters it, and
+// in sharing mode none that changed a file not shown, nor a part of a move
+// whose other side isn't (PartUnshown): in a wiki kept in one store the
+// move is one commit, which changed both.
+func (cn *Content) changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {
+		if of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c history.FileChange) bool { return !shown(string(e.Sha.ID), c.Path) }) ||
+			cn.PartUnshown(shown, e.Sha, e.Msg, e.CommitMark, allChanges(e))) {
+			return false
+		}
 		// Who made it through what, with whom and its source, as
 		// CommitSaid tells them: none of a commit told in Zonewiki's words.
 		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && splitOf(past, of.Sharing, e, nil).Told() {
 			e.CommitMark = history.CommitMark{}
 		}
-		return of.Takes(e.Author, e.CommitMark) &&
-			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c history.FileChange) bool { return !shown(string(e.Sha.ID), c.Path) })))
+		return of.Takes(e.Author, e.CommitMark)
 	}
 }
 

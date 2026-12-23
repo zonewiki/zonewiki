@@ -53,7 +53,7 @@ var contentDoors = map[string]string{
 	"MsgUndoAlreadyPages": acrossTheSplit, "MsgUndoAlreadyPagesAndTasks": acrossTheSplit,
 	"MsgUndoChangedSince": acrossTheSplit, "MsgUndoFileUnreadable": acrossTheSplit,
 	"MsgUndoHowMany": acrossTheSplit, "Pages.CommitSaid": acrossTheSplit, "Pages.MetaAt": acrossTheSplit,
-	"Pages.MetaPages": acrossTheSplit, "Pages.PageStamp": acrossTheSplit, "Pages.UndoLookups": acrossTheSplit,
+	"Pages.MetaPages": acrossTheSplit, "Pages.PageStamp": acrossTheSplit, "Pages.PartUnshown": acrossTheSplit, "Pages.UndoLookups": acrossTheSplit,
 	"Pages.UndoRefusal": acrossTheSplit, "Pages.UndoStampNow": acrossTheSplit,
 	"Pages.UploadsAsLeft": acrossTheSplit, "PendingUnknown": acrossTheSplit, "PinsApart": acrossTheSplit,
 	"PlaceFiles": acrossTheSplit, "PlaceFiles.Files": acrossTheSplit, "PlaceFiles.Place": acrossTheSplit,

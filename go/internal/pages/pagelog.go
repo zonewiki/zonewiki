@@ -232,6 +232,32 @@ func (pg *Pages) movePartOf(shown func(sha, path string) bool, v storage.Version
 	return mv
 }
 
+// PartUnshown: the commit v (its words msg, its mark m) made or took away
+// one of files (what v did to those asked about) as its part of a move
+// across stores whose other side the door doesn't show there (shown:
+// ShownAt; movePartOf). Also a page made in the words of such a part
+// (PageMovedHere, FolderMovedHere) whose pairing isn't found or can't be
+// read: where it came from isn't known to be shown. A later commit
+// carrying the move's id that edits a page is no part of it. For sharing
+// mode alone: a page's history and Changes (content's changesKept).
+func (pg *Pages) PartUnshown(shown func(sha, path string) bool, v storage.VersionAt, msg string, m history.CommitMark, files []history.FileChange) bool {
+	mv := pg.movePartOf(shown, v, m)
+	if mv.moves == nil {
+		return (commitwords.PageMovedHere.StartsLike(msg) || commitwords.FolderMovedHere.StartsLike(msg)) &&
+			slices.ContainsFunc(files, func(c history.FileChange) bool { return c.Kind == 'A' && strings.HasSuffix(c.Path, ".md") })
+	}
+	for from, to := range mv.moves {
+		own, other := history.FileChange{Path: to, Kind: 'A'}, from
+		if mv.away {
+			own, other = history.FileChange{Path: from, Kind: 'D'}, to
+		}
+		if !mv.other[other] && slices.Contains(files, own) {
+			return true
+		}
+	}
+	return false
+}
+
 // acrossSeen: of the files seen, those the part moved, each as its kind
 // in the move (taken away where it took the old names away, else made:
 // a later commit carrying the move's id that edits a name is no part of
@@ -484,7 +510,8 @@ func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.Vers
 // git couldn't give the log (GitLog).
 // In sharing mode (the browser's) a row names no page that isn't shared
 // (ShownAt), and a version from where the page wasn't shared, or that
-// moved it out of there, is an edit like any other (cameHidden).
+// moved it out of there, is an edit like any other, and so is every
+// older one (hiddenFrom).
 func (pg *Pages) PageLog(user access.Asker, sharing bool, path string) ([]history.GitEntry, error) {
 	return pg.PageLogSeen(pg.PastSeer(user), sharing, path)
 }
@@ -508,6 +535,7 @@ func (pg *Pages) pageLogShown(past *access.PastSeer, sharing bool, path string, 
 // since replaced, and the page's own file is known as seen below.
 func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, shown func(sha, path string) bool) ([]history.GitEntry, error) {
 	user := past.Seer
+	shown = askedOnce(shown)
 	rel, ok := pg.WikiRel(path)
 	if ok && sharing && !shown("", rel) {
 		return nil, nil
@@ -522,11 +550,12 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 			seen = append(seen, v)
 		}
 	}
-	// Every version's files and moves, from the log that listed it, for
-	// what each says to user.
+	hidden := pg.hiddenFrom(sharing, rel, shown, seen) // the versions from it on read Edited
+	// Every other version's files and moves, from the log that listed it,
+	// for what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
-	for i, v := range seen {
+	for i, v := range seen[:hidden] {
 		written := AsWritten(past, sharing, v.Sha.Store, v.Author, v.Email)
 		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written); splits[i].AsksRenames() && v.renames != nil {
 			rn.got[v.Sha] = v.renames
@@ -535,7 +564,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		if pg.cameHidden(sharing, shown, seen[i]) {
+		if i >= hidden {
 			e.Msg, e.MovedFrom = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), ""
 			e.CommitMark = untold(e.CommitMark)
 		} else {
@@ -552,25 +581,48 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	return out, nil
 }
 
-// cameHidden: in sharing mode, the version v, of the log of a page a door
-// shows, is of a name the door doesn't show (shown: ShownAt), or moved the
-// page here from one, within its store or from another (movePartOf). Its
-// words, or that it is a move, would tell of that name.
-func (pg *Pages) cameHidden(sharing bool, shown func(sha, path string) bool, v pageVersion) bool {
-	sha := string(v.Sha.ID)
-	switch {
-	case !sharing:
-		return false
-	case !shown(sha, v.Path):
-		return true
-	case !v.Created:
-		return false
-	case v.from != "":
-		return !shown(sha, v.from)
+// hiddenFrom: in seen, the log (newest first) of the page rel a door
+// shows in sharing mode, the first version that is of a name the door
+// doesn't show (shown: ShownAt), or moved the page here from one, within
+// its store or from another (PartUnshown); len(seen) for none, and out of
+// that mode. The words
+// of it, or that it is a move, would tell of that name, and those of any
+// older one of where the page was before, so nothing is asked of them. A
+// name shown is not asked again while the versions stay at it: past has
+// said that each is seen, and what is not for sharing goes by the name.
+// The part that took the page away is none of them: it reads the
+// one-sided words, and the versions before it were here.
+func (pg *Pages) hiddenFrom(sharing bool, rel string, shown func(sha, path string) bool, seen []pageVersion) int {
+	if !sharing {
+		return len(seen)
 	}
-	mv := pg.movePartOf(shown, v.Sha, v.CommitMark)
-	from, moved := mv.otherOf(v.Path)
-	return moved && !mv.away && !mv.other[from]
+	for i, v := range seen {
+		sha := string(v.Sha.ID)
+		if v.Path != rel && !shown(sha, v.Path) || v.from != "" && !shown(sha, v.from) {
+			return i
+		}
+		rel = v.Path
+		for _, c := range v.files {
+			if c.Path == rel && c.Kind == 'A' && pg.PartUnshown(shown, v.Sha, v.Msg, v.CommitMark, []history.FileChange{c}) {
+				return i
+			}
+		}
+	}
+	return len(seen)
+}
+
+// askedOnce: shown, asked once of each file at a commit: a log's own.
+func askedOnce(shown func(sha, path string) bool) func(sha, path string) bool {
+	known := map[[2]string]bool{}
+	return func(sha, path string) bool {
+		at := [2]string{sha, path}
+		is, ok := known[at]
+		if !ok {
+			is = shown(sha, path)
+			known[at] = is
+		}
+		return is
+	}
 }
 
 // GitLog: the commits of a file, newest first, across renames; max 0: all.

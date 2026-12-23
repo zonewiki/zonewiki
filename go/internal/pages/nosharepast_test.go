@@ -2,11 +2,13 @@ package pages
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -100,4 +102,93 @@ func TestAMoveInFromWhereItWasNotSharedReadsEditedOnEveryStore(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Every version older than a hidden one reads Edited too: a page of a
+// folder since renamed (main/hidden, which no setting names now), then in
+// the one not for sharing, then out. What was asked: no file of a commit
+// twice, the page's own name once for the versions that keep it, and
+// nothing of what is older than the first hidden version.
+func TestAPagesPastBeforeItWasNotSharedReadsEditedOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		cn := wiki(t, map[string]string{moveTopFrom + "/j": "# J\n"})
+		storeLand(t, cn, "alice", "Weigh the merger", map[string]string{"main/hidden/f.md": "# F\n\nThe first text of it.\n"})
+		ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+		for _, r := range [][2]string{{"main/hidden/f", "main/hush/f"}, {"main/hush/f", "main/g"}, {"main/g", "main/f"}} {
+			if _, _, err := cn.RenamePageOp(ph, alice, r[0], r[1], "", yesTo(cn, alice, r[0], r[1])); err != nil {
+				t.Fatalf("rename %s: %v", r[0], err)
+			}
+		}
+		storeLand(t, cn, "alice", "Say more", map[string]string{"main/f.md": "# F\n\nThe second text of it.\n"})
+		cn.Current.Store(noshareSwapTo(cn, []string{"main/hush/"}))
+
+		past, asked := cn.PastSeer(alice), map[[2]string]int{}
+		shows := cn.ShownAt(past, true)
+		log := must(cn.pageLogShown(past, true, cn.PagePathKey("main/f"), func(sha, path string) bool {
+			asked[[2]string{sha, path}]++
+			return shows(sha, path)
+		}))
+		if len(log) != 5 {
+			t.Fatalf("%d versions, want 5: %+v", len(log), log)
+		}
+		for i, want := range []string{"Say more", "Renamed from “main/g”", "Edited", "Edited", "Edited"} {
+			if label := history.VersionLabel(log[i], log); label != want || i > 1 && strings.Contains(nosharePastSaid(log[i], log), "hidden") {
+				t.Errorf("version %d reads %s, want %q", i, nosharePastSaid(log[i], log), want)
+			}
+		}
+		older := map[string]bool{string(log[3].Sha.ID): true, string(log[4].Sha.ID): true}
+		for at, n := range asked {
+			if n > 1 || older[at[0]] {
+				t.Errorf("%s at %q asked %d times", at[1], at[0], n)
+			}
+		}
+		if at := [2]string{string(log[1].Sha.ID), "main/f.md"}; asked[at] != 0 {
+			t.Errorf("the page's own name asked again at %q", at[0])
+		}
+	})
+}
+
+// A move in from another repository whose pairing is missing or can't be
+// read counts, in sharing mode, as from where the page wasn't shared.
+func TestAMoveInWithoutItsPairingReadsEdited(t *testing.T) {
+	for name, spoil := range map[string]func(path string) error{
+		"missing": os.Remove,
+		"corrupt": func(path string) error { return os.WriteFile(path, []byte(`{"id":`), 0o600) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+			if err := spoil(pg.StatePath("moves", moveRowsMoveA(t, pg)+".json")); err != nil {
+				t.Fatal(err)
+			}
+			open, sharing := nosharePastLogs(t, pg, "dev/a.md")
+			if label := history.VersionLabel(open[0], open); label != commitwords.MovedInMessage {
+				t.Errorf("without sharing mode it reads %q", label)
+			}
+			if label := history.VersionLabel(sharing[0], sharing); label != "Edited" {
+				t.Errorf("in sharing mode it reads %q", label)
+			}
+		})
+	}
+}
+
+// A later commit carrying the id of the move that brought the page from
+// where it wasn't shared, which edits the page, is no part of the move
+// though the pairing names no version of dev's: it reads as written, the
+// move Edited.
+func TestALaterCommitWithAHiddenMovesIDReadsAsWritten(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+	id := moveRowsMoveA(t, pg)
+	if err := moveRowsPairingEdit(pg.StatePath("moves", id+".json"), "to", ""); err != nil {
+		t.Fatal(err)
+	}
+	storeLand(t, pg, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"dev/a.md": "# A\n\nmore\n"})
+	_, sharing := nosharePastLogs(t, pg, "dev/a.md", "main/")
+	if len(sharing) != 2 || sharing[0].Move != id {
+		t.Fatalf("the log: %+v", sharing)
+	}
+	for i, want := range []string{"Say more", "Edited"} {
+		if label := history.VersionLabel(sharing[i], sharing); label != want {
+			t.Errorf("version %d reads %q, want %q", i, label, want)
+		}
+	}
 }
