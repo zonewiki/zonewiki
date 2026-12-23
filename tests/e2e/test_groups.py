@@ -541,6 +541,13 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_attribute("data-name", "design")
     row.locator('form[action="/groups/includes"]').get_by_role("button", name="Save").click()
     expect(page.locator(".users-done")).to_contain_text("dev includes design")
+    # A click on a label's words is in the field that took the named one's place.
+    for path, label, box in (("/groups", "Everyone in", ".pick-input"), ("/admin/users", "Groups", ".pick-input"), ("/spaces", "Members", ".roles-who")):
+        page.goto(path)
+        row = page.locator(".groups-list > li").first
+        row.locator(".group-manage > summary").last.click()
+        row.locator(".group-label label", has_text=label).click()
+        expect(row.locator(box).last if path == "/groups" else row.locator(box)).to_be_focused()
     assert "[group dev]\nincludes = design" in (wiki.root / ".zone/config").read_text()
 
 

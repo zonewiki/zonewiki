@@ -192,7 +192,7 @@ async function printPage() {
   function openTell() {
     if (!tell) return;
     tell.showModal();
-    tell.querySelector('.pick-input, #tell-people-field')?.focus();
+    tell.querySelector('#tell-people-field')?.focus();
   }
   if (tell) {
     const form = tell.querySelector('form');

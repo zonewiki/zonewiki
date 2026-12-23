@@ -91,6 +91,7 @@ function makeBox(field) {
   // add in; the box goes after the label, which holds the hidden field.
   input.setAttribute('aria-label', field.getAttribute('aria-label') || field.labels?.[0]?.textContent.trim() || 'Who to add');
   field.removeAttribute('aria-label');
+  if (field.id) { input.id = field.id; field.removeAttribute('id'); }   // a click on its <label> is in the box
   const role = roleSelect('', 'writes', 'Their role');
   const button = document.createElement('button');
   button.type = 'button';

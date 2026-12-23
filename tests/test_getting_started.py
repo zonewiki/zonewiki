@@ -85,7 +85,7 @@ def test_not_in_sharing_mode(client, wiki):
 def test_who_sees_it_in_a_team(client, team):
     sign_in(client, "alice")
     body = home(client)
-    assert 'class="getting-started"' in body and 'href="/admin/users#new"' not in body
+    assert 'class="getting-started"' in body and 'href="/admin/users' not in body
     sign_in(client, "dana")
     assert 'href="/admin/users#new"' in home(client)   # an admin may invite
     sign_in(client, "vera")

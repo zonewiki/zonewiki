@@ -159,7 +159,7 @@ The full rules: [Change what a connection may do and see](../spec/mcp.md#change-
 Everything an assistant changes is a normal version in the history, in your name, with a mark that an assistant made it.
 On **Changes**, such a row says **through Claude** (the name the assistant gave when you connected it), or just **assistant** when it used a token.
 When it said where its text came from, the row says so too ("from https://…").
-**your assistants' changes** on the **Assistant** tab opens them, and **its changes** beside a connection opens that one's.
+**See what it changed** on the **Assistant** tab opens them, and **its changes** beside a connection opens that one's.
 
 - Under **Filter**, tick **Only by an assistant** to see just those changes; **By** narrows it to one person's, **Through** to one assistant's, and **Only text from outside** to what it wrote from a web page, a mail or a file.
 - **Undo** on a row takes that change back whole.

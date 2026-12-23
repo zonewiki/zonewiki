@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -216,6 +217,40 @@ func TestASpacesRowIsShortAndUnfoldsWhoIsInIt(t *testing.T) {
 	}
 	if page := spaceTextsPage(t, d, "carol"); strings.Contains(page, "The shed") || strings.Contains(page, `"dev"`) {
 		t.Error("carol, outside dev, reads of it")
+	}
+}
+
+// That a space is listed is in its row, for its owner, a member and an
+// admin outside it alike; where listing is off no row says it.
+func TestAListedSpacesRowSaysSo(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "dana")
+	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	gitDoorSpaceFile(t, d.wk, "dev", "members = alice:owns, bob:reads\nlisted = yes\n")
+	gitDoorSpaceFile(t, d.wk, "ops", "members = alice:owns, bob:reads\n")
+	for _, on := range []bool{true, false} {
+		d.wk.Store.Settings().ListedSpaces = on
+		for who, says := range map[string]string{"alice": "you own it", "bob": "you read in it", "dana": "2 people"} {
+			page := spaceTextsPage(t, d, who)
+			if row, _ := spaceRowTexts(t, page, "dev"); !strings.Contains(row, says) || strings.Contains(row, says+" · listed") != on {
+				t.Errorf("listing on: %v, %s's row of a listed space: %q", on, who, row)
+			}
+			if row, _ := spaceRowTexts(t, page, "ops"); strings.Contains(row, "listed") {
+				t.Errorf("%s's row of a space not listed: %q", who, row)
+			}
+		}
+	}
+}
+
+// A new space refused is said on the page also where the asker may make
+// none any more, so that there is no form to say it in.
+func TestARefusedSpaceIsSaidWithoutItsForm(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nrole = viewer\n")
+	w := httptest.NewRecorder()
+	web(wk).showSpaces(w, withUser(httptest.NewRequest("POST", "/spaces", nil), "alice"), http.StatusForbidden, "", "not made", nil)
+	page := w.Body.String()
+	if strings.Contains(page, "settings-new") || strings.Count(page, `role="alert">not made<`) != 1 {
+		t.Errorf("a viewer's page says the refusal %d times", strings.Count(page, "not made"))
 	}
 }
 

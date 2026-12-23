@@ -319,7 +319,7 @@ and buttons and fields in the page's font, not the browser's own for controls.
 | says what its label, button or heading says already, or what the manual explains | out, or down to the words that are new |
 | is needed once, to know what a choice means: who may read, write or own, what Listed does | behind the **?** beside its label or heading |
 | warns before a risky or lasting step: Close…, Leave…, private for good, that admins see a space and can add people | stays in sight beside the step |
-| is an error, a state (without an owner, Asked, archived) or a question before a change | stays in sight |
+| is an error, a state (without an owner, listed, Asked, archived) or a question before a change | stays in sight |
 
 A fact about a thing listed (who is in a space, its address) goes into what the row unfolds, never behind the **?**, and whoever could read it before still can.
 

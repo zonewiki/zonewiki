@@ -29,7 +29,13 @@ connection-change-label dmermaid editor-form
 editor-new editor-note editor-preview editor-textarea
 editor-switch-item editor-user editing-note
 fmt-attach-input folder-move-dialog folder-move-path
-folder-move-space folder-move-submit format-bar getting-started-title group-people hljs imermaid img-lightbox
+folder-move-space folder-move-submit format-bar getting-started-title group-people
+help-appearance help-apps-reach help-archived-spaces help-closed-spaces
+help-code-reach help-connections help-counts help-editor help-last-active
+help-listed help-listed-spaces help-mail-address help-of-groups
+help-other-groups help-other-spaces help-private-spaces help-read-token
+help-sign-in help-signup help-timezone help-token
+hljs imermaid img-lightbox
 import-error import-file import-file-error import-folder import-for
 import-progress import-progress-bar import-progress-text
 import-upload-cancel katex left-draft

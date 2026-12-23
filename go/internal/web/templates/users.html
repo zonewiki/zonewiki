@@ -6,7 +6,8 @@
     what is out of the ordinary with them (user_states), with Approve or
     Enable where that is what the row waits for. The rest unfolds under
     Manage…: what else is known of them (user_facts), their role, groups and
-    mail address, Reset password, Disable and Remove…. The Groups field takes
+    mail address (one refused comes back open, why above it: row_refused),
+    Reset password, Disable and Remove…. The Groups field takes
     groups there are, as pills (js/namepick.js). Remove asks first: in the
     dialog at the end (js/admin.js), or without JavaScript in its <details>.
     A link just made is a line to copy (js/copyline.js). What is explained
@@ -33,7 +34,10 @@
       <p class="users-help">Several people sign in to this account: its password and token are set on the host.</p>
       {{- end}}
 {{- end}}
-{{define "user"}}{{$u := .U}}
+{{define "row_refused"}}{{if eq .U.Refused .Form}}
+      <p class="users-error" role="alert">{{.Error}}</p>
+      {{- end}}{{end}}
+{{define "user"}}{{$u := .U}}{{$error := .Error}}
   <li data-user="{{$u.Name}}"{{if $u.Disabled}} class="user-disabled"{{end}}>
     <span class="group-name"><span class="user-id">{{$u.Name}}</span>{{if $u.Me}} <span class="user-you">(you)</span>{{end}}</span>
     <div class="group-who"><span class="user-role">{{$u.Role}}</span>{{with $u.Groups}} <span class="user-in">{{.}}</span>{{end}}
@@ -41,23 +45,26 @@
     {{- if and (or $u.Pending $u.Disabled) (not $u.Me)}}
     <form method="post" action="/admin/users/{{$u.Name}}/enable" class="group-new"><button type="submit" class="btn" aria-label="{{if $u.Pending}}Approve{{else}}Enable{{end}} {{$u.Name}}">{{if $u.Pending}}Approve{{else}}Enable{{end}}</button></form>
     {{- end}}
-    <details class="group-manage space-manage user-manage">
+    <details class="group-manage space-manage user-manage"{{if $u.Refused}} open{{end}}>
       <summary class="btn" aria-label="Manage {{$u.Name}}…">Manage…</summary>
       {{- template "user_facts" .}}
+      {{- template "row_refused" (dict "U" $u "Form" "role" "Error" $error)}}
       <form method="post" action="/admin/users/{{$u.Name}}/role" class="group-form user-role-form">
         <span class="group-label"><label for="role-{{$u.Name}}">Role</label>{{template "role_help" (print "help-role-" $u.Name)}}</span>
-        <select id="role-{{$u.Name}}" name="role">
+        <select id="role-{{$u.Name}}" name="role"{{if eq $u.Refused "role"}} autofocus{{end}}>
+          {{- $role := $u.Role}}{{if eq $u.Refused "role"}}{{$role = $u.Typed}}{{end}}
           {{- range .Roles}}
-          <option value="{{.}}"{{if eq . $u.Role}} selected{{end}}>{{.}}</option>
+          <option value="{{.}}"{{if eq . $role}} selected{{end}}>{{.}}</option>
           {{- end}}
         </select>
         <button type="submit" class="btn" aria-label="Save the role of {{$u.Name}}">Save</button>
         {{template "role_admin"}}
       </form>
       {{- /* Who belongs together: what is for a group (a task list) is theirs. */}}
+      {{- template "row_refused" (dict "U" $u "Form" "groups" "Error" $error)}}
       <form method="post" action="/admin/users/{{$u.Name}}/groups" class="group-form user-groups-form">
         <span class="group-label"><label for="groups-{{$u.Name}}">Groups</label>{{template "help_tip" (dict "ID" (print "help-groups-" $u.Name) "About" "Groups" "Text" "Groups there are. A new one is made under Settings, Groups.")}}</span>
-        <input type="text" id="groups-{{$u.Name}}" name="groups" value="{{$u.Groups}}" aria-label="Groups of {{$u.Name}}" placeholder="none" list="user-groups" data-pick="groups" autocomplete="off" spellcheck="false">
+        <input type="text" id="groups-{{$u.Name}}" name="groups" value="{{if eq $u.Refused "groups"}}{{$u.Typed}}{{else}}{{$u.Groups}}{{end}}"{{if eq $u.Refused "groups"}} autofocus{{end}} aria-label="Groups of {{$u.Name}}" placeholder="none" list="user-groups" data-pick="groups" autocomplete="off" spellcheck="false">
         <button type="submit" class="btn" aria-label="Save the groups of {{$u.Name}}">Save</button>
         {{- with $u.Also}}
         <p class="users-help user-in-also">also in {{.}}, by way of a group they are in</p>
@@ -65,9 +72,10 @@
       </form>
       {{- /* Where the wiki sends mail an admin sets the address, and its owner confirms it by the link Zonewiki mails (email.go). */}}
       {{- if .Mail}}
+      {{- template "row_refused" (dict "U" $u "Form" "email" "Error" $error)}}
       <form method="post" action="/admin/users/{{$u.Name}}/email" class="group-form user-email-form">
         <span class="group-label"><label for="email-{{$u.Name}}">Mail address</label>{{template "help_tip" (dict "ID" (print "help-email-" $u.Name) "About" "Mail address" "Text" "A new address gets a link to confirm it. No mail goes to it until they did.")}}</span>
-        <input type="email" id="email-{{$u.Name}}" name="email" value="{{or $u.EmailPending $u.Email}}" aria-label="Mail address of {{$u.Name}}" maxlength="254" autocomplete="off" spellcheck="false">
+        <input type="email" id="email-{{$u.Name}}" name="email" value="{{if eq $u.Refused "email"}}{{$u.Typed}}{{else}}{{or $u.EmailPending $u.Email}}{{end}}"{{if eq $u.Refused "email"}} autofocus{{end}} aria-label="Mail address of {{$u.Name}}" maxlength="254" autocomplete="off" spellcheck="false">
         <button type="submit" class="btn" aria-label="Save the mail address of {{$u.Name}}">Save</button>
       </form>
       {{- end}}
@@ -125,7 +133,7 @@
 {{- with .Done}}
 <p class="users-done" role="status">{{.}}</p>
 {{- end}}
-{{- if and .Error (not .NewOpen)}}
+{{- if and .Error (not .NewOpen) (not .RowOpen)}}
 <p class="users-error" role="alert">{{.Error}}</p>
 {{- end}}
 {{- with .Link}}
@@ -141,7 +149,7 @@
 <datalist id="user-groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>
 <ul class="groups-list users-list">
   {{- range .Users}}
-  {{- template "user" (dict "U" . "Roles" $.Roles "Mail" $.Mail "Unread" $.PrivateUnread)}}
+  {{- template "user" (dict "U" . "Roles" $.Roles "Mail" $.Mail "Unread" $.PrivateUnread "Error" $.Error)}}
   {{- end}}
 </ul>
 {{- with .Stray}}

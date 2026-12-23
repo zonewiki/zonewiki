@@ -1,5 +1,6 @@
 {{- /* /spaces: the spaces the user is in, a short row each: its title, how
-    many people it comes to and their role, and what is wrong with it. Who
+    many people it comes to, their role, whether it is listed, and what is
+    wrong with it. Who
     they are, its address and the rest unfold (space_facts): under Manage…
     for who manages it (its list, its title, Listed, Archive or Unarchive,
     Close), for anyone else under the number of people; with either the
@@ -18,9 +19,10 @@
     A space closed). A space's name links to its pages only for who is in
     it, and stands beside a title that another one here has too (.Twins).
     What is explained once is behind a "?" (partials/help_tip.html). */ -}}
-{{define "space_sum"}}{{$s := .}}
+{{define "space_sum"}}{{$s := .S}}
   {{- if not $s.Broken}}<span class="space-count">{{if $s.Alone}}only you so far{{else if eq (len $s.People) 0}}nobody{{else if eq (len $s.People) 1}}1 person{{else}}{{len $s.People}} people{{end}}</span>{{end}}
   {{- if $s.In}}<span class="space-role">{{if not $s.Broken}} · {{end}}you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
+  {{- if and $s.Listed .Listing}}<span class="space-listed"> · listed</span>{{end}}
 {{- end}}
 {{define "space_facts"}}{{$s := .S}}
       <p class="users-help space-facts">
@@ -28,8 +30,7 @@
         {{- if and $s.People (not $s.Counted)}}<span class="space-people">{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{end}}</span> · {{end}}
         {{- if not $s.Manages}}<span class="space-entries">member list: {{range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}</span> · {{end}}
         {{- end}}
-        {{- if and .Admin (not $s.Uncounted)}}<span class="space-pages">{{$s.Pages}} {{if eq $s.Pages 1}}page{{else}}pages{{end}}</span> · {{end}}
-        {{- if and $s.Listed .Listing (not (and $s.Manages $s.Lists))}}<span class="space-listed">listed</span> · {{end -}}
+        {{- if and .Admin (not $s.Uncounted)}}<span class="space-pages">{{$s.Pages}} {{if eq $s.Pages 1}}page{{else}}pages{{end}}</span> · {{end -}}
         <span class="space-address">address: {{$s.Name}}</span></p>
 {{- end}}
 {{define "space_changes"}}{{$s := .}}
@@ -61,10 +62,10 @@
     <span class="group-name">{{template "sign_people"}} {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if and .Twin (ne $s.Title $s.Name)}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
     <div class="group-who">
       {{- if $s.Manages}}
-      <span class="space-sum">{{template "space_sum" $s}}</span>
+      <span class="space-sum">{{template "space_sum" .}}</span>
       {{- else}}
       <details class="space-who">
-        <summary>{{template "space_sum" $s}}</summary>
+        <summary>{{template "space_sum" .}}</summary>
         {{- template "space_facts" .}}
         {{- template "space_changes" $s}}
       </details>

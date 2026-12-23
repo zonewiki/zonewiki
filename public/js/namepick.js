@@ -50,8 +50,9 @@ function setup(field) {
   const name = field.getAttribute('aria-label') || field.labels?.[0]?.textContent.trim();
   if (name) input.setAttribute('aria-label', name);
   field.removeAttribute('aria-label');
+  if (field.id) { input.id = field.id; field.removeAttribute('id'); }   // a click on its <label> is in the box
   const placeholder = field.placeholder;
-  const hadFocus = document.activeElement === field;   // focused before this ran: the box takes it
+  const hadFocus = document.activeElement === field || field.autofocus;   // the box takes it
   field.type = 'hidden';
   field.removeAttribute('list');
   const wrong = document.createElement('span');
@@ -69,8 +70,8 @@ function setup(field) {
     return [...new Set(text.split(/[\s,]+/).map(w => w.replace(/^@/, '').toLowerCase()).filter(Boolean))];
   }
 
-  // The field holds the chosen names; who listens to it (the admin page's
-  // Save, shown once a field is edited) hears of each change.
+  // The field holds the chosen names; who listens to it (a Save that
+  // asks first, js/admin.js) hears of each change.
   function write() {
     const value = chosen.join(', ');
     if (field.value === value) return;

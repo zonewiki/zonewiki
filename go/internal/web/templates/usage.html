@@ -7,7 +7,7 @@
 <div class="sheet settings">
 {{- template "settings_tabs" .Shell}}
 <h1>Usage</h1>
-<p>Numbers only, kept for {{.Weeks}} weeks: no page, task or search words. <a href="/help/teams#usage">More in the manual</a>{{template "help_tip" (dict "ID" "help-counts" "About" "the counts" "Text" "People active signed in or used an assistant. The search dialog asks as you type, so one search is often several. Changes to pages and tasks are people's; assistants' are counted apart, and their calls include reading.")}}</p>
+<p>Numbers, kept for {{.Weeks}} weeks, and the day each user was last active: no page, task or search words. <a href="/help/teams#usage">More in the manual</a>{{template "help_tip" (dict "ID" "help-counts" "About" "the counts" "Text" "People active signed in or used an assistant. The search dialog asks as you type, so one search is often several. Changes to pages and tasks are people's; assistants' are counted apart, and their calls include reading.")}}</p>
 <table class="usage-table usage-sums">
   <thead><tr><th></th>{{range .Spans}}<th>{{.}}</th>{{end}}</tr></thead>
   <tbody>

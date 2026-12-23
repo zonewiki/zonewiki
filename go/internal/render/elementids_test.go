@@ -17,16 +17,22 @@ import (
 // is a window.x too). A dynamic tail ({{.Sfx}}, + sfx, ${…}) counts as
 // "-1", as a list embedded twice makes it.
 var (
-	tmplIDRE      = regexp.MustCompile(`(?:^|\s)(?:id|for)="((?:\{\{[^}]*\}\}|[^"{])*)"`)
-	tmplOrRE      = regexp.MustCompile(`^\{\{or \.[a-z_]+ "([^"]+)"\}\}$`)
-	tmplDictIDRE  = regexp.MustCompile(`"ID" "([^"]+)"`)
-	jsByIDRE      = regexp.MustCompile("getElementById\\(\\s*['\"`]([^'\"`$]*)(\\$\\{|['\"`]\\s*\\+)?")
-	jsIDAttrRE    = regexp.MustCompile(`(?:^|\s)id=\\?["']([^"'\\$]*)(\$\{)?`)
-	jsIDPropRE    = regexp.MustCompile("\\.id\\s*=\\s*['\"`]([^'\"`$]*)(\\$\\{|['\"`]\\s*\\+)?")
-	jsSelectorRE  = regexp.MustCompile("(?:querySelector(?:All)?|closest|matches)\\(\\s*['\"`]([^'\"`]*)")
-	cssHashRE     = regexp.MustCompile(`#([A-Za-z_][\w-]*)`)
-	jsWindowRE    = regexp.MustCompile(`\bwindow\.([a-z][a-z0-9_]*)\b`)
-	hexColorRE    = regexp.MustCompile(`^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+	tmplIDRE     = regexp.MustCompile(`(?:^|\s)(?:id|for)="((?:\{\{[^}]*\}\}|[^"{])*)"`)
+	tmplOrRE     = regexp.MustCompile(`^\{\{or \.[a-z_]+ "([^"]+)"\}\}$`)
+	tmplDictIDRE = regexp.MustCompile(`"ID" "([^"]+)"`)
+	jsByIDRE     = regexp.MustCompile("getElementById\\(\\s*['\"`]([^'\"`$]*)(\\$\\{|['\"`]\\s*\\+)?")
+	jsIDAttrRE   = regexp.MustCompile(`(?:^|\s)id=\\?["']([^"'\\$]*)(\$\{)?`)
+	jsIDPropRE   = regexp.MustCompile("\\.id\\s*=\\s*['\"`]([^'\"`$]*)(\\$\\{|['\"`]\\s*\\+)?")
+	jsSelectorRE = regexp.MustCompile("(?:querySelector(?:All)?|closest|matches)\\(\\s*['\"`]([^'\"`]*)")
+	cssHashRE    = regexp.MustCompile(`#([A-Za-z_][\w-]*)`)
+	jsWindowRE   = regexp.MustCompile(`\bwindow\.([a-z][a-z0-9_]*)\b`)
+	hexColorRE   = regexp.MustCompile(`^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+	// rowIDRE: a field in a row of rowTemplates, by the row's name
+	// (role-anna). Those pages show no page of the wiki, so no heading
+	// stands beside it; listed, "groups" or "name" would take the id of
+	// every heading so called.
+	rowIDRE       = regexp.MustCompile(`^[a-z]+-\{\{(\$u|\$s|\.G)\.Name\}\}$`)
+	rowTemplates  = []string{"users.html", "groups.html", "spaces.html"}
 	headingFormRE = regexp.MustCompile(`^[\p{Ll}\p{Lo}\p{N}_-]+$`)
 )
 
@@ -65,6 +71,9 @@ func zonewikiIDsInSource(t *testing.T) map[string]string {
 			}
 			if v == "{{.ID}}" {
 				continue // list_for_select: its callers' "ID"s, below
+			}
+			if rowIDRE.MatchString(v) && slices.Contains(rowTemplates, filepath.Base(path)) {
+				continue
 			}
 			lit, rest, dynamic := strings.Cut(v, "{{")
 			if dynamic && (lit == "" || rest != ".Sfx}}") {

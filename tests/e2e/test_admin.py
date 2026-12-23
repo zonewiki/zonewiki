@@ -226,6 +226,65 @@ def test_a_phone_shows_a_user_in_two_lines(new_page, wiki, monkeypatch):
     assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")                 # nothing wider than the phone
 
 
+@pytest.mark.parametrize("width", [320, 360, 390, 1000])
+def test_a_rows_buttons_never_cover_each_other(new_page, wiki, monkeypatch, width):
+    """Enable, Approve and Manage… of a user with a long name stay where
+    they were as Manage… opens, inside the window and over nothing else, on
+    a phone as on a wide screen."""
+    long = "carol-anne-fitzgerald"
+    monkeypatch.setattr(settings, "USERS", {n: ("pw", "") for n in ("alice", "dave", long, "pia", long + "-b")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {
+        "alice": {"role": "admin"}, "dave": {"disabled": "yes"}, long: {"disabled": "yes", "groups": "design, gardeners"},
+        "pia": {"disabled": "yes", "pending": "yes"}, long + "-b": {"disabled": "yes", "pending": "yes", "groups": "design, gardeners"}})
+    page = new_page(viewport={"width": width, "height": 800})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/admin/users")
+
+    def boxes(row):
+        parts = [row.locator(".user-id"), row.locator(".user-manage > summary"), row.locator(".group-new button"),
+                 *row.locator(".group-who > span").all()]
+        return [box_of(p) for p in parts]
+
+    def check(row, what):
+        found, top = boxes(row), box_of(row)["y"]
+        for i, a in enumerate(found):
+            assert a["x"] >= 0 and a["x"] + a["width"] <= width, (what, i)
+            for j, b in enumerate(found[:i]):
+                apart = a["x"] >= b["x"] + b["width"] - .5 or b["x"] >= a["x"] + a["width"] - .5 \
+                    or a["y"] >= b["y"] + b["height"] - .5 or b["y"] >= a["y"] + a["height"] - .5
+                assert apart, (what, i, j)
+        return [(b["x"], b["y"] - top) for b in found]
+
+    for name in ("dave", long, "pia", long + "-b"):
+        row = row_of(page, name)
+        closed = check(row, f"{name} closed")
+        manage(row)
+        opened = check(row, f"{name} open")
+        for was, now in zip(closed[:3], opened[:3], strict=True):
+            assert abs(was[0] - now[0]) < 1.5 and abs(was[1] - now[1]) < 1.5, name
+        row.get_by_role("button", name=re.compile("Enable|Approve")).click(trial=True)     # nothing is over it
+        row.locator(".user-manage > summary").click()                                      # and Manage… closes again
+        expect(row.locator(".user-manage")).not_to_have_attribute("open", "")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_refused_save_opens_its_row_at_the_field(admin):
+    """Groups refused (dev was removed meanwhile): bob's row is open, why in
+    it, and the field that takes groups has what was chosen and the focus."""
+    admin.request.post("/groups", form={"name": "dev", "people": ""})
+    admin.goto("/admin/users")
+    bob = manage(row_of(admin, "bob"))
+    bob.get_by_role("combobox", name="Groups of bob").fill("dev ")
+    expect(bob.locator(".pick-pill")).to_have_attribute("data-name", "dev")
+    assert admin.request.post("/groups/dev/remove").ok
+    bob.get_by_role("button", name="Save the groups of bob").click()
+    expect(bob.locator(".users-error")).to_contain_text("dev")
+    expect(admin.locator(".users-error:visible")).to_have_count(1)
+    expect(bob.locator(".pick-pill")).to_have_attribute("data-name", "dev")
+    expect(bob.locator(".pick-input")).to_be_focused()
+    expect(bob.locator(".pick-input")).to_be_in_viewport()
+
+
 def test_the_wiki_tab_takes_this_browsers_timezone(new_page, wiki, monkeypatch):
     """Admin, Wiki: the button names the browser's own timezone and fills the
     field with it; Save sets it, the page says the wiki's time there, and

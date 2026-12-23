@@ -2071,7 +2071,7 @@ A shared list is everyone's or a group's, as a page is (Group pages in `docs/spe
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
-An admin is no member by being admin, as an admin sees no private page; they can put themselves on the space's member list or in a group it names, which its members see under Manage… (Making and managing a space in `docs/spec/users.md`).
+An admin is no member by being admin, as an admin sees no private page; they can put themselves on the space's member list or in a group it names, which its members see where its row on Spaces unfolds (Making and managing a space in `docs/spec/users.md`).
 A wiki not named yet has no group: a group's folder is no one's then, and nobody reads its lists (`SeesTasksAt`).
 
 #### Making a group's list

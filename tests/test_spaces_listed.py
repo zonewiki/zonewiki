@@ -46,7 +46,7 @@ def test_an_owner_lists_a_space_and_every_user_sees_its_name_title_and_owners(cl
     assert text.replace(listed_section(text), "").count("Garden beds") == 0 and "garden" not in text.replace(listed_section(text), "")
     sign_in(client, "dana")                         # an admin sees it under Other spaces, as before
     text = page(client)
-    assert listed_section(text) == "" and 'space-listed">listed<' in text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert listed_section(text) == "" and 'space-listed"> · listed<' in text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     sign_in(client, "alice")
     assert mark(client, "garden", False).status_code == 303 and "listed" not in space_file(wiki, "garden")
     sign_in(client, "carol")

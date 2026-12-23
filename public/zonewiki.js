@@ -20,7 +20,7 @@ import './js/linkcard.js';    // a link's preview card in a page's text
 import './js/discuss.js';     // Discuss…: a task about the page or a section; a page's linked tasks in their dialog
 import './js/fold.js';        // folding sections
 import './js/present.js';     // presentation mode
-import './js/admin.js';       // the admin page: the Remove dialog, Save shown once a field is edited
+import './js/admin.js';       // the admin page: the Remove dialog, a Save that takes someone out of a group asks first
 import './js/namepick.js';    // fields that take users or groups: those there are, as pills (Groups, the admin page)
 import './js/rolepick.js';    // a space's member list: each entry with its role chosen (Spaces)
 import './js/helptip.js';     // the "?" beside a label or heading: its text, on hover, click or key

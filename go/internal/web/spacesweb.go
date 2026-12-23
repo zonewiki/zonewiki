@@ -198,7 +198,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	} else {
-		v.NewOpen = refused != ""
+		v.NewOpen = refused != "" && (v.MayMake || v.MayMakePrivate)
 	}
 	mine, ended := sv.wk.Spaces.SpacesOf(rq), sv.wk.Spaces.EndedSpaces(rq)
 	var others []spaces.SpaceShown

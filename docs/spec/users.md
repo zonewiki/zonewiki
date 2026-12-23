@@ -870,7 +870,7 @@ Then the folders in `~/` of a user who is gone, "Seen by no one" (`StrayPrivate`
 
 **Manage…** in a row unfolds the rest, a `<details>` as on Spaces:
 that they have an MCP token, what a shared account is, their mail address where the wiki sends no mail;
-the fields for their role, groups and mail address, each with its **Save**;
+the fields for their role, groups and mail address, each with its **Save** (one refused brings the page back with the row open, why above the field, and the field as it was sent: `openRow`);
 then **Reset password**, **Disable** and **Remove…**, the first two with what they do in sight beside them.
 What the roles mean is behind the "?" at Role, here and in Invite user; that an admin manages every user, group and space shows beside the select while admin is chosen.
 
@@ -1678,7 +1678,7 @@ It links to no folder or page, and for an admin names the made spaces' folders t
 
 Whom the space's member list takes in now (`PlaceOf` in `go/internal/access/place.go`, `Sees` in `go/internal/access/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
-**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves on the list or in a group it names, which its members see under Manage… (Making and managing a space, below).
+**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves on the list or in a group it names, which its members see where its row on Spaces unfolds (Making and managing a space, below).
 A viewer in it reads and changes nothing.
 A visitor of a public wiki is in no made space.
 
@@ -1769,8 +1769,8 @@ A user called `everyone` or `admins` from before those names were kept is never 
 
 ### Making and managing a space
 
-**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/spaces/spaceops.go` and the files beside it) lists the spaces you are in, the main one first: a short row each, its title, how many people it comes to ("only you so far" where that is you alone) and your role (you own it, write in it or read in it: `Writes`, from `Writes`, so a viewer reads), and what is wrong with it (without an owner, naming no one, a file that can't be read).
-**The rest unfolds** (`space_facts` in `spaces.html`): the people by name (more than eight by their number alone), its name as its address, to an admin its count of pages, and that it is listed, at the top of **Manage…** for who manages it.
+**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/spaces/spaceops.go` and the files beside it) lists the spaces you are in, the main one first: a short row each, its title, how many people it comes to ("only you so far" where that is you alone) and your role (you own it, write in it or read in it: `Writes`, from `Writes`, so a viewer reads), "listed" where it is, and what is wrong with it (without an owner, naming no one, a file that can't be read).
+**The rest unfolds** (`space_facts` in `spaces.html`): the people by name (more than eight by their number alone), its name as its address, and to an admin its count of pages, at the top of **Manage…** for who manages it.
 Who doesn't has no Manage…: the number of people opens the same, with the member list as written, and the changes to it.
 On a page with two spaces of one title, in any case, each has its name beside it in its row (`sharedTitles`); a listed space you aren't in always has, as its row unfolds nothing.
 Under Closed the name of one you may delete is in Delete for good…'s question.

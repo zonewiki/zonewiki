@@ -768,7 +768,7 @@ Each row shows:
 - where its text is from when the assistant said ("from https://…": Where the text is from, there);
 - then what it changed: each page by its slug, a link to what the commit changed on it (`/diff/<slug>/<sha>`), any other file (an upload) by its path, and each task it changed by its title as it is now, a link to the task (`/tasks?task=<id>…`, `TaskLink`; The tasks a commit changed, below).
 
-Found in the search modal's list (pinned above the pages, before Deleted Pages), from a page's History ("Changes across the wiki") and from Connect an assistant ("your assistants' changes": the list by you, only by an assistant).
+Found in the search modal's list (pinned above the pages, before Deleted Pages), from a page's History ("Changes across the wiki") and from Connect an assistant ("See what it changed": the list by you, only by an assistant).
 Not for a public wiki's visitor.
 
 The history is asked only of the spaces whose past the reader may see (`PastFolders`), so a space whose history can't be read stops nobody else.

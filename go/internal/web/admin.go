@@ -134,6 +134,7 @@ type usersView struct {
 	// name and role sent with it.
 	NewOpen          bool
 	NewName, NewRole string
+	RowOpen          bool // a user's row says why instead (openRow)
 	// A link just made, shown once: its address, for whom, which kind.
 	Link, LinkUser, LinkKind string
 }
@@ -155,6 +156,9 @@ type userRow struct {
 	// Tasks: the open tasks still assigned to a user who can't be given
 	// any (disabled, a viewer): to hand on.
 	Tasks int
+	// Refused: the form of the row a POST was refused in (role, groups,
+	// email), "" none; Typed: what its field said.
+	Refused, Typed string
 }
 
 // adminTab: a section tab of the admin page.
@@ -235,8 +239,25 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 		if role := r.PostFormValue("role"); slices.Contains(v.Roles, role) { // none chosen, a browser takes the first: admin
 			v.NewRole = role
 		}
+	} else if refused != "" {
+		v.openRow(r)
 	}
 	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
+}
+
+// openRow: where r, refused, was a Save of a user's role, groups or mail
+// address, their row is open at its form, with what was sent. One whose
+// row or form isn't there has why at the top.
+func (v *usersView) openRow(r *http.Request) {
+	form := filepath.Base(r.URL.Path) // its field's name too
+	if form != "role" && form != "groups" && (form != "email" || !v.Mail) {
+		return
+	}
+	for i := range v.Users {
+		if u := &v.Users[i]; u.Name == r.PathValue("name") {
+			u.Refused, u.Typed, v.RowOpen = form, r.PostFormValue(form), true
+		}
+	}
 }
 
 // usersData: what the Users tab lists, the users and the open links.

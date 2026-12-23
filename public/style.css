@@ -1501,7 +1501,7 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 
 /* Its heading like a page's title; the results white cards on the paper. */
 .search-results h1, main > h1, main > .sheet > h1 { font-family: var(--serif); font-size: var(--text-xxl); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
-/* Section headings on a view's sheet (Admin's Invite someone, Roles): as a page's h2. */
+/* Section headings on a view's sheet (Admin's Open links): as a page's h2. */
 main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-weight: 600; margin: 2.25rem 0 .6rem; }
 .search-results h1 { margin-bottom: 1.5rem; }
 .search-result-card {
@@ -2408,9 +2408,10 @@ p > .help-tip { margin-left: .35rem; }
 .groups-list > li { position: relative; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--border); }
 .groups-list > li > :first-child { flex: 0 0 11rem; min-width: 0; overflow-wrap: anywhere; }
 .groups-list .group-who { flex: 1 1 12rem; min-width: 0; }
+.groups-list > li > :is(.group-new, .group-manage) { align-self: flex-start; }   /* where the open one's is held, also beside two lines */
 .groups-list > li > details[open] { order: 2; flex-basis: 100%; }
 .groups-list > li > .group-manage:last-child[open] > summary { position: absolute; top: .6rem; right: 0; }
-.groups-list > li:has(> .group-manage:last-child[open])::after { content: ""; order: 1; width: 5.5rem; height: var(--control-h); }
+.groups-list > li:has(> .group-manage:last-child[open])::after { content: ""; order: 1; width: 5.9rem; height: var(--control-h); }
 .groups-list a { color: var(--accent); text-decoration: none; }
 .groups-list a:hover { text-decoration: underline; }
 .groups-list .group-name { font-weight: 600; }
@@ -2419,6 +2420,7 @@ p > .help-tip { margin-left: .35rem; }
 /* Who manages a group (its owners): its people, owners and name, folded. */
 .group-manage > summary { cursor: pointer; list-style: none; }
 .group-manage > summary::-webkit-details-marker { display: none; }
+.group-manage > .users-error { margin: .75rem 0; }
 .group-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .6rem 0 0; }
 .group-form label { display: flex; align-items: center; gap: .4rem; font-size: var(--text-s); color: var(--muted); flex: 1 1 14rem; }
 .group-form input:where(:not([type=checkbox], [type=radio])) { flex: 1; min-width: 8rem; font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
@@ -2439,9 +2441,10 @@ p > .help-tip { margin-left: .35rem; }
   .groups-list:not(.spaces-ended) > li > details[open] { grid-area: 3 / 1 / auto / -1; margin-left: 0; }
   .groups-list:not(.spaces-ended) > li > .group-manage + .group-manage[open] { grid-row: 4; }
   .groups-list > li:has(> .group-manage:last-child[open])::after { width: 6.25rem; }
-  /* Who they are, unfolded, has the row's width too: the button stays by the name. */
-  .groups-list > li > .group-who:has(> .space-who[open]) { grid-column: 1 / -1; }
-  .groups-list > li:has(.space-who[open]) > .group-manage:not([open]), .groups-list > li:has(.space-who[open])::after { grid-row: 1; }
+  /* Who they are, unfolded, has the row's width too, and so has a user's
+     line beside two buttons (Enable): the buttons stay by the name. */
+  .groups-list > li > .group-who:is(:has(> .space-who[open]), :has(+ .group-new)) { grid-column: 1 / -1; }
+  .groups-list > li:has(.space-who[open], > .group-new) > :is(.group-new, .group-manage:not([open])), .groups-list > li:has(.space-who[open], > .group-new)::after { grid-row: 1; }
   /* A closed space's two buttons have no room beside its name: they wrap. */
   .spaces-ended > li > :first-child { flex: 1 1 8rem; }
   .spaces-ended .group-who { order: 1; flex-basis: 100%; }
@@ -2574,12 +2577,6 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .user-remove > summary { list-style: none; width: fit-content; }
 .user-remove > summary::-webkit-details-marker { display: none; }
 .user-remove-body { margin-top: .4rem; font-size: var(--text-s); }
-@media (max-width: 640px) {
-  /* The buttons stay on the name's line, Manage… where it was once open. */
-  .users-list > li > :is(.group-new, .group-manage:not([open])) { order: 0; }
-  .users-list.groups-list > li > .group-manage[open] > summary { position: absolute; top: .6rem; right: 0; }
-  .users-list.groups-list > li:has(> .group-manage[open])::after { content: ""; order: 0; width: 6.2rem; }
-}
 .users-done .copy-line { margin-top: .4rem; background: var(--surface); }
 .users-done, .users-error { padding: .5rem .75rem; border-radius: var(--radius-m); }
 .users-done { background: var(--code-bg); }

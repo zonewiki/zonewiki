@@ -191,3 +191,47 @@ func TestARefusedInviteComesBackInItsForm(t *testing.T) {
 		t.Error("another change's refusal opened Invite user, or isn't said once")
 	}
 }
+
+// A Save of a user's role, groups or mail address refused brings their row
+// back open, why once, in it, and its field as it was sent; the row itself
+// says what the user still is. Where no mail is sent, and so no address
+// field shown, why stands at the top.
+func TestARefusedSaveComesBackInItsRow(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	sv := web(wk)
+	post := func(user, field, value string, h http.HandlerFunc) (page, row string) {
+		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/"+user+"/"+field, strings.NewReader(url.Values{field: {value}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("name", user)
+		w := httptest.NewRecorder()
+		h(w, withUser(r, "alice"))
+		page = w.Body.String()
+		if w.Code < 400 || strings.Count(page, `role="alert"`) != 1 {
+			t.Fatalf("%s's %s = %q: %d, said %d times", user, field, value, w.Code, strings.Count(page, `role="alert"`))
+		}
+		_, row, _ = strings.Cut(page, `<li data-user="`+user+`"`)
+		row, _, _ = strings.Cut(row, "\n  </li>")
+		return page, row
+	}
+	const open = `user-manage" open>`
+	if page, row := post("bob", "email", "bob@", sv.userEmailRoute); strings.Contains(page, open) || strings.Contains(row, `role="alert"`) {
+		t.Error("an address refused opened a row without its field")
+	}
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+	for _, c := range []struct {
+		user, field, value, back string
+		h                        http.HandlerFunc
+	}{
+		{"alice", "role", "viewer", `<option value="viewer" selected>`, sv.userRoleRoute},
+		{"bob", "groups", "nosuch, <b>", `value="nosuch, &lt;b&gt;"`, sv.userGroupsRoute},
+		{"bob", "email", "bob@", `value="bob@"`, sv.userEmailRoute},
+	} {
+		page, row := post(c.user, c.field, c.value, c.h)
+		if strings.Count(page, open) != 1 || !strings.Contains(row, open) || !strings.Contains(row, `role="alert"`) || !strings.Contains(row, c.back) || strings.Count(row, " autofocus") != 1 {
+			t.Errorf("%s's %s refused shows %s", c.user, c.field, row)
+		}
+		if role := wk.Store.Settings().Users[c.user].Role; !strings.Contains(row, `<span class="user-role">`+role+`</span>`) {
+			t.Errorf("%s's row doesn't say %s any more", c.user, role)
+		}
+	}
+}
