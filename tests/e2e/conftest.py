@@ -653,7 +653,7 @@ def team15b_mate(monkeypatch):
 
 def page_window(request):
     """The window of page and new_page: DESKTOP, but TABLET for a test marked
-    task_dialog. The Tasks page is to show a task's details beside the list
+    task_dialog. The Tasks page shows a task's details beside the list
     where both fit: from 960px of room, about 1260px of window. Under 960px
     of window they can't, whatever the sidebar and the padding take or a wiki
     without lists leaves, so the dialog opens there. A test that

@@ -830,6 +830,35 @@ main {
   :root { --main-pad: 2rem; }
 }
 
+/* Tasks beside their details (tasks_page.html): the list as wide as a sheet,
+   the selected task's panel at its right, both in the middle of the room main
+   has beside the sidebar. The panel shows from 960px of it (a list of 516px),
+   said here alone: js/taskpanel.js asks whether it is displayed. With less
+   room the list stands alone, and a task opens in the dialog. */
+.task-panel { display: none; }
+@media screen and (min-width: 1024px) {
+  main.wide:has(> .tasks-beside) {
+    --side: 0px; --main-w: calc(var(--sheet-w) + 1.5rem + 600px);
+    container: tasks / inline-size;
+  }
+  main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: var(--sheet-w); margin-inline: auto; }
+  @container tasks (min-width: 960px) {
+    main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: none; margin-inline: 0; }
+    .tasks-beside {
+      display: grid; grid-template-columns: minmax(0, var(--sheet-w)) minmax(420px, 1fr);
+      column-gap: 1.5rem; align-items: start;
+    }
+    .task-panel {
+      --bg: var(--surface);
+      display: block; box-sizing: border-box; padding: 1.5rem;
+      position: sticky; top: 1.5rem; max-height: calc(100vh - 7rem);   /* whole in the window beside the heading too, before the page is scrolled */
+      overflow-y: auto; overscroll-behavior: contain;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--radius-xl); box-shadow: var(--sheet-shadow);
+    }
+  }
+}
+
 /* A table that can't be as narrow as the sheet, or as the list item or quote
    it is in (js/chrome.js sets the class), scrolls in itself, as every table
    does on a phone. */

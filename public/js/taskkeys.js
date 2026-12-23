@@ -61,6 +61,12 @@ document.addEventListener('keydown', async e => {
 
   if (app.dialogOpen() || document.querySelector('dialog[open].modal, dialog[open].task-settings-app.modal')) return;
   const focus = document.activeElement;
+  // In the details beside the list (js/taskpanel.js) the keys are theirs; Esc
+  // gives them back to the list.
+  if (focus?.closest('.task-panel')) {
+    if (e.key === 'Escape') { e.preventDefault(); focus.blur(); }
+    return;
+  }
 
   // '/' focuses the filter field; '#' focuses it and starts a tag word
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !focus?.closest('input, textarea, select, [contenteditable]')) {

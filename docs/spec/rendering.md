@@ -1027,7 +1027,7 @@ They share code by `import`, not through `window`:
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |
 | `js/tasktexts.js` | Task descriptions and comments rendered as pages are, for every task app on the page (`renderTexts`, `renderedHtml`, `textsOf`; `highlightIn`: their code highlighted in place, the server's HTML kept as it came) |
 | `tasks.js`, `tasks-core.js` | The task app (exports `initTaskApps`, `openTasksEdit`) and its pure logic (`TasksCore`; The task app's modules, below) |
-| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskdialog.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
+| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskquick.js`, `js/taskfields.js`, `js/tasklistfield.js`, `js/taskedit.js`, `js/taskdialog.js`, `js/taskpanel.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js`, `js/taskeditabs.js`, `js/taskfit.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
 | `js/datepicker.js` | The task app's calendar popup (`openDatePicker`) and `swallowNextClick` |
 
 ### Shared text functions
@@ -1063,6 +1063,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `tasklistfield` | the edit modal's List field, New list… and the lines that say who sees the task |
 | `taskedit` | editing a task: opening the form, saving, what a refused save had typed; what a host of the form gives is at its head |
 | `taskdialog` | the dialog the form stands in, its host: shown, closed, Cancel and Esc |
+| `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, only read |
 | `taskselect` | selection and the selection bar with bulk tags |
 | `taskmenu` | the ⋯ menus and confirmations |
 | `taskkeys` | the keys |
@@ -1121,7 +1122,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - The modules, Search, the bell and the user button are in the sidebar on desktop, a strip of icons below 1024px, the Sharing chip at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
-  The Tasks page has none; its lists stand in the sidebar (The lists in the sidebar in `docs/spec/tasks.md`).
+  The Tasks page has a task's details there instead, from 960px of room (The details beside the list in `docs/spec/tasks.md`); its lists stand in the sidebar (The lists in the sidebar in `docs/spec/tasks.md`).
 - No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
 - The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.
 - Mobile breakpoint at `640px`: page content readable, tables/pre scroll horizontally, larger touch targets.

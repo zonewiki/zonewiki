@@ -49,11 +49,18 @@ def test_the_page_fits_beside_the_sidebar_at_every_width(page, wiki, url):
         _room(page, width, nav)
         # The sheet: 768px, or what the sides, and from 1260px a column and its gap, leave of it.
         left = width - nav - 2 * side - (240 if width >= 1260 else 0)
+        # The Tasks page's gives way to the details beside it from 960px of room (its column's place is theirs).
+        details = 0
+        if url.startswith("/tasks"):
+            left = width - nav - 2 * side
+            details = min(600, max(420, left - 768 - 24)) if left >= 960 else 0
+            assert page.locator(".task-panel").is_visible() == bool(details), width
+            left -= details and details + 24
         assert abs(box_of(page.locator(".page-col, .sheet").last)["width"] - min(768, left)) < 1, width
         if url.startswith("/tasks"):       # the lists: under Tasks with the names, or the row of pills
             assert page.locator(".lists-rail").is_visible() == (width >= 1024) != page.locator(".tasks-places").is_visible(), width
             row, sheet = box_of(page.locator(".top-bar")), box_of(page.locator(".sheet"))
-            assert abs(row["x"] - sheet["x"]) < 1 and abs(row["width"] - sheet["width"]) < 1, (width, row, sheet)
+            assert abs(row["x"] - sheet["x"]) < 1 and abs(row["width"] - sheet["width"] - (details and details + 24)) < 1, (width, row, sheet)
 
 
 def test_beside_the_preview_it_is_a_strip_until_there_is_room(page, wiki):

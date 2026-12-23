@@ -186,6 +186,9 @@ Click the chevron, the lines of text or the speech bubble on its line (or press 
 Double-click a task, or press `Enter`, to open its dialog.
 On a touch screen, tap once to select and tap again to open.
 
+In a wide window the Tasks page shows the selected task's details beside the list: description, dates, comments and all.
+They are there to read; open the dialog to change something.
+
 The dialog shows Title, Description, Tags, List, Due, Start and Importance.
 Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due** (another way to set the start date) and **+ Keep after done**.
 The description has the editor's formatting bar and **Edit** | **Preview** (`F2`).

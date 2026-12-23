@@ -498,6 +498,7 @@ function updateSelectionClasses() {
   // Several selected, none, or another one: the expanded task closes.
   if (st.expandedId && (st.selectedIds.size !== 1 || st.expandedId !== st.selectedId)) app.setExpanded(null);
   syncSelBar();
+  app.follow();
 }
 
 // Whether `id` is one of several selected tasks.

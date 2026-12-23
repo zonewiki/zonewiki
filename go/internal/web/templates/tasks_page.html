@@ -14,11 +14,15 @@
     (nav_lists), and the row of pills hides. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
+<div class="tasks-beside">
 <div class="page-col">
 {{template "tasks_main" .}}
 {{- if or .LinksUnread .LinkSections}}
 <div class="page-foot">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{template "link_sections" (dict "sections" .LinkSections)}}</div>
 {{- end}}
+</div>
+{{- /* The selected task's details, where there is room beside the list (style.css, js/taskpanel.js). */}}
+<aside class="task-panel task-panel-empty" aria-label="Task details"><p class="task-panel-words">Select a task to see it here.</p></aside>
 </div>
 {{end}}
 

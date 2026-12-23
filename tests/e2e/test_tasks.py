@@ -451,6 +451,7 @@ def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
     """More tabs than leave the filter its room beside them: the last go
     under More ▾ and the toolbar stays on the tabs' line, with the field's
     10rem to type in."""
+    page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
                    + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
@@ -491,6 +492,7 @@ def test_typing_in_the_filter_moves_nothing_in_the_header(page, wiki):
 def test_long_tab_names_dont_push_the_toolbar_down(page, wiki):
     """Three long tab names in the sheet's 710px, beside Flat/Plan: tabs
     fold down to the one shown, and the toolbar stays on their line."""
+    page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "This whole week", "filter": "by:+7"},
                           {"name": "Waiting for others", "filter": "#w"}])
     open_tab(page, "open")
@@ -6658,6 +6660,7 @@ def _line_tasks(page):
 
 
 def test_one_line_per_task(page, wiki):
+    page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     # Every tab shows one line per task, and nothing switches to full cards:
     # not v, which once did, nor a choice an earlier version remembered.
     today_tabs(page)   # All tasks with a Today, opening on it
@@ -7171,6 +7174,7 @@ def test_card_actions_on_hover_and_right_click_menu(page, wiki):
 
 
 def test_dates_end_at_the_right_edge(page, wiki):
+    page.set_viewport_size({"width": 1600, "height": 800})     # a list of 768px beside the details
     # What is always shown ends at the same place on every card, just left
     # of ⋯ at the right end, a recurring card's (which has ⏭) too. Hover
     # adds ⏭ and the empty 📅 left of it, so nothing on the card moves.

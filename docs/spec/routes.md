@@ -586,9 +586,9 @@ A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-
 The page's sheet is as wide as other views' unless the page has a table, code block or image wider than the text;
 then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured before the first paint, as the script is `blocking="render"`, and whenever the content's size changes).
 Once wide it stays so while the page is open, so folding the section with the wide block doesn't move the column.
-Every other view (Notes, Tasks, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
+Every other view (Notes, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
 A page before a login has no column's place: it is in the middle of the window.
-The Tasks page (`/tasks`) has no column at any width: a list's Backlinks stand under the list.
+The Tasks page (`/tasks`) has no column at any width, but a task's details beside the list (The details beside the list in `docs/spec/tasks.md`), the two in the middle of the room and the top row over both: a list's Backlinks stand under the list.
 The window's width alone decides.
 
 ### The column: On this page

@@ -888,15 +888,16 @@ def test_no_side_column_below_1260(new_page, wiki):
 
 
 def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
-    # Regression: only page views were wide, so on Notes or the Tasks the
+    # Regression: only page views were wide, so on Notes the
     # path and the top actions jumped inward. Every view shares the top
     # row; the text column has the same middle on each. A page with
     # something wider than the text has a wider sheet: its row starts where
-    # the others do and ends on the sheet's edge.
+    # the others do and ends on the sheet's edge. (The Tasks page's lies over
+    # the list and the details beside it: test_task_panel.py.)
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     rows = []
-    for url in ("/page/main/plans", "/notes", "/tasks", "/page/main/release"):
+    for url in ("/page/main/plans", "/notes", "/page/main/release"):
         page.goto(url)
         sw, ta = box_of(page.locator(".breadcrumb")), box_of(page.locator(".top-bar"))
         header = box_of(page.locator(".page-header").first)
@@ -1207,7 +1208,8 @@ def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
     # Every view's content is in one place, on big screens and small: a
     # page's text, a task list embed on it and search results are the text's
     # width; /tasks and Notes, on a sheet as wide as a page's, have narrower
-    # sides from 1024px.
+    # sides from 1024px. Where /tasks has its details beside the list the two
+    # are in the middle together (test_task_panel.py).
     _side_wiki(wiki)
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     wiki.write(layout.own(settings.TEST_USER, "2026-10-01_09-00-00_note"), "# Note\n")   # the signed-in user's Notes
@@ -1221,7 +1223,10 @@ def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
         page.goto("/page/main/tasks")
         boxes["embed"] = box_of(page.locator(".tasks-app"))
         page.goto("/tasks")
-        boxes["tasks"] = box_of(page.locator(".tasks-app"))
+        beside = page.locator(".task-panel").is_visible()
+        assert beside == (viewport["width"] >= 1260), viewport
+        if not beside:
+            boxes["tasks"] = box_of(page.locator(".tasks-app"))
         page.goto("/notes")
         boxes["quicknote"] = box_of(page.locator(".notes-list"))
         page.goto("/search?q=note")
@@ -1229,7 +1234,7 @@ def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
         middles = {k: round(b["x"] + b["width"] / 2) for k, b in boxes.items()}
         assert len(set(middles.values())) == 1, (viewport, middles)
         widths = {k: round(b["width"]) for k, b in boxes.items()}
-        assert widths == {"text": 672, "embed": 672, "search": 672, "tasks": 710, "quicknote": 710}, (viewport, widths)
+        assert widths == {"text": 672, "embed": 672, "search": 672, "quicknote": 710, **({} if beside else {"tasks": 710})}, (viewport, widths)
 
 
 def test_section_task_chip_opens_its_tasks(page, wiki):

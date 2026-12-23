@@ -551,6 +551,7 @@ function render() {
   const nothing = st.activeView === 'plan' ? !!st.tab && !filtered.length : orderedTasks.length === 0;
   if (nothing) {
     renderEmpty();
+    app.follow();
     return;
   }
   const was = selectedBox();
@@ -558,6 +559,7 @@ function render() {
   highlightIn(app.listEl);
   renderFigures(app.listEl);
   wireListHandlers(was);
+  app.follow();   // the panel's task may have changed, or gone
 }
 
 // Where the selected card is on screen, and which it is; null when none is drawn.

@@ -24,7 +24,7 @@ const el = id => els[id] ??= { value: '', style: {}, focus() {}, on: {},
 globalThis.document = { getElementById: el, body: { dataset: {} } };
 const log = [], asked = [];
 let shown = false, fields = {}, answer = null;
-const host = { el: el('host'), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
+const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = this; } }), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
   shown: () => shown, setReads(on) { log.push(`reads ${on}`); }, mayFocus: () => true,
   sent() { shown = false; log.push('sent'); }, saved(task) { log.push(`saved ${task?.id ?? null}`); },
   refused() { shown = true; log.push('refused'); } };
@@ -125,13 +125,35 @@ def test_each_opening_starts_with_its_own_state(tmp_path):
 def test_a_new_tasks_callback_goes_with_a_close_and_stays_with_a_refusal(tmp_path):
     left, refused = edited(tmp_path, """
         const made = [], onCreated = t => made.push(t.id);
-        app.openEditModal(null, { title: 'x', onCreated }); host.hide(); app.hostClosed();
+        app.openEditModal(null, { title: 'x', onCreated }); host.hide(); app.hostClosed(host);
         out = [app.lastOpening().onCreated === null];
-        app.openEditModal(null, { title: 'x', onCreated }); await save(); app.hostClosed();
+        app.openEditModal(null, { title: 'x', onCreated }); await save(); app.hostClosed(host);
         await answers(null); await save(); await answers({ id: 'n' });
         out.push(made);""")
     assert left is True
     assert refused == ["n"]
+
+
+def test_a_host_that_only_reads_leaves_drafts_focus_and_the_other_hosts_callback(tmp_path):
+    """The panel beside the list: it takes the form from the dialog, consumes
+    no draft, is focused by nothing, says itself when a task was seen, and a
+    dialog's late close ends nothing of its opening."""
+    out = edited(tmp_path, """
+        const panel = { ...host, el: { append(form) { form.parentNode = this; } }, readsOnly: true, seesLater: true, mayFocus: () => false,
+          show() { log.push('panel show'); }, shown: () => true };
+        let focused = 0, seen = [];
+        app.focusFields = () => { focused++; }; app.markSeen = id => { seen.push(id); };
+        app.openEditModal('a'); fields.title = 'typed'; await save();
+        app.openEditModal('b'); await answers(null); log.length = focused = seen.length = 0;
+        app.openIn(panel, 'a');
+        out = [log.splice(0), fields.title, app.opening().reads, app.form.parentNode === panel.el, focused, [...seen]];
+        app.opening().onCreated = nothing; app.hostClosed(host);
+        out.push(app.opening().onCreated === nothing);
+        fields.title = 'no'; const before = asked.length; await save(); out.push(asked.length - before);
+        app.openEditModal('a'); out.push(fields.title, app.opening().reads, app.form.parentNode === host.el, focused, seen);""")
+    assert out[:6] == [["hide", "reads true", "panel show"], "A", True, True, 0, []]
+    assert out[6:8] == [True, 0]
+    assert out[8:] == ["typed", False, True, 1, ["a"]]
 
 
 FIELDS = """

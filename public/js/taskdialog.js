@@ -4,8 +4,13 @@
 export function initTaskDialog(app) {
 const { modal } = app;
 
+// A save of it is out: the form stays here, with what was typed, until the
+// answer (a refusal shows it again).
+let saving = false;
+
 const dialogHost = {
-  show: () => modal.showModal(),
+  el: modal,
+  show: () => { saving = false; modal.showModal(); },
   hide: () => modal.close(),
   shown: () => modal.open,
   setReads(on) { app.cancelBtn.textContent = on ? 'Close' : 'Cancel'; },
@@ -13,9 +18,9 @@ const dialogHost = {
   popups: modal,   // only what is in the dialog shows over it
   mayFocus: () => true,
   // Closed as its save goes out, back when that is refused.
-  sent: () => modal.close(),
-  saved: () => {},
-  refused: () => modal.showModal(),
+  sent: () => { saving = true; modal.close(); },
+  saved: () => { saving = false; app.follow(); },
+  refused: () => { saving = false; modal.showModal(); app.follow(); },
 };
 
 app.cancelBtn.addEventListener('click', () => { app.hideSuggestions(); modal.close(); });
@@ -24,11 +29,20 @@ app.cancelBtn.addEventListener('click', () => { app.hideSuggestions(); modal.clo
 // at once (close only after the key), so the next key already works.
 const blurInside = () => { if (modal.contains(document.activeElement)) document.activeElement.blur(); };
 modal.addEventListener('cancel', blurInside);
-modal.addEventListener('close', () => { app.hostClosed(); blurInside(); });
+// The event comes after close() has returned: opened again by then, it is
+// an earlier closing's. The panel takes the form (js/taskpanel.js).
+modal.addEventListener('close', () => {
+  if (modal.open) return;
+  app.hostClosed(dialogHost);
+  blurInside();
+  app.follow();
+});
 app.bindKeys(modal);
 
 // The dialog covers the page: the list's keys and its refresh wait.
 const dialogOpen = () => modal.open;
+// It has the form, shown or while a save of it is out.
+const dialogHasForm = () => modal.open || saving;
 
-return { dialogHost, dialogOpen };
+return { dialogHost, dialogOpen, dialogHasForm };
 }

@@ -1005,6 +1005,33 @@ Saving a task into another list removes it from a view of its old list, with a n
 
 The dialog's last parts are History (History) and Comments (Writing a comment), after every field.
 
+### The details beside the list
+
+On the Tasks page a selected task's details stand beside the list, where there is room for both: from 960px beside the sidebar, about 1260px of window (`.task-panel` in `tasks_page.html`, `js/taskpanel.js`).
+The list is at most 768px wide, the panel 420 to 600px; it stays in sight and scrolls on its own.
+The width is said once, in CSS (a container query on `main`, Tasks beside their details in `style.css`); the script asks only whether the panel is displayed.
+Under it, on Updates and in an embed there is no panel, only the dialog.
+
+The panel only shows: nothing in it can be typed, ticked or saved.
+It shows what the dialog shows that user of the task, as of a task they only read (A task you only read).
+A double-click, Enter and Edit… open the dialog, and so does New at every width.
+
+| Selected | The panel |
+|---|---|
+| One task | its details, drawn again when it changes |
+| Several, or some in selection mode | "3 tasks selected" |
+| None, or the one shown went (closed, moved, filtered) | "Select a task to see it here." |
+| While the dialog is open | "The details are back here once the dialog closes." |
+| While its save is out | "Saving…" |
+
+It follows the selection (`follow`) after every drawing of the list and change of the selection, not under a press or a drag.
+A task counts as seen once it stood there for a second in a tab that is looked at, so `j` through ten tasks has seen none of them.
+The keys stay the list's; with the focus in the panel (a click on its History) they are the panel's, and Esc gives them back.
+
+The app has one form, which stands in the dialog or in the panel: two hosts of `js/taskedit.js`, whose head says what one gives.
+Each opening moves the form (`openIn`) and is told from the one before by identity.
+The dialog keeps the form until its save is answered, so a refused save comes back with its text; the panel takes no draft of one (Two people on one task).
+
 #### The List field
 
 The List field (`#task-edit-list`, `fillLists` in `js/tasklistfield.js`) is one choice.
@@ -2524,7 +2551,7 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | **Shift+click**, **Ctrl/Cmd+click** | Select several tasks: a range, one more (Selecting several tasks) |
 | **Ctrl/Cmd+A** | With a task selected: every task shown (Selecting several tasks) |
 | **Esc** | Collapse the expanded task first, then clear the selection (in selection mode: end it, Touch) |
-| **Enter** | Edit the selected task |
+| **Enter** | Edit the selected task (in the dialog) |
 | **Space** | Complete it, untick one just ticked, or reopen a closed one (on several selected, all of them) |
 | **Delete** | Close the selected open tasks as won't do (a task is never deleted); with Ctrl/⌘ it is the page's Delete page, and the tasks stay as they are |
 | **→** / **l**, **←** / **h** | With one task selected that has a description or comments: open / close them; open, they stay open as j/k move on (Expanding a task) |

@@ -5,7 +5,7 @@ import { markdownSurface } from './surface-markdown.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
-import { highlightIn } from './tasktexts.js';
+import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 import { taskTextPage } from './completion.js';
 
 export function initTaskNotes(app) {
@@ -21,6 +21,14 @@ let notesSurface = null;
 const notesPreview = document.getElementById('task-edit-preview' + app.sfx);
 const notesBar = document.getElementById('task-edit-format' + app.sfx);
 const notesModeBtns = [...app.form.querySelectorAll('[data-notes-mode]')];
+// The server's HTML (renderMd, then defuseHTML) in the preview; a task only
+// read has nothing to tick.
+function drawNotes(rendered) {
+  putHtml(notesPreview, trusted(rendered));
+  if (app.lastOpening().reads) notesPreview.querySelectorAll('input').forEach(box => { box.disabled = true; });
+  highlightIn(notesPreview);
+  renderFigures(notesPreview);
+}
 async function fetchNotesPreview() {
   const text = notesSurface.getText().trim();
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
@@ -34,10 +42,8 @@ async function fetchNotesPreview() {
     });
     if (res.ok && notesSurface.getText().trim() === text) {
       const got = await res.json();
-      putHtml(notesPreview, trusted(got.notes[0]));   // renderMd, then defuseHTML
+      drawNotes(got.notes[0]);
       notesPreview.zoneMarks = { text, marks: got.marks?.[0] || [] };   // where its boxes are in the text
-      highlightIn(notesPreview);
-      renderFigures(notesPreview);
     }
   } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
 }
@@ -54,18 +60,35 @@ app.taskTextPage = () => {
 };
 // Another list, another space its links resolve from: shown again.
 app.listSelect?.addEventListener('change', () => { if (previewing()) fetchNotesPreview(); });
-function setNotesPreview(show, focus = true) {
-  if (!notesPreview) return;
+function switchNotes(show) {
   // No shorter than the field, so a short description moves nothing below.
   if (show) notesPreview.style.minHeight = `${notesSurface.element.offsetHeight}px`;
   notesPreview.hidden = !show;
   notesSurface.element.hidden = show;
   if (notesBar) notesBar.hidden = show;
   notesModeBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.notesMode === 'preview') === show)));
+}
+function setNotesPreview(show, focus = true) {
+  if (!notesPreview) return;
+  switchNotes(show);
   // Focus follows: the hidden field would drop it out of the modal, whose
   // keys (F2 back, Esc) then wouldn't reach it. Arrows scroll the preview.
   if (show) { notesPreview.innerHTML = ''; fetchNotesPreview(); if (focus) notesPreview.focus({ preventScroll: true }); }
   else { fitNotes(); if (focus) notesSurface.focus(); }
+}
+// The description of a task only read, from the same HTML as its card's: kept
+// per text and asked for once, so j/k down a list asks for nothing again.
+async function showNotes(task) {
+  const text = textOf(task, task.description), mine = app.lastOpening();
+  const have = () => renderedHtml.notes.get(textKey(text));
+  switchNotes(true);
+  notesPreview.zoneMarks = null;
+  if (have() === undefined) {
+    notesPreview.innerHTML = '';
+    await renderTexts({ notes: [text] });
+    if (app.opening() !== mine) return;
+  }
+  drawNotes(have() ?? plainHtml(task.description));
 }
 // The field is as tall as its text: two lines when empty, growing as the
 // text does up to its max-height (tasks.css), where it scrolls. Measured
@@ -120,5 +143,5 @@ const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 // A second Save while they upload: saved without them (js/mdedit.js).
 const skipNotesUploads = () => notesSurface?.skipUploads();
 
-return { notesSurface, setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, uploadsDone, skipNotesUploads };
+return { notesSurface, setNotesPreview, showNotes, toggleNotesPreview, fitNotes, uploadTask, withId, uploadsDone, skipNotesUploads };
 }

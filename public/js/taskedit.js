@@ -7,15 +7,22 @@
 // rare fields, js/taskquick.js the quick-add shorthand and several new tasks
 // at once; history, followers and comments are js/taskcomments.js's.
 //
-// The form stands in a host (the dialog, js/taskdialog.js), which this part
-// knows only by its contract:
+// The form stands in a host (the dialog, js/taskdialog.js, or the panel
+// beside the list, js/taskpanel.js), which this part knows only by its
+// contract:
+//   el           the element the form stands in: an opening moves it there
 //   show()       shows the form, hide() puts it away
 //   shown()      whether it shows the form: a state it keeps, not a look at
 //                the layout
 //   setReads(on) the words on its second button, for a task only read
 //   scroller     the element that scrolls the form
 //   popups       the element a popup of the form (the date picker) goes into
-//   mayFocus()   whether a field may take the focus after a wait
+//   mayFocus()   whether a field may take the focus, at an opening or after
+//                a wait
+//   readsOnly    every task is only read in it: nothing to type or save, and
+//                what a refused save had typed waits for a host that edits
+//   seesLater    a task may only flit past in it: the host says when the one
+//                it shows was seen (app.seeOpened), not the opening
 //   sent()       a save goes out; then, while no other opening took this
 //                one's place, one of
 //   saved(task)  it was taken: the task as saved, null where nothing had
@@ -23,7 +30,7 @@
 //                (their onCreated hears which)
 //   refused()    it wasn't: the form is to be seen again, as it was
 // A host binds the form's keys to its element once (app.bindKeys) and tells
-// app.hostClosed() each time it has closed.
+// app.hostClosed(host) each time it has closed.
 import { people, showNotice } from './taskutil.js';
 
 export function initTaskEdit(app) {
@@ -75,10 +82,14 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // instead of Focus's today) and `onCreated(task)`, called once it is saved.
 // `titles` instead of `title` makes one task per title (batch mode), and
 // onCreated gets them all (a null where creating failed, then it stops).
-function openEditModal(taskId, opts) {
+const openEditModal = (taskId, opts) => openIn(app.dialogHost, taskId, opts);
+// The one way a host gets the form: it leaves the host that had it.
+function openIn(host, taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
+  if (opened.host && opened.host !== host) opened.host.hide();
   // First of all: what is filled in below is this opening's.
-  opened = newOpening(app.dialogHost);
+  opened = newOpening(host);
+  if (app.form.parentNode !== host.el) host.el.append(app.form);
   opened.about = !task && opts?.about || null;
   opened.onCreated = !task && opts?.onCreated || null;
   app.startTitle(!task && opts?.titles);
@@ -91,25 +102,23 @@ function openEditModal(taskId, opts) {
   // A new task's draft comes back where it was typed: a plain Add task's in
   // the next one, the editor's Make task's on the same line, Discuss…'s for
   // the same page (never several titles').
-  opened.key = task ? task.id : opts?.titles ? null
+  opened.key = host.readsOnly ? null : task ? task.id : opts?.titles ? null
     : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
   const draft = drafts.get(opened.key)?.[0];
   if (draft) fillForm(task, draft);
   // The task shown is one the user only reads (app.writesTask): the dialog
   // shows it as it is, its description as the card does, with nothing to
   // change, save or comment (task-reads, tasks.css), and Close.
-  opened.reads = !!task && !app.writesTask(task);
+  opened.reads = !!host.readsOnly || !!task && !app.writesTask(task);
   app.form.classList.toggle('task-reads', opened.reads);
   app.setReads(opened.reads);
   opened.host.setReads(opened.reads);
   opened.data = draft ? draft.base : task ? app.readFields() : null;
   opened.host.show();
-  if (opened.reads && task.description) app.setNotesPreview(true, false);
-  // A task someone gave you, opened: no longer new, and its History here says so.
-  if (task) app.markSeen(task.id)?.then(seen => {
-    if (seen && opening() && document.getElementById('task-edit-id' + app.sfx).value === seen.id) app.renderHistory(seen);
-  });
+  if (opened.reads && task?.description) app.showNotes(task);
+  if (!host.seesLater) seeOpened();
   app.fitNotes();
+  if (!host.mayFocus()) return;
   if (task && opts?.tell) {
     // Tell…: a comment that starts with @, the names offered at once.
     app.startTell();
@@ -117,9 +126,18 @@ function openEditModal(taskId, opts) {
   else app.focusFields();
 }
 
+// A task someone gave you, opened: no longer new, and its History here says so.
+function seeOpened() {
+  const { value: id } = document.getElementById('task-edit-id' + app.sfx);
+  if (id) app.markSeen(id)?.then(seen => {
+    if (seen && opening() && document.getElementById('task-edit-id' + app.sfx).value === seen.id) app.renderHistory(seen);
+  });
+}
+
 // Closed without saving (Cancel, Esc): no callback later by mistake. (A
-// save took the callback with it before its host closed.)
-function hostClosed() { opened.onCreated = null; }
+// save took the callback with it before its host closed.) Another host's
+// opening by now keeps its own.
+function hostClosed(host) { if (opened.host === host) opened.onCreated = null; }
 
 // The form's keys, in a host's el.
 function bindKeys(el) {
@@ -292,5 +310,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { openEditModal, opening, lastOpening, hostClosed, bindKeys };
+return { openEditModal, openIn, seeOpened, opening, lastOpening, hostClosed, bindKeys };
 }
