@@ -314,6 +314,10 @@ func (sv *Server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // it now, and who no longer is.
 func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	group, err := access.OneGroupName(r.PostFormValue("group"))
+	if !sv.wk.Access.AdminWrites(userOf(r)) { // the body is read
+		http.NotFound(w, r)
+		return
+	}
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return

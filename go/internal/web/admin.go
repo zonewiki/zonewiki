@@ -305,6 +305,10 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PostFormValue("role")
+	if !sv.wk.Access.AdminWrites(userOf(r)) { // the body is read
+		http.NotFound(w, r)
+		return
+	}
 	if !slices.Contains(people.Roles, role) {
 		badRequestPage(w)
 		return

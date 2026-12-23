@@ -268,7 +268,8 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 // another package that writes for the route isn't seen by name, so every
 // route registered with adminOnly but a GET has a row in the test that runs
 // them with the admin lost meanwhile (adminStillRoutes in
-// internal/web/adminstill_test.go).
+// internal/web/adminstill_test.go), and every "POST /admin/…" is registered
+// with adminOnly. A GET that writes isn't seen here: a GET writes nothing.
 func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	today := map[string]int{
 		"internal/web/admin.go Server.userRemoveRoute":              3, // NoteRemoved in adminChange's edit; RevokeLink and RevokeGrantsOf follow a removal made
@@ -306,16 +307,22 @@ func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 			if !ok || len(reg.Args) != 2 {
 				return true
 			}
+			pattern := ""
+			if lit, ok := reg.Args[0].(*ast.BasicLit); ok {
+				pattern, _ = strconv.Unquote(lit.Value)
+			}
 			by, ok := reg.Args[1].(*ast.CallExpr)
 			if !ok || !s.of(by.Fun, "Server", "adminOnly") {
+				if strings.HasPrefix(pattern, "POST /admin/") {
+					t.Errorf("%s (%s) isn't registered with adminOnly: register it as mux.HandleFunc(%q, sv.adminOnly(…))", pattern, name, pattern)
+				}
 				return true
 			}
-			lit, ok := reg.Args[0].(*ast.BasicLit)
-			if !ok {
+			if pattern == "" {
 				return true // counted in uses, and not taken off
 			}
 			uses--
-			if pattern, _ := strconv.Unquote(lit.Value); !strings.HasPrefix(pattern, "GET ") {
+			if !strings.HasPrefix(pattern, "GET ") {
 				unrun[pattern] = true
 				mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
 			}

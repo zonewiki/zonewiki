@@ -377,6 +377,10 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showUsers(w, r, http.StatusBadRequest, "", fmt.Sprintf("%q isn't a mail address (name@example.org).", email))
 		return
 	case email == u.Email && (email != "" || u.EmailPending == ""), email != "" && email == u.EmailPending:
+		if !sv.wk.Access.AdminWrites(userOf(r)) { // the body is read
+			http.NotFound(w, r)
+			return
+		}
 		sv.afterChange(w, r, "", u.Name) // as it is
 		return
 	}

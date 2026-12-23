@@ -52,35 +52,45 @@ var adminStillLosses = map[string]func(f *settingsfile.File){
 
 // adminStillRoute: an admin route that changes something. noForm: it reads
 // no form, so its window is its own time: run with the loss between
-// adminOnly's question and the route itself. refused: the form is refused
-// before any change, with the admin's page, which who is no admin any more
-// isn't shown.
+// adminOnly's question and the route itself.
 type adminStillRoute struct {
 	path, form string
 	noForm     func(sv *Server) http.HandlerFunc
-	refused    bool
 }
 
 // adminStillRoutes: each POST registered with adminOnly has a row here
-// (TestAnAdminRouteAsksAgainAsItWrites reads them).
+// (TestAnAdminRouteAsksAgainAsItWrites reads them), with a form that makes
+// its change.
 var adminStillRoutes = []adminStillRoute{
-	{"/admin/users/carl/role", "role=admin", nil, false},
-	{"/admin/users/carl/groups", "groups=", nil, false},
-	{"/admin/users/carl/email", "email=carl@example.org", nil, false},
-	{"/admin/users/invite", "name=eve&role=admin", nil, false},
-	{"/admin/wiki/timezone", "timezone=Europe/Vienna", nil, false},
-	{"/admin/wiki/listed-spaces", "listed=no", nil, false},
-	{"/admin/wiki/editor", "editor=visual", nil, false},
-	{"/groups/includes", "group=all&includes=dev&new=1", nil, false},
-	{"/admin/users/carl/groups", "groups=nosuch", nil, true},
-	{"/admin/users/carl/email", "email=zz", nil, true},
-	{"/admin/wiki/timezone", "timezone=zz", nil, true},
-	{"/admin/wiki/editor", "editor=zz", nil, true},
-	{"/admin/users/carl/disable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }, false},
-	{"/admin/users/carl/enable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }, false},
-	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.userRemoveRoute }, false},
-	{"/admin/users/carl/reset", "", func(sv *Server) http.HandlerFunc { return sv.resetRoute }, false},
-	{"/admin/users/dan/revoke", "", func(sv *Server) http.HandlerFunc { return sv.revokeRoute }, false},
+	{"/admin/users/carl/role", "role=admin", nil},
+	{"/admin/users/carl/groups", "groups=", nil},
+	{"/admin/users/carl/email", "email=carl@example.org", nil},
+	{"/admin/users/invite", "name=eve&role=admin", nil},
+	{"/admin/wiki/timezone", "timezone=Europe/Vienna", nil},
+	{"/admin/wiki/listed-spaces", "listed=no", nil},
+	{"/admin/wiki/editor", "editor=visual", nil},
+	{"/groups/includes", "group=all&includes=dev&new=1", nil},
+	{"/admin/users/carl/disable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
+	{"/admin/users/carl/enable", "", func(sv *Server) http.HandlerFunc { return sv.userDisableRoute }},
+	{"/admin/users/carl/remove", "", func(sv *Server) http.HandlerFunc { return sv.userRemoveRoute }},
+	{"/admin/users/carl/reset", "", func(sv *Server) http.HandlerFunc { return sv.resetRoute }},
+	{"/admin/users/dan/revoke", "", func(sv *Server) http.HandlerFunc { return sv.revokeRoute }},
+}
+
+// adminStillUnchanged: forms an admin route answers without a change, and
+// what an admin gets for them. No route's row: they don't reach its change.
+var adminStillUnchanged = []struct {
+	path, form string
+	code       int
+}{
+	{"/admin/users/carl/role", "role=zz", http.StatusBadRequest},
+	{"/admin/users/carl/groups", "groups=nosuch", http.StatusBadRequest},
+	{"/admin/users/carl/email", "email=zz", http.StatusBadRequest},
+	{"/admin/users/carl/email", "email=", http.StatusSeeOther}, // as it is
+	{"/admin/wiki/timezone", "timezone=zz", http.StatusBadRequest},
+	{"/admin/wiki/editor", "editor=zz", http.StatusBadRequest},
+	{"/groups/includes", "group=dev&new=1", http.StatusBadRequest},
+	{"/groups/includes", "group=dev&includes=nosuch", http.StatusBadRequest},
 }
 
 // adminStillPost: bob posts to rt, and meanwhile runs after adminOnly has
@@ -118,17 +128,11 @@ func TestAnAdminNoMoreChangesNothing(t *testing.T) {
 			before := adminStillFiles(t, wk)
 			w := adminStillPost(t, wk, rt, func() {})
 			answered := w.Code == http.StatusSeeOther || w.Code == http.StatusOK
-			if rt.refused {
-				answered = w.Code == http.StatusBadRequest
-			}
-			if made := adminStillFiles(t, wk) != before; !answered || made == rt.refused {
+			if made := adminStillFiles(t, wk) != before; !answered || !made {
 				t.Fatalf("an admin's own change: %d, made %v", w.Code, made)
 			}
 			for how, lose := range adminStillLosses {
 				for _, inFileOnly := range []bool{false, true} {
-					if inFileOnly && rt.refused {
-						continue // a page, shown by the settings Zonewiki has taken
-					}
 					wk := adminStillWiki(t, password, rt)
 					after := ""
 					w := adminStillPost(t, wk, rt, func() {
@@ -156,12 +160,38 @@ func TestAnAdminNoMoreChangesNothing(t *testing.T) {
 	}
 }
 
+// Nor does who is no admin any more learn anything from a form that changes
+// nothing (whether an address is a user's, whether a group is there): the
+// 404 too, by the settings Zonewiki has taken.
+func TestAnAdminNoMoreIsToldNothing(t *testing.T) {
+	password := people.HashPassword("a-password-1")
+	for _, form := range adminStillUnchanged {
+		t.Run(strings.TrimPrefix(form.path, "/")+" "+form.form, func(t *testing.T) {
+			rt := adminStillRoute{path: form.path, form: form.form}
+			wk := adminStillWiki(t, password, rt)
+			before := adminStillFiles(t, wk)
+			if w := adminStillPost(t, wk, rt, func() {}); w.Code != form.code || adminStillFiles(t, wk) != before {
+				t.Fatalf("an admin's own: %d, want %d, something written: %v", w.Code, form.code, adminStillFiles(t, wk) != before)
+			}
+			for how, lose := range adminStillLosses {
+				wk := adminStillWiki(t, password, rt)
+				if w := adminStillPost(t, wk, rt, change(t, wk, lose)); w.Code != http.StatusNotFound {
+					t.Errorf("%s: %d", how, w.Code)
+				}
+			}
+		})
+	}
+}
+
 // A loss between the look at the file and its write: the write is refused
 // as onto another file, and the answer is the 404 too, not the users' list.
 func TestAnAdminLostAsTheChangeIsWrittenGetsThe404(t *testing.T) {
 	wk := adminStillWiki(t, people.HashPassword("a-password-1"), adminStillRoute{})
 	sv, w := web(wk), httptest.NewRecorder()
-	made := sv.adminChange(w, withUser(httptest.NewRequest("POST", "/x", nil), "bob"), sv.refuseChange, func(f *settingsfile.File) error {
+	refuse := func(_ http.ResponseWriter, _ *http.Request, err error) {
+		t.Errorf("answered as an admin's refused change: %v", err)
+	}
+	made := sv.adminChange(w, withUser(httptest.NewRequest("POST", "/x", nil), "bob"), refuse, func(f *settingsfile.File) error {
 		change(t, wk, adminStillLosses["disabled"])()
 		f.Set("carl", "role", people.RoleAdmin)
 		return nil
