@@ -21,7 +21,7 @@ A task has a **title** and, if you like, more:
 | Assignee | Who does it, once someone else uses the wiki (see [Assigning tasks](#assigning-tasks)). |
 
 The two dates are independent: moving one never moves the other.
-A start date in the past isn't a warning: the card says "since Sep 21", and the task is on Today until it's done.
+A start date in the past isn't a warning: the card says "since Sep 21" (on **Plan** when you point at it), and the task is on Today until it's done.
 If you plan a task to start after its deadline, Zonewiki asks **Move the deadline too?**, but never forbids it.
 
 ### Keep tasks

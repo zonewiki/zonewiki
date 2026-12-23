@@ -578,9 +578,10 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   font: inherit; font-size: var(--text-xs); color: var(--muted);
 }
 .task-comments-btn:hover { color: var(--fg); }
-/* What is due says so by its weight too, and overdue by a filled clock. */
-.task-due.task-overdue { color: var(--overdue); font-weight: 600; }
-.task-due.task-due-today { color: var(--due); font-weight: 600; }
+/* What is due says so by its weight too, a little: many overdue tasks in
+   bold would single out none. */
+.task-due.task-overdue { color: var(--overdue); font-weight: 500; }
+.task-due.task-due-today { color: var(--due); font-weight: 500; }
 
 .task-tag {
   /* Plain muted words: a box per tag made every row busy. */
@@ -1132,8 +1133,6 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   .tasks-toolbar input, .tasks-toolbar select { font-size: var(--text-input); }
 }
 
-/* Plan: a carried-over task's "since": a plan that slipped, no deadline. */
-.task-carried .task-start-info { color: var(--fg); }
 
 /* Closed's heading: the year switcher (earlier years are the archives) */
 .closed-years { margin-left: auto; display: flex; gap: .15rem; }

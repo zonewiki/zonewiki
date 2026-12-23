@@ -10,13 +10,10 @@
 
 import { attrs, html } from './html.js';
 
-// The drawings, on 16×16. overdue is due's clock filled: told by its shape
-// too, not by its colour alone.
+// The drawings, on 16×16.
 const DRAWN = {
   // a due date
   due: html`<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>`,
-  // a due date past
-  overdue: html`<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5zM7.25 5a.75.75 0 0 1 1.5 0v2.6l1.7 1.3a.75.75 0 0 1-.9 1.2l-2-1.5a.75.75 0 0 1-.3-.6z"/>`,
   // a start date
   start: html`<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.75h11M5.5 2v2.5M10.5 2v2.5"/>`,
   // a repeating task

@@ -540,7 +540,7 @@ def test_hidden_tasks_does_not_take_the_editors_keys(page, wiki):
 def test_a_rows_and_a_chips_signs_are_drawn_and_named(page, wiki):
     """No sign of a row is a character, by code point (letters, digits,
     punctuation, + and the importance's ↓ are left); a date past is named
-    "Overdue", by its shape too, in the row and in the chip; a private
+    "Overdue" in the row and in the chip, there by its shape too; a private
     task's row reads "Private"."""
     day = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
     late = _task(page, title="Late", due_date=day(-2), start_date=day(-3), description="Some notes")
@@ -550,7 +550,7 @@ def test_a_rows_and_a_chips_signs_are_drawn_and_named(page, wiki):
     rows = page.locator(".task-item")
     expect(rows).to_have_count(2)
     row = rows.filter(has_text="Late")
-    for icon, name in (("overdue", "Overdue"), ("start", "Start"), ("private", "Private"), ("description", ""), ("comments", "")):
+    for icon, name in (("due", "Overdue"), ("start", "Start"), ("private", "Private"), ("description", ""), ("comments", "")):
         has_icon(row, icon, name)
     # In the line's colour, dark mode too: a button has black of its own.
     page.emulate_media(color_scheme="dark")

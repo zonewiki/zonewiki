@@ -554,10 +554,10 @@ Its header still counts the overdue tasks, most overdue first (Due date sorts th
 #### Carried over
 
 Carried over has no section: those tasks are on the Today tab already (a past start means available), so they are today's load, and the board's Today section holds them, in Open's order with the rest, so Today reads as Today does and its count and limit include them.
-A slipped plan stays visible without a section of its own: on Plan a carried-over card's "since Mon" is in the text's colour, not muted (`.task-carried`),
-and Today's header counts them,
+A slipped plan stays visible without a section of its own: Today's header counts the carried-over tasks,
 muted,
 before its due count (`3 carried`, `.board-day-carried`; `boardBuckets` gives Today its `carried` list, the longest-slipping first; a click lists them, `headerTasksMenu`, shown even folded).
+Their cards don't repeat it: "since Mon" shows under the pointer, as a start of the section's own day does (`startSaid` in `js/taskrender.js`), and in the open task; on touch only there.
 Committing to one again is optional: dropping it on Today's heading (its own section, but `dropOnBucket` starts it today: `recommit`) or swiping it right starts it today, which takes the badge away.
 
 ### By person and By list
@@ -1295,7 +1295,7 @@ Each toggle is a change of the description like any other (a commit).
 The task's own checkbox is `.task-checkbox input`, and a page's own checklist next to a task list is the page's (`js/page.js` leaves the task app's boxes alone), so they never mix.
 
 The checklist items in a task's description are its subtasks (`subtaskCounts` in `js/taskutil.js`, counted as the description renders them: not in code).
-A card's signs are line icons (`js/icons.js`), written here ⏰ due (its clock is filled once overdue), 📅 start, ↻ repeats, ⟲ keep, ⏭ skip, 📝 description, 💬 comments, ☑ subtasks, ⚠ over the limit, 🔒 private and 👥 shared; each has its name for a screen reader ("Due", "Overdue", "Private") or its button's.
+A card's signs are line icons (`js/icons.js`), written here ⏰ due (its clock is filled once overdue on a page's task chip, not in a row), 📅 start, ↻ repeats, ⟲ keep, ⏭ skip, 📝 description, 💬 comments, ☑ subtasks, ⚠ over the limit, 🔒 private and 👥 shared; each has its name for a screen reader ("Due", "Overdue", "Private") or its button's.
 A card with subtasks says how many are done, "☑ 1/3" (`.task-subtasks`, in the text's colour once all are, `.task-subtasks-done`), where a card with another description has 📝: the line hides the description, and a click on it opens them as 📝 does.
 Completing a task with a subtask still open asks first ("“Plan trip” has 2 open subtasks.", **Complete anyway** or Cancel; `confirmOpenSubtasks`, `#task-subtasks-modal`): from the task's checkbox and Space (`tickTask`), and once for several selected tasks (Space, the selection bar's Done; `mayComplete`), where Cancel keeps the selection.
 Won't do, a task chip's checkbox on a page and an assistant (MCP) don't ask.
@@ -1402,7 +1402,7 @@ Wiring: `setupBoardDragAndDrop` per card plus list-level handlers attached once.
 
 The same markup for every card (`taskHTML`, tasks.css "Cards"), laid out by the list's width: from 40rem as here, narrower and on phones as below.
 The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it, markers and dates at the right end (`.task-meta` sits in the line), ⋯ last.
-**Nothing jumps on hover**: what is always shown (markers, 📝, 💬, dates) ends at the right and stays put; ⋯ and the expand button have their room beside it and, with a mouse, show on hover, on the selected card and with the focus inside (by opacity, so a key or a screen reader gets there), on touch always; what else hover adds (⏭, the empty ⏰ 📅, at 80% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
+**Nothing jumps on hover**: what is always shown stays put, 📝 and 💬 after the tags, markers and dates at the right end; ⋯ and the expand button have their room beside it and, with a mouse, show on hover, on the selected card and with the focus inside (by opacity, so a key or a screen reader gets there), on touch always; what else hover adds (⏭, the empty ⏰ 📅, at 80% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
 A task with a description shows 📝 (`.task-has-notes`) on every card, since its line hides the description.
 
 Under the line of a card whose details are open (One line per task): the description, then, under a small "Comments" heading (`.task-card-comments-label`) that says where the description ends, the latest 3 comments, newest first (`.task-card-comments`; "N earlier…" opens the modal at the comments).
@@ -1503,11 +1503,12 @@ Under the pointer its ground is `--btn-bg`; a selected one has `--row-picked` an
 | | Colour | Weight | Icon |
 |---|---|---|---|
 | due later | muted | 400 | clock, "Due" |
-| due today | `--due` | 600 | clock, "Due" |
-| overdue | `--overdue` | 600 | the clock filled, "Overdue" |
+| due today | `--due` | 500 | clock, "Due" |
+| overdue | `--overdue` | 500 | clock, "Overdue" |
 | a start, today's too | muted | 400 | calendar, "Start" |
 
-- So due today and overdue differ by the icon too, not by colour alone.
+- Due today and overdue differ by their words too, not by colour alone: "Today", or a day past, and the icon's name. Neither is bold: in a list with many overdue tasks that singled out none.
+- What a task has (📝 or ☑, 💬) follows its title, tags and person (`.task-tags-right`); its dates stand alone at the row's end.
 - High importance is a bold **!**; a low task's title is muted and lighter, as is a task's read since on Updates; a closed one's is muted and struck through.
 - The list, tags, the lock, 📝, 💬 and the person are muted, your own name in bold.
 - News (**new**, **bob commented**) has a neutral ground or frame.
@@ -1653,7 +1654,7 @@ The routes answer 403 "Only its author changes a comment, and only they or its s
 
 ### Comments on a card
 
-A `💬 N` button (`.task-comments-btn`) sits in the meta row; its tooltip is the latest comment with its time.
+A `💬 N` button (`.task-comments-btn`) sits after the tags; its tooltip is the latest comment with its time.
 A click on it opens or closes the line's details (One line per task), which list the latest 3 (`commentCardHtml`): a comment of one line on the line of its time, as a status line reads; any other (several lines or paragraphs, a list, code) under its time.
 "N earlier…" leads to the modal.
 

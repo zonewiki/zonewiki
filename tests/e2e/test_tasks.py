@@ -1595,9 +1595,8 @@ def test_board_groups_by_start_date(page, wiki):
     page.set_viewport_size({"width": 1280, "height": 1400})
     open_board(page, wiki)
     # A past start date means "available since": not Overdue, but today's
-    # load (it is for today) — on Today, carried over, its badge amber.
+    # load (it is for today) — on Today, carried over.
     assert section_of(page, "Started earlier") == today.isoformat()
-    expect(card(page, "Started earlier")).to_have_class(re.compile(r"\btask-carried\b"))
     expect(page.locator(".board-day-divider", has_text="Carried over")).to_have_count(0)
     # A deadline alone is not a plan: the task waits in Unplanned, not on its due day.
     assert section_of(page, "Deadline only") == "unplanned"
@@ -1625,12 +1624,10 @@ def test_today_counts_its_carried_over_tasks_and_a_drop_commits_again(page, wiki
     expect(menu.locator(".task-menu-title")).to_contain_text("Carried over")
     expect(menu.get_by_role("menuitem")).to_have_text(["Slipped long", "Slipped"])
     page.keyboard.press("Escape")
-    expect(card(page, "Fresh today")).not_to_have_class(re.compile(r"\btask-carried\b"))
     # Dropped on Today's own heading, a carried-over task starts today again.
     card(page, "Slipped").drag_to(header)
     wait_for_field(page, "Slipped", "start_date", today)
     expect(carried).to_have_text("1 carried")
-    expect(card(page, "Slipped")).not_to_have_class(re.compile(r"\btask-carried\b"))
 
 
 def test_day_header_counts_deadlines_and_lists_them(page, wiki):
@@ -5167,11 +5164,11 @@ def test_only_what_is_due_has_a_colour_in_a_row_on_every_tab(new_page, wiki, sch
     for tab in ("open", "focus", "plan"):
         if tab != "open":
             open_tab(page, tab)
-        for title, colour, icon in (("Late", overdue, "overdue"), ("Now", due, "due")):
+        for title, colour, name in (("Late", overdue, "Overdue"), ("Now", due, "Due")):
             when = card(page, title).locator(".task-due")
             expect(when).to_have_css("color", colour)
-            expect(when).to_have_css("font-weight", "600")
-            has_icon(when, icon, icon.capitalize())
+            expect(when).to_have_css("font-weight", "500")
+            has_icon(when, "due", name)
         expect(card(page, "Soon").locator(".task-due")).to_have_css("color", muted)
         expect(card(page, "Soon").locator(".task-due")).to_have_css("font-weight", "400")
         expect(card(page, "Low").locator(".task-title")).to_have_css("color", muted)
@@ -5277,7 +5274,7 @@ def narrow_rows_fit(page, title):
     fit = rows_fit(page, title)
     assert fit["height"] == before, (title, before, fit)
     out = row.evaluate("""row => { const R = row.getBoundingClientRect();
-        return [...row.querySelectorAll('.task-content, .task-tag, .task-meta-right > *')].filter(e => e.checkVisibility())
+        return [...row.querySelectorAll('.task-content, .task-tags-right > *, .task-meta-right > *')].filter(e => e.checkVisibility())
             .filter(e => { const b = e.getBoundingClientRect(); return b.right > R.right - 7 || b.left < R.left || b.bottom > R.bottom; }).map(e => e.className); }""")
     assert out == [] and fit["inside"] >= 7.5, (title, out, fit)
     return fit
@@ -5455,7 +5452,8 @@ def test_a_rows_buttons_show_with_the_pointer_or_the_focus(page, wiki):
 
 
 def test_a_start_its_section_says_shows_under_the_pointer(page, wiki):
-    """On the Plan board by day; a carried-over task keeps its "since"."""
+    """On the Plan board by day; a carried-over task's "since" too, as Today's
+    heading counts those. On a tab without sections it stands there."""
     day, late = date.today().isoformat(), (date.today() - timedelta(days=1)).isoformat()
     for title, start in (("Today's", day), ("Slipped", late)):
         page.request.post("/api/tasks", data={"title": title, "start_date": start})
@@ -5463,9 +5461,14 @@ def test_a_start_its_section_says_shows_under_the_pointer(page, wiki):
     page.mouse.move(0, 0)
     start = card(page, "Today's").locator(".task-start-info")
     expect(start).to_be_hidden()
-    expect(card(page, "Slipped").locator(".task-start-info")).to_be_visible()
+    since = card(page, "Slipped").locator(".task-start-info")
+    expect(since).to_be_hidden()
+    card(page, "Slipped").hover()
+    expect(since).to_be_visible()
+    expect(since).to_contain_text("since")
     card(page, "Today's").hover()
     expect(start).to_be_visible()
+    expect(since).to_be_hidden()
     start.click()
     pick_date(page.locator(".tasks-datepicker"), _day(2))
     wait_for_field(page, "Today's", "start_date", _day(2))

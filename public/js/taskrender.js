@@ -87,7 +87,8 @@ function renderEmpty() {
 
 // A task's card. draggable: it can be picked up (the tabs in the manual
 // order); extraClass: more classes for its <li>; day: that of its section on
-// the Plan board, whose heading says a start of that day already.
+// the Plan board, whose heading says a start of that day already, and Today's
+// that some are carried over.
 function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '', day = '') {
   // A task ticked off here shows as it was, struck through (st.ticked), and
   // isn't picked up.
@@ -118,7 +119,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const lastComment = comments[comments.length - 1];
   const commentsDisplay = lastComment
     ? html`<button type="button" class="task-comments-btn" data-id="${task.id}" title="${commentStamp(lastComment) + ': ' + lastComment.text}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">${ICONS.comments} ${comments.length}</button>` : '';
-  const dueSign = dueClass === 'task-overdue' ? named('overdue', 'Overdue') : named('due', 'Due');
+  const dueSign = named('due', dueClass === 'task-overdue' ? 'Overdue' : 'Due');
   const startSign = named('start', 'Start');
   const dueDisplay = !task.closed_at
     ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">${dueSign}${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
@@ -128,8 +129,10 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const startLabel = !task.start_date ? ''
     : (!task.closed_at && task.start_date < todayStr())
       ? `since ${shortDate(task.start_date)}` : formatDate(task.start_date);
+  // Said by the section's heading: it shows under the pointer only.
+  const startSaid = !task.start_date || task.start_date === day || (!!day && TasksCore.isCarried(task, todayStr()));
   const startDisplay = !task.closed_at
-    ? html`<span class="task-date-info task-start-info task-clickable-date ${task.start_date && task.start_date !== day ? '' : 'task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${startSign}${startLabel ? ' ' + startLabel : ''}</span>`
+    ? html`<span class="task-date-info task-start-info task-clickable-date ${startSaid ? 'task-date-empty' : ''}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${startSign}${startLabel ? ' ' + startLabel : ''}</span>`
     : (task.start_date ? html`<span class="task-date-info task-start-info">${startSign} ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
@@ -196,14 +199,15 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
         leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}">@${assignee}</span>`;
-  const tagsRight = tags || assigneeDisplay ? html`<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
+  // What the task has, beside its title; its dates stand alone at the row's end.
+  const tagsRight = tags || assigneeDisplay || notesDisplay || commentsDisplay
+    ? html`<span class="task-tags-right">${tags}${assigneeDisplay}${notesDisplay}${commentsDisplay}</span>` : '';
   const privateDisplay = task.private
     ? html`<span class="task-private" title="Private: only you see it">${named('private', 'Private')}</span>` : '';
-  const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || notesDisplay;
+  const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight;
   // Nothing in it that a line of its own on a phone is for: at most the lock.
-  const bare = !(tagsRight || recIcon || notesDisplay || commentsDisplay || closedDisplay || task.due_date ||
-    (task.start_date && task.start_date !== day));
-  const metaHtml = hasMeta ? html`<div class="task-meta${bare ? ' task-meta--bare' : ''}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${notesDisplay}${commentsDisplay}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
+  const bare = !(tagsRight || recIcon || closedDisplay || task.due_date || !startSaid);
+  const metaHtml = hasMeta ? html`<div class="task-meta${bare ? ' task-meta--bare' : ''}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
   // A card's details (its description, its latest comments) are in it, shown
   // when it is opened. Their HTML is the server's (htmlOf), and in a long
   // list it isn't fetched for every task up front (taskdata.js lazyTexts):
@@ -300,11 +304,8 @@ function planHTML(filtered) {
     // starts, so the section you aim at never moves under the pointer.
     // A section's tasks are its share of the manual order (where it is
     // `ordered`), placed among each other as on Open.
-    // A carried-over card's "since" is stronger here (task-carried):
-    // on Today it is a slipped plan, not just an available task.
     const [shown, more] = isFolded ? [[], ''] : windowed('plan:' + s.key, s.tasks);
-    const body = shown.map(t =>
-      taskHTML(t, true, 'board-item' + (s.date && TasksCore.isCarried(t, today) ? ' task-carried' : ''), s.date));
+    const body = shown.map(t => taskHTML(t, true, 'board-item', s.date));
     return html`${header}${body}${more}`;
   });
   return html`${sections}`;
