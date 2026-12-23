@@ -181,13 +181,19 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
-		*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
+		*m = untold(*m)
 	} else { // sees all of it, and where it went or came from
 		m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
 		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)
 	return said
+}
+
+// untold: of a commit's mark what decides its undo alone: nothing of who
+// or what its text is from.
+func untold(m history.CommitMark) history.CommitMark {
+	return history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
 }
 
 // movePart: what a commit that is a part of a move across stores moved,
@@ -477,7 +483,8 @@ func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.Vers
 // another space", or out of this space at the old name). An error where
 // git couldn't give the log (GitLog).
 // In sharing mode (the browser's) a row names no page that isn't shared
-// (ShownAt).
+// (ShownAt), and a version from where the page wasn't shared, or that
+// moved it out of there, is an edit like any other (cameHidden).
 func (pg *Pages) PageLog(user access.Asker, sharing bool, path string) ([]history.GitEntry, error) {
 	return pg.PageLogSeen(pg.PastSeer(user), sharing, path)
 }
@@ -501,7 +508,8 @@ func (pg *Pages) pageLogShown(past *access.PastSeer, sharing bool, path string, 
 // since replaced, and the page's own file is known as seen below.
 func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, shown func(sha, path string) bool) ([]history.GitEntry, error) {
 	user := past.Seer
-	if rel, ok := pg.WikiRel(path); ok && sharing && !shown("", rel) {
+	rel, ok := pg.WikiRel(path)
+	if ok && sharing && !shown("", rel) {
 		return nil, nil
 	}
 	log, err := pg.pageLog(path, 0)
@@ -527,7 +535,12 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		if pg.cameHidden(sharing, shown, seen[i]) {
+			e.Msg, e.MovedFrom = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), ""
+			e.CommitMark = untold(e.CommitMark)
+		} else {
+			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		}
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
@@ -537,6 +550,27 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		out[i] = *e
 	}
 	return out, nil
+}
+
+// cameHidden: in sharing mode, the version v, of the log of a page a door
+// shows, is of a name the door doesn't show (shown: ShownAt), or moved the
+// page here from one, within its store or from another (movePartOf). Its
+// words, or that it is a move, would tell of that name.
+func (pg *Pages) cameHidden(sharing bool, shown func(sha, path string) bool, v pageVersion) bool {
+	sha := string(v.Sha.ID)
+	switch {
+	case !sharing:
+		return false
+	case !shown(sha, v.Path):
+		return true
+	case !v.Created:
+		return false
+	case v.from != "":
+		return !shown(sha, v.from)
+	}
+	mv := pg.movePartOf(shown, v.Sha, v.CommitMark)
+	from, moved := mv.otherOf(v.Path)
+	return moved && !mv.away && !mv.other[from]
 }
 
 // GitLog: the commits of a file, newest first, across renames; max 0: all.

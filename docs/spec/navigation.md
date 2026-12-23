@@ -700,6 +700,7 @@ A page with no file (a deleted one in Changes) has no tags to read: only a nosha
 A page at a name every store refuses whatever the name rules say (`storage.CleanRel`: `lost+found` at the wiki's top, a `.git` folder) is one the store won't read: it counts as noshare.
 
 - Such a page's view, editor, history, revisions and diffs (`/diff`, `/diff-uncommitted`) show "Hidden page" (`hiddenPageView()`: neither title nor text, no trail stop);
+- the history of a page shown now, once kept where it wasn't for sharing (moved out of a noshare folder), keeps each version from there with its time and author, but calls it Edited, the move out too, whoever wrote its message: neither the old name nor that there was one is told (`cameHidden` in `go/internal/pages/pagelog.go`; a page moved in from a space you don't see reads Edited too); its diff says the same;
 - `/api/page-preview` 404s (a link's preview card, `?card=1` and `/api/tasks/<id>/card`, for every page and task in sharing mode: `docs/spec/routes.md`);
 - search (`doSearch`: `/api/search`, `/search`, Notes filter), `/api/pages`, `/api/pages-list`, Notes list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related leave them out, and Changes every commit that changed one;
 - a wikilink to one renders as its words without the link (`<span class="wikilink-hidden">`).

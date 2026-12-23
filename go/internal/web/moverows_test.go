@@ -81,7 +81,8 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 // to dev/t, ops a noshare folder, and renamed dev/r, tagged noshare, to
 // dev/q in one store. Sharing her screen she reads at dev/s and dev/t,
 // and in Changes, the one-sided words, no name of ops's and no link to
-// it; at dev/r no name of dev/q, nor in Changes.
+// it, but at dev/t, which came from where it wasn't shared, that it was
+// edited; at dev/r no name of dev/q, nor in Changes.
 func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	storetest.GitOn(t, d.wk.Store)
@@ -97,7 +98,7 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 	cookie := gateSession(t, d.wk, "alice").String() + "; " + sharingCookie + "=1"
 	for target, has := range map[string][]string{
 		"/history/dev/s": {"Moved to another space"},
-		"/history/dev/t": {"Moved in from another space"},
+		"/history/dev/t": {"Edited"},
 		"/history/dev/r": nil,
 		"/changes":       {"Move the page dev/s to another space", "Move the page dev/t in from another space"},
 	} {
@@ -111,6 +112,9 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 			if !strings.Contains(body, s) {
 				t.Errorf("alice's %s, sharing, doesn't say %q", target, s)
 			}
+		}
+		if target == "/history/dev/t" && strings.Contains(body, "Moved in") {
+			t.Errorf("alice's %s, sharing, says that it was moved", target)
 		}
 		for _, s := range []string{"ops/s", "ops/t", "dev/q"} {
 			if i := strings.Index(body, s); i >= 0 {
