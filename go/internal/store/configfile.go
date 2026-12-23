@@ -269,26 +269,36 @@ func (st *Store) swapSettings(s *Settings) (rest func()) {
 // settings in effect, then the stores read again (scanStores), also where
 // the files read as before: a space's deletion changed its folder and the
 // list of the repositories. For a deletion for good, with ReloadMu and the
-// task lock held; rest, always run by the caller once it let the task lock
-// go, is PutInEffect's. err: the stores couldn't be read; the settings are
+// task lock held. err: the stores couldn't be read; the settings are
 // swapped still.
-func (st *Store) SwapSpacesNow() (rest func(), err error) {
-	rest = st.SwapGoingNow()
+func (st *Store) SwapSpacesNow() error {
+	st.SwapGoingNow()
 	st.straysForgotten()
-	_, err = st.scanStores()
-	return rest, err
+	_, err := st.scanStores()
+	return err
 }
 
 // SwapGoingNow: which spaces are going (WithSpacesOf) read again and in
 // effect now, with the spaces' files: once a deletion's intent is written,
 // before anyone is answered, and once it is removed. The stores are left
-// as they are. With ReloadMu held; rest as SwapSpacesNow's.
-func (st *Store) SwapGoingNow() (rest func()) {
+// as they are. With ReloadMu held; as the settings file's are those in
+// effect, nothing of tookRest is to do but the spaces' files' line.
+func (st *Store) SwapGoingNow() {
 	base := st.Settings()
 	if base == nil {
-		return func() {}
+		return
 	}
-	return st.swapSettings(st.WithSpacesOf(base, base))
+	s := st.WithSpacesOf(base, base)
+	st.Current.Store(s)
+	logSpacesTaken(base, s)
+}
+
+// logSpacesTaken: the log's line on the spaces' files s took up over old's;
+// none where they read as before.
+func logSpacesTaken(old, s *Settings) {
+	if old.Spaces() != s.Spaces() {
+		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
+	}
 }
 
 // tookRest: what a change in effect does besides, once its stores are read
@@ -304,11 +314,11 @@ func (st *Store) SwapGoingNow() (rest func()) {
 // cross (pointRemote reads it, then runs git) may leave the older one until
 // the next change of it or start.
 func (st *Store) tookRest(old, s *Settings, by string) {
-	if old != nil && old.Spaces() != s.Spaces() {
-		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
-	}
-	if old != nil && s.SameFile(old) {
-		return // the spaces' files alone
+	if old != nil {
+		logSpacesTaken(old, s)
+		if s.SameFile(old) {
+			return // the spaces' files alone
+		}
 	}
 	oplog.Logf("reloaded %s", people.ConfigName())
 	st.WarnRequireEmailIdle(old, s)

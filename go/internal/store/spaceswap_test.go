@@ -16,9 +16,8 @@ import (
 // spaceSwapNow: SwapSpacesNow as a deletion calls it.
 func spaceSwapNow(st *Store) error {
 	st.ReloadMu.Lock()
-	rest, err := st.SwapSpacesNow()
+	err := st.SwapSpacesNow()
 	st.ReloadMu.Unlock()
-	rest()
 	return err
 }
 

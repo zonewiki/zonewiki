@@ -71,9 +71,8 @@ func TestNoSettingsAreInEffectTwice(t *testing.T) {
 		seen[now] = true
 	}
 	st.ReloadMu.Lock()
-	rest := st.SwapGoingNow()
+	st.SwapGoingNow()
 	st.ReloadMu.Unlock()
-	rest()
 	if seen[st.Settings()] {
 		t.Error("a deletion put a set in effect again")
 	}
