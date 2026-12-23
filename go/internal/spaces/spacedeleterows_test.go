@@ -44,6 +44,7 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		}
 		alice := wk.Settings().Users["alice"]
 		delete(wk.Settings().Users, "alice")
+		mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
 		want := []PrivateClosed{{"alice", ""}, {"alice", "journal"}, {"alice", "open"}}
 		if rows := deleteRows(t, wk, dana, false); !slices.Equal(rows, want) {
 			t.Errorf("dana is shown %v, want %v", rows, want)
@@ -212,6 +213,7 @@ func TestADeletionThatWaitsIsToldAgainOnEveryStore(t *testing.T) {
 			}
 			if c.gone {
 				delete(wk.Settings().Users, "alice")
+				mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
 			}
 			wk.Steps = func(store.Step, store.Landing) error { return errDeleteStop }
 			if _, err := deleteYes(t, wk, "dana", c.file, c.typed); err == nil || err.Error() != c.told["dana"]+waits {
