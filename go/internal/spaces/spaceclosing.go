@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -195,8 +194,8 @@ func (sps *Spaces) ClosedPrivate(rq *shared.Req) (own []people.Space, others []P
 // of users the settings no longer have, as Closed on Spaces shows them to
 // rq's user, an admin who may delete them for good (deletes); by user, the
 // home first; none to anyone else and in sharing mode. A home is known by
-// its folder and the list of the repositories made: none is told where the
-// folders can't be listed or that list can't be read (err).
+// its folder: none is told where the folders can't be listed (err), nor
+// where the list of the repositories made can't be read (deletes logs it).
 func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err error) {
 	if rq.Sharing || !sps.AdminWrites(rq.User) {
 		return nil, nil
@@ -204,10 +203,7 @@ func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err err
 	s := sps.Settings()
 	folders, err := sps.StrayPrivate()
 	for _, folder := range folders {
-		home := PrivateClosed{User: path.Base(folder)}
-		if rows = append(rows, home); s.Users[home.User] == nil && err == nil {
-			_, _, err = sps.RepoFirstCommit(storage.StoreKey(closing{user: home.User}.key(sps.Layout())))
-		}
+		rows = append(rows, PrivateClosed{User: path.Base(folder)})
 	}
 	for _, owner := range s.Spaces().PrivateOwners() {
 		for _, name := range s.Spaces().PrivateKeptNames(owner) {

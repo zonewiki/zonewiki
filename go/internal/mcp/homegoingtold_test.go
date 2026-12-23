@@ -31,7 +31,7 @@ func TestARefusedPathInAHomeGoingSaysSo(t *testing.T) {
 	}
 	privateToldMake(t, wk, "dave", "attic") // a space made: the intents are taken up
 	alice, bob, ungiven := access.AsUser("alice"), access.AsUser("bob"), access.Less{NoPrivate: true}.Asker("alice")
-	const home = `"~/alice/home/x": ~/alice/home/ is your personal space, which is being deleted for good; your other private spaces stay`
+	const home = `"~/alice/home/x": ~/alice/home/ is your personal space, which is being deleted for good; your other private spaces aren't part of it`
 	const bobs = `"~/alice/home/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`
 	for _, c := range []struct {
 		who        string

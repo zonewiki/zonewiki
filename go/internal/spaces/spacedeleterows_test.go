@@ -239,10 +239,11 @@ func TestADeletionThatWaitsIsToldAgainOnEveryStore(t *testing.T) {
 	})
 }
 
-// With the list of the repositories unreadable no home shows, as whether
-// the wiki keeps one can't be told, and the error comes with the rows; a
-// removed user's private space shows as before.
-func TestARemovedUsersHomeThatCantBeToldIsAnErrorOnEveryStore(t *testing.T) {
+// With the list of the repositories unreadable no home is there to delete,
+// as whether the wiki keeps one can't be told: neither its row nor its
+// deletion asked for, and the log says why each time, of whom an admin
+// asks for alone. A removed user's private space shows as before.
+func TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
 		page := "# Mine\n"
@@ -250,20 +251,34 @@ func TestARemovedUsersHomeThatCantBeToldIsAnErrorOnEveryStore(t *testing.T) {
 		list := wk.StatePath(store.ReposListName)
 		mustDo(t, os.RemoveAll(list))
 		mustDo(t, os.Mkdir(list, 0o700))
-		dana := access.AsUser("dana")
-		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 {
-			t.Errorf("while alice is there: %v", rows)
+		const why = "whether the space ~alice is there to delete for good can't be told: "
+		asked := func(user string, want []PrivateClosed) (rows, deletion string) {
+			rows = spacesStderrOf(t, func() {
+				if got := deleteRows(t, wk, access.AsUser(user), false); !slices.Equal(got, want) {
+					t.Errorf("%s is shown %v, want %v", user, got, want)
+				}
+			})
+			deletion = spacesStderrOf(t, func() {
+				wk.WithPagesLocked(func(ph shared.PagesHeld) {
+					if _, err := wk.DeleteSpaceOp(ph, access.AsUser(user), "~alice", "", "", deleteSearch); !errors.Is(err, refusal.ErrNotFound) {
+						t.Errorf("the home's deletion by %s: %v", user, err)
+					}
+				})
+			})
+			return rows, deletion
+		}
+		if rows, deletion := asked("dana", nil); strings.Contains(rows+deletion, why) {
+			t.Errorf("while alice is there: %s%s", rows, deletion)
 		}
 		delete(wk.Settings().Users, "alice")
-		rows, err := wk.RemovedPrivate(&shared.Req{User: dana})
-		if err == nil || !strings.Contains(err.Error(), store.ReposListName) || !slices.Equal(rows, []PrivateClosed{{"alice", "journal"}}) {
-			t.Errorf("%v, %v", rows, err)
+		rows, deletion := asked("dana", []PrivateClosed{{"alice", "journal"}})
+		for what, log := range map[string]string{"the rows": rows, "the deletion": deletion} {
+			if !strings.Contains(log, why) || !strings.Contains(log, store.ReposListName) {
+				t.Errorf("%s logged %q", what, log)
+			}
 		}
-		if wk.DeletesSpace(dana, "~alice") {
-			t.Error("dana deletes a home that can't be told")
-		}
-		if rows, err := wk.RemovedPrivate(&shared.Req{User: access.AsUser("bob")}); err != nil || len(rows) > 0 {
-			t.Errorf("bob: %v, %v", rows, err)
+		if rows, deletion := asked("bob", nil); strings.Contains(rows+deletion, why) {
+			t.Errorf("bob: %s%s", rows, deletion)
 		}
 	})
 }

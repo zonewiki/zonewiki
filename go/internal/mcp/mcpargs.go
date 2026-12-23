@@ -505,7 +505,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	}
 	going := tl.wk.Access.HomeGoing(user)
 	if home := tl.wk.Access.PrivateFolder(user) + "/"; going && strings.HasPrefix(rel, home) {
-		return q + ": " + home + " is your personal space, which is being deleted for good; your other private spaces stay"
+		return q + ": " + home + " is your personal space, which is being deleted for good; your other private spaces aren't part of it"
 	}
 	if !going && tl.wk.Access.LacksPrivate(user) {
 		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"

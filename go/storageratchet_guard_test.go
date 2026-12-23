@@ -550,7 +550,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
-	"internal/spaces/spaceclosing.go RemovedPrivate":          1, // .zone/repos read (store.RepoFirstCommit), for whether a removed user's home can be told: Zonewiki's own state, no store's file
 	"internal/spaces/spaceclosing.go changeClosing":           1,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)

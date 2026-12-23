@@ -122,7 +122,8 @@ func (sps *Spaces) deletes(user access.Asker, c closing) bool {
 // deletesRemoved: u, an admin whose connection reaches all they do and who
 // may make private spaces, deletes the space c of a user who is none any
 // more: a private one with a file that can be read, or their home, where
-// the wiki keeps or kept anything in it.
+// the wiki keeps or kept anything in it; not where that can't be told,
+// which is logged.
 func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 	if !sps.AdminWrites(u) || sps.ReachesLess(u) || !sps.MayMakePrivateSpace(u) {
 		return false
@@ -133,7 +134,11 @@ func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 	}
 	key := c.key(sps.Layout())
 	_, listed, err := sps.RepoFirstCommit(storage.StoreKey(key))
-	return err == nil && (listed || sps.FolderHasHistory(key))
+	if err != nil {
+		oplog.Logf("whether the space %s is there to delete for good can't be told: %v", c.logged(), err)
+		return false
+	}
+	return listed || sps.FolderHasHistory(key)
 }
 
 // DeleteSpaceOp deletes the space file names (deletingOf: garden,

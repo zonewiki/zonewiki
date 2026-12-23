@@ -28,7 +28,7 @@ const (
 	// MsgPrivateGoing: what a user is told there while their home's deletion
 	// for good is certain and not finished (HomeGoing).
 	MsgPrivateGoing said.Message = "Your personal space, with its pages, notes and Inbox, is being deleted for good: " +
-		"nothing can be written there until that is done. Your other private spaces stay."
+		"nothing can be written there until that is done. Your other private spaces aren't part of it."
 )
 
 // Names in a row, more of them than are named (NamesOr): the names, how
