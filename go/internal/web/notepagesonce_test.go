@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -102,16 +103,45 @@ func TestNotePagesInSharingModeTellNoTitleOfBeforeOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// Choices that can't be listed, here as the request ended, are none, and
-// the log says so.
+// Choices that can't be listed are none, and the log says so; not where the
+// request merely ended.
 func TestNotePagesUnlistedAreLogged(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/a": "# Alpha\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	ctx, end := context.WithCancel(t.Context())
+	const line = "a note's page choices couldn't be listed"
+	choices := func(wk *wiki.Wiki, ctx context.Context) (got []wiki.PageRef, logged string) {
+		logged = serverStateStderr(t, func() { got = web(wk).notePages(&shared.Req{User: access.AsUser("alice"), Ctx: ctx}) })
+		return got, logged
+	}
+	ended, end := context.WithCancel(t.Context())
 	end()
-	var got []wiki.PageRef
-	logged := serverStateStderr(t, func() { got = web(wk).notePages(&shared.Req{User: access.AsUser("alice"), Ctx: ctx}) })
-	if len(got) != 0 || !strings.Contains(logged, "a note's page choices couldn't be listed") {
-		t.Errorf("choices of a request that ended: %v, logged %q; want none, and that said", got, logged)
+	late, endLate := context.WithDeadline(t.Context(), time.Unix(1, 0))
+	defer endLate()
+	for _, ctx := range []context.Context{ended, late} {
+		if got, logged := choices(wk, ctx); len(got) != 0 || strings.Contains(logged, line) {
+			t.Errorf("choices of a request that ended (%v): %v, logged %q; want none, and that not said", ctx.Err(), got, logged)
+		}
+	}
+	wikitest.OnDiskOnly(t, "a table of the spaces' stores")
+	untold := wikitest.New(t, nil)
+	if err := untold.Store.TakeFolder(untold.Store.Cfg); err != nil { // its stores not scanned: no part can be told
+		t.Fatal(err)
+	}
+	if got, logged := choices(untold, t.Context()); len(got) != 0 || !strings.Contains(logged, line) {
+		t.Errorf("choices where the parts can't be told: %v, logged %q; want none, and that said", got, logged)
+	}
+}
+
+// A space whose listing fails, on SQLite halfway, after dev/a, gives none
+// of its pages among the choices; the other spaces' are all there.
+func TestNotePagesPastASpaceUnlistedHalfwayOnSQLiteToo(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{notePagesNote: "# Idea\n", "main/a": "# Alpha\n", "dev/a": "# Beta\n", "dev/b": "# Gamma\n", "zeta/z": "# Zed\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev,zeta")
+	if got := notePagesSaid(t, wk, false); strings.Count(got, `value="dev/`) != 2 {
+		t.Fatalf("before: %q; want dev's two pages", got)
+	}
+	wikitest.Unlisted(t, wk, "dev", "dev/b")
+	if got := notePagesSaid(t, wk, false); strings.Contains(got, "dev/") || !strings.Contains(got, `value="main/a">Alpha<`) || !strings.Contains(got, `value="zeta/z">Zed<`) {
+		t.Errorf("dev unlisted: %q; want main/a and zeta/z, none of dev", got)
 	}
 }

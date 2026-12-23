@@ -453,7 +453,7 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	return counts
 }
 
-// FindBacklinks: those of listed (Access.StatsAround) with a link to slug,
+// FindBacklinks: those of listed (Shared.StatsAround) with a link to slug,
 // A–Z by title, each page's entry by the stamp of that listing (MetaAt).
 // Whoever may see them: its caller asks that of each, after this.
 func (pg *Pages) FindBacklinks(slug string, listed []pagefiles.PageStat) []pagefiles.PageRef {

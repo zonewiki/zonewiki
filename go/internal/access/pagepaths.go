@@ -326,23 +326,31 @@ func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
 // they don't see is in the log alone.
 func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
 	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
-		return ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return see(storage.PageInfo{Slug: slug}) })
+		err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return see(storage.PageInfo{Slug: slug}) })
+		if err != nil {
+			oplog.Logf("the pages couldn't all be listed: %v", err)
+		}
+		return err
 	}, func(pi storage.PageInfo) { pages = append(pages, ac.pageFile(pi.Slug)) })
 	return pages, unlisted
 }
 
-// StatsAround: ListedAround with each page's times and stamp, for what goes
+// ListedStatsAround: ListedAround with each page's times and stamp, for what goes
 // on to every page's title or links, so that no space is asked again for
 // each. A page whose file is there but couldn't be looked at
 // (storage.Skipped's Unread) is among them without a stamp, so that no link
 // to it is called broken; its text is read, or not, when it is asked for.
-func (ac *Access) StatsAround(user Asker) (pages []pagefiles.PageStat, unlisted []string) {
+// failed is told each listing's error, for the log (Shared.StatsAround's).
+func (ac *Access) ListedStatsAround(user Asker, failed func(error)) (pages []pagefiles.PageStat, unlisted []string) {
 	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
 		err := ac.wikiPages().List(context.Background(), in, see)
 		if skipped, ok := storage.SkippedOf(err); ok {
 			for _, slug := range skipped.Unread {
 				see(storage.PageInfo{Slug: slug})
 			}
+		}
+		if err != nil {
+			failed(err)
 		}
 		return err
 	}, func(pi storage.PageInfo) {
@@ -352,7 +360,7 @@ func (ac *Access) StatsAround(user Asker) (pages []pagefiles.PageStat, unlisted 
 }
 
 // around: ListedAround's listings, each made by pages, every page they give
-// handed to add once; and its unlisted.
+// handed to add once; and its unlisted. pages logs what fails.
 func (ac *Access) around(user Asker, pages func(storage.Scope, func(storage.PageInfo) bool) error, add func(storage.PageInfo)) (unlisted []string) {
 	ac.PageWalks.Add(1)
 	there := map[string]bool{}
@@ -364,9 +372,6 @@ func (ac *Access) around(user Asker, pages func(storage.Scope, func(storage.Page
 			}
 			return true
 		})
-		if err != nil {
-			oplog.Logf("the pages couldn't all be listed: %v", err)
-		}
 		if storage.OnlyPagesSkipped(err) {
 			return nil
 		}

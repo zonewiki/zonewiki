@@ -50,6 +50,7 @@ var accessExports = []string{
 	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenPartsScope", "Access.PastFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.PagesUnopened", "Access.SpaceListNames", "Access.SpaceFileNow", "Access.SpaceWords", "Access.RemoveHeldSpaceFile", "Access.LogSpaceDeleted", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
+	"Access.ListedStatsAround", // the doors take Shared.StatsAround, which logs a page that can't be looked at once
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnderOneSet",
 	"Access.ListMembers", "Access.SpaceLabel", // doors ask what user is told of them: ListMembersTo, SpaceLabelTo
 	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.WalkMainPages",
@@ -114,7 +115,6 @@ var accessForDoors = []string{
 	"Access.HomeGoing", // why an assistant's user has no private folder: it is being deleted
 	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembersTo",
 	"Access.ListedAround", // the pages a tool judges a link by, and what of them the asker sees that could not be listed
-	"Access.StatsAround",  // the same with each page's stamp, for a tool that asks every page's title or links
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
 	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",

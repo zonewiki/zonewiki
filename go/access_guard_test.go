@@ -2815,6 +2815,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.SettingsError":             true,
 	"internal/web Store.StatePath":                 true,
 	"internal/web Store.StoreAsks":                 true, // the page list's test counts how often the stores are asked: a number, no access given
+	"internal/web Store.TakeFolder":                true, // a test alone takes the folder anew, so that no part of the wiki can be told: no access given
 	"internal/web Store.UsageActive":               true,
 	"internal/web Store.UsageFirstDay":             true,
 	"internal/web Store.UsageStats":                true,

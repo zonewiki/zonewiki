@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"path"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -69,4 +71,11 @@ func (sh *Shared) logSkipped(entries ...string) {
 	if len(news) > 0 {
 		oplog.Logf("the pages were listed without some they couldn't read: %v", news)
 	}
+}
+
+// StatsAround: Access.ListedStatsAround, its listings' errors logged as every
+// list shown has them (Listed): a page that can't be looked at once, not at
+// each call.
+func (sh *Shared) StatsAround(user access.Asker) (pages []pagefiles.PageStat, unlisted []string) {
+	return sh.Access.ListedStatsAround(user, func(err error) { _ = sh.Listed(err) })
 }

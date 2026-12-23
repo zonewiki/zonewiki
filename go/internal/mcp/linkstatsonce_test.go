@@ -87,6 +87,55 @@ func TestLinkStatsLeaveOutASpaceLeftSinceTheirListingOnSQLiteToo(t *testing.T) {
 	}
 }
 
+// A new page is told of the similar page its writer may find, though more
+// than are named come before it in a space they aren't in.
+func TestLinkStatsNameTheSimilarPageBehindHiddenOnesOnSQLiteToo(t *testing.T) {
+	pages := map[string]string{"main/p": "# Garden plans\n"}
+	for i := range 6 {
+		pages[fmt.Sprintf("dev/p%d", i)] = "# Garden plans\n"
+	}
+	wk := wikitest.New(t, pages)
+	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
+	if got := linkStatsAsks(t, wk)["write_page"](); !strings.Contains(got, "\n- main/p | Garden plans") || strings.Contains(got, "dev/") {
+		t.Errorf("write_page: %q; want main/p named as similar, and nothing of dev", got)
+	}
+}
+
+// linkStatsShut: the files of main/shut can't be looked at until the
+// test's end, though their names can be read.
+func linkStatsShut(t *testing.T, wk *wiki.Wiki) {
+	t.Helper()
+	shut := filepath.Join(wk.Store.Cfg.Data, "main", "shut")
+	if err := os.Chmod(shut, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+}
+
+// A page that can't be looked at is named in the log once, not at every
+// call of the tools that ask every page for its title or links.
+func TestLinkStatsLogAPageThatCantBeLookedAtOnce(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder with a mode")
+	wk := wikitest.New(t, map[string]string{"main/a": "# Alpha\n", "main/shut/b": "# Beds\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	linkStatsShut(t, wk)
+	asks := linkStatsAsks(t, wk)
+	logged := privateToldLog(t, func() {
+		for _, name := range []string{"read_page", "read_page", "write_page", "delete_page"} {
+			asks[name]()
+		}
+	})
+	n := 0 // its text's own failure, to open it, is another line
+	for line := range strings.Lines(logged) {
+		if strings.Contains(line, "lstat") && strings.Contains(line, "shut/b") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("main/shut/b in %d lines of the log, want 1:\n%s", n, logged)
+	}
+}
+
 // A folder whose names can be read but not its files: a link to a page in
 // it is not called broken, one to a page that isn't there is; the page is
 // still named as similar by its name.
@@ -94,11 +143,7 @@ func TestLinkStatsCallNoPageBrokenThatCantBeLookedAt(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder with a mode")
 	wk := wikitest.New(t, map[string]string{"main/a": "# Alpha\n\n[[shut/garden-plan]] [[gone]]\n", "main/shut/garden-plan": "# Beds\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	shut := filepath.Join(wk.Store.Cfg.Data, "main", "shut")
-	if err := os.Chmod(shut, 0o444); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+	linkStatsShut(t, wk)
 	asks := linkStatsAsks(t, wk)
 	got := asks["read_page"]()
 	if _, broken, _ := strings.Cut(got, "\nBroken links (no such page): "); broken != "[[gone]]" {

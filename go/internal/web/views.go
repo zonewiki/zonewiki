@@ -1502,7 +1502,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
 	stats, _, err := rq.StatsApart(sv.wk.Shared)
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		oplog.Logf("a note's page choices couldn't be listed: %v", err)
 	}
 	for _, p := range stats {

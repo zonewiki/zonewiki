@@ -398,10 +398,10 @@ func (tl *Tools) linkPages(user asker.Asker) linkPages {
 }
 
 // linkStats: linkPages for what also asks every page for its links
-// (FindBacklinks): the pages with their stamps (Access.StatsAround), and
+// (FindBacklinks): the pages with their stamps (Shared.StatsAround), and
 // what a link is judged by, its files left empty.
 func (tl *Tools) linkStats(user asker.Asker) ([]pagefiles.PageStat, linkPages) {
-	stats, unlisted := tl.wk.Access.StatsAround(user)
+	stats, unlisted := tl.wk.Shared.StatsAround(user)
 	slugs := make(map[string]bool, len(stats))
 	for _, p := range stats {
 		slugs[p.Slug] = true
@@ -769,7 +769,7 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 	}
 	want := norm(title, lastPart(slug))
 	var found []wiki.PageRef
-	stats, _ := tl.wk.Access.StatsAround(user)
+	stats, _ := tl.wk.Shared.StatsAround(user)
 	rq := &shared.Req{User: user}
 	for _, p := range stats {
 		if p.Slug == slug {
