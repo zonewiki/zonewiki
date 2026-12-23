@@ -41,6 +41,7 @@ func TestFormatRefusalOnAnotherStoreNamesTheGitBuild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { settleStore(st) })
 		cfg := *st.Cfg
 		cfg.Data = dir
 		for who, err := range map[string]error{"TakeFolder": st.TakeFolder(&cfg), "FormatRefusalIn": FormatRefusalIn(dir)} {

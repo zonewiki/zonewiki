@@ -93,34 +93,40 @@ func TestCheckRoom(t *testing.T) {
 	}
 }
 
-// A folder the walk can't read makes the wiki's size untold: UsedBytes
-// an error (never a smaller figure), CheckRoom refusing an add where
-// storage-max is set (its own words, no figure) and not where it isn't.
+// A folder the walk can't read, in a space's store or beside them all,
+// makes the wiki's size untold: UsedBytes an error (never a smaller
+// figure), CheckRoom refusing an add where storage-max is set (its own
+// words, no figure) and not where it isn't.
 func TestCheckRoomRefusesASizeItCantTell(t *testing.T) {
-	st := startedStore(t, map[string]string{"main/index": "12345", "main/hidden/a": "123"})
-	freshUsage(t, st)
-	hidden := filepath.Join(st.Cfg.Data, "main", "hidden")
-	if err := os.Chmod(hidden, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(hidden, 0o755) })
-	if n, err := st.UsedBytes(true); err == nil {
-		t.Errorf("%d bytes, no error: a folder it can't read counted as nothing", n)
-	}
-	if err := st.CheckRoom(1); err != nil {
-		t.Errorf("no storage-max: %v", err)
-	}
-	s := *st.Settings()
-	s.StorageMax = 1 << 30
-	st.Current.Store(&s)
-	err := st.CheckRoom(1)
-	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull || !strings.Contains(pe.Text(), "can't be told") || strings.Contains(pe.Text(), hidden) {
-		t.Errorf("an untold size: %v; want refused as full, in its words, no path", err)
-	}
-	if err := os.Chmod(hidden, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.CheckRoom(1); err != nil {
-		t.Errorf("readable again: %v", err)
+	for _, folder := range []string{"main/hidden", "beside"} {
+		t.Run(folder, func(t *testing.T) {
+			st := startedStore(t, map[string]string{"main/index": "12345"})
+			writePage(t, st, folder+"/a.md")
+			freshUsage(t, st)
+			hidden := filepath.Join(st.Cfg.Data, filepath.FromSlash(folder))
+			if err := os.Chmod(hidden, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(hidden, 0o755) })
+			if n, err := st.UsedBytes(true); err == nil {
+				t.Errorf("%d bytes, no error: a folder it can't read counted as nothing", n)
+			}
+			if err := st.CheckRoom(1); err != nil {
+				t.Errorf("no storage-max: %v", err)
+			}
+			s := *st.Settings()
+			s.StorageMax = 1 << 30
+			st.Current.Store(&s)
+			err := st.CheckRoom(1)
+			if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull || !strings.Contains(pe.Text(), "can't be told") || strings.Contains(pe.Text(), hidden) {
+				t.Errorf("an untold size: %v; want refused as full, in its words, no path", err)
+			}
+			if err := os.Chmod(hidden, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.CheckRoom(1); err != nil {
+				t.Errorf("readable again: %v", err)
+			}
+		})
 	}
 }

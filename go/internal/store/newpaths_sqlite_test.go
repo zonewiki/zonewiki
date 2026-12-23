@@ -93,6 +93,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(old) })
 	if err := os.WriteFile(oldFormatPathIn(old.Cfg.Data), []byte("3\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

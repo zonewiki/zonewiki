@@ -190,6 +190,7 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { settleStore(st) })
 		if c.text != "" {
 			namedWordsWrite(t, st, FormatFileName, c.text)
 		}
@@ -210,6 +211,7 @@ func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	if err := os.RemoveAll(st.Cfg.Data); err != nil || os.Mkdir(st.Cfg.Data, 0o777) != nil {
 		t.Fatal("the folder isn't empty")
 	}

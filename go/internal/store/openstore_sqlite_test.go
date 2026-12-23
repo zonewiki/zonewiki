@@ -34,6 +34,7 @@ func openStoreSQLite(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps = openStore.Caps
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	return st
@@ -204,6 +205,7 @@ func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	rules := storage.NameRules{Page: func(string) bool { return true }}
 	before := len(opened) // NewIn's own handle, closed after its landing
 	st.OpenPages(rules)
@@ -273,6 +275,7 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(unopened) })
 	unopened.Cfg.Caps = openStore.Caps
 	if _, err := unopened.Writer("main/p.md"); err == nil {
 		t.Error("the writer of a store not opened read as none")

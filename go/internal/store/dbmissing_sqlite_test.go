@@ -31,6 +31,7 @@ func dbMissingStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps = openStore.Caps
 	return st
 }

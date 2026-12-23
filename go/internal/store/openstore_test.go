@@ -27,6 +27,7 @@ func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	if _, err := st.WriteWikiFormat(WikiFormat); err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +169,7 @@ func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	data := t.TempDir()
 	st.Cfg.Data = data
 	for _, name := range append([]string{".zone/", "_assets/", FormatFileName}, DBFiles()...) {
@@ -276,6 +278,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666)) // the fake's database: there
 	broken := io.ErrUnexpectedEOF
@@ -326,6 +329,7 @@ func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666))
 	openStoreMust(t, WriteUnnamedIn(st.Cfg.Data))
@@ -372,6 +376,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { settleStore(st) })
 		return st
 	}
 	if newStore(nil); len(opened) != 0 {
@@ -438,6 +443,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(unopened) })
 	unopened.Cfg.Caps = openStore.Caps
 	if _, err := unopened.Writers(); err == nil {
 		t.Error("the writers of a store not opened read as none")

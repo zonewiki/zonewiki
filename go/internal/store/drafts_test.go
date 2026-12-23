@@ -85,7 +85,7 @@ func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
 				t.Fatalf("draft mid-Land: %+v, %v; want none told", d, err)
 			}
 		}
-		st.repoOf("main").drafts.KeepDraft(st.Cfg.Data, "main/p.md", "bob") // bob's failed commit's keepDrafts
+		gitStoreMain(st).drafts.KeepDraft(gitStoreMain(st).dir(), "p.md", "bob") // bob's failed commit's keepDrafts
 		put("# P\n\nalice typed\n")
 		if d, err := st.Draft("main/p.md"); err != nil || !slices.Equal(d.Writers, []string{"alice"}) {
 			t.Errorf("read mid-Land %v: writers after bob's failed Land, alice's text put back: %q, %v; want alice alone", read, d.Writers, err)

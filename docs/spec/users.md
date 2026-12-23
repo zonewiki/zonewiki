@@ -230,6 +230,7 @@ The browser shows the refusal of an upload or a new note (`alert`); the editor n
 
 What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache) with `.zone-format`: the user's pages, uploads (`_assets/`, `~/<user>/home/_assets/`), tasks and any other files there, also what no space is kept in any more (a removed user's spaces, left on the disk).
 Not the history: a deleted file still in git frees its space, and the history, mostly text, is the host's to plan for.
+But a history kept in the data directory under another name than `.git` (a `.git` file naming it, as `main/.git` with `gitdir: ../main-history`) counts, as any other files there.
 
 #### How storage is counted
 

@@ -286,6 +286,7 @@ func TestFormatCutOffOneCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() { settleStore(st) })
 			st.FormatRefusal = FormatRefusalIn
 			cfg := *st.Cfg
 			cfg.Data = dir
@@ -334,6 +335,7 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 	if newErr != nil {
 		t.Fatal(newErr)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.FormatRefusal = FormatRefusalIn
 	cfg := *st.Cfg
 	cfg.Data = dir
@@ -455,6 +457,7 @@ func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { settleStore(st) })
 		cfg := *st.Cfg
 		cfg.Data = dir
 		for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg), "FormatCutOffIn": FormatCutOffIn(dir)} {
@@ -492,6 +495,7 @@ func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() { settleStore(st) })
 			cfg := *st.Cfg
 			cfg.Data = dir
 			for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg)} {
@@ -537,6 +541,7 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Data = dir
 	if err := st.NewWikiError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
 		t.Errorf("NewWikiError = %v, want refused: the session key can't be looked for", err)
@@ -566,6 +571,7 @@ func TestFormatRefusalInLostFormatFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.FormatRefusal = FormatRefusalIn
 	cfg := *st.Cfg
 	cfg.Data = dir
@@ -602,6 +608,7 @@ func TestNewWikiErrorFormatStageFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { settleStore(st) })
 	st.Cfg.Data = dir
 	if err := st.NewWikiError(); err == nil {
 		t.Errorf("NewWikiError = nil, want refused: a folder at .zone/format is no format file")

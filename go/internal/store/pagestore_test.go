@@ -53,6 +53,33 @@ func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 	}
 }
 
+// OpenPages failing itself, not a store its router opens later (a wiki
+// kept whole in the store openStore names, whose database can't be
+// opened): every call fails, never "no page", the failed open isn't kept,
+// and the next OpenPages tries again.
+// Not parallel: it sets the opener.
+func TestPagestoreTriesAgainAfterOpenPagesFailed(t *testing.T) {
+	st, fake := openStoreFaked(t)
+	ctx := context.Background()
+	st.ClosePages()
+	opens, openErr := 0, error(os.ErrNotExist)
+	set(t, &openStore, &Opener{Caps: openStore.Caps,
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) { opens++; return fake, openErr }})
+	if _, err := st.OpenPages(pagestoreRules).Stat(ctx, "main/a"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Stat with the store not opened: %v, want an error other than no page", err)
+	}
+	if opens != 1 {
+		t.Fatalf("%d opens by the first OpenPages, want 1", opens)
+	}
+	openErr = nil
+	if _, err := st.OpenPages(pagestoreRules).Stat(ctx, "main/a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Stat once the store opens: %v, want the store's own answer, no page", err)
+	}
+	if opens != 2 {
+		t.Errorf("%d opens after the second OpenPages, want 2", opens)
+	}
+}
+
 // A store that couldn't be opened answers every call with why: no name
 // is free (Taken), no slug has a file (PagePath), no listing is empty,
 // no version handed in is in its form (VersionForm), and no file of its
