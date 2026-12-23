@@ -30,7 +30,7 @@ type gettingStartedView struct {
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
 func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingStartedView {
-	if slug != sv.wk.Store.Layout().Home(place.Everyone()) || rq.Sharing || rq.User.Name == store.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
+	if slug != place.Everyone().Home() || rq.Sharing || rq.User.Name == store.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {

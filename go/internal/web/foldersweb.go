@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -149,10 +150,10 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 	var crumbs []access.Crumb
 	own := "" // the place's folder, whose names its crumb stands for
 	if p := sv.wk.Access.PlaceIn(dir); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
-		own = sv.wk.Store.Layout().MainFolder()
+		own = place.MainFolder()
 		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL(own)})
-	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && sv.wk.Store.Layout().LinkedFolder(p) != "" {
-		own = sv.wk.Store.Layout().LinkedFolder(p)
+	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && p.LinkedFolder() != "" {
+		own = p.LinkedFolder()
 		c.Href = folderURL(own)
 		crumbs = append(crumbs, c)
 	}
@@ -174,7 +175,7 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 // page in it and finds it (ListFolder); "" for any other, which the form
 // then doesn't name.
 func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
-	if in == "" || sv.wk.Store.Layout().Slug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
+	if in == "" || place.Slug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
 		return ""
 	}
 	if _, ok := sv.wk.Pages.ListFolder(rq, in, wiki.FolderAsk{}); !ok {
@@ -194,7 +195,7 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // offered, the folder's own space and path; of a private space's own folder, which can't move into itself, the
 // space's name in the personal space, which no one new sees.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
-	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceIn(folder))
+	own, kept := sv.wk.Access.PlaceIn(folder).Folder()
 	if !kept {
 		return nil // no one's: no space it lies in, never the main space
 	}
@@ -258,12 +259,12 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	// the space's top) is refused in words, never slugged into another
 	// folder (x/g).
 	space, typed := r.PostFormValue("space"), strings.Trim(r.PostFormValue("path"), " /")
-	to := sv.wk.Store.Layout().Slug(space + "/" + typed)
-	if typed != "" && (to == "" || to == sv.wk.Store.Layout().Slug(space)) {
+	to := place.Slug(space + "/" + typed)
+	if typed != "" && (to == "" || to == place.Slug(space)) {
 		sv.nameUnusablePage(w, typed)
 		return
 	}
-	if to == sv.wk.Store.Layout().MainFolder() {
+	if to == place.MainFolder() {
 		to = "" // the main space's top, however named: the operation's refusal of no folder
 	}
 	moves, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))

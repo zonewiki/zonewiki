@@ -174,7 +174,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if err != nil {
 		oplog.Logf("what lies outside the users' folders that no one sees isn't known: %v", err)
 	}
-	users := sv.wk.Store.Layout().UserFolder("<name>")
+	users := place.UserFolder("<name>")
 	top, _, _ := strings.Cut(users, "/") // what holds the users' folders: spaces/, ~/
 	for _, p := range stray {
 		if s.Users == nil {
@@ -627,7 +627,7 @@ func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/page/"+sv.wk.Store.Layout().Home(place.Everyone()), http.StatusFound)
+	http.Redirect(w, r, "/page/"+place.Everyone().Home(), http.StatusFound)
 }
 
 // visitorGate lets a visitor through to the routes that are a visitor's

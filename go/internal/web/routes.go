@@ -121,8 +121,8 @@ func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.S
 // for a space's key followed by nothing a slug keeps ("dev/!!!"), which
 // Slug gives as the key alone: a space's folder, no page's name.
 func (sv *Server) typedSlug(typed string) string {
-	l, typed := sv.wk.Store.Layout(), strings.TrimRight(strings.TrimSpace(typed), "/")
-	slug := l.Slug(typed)
+	typed = strings.TrimRight(strings.TrimSpace(typed), "/")
+	slug := place.Slug(typed)
 	if key, _, ok := place.StoreOf(typed + "/."); ok && slug == key && typed != key {
 		return ""
 	}
@@ -337,7 +337,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 	if from := r.URL.Query().Get("from"); access.NewFromRE.MatchString(from) {
 		query = append(query, "from="+from)
 	}
-	if on := r.URL.Query().Get("on"); on != "" && on == sv.wk.Store.Layout().Slug(on) {
+	if on := r.URL.Query().Get("on"); on != "" && on == place.Slug(on) {
 		query = append(query, "on="+url.QueryEscape(on))
 	}
 	to := mdtext.PathURL("edit", slug)

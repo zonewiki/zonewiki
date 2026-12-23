@@ -55,16 +55,16 @@ type wikiFolders struct {
 }
 
 // Space: the folder of the made space name.
-func (f wikiFolders) Space(name string) string { return f.layout.SpaceFolder(name) }
+func (f wikiFolders) Space(name string) string { return place.SpaceFolder(name) }
 
 // Own: the folder of the reader's personal space, where "Only you" puts
 // a page (Access.PrivateFolder), not the one their private spaces lie in too.
-func (f wikiFolders) Own() string { return f.layout.UserFolder(f.user) }
+func (f wikiFolders) Own() string { return place.UserFolder(f.user) }
 
 // PrivateSpace: the folder of the reader's private space name, one the
 // wiki has (Access.PrivateSpaces), so never without a folder.
 func (f wikiFolders) PrivateSpace(name string) string {
-	folder, _ := f.layout.PrivateSpaceFolder(f.user, name)
+	folder, _ := place.PrivateSpaceFolder(f.user, name)
 	return folder
 }
 
@@ -341,7 +341,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 		if len(names) == recentSpacesMost || slices.Contains(names, name) {
 			continue
 		}
-		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok && sv.wk.Access.Sees(p, user) {
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok && sv.wk.Access.Sees(p, user) {
 			names = append(names, name)
 		}
 	}
@@ -473,7 +473,7 @@ const menuFindFrom = 10
 func (sv *Server) spaceLabels(user access.Asker, names []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range names {
-		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
 			if label := sv.wk.Access.SpaceLabelTo(p, user); label != "" {
 				out[name] = label
 			}
@@ -503,7 +503,7 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 		link.Tip = "Your spaces"
 	case len(spaces) == 1:
 		link.Href = access.GroupHomeURL(spaces[0])
-		if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(spaces[0])); ok {
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(spaces[0])); ok {
 			link.Tip = sv.wk.Access.SpaceTip(p, rq.Who())
 			crumb, _ := sv.wk.Access.PlaceCrumb(p, rq.Who())
 			link.Name = crumb.Label // the name too where titles meet, as on the lines below
@@ -524,7 +524,7 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, 
 		}
 		for _, name := range shownOf(spaces, recent, here) {
 			line := choice(name)
-			if p, ok := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name)); ok {
+			if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
 				if crumb, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok {
 					line.Label = crumb.Label // the name too only where titles meet
 				}
@@ -740,7 +740,7 @@ func (sv *Server) buildBreadcrumb(rq *shared.Req, slug, title string, right temp
 	if there, err := sv.wk.Pages.PageThere(rq, slug); len(crumbs) > 0 && (err != nil || !there || sv.wk.Pages.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
 		f, ok := sv.wk.Pages.FoundFolder(rq, dir)
-		top := sv.wk.Store.Layout().MainFolder()
+		top := place.MainFolder()
 		found[folderURL(top)] = ok // a folder of the main space found: the top lists it
 		if !ok && crumbs[0].Href == folderURL(top) {
 			// or any page of it, as its view would list
@@ -1478,7 +1478,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	// The refusal and the question are put again here, of the name the
 	// redirect carries (a name as promotePage sends it, else none): no
 	// words of the request are shown.
-	if to := q.Get("promote_to"); q.Has("promote_to") && to == sv.wk.Store.Layout().Slug(to) {
+	if to := q.Get("promote_to"); q.Has("promote_to") && to == place.Slug(to) {
 		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"), q.Get("refused"))
 	}
 	if m.PromoteError != "" || m.PromoteAsk != "" {

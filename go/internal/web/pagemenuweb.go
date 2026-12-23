@@ -78,7 +78,7 @@ func (sv *Server) newPageAsked(r *http.Request, raw string) (string, error) {
 		return "", nil
 	}
 	if in := r.PostFormValue("in"); in != "" {
-		return sv.wk.Store.Layout().Slug(in + "/" + raw), nil
+		return place.Slug(in + "/" + raw), nil
 	}
 	return sv.newPageIn(userOf(r), slug, r.PostFormValue("for"), r.PostFormValue("private") == "1")
 }
@@ -235,7 +235,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	if keepDate {
 		date = sv.wk.Pages.NoteDate(slug)
 	}
-	to := sv.wk.Store.Layout().PromotedSlug(folder, name, date)
+	to := place.PromotedSlug(folder, name, date)
 	// A refusal and a question both go back with the name alone (and the
 	// page to link from typed): the page view says them again from it
 	// (promoteAsk), so no words of a request are shown in the dialog.
@@ -380,7 +380,7 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	next := r.PostFormValue("next")
 	if !isLocalPath(next) || leadsToPage(next, slug) {
-		next = "/page/" + sv.wk.Store.Layout().Home(place.Everyone())
+		next = "/page/" + place.Everyone().Home()
 	}
 	http.Redirect(w, r, next, http.StatusFound)
 }

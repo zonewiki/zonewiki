@@ -368,8 +368,8 @@ func TestSharingModeHasNoSpacesLine(t *testing.T) {
 }
 
 // What draws the lines asks the access code alone (whose spaces, where a
-// place is, its words) and the store nothing but its layout: no page, list
-// or count is read for one. They aren't free: MarkLabel gathers the user's
+// place is, its words) and the store nothing: no page, list or count is
+// read for one. They aren't free: MarkLabel gathers the user's
 // other spaces anew for each line, and for each private space in its menu.
 // The test reads the source, function by function.
 func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
@@ -378,8 +378,8 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"spacesLink":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip Store.Layout spaceLabels",
-		"spaceLabels": "Access.PlaceAt Access.SpaceLabelTo Store.Layout",
+		"spacesLink":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip spaceLabels",
+		"spaceLabels": "Access.PlaceAt Access.SpaceLabelTo",
 		"privateLink": "Access.HomeURL Access.MarkLabel",
 		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
 	} {

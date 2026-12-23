@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
@@ -26,7 +27,7 @@ import (
 // (mcpPageSlug), and where whether one has couldn't be told.
 func (tl *Tools) pageNow(raw string, user asker.Asker) string {
 	typed := typedSlug(raw)
-	for _, old := range []string{typed, tl.wk.Store.Layout().Slug(typed)} {
+	for _, old := range []string{typed, place.Slug(typed)} {
 		to, ok := tl.wk.Pages.PageMovedTo(&shared.Req{User: user}, old)
 		if !ok {
 			continue

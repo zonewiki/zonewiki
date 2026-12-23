@@ -247,7 +247,7 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 		offer = sv.newPageOfferOf(rq, slug, q)
 	}
 	v := &editView{pageFrame: pageFrame{Slug: slug},
-		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Store.Layout().LinkedFolder(sv.wk.Access.PlaceOf(slug)),
+		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Access.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		LeftDraft: left, PrivateOffer: place.LinkFor(place.FromNowhere(), "", offer.private), OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		OldCopy:   sv.oldCopyNote(rq, q),
@@ -318,7 +318,7 @@ type newPageOffer struct {
 // makes, and the group whose it is (LinkNewTarget, which LinkNewOp points
 // the link by); "" for anything else: the shared page, as before.
 func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group string) {
-	if on == "" || on != sv.wk.Store.Layout().Slug(on) {
+	if on == "" || on != place.Slug(on) {
 		return "", ""
 	}
 	target, group, _ = sv.wk.Pages.LinkNewTarget(rq.User, on, slug)
@@ -342,7 +342,7 @@ func (sv *Server) sharedNewHref(target, on string) string {
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
 // the user may change, links to slug (Did you mean).
 func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
-	if on == "" || on != sv.wk.Store.Layout().Slug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
+	if on == "" || on != place.Slug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
 		return nil
 	}
 	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, sv.wk.Pages.LinksFrom(on), sv.wk.Pages.Kinds)[slug] {
@@ -515,7 +515,7 @@ func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Req
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", sv.wk.Store.Layout().Slug(target)), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", place.Slug(target)), http.StatusSeeOther)
 }
 
 func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

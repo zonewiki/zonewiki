@@ -206,7 +206,7 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // is spaces/dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = typedSlug(raw)
-	for _, slug := range []string{raw, tl.wk.Store.Layout().Slug(raw)} {
+	for _, slug := range []string{raw, place.Slug(raw)} {
 		if slug == "" {
 			continue
 		}
@@ -299,7 +299,7 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 // pageSlug: the slug a page of a name or slug has ("Tickets/BUG 1234" →
 // "tickets/bug-1234"), as typed: "" where it names none.
 func (tl *Tools) pageSlug(raw string) string {
-	slug := tl.wk.Store.Layout().Slug(typedSlug(raw))
+	slug := place.Slug(typedSlug(raw))
 	if slices.Contains(strings.Split(slug, "/"), "") {
 		return ""
 	}
@@ -554,7 +554,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	l := tl.wk.Store.Layout()
 	w := notYoursWordsOf(l)
 	q := strconv.Quote(slug)
-	if l.MainHolds(slug) && !tl.wk.Access.Sees(place.Everyone(), user) {
+	if place.MainHolds(slug) && !tl.wk.Access.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
 			those := "those are "
 			if !allWrite(yours) {
@@ -564,7 +564,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return q + ": " + w.main + " is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
 	}
-	if l.InSpaceFolder(slug) {
+	if place.InSpaceFolder(slug) {
 		if in := tl.yourSpaces(user, false); len(in) > 0 {
 			return q + ": of " + w.spaces + ", only the folders of the spaces you are in are yours to read or write (" +
 				foldersSaid(in) + ")"
@@ -594,8 +594,8 @@ type notYoursWords struct {
 // notYoursWordsOf: NotYours' words under l: the main space's folder, the
 // made spaces' at the wiki's top and the users' in ~/.
 func notYoursWordsOf(l place.StoreLayout) notYoursWords {
-	users, _, _ := strings.Cut(l.UserFolder(""), "/") // the first name of every user's folder
-	return notYoursWords{main: l.MainFolder() + "/", spaces: "the wiki's top", users: users + "/"}
+	users, _, _ := strings.Cut(place.UserFolder(""), "/") // the first name of every user's folder
+	return notYoursWords{main: place.MainFolder() + "/", spaces: "the wiki's top", users: users + "/"}
 }
 
 // yourPrivate: user's Private where it is there for them, as a refusal or
@@ -604,10 +604,9 @@ func notYoursWordsOf(l place.StoreLayout) notYoursWords {
 // which its name says): theirs alone, whose owner goes without saying.
 func (tl *Tools) yourPrivate(user asker.Asker) []reached {
 	var out []reached
-	l := tl.wk.Store.Layout()
 	home := tl.wk.Access.PrivateFolder(user) + "/"
 	for _, p := range tl.wk.Access.PrivatePlaces(user) {
-		if name := l.LinkedFolder(p) + "/"; name == home || !strings.HasPrefix(name, home) {
+		if name := p.LinkedFolder() + "/"; name == home || !strings.HasPrefix(name, home) {
 			out = append(out, reached{name: name, in: liesIn(name), writes: tl.wk.Access.Writes(p, user), private: true})
 		}
 	}
@@ -635,12 +634,11 @@ func ownFoldersSaid(mine []reached) string {
 // what they may do there (reachedAs).
 func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
-	l := tl.wk.Store.Layout()
 	if own {
 		out = tl.yourPrivate(user)
 	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
-		r := tl.reachedAs(user, p, l.LinkedFolder(p)+"/")
+		r := tl.reachedAs(user, p, p.LinkedFolder()+"/")
 		r.in = liesIn(r.name)
 		out = append(out, r)
 	}

@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
@@ -129,7 +130,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	}
 	name := q.Get("space")
 	sp, ok := sv.wk.Access.Space(name)
-	p, in := sv.wk.Access.PlaceAt(sv.wk.Store.Layout().SpaceFolder(name))
+	p, in := sv.wk.Access.PlaceAt(place.SpaceFolder(name))
 	if !ok || sp.Ended || !(in && sv.wk.Access.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
 		return ""
 	}
@@ -249,7 +250,7 @@ func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (m
 	may = sv.wk.Spaces.MayMakePrivateSpace(rq.User)
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
 	for _, sp := range sv.wk.Access.PrivateSpaces(rq.User) {
-		if folder, ok := sv.wk.Store.Layout().PrivateSpaceFolder(rq.User.Name, sp.Name); ok {
+		if folder, ok := place.PrivateSpaceFolder(rq.User.Name, sp.Name); ok {
 			row := privateRow{Space: sp}
 			if found, ok := sv.wk.Pages.FoundFolder(rq, folder); ok && found == folder {
 				row.FolderURL = folderURL(folder)

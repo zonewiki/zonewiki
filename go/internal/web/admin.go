@@ -244,13 +244,13 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	assigned, l := sv.wk.Tasks.AssignedOpen(), sv.wk.Store.Layout()
 	private, err := sv.privateFolders(r)
 	v.PrivateUnread = err != nil
-	v.UsersFolder, _ = l.UsersFolder()
+	v.UsersFolder, _ = place.UsersFolder()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: private[l.UserFolder(name)], PrivateFolder: privateStoresNamed(l, name)}
+			Me: name == me.Name, Private: private[place.UserFolder(name)], PrivateFolder: privateStoresNamed(l, name)}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -388,7 +388,7 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 	done := "remove"
 	if held, err := sv.privateFolders(r); err != nil {
 		done = removedUnread
-	} else if held[sv.wk.Store.Layout().UserFolder(u.Name)] {
+	} else if held[place.UserFolder(u.Name)] {
 		done = removedKept
 	}
 	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
@@ -571,10 +571,10 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 // folders lie in under l (PrivateStoresFolder), else their personal
 // space's: what a removal names, never a private space's own name.
 func privateStoresNamed(l place.StoreLayout, name string) string {
-	if f, ok := l.PrivateStoresFolder(name); ok {
+	if f, ok := place.PrivateStoresFolder(name); ok {
 		return f
 	}
-	return l.UserFolder(name)
+	return place.UserFolder(name)
 }
 
 // privateFolders: the users' folders that hold something

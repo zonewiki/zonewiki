@@ -152,7 +152,7 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	// Each guide is read as the check reads it: the wiki's from all its
 	// files at the top of the main space's folder at once (the wiki's top,
 	// main), a space's from all the spaces' guides.
-	given, main := map[string]bool{}, tl.wk.Store.Layout().MainFolder()
+	given, main := map[string]bool{}, place.MainFolder()
 	wikiReading := tl.wk.Access.WikiGuideReading()
 	var spacesReading *access.GuideReading
 	var found []guide
@@ -197,8 +197,8 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 // folder is the top; from main/ or the page's space's folder, never a
 // folder above it (~, ~/alice), with a repository per space.
 func (tl *Tools) guideFolders(slug string) []string {
-	l, main := tl.wk.Store.Layout(), tl.wk.Store.Layout().MainFolder()
-	own, hasOwn := l.Folder(tl.wk.Access.PlaceOf(slug))
+	main := place.MainFolder()
+	own, hasOwn := tl.wk.Access.PlaceOf(slug).Folder()
 	under := func(folder, top string) bool {
 		return top == "" || folder == top || strings.HasPrefix(folder, top+"/")
 	}
@@ -327,7 +327,7 @@ func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	var lines []string
 	for _, f := range folders[:min(len(folders), guidedShown)] {
 		where := f[0] + "/"
-		if f[0] == tl.wk.Store.Layout().MainFolder() {
+		if f[0] == place.MainFolder() {
 			where = "the whole wiki"
 		}
 		lines = append(lines, "- "+where+": "+f[1])
@@ -405,7 +405,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	// The wiki's guides are those of the main space's folder: the wiki's
 	// top in one repository, main/ with a repository per space.
-	main := tl.wk.Store.Layout().MainFolder()
+	main := place.MainFolder()
 	var slug string
 	switch {
 	case folder == "":
@@ -574,7 +574,7 @@ func rolesNote(roles []reached) string {
 // the main space's folder: wiki-guide in one repository, main/wiki-guide
 // with a repository per space.
 func (tl *Tools) wikiGuideSlug() string {
-	return path.Join(tl.wk.Store.Layout().MainFolder(), access.GuideSlug)
+	return path.Join(place.MainFolder(), access.GuideSlug)
 }
 
 // instructionsFor: base (the server's instructions, with what holds for

@@ -242,7 +242,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 	}
 	notes := "# P\n" // landed, so the store Zonewiki made keeps it
 	wikitest.LandTexts(t, wk, "alice", "notes", map[string]*string{layouttest.Space("garden", "notes.md"): &notes})
-	garden, ok := wk.Access.PlaceAt(place.SpaceStores.SpaceFolder("garden"))
+	garden, ok := wk.Access.PlaceAt(place.SpaceFolder("garden"))
 	if !ok {
 		t.Fatal("no place of the space garden")
 	}

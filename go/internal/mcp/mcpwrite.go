@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -238,7 +239,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	if keepDate {
 		date = tl.wk.Pages.NoteDate(slug)
 	}
-	to := tl.wk.Store.Layout().PromotedSlug(folder, name, date)
+	to := place.PromotedSlug(folder, name, date)
 	yes, err := tl.confirmArg(args, to)
 	if err != nil {
 		return "", err

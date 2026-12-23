@@ -11,7 +11,7 @@ import (
 )
 
 // The doors that take a typed name keep the key of alice's personal space
-// under SpaceStores (place.StoreLayout.Slug): a new page in its folder,
+// under SpaceStores (place.Slug): a new page in its folder,
 // a rename into it and a note moved into a folder of it land under
 // ~/alice/home, not in alice/home.
 func TestSpacedSlugDoorsKeepAPrivateSpacesKey(t *testing.T) {
