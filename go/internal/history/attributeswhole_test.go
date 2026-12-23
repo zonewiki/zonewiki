@@ -20,11 +20,19 @@ func TestAttributesStayWholeWhenAWriteFails(t *testing.T) {
 	dir := os.Getenv("ATTRIBUTES_WHOLE_DIR")
 	if dir != "" {
 		signal.Ignore(syscall.SIGXFSZ)
-		limit := syscall.Rlimit{Cur: 20, Max: 20}
+		var before syscall.Rlimit
+		if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &before); err != nil {
+			t.Fatal(err)
+		}
+		limit := syscall.Rlimit{Cur: 20, Max: before.Max}
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 			t.Fatal(err)
 		}
 		NoDeltaForUploadsIn(dir, place.SpaceStores, "main", false)
+		// Under -cover the test binary writes its counts as it ends.
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &before); err != nil {
+			t.Fatal(err)
+		}
 		return
 	}
 	dir = t.TempDir()
