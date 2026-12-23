@@ -3153,13 +3153,16 @@ def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
     make_list(page, "chores", pin=True)
     page.request.post("/api/tasks", data={"title": "Rake", "list": "chores"})
     page.goto("/tasks?list=chores&view=open&group=none")
-    modal = open_edit(page, "Rake")
+    card(page, "Rake").locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name="Edit…").click()
+    panel = page.get_by_role("complementary", name="Task details")     # beside the list, at this width
     assert page.request.post("/tasks/delete-list", form={"list": "chores"}, max_redirects=0).status == 302
     assert page.request.get("/tasks?list=chores").status == 404
-    modal.locator("#task-edit-list").select_option(label="New list…")
+    panel.locator("#task-edit-list").select_option(label="New list…")
     page.locator("#task-new-list-name").fill("garden")
     page.locator("#task-new-list-create").click()
     expect(page.locator(".list-new-modal")).to_have_count(0)
+    expect(panel.locator("#task-edit-list")).to_have_value("garden")
     pills = page.locator("a.tasks-place[data-place^='list:']")
     expect(pills).to_have_count(1)
     expect(pills).to_have_attribute("data-place", "list:garden")
