@@ -181,9 +181,7 @@
   </footer>
   {{- end}}
   {{- if .Shell.ShowActions}}{{template "action_bar" .Shell}}{{end}}
-  {{- if not .Shell.ModuleLinks}}
   {{template "zone_build" .Shell}}
-  {{- end}}
 </body>
 </html>
 {{end}}

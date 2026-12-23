@@ -73,7 +73,7 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 			{`class="top-updates"`, nav, c.who != "" && c.who != "bob, sharing"},
 			{`class="top-user module-menu-btn"`, foot, c.who != ""},
 			{`class="btn top-signin"`, foot, c.who == ""},
-			{`class="zone-build"`, foot, true},
+			{`class="zone-build"`, after, true},
 		} {
 			if want := map[bool]int{true: 1}[l.has]; strings.Count(l.in, l.class) != want || strings.Count(body, l.class) != want {
 				t.Errorf("%q: %s is %d times in its place, %d on the page, want %d", c.who, l.class, strings.Count(l.in, l.class), strings.Count(body, l.class), want)

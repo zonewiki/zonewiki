@@ -312,7 +312,7 @@ The phone's tab, which only says Spaces, is current for all of these.
 
 The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki; the phone's tab bar is Modules) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
 From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
-At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`), and under it, where the names show, the build (`.zone-build`; elsewhere the `?` dialog has it).
+At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
 Its modules and places are what `moduleLinks` gives and nothing else: once per view, in `page`.
 On `/tasks`, and nowhere else, the task lists stand under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).

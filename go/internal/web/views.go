@@ -912,7 +912,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		}
 		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Store.Cfg.Caps.History
 	}
-	// The build's commit, shown at the sidebar's foot (zone_build): "abc1234 2026-09-26 12:00 +dirty".
+	// The build's commit, shown in the page's corner (zone_build): "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(sv.wk.Store.Cfg.Build); sv.wk.Store.Cfg.Build != "unknown" && len(fields) > 0 {
 		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.Store.Cfg.Build, "+dirty")
 	}

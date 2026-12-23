@@ -121,10 +121,12 @@ def test_mobile_preview_button_only_on_phone(new_page, wiki):
     expect(desktop.locator("#mobile-preview-btn")).to_be_hidden()
 
 
-def test_the_version_is_at_the_foot_of_the_open_sidebar(new_page, wiki):
+def test_the_version_is_in_the_pages_bottom_right_corner(new_page, wiki):
+    """At the window's end on a short page, at the text's end on a long one,
+    so it never lies over anything; before a login too."""
+    wiki.write("main/long", "# Long\n\n" + "\n\n".join(f"Paragraph {i}." for i in range(60)) + "\n")
     page = new_page(viewport={"width": 1440, "height": 800})
-    for url, width, shown in (("/page/main/index", 1440, True), ("/edit/main/index", 1600, True), ("/page/main/index", 1024, True),
-                              ("/page/main/index", 1023, False), ("/page/main/index", 641, False), ("/page/main/index", 390, False)):
+    def corner(url, width, shown):
         page.set_viewport_size({"width": width, "height": 800})
         page.goto(url)
         build = page.locator(".zone-build")
@@ -132,15 +134,19 @@ def test_the_version_is_at_the_foot_of_the_open_sidebar(new_page, wiki):
         expect(build).to_be_visible(visible=shown)
         if shown:
             expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
-            box, user = box_of(build), box_of(page.locator(".top-user"))
-            assert box["x"] >= 0 and box["x"] + box["width"] <= 232 and user["y"] + user["height"] <= box["y"], (box, user)
-            assert 780 < box["y"] + box["height"] <= 800, box
-    # Before a login there is no sidebar: the corner has it, on a big screen.
+            page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+            box, main = box_of(build), page.locator("main").evaluate(
+                "m => Math.max(...[...m.querySelectorAll('.sheet, .page-col, .rail, form')].map(e => e.getBoundingClientRect().bottom))")
+            assert width - 20 < box["x"] + box["width"] <= width and 780 < box["y"] + box["height"] <= 800, box
+            assert main <= box["y"], (main, box)
+            assert horizontal_overflow(page) == 0
+    for url, width, shown in (("/page/main/index", 1440, True), ("/page/main/long", 1440, True), ("/edit/main/long", 1600, True),
+                              ("/tasks", 1280, True), ("/page/main/long", 1024, True),
+                              ("/page/main/index", 1023, False), ("/page/main/index", 390, False)):
+        corner(url, width, shown)
     page.request.post("/logout")
-    for width, shown in ((1440, True), (1200, False)):
-        page.set_viewport_size({"width": width, "height": 800})
-        page.goto("/login")
-        expect(page.locator(".zone-build")).to_be_visible(visible=shown)
+    corner("/login", 1440, True)
+    corner("/login", 1000, False)
 
 
 def test_who_sees_a_page_is_above_its_title_and_changed_beside_its_tags(new_page, wiki):

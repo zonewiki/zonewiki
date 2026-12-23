@@ -55,7 +55,6 @@
 {{- range $shell.ModuleLinks}}{{if and .Menu $shell.User}}
 <button type="button" class="top-user module-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="{{$shell.User}}: account menu" title="{{$shell.User}}"><span aria-hidden="true">{{initial $shell.User}}</span></button>
 {{- end}}{{end}}
-{{template "zone_build" $shell}}
 </nav>
 <div class="sidebar-backdrop" hidden></div>
 {{- template "module_menus" $shell.ModuleLinks}}
@@ -67,8 +66,8 @@
 <div class="remote-badge" title="Remote access enabled">{{template "sign_everyone" "Remote access enabled"}}</div>
 {{- end}}
 
-{{- /* Version and the commit it was built from, quietly, at the sidebar's foot
-    where its names show, in the corner before a login; the full build
+{{- /* Version and the commit it was built from, quietly, in the
+    page's bottom right corner; the full build
     (commit date, +dirty) on hover and in the ? modal. */}}
 {{define "zone_build" -}}
 <div class="zone-build"{{with .Commit}} title="Build {{text $.Build}}"{{end}}>{{.AppName}} {{.Version}}{{with .Commit}} · {{text .}}{{if $.Dirty}}+dirty{{end}}{{end}}</div>

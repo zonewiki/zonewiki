@@ -356,12 +356,10 @@ def test_collapsed_it_is_a_strip_on_every_page_after(page, wiki, new_page):
     button, side = _button(page), page.locator(".sidebar")
     expect(button).to_have_attribute("aria-expanded", "true")
     assert box_of(side)["width"] == WIDE
-    expect(side.locator(".zone-build")).to_be_visible()
     button.click()
     expect(button).to_have_attribute("aria-expanded", "false")
     assert box_of(side)["width"] == STRIP and _nav_cookie(page) == ["1"]
     expect(page.locator(".sidebar-backdrop")).to_be_hidden()
-    expect(side.locator(".zone-build")).to_be_hidden()      # the ? dialog has it
     # The next page is drawn so by the server: with the scripts not there
     # yet, and nothing moves once they are.
     page.route("**/*.js*", lambda route: route.abort())
@@ -412,10 +410,9 @@ def test_opened_over_the_page_it_closes(page, wiki, how):
     page.goto("/page/main/garden")
     expect(_button(page)).to_have_attribute("aria-expanded", "false")
     _opened_over(page)
-    # The names, the account's and the build too, as where it has its room.
+    # The names, the account's too, as where it has its room.
     assert box_of(page.locator(".sidebar .module-label").first)["width"] > 20
     assert page.locator(".top-user").evaluate("el => getComputedStyle(el, '::after').content").startswith(f'"{settings.TEST_USER}"')
-    expect(page.locator(".sidebar .zone-build")).to_be_visible()
     if how == "click":
         # On a link of the page: it isn't followed.
         link = box_of(page.get_by_role("link", name="the beds"))

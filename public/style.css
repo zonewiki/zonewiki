@@ -599,7 +599,7 @@ main {
   .sidebar :is(.sidebar-label, .module-label) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  .top-search-key, .nav-lists, .sidebar .zone-build { display: none; }
+  .top-search-key, .nav-lists { display: none; }
   /* The foot: the initial in its round, or Sign in. */
   .sidebar > :is(.top-user, .top-signin) { margin-top: auto; }
   .sidebar .top-user { padding: 0; border: 0; background: none; font: inherit; }
@@ -659,7 +659,6 @@ main {
   .sidebar .remote-badge { margin: 0; padding-inline: .625rem; }
   /* The name, which the button's label says already. */
   .sidebar .top-user::after { content: attr(title) / ""; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sidebar .zone-build { display: block; position: static; padding: .375rem .625rem 0; font: inherit; font-size: var(--text-xs); white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* ── Side columns ──────────────────────────────────────────────────────────── */
@@ -2293,14 +2292,15 @@ a.page-seen:hover { color: var(--accent); text-decoration: underline; }
   }
   .sc-foot { flex-direction: column; }
 }
-/* Version and commit (zone_build in sidebar.html): the sidebar's foot has them
-   (Sidebar), a page before a login the corner, on big screens. */
+/* Version and commit (zone_build in sidebar.html): the page's bottom right
+   corner, in the room main leaves under its content, so they lie over nothing.
+   The ? dialog has them too. */
+body { position: relative; min-height: 100dvh; }
 .zone-build {
-  position: fixed; left: .75rem; bottom: .6rem; z-index: 1;
-  font: var(--text-xs)/1 "JetBrains Mono", "Fira Code", monospace;
-  color: var(--muted); white-space: nowrap;
+  position: absolute; right: .75rem; bottom: .6rem;
+  font-size: var(--text-xs); line-height: 1; color: var(--muted); white-space: nowrap;
 }
-@media (max-width: 1399px) { body > .zone-build { display: none; } }
+@media (max-width: 1023px) { .zone-build { display: none; } }
 @media print { .zone-build { display: none; } }
 
 .zone-version { margin: 0; font-size: var(--text-xs); text-align: center; font-family: "JetBrains Mono", "Fira Code", monospace; }
