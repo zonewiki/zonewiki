@@ -52,6 +52,11 @@ func TestAWritingToolRefusesAnArgumentItDoesntHave(t *testing.T) {
 			t.Errorf("upload_file with %v: %s, want it run", args, text)
 		}
 	}
+	for name := range ToolTable { // what the server's own instructions ask for with every write
+		if text, refused, ran := unknownArgCall(t, name, map[string]any{"guides": []string{"g"}, "summary": "why", "source": "a mail"}); refused || !ran {
+			t.Errorf("%s with guides, summary and source: %s, want it run", name, text)
+		}
+	}
 	for tool, args := range earlierArgs {
 		for arg, words := range args {
 			if text, refused, ran := unknownArgCall(t, tool, map[string]any{arg: "x"}); !refused || ran || !strings.Contains(text, words) {

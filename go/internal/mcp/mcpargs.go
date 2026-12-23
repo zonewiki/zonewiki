@@ -60,7 +60,7 @@ const createListTakesSpace = "create_task_list takes space (main, private, priva
 // elsewhere. The first such by name, or the words for one an earlier tool
 // list had (earlierArgs). Nil for a tool that only reads, and for an
 // argument that is null (as not given) or a client's own, which begins with
-// "_" (_meta); ViaArg is no client's.
+// "_" (_meta), or one of askedOfEveryWrite; ViaArg is no client's.
 func unknownArgs(tool string, args jsonobj.Obj) error {
 	if ToolTable[tool].Writes == ToolWritesNothing {
 		return nil
@@ -68,7 +68,7 @@ func unknownArgs(tool string, args jsonobj.Obj) error {
 	has := toolArgs(tool)
 	for _, k := range otherArgs(args, has...) {
 		switch words := earlierArgs[tool][k]; {
-		case args.Null(k) || strings.HasPrefix(k, "_"):
+		case args.Null(k) || strings.HasPrefix(k, "_") || slices.Contains(askedOfEveryWrite, k):
 			continue
 		case words != "":
 			return ToolErr(words)
@@ -77,6 +77,15 @@ func unknownArgs(tool string, args jsonobj.Obj) error {
 	}
 	return nil
 }
+
+// askedOfEveryWrite: the arguments the server's own instructions
+// (mcp.go) ask for with every write. A tool that has none of the name
+// passes over it: refused, a client that does as it is told would have
+// to call again, and nothing of the write itself is lost with it. source
+// with them: the message of every write that makes a commit records it
+// (mcpMark), though the definitions name it only where a tool writes
+// text.
+var askedOfEveryWrite = []string{"guides", "summary", "source"}
 
 // toolArgs: the arguments of tool as its definition has them, A–Z.
 func toolArgs(tool string) []string {

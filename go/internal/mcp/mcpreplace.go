@@ -330,18 +330,16 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 
 // inPagesYouMayChange: " in pages you may change" where user reads a page
 // under the folder that they can't change, which hits passes over; ""
-// where they may change all they read there.
-func (tl *Tools) inPagesYouMayChange(user asker.Asker, under string) (string, error) {
+// where they may change all they read there, and where the pages can't be
+// listed: nothing was to be written there.
+func (tl *Tools) inPagesYouMayChange(user asker.Asker, under string) string {
 	seen, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, under))
-	if err != nil {
-		return "", err
-	}
-	if slices.ContainsFunc(seen, func(p pagefiles.PageFile) bool {
+	if err == nil && slices.ContainsFunc(seen, func(p pagefiles.PageFile) bool {
 		return shared.InFolder(p.Slug, under) && !tl.wk.Access.CanWrite(user, p.Slug)
 	}) {
-		return " in pages you may change", nil
+		return " in pages you may change"
 	}
-	return "", nil
+	return ""
 }
 
 // replaceWrites: the pages of hits as ReplacePagesOp writes them, each
@@ -397,11 +395,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		code = " outside code"
 	}
 	if len(hits) == 0 {
-		mine, err := tl.inPagesYouMayChange(user, spec.under)
-		if err != nil {
-			return "", err
-		}
-		return "Nothing" + where + " matches " + strconv.Quote(spec.find) + code + mine + ".", nil
+		return "Nothing" + where + " matches " + strconv.Quote(spec.find) + code + tl.inPagesYouMayChange(user, spec.under) + ".", nil
 	}
 	counted := fmt.Sprintf("%d %s on %d %s", total, history.Plural(total, "occurrence"), len(hits), history.Plural(len(hits), "page"))
 	if spec.dryRun {

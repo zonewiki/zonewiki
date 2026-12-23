@@ -283,7 +283,7 @@ A tool that writes is refused to a viewer and to a connection that only reads.
   `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
   The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an assistant's tool list may be older than the server: `earlierArgs`).
 - **An argument a tool doesn't have** is refused by every tool that writes, by its name and with those the tool takes, before anything is done (`unknownArgs`, from the tools' definitions): dropped without a word, `upload_file` with a `task` put the file where everyone who uses the wiki could open it.
-  One given as null counts as not given, and one that begins with `_` (`_meta`) is the client's own; both pass. A tool that only reads drops it.
+  One given as null counts as not given, and one that begins with `_` (`_meta`) is the client's own; both pass. `guides` and `summary` pass every tool that writes too, dropped where it doesn't take them, as the server's own instructions ask for them with each write, and `source`, which the message of every write that commits records (`askedOfEveryWrite`). A tool that only reads drops it.
 - **A tool failure the model can fix** (bad slug, empty query, text not found) is a result with `isError`, not a protocol error.
   The tasks API's 400s (bad date, empty title, bad interval) come back as tool errors (`RefusalOf` in `callMCPTool`).
 
