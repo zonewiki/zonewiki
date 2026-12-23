@@ -2,6 +2,7 @@ package pages
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 )
@@ -65,6 +66,18 @@ func TestTellsPartOnlyToWhoSeesIt(t *testing.T) {
 	} {
 		if got := cn.tellsPart(access.AsUser(c.user), access.PartUnlisted{Folder: c.folder, Err: errors.New("unread")}); got != c.want {
 			t.Errorf("%q told to %s: %v, want %v", c.folder, c.user, got, c.want)
+		}
+	}
+}
+
+// Two places' failures said as one keep that links are committed but not
+// surely on disk, whichever of them says it.
+func TestMoreLinksLeftKeepsTheUnsynced(t *testing.T) {
+	t.Parallel()
+	left, unsynced := &LinksLeft{err: errors.New("a"), left: true}, &LinksLeft{err: errors.New("b"), unsynced: true}
+	for _, errs := range [][]error{{left, unsynced}, {unsynced, left}} {
+		if got := moreLinksLeft(errs...).Error(); !strings.Contains(got, "check_links") || !strings.Contains(got, "a power cut") {
+			t.Errorf("told %q", got)
 		}
 	}
 }

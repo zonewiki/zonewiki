@@ -598,15 +598,18 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 			before[p] = info
 		}
 	}
+	// The user's own config may ask for a bitmap or for kept packs packed
+	// again: either would have the second repack write the kept ones' objects
+	// once more, and where the repository has alternates git says that it
+	// writes no bitmap, which quiet takes for a failure.
+	args = append(args, "--no-write-bitmap-index")
 	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
 		return res
 	}
 	if res := r.SyncPacks(); res.Code != 0 {
 		return res
 	}
-	// The user's own config may ask for a bitmap or for kept packs packed
-	// again: either would write the kept ones' objects a second time.
-	args = append(args, "-d", "--no-write-bitmap-index", "--no-pack-kept-objects")
+	args = append(args, "-d", "--no-pack-kept-objects")
 	for _, p := range r.packs() {
 		info, err := os.Stat(p)
 		if err != nil {

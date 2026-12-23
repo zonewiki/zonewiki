@@ -333,8 +333,8 @@ var storageReadsToday = map[string]int{
 	"formatreaders.go formatRun.checkReaders":               1, // the settings the stage wrote (SettingsAt), read for the readers check
 	"formatstage.go copyFormatFile":                         2, // the format's stage (P3): a file of a stopped wiki copied into it
 	"formatstage.go createFormatFile":                       1, // a page, its links rewritten, made new in the stage
-	"formatstage.go formatRun.commitLeft":                   1, // the old repository synced whole once P1 has committed (Repo.SyncWhole)
 	"formatstage.go formatRun.commitLeftovers":              1, // P1 writes the exclude rules (history.ExcludeState), as the start does
+	"formatstage.go formatRun.syncOld":                      1, // the old repository synced whole at P1's end (Repo.SyncWhole)
 	"formatstage.go formatRun.walkKeptState":                1, // the old .zone walked: its kept files copied into the stage, sized for the disk check
 	"formatstage.go formatRun.dropEmptied":                  3, // the stage's state/ walked, a folder left empty and its old one listed, then removed
 	"formatstage.go formatRun.stage":                        1, // the old .zone handed to reformat.State (os.DirFS)

@@ -1,10 +1,13 @@
 package pages
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 )
@@ -23,6 +26,29 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	said := stderrOf(t, func() { _, err = cn.KeepPending(ph, path, "main/p") })
 	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
 		t.Errorf("told %v, logged %q", err, said)
+	}
+}
+
+// What a page held is committed first, but its commit can't be synced: the
+// write stops and says that, not that it couldn't be committed.
+func TestPendingPageCommittedUnsyncedIsToldSo(t *testing.T) {
+	storeOnDiskOnly(t, "git's commits")
+	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
+	storetest.GitOn(t, cn.Store)
+	writeTestPage(t, cn, "main/p.md")
+	cn.Store.Cfg.Sync = true
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		if strings.HasSuffix(f.Name(), "/.git/refs/heads") {
+			return errors.New("the disk refuses")
+		}
+		return nil
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	kept, err := cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "main/p.md"), "main/p")
+	if kept || err == nil || !strings.Contains(err.Error(), "main/p has text not in git yet, which, committed first, could still be taken out of the history by a power cut") {
+		t.Errorf("kept %v, told %v", kept, err)
 	}
 }
 

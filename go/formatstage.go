@@ -299,8 +299,10 @@ func (r *formatRun) stageRest(files []string, in reformat.StateIn, at int64, sta
 // commitLeftovers: P1: what is uncommitted in the old repository
 // committed, one commit (commitwords.SavedBeforeFormat), so that its head
 // holds every file the plan lays out; a dry run commits nothing (it
-// stages the files as they are, which are the same). Whether a task file
-// is among them: the first start checks them all then.
+// stages the files as they are, which are the same). Where nothing is, the
+// old repository is synced all the same: a run before may have committed it
+// and failed at the sync. Whether a task file is among them: the first start
+// checks them all then.
 func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 	if err := r.writing(func() error { history.ExcludeState(r.data); return nil }); err != nil { // as the start does before its own: .zone's files never into the history
 		return false, err
@@ -313,8 +315,11 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 		return false, formatStop("state", "%s is left uncommitted and not ignored: .zone's files never go into the history (their exclude rule, which a start writes, is missing)", left[i])
 	}
 	tasks = slices.ContainsFunc(left, tasksyntax.IsTaskFile)
-	if len(left) == 0 || r.dryRun {
+	if r.dryRun {
 		return tasks, nil
+	}
+	if len(left) == 0 {
+		return false, r.writing(r.syncOld)
 	}
 	return tasks, r.writing(func() error { return r.commitLeft(len(left)) })
 }
@@ -332,8 +337,14 @@ func (r *formatRun) commitLeft(n int) error {
 		}
 	}
 	r.committedLeft = true
-	if err := repo.SyncWhole(); err != nil { // a run stopped before the switch leaves this repository the wiki's
-		return formatStop("state", "the commit of the files left uncommitted can't be synced to disk: %v", err)
+	return r.syncOld()
+}
+
+// syncOld: the old repository whole on disk: a run stopped before the
+// switch leaves it the wiki's.
+func (r *formatRun) syncOld() error {
+	if err := (gitrepo.Repo{Dir: r.data, Sync: r.sync}).SyncWhole(); err != nil {
+		return formatStop("state", "the wiki's repository, which holds what was left uncommitted, can't be synced to disk: %v", err)
 	}
 	return nil
 }

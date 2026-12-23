@@ -40,8 +40,9 @@ func pruneSyncLoose(t *testing.T, r Repo) string {
 // before the new packs' names are on disk: where they can't be synced
 // nothing is gone, and the next prune, the disk well, finishes it: what is
 // old and unreachable gone, the young kept in the cruft pack, one pack of
-// the rest, each there when the folder was synced. So too where the user's
-// git config asks for bitmaps and for kept packs packed again.
+// the rest, each the very file that was there when the folder was synced
+// (git may write a pack again under its name). So too where the user's git
+// config asks for bitmaps and for kept packs packed again.
 func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 	r := pruneRepo(t)
 	must(t, r, Call{}, "repack", "-q")
@@ -56,7 +57,7 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 	before, loose := r.packs(), pruneSyncLoose(t, r)
 	broken := errors.New("the disk refuses")
 	answer := broken
-	var synced []string // the packs there at the last sync
+	var synced map[string]os.FileInfo // the packs there at the last sync
 	pruneSyncSeen(t, r, func() error {
 		for _, p := range before {
 			if !slices.Contains(r.packs(), p) {
@@ -66,14 +67,21 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 		if got := pruneSyncLoose(t, r); got != loose {
 			t.Errorf("%s loose objects at the sync, %s before", got, loose)
 		}
-		synced = r.packs()
+		synced = map[string]os.FileInfo{}
+		for _, p := range r.packs() {
+			info, err := os.Stat(p)
+			if err != nil {
+				t.Error(err)
+			}
+			synced[p] = info
+		}
 		return answer
 	})
 	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code == 0 || !strings.Contains(res.Stderr, "can't be synced") {
 		t.Errorf("unsynced: %+v", res)
 	}
 	if got := pruneSyncLoose(t, r); got != loose || synced == nil {
-		t.Errorf("unsynced: %s loose objects left of %s, synced %q", got, loose, synced)
+		t.Errorf("unsynced: %s loose objects left of %s, synced %v", got, loose, synced)
 	}
 	for _, p := range before {
 		if !slices.Contains(r.packs(), p) {
@@ -92,11 +100,35 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 		t.Errorf("packs %q, cruft %q: want one and a cruft pack", left, cruft)
 	}
 	for _, p := range left {
-		if !slices.Contains(synced, p) {
-			t.Errorf("%s was never synced", p)
+		if info, err := os.Stat(p); err != nil || synced[p] == nil || !os.SameFile(synced[p], info) {
+			t.Errorf("%s was never synced, or written again since (%v)", p, err)
 		}
 	}
 	must(t, r, Call{}, "fsck", "--full")
+}
+
+// A prune that syncs gets through where the user's git config asks for
+// bitmaps and the repository borrows objects of another: git says on stderr
+// that it writes no bitmap there, which would stop the prune between its two
+// repacks, one more whole pack left each time.
+func TestPruneUnreachableSyncedWithBitmapsAndAlternates(t *testing.T) {
+	r, other := pruneRepo(t), repo(t)
+	commitFiles(t, other, Call{}, 500, 1)
+	must(t, r, Call{}, "config", "repack.writeBitmaps", "true")
+	alternates := filepath.Join(r.Dir, ".git", "objects", "info", "alternates")
+	if err := os.WriteFile(alternates, []byte(filepath.Join(other.Dir, ".git", "objects")+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	old := pruneLoose(t, r, "old loose\n")
+	pruneAgeAll(t, r)
+	r.Sync = true
+	pruneSyncSeen(t, r, func() error { return nil })
+	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || pruneHas(r, old) {
+		t.Errorf("prune %+v; the old object kept: %v", res, pruneHas(r, old))
+	}
+	if left := r.packs(); len(left) != 1 {
+		t.Errorf("packs %q: want one", left)
+	}
 }
 
 // A packs' folder that can't be looked at (here for a link to itself, which
