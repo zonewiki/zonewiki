@@ -10,6 +10,7 @@ import subprocess
 
 import pytest
 
+from tests.goserver import binary
 from tests.settings import REPO
 from tests.test_js_guards import IMAGE_ESLINT, IMAGE_TSC
 
@@ -152,6 +153,21 @@ def test_the_binary_is_built_with_zones_own_files():
         assert line in build, line
     final = CONTAINERFILE[CONTAINERFILE.rindex("\nFROM "):]
     assert "COPY public/" not in final and "COPY docs/" not in final
+
+
+def test_the_ordinary_build_has_no_fault_point():
+    """The program the tests run, built without a tag as a release is, holds
+    no ZONE_FAULT, the variable of the fault matrix's build that makes a
+    write fail (go/internal/atomicfile/faultpoints.go). The compiler has put
+    together a name written in parts. The spec it carries names it: that
+    file's text is taken out first."""
+    built = binary().read_bytes()
+    assert b"ZONE_DATA" in built   # its strings are read: an empty search finds nothing
+    for spec in (REPO / "docs" / "spec").glob("*.md"):
+        if b"ZONE_FAULT" in (text := spec.read_bytes()):
+            assert text in built, spec
+            built = built.replace(text, b"")
+    assert b"ZONE_FAULT" not in built
 
 
 def test_the_builds_are_sent_only_what_they_copy():
