@@ -26,10 +26,7 @@ import (
 // caller maps a guide's p to Everyone itself before UploadRel or UploadURL.
 //
 // p must be PlaceOf(pageRel), of the very rel resolved (on a move, the
-// page's old rel's place, not the target's): which folders are private
-// spaces is the settings', which this can't read, so a personal p given
-// for a page of one of its user's private spaces is not caught, and
-// resolves in the personal space's uploads (the same user's files).
+// page's old rel's place, not the target's).
 //
 // Refused (ok false), never clamped: a ".." above p's folder, which also
 // keeps a private space's link from its user's personal space; a link
@@ -100,9 +97,7 @@ func uploadLinkParts(href string) ([]string, bool) {
 // place p (the caller's PlaceOf(pageRel)), to name in p's uploads,
 // percent-encoded as UploadURL encodes it: what ResolveUpload reads back
 // as name. ok false where ResolveUpload would refuse it: a name no upload
-// can have, a page not in p's folder, no one's place or a task's. A
-// personal p for a page of its user's private space isn't caught (see
-// ResolveUpload): the link it writes is one the right p refuses.
+// can have, a page not in p's folder, no one's place or a task's.
 func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (string, bool) {
 	inside, ok := pageInPlace(l, p, pageRel)
 	if !ok || !uploadLinkName(name) {

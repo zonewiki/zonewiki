@@ -50,6 +50,8 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 		{place.Place{Kind: place.OfGuide}, "main/wiki-guide", "_assets/x.png", true},
 		{dev, "dev/a", "_assets/x.png", true},
 		{dev, "main/a", "_assets/x.png", false},
+		{dev, "devx/a", "_assets/x.png", false}, // a folder that only begins like dev's
+		{alice, "~/alice/journal/a", "_assets/x.png", false},
 		{alice, "~/alice/home/a", "_assets/x.png", true},
 		{alice, "~/alice/a", "_assets/x.png", false},
 		{place.PlaceOfTask("t1"), "main/a", "_assets/x.png", false},
