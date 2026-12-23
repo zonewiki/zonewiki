@@ -71,3 +71,33 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 		})
 	}
 }
+
+// The start asks it of each space's repository, not of the wiki's folder
+// alone: in a started wiki, main/, its .git, or the repository its .git
+// file names given to another user stops the next start's check, which
+// names what is another's.
+func TestASpacesFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
+	for _, owned := range []string{"main", "main/.git", "main.git"} {
+		t.Run(owned, func(t *testing.T) {
+			st := gitStoreRepo(t)
+			path := filepath.Join(st.Cfg.Data, filepath.FromSlash(owned))
+			if owned == "main.git" { // main/.git a file naming it
+				path = filepath.Join(t.TempDir(), owned)
+				git := filepath.Join(gitStoreMain(st).dir(), ".git")
+				if err := os.Rename(git, path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(git, []byte("gitdir: "+path+"\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.WikiFolderError(); err != nil {
+				t.Fatalf("refused while it is one's own: %v", err)
+			}
+			pinnedOwnerChown(t, path)
+			if err := st.WikiFolderError(); err == nil || !strings.Contains(err.Error(), path+" belongs to another user") {
+				t.Errorf("the start goes on: %v", err)
+			}
+		})
+	}
+}

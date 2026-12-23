@@ -445,7 +445,7 @@ func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("The file", "solo", "other.md", "a, b.md", "c to d.md")
+	commit("The file", "solo", "other.md", "a, b.md", "dev/c to d.md")
 	if err := os.Remove(filepath.Join(st.Cfg.Data, "main", "solo")); err != nil {
 		t.Fatal(err)
 	}
@@ -1322,10 +1322,10 @@ func gitStoreRepo(t *testing.T) *Store {
 // gitUnstartedRepo: a store before its start, its wiki's folder the
 // repository, for the tests of one store's ways that a started wiki
 // doesn't have: TestGitSidePointsTheRemote (a repository per space ignores
-// git-remote), TestLandWritesOneStoreNamesAnything (a message naming
-// another space's path is rewritten there) and two TestPagestore... that
-// ask the whole wiki's history (refused of a repository per space). P8
-// takes it, with them.
+// git-remote) and TestLandWritesOneStoreNamesAnything (a message naming
+// another space's path is rewritten there). Two TestPagestore... ask the
+// whole wiki's history (refused of a repository per space): their rules
+// hold for a started wiki, so they move to main/'s history and stay.
 func gitUnstartedRepo(t *testing.T) *Store {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
