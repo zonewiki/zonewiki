@@ -73,6 +73,10 @@ type Store struct {
 		by           map[storage.StoreKey]*repo
 	}
 
+	// redirects: where the old layout's addresses lead (redirects.go); nil:
+	// nowhere.
+	redirects atomic.Pointer[place.Redirects]
+
 	// unmadeLog: the last refusal unmadePath logged, by store, and the
 	// registry's, by scope ("" or a user); its own lock (unmadeSaid).
 	unmadeLog struct {

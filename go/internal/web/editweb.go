@@ -180,7 +180,9 @@ type editAsked struct {
 // error).
 func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shared.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
-	if sv.refuseNamed(w, r, a.slug) {
+	// An old address leads on only where no page can be made for them: a
+	// new page's name in a space they see is typed here (POST /new).
+	if sv.leadsOnUnnamed(w, r, rq, "edit", a.slug) || sv.refuseNamed(w, r, a.slug) {
 		return nil, false
 	}
 	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {

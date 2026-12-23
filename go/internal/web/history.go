@@ -141,12 +141,16 @@ func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *shared.
 	return !sv.wk.Pages.SeesPast(rq, slug) && sv.refuseFound(w, r, rq, slug)
 }
 
+// answerUnseenPast answers the history of a page the asker finds none of:
+// an old address by where the page is now, a name no page may have, a past
+// they may not read (refusePast). False: go ahead.
+func (sv *Server) answerUnseenPast(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
+	return sv.leadsOnUnnamed(w, r, rq, "history", slug) || sv.refuseUnsafeName(w, slug) || sv.refusePast(w, r, rq, slug)
+}
+
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.refuseUnsafeName(w, slug) {
-		return
-	}
-	if sv.refusePast(w, r, rq, slug) {
+	if sv.answerUnseenPast(w, r, rq, slug) {
 		return
 	}
 	if !sv.wk.Store.Cfg.Caps.History {

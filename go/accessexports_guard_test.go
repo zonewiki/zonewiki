@@ -181,6 +181,9 @@ var accessForDoors = []string{
 	// they can't see answers as one that isn't there; the MCP and web
 	// doors ask it before the store of a name they're handed.
 	"Access.FolderNameFor", "Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameUnjudged", "NameKept",
+	// Where an address from before the wiki's format leads, one rule for
+	// the doors: said only of a page, or a folder with one, the asker sees.
+	"Access.OldFolder", "Access.OldSlug",
 	// Who has My tasks, one rule for the tasks' seed and the doors that
 	// draw My tasks, its links and its views (a viewer has none).
 	"Access.HasMyTasks",

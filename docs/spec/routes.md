@@ -17,7 +17,15 @@ A request for a part of a page (`Sec-Fetch-Dest`: an image, a style, a frame …
 A page's slug is its path from the wiki's folder: the key of its space, then its place in it (`place.StoreOf` reads the key from the slug).
 Each space is a folder and a repository of its own (Each space its own repository in `docs/spec/deployment.md`), so the main space's pages are `main/<name>`, a made space's `<space>/<name>`, a user's personal space's `~/<user>/home/<name>` and a private space's `~/<user>/<name>/<page>`; the routes below spell them as `<slug>` and take them from `/page/` on.
 The main space's home is `/page/main/index`.
-Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4, and answer as a page that isn't there (no redirect from them is built yet).
+Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4.
+On a wiki that `zonewiki format` moved, such an address, in a bookmark or a link from outside, leads to where the page is now: a 302 to the same door with the query kept, for a GET (or HEAD) of `/page/`, `/edit/`, `/history/` and `/folder/` (`TestAnOldAddressLeadsToThePageNow`; on a wiki really formatted `test_format_whole_wiki`).
+The one source is the table the format wrote, `.zone/redirects`, read when the server starts and kept for good (`TestTakeFolderReadsTheRedirects`); an address it has no rule for leads nowhere, and with a table that can't be read none does: the log says so and the wiki starts (`TestADamagedRedirectTableLeadsNowhere`).
+A page now at the address wins, and so does the offer to bring back one deleted there (`TestADeletedPageWinsOverAnOldAddress`); where the view would only offer to make a page, the redirect wins, while `/edit/` of a name in a space the asker sees always opens the editor, as New page leads there.
+It leads only to a page that is there, or a folder with a page in it, and only an asker who sees it (`Access.OldSlug`, `Access.OldFolder`, `TestOldSlugLeadsToAPageSeenAndThere`, `TestOldSlugLeadsNoOneToWhatTheyDontSee`): anyone else, and sharing mode for a page not for sharing, gets the answer of an address where nothing ever was, whether the page is there or not (`TestAnOldAddressTellsNothingOfAPageNotSeen`).
+A request that must sign in first does so, and comes back to the old address.
+No write follows an old address (`TestAWriteToAnOldAddressLeadsNowhere`), nor do `/revision/`, `/diff/` and the page preview.
+Once a space is deleted for good its old addresses lead nowhere, also when a new space takes its name (`TestBlockSpaceRedirectsBlocksTheTableInMemory`).
+An export doesn't take the table along, so on a wiki imported from one no old address leads on.
 The routes of the Spaces page (`/spaces/<space>/…`), the uploads' addresses and the pages the server makes (`/private`, `/groups/<group>`) keep their addresses.
 
 ### Slugs that name no page

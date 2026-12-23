@@ -80,9 +80,15 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 
 // BlockSpaceRedirects: the rules of the redirect table that lead to the
 // space key made blocking ones (place.BlockRedirects), the other lines as
-// they are. A table that isn't one is an error and stays. Called with the
+// they are. A table that isn't one is an error and stays; the table in
+// memory (MovedTo) blocks them whatever the file's write says, so an old
+// address never leads into the next space of the name. Called with the
 // page lock held: nothing else writes the table while the wiki runs.
 func (st *Store) BlockSpaceRedirects(key storage.StoreKey) error {
+	if table := st.redirects.Load(); table != nil {
+		blocked := table.Blocked(string(key))
+		st.redirects.Store(&blocked)
+	}
 	path := st.StatePath(place.RedirectsName)
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

@@ -125,10 +125,28 @@ def wiki(monkeypatch, tmp_path_factory):
     return w
 
 
+def format_old_address(c, name, old, new, reads):
+    """The page's address in format 3 (old), asked of the server on the
+    formatted wiki by who reads it or doesn't."""
+    for door, was, now in (("page", old, new), ("folder", old.rpartition("/")[0], new.rpartition("/")[0])):
+        if not was:
+            continue   # the main space's top: /folder/ is its address still
+        resp = c.get(f"/{door}/{was}?a=1", headers=HOST)
+        if reads:
+            assert (resp.status_code, resp.headers["Location"]) == (302, f"/{door}/{now}?a=1"), (name, was)
+        else:
+            never = c.get(f"/{door}/{was}-never?a=1", headers=HOST)
+            assert resp.status_code in (400, 404) and "Location" not in resp.headers, (name, was, resp.status_code)
+            assert (resp.status_code, resp.get_data()) == (
+                never.status_code, never.get_data().replace(b"-never", b"")), (name, was)   # a refusal may quote the name typed
+
+
 def format_seen(log):
     """Who opens each page of the formatted wiki, asked of the server on
     it, by the page's path in format 3 (as READERS); a page that doesn't
-    open answers 404, telling no one that it is there."""
+    open answers 404, telling no one that it is there. The page's address
+    in format 3, and its folder's, lead a reader to the new one, and
+    answer anyone else as one where nothing ever was."""
     seen = {}
     with GoClient(log) as c:
         c.live.ensure()
@@ -140,6 +158,7 @@ def format_seen(log):
                 if resp.status_code == 200:
                     assert f"<h1>{text.splitlines()[0].removeprefix('# ')}</h1>" in resp.get_data(as_text=True), new
                     seen.setdefault(rel, set()).add(name)
+                format_old_address(c, name, rel.removesuffix(".md"), new.removesuffix(".md"), resp.status_code == 200)
     return seen
 
 

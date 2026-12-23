@@ -60,7 +60,8 @@ type folderPageRow struct{ Slug, Title, Summary, Edited string }
 // folderPage: GET /folder/<path>: the folder's subfolders, each with how
 // many pages its asker finds in it, then its pages (its index first),
 // by name or by last edit (?sort=edited), and New page here where they
-// write. A folder they find nothing in answers as one that isn't: 404;
+// write. A folder they find nothing in answers as one that isn't: 404, or,
+// at an address from before the wiki's format, by where it is now;
 // where what they see there couldn't all be listed, an error (not in
 // sharing mode, which would tell of a folder it hides).
 func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +73,10 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		// Or its pages couldn't be listed, of the places they see alone.
 		if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
 			serverError(w, r, err)
+			return
+		}
+		if to, ok := sv.wk.Pages.FolderMovedTo(rq, folder); ok {
+			redirectOld(w, r, "folder", to)
 			return
 		}
 		http.NotFound(w, r)

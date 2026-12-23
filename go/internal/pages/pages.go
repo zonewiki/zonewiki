@@ -195,6 +195,20 @@ func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
 	return rq != nil && (!pg.CanFind(rq.User, slug) || rq.Sharing && pg.IsNoshare(slug))
 }
 
+// PageMovedTo: where the page of the address slug, one of before the wiki's
+// format, is now (Access.OldSlug), as rq may open it: not one its sharing
+// mode hides, which its place wouldn't tell (refusePage's rule: the wiki's
+// guide is every user's to read).
+func (pg *Pages) PageMovedTo(rq *shared.Req, slug string) (string, bool) {
+	return pg.Access.OldSlug(rq.User, slug, func(to string) bool { return rq.Sharing && pg.IsNoshare(to) })
+}
+
+// FolderMovedTo: PageMovedTo for the address of a folder's view, which shows what
+// rq finds in it (HiddenPage).
+func (pg *Pages) FolderMovedTo(rq *shared.Req, folder string) (string, bool) {
+	return pg.Access.OldFolder(rq.User, folder, func(to string) bool { return pg.HiddenPage(rq, to) })
+}
+
 // inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
 // folders alone), both folded as PlaceOf folds a folder's name
 // (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/

@@ -37,7 +37,8 @@ import (
 // table refusing (errTaking) with gen bumped, in one step: a scan reads
 // the folder and gen together (one of the folder before writes nothing),
 // and no reader sees the new folder with the old table while its files
-// are read.
+// are read. The redirect table of a folder in SpaceStores is read here too,
+// this once (readRedirects).
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.pageStore.Lock()
 	st.dropPagesLocked()
@@ -47,7 +48,11 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	st.repos.gen++
 	st.repos.Unlock()
 	st.pageStore.Unlock()
+	st.redirects.Store(nil)
 	layout, err := st.folderLayout()
+	if err == nil && layout == place.SpaceStores {
+		st.readRedirects()
+	}
 	if err == nil && openStore != nil {
 		// A store that keeps a wiki whole: its one store "" on the new
 		// paths (StoreOf), no scan, as no folder is a store.

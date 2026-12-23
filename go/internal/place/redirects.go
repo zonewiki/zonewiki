@@ -1,5 +1,6 @@
 // The redirect table: where a folder of the old layout went, written by
-// the format (reformat.State) and read here, not yet by anything else.
+// the format (reformat.State) and read here, for the store that keeps it
+// (Store.MovedTo).
 
 package place
 
@@ -103,6 +104,21 @@ func (r Redirects) To(slug string) (string, bool) {
 // spaces folder, where what the old layout read as no one's lies.
 func RedirectsSpacesBlock() string { return RedirectsLine(SpacesDir, "") }
 
+// leadsInto: the new folder to is the store's folder key, or in it.
+func leadsInto(to, key string) bool { return to == key || strings.HasPrefix(to, key+"/") }
+
+// Blocked: the table with every rule that leads into the store's folder
+// key a blocking one, as BlockRedirects makes them in the file.
+func (r Redirects) Blocked(key string) Redirects {
+	rules := slices.Clone(r.rules)
+	for i := range rules {
+		if leadsInto(rules[i].to, key) {
+			rules[i].to = ""
+		}
+	}
+	return Redirects{rules}
+}
+
 // BlockRedirects: the table b with every rule that leads to the store's
 // folder key, or into it, made a blocking one, every other line as it is:
 // the space there is deleted for good. Never taken out: the shorter rule
@@ -116,7 +132,7 @@ func BlockRedirects(b []byte, key string) (out []byte, changed bool, err error) 
 	var text strings.Builder
 	for line := range strings.Lines(string(b)) {
 		old, to, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
-		if to == key || strings.HasPrefix(to, key+"/") {
+		if leadsInto(to, key) {
 			line, changed = RedirectsLine(old, ""), true
 		}
 		text.WriteString(line)
