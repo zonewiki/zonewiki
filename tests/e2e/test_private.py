@@ -86,25 +86,25 @@ def test_settings_are_tabs_of_each_other(alice, wiki):
     alice.get_by_role("menuitem", name="Settings").click()
     alice.wait_for_url("**/assistant")
     tabs = alice.get_by_role("navigation", name="Settings").get_by_role("link")
-    expect(tabs).to_have_text(["Assistant", "Password", "Groups", "Spaces"])
+    expect(tabs).to_have_text(["Assistant", "Password", "Appearance", "Groups", "Spaces"])
     expect(tabs.nth(0)).to_have_attribute("aria-current", "page")
     # The row is above the heading, inside the sheet.
     row, h1, sheet = box_of(alice.locator(".settings-tabs")), box_of(alice.locator("h1")), box_of(alice.locator(".sheet"))
     assert sheet["y"] < row["y"] and row["y"] + row["height"] <= h1["y"]
-    tabs.nth(2).click()
+    tabs.nth(3).click()
     alice.wait_for_url("**/groups")
     expect(alice.locator("h1")).to_have_text("Groups")
-    expect(tabs.nth(2)).to_have_attribute("aria-current", "page")
+    expect(tabs.nth(3)).to_have_attribute("aria-current", "page")
     tabs.nth(1).click()
     alice.wait_for_url("**/password")
     expect(alice.locator("h1")).to_have_text("Change your password")
     alice.go_back()
     alice.wait_for_url("**/groups")
-    # On a phone's width the four tabs stay on one line, inside the page.
+    # On a phone's width the tabs stay on one line, which scrolls to the open one.
     alice.set_viewport_size({"width": 360, "height": 740})
-    boxes = [box_of(tabs.nth(i)) for i in range(4)]
+    boxes = [box_of(tabs.nth(i)) for i in range(5)]
     assert len({round(b["y"]) for b in boxes}) == 1
-    assert boxes[0]["x"] >= 0 and boxes[3]["x"] + boxes[3]["width"] <= 360
+    assert boxes[3]["x"] >= 0 and boxes[3]["x"] + boxes[3]["width"] <= 360
     assert alice.evaluate("document.documentElement.scrollWidth") <= 360
 
 
