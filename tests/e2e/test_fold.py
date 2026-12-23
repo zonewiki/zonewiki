@@ -53,7 +53,7 @@ def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
     expect(one).to_have_attribute("aria-expanded", "false")
     # A wavy line under a folded heading, and no straight one.
     header = page.locator("article .section-header", has=page.locator("#one"))
-    expect(header).to_have_css("border-bottom-width", "0px")
+    expect(header).to_have_css("border-bottom-color", "rgba(0, 0, 0, 0)")
     assert "svg" in header.evaluate("h => getComputedStyle(h, '::after').maskImage")
     expect(page.get_by_text("First text.")).to_be_hidden()
     expect(page.locator("article #detail")).to_be_hidden()        # its ### too

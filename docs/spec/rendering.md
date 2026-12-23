@@ -1090,7 +1090,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is 16px / 1.6 on every screen and on paper, set in one rule; its lists, quotes and callouts set no size of their own.
   `.page-content` without `data-rendered` is around other views' content too, and a task list in a page has the tasks' 14px.
 - Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6.
-- Headings in pages: `#` 30px, `##` 22px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size and space set sections apart, there are no rules under headings.
+- Headings in pages: `#` 30px, `##` 22px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size, space and a thin line (`--border`) under each `##` set sections apart; other headings have none, nor a slide's, and a folded section has its wavy line in its place.
 - Tables: 14px, the header row a step smaller and muted; lines only under rows.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.

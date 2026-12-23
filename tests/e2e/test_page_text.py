@@ -1,6 +1,6 @@
 """How a page's text looks (Page text in docs/spec/rendering.md): its size
 in the page, the visual editor, the preview and the markdown field, on a
-phone and from 641px; headings by size, without rules; the sheet's and the
+phone and from 641px; headings by size, a line under each ##; the sheet's and the
 text's width beside the side columns; a callout's word, icon and frame on a
 screen, on paper and in forced colours; a slide's own scale."""
 
@@ -76,15 +76,16 @@ def test_a_pages_text_has_one_size_in_the_page_and_the_editors(new_page, wiki, w
 
 
 @pytest.mark.parametrize("width", [390, 1440])
-def test_headings_stand_out_by_size_without_rules(new_page, wiki, width):
+def test_headings_stand_out_by_size_and_a_section_by_its_line(new_page, wiki, width):
     wiki.write("main/garden", TEXT)
     page = new_page(viewport={"width": width, "height": 900})
     page.goto("/page/main/garden")
     for selector, size in ((".page-header h1", "30px"), ("article h1", "30px"), ("article h2", "22px"), ("article h3", "18px"),
                            ("article h4", "16px"), ("article h5", "14px"), ("article h6", "14px")):
         assert text_style(page, selector, "fontSize", "fontWeight", "borderBottomWidth") == [size, "600", "0px"], selector
-    for wrapper in (".page-header", ".section-header-h2", ".section-header-h3"):
-        assert text_style(page, wrapper, "borderBottomWidth") == ["0px"], wrapper
+    # A section's line is its header's, so it passes under the pencil.
+    for wrapper, line in ((".page-header", "0px"), (".section-header-h2", "1px"), (".section-header-h3", "0px")):
+        assert text_style(page, wrapper, "borderBottomWidth") == [line], wrapper
     assert text_style(page, "article td", "fontSize") == ["14px"]
     assert text_style(page, "article th", "fontSize") == ["13px"]
     assert text_style(page, "article pre code", "fontSize") == ["14px"]

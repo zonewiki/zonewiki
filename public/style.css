@@ -1139,7 +1139,7 @@ a.page-watched { white-space: normal; overflow-wrap: anywhere; } /* the folder's
   margin-top: 2rem; padding-top: .75rem; border-top: 1px solid var(--border);
   font-size: var(--text-s); color: var(--muted); overflow-wrap: anywhere;
 }
-.page-content .page-sources h2 { font-size: var(--text-s); font-weight: 600; margin: 0 0 .35rem; }
+.page-content .page-sources h2 { font-size: var(--text-s); font-weight: 600; margin: 0 0 .35rem; padding: 0; border: 0; }
 .page-sources ul { margin: 0; }
 .page-tag { text-decoration: none; }
 /* In the meta row: the row's size, the first tag's word (not the ground it
@@ -1198,10 +1198,10 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 .help-content img { max-width: 100%; height: auto; }
 .help-pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .help-pager .help-next { margin-left: auto; text-align: right; color: var(--link); }
-/* Sections stand apart by size and space, without rules. */
+/* Sections stand apart by size, space and a thin line under each one's heading. */
 .page-content :is(h1, h2, h3) { font-family: var(--serif); font-weight: 600; }
 .page-content h1 { font-size: var(--text-xxl); line-height: 1.15; letter-spacing: -.01em; margin: 3rem 0 1rem; }
-.page-content h2 { font-size: 1.375rem; line-height: 1.25; margin: 2.5rem 0 .75rem; }
+.page-content h2 { font-size: 1.375rem; line-height: 1.25; margin: 2.5rem 0 .75rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
 .page-content h3 { font-size: var(--text-l); line-height: 1.3; margin: 1.75rem 0 .5rem; width: fit-content; }
 .page-content :is(h4, h5, h6) { font-size: var(--text-m); font-weight: 600; margin: 1.25rem 0 .4rem; }
 .page-content :is(h5, h6) { font-size: var(--text-s); color: var(--muted); }
@@ -1213,10 +1213,10 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
   justify-content: space-between;
   gap: .5rem;
 }
-/* The wrapper has the heading's margins. */
-.section-header-h2 { margin: 2.5rem 0 .75rem; }
+/* The wrapper has the heading's margins, and its line, which passes under the pencil. */
+.section-header-h2 { margin: 2.5rem 0 .75rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
 .section-header-h3 { margin: 1.75rem 0 .5rem; }
-.section-header > :is(h2, h3) { margin: 0; }
+.section-header > :is(h2, h3) { margin: 0; padding: 0; border: 0; }
 /* A section's ✎ is always shown, muted, so a phone has it without a tap
    on the heading first. The icon is the stylesheet's, the link's name its
    aria-label. */
@@ -1278,15 +1278,17 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 }
 .section-fold svg { width: max(.875rem, .6em); height: max(.875rem, .6em); }
 .section-folded .section-fold { rotate: -90deg; }
-/* A folded section's heading: a wavy line under it (under the header of a
-   ##, the heading of a ###), so it shows that more is there. */
+/* A folded section's heading: a wavy line under it (in place of the line of a
+   ##'s header, under the heading of a ###), so it shows that more is there. */
+.section-header-h2.section-folded { --wave: -.5px; border-bottom-color: transparent; }
+.section-folded > h3 { --wave: -5px; }   /* the wave's middle, from the box's bottom */
 .section-header-h2.section-folded, .section-folded > h3 { position: relative; }
 .section-folded.section-header-h2::after, .section-folded > h3::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -8px;
+  bottom: calc(var(--wave) - 3px);
   height: 6px;
   background: color-mix(in srgb, var(--muted) 70%, var(--border));
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3q3-3 6 0t6 0' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
@@ -1311,7 +1313,7 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
   display: block;
   position: absolute;
   left: 50%;
-  bottom: -5px;                      /* the wave's middle */
+  bottom: var(--wave);
   translate: -50% 50%;
   z-index: 1;                        /* over the wave (::after) */
   padding: 0 .5rem;
@@ -3743,7 +3745,7 @@ main > .sheet > h2.changes-day {
 .slide-body h1, .slide-body h2, .slide-body h3 {
   /* Each starts a slide, so each is its title. */
   font-size: 1.8em;
-  margin: 2rem 0 1.75rem;
+  margin: 2rem 0 1.75rem; padding: 0; border: 0;
   letter-spacing: -.015em;
   line-height: 1.15;
 }
@@ -4112,7 +4114,7 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
    Mark read); under them what was written. With nothing new, one line. */
 .updates-section { margin-top: 1.5rem; }
 .updates-section[hidden], .updates-clear[hidden], .updates-more[hidden], .updates-unread[hidden], .updates-count[hidden] { display: none; }
-.updates-section > h2 { margin: 0 0 .15rem; font-size: var(--text-l); }
+.updates-section > h2 { margin: 0 0 .15rem; padding: 0; border: 0; font-size: var(--text-l); }
 .updates-count {
   display: inline-block; min-width: 1.35em; margin-left: .3rem; padding: 0 .35em; border-radius: var(--radius-round);
   color: var(--muted); vertical-align: .12em; text-align: center;
