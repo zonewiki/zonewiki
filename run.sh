@@ -225,6 +225,15 @@ in_image() {
   # CI (GitHub's and Forgejo's set it) goes in only where it is set: a test
   # that skips on an old git fails instead under CI, whose image has a new one.
   [[ -z "${CI:-}" ]] || opts+=(-e "CI=$CI")
+  # /tmp in memory: the tests make and delete many small wikis there, and
+  # on the container's overlay they went to the disk (one package of Go
+  # tests: 1.27 GB, in memory 19 MB; 2026-12-08). In CI too: there the
+  # tests waited for the disk's syncs, 43 GB written, the processors 90 %
+  # idle, and packages that write took over 15 times as long as in memory
+  # (2026-12-23). It counts as memory: a full
+  # ./run.sh test peaked at 3.4 GB of the 8 GB cap (Go's tests and pytest
+  # still one after the other, 2026-12-09).
+  local tmp=(--tmpfs /tmp:rw,exec,size=8g)
   if [[ -n "$ZONE_COPY_REPO" ]]; then
     local c
     if [[ -n "${GITHUB_RUN_ID:-}" ]]; then
@@ -238,23 +247,17 @@ in_image() {
       fi
       opts+=(--label "zonewiki-ci-run=$repo$GITHUB_RUN_ID")
     fi
-    c=$($ENGINE create "${opts[@]}" -w /repo "$image" "$@")
+    c=$($ENGINE create "${tmp[@]}" "${opts[@]}" -w /repo "$image" "$@")
     trap "$ENGINE rm -f -v $c >/dev/null" EXIT
     $ENGINE cp ./. "$c:/repo"
     $ENGINE start -a "$c"
   else
-    # /tmp in memory: the tests make and delete many small wikis there, and
-    # on the container's overlay they went to the SSD (one package of Go
-    # tests: 1.27 GB, in memory 19 MB; 2026-12-08). Not in CI (a copy): its
-    # runner has little memory, and its disk is no one's SSD. It counts as
-    # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap (Go's
-    # tests and pytest still one after the other).
     # The test lock (test_lock, fd 9) goes to the engine too: its conmon
     # holds it as long as the container runs, so a run.sh killed meanwhile
     # (a tool's timeout, Ctrl+C) doesn't free it for the next run while its
     # tests go on (podman, 2026-12-15: held after kill -9, free once the
     # container ended; podman's pause process doesn't keep it).
-    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
+    $ENGINE run --rm "${tmp[@]}" "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
   fi
 }
 
@@ -497,7 +500,7 @@ case "${1:-up}" in
     # 375 s for both, 16 threads, 2026-12-09). Go's output is held back and
     # shown after pytest's, so a run killed from outside shows none of it.
     # In CI (GitHub's and Forgejo's set CI; Forgejo's runs a copy) one after
-    # the other: its runners have few threads and little memory.
+    # the other: both at once need more memory than its runners can spare.
     together=
     if [[ -z "$ZONE_COPY_REPO" && -z "${CI:-}" ]] && (( $(nproc 2>/dev/null || echo 1) >= 8 )); then
       together=1
