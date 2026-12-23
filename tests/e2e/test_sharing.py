@@ -322,12 +322,13 @@ def completes_unnamed(page, field, sharing):
     of each but the hidden one's."""
     metas = {}
     for title in ("Write letter", "Buy milk"):
+        field.fill("")
         field.press_sequentially("[[task:" + title[:5])
         item = page.locator(".wikilink-ac-item", has_text=title)
         expect(item).to_be_visible()
         metas[title] = item.locator(".wikilink-ac-meta").inner_text()
-        page.keyboard.press("Escape")
-        field.press_sequentially("]] ")
+        field.fill("")
+        expect(item).to_be_hidden()
     assert metas == {"Write letter": "(hidden)" if sharing else "layoffs", "Buy milk": "shop"}
 
 
