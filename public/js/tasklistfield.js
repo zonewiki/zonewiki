@@ -48,7 +48,6 @@ const NEW_LIST = '/new';   // no list's ref: a name has no slash
 function fillLists(task, ref) {
   const sel = app.listSelect, opened = app.lastOpening();
   if (!sel) return;
-  opened.task = task || null;
   const shared = !!task && !task.private;   // a shared task: no private list
   const inbox = new Option((app.inboxPrivate ? '🔒 ' : '') + 'Inbox', '');
   // The Inbox is its user's alone: no place for a shared task.
@@ -74,7 +73,7 @@ function fillLists(task, ref) {
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';
-  opened.listWas = opened.listAtOpen = sel.value;
+  opened.listWas = sel.value;
   app.showField('list', app.listChoices.length > 0 || unknown);
 }
 // The opening's List: the task's, or where a new one starts (opts.list, else
@@ -82,10 +81,16 @@ function fillLists(task, ref) {
 function startList(task, opts) {
   const opened = app.lastOpening();
   fillLists(task, task ? task.list || '' : opts && 'list' in opts ? opts.list || '' : app.newTaskList());
-  opened.privateWas = !!task && !!task.private;
   syncListNote();
   // Nobody chose the Inbox of a new task that starts there.
   opened.autoInbox = !task && app.inboxPrivate && !!app.listSelect && app.listSelect.value === '';
+}
+// The opening's task was saved: the field offers what it can go to from where
+// it is now, its choice as it stands.
+function relist() {
+  if (app.listSelect) fillLists(app.lastOpening().task, app.listSelect.value);
+  app.syncAssigneeField();
+  app.syncTarget();
 }
 // The list the edited task is going to where that is not where it is: a
 // new task's (the Inbox, '', where the dialog has no list field), one the
@@ -324,5 +329,5 @@ function refuseList(why) {
   app.listSelect.reportValidity();
 }
 
-return { startList, fillLists, syncListNote, syncTarget, refuseList, discussing };
+return { startList, fillLists, relist, syncListNote, syncTarget, refuseList, discussing };
 }

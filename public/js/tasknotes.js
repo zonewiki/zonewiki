@@ -29,21 +29,27 @@ function drawNotes(rendered) {
   highlightIn(notesPreview);
   renderFigures(notesPreview);
 }
+// The text as the server renders it: { html, marks (where its boxes are in the
+// text) }, null when it refused.
+async function renderNotes(text) {
+  const res = await fetch('/api/render-notes', {
+    // From the edited task's space (its id), or the space of the list it
+    // is going to (a new task's, one whose list was changed: listGoing).
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''],
+      note_lists: [app.listGoing?.() ?? null] }),
+  });
+  const got = res.ok ? await res.json() : null;
+  return got && { html: got.notes[0], marks: got.marks?.[0] || [] };
+}
 async function fetchNotesPreview() {
-  const text = notesSurface.getText().trim();
+  const text = notesSurface.getText().trim(), mine = app.lastOpening();
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
   try {
-    const res = await fetch('/api/render-notes', {
-      // From the edited task's space (its id), or the space of the list it
-      // is going to (a new task's, one whose list was changed: listGoing).
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''],
-        note_lists: [app.listGoing?.() ?? null] }),
-    });
-    if (res.ok && notesSurface.getText().trim() === text) {
-      const got = await res.json();
-      drawNotes(got.notes[0]);
-      notesPreview.zoneMarks = { text, marks: got.marks?.[0] || [] };   // where its boxes are in the text
+    const got = await renderNotes(text);
+    if (got && app.lastOpening() === mine && notesSurface.getText().trim() === text) {
+      drawNotes(got.html);
+      notesPreview.zoneMarks = { text, marks: got.marks };
     }
   } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
 }
@@ -55,7 +61,8 @@ app.taskTextPage = () => {
   // listGoing: null while the List field names the task's own list; the
   // list it names otherwise, whose space ("store") the text is from.
   const going = app.listGoing?.() ?? null;
-  return taskTextPage(id ? app.st.tasks.find(t => t.id === id) : null, app.appEl?.dataset.privateFolder, app.editPrivate(),
+  // (Gone from the list while its form is open: as it was last taken in.)
+  return taskTextPage(id ? app.st.tasks.find(t => t.id === id) || app.lastOpening().task : null, app.appEl?.dataset.privateFolder, app.editPrivate(),
     going !== null, app.listChoices?.find(l => l.ref === going)?.store);
 };
 // Another list, another space its links resolve from: shown again.
@@ -76,8 +83,10 @@ function setNotesPreview(show, focus = true) {
   if (show) { notesPreview.innerHTML = ''; fetchNotesPreview(); if (focus) notesPreview.focus({ preventScroll: true }); }
   else { fitNotes(); if (focus) notesSurface.focus(); }
 }
-// The description of a task only read, from the same HTML as its card's: kept
-// per text and asked for once, so j/k down a list asks for nothing again.
+// The description drawn as the form opens (one only read, and the panel's),
+// from the same HTML as its card's: kept per text and asked for once, so j/k
+// down a list asks for nothing again. Where its boxes are in the text is
+// asked for when one is ticked.
 async function showNotes(task) {
   const text = textOf(task, task.description), mine = app.lastOpening();
   const have = () => renderedHtml.notes.get(textKey(text));
@@ -86,7 +95,7 @@ async function showNotes(task) {
   if (have() === undefined) {
     notesPreview.innerHTML = '';
     await renderTexts({ notes: [text] });
-    if (app.opening() !== mine) return;
+    if (app.opening() !== mine || !previewing()) return;
   }
   drawNotes(have() ?? plainHtml(task.description));
 }
@@ -101,13 +110,20 @@ notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.d
 notesPreview?.addEventListener('change', async e => {
   if (!e.target.matches('.task-list-item-checkbox')) return;
   const idx = [...notesPreview.querySelectorAll('.task-list-item-checkbox')].indexOf(e.target);
-  const value = notesSurface.getText(), shown = notesPreview.zoneMarks;
-  if (!shown || shown.text !== value.trim()) { e.target.checked = !e.target.checked; return; }
+  const value = notesSurface.getText(), mine = app.opening();
+  let shown = notesPreview.zoneMarks;
+  if (!shown) {
+    const got = await renderNotes(value.trim()).catch(() => null);
+    if (app.opening() !== mine) return;
+    shown = got && { text: value.trim(), marks: got.marks };
+  }
+  if (!shown || shown.text !== notesSurface.getText().trim()) { e.target.checked = !e.target.checked; return; }
   // The preview's text is the field's trimmed: its marks count from there.
   const lead = value.length - value.trimStart().length;
   notesSurface.setText(toggleCheckboxText(value, lead + shown.marks[idx]));
+  app.syncPanel();
   await fetchNotesPreview();
-  notesPreview.focus({ preventScroll: true });
+  if (app.opening() === mine && previewing()) notesPreview.focus({ preventScroll: true });
 });
 // Tab goes from field to field (Title, Description, Tags, the dates …):
 // the formatting bar's buttons are a click or Ctrl+B/I/K away, not a Tab.
@@ -126,11 +142,17 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // it makes the task under an id of its own: the answer's is the task's).
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (app.lastOpening().newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
+// What an upload into one of the form's fields goes by: the task it is for and
+// the opening it began in (js/mdedit.js).
+const formUploads = {
+  task: uploadTask, opening: () => app.opening(), ended: mine => app.whyEnded(mine),
+  mayFocus: () => app.lastOpening().host.mayFocus(), onUpload: () => app.syncPanel(),
+};
 if (app.descTextarea) {
   // page: what the link completion offers and how it writes it (a private
   // task: private pages too; from the task's space: taskTextPage).
   notesSurface = markdownSurface(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
-                                 tabIndents: false, page: () => app.taskTextPage(), task: uploadTask, opening: () => app.editing() });
+                                 tabIndents: false, page: () => app.taskTextPage(), ...formUploads });
   // Fitted before the completion places its list (as before the surface):
   // a capture listener on the field runs ahead of the ones mdedit added.
   notesSurface.element.addEventListener('input', fitNotes, { capture: true });
@@ -142,6 +164,7 @@ const toggleNotesPreview = () => setNotesPreview(!previewing());
 const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 // A second Save while they upload: saved without them (js/mdedit.js).
 const skipNotesUploads = () => notesSurface?.skipUploads();
+const notesUploading = () => !!notesSurface?.uploading();
 
-return { notesSurface, setNotesPreview, showNotes, toggleNotesPreview, fitNotes, uploadTask, withId, uploadsDone, skipNotesUploads };
+return { notesSurface, setNotesPreview, showNotes, toggleNotesPreview, fitNotes, formUploads, withId, uploadsDone, skipNotesUploads, notesUploading };
 }

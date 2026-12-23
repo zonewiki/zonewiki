@@ -22,6 +22,8 @@ const els = {};
 const el = id => els[id] ??= { value: '', style: {}, focus() {}, on: {},
   addEventListener(type, f) { (this.on[type] ??= []).push(f); } };
 globalThis.document = { getElementById: el, body: { dataset: {} } };
+const leaving = [];
+globalThis.window = { addEventListener(type, f) { leaving.push(f); } };
 const log = [], asked = [];
 let shown = false, fields = {}, answer = null;
 const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = this; } }), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
@@ -38,9 +40,10 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   updateTask: (id, data) => ask('update', id, data), createTask: data => ask('create', data),
   withId: data => ({ ...data, id: app.lastOpening().newTaskId ||= `made-${asked.length}` }),
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
-  saveComment: async () => true, uploadsDone: async () => {} };
+  saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
+  notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'setReads', 'markSeen', 'fitNotes',
-  'focusFields', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
+  'focusFields', 'syncPanel', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'unfoldFor', 'markWontDo', 'setSelected', 'flashTask']) app[name] = nothing;
 const settle = () => new Promise(r => setTimeout(r, 0));
 const save = async () => { app.form.submit({ preventDefault: nothing }); await settle(); };
 const answers = async task => { answer(task); await settle(); };
@@ -51,9 +54,12 @@ def edited(tmp_path: Path, body: str):
     """What `out` holds after body ran against taskedit.js and the stubbed app."""
     (tmp_path / "taskutil.mjs").write_text(
         "export const people = { me: '' }; export const notices = [];"
-        "export const showNotice = text => { notices.push(text); };\n", encoding="utf-8")
+        "export const showNotice = text => { notices.push(text); }; export const plainTitle = t => t;\n", encoding="utf-8")
+    core = tmp_path / "tasks-core.mjs"
+    core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     source = (PUBLIC / "js" / "taskedit.js").read_text(encoding="utf-8")
-    (tmp_path / "taskedit.mjs").write_text(source.replace("./taskutil.js", "./taskutil.mjs"), encoding="utf-8")
+    (tmp_path / "taskedit.mjs").write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
+                                           encoding="utf-8")
     script = (APP + f"const {{ initTaskEdit }} = await import({json.dumps((tmp_path / 'taskedit.mjs').as_uri())});"
               f"const {{ notices }} = await import({json.dumps((tmp_path / 'taskutil.mjs').as_uri())});"
               "Object.assign(app, initTaskEdit(app)); let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
@@ -134,26 +140,114 @@ def test_a_new_tasks_callback_goes_with_a_close_and_stays_with_a_refusal(tmp_pat
     assert refused == ["n"]
 
 
-def test_a_host_that_only_reads_leaves_drafts_focus_and_the_other_hosts_callback(tmp_path):
-    """The panel beside the list: it takes the form from the dialog, consumes
-    no draft, is focused by nothing, says itself when a task was seen, and a
-    dialog's late close ends nothing of its opening."""
-    out = edited(tmp_path, """
-        const panel = { ...host, el: { append(form) { form.parentNode = this; } }, readsOnly: true, seesLater: true, mayFocus: () => false,
-          show() { log.push('panel show'); }, shown: () => true };
-        let focused = 0, seen = [];
-        app.focusFields = () => { focused++; }; app.markSeen = id => { seen.push(id); };
+PANEL = """
+let on = true;
+const panel = { ...host, el: { append(form) { form.parentNode = this; } }, keeps: true, seesLater: true, mayFocus: () => false,
+  show() { on = true; log.push('panel show'); }, hide() { on = false; }, shown: () => on, sent() {}, saved() {}, refused() {} };
+app.showInPanel = id => app.opening()?.task?.id === id || app.openIn(panel, id);
+"""
+
+
+def test_the_panel_takes_the_form_a_draft_and_says_itself_what_was_seen(tmp_path):
+    """The panel beside the list: a dialog's refused text comes back in it, it
+    says when a task was seen, and a dialog's late close ends nothing of its
+    opening."""
+    out = edited(tmp_path, PANEL + """
+        const seen = []; app.markSeen = id => { seen.push(id); }; app.showInPanel = () => false;
         app.openEditModal('a'); fields.title = 'typed'; await save();
-        app.openEditModal('b'); await answers(null); log.length = focused = seen.length = 0;
+        app.openEditModal('b'); await answers(null); log.length = seen.length = 0;
         app.openIn(panel, 'a');
-        out = [log.splice(0), fields.title, app.opening().reads, app.form.parentNode === panel.el, focused, [...seen]];
+        out = [log.splice(0), fields.title, app.opening().reads, app.form.parentNode === panel.el, seen, app.unsaved()];
         app.opening().onCreated = nothing; app.hostClosed(host);
-        out.push(app.opening().onCreated === nothing);
-        fields.title = 'no'; const before = asked.length; await save(); out.push(asked.length - before);
-        app.openEditModal('a'); out.push(fields.title, app.opening().reads, app.form.parentNode === host.el, focused, seen);""")
-    assert out[:6] == [["hide", "reads true", "panel show"], "A", True, True, 0, []]
-    assert out[6:8] == [True, 0]
-    assert out[8:] == ["typed", False, True, 1, ["a"]]
+        out.push(app.opening().onCreated === nothing);""")
+    assert out == [["hide", "reads false", "panel show"], "typed", False, True, [], True, True]
+
+
+def test_the_door_stays_shut_while_something_isnt_saved(tmp_path):
+    """Whoever asks: another task, a new one, the same task anew."""
+    out = edited(tmp_path, PANEL + """
+        app.openIn(panel, 'a'); const mine = app.opening();
+        out = [app.openIn(panel, 'a'), app.opening() === mine];
+        const held = app.opening(); fields.title = 'typed';
+        out.push(app.openIn(panel, 'b'), app.openIn(host, null), app.openIn(panel, 'a'), app.opening() === held, fields.title);
+        app.openEditModal('b'); app.openEditModal(null); out.push(app.opening() === held, notices.length);
+        fields.title = 'A'; app.notesUploading = () => true; out.push(app.openIn(panel, 'b'));
+        app.notesUploading = () => false; app.commentTyped = () => true; out.push(app.openIn(panel, 'b'));
+        app.commentTyped = () => false; out.push(app.openIn(panel, 'b'));""")
+    assert out == [True, False, False, False, False, True, "typed", True, 2, False, False, True]
+
+
+@pytest.mark.parametrize("end", ["taken", "typed on", "refused", "exception", "a comment refused", "no such name"])
+def test_what_would_leave_waits_for_all_to_be_saved(tmp_path, end):
+    """The last act asked for runs when the save took everything; else it is
+    dropped, the text and the panel stay, and no save counts as under way."""
+    left, title, state, unsaved, said, later = edited(tmp_path, PANEL + f"const end = {json.dumps(end)};" + """
+        process.on('unhandledRejection', nothing);
+        app.openIn(panel, 'a'); const mine = app.opening(); fields.title = 'typed';
+        let comment; if (end === 'a comment refused') app.saveComment = () => new Promise(done => { comment = done; });
+        if (end === 'no such name') app.uploadsDone = async () => { app.checkAssignee = () => false; };
+        if (end === 'exception') app.updateTask = () => new Promise((_, no) => { answer = () => no(new Error('no')); });
+        app.form.submit({ preventDefault: nothing });
+        app.openEditModal(null); app.openEditModal('b');
+        await settle();
+        if (end === 'typed on') fields.title = 'typed on';
+        if (comment) { comment(false); await settle(); }
+        else if (end !== 'no such name') await answers(end === 'refused' ? null : { id: 'a', title: 'typed' });
+        out = [app.opening() !== mine, fields.title, app.saveState(), app.unsaved(), notices.length];
+        app.saveComment = async () => true; app.checkAssignee = () => true; app.updateTask = async () => ({ id: 'a' });
+        const sees = app.opening(); await save(); out.push(app.opening() === sees);""")
+    assert (left, title) == {"taken": (True, "B"), "typed on": (False, "typed on")}.get(end, (False, "typed"))
+    assert state == "" and unsaved == (end != "taken")
+    assert said == (end == "typed on"), "the act ran though the save hadn't taken all"
+    assert later, "an act that was dropped ran after a later save"
+
+
+def test_a_save_that_throws_brings_the_dialog_back(tmp_path):
+    """Its form is to be seen again, with what was typed."""
+    assert edited(tmp_path, """
+        process.on('unhandledRejection', nothing);
+        app.updateTask = async () => { throw new Error('no'); };
+        app.openEditModal('a'); fields.title = 'typed'; log.length = 0; await save(); out = [log, fields.title];""") == [["sent", "refused"], "typed"]
+
+
+def test_what_was_discarded_is_never_sent(tmp_path):
+    """The hidden form still holds it, and the panel still has its keys."""
+    assert edited(tmp_path, PANEL + """
+        let comments = 0; app.saveComment = async () => { comments++; return true; };
+        app.openIn(panel, 'a'); fields.title = 'typed'; on = false;
+        await save(); out = [asked.length, comments, app.saveState()];""") == [0, 0, ""]
+
+
+def test_what_was_sent_is_what_the_form_is_held_against(tmp_path):
+    """Typed during a save: still unsaved, and sent against what the save wrote."""
+    first, second, left = edited(tmp_path, PANEL + """
+        app.openIn(panel, 'a'); fields.title = 'one'; await save();
+        const during = [app.saveState(), app.unsaved()];
+        fields.title = 'one two'; await answers({ id: 'a', title: 'one' });
+        out = [[...during, app.unsaved(), app.opening().seen.title], null];
+        await save(); out[1] = asked.at(-1)[2]; await answers({ id: 'a', title: 'one two' });
+        out.push(app.unsaved());""")
+    assert first == ["out", True, True, "one"]
+    assert second == {"title": "one two", "was": {"title": "one"}}
+    assert left is False
+
+
+def test_a_saved_task_is_taken_in_as_it_is_then(tmp_path):
+    """A private task shared by its save is no longer one about to be."""
+    assert edited(tmp_path, PANEL + """
+        app.st.tasks = [{ id: 'a', title: 'A', private: true, list: 'mine' }];
+        app.openIn(panel, 'a'); const { privateWas, listAtOpen } = app.opening();
+        fields.title = 'x'; await save(); await answers({ id: 'a', title: 'x', list: 'shop' });
+        const o = app.opening(); out = [privateWas, listAtOpen, o.privateWas, o.listAtOpen, o.task.list];""") == [True, "mine", False, "shop", "shop"]
+
+
+def test_the_browser_asks_before_unsaved_text_is_left(tmp_path):
+    """Typed in the panel, or what a refused save of the dialog left."""
+    assert edited(tmp_path, PANEL + """
+        const asks = () => { let on = false; leaving[0]({ preventDefault() { on = true; } }); return on; };
+        app.openIn(panel, 'a'); out = [asks()]; fields.title = 'x'; out.push(asks()); on = false; out.push(asks());
+        app.showInPanel = () => false;
+        app.openEditModal('a'); fields.title = 'x'; await save(); app.openEditModal('b'); await answers(null); out.push(asks());""") == [False, True, False, True]
 
 
 FIELDS = """
@@ -165,7 +259,7 @@ const app = { sfx: '', st: { tasks: [] }, titleInput: input('task-edit-title'), 
   chipField: () => { let words = []; return { words: () => [...words], set: list => { words = [...list]; } }; },
   notesSurface: { getText: () => input('notes').value, setText: t => { input('notes').value = t; } },
   startList(task) { app.listSelect.value = task.list || ''; }, cleanTag: t => t.trim(), assignableIn: () => new Set() };
-for (const name of ['chipsOnSeparators', 'setNotesPreview', 'syncQuickPreview', 'showField', 'syncTarget', 'syncDates', 'byHand',
+for (const name of ['chipsOnSeparators', 'setNotesPreview', 'syncQuickPreview', 'showField', 'syncTarget', 'syncDates', 'syncPanel', 'byHand',
   'editPrivate', 'titleChanged']) app[name] = () => {};
 """
 
@@ -205,7 +299,6 @@ def test_the_merge_takes_for_touched_what_save_sends(tmp_path):
     """changedFields and mergeOpened (tasks-core.js) agree, field by field: a
     field Save would send is never written over, any other takes the task's."""
     core = tmp_path / "tasks-core.mjs"
-    core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     cases = edited(tmp_path, f"const {{ default: TasksCore }} = await import({json.dumps(core.as_uri())});" + """
         const { formOf, mergeOpened } = TasksCore;
         const task = { id: 'a', title: 'A', tags: ['x', 'y'], assignee: 'ann' }, base = formOf(task);

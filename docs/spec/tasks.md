@@ -976,6 +976,7 @@ The dropdown is appended to the field's parent, since in a `<dialog>` only the t
 
 ### The edit dialog
 
+It is where a new task is made, and where a task opens that has no details beside the list (The details beside the list): in a narrower window, on Updates and in an embed.
 A double-click anywhere on a card opens it (title and description too; only its controls, the checkbox, buttons, links and date chips, keep their own), as do Enter on desktop and Edit… in the menu.
 On touch the first tap selects the card (also showing a cut-off title whole, see One line per task) and a tap on the selected card opens it (`pressedSelected`, noted at `pointerdown`, since touch's compat mousedown selects before the click;
 pointer type of the last `pointerdown`;
@@ -1012,9 +1013,11 @@ The list is at most 48rem wide (768px), the panel 26.25 to 37.5rem (420 to 600px
 The width is said once, in CSS (a container query on `main`, Tasks beside their details in `style.css`); the script asks only whether the panel is displayed.
 Under it, on Updates and in an embed there is no panel, only the dialog.
 
-The panel only shows: nothing in it can be typed, ticked, uploaded or saved.
-It shows what the dialog shows that user of the task, as of a task they only read (A task you only read).
-A double-click, Enter and Edit… open the dialog, and so does New at every width.
+The panel has the dialog's fields, comments and keys, and a task is edited in it.
+A double-click, Enter, Edit…, Tell… and 💬 lead into it (`showInPanel`): to the title, or the comment field for the last two; a second tap opens nothing over the page and brings up no keyboard.
+New opens the dialog at every width, and so does a task whose row isn't drawn.
+A description opens drawn, as its card has it, since a task is read more often than changed; **Edit** or F2 goes to the field.
+Who only reads the task can type, tick, upload and save nothing there (A task you only read).
 
 | Selected | The panel |
 |---|---|
@@ -1026,11 +1029,29 @@ A double-click, Enter and Edit… open the dialog, and so does New at every widt
 
 It follows the selection (`follow`) after every drawing of the list and change of the selection; under a press or a drag it waits, and follows where that is cleared.
 A task counts as seen once it stood there for a second in a tab that is looked at, so `j` through ten tasks has seen none of them.
-The keys stay the list's; with the focus in the panel (a click on its History) they are the panel's, and Esc gives them back.
+Choosing a task leaves the keys the list's; with the focus in the panel (Enter, a click anywhere in it) they are the panel's, and Esc gives them back, what is typed staying.
 
 The app has one form, which stands in the dialog or in the panel: two hosts of `js/taskedit.js`, whose head says what one gives.
 Each opening moves the form (`openIn`) and is told from the one before by identity.
-The dialog keeps the form until its save is answered, so a refused save comes back with its text; the panel takes no draft of one (Two people on one task).
+The dialog keeps the form until its save is answered, so a refused save comes back with its text; a draft of one comes back in the panel too (Two people on one task).
+
+#### Saving in the panel
+
+Nothing is saved by itself: **Save** and **Discard** stand at the panel's foot once something differs from the task (a half-typed tag or name, a comment being written and a file still uploading count), and go when it is typed back; before that there is only **Won't do**.
+Ctrl+S, Ctrl+Enter and Enter in the title save too; a comment's Add and Follow save at once, as in the dialog.
+
+What isn't saved keeps the panel on its task (`unsaved` in `js/taskedit.js`), whatever becomes of the selection: another row, several, none, a filter, a tab, a refresh, a task that left the list.
+There is one door (`openIn`), and it opens the form on nothing else meanwhile; who chooses another row, or New, is told "“Order screws” has changes that aren’t saved: save or discard them first."
+Saved or discarded, the panel follows the selection again.
+
+- **While a save is out** the foot says "Saving…" ("Waiting for a file…" while one uploads, when a second Save goes on without it) and Discard is off. The fields can be typed in: what is typed meanwhile is still to be saved, and stays. A row or New chosen meanwhile waits for the end (the opening's `next`).
+- **A save that isn't taken whole** (no title, a name that is no one, a comment or the task refused, no answer) leaves everything as it was typed, and forgets what waited.
+- **A comment typed on while it is saved** goes on as an edit of that comment.
+- **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
+- **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded; it is never printed.
+- **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`).
+
+A change from outside is taken in while nothing is typed, once the field with the focus is left.
 
 #### The List field
 
@@ -1475,7 +1496,7 @@ It is tinted, outlined and labelled PREVIEW at its top (stays while it scrolls),
 Ticking a box in it ticks the item in the text, at the mark the server said that box is at, and records when and by whom, as on the card (`toggleCheckboxText` in `js/mdtext.js`, mirroring `mdtext.ToggleCheckbox`; local time; Checkbox index mapping in `docs/spec/editor.md`), so the preview shows the date chip; unticking takes the date out.
 The hidden field can't take the browser's undo; unticking undoes it.
 Edit goes back to the field, focused.
-The modal always opens in Edit.
+The dialog always opens in Edit, the panel beside the list in Preview where there is a description.
 
 ### Where the HTML comes from
 
@@ -1554,7 +1575,7 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 
 ✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast; a delete refused or with no answer leaves the comment in the list, with a notice ("Comment not deleted…").
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
-A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, enabled and focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
+A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
 Signed out meanwhile (the write sent on to `/login`), a comment's save or delete is not done either: the notice says "You are signed out. Sign in in another tab, then try again here.", as Notifications' does, and the field keeps its text (the list its comment) for another try once signed in.
 A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskedit.js`); a comment refused then is told by the notice only.
 Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
@@ -2444,7 +2465,7 @@ An id that a task in a space that can be read has is refused as ever.
 Who is in the space that can't be read can be refused every task write meanwhile, a new task too (503).
 On any refusal of an id whose create got no answer the dialog looks for a task of that id (`GET /api/tasks`); found, it is taken as made, as an answer would have been: "“Paint the door” was made when Zonewiki didn’t answer.", the list shows it, and the editor's Make task gets its reference.
 That id also says whether the dialog still shows the task the files were added to (`uploadFiles` in `js/mdedit.js`): opened on another one while they upload, it gets no link and none of the files still to come, and a notice names each file that wasn't attached.
-The same holds for the description and the comment field alike once the dialog the upload began in was closed ("“one.txt” wasn’t attached: its dialog was closed.") or opened again, on the same task too ("… the dialog was opened again."): each opening is its own (`markdownEditor`'s `opening` option, `editing` in `js/taskedit.js`; the panel having the form counts as closed), and the file stays on the server linked nowhere, as after any Cancel.
+The same holds for the description and the comment field alike once the dialog the upload began in was closed ("“one.txt” wasn’t attached: its dialog was closed.") or opened again, on the same task too ("… the dialog was opened again."): each opening is its own (`markdownEditor`'s `opening` option, `whyEnded` in `js/taskedit.js`; for the panel: Saving in the panel), and the file stays on the server linked nowhere, as after any Cancel.
 Save waits while a file uploads into the description or the comment field (`uploadsDone`, from `markdownEditor`), the dialog open, so the text it saves holds the file's link, never its placeholder (`[one.txt]()`); a file put in while it waits is waited for too, one that fails takes its placeholder out and the save goes on.
 A comment's Add waits the same way. An upload that doesn't end holds Save no longer than the next press: a second Save (or Add) while one waits saves at once without the files still uploading, their placeholders taken out (`skipUploads`), and a notice names each ("“one.txt” is still uploading: saved without it."); ending later, they link nowhere, and no timer is used (the wait is the opening's, `opening` in `js/taskedit.js`).
 A comment whose Add (or Save) was pressed is saved even if the dialog is cancelled, or opened again, while it waits: with the text as it was when pressed, the file's link once the upload ends, or without the placeholder when it failed (`linksFor`); its upload then links into no field and says nothing.
@@ -2552,7 +2573,7 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | **Shift+click**, **Ctrl/Cmd+click** | Select several tasks: a range, one more (Selecting several tasks) |
 | **Ctrl/Cmd+A** | With a task selected: every task shown (Selecting several tasks) |
 | **Esc** | Collapse the expanded task first, then clear the selection (in selection mode: end it, Touch) |
-| **Enter** | Edit the selected task (in the dialog) |
+| **Enter** | Edit the selected task (in its details beside the list, else in the dialog) |
 | **Space** | Complete it, untick one just ticked, or reopen a closed one (on several selected, all of them) |
 | **Delete** | Close the selected open tasks as won't do (a task is never deleted); with Ctrl/⌘ it is the page's Delete page, and the tasks stay as they are |
 | **→** / **l**, **←** / **h** | With one task selected that has a description or comments: open / close them; open, they stay open as j/k move on (Expanding a task) |
@@ -2581,6 +2602,7 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | In the edit modal: **Enter** in Tags or Assignee | Make the typed word a chip rather than saving |
 | In the edit modal: **Tab** | The next field (Tab order in the dialog) |
 | In the edit modal: **Esc** | Cancel: close without saving |
+| In the details beside the list | the edit modal's keys, but **Esc**: back to the list, discarding nothing |
 
 The shortcuts dialog (`?`, The shortcuts dialog in `docs/spec/navigation.md`) lists these keys in four groups (select, act on the selected, plan the selected, view) and the edit modal's in a fifth; a key added here goes there too.
 

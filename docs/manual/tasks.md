@@ -183,17 +183,20 @@ The full rules: [The Plan board](../spec/tasks.md#the-plan-board).
 
 Click a task to select it; a long title then shows whole.
 Click the chevron, the lines of text or the speech bubble on its line (or press `→`) to show its description and latest comments under it.
-Double-click a task, or press `Enter`, to open its dialog.
+Double-click a task, or press `Enter`, to edit it.
 On a touch screen, tap once to select and tap again to open.
 
 In a wide window the Tasks page shows the selected task's details beside the list: description, dates, comments and all.
-They are there to read; open the dialog to change something.
+Change something there, and **Save** and **Discard** appear at the bottom.
+Until you choose one, the details stay on that task, also when you select another.
+`Esc` takes you back to the list without discarding anything.
+In a narrower window a task opens in a dialog instead, and so does a new task everywhere.
 
-The dialog shows Title, Description, Tags, List, Due, Start and Importance.
+A task has Title, Description, Tags, List, Due, Start and Importance.
 Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due** (another way to set the start date) and **+ Keep after done**.
 The description has the editor's formatting bar and **Edit** | **Preview** (`F2`).
 **Save** (or `Ctrl+Enter`) saves; if two people edit the same task, only the fields you changed are saved.
-If a save fails, the dialog comes back with what you typed, so you can try again.
+If a save fails, what you typed is still there, so you can try again.
 If you were signed out meanwhile, a notice says so: sign in in another tab, then click **Save** again.
 
 ### Completing

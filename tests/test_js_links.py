@@ -365,7 +365,7 @@ def tasknotes_6b5(layout: str, task_id: str, going, private: bool):
         f"const N = await import({json.dumps(_tasknotes().as_uri())});"
         "const home = " + json.dumps("~/alice/home" if layout == "spaces" else "spaces/~/alice") + ";"
         "const app = { sfx: '', form: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
-        f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}},"
+        f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}}, lastOpening: () => ({{}}),"
         " st: { tasks: [{ id: 't1', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
         " listChoices: [{ ref: 'dev/todo', store: 'dev' }, { ref: 'private/journal/x', store: '~/alice/journal' }, { ref: 'todo', store: 'main' }] };"
         "const notes = N.initTaskNotes(app); const page = globalThis.surfaceOpts.page();"

@@ -21,13 +21,16 @@ import { scrollHint } from './scrollhint.js';
 // tasks' modal leaves Tab to move between its fields), page (the slug of
 // the page being edited, or a function giving it: an upload for a private
 // page is private too), task (a function: the id of the task the field is
-// of, which an upload is for), opening (a function: the dialog's opening
+// of, which an upload is for), opening (a function: the opening of the form
 // the field is in, null once closed; an upload's link goes only into the
-// opening it began in).
+// opening it began in), ended (a function: why that opening takes no link any
+// more, for the notice), mayFocus (a function: whether an upload may take the
+// focus to its field), onUpload (called as uploads begin and end).
 
 export function markdownEditor(textarea, { bar = null, attachInput = null, onChange = () => {},
                                           onEnter = null, formats = {}, tabIndents = true,
-                                          page = '', task = null, opening = null } = {}) {
+                                          page = '', task = null, opening = null, ended = () => '',
+                                          mayFocus = () => true, onUpload = () => {} } = {}) {
   // Page and task completion; its keys (↑/↓, Enter, Tab) come first.
   const linkAc = linkAutocomplete(textarea, { tasks: true, page });
 
@@ -99,9 +102,9 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // not by setting the value, which wiped the undo history: Ctrl+Z undoes
   // the link, then the placeholder, and what was typed before stays
   // undoable. Only where the browser can't (the textarea no longer shown,
-  // the focus elsewhere) is the value set.
+  // the focus elsewhere, where it may not take it) is the value set.
   function putText(from, to, text) {
-    textarea.focus();
+    if (mayFocus()) textarea.focus();
     textarea.setSelectionRange(from, to);
     if (document.activeElement === textarea &&
         (text ? document.execCommand('insertText', false, text) : from === to || document.execCommand('delete'))) return;
@@ -109,11 +112,10 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   }
 
   // Files go up one after the other, each for the task the field is of as the
-  // first one starts (forTask, its id; none on a page). Once the field shows
-  // another task (a dialog opened on one meanwhile), nothing more is put in
-  // it or uploaded for it: a notice says so. The same once the dialog the
-  // upload began in was closed, or opened again (on the same task: a new
-  // opening, mine): the file is on the server, linked nowhere.
+  // first one starts (forTask, its id; none on a page). Once the opening of
+  // the form they began in (mine) is over, the same task opened anew too,
+  // nothing more is put in the field or uploaded for it: a notice says why
+  // (ended), and the file is on the server, linked nowhere.
   // The uploads under way (runs: the files of one paste, drop or attach),
   // so a Save can wait for their links (uploadsDone). A run: the task and
   // opening it began in, the files not yet done (left), what each of its
@@ -126,26 +128,30 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (textarea.readOnly) return;   // it takes no link
     const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false, drop: null };
     runs.add(run);
+    onUpload();
     try {
       while (run.left.length && !run.skipped) {
         await uploadFileAtCursor(run.left[0], run, unique);
         run.left.shift();
       }
-    } finally { runs.delete(run); wake(); }
+    } finally { runs.delete(run); wake(); onUpload(); }
   }
-  // Settles once no upload runs, also those started while it waits (a file
-  // pasted meanwhile puts its placeholder in too), or once those left were
-  // skipped; one that failed took its placeholder out and is no reason to stop.
+  // The runs of an opening (the one now) that a save would wait for.
+  const running = (mine = opening?.()) => [...runs].filter(r => r.mine === mine && !r.skipped);
+  // Settles once no upload of the opening now runs, also those started while
+  // it waits (a file pasted meanwhile puts its placeholder in too), or once
+  // those left were skipped; one that failed took its placeholder out and is
+  // no reason to stop.
   async function uploadsDone() {
-    while ([...runs].some(r => !r.skipped)) await new Promise(w => waiters.add(w));
+    const mine = opening?.();
+    while (running(mine).length) await new Promise(w => waiters.add(w));
   }
   // A second Save while one waits: it goes on without the files still
   // uploading, their placeholders taken out, and a notice names each.
   // Ending later, they link nowhere. True when there was one.
   function skipUploads() {
     const names = [];
-    for (const run of runs) {
-      if (run.skipped) continue;
+    for (const run of running()) {
       run.skipped = true;
       run.drop?.();
       names.push(...run.left.map(f => f.name || 'The file'));
@@ -158,25 +164,23 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // the uploads running now made their links ('' for one that failed or was
   // skipped), once they are done: for a save that goes on after its dialog
   // closed (a comment's Add), whose field may be another's by then. Those
-  // uploads link into no field after that, and say nothing.
-  async function linksFor(text) {
-    const mine = [...runs];
-    for (const run of mine) run.claimed = true;
+  // uploads link into no field after that, and say nothing (claim; false for
+  // a save that doesn't go on then).
+  async function linksFor(text, { claim = true } = {}) {
+    const mine = running();
+    for (const run of mine) run.claimed = claim;
     await uploadsDone();
     for (const run of mine) for (const [placeholder, link] of run.outcomes) text = text.replace(placeholder, () => link);
     return text;
   }
 
   async function uploadFileAtCursor(file, run, unique) {
-    const { forTask, mine } = run;
+    const { forTask } = run;
     const movedOn = () => {
       if (run.skipped) return true;   // said when it was skipped
-      const now = opening?.();
-      const why = opening && !now ? 'its dialog was closed'
-        : task?.() !== forTask ? 'the dialog shows another task now'
-        : !opening || now === mine ? '' : 'the dialog was opened again';
-      if (why && !run.claimed) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
-      return !!why;
+      if (opening?.() === run.mine) return false;
+      if (!run.claimed) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${ended(run.mine)}.`);
+      return true;
     };
     const isImage = file.type.startsWith('image/');
     // The placeholder shown for the file's name (another one chosen on a
@@ -495,7 +499,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // Where it scrolls sideways, a fade and an arrow at each edge with more.
   if (bar) scrollHint(bar);
 
-  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, skipUploads, linksFor };
+  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, skipUploads, linksFor, uploading: () => running().length > 0 };
 }
 
 // ── Snippets ──────────────────────────────────────────────────────────────────

@@ -32,7 +32,9 @@ function htmlOf(kind, task, text) {
       missingTexts = null;
       if (!await renderTexts(want)) return;
       render();
-      if (app.opening() && st.commentsTaskId) app.renderComments(st.tasks.find(t => t.id === st.commentsTaskId));
+      // (Gone from the list by now, its form stays: a comment may be half written.)
+      const shown = app.opening() && st.tasks.find(t => t.id === st.commentsTaskId);
+      if (shown) app.renderComments(shown);
     });
   }
   missingTexts[kind].push(e);

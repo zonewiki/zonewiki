@@ -729,9 +729,9 @@ const oldHistory = id => st.tasks.find(t => t.id === id)?.history || [];
 
 /** @param {string} id */
 function markWontDo(id) {
-  const history = oldHistory(id);
-  updateTask(id, { wont_do: true });
+  const history = oldHistory(id), done = updateTask(id, { wont_do: true });
   showUndo("Marked won't do", () => updateTask(id, { wont_do: false, history }));
+  return done;
 }
 
 /** @param {string} id */

@@ -23,7 +23,7 @@ const dialogHost = {
   refused: () => { saving = false; modal.showModal(); app.follow(); },
 };
 
-app.cancelBtn.addEventListener('click', () => { app.hideSuggestions(); modal.close(); });
+app.cancelBtn.addEventListener('click', () => { if (modal.open) { app.hideSuggestions(); modal.close(); } });
 // Focus would stay on a field of the closed dialog, and the task app's keys
 // (j/k, Enter, Esc …) ignore keys typed into a field. Esc's cancel comes
 // at once (close only after the key), so the next key already works.

@@ -87,12 +87,14 @@ function refreshDateTriggers() {
 }
 app.form.querySelectorAll('.date-trigger').forEach(btn => {
   btn.addEventListener('click', () => {
-    const input = document.getElementById(btn.dataset.dateTrigger);
+    const input = document.getElementById(btn.dataset.dateTrigger), of = app.opening()?.task?.id;
     openDatePicker(input.value || '', d => {
+      if (app.opening()?.task?.id !== of) return;   // the panel shows another task by now
       input.value = d || '';
       const which = btn.dataset.dateTrigger === 'task-edit-due' + app.sfx ? 'due' : 'start';
       app.byHand(which + '_date');
       syncDates(which);
+      if (app.lastOpening().host.keeps) btn.focus({ preventScroll: true });   // the picker had it: else the next key is the list's
     }, btn, todayStr(), app.lastOpening().host.popups);
   });
 });
@@ -134,6 +136,7 @@ function syncDates(changed) {
   recNote.textContent = why;
   syncRecFields();
   syncMore();
+  app.syncPanel();   // set without an event
 }
 app.keepCb.addEventListener('change', () => syncDates('keep'));
 

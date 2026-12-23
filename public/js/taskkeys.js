@@ -62,9 +62,10 @@ document.addEventListener('keydown', async e => {
   if (app.dialogOpen() || document.querySelector('dialog[open].modal, dialog[open].task-settings-app.modal')) return;
   const focus = document.activeElement;
   // In the details beside the list (js/taskpanel.js) the keys are theirs; Esc
-  // gives them back to the list.
+  // gives them back to the list, what is typed staying (not the Esc that
+  // closed a suggestion list).
   if (focus?.closest('.task-panel')) {
-    if (e.key === 'Escape') { e.preventDefault(); focus.blur(); }
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) { e.preventDefault(); focus.blur(); }
     return;
   }
 
@@ -229,7 +230,7 @@ document.addEventListener('keydown', async e => {
     if (app.toggleDetails(st.selectedId, e.key === 'ArrowRight' || e.key === 'l')) e.preventDefault();
   } else if (e.key === 'Enter' && st.selectedId) {
     e.preventDefault();
-    app.openEditModal(st.selectedId);
+    app.openEditModal(st.selectedId, { byKey: true });
   } else if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && st.selectedIds.size) {
     // Delete closes the selected open tasks undone (won't do); a task is
     // never deleted. Closed ones stay as they are. (Ctrl/Cmd+Delete is the

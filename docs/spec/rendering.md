@@ -1063,7 +1063,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `tasklistfield` | the edit modal's List field, New list… and the lines that say who sees the task |
 | `taskedit` | editing a task: opening the form, saving, what a refused save had typed; what a host of the form gives is at its head |
 | `taskdialog` | the dialog the form stands in, its host: shown, closed, Cancel and Esc |
-| `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, only read |
+| `taskpanel` | the panel beside the list on the Tasks page, the form's other host: the selected task's details, edited there |
 | `taskselect` | selection and the selection bar with bulk tags |
 | `taskmenu` | the ⋯ menus and confirmations |
 | `taskkeys` | the keys |

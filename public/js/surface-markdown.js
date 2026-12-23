@@ -97,6 +97,7 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     updateCompletion: () => ed.linkAc.refresh(),
     uploadsDone: ed.uploadsDone,
     skipUploads: ed.skipUploads,
+    uploading: ed.uploading,
     linksFor: ed.linksFor,
 
     // Where the others are (js/editsync.js): the caret's line, kept after

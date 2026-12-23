@@ -395,7 +395,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       // Placed again when what is visible changes or the text moves.
       window.visualViewport?.addEventListener('resize', place);
       window.visualViewport?.addEventListener('scroll', place);
-      window.addEventListener('scroll', place);
+      window.addEventListener('scroll', place, true);   // what scrolls the field too: the task panel
       ta.addEventListener('scroll', place);
     }
     if (index >= matches.length) index = 0;
@@ -465,7 +465,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       el.remove(); el = null;
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
-      window.removeEventListener('scroll', place);
+      window.removeEventListener('scroll', place, true);
       ta.removeEventListener('scroll', place);
     }
   }

@@ -18,7 +18,7 @@ const importanceSelect = document.getElementById('task-edit-importance' + app.sf
 // space, or Enter on a tag no suggestion matches makes it a chip (Enter on
 // an empty field saves); Backspace at the start removes the last chip.
 const editTagsInput = document.getElementById('task-edit-tags' + app.sfx);
-const editChips = editTagsInput && app.chipField(editTagsInput, { label: t => '#' + t });
+const editChips = editTagsInput && app.chipField(editTagsInput, { label: t => '#' + t, onChange: () => app.syncPanel() });
 if (editTagsInput) {
   app.chipsOnSeparators(editTagsInput, editChips);
   // The typed tag becomes a chip; false when nothing is typed.
@@ -99,6 +99,7 @@ function setAssignee(name) {
   app.byHand('assignee');
   drawYours();
   app.syncTarget();
+  app.syncPanel();
 }
 // A private task is yours: your name where the field would be empty, with
 // no × (there is no "no one" to make of it).
@@ -168,9 +169,10 @@ const assigneeAc = assigneeInput && attachTagAc(assigneeInput, {
 if (assigneeInput) {
   // Who a task can be given to comes with a request: a title typed before
   // its answer (c t on a page that loads the task app for it) is read
-  // again then, for its @name.
+  // again then, for its @name. (An existing task's title names no one.)
   loadPeople().then(() => {
-    if (app.opening()) app.titleChanged();
+    if (app.opening() && !app.opening().task) app.titleChanged();
+    else if (app.opening()) app.syncTarget();
     drawYours();
   });
   assigneeInput.addEventListener('input', () => { assigneeInput.setCustomValidity(''); app.syncTarget(); });

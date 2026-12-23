@@ -844,8 +844,22 @@ main {
    has beside the sidebar. The panel shows from 60rem of it (a list of
    32.25rem; in rem, as larger text needs more room), said here alone:
    js/taskpanel.js asks whether it is displayed. With less room the list
-   stands alone, and a task opens in the dialog. */
+   stands alone, and a task opens in the dialog; but a panel with something not
+   saved (data-unsaved) stays, above the list, until that is saved or
+   discarded. */
 .task-panel { display: none; }
+@media screen {
+  .task-panel {
+    --bg: var(--surface);
+    box-sizing: border-box; padding: 1.5rem; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--radius-xl); box-shadow: var(--sheet-shadow);
+  }
+  .task-panel:not(.task-panel-empty, .task-panel-nofoot), .task-panel[data-unsaved] { padding-bottom: 0; }   /* the foot has it */
+  .tasks-beside:has(> .task-panel[data-unsaved]) { display: flex; flex-direction: column; }
+  .tasks-beside:has(> .task-panel[data-unsaved]) > .page-col { width: 100%; }
+  .task-panel[data-unsaved] { display: block; order: -1; overflow: visible; margin-bottom: 1.5rem; }
+}
 @media screen and (min-width: 1024px) {
   main.wide:has(> .tasks-beside) {
     --side: 0px; --main-w: calc(var(--sheet-w) + 1.5rem + 37.5rem);
@@ -854,17 +868,13 @@ main {
   main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: var(--sheet-w); margin-inline: auto; }
   @container tasks (min-width: 60rem) {
     main.wide:has(> .tasks-beside) > .top-bar, .tasks-beside > .page-col { max-width: none; margin-inline: 0; }
-    .tasks-beside {
+    .tasks-beside, .tasks-beside:has(> .task-panel[data-unsaved]) {
       display: grid; grid-template-columns: minmax(0, var(--sheet-w)) minmax(26.25rem, 1fr);
       column-gap: 1.5rem; align-items: start;
     }
-    .task-panel {
-      --bg: var(--surface);
-      display: block; box-sizing: border-box; padding: 1.5rem;
+    .tasks-beside > .task-panel {
+      display: block; order: 0; margin-bottom: 0; overflow-y: auto;
       position: sticky; top: 1.5rem; max-height: calc(100vh - 7rem);   /* whole in the window beside the heading too, before the page is scrolled */
-      overflow-y: auto; overscroll-behavior: contain;
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: var(--radius-xl); box-shadow: var(--sheet-shadow);
     }
   }
 }
