@@ -281,7 +281,7 @@ def test_a_pages_own_words_are_said_before_the_viewers(new_page, wiki, window):
     make_list(page, "shop")
     for title in ("Fix bug", "Fix fence"):
         assert page.request.post("/api/tasks", data={"title": title, "tags": "work", "list": "shop"}).ok
-    wiki.write("main/work", "# Work\n\n[[tasks: assignee=none tag=work]]\n")
+    wiki.write("main/work", "# Work\n\n[[tasks: assignee=none tag=work,work]]\n")   # named twice, said once
     page.goto("/page/main/work?view=open&group=none")
     text, clear = filter_text(page), page.locator(".tasks-filter-clear")
     marked = re.compile(r"\btasks-filter-on\b")
@@ -294,7 +294,11 @@ def test_a_pages_own_words_are_said_before_the_viewers(new_page, wiki, window):
         expect(filter_button(page)).not_to_have_class(marked)
 
     pages_alone()
-    text.click()
+    # The list drawn anew between the press and the release: a click still.
+    text.hover()
+    page.mouse.down()
+    text.evaluate("el => el.replaceChildren(...[...el.childNodes].map(n => n.cloneNode(true)))")
+    page.mouse.up()
     expect(filter_line(page)).to_be_hidden()
     expect(page.locator(".tasks-filter .tag-chip-locked")).to_have_text(["#work", "@none"])
     filter_field(page).fill("fence  #work")

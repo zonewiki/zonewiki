@@ -137,11 +137,11 @@ app.closedLink?.addEventListener('click', () => {
 // The filter: its chips (completed tag words) plus the text typed after them.
 // The embed's own filter words (list=, tag=, assignee=) are locked: the page says
 // what it shows. A URL ?tag= (e.g. g t) gives ordinary chips.
-const pageWords = [
+const pageWords = [...new Set([
   ...tagParamToQuery(app.appEl?.dataset.initTag || '').split(' ').filter(Boolean),
   // [[tasks: assignee=…]]: whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
-];
+])];
 const embedFilterWords = [...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []), ...pageWords];
 // A chip that names a list (list:groceries) is marked as a list.
 const filterChips = app.filterSearch && app.chipField(app.filterSearch, {

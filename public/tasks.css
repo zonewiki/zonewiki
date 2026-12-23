@@ -251,6 +251,7 @@ details.lists-rail-rest > * + * { margin-top: 2px; }
 .tasks-filter-line button:hover { color: var(--fg); background: var(--btn-bg); }
 .tasks-filter-line .tasks-filter-text { color: var(--fg); }
 .tasks-filter-page { color: var(--muted); }   /* the page's own words, before the viewer's */
+.tasks-filter-text > span { pointer-events: none; }   /* drawn anew with the list: a press on one would lose its click */
 .tasks-filter-text { min-width: 0; padding: .15rem .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tasks-filter-clear { flex: none; display: inline-flex; padding: .25rem; }
 @media (pointer: coarse) { .tasks-filter-line button { min-height: 2.25rem; } .tasks-filter-clear { align-items: center; padding: .3rem .55rem; } }
