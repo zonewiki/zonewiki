@@ -15,14 +15,13 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
-	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
 func TestRelativeTime(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	at := clock(t, st, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	for _, c := range []struct {
 		ago  time.Duration
@@ -47,26 +46,45 @@ func TestGitDoesNotDetach(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	for _, key := range []string{"maintenance.autoDetach", "gc.autoDetach"} {
-		if r := st.RunGit("config", "--get", key); strings.TrimSpace(r.Stdout) != "false" {
+		if r := gitStoreMain(st).RunGit("config", "--get", key); strings.TrimSpace(r.Stdout) != "false" {
 			t.Errorf("%s: %q", key, r.Stdout)
 		}
 	}
 	// Nor does a commit pack: Zonewiki does, between commits (packSoon).
 	for key, want := range map[string]string{"gc.auto": "0", "maintenance.auto": "false"} {
-		if r := st.RunGit("config", "--get", key); strings.TrimSpace(r.Stdout) != want {
+		if r := gitStoreMain(st).RunGit("config", "--get", key); strings.TrimSpace(r.Stdout) != want {
 			t.Errorf("%s: %q, want %s", key, r.Stdout, want)
 		}
 	}
 }
 
+// gitStoreMain: the repository of main/ in a started store, the one these
+// tests ask git in.
+func gitStoreMain(st *Store) *repo { return st.repoOf(mainStore) }
+
+// gitStoreChanges: portChanges of main/'s history alone, as a started
+// store keeps it (rels the repository's: none of the whole wiki's).
+func gitStoreChanges(st *Store, ask storage.LogAsk) (out []storage.Change, err error) {
+	main := gitStoreMain(st)
+	h, err := storeHistory(main.dir(), &main.drafts)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
+	defer cancel()
+	err = h.Log(ctx, ask, func(c storage.Change) bool {
+		out = append(out, c)
+		return true
+	})
+	return out, err
+}
+
 // packed waits for a pack that runs to end (at most limit); false: one still runs.
 func packed(st *Store, limit time.Duration) bool {
 	for end := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
-		st.Packing.Lock()
-		running := st.Packing.Running
-		st.Packing.Unlock()
+		running := st.PackingNow()
 		if !running || time.Now().After(end) {
 			return !running
 		}
@@ -76,7 +94,7 @@ func packed(st *Store, limit time.Duration) bool {
 // gitObjects: the wiki's loose objects and packs.
 func gitObjects(t *testing.T, st *Store) (loose, packs int) {
 	t.Helper()
-	r := st.RunGit("count-objects", "-v")
+	r := gitStoreMain(st).RunGit("count-objects", "-v")
 	if r.Code != 0 {
 		t.Fatalf("count-objects: %s", r.Stderr)
 	}
@@ -102,29 +120,30 @@ func TestPackSoon(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
+	main := gitStoreMain(st)
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
 	state := func() (commits int, running bool) {
-		st.Packing.Lock()
-		defer st.Packing.Unlock()
-		return st.Packing.Commits, st.Packing.Running
+		main.packing.Lock()
+		defer main.packing.Unlock()
+		return main.packing.Commits, main.packing.Running
 	}
 	set := func(commits int, running bool) {
-		st.Packing.Lock()
-		defer st.Packing.Unlock()
-		st.Packing.Commits, st.Packing.Running = commits, running
+		main.packing.Lock()
+		defer main.packing.Unlock()
+		main.packing.Commits, main.packing.Running = commits, running
 	}
 	n := 0
 	commit := func() {
 		t.Helper()
 		n++
 		name := fmt.Sprintf("p%d.md", n)
-		writePage(t, st, name)
-		if err := st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, name)); err != nil {
+		writePage(t, st, "main/"+name)
+		if err := st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, "main", name)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +157,7 @@ func TestPackSoon(t *testing.T) {
 		t.Fatalf("after 3 commits: counted %d, running %v, %d loose objects, %d packs", c, running, loose, packs)
 	}
 	// A commit that commits nothing (the file is as committed) doesn't count.
-	if err := st.GitCommit("", "Nothing", filepath.Join(st.Cfg.Data, "p1.md")); err != nil {
+	if err := st.GitCommit("", "Nothing", filepath.Join(st.Cfg.Data, "main", "p1.md")); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := state(); c != 3 {
@@ -175,9 +194,9 @@ func TestPackSoon(t *testing.T) {
 	}
 	// The PackEvery-th commit packs, counted from there.
 	for range history.PackEvery - 1 {
-		st.Packing.Lock()
-		st.Packing.Commits++ // a commit, without git
-		st.Packing.Unlock()
+		main.packing.Lock()
+		main.packing.Commits++ // a commit, without git
+		main.packing.Unlock()
 	}
 	if _, running := state(); running {
 		t.Fatal("packed before its time")
@@ -196,7 +215,7 @@ func TestPackSoon(t *testing.T) {
 	before, _ := gitObjects(t, st)
 	st.CommitMu.Lock()
 	set(0, true)
-	go st.PackNow(0)
+	go main.packNow(0)
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if _, p := gitObjects(t, st); p == 3 {
 			break
@@ -222,19 +241,19 @@ func TestPackSoon(t *testing.T) {
 	if !packed(st, 30*time.Second) {
 		t.Fatal("the start's look didn't end")
 	}
-	if l, p := gitObjects(t, st); l < 4 || l >= history.PackLoose || p != 3 || st.LooseObjects() != l {
-		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, st.LooseObjects(), p)
+	if l, p := gitObjects(t, st); l < 4 || l >= history.PackLoose || p != 3 || main.looseObjects() != l {
+		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, main.looseObjects(), p)
 	}
 	// many are packed.
 	for i := range history.PackLoose {
-		if err := os.WriteFile(filepath.Join(st.Cfg.Data, fmt.Sprintf("loose%d.md", i)), []byte(fmt.Sprintf("# %d\n", i)), 0o666); err != nil {
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", fmt.Sprintf("loose%d.md", i)), []byte(fmt.Sprintf("# %d\n", i)), 0o666); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if r := st.RunGit("add", "-A"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("add", "-A"); r.Code != 0 {
 		t.Fatalf("add: %s", r.Stderr)
 	}
-	if got := st.LooseObjects(); got < history.PackLoose {
+	if got := main.looseObjects(); got < history.PackLoose {
 		t.Fatalf("loose objects before a start: %d", got)
 	}
 	st.PackAtStart()
@@ -248,22 +267,22 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("the start's pack changed the count: %d", c)
 	}
 	// The history is whole: every commit, every page, nothing left to commit.
-	if r := st.RunGit("fsck", "--full", "--strict"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("fsck", "--full", "--strict"); r.Code != 0 {
 		t.Errorf("fsck: %s%s", r.Stderr, r.Stdout)
 	}
-	if r := st.RunGit("log", "--format=%s"); strings.Count(r.Stdout, "\nAdd p") != n-1 || !strings.HasPrefix(r.Stdout, fmt.Sprintf("Add p%d.md\n", n)) {
+	if r := gitStoreMain(st).RunGit("log", "--format=%s"); strings.Count(r.Stdout, "\nAdd p") != n-1 || !strings.HasPrefix(r.Stdout, fmt.Sprintf("Add p%d.md\n", n)) {
 		t.Errorf("the log:\n%s", r.Stdout)
 	}
-	if r := st.RunGit("show", "HEAD:p1.md"); r.Stdout != "# P\n" {
+	if r := gitStoreMain(st).RunGit("show", "HEAD:p1.md"); r.Stdout != "# P\n" {
 		t.Errorf("the first page: %q", r.Stdout)
 	}
-	if r := st.RunGit("status", "--porcelain", "--", "p1.md", fmt.Sprintf("p%d.md", n)); strings.TrimSpace(r.Stdout) != "" {
+	if r := gitStoreMain(st).RunGit("status", "--porcelain", "--", "p1.md", fmt.Sprintf("p%d.md", n)); strings.TrimSpace(r.Stdout) != "" {
 		t.Errorf("status: %q", r.Stdout)
 	}
 	commit()
 	set(0, true)
-	go st.PackNow(0)
-	if !packed(st, 30*time.Second) || st.WikiRepo().TimeToJoin() {
+	go main.packNow(0)
+	if !packed(st, 30*time.Second) || main.gitRepo().TimeToJoin() {
 		t.Fatal("five packs of a size are to be joined, and were not")
 	}
 	if l, p := gitObjects(t, st); l != 0 || p != 1 {
@@ -277,7 +296,7 @@ func TestPackSoon(t *testing.T) {
 	commit()
 	st.CommitMu.Lock()
 	joined := make(chan gitrepo.Result, 1)
-	go func() { joined <- st.JoinPacks(st.WikiRepo()) }()
+	go func() { joined <- st.JoinPacks(main.gitRepo()) }()
 	time.Sleep(100 * time.Millisecond)
 	l, p = gitObjects(t, st)
 	ended := len(joined) != 0
@@ -295,7 +314,7 @@ func TestPackSoon(t *testing.T) {
 	st.Cfg.Caps.History = false
 	set(history.PackEvery-1, false)
 	st.PackAtStart()
-	if err := st.GitCommit("", "No git", filepath.Join(st.Cfg.Data, "p1.md")); err != nil {
+	if err := st.GitCommit("", "No git", filepath.Join(st.Cfg.Data, "main", "p1.md")); err != nil {
 		t.Fatal(err)
 	}
 	if c, running := state(); c != history.PackEvery-1 || running {
@@ -308,9 +327,9 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	start := time.Now()
-	r := st.RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
+	r := gitStoreMain(st).RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
 	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
 		t.Errorf("%+v after %v", r, time.Since(start))
 	}
@@ -323,7 +342,7 @@ func TestLogInAFolderFillsTheLimit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
 	var want []string
@@ -333,11 +352,11 @@ func TestLogInAFolderFillsTheLimit(t *testing.T) {
 			name = fmt.Sprintf("shown/p%d.md", i)
 			want = append([]string{name}, want...)
 		}
-		writePage(t, st, name)
-		st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, name))
+		writePage(t, st, "main/"+name)
+		st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, "main", name))
 	}
 	files := func(max int) (got []string) {
-		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
+		for _, c := range must(gitStoreChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
 			for _, f := range c.Files {
 				got = append(got, f.Rel)
 			}
@@ -360,14 +379,14 @@ func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
-	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", layouttest.Own("alice", "how to quit.md")}
+	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "how to quit.md"}
 	var files []string
 	for _, name := range all {
-		writePage(t, st, name)
-		files = append(files, filepath.Join(st.Cfg.Data, name))
+		writePage(t, st, "main/"+name)
+		files = append(files, filepath.Join(st.Cfg.Data, "main", name))
 	}
 	st.GitCommit("", "Add them", files...)
 	for _, folders := range [][]string{{"notes"}, {"notes/sub"}, {"notes/sub", "notesx"}, {"nowhere"}} {
@@ -376,12 +395,12 @@ func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
 			paths = append(paths, f+"/")
 		}
 		var want []string // as git lists them for the paths alone
-		for _, name := range strings.Split(st.RunGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
+		for _, name := range strings.Split(gitStoreMain(st).RunGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
 			if name = strings.TrimSpace(name); name != "" {
 				want = append(want, name)
 			}
 		}
-		log := must(portChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
+		log := must(gitStoreChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
 		if len(want) == 0 {
 			if len(log) != 0 {
 				t.Errorf("%q: %+v", folders, log)
@@ -412,29 +431,29 @@ func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
 	commit := func(msg string, names ...string) {
 		t.Helper()
 		var files []string
 		for _, name := range names {
-			writePage(t, st, name)
-			files = append(files, filepath.Join(st.Cfg.Data, name))
+			writePage(t, st, "main/"+name)
+			files = append(files, filepath.Join(st.Cfg.Data, "main", name))
 		}
 		if err := st.GitCommit("", msg, files...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	commit("The file", "solo", "other.md", layouttest.Own("alice", "a, b.md"), layouttest.Space("dev", "c to d.md"))
-	if err := os.Remove(filepath.Join(st.Cfg.Data, "solo")); err != nil {
+	commit("The file", "solo", "other.md", "a, b.md", "c to d.md")
+	if err := os.Remove(filepath.Join(st.Cfg.Data, "main", "solo")); err != nil {
 		t.Fatal(err)
 	}
-	if r := st.RunGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	commit("The folder", "solo/a.md", "solo/sub/b.md")
-	if r := st.RunGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
+	if r := gitStoreMain(st).RunGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
 		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
 	}
 	for _, folders := range [][]string{{"solo"}, {"solo/sub"}, {"solo", "solo/sub"}, {"solo", "dev"}} {
@@ -442,8 +461,11 @@ func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
 		for _, f := range folders {
 			paths = append(paths, f+"/")
 		}
-		got := must(portIDs(st, storage.LogAsk{In: storage.Under(folders...)}))
-		commits := strings.Fields(st.RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
+		var got []string
+		for _, c := range must(gitStoreChanges(st, storage.LogAsk{In: storage.Under(folders...)})) {
+			got = append(got, string(c.ID))
+		}
+		commits := strings.Fields(gitStoreMain(st).RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
 		if !slices.Equal(got, commits) {
 			t.Errorf("%q: %v, git lists %v", folders, got, commits)
 		}
@@ -500,22 +522,22 @@ func TestNamingRefusesAWikiThatHadUsers(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no commit yet: %v", err)
 	}
 	st.GitSetup()
-	writePage(t, st, "p.md")
-	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "p.md"))
+	writePage(t, st, "main/p.md")
+	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "main", "p.md"))
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users ever: %v", err)
 	}
-	writePage(t, st, "q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
+	writePage(t, st, "main/q.md")
+	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	err := namingStartError(t, st)
 	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("users in history: %v", err)
@@ -536,20 +558,20 @@ func TestNamingRefusesCommittedAsLeaf(t *testing.T) {
 		author string
 		lost   bool
 	}{{"carol <carol@leaf>", false}, {"carol <carol@leaf>", true}, {"dave <dave@example.org>", false}} {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		writePage(t, st, "q.md")
-		if r := st.RunGit("add", "q.md"); r.Code != 0 {
+		writePage(t, st, "main/q.md")
+		if r := gitStoreMain(st).RunGit("add", "q.md"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
-		if r := st.RunGit("commit", "-q", "-m", "q", "--author="+c.author); r.Code != 0 {
+		if r := gitStoreMain(st).RunGit("commit", "-q", "-m", "q", "--author="+c.author); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 		if c.lost {
-			if r := st.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+			if r := gitStoreMain(st).RunGit("checkout", "-q", "--detach"); r.Code != 0 {
 				t.Fatal(r.Stderr)
 			}
 			loseRefs(t, st)
@@ -572,12 +594,12 @@ func TestNamingRefusesWhenGitCantSay(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
-	writePage(t, st, "q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	if r := st.RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
+	writePage(t, st, "main/q.md")
+	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	if r := gitStoreMain(st).RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
@@ -599,7 +621,7 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = false
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no .git, no git: %v", err)
@@ -609,15 +631,15 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 		t.Errorf("no .git: %v", err)
 	}
 	repo := filepath.Join(t.TempDir(), "repo.git")
-	if r := st.RunGit("init", "-q", "--separate-git-dir="+repo); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("init", "-q", "--separate-git-dir="+repo); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	writePage(t, st, "q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
+	writePage(t, st, "main/q.md")
+	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, "main", ".git")) {
 		t.Fatal(".git is a folder, not a file pointing at the repository")
 	}
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
@@ -630,7 +652,10 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	}
 	st.Cfg.Caps.History = true
 	st.Cfg.Data = t.TempDir()
-	loop := filepath.Join(st.Cfg.Data, ".git")
+	if err := os.Mkdir(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(st.Cfg.Data, "main", ".git")
 	if err := os.Symlink(loop, loop); err != nil { // it can't be looked at (not root-only, as a folder without permission is)
 		t.Fatal(err)
 	}
@@ -648,10 +673,10 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
 	gone := filepath.Join(t.TempDir(), "wiki.git")
-	if err := os.Symlink(gone, filepath.Join(st.Cfg.Data, ".git")); err != nil {
+	if err := os.Symlink(gone, filepath.Join(st.Cfg.Data, "main", ".git")); err != nil {
 		t.Fatal(err)
 	}
 	if err := namingStartError(t, st); err == nil {
@@ -670,16 +695,19 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	// point) in another repository's folder: the history read isn't that
 	// one's, which has no users' commits.
 	outer := t.TempDir()
-	st.Cfg.Data = outer
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
+	st.Cfg.Data = outer // its main/ the other repository
+	if err := os.Mkdir(filepath.Join(outer, "main"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if r := gitStoreMain(st).RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	st.SetCommitter()
-	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "Outer"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("commit", "-q", "--allow-empty", "-m", "Outer"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	st.Cfg.Data = filepath.Join(outer, "wiki")
-	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, ".git"), 0o777); err != nil {
+	st.Cfg.Data = filepath.Join(outer, "main", "wiki")
+	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main", ".git"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := namingStartError(t, st); err == nil {
@@ -697,27 +725,27 @@ func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	if r := st.RunGit("init", "-q"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no commit yet: %v", err)
 	}
-	writePage(t, st, "q.md")
-	if r := st.RunGit("add", "q.md"); r.Code != 0 {
+	writePage(t, st, "main/q.md")
+	if r := gitStoreMain(st).RunGit("add", "q.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("an added file, no commit: %v", err)
 	}
 	st.SetCommitter()
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
+	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("maria's commit: %v", err)
 	}
-	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
@@ -731,10 +759,10 @@ func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 // (a botched copy), and leaves HEAD and the objects.
 func loseRefs(t *testing.T, st *Store) {
 	t.Helper()
-	if r := st.RunGit("pack-refs", "--all"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("pack-refs", "--all"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	git := filepath.Join(st.Cfg.Data, ".git")
+	git := filepath.Join(st.Cfg.Data, "main", ".git")
 	if err := os.Remove(filepath.Join(git, "packed-refs")); err != nil {
 		t.Fatal(err)
 	}
@@ -744,7 +772,7 @@ func loseRefs(t *testing.T, st *Store) {
 		}
 		return err
 	})
-	if r := st.RunGit("for-each-ref"); r.Code != 0 || r.Stdout != "" {
+	if r := gitStoreMain(st).RunGit("for-each-ref"); r.Code != 0 || r.Stdout != "" {
 		t.Fatalf("refs left: %d %q %s", r.Code, r.Stdout, r.Stderr)
 	}
 }
@@ -760,19 +788,19 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 		t.Skip("no git")
 	}
 	setup := func(t *testing.T, user bool) (*Store, string) {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		writePage(t, st, "q.md")
+		writePage(t, st, "main/q.md")
 		author := ""
 		if user {
 			author = "maria"
 		}
-		st.GitCommit(author, "q", filepath.Join(st.Cfg.Data, "q.md"))
-		head := strings.TrimSpace(st.RunGit("rev-parse", "HEAD").Stdout)
-		r := st.RunGit("commit-tree", "-m", "Other", strings.TrimSpace(st.RunGit("rev-parse", "HEAD^{tree}").Stdout))
+		st.GitCommit(author, "q", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		head := strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)
+		r := gitStoreMain(st).RunGit("commit-tree", "-m", "Other", strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD^{tree}").Stdout))
 		if r.Code != 0 || head == "" {
 			t.Fatal(r.Stderr)
 		}
@@ -781,7 +809,7 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 	for _, ref := range []string{"refs/tags/t", "refs/backup/x", "refs/stash"} {
 		st, other := setup(t, true)
 		loseRefs(t, st)
-		if r := st.RunGit("update-ref", ref, other); r.Code != 0 {
+		if r := gitStoreMain(st).RunGit("update-ref", ref, other); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
@@ -789,7 +817,7 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 		}
 	}
 	st, _ := setup(t, true)
-	if r := st.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("checkout", "-q", "--detach"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
@@ -797,13 +825,13 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 		t.Errorf("a detached HEAD alone reaches maria's commit: %v", err)
 	}
 	st, _ = setup(t, false)
-	if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users, a commit no branch reaches: %v", err)
 	}
-	if r := st.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("checkout", "-q", "--detach"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
@@ -824,15 +852,15 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	pack := filepath.Join(st.Cfg.Data, ".git", "objects", "pack")
+	pack := filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack")
 	for _, litter := range []string{"tmp_pack_abc123", "notes.txt"} {
 		if err := os.WriteFile(filepath.Join(pack, litter), nil, 0o666); err != nil {
 			t.Fatal(err)
@@ -850,9 +878,9 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 	if err := namingStartError(t, st); err != nil || len(lone) == 0 {
 		t.Errorf("%d packs without their index, no user's commit: %v", len(lone), err)
 	}
-	writePage(t, st, "q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+	writePage(t, st, "main/q.md")
+	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
@@ -894,18 +922,18 @@ func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 		t.Skip("no git")
 	}
 	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		writePage(t, st, "q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-		if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+		writePage(t, st, "main/q.md")
+		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 		loseRefs(t, st)
-		found, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+		found, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.idx"))
 		if len(found) != 1 {
 			t.Fatalf("packs: %v", found)
 		}
@@ -921,15 +949,16 @@ func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 			t.Errorf("a pack index %s, the refs lost: no users", name)
 		}
 	}
-	src := testStore(t, nil)
+	src := startedGitStore(t, nil)
 	src.Cfg.Caps.History = true
 	if err := src.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Caps.History = true
-	_ = os.RemoveAll(st.Cfg.Data)
-	if r := pinnedFindGit(src.Cfg.Data, "-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, st.Cfg.Data); r.Code != 0 {
+	from, to := filepath.Join(src.Cfg.Data, "main"), filepath.Join(st.Cfg.Data, "main")
+	_ = os.RemoveAll(to)
+	if r := pinnedFindGit(from, "-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+from, to); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := namingStartError(t, st); err != nil {
@@ -950,18 +979,18 @@ func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 	}
 	cases := map[string]func(st *Store, maria string) []string{
 		".mailmap": func(st *Store, _ string) []string {
-			return writeMailmap(t, filepath.Join(st.Cfg.Data, ".mailmap"), nil)
+			return writeMailmap(t, filepath.Join(st.Cfg.Data, "main", ".mailmap"), nil)
 		},
 		"mailmap.file": func(st *Store, _ string) []string {
 			mm := filepath.Join(t.TempDir(), "mailmap")
 			return writeMailmap(t, mm, []string{"config", "mailmap.file", mm})
 		},
 		"mailmap.blob": func(st *Store, _ string) []string {
-			r := st.RunGitIn(history.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
+			r := gitStoreMain(st).RunGitIn(history.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
 			return []string{"config", "mailmap.blob", strings.TrimSpace(r.Stdout)}
 		},
 		"a replace ref": func(st *Store, maria string) []string {
-			r := st.RunGit("commit-tree", "-m", "Copy", maria+"^{tree}")
+			r := gitStoreMain(st).RunGit("commit-tree", "-m", "Copy", maria+"^{tree}")
 			return []string{"replace", maria, strings.TrimSpace(r.Stdout)}
 		},
 		"i18n.logOutputEncoding": func(*Store, string) []string {
@@ -972,15 +1001,15 @@ func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 		},
 	}
 	for name, hide := range cases {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		writePage(t, st, "q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-		if args := hide(st, strings.TrimSpace(st.RunGit("rev-parse", "HEAD").Stdout)); args != nil {
-			if r := st.RunGit(args...); r.Code != 0 {
+		writePage(t, st, "main/q.md")
+		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		if args := hide(st, strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)); args != nil {
+			if r := gitStoreMain(st).RunGit(args...); r.Code != 0 {
 				t.Fatal(name, r.Stderr)
 			}
 		}
@@ -1010,14 +1039,14 @@ func TestNamingRefusesWhatACommitsEncodingCantHide(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, enc := range []string{"UTF-16", "IBM037"} {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		st.RunGit("config", "i18n.commitEncoding", enc)
-		writePage(t, st, "q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
+		gitStoreMain(st).RunGit("config", "i18n.commitEncoding", enc)
+		writePage(t, st, "main/q.md")
+		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "had users") {
 			t.Errorf("%s, branches intact: %v", enc, err)
 		}
@@ -1047,18 +1076,18 @@ func TestNamingRefusesInAFolderOfAnotherOwner(t *testing.T) {
 	}
 	path := os.Getenv("PATH")
 	for _, users := range []bool{false, true} {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		if users {
 			st.GitSetup()
-			writePage(t, st, "q.md")
-			st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
+			writePage(t, st, "main/q.md")
+			st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		}
 		t.Setenv("PATH", bin)
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		if r := pinnedFindGit(st.Cfg.Data, "status"); !strings.Contains(r.Stderr, "dubious ownership") {
+		if r := pinnedFindGit(gitStoreMain(st).dir(), "status"); !strings.Contains(r.Stderr, "dubious ownership") {
 			t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
 		}
 		err := namingStartError(t, st)
@@ -1123,14 +1152,14 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := testStore(t, nil)
+	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	st.GitSetup()
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
-	storeGitWrites{t}.write(st, "p.md", "# P\n")
-	repo := st.WikiRepo()
+	storeGitWrites{t}.write(st, "main/p.md", "# P\n")
+	repo := gitStoreMain(st).gitRepo()
 	if repo.HasGraph() {
 		t.Fatal("a graph before the start")
 	}
@@ -1234,7 +1263,7 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 // under its name now and under "Zone", the name older wikis' commits carry.
 func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 	t.Parallel()
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	withUsers(t, st, "alice")
 	for name, want := range map[string]string{"Zonewiki": "", "Zone": "", "alice": "alice"} {
 		if got := st.CommitAuthor(name); got != want {
@@ -1255,10 +1284,10 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		age  time.Duration
 		left bool
 	}{{2 * time.Minute, false}, {0, true}, {-2 * time.Minute, true}} {
-		st := testStore(t, nil)
+		st := startedGitStore(t, nil)
 		st.Cfg.Caps.History = true
 		st.GitSetup()
-		lock := filepath.Join(st.Cfg.Data, ".git", "index.lock")
+		lock := filepath.Join(st.Cfg.Data, "main", ".git", "index.lock")
 		if err := os.WriteFile(lock, nil, 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -1267,8 +1296,8 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.GitSetup() // the next start
-		writePage(t, st, "p.md")
-		err := st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "p.md"))
+		writePage(t, st, "main/p.md")
+		err := st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "main", "p.md"))
 		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
 			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
 		}
@@ -1338,7 +1367,11 @@ func TestGitSidePointsTheRemote(t *testing.T) {
 // The wiki's git reads "local" as the wiki's timezone where one is set
 // (ZoneEnv: TZ), as the process's where none is.
 func TestWikiGitZoneEnv(t *testing.T) {
-	st := gitStoreRepo(t)
+	st := startedGitStore(t, nil)
+	st.Cfg.Caps.History = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	if env := st.ZoneEnv(); env != nil {
 		t.Fatalf("%v, want none without a timezone", env)
 	}
@@ -1352,7 +1385,7 @@ func TestWikiGitZoneEnv(t *testing.T) {
 	if env := st.ZoneEnv(); !slices.Equal(env, []string{"TZ=Asia/Tokyo"}) {
 		t.Fatalf("%v, want TZ=Asia/Tokyo", env)
 	}
-	if r := st.RunGit("log", "-1", "--date=format-local:%z", "--format=%ad"); r.Code != 0 || strings.TrimSpace(r.Stdout) != "+0900" {
+	if r := gitStoreMain(st).RunGit("log", "-1", "--date=format-local:%z", "--format=%ad"); r.Code != 0 || strings.TrimSpace(r.Stdout) != "+0900" {
 		t.Errorf("%+v, want the commit's time in Tokyo's zone", r)
 	}
 }
@@ -1363,16 +1396,20 @@ func TestWikiGitZoneEnv(t *testing.T) {
 // the paths don't fit in one; no paths, git runs with none; a failure
 // ends it with git's code.
 func TestWikiGitPathsAndShares(t *testing.T) {
-	st := gitStoreRepo(t)
-	gitStoreWrite(t, st, "a.md", "a\n")
-	gitStoreWrite(t, st, "b.md", "b\n")
-	if r := st.RunGitPaths(nil, "add"); r != (GitResult{}) {
+	st := startedGitStore(t, nil)
+	st.Cfg.Caps.History = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	gitStoreWrite(t, st, "main/a.md", "a\n")
+	gitStoreWrite(t, st, "main/b.md", "b\n")
+	if r := gitStoreMain(st).RunGitPaths(nil, "add"); r != (GitResult{}) {
 		t.Fatalf("%+v, want git not run", r)
 	}
-	if r := st.RunGit("diff", "--cached", "--name-only"); r.Code != 0 || r.Stdout != "" {
+	if r := gitStoreMain(st).RunGit("diff", "--cached", "--name-only"); r.Code != 0 || r.Stdout != "" {
 		t.Fatalf("%+v, want nothing staged by no paths", r)
 	}
-	if r := st.RunGitPaths([]string{"a.md", "b.md"}, "add"); r.Code != 0 {
+	if r := gitStoreMain(st).RunGitPaths([]string{"a.md", "b.md"}, "add"); r.Code != 0 {
 		t.Fatalf("add: %+v", r)
 	}
 	pad := make([]string, 2500) // 250 kB of paths: more than a share
@@ -1380,13 +1417,13 @@ func TestWikiGitPathsAndShares(t *testing.T) {
 		pad[i] = fmt.Sprintf("none/%095d", i)
 	}
 	paths := append(append([]string{"a.md"}, pad...), "b.md")
-	if r := st.RunGitShares(paths, "ls-files", "--cached"); r.Code != 0 || r.Stdout != "a.md\nb.md\n" {
+	if r := gitStoreMain(st).RunGitShares(paths, "ls-files", "--cached"); r.Code != 0 || r.Stdout != "a.md\nb.md\n" {
 		t.Errorf("%+v, want a.md from the first share, b.md from the last", r)
 	}
-	if r := st.RunGitShares(nil, "ls-files", "--cached"); r.Code != 0 || !strings.Contains(r.Stdout, "a.md\nb.md\n") {
+	if r := gitStoreMain(st).RunGitShares(nil, "ls-files", "--cached"); r.Code != 0 || !strings.Contains(r.Stdout, "a.md\nb.md\n") {
 		t.Errorf("%+v, want every file staged with no paths", r)
 	}
-	if r := st.RunGitShares(paths, "ls-files", "--error-unmatch"); r.Code == 0 || strings.Contains(r.Stdout, "b.md") {
+	if r := gitStoreMain(st).RunGitShares(paths, "ls-files", "--error-unmatch"); r.Code == 0 || strings.Contains(r.Stdout, "b.md") {
 		t.Errorf("%+v, want the first share's failure, the last share not run", r)
 	}
 }
@@ -1395,7 +1432,7 @@ func TestWikiGitPathsAndShares(t *testing.T) {
 // error naming the repository its .git file names once that is another
 // user's.
 func TestWikiGitOwnerError(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	if err := st.OwnerError(); err != nil {
 		t.Fatalf("own folder: %v", err)
 	}
@@ -1417,16 +1454,16 @@ func TestWikiGitOwnerError(t *testing.T) {
 // UncommittedFileOf: the file by its path as its title, its last
 // change's day and how long ago; a file not there, its path alone.
 func TestWikiGitUncommittedFileOf(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local)
 	clock(t, st, at)
-	gitStoreWrite(t, st, "notes/a.txt", "a\n")
+	gitStoreWrite(t, st, "main/notes/a.txt", "a\n")
 	then := at.Add(-3 * time.Hour)
-	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "notes", "a.txt"), then, then); err != nil {
+	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", "notes", "a.txt"), then, then); err != nil {
 		t.Fatal(err)
 	}
-	want := UncommittedFile{Filepath: "notes/a.txt", Title: "notes/a.txt", Mtime: then.Format("2006-01-02"), Rel: "3 hours ago"}
-	if f := st.UncommittedFileOf("notes/a.txt"); f != want {
+	want := UncommittedFile{Filepath: "main/notes/a.txt", Title: "main/notes/a.txt", Mtime: then.Format("2006-01-02"), Rel: "3 hours ago"}
+	if f := st.UncommittedFileOf("main/notes/a.txt"); f != want {
 		t.Errorf("%+v, want %+v", f, want)
 	}
 	if f := st.UncommittedFileOf("gone.md"); f != (UncommittedFile{Filepath: "gone.md", Title: "gone.md"}) {
