@@ -91,7 +91,7 @@ def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page
     page.screenshot(path=str(SCREENSHOT_DIR / "space-import.png"))
     box.get_by_role("link", name="Import pages").click()
     page.wait_for_url("**/import?for=group%3Agarden")
-    expect(page.get_by_label("Space")).to_have_value("group:garden")
+    expect(page.get_by_label("Space", exact=True)).to_have_value("group:garden")
     expect(page.locator(".import-sources li")).to_have_count(3)
     page.screenshot(path=str(SCREENSHOT_DIR / "import-form.png"), full_page=True)
     phone = new_page(viewport=PHONE)
