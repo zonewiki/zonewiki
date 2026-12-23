@@ -128,7 +128,11 @@ func TestMoveRowSharingNoNameOfNoshareSideOnSQLiteToo(t *testing.T) {
 				t.Errorf("alice's %s, sharing, doesn't say %q", target, s)
 			}
 		}
-		for _, s := range []string{"ops/s", "ops/t", "dev/q", "Moved in from", "Move the page dev/"} {
+		hidden := []string{"ops/s", "ops/t", "dev/q", "Moved in from", "Move the page dev/"}
+		if target == "/changes" {
+			hidden = append(hidden, "Moved “dev/")
+		}
+		for _, s := range hidden {
 			if i := strings.Index(body, s); i >= 0 {
 				t.Errorf("alice's %s, sharing, says %s: %s", target, s, body[max(0, i-200):min(len(body), i+50)])
 			}

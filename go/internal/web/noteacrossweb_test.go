@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/pages"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -91,12 +92,9 @@ func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
 // comes back open with the move's question, the yes in a hidden field
 // and "Yes, append it", nothing written; sent with that yes it appends,
 // on to the section on ops' page.
-func TestNoteAcrossWebAppendAsksThenLands(t *testing.T) {
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+func TestNoteAcrossWebAppendAsksThenLandsOnSQLiteToo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n"})
+	storetest.GitOn(t, d.wk.Store)
 	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
 	form := url.Values{"page": {target}, "heading": {"Idea"}}
 	w := d.do("alice", "POST", "/append/"+note, form)
@@ -108,15 +106,15 @@ func TestNoteAcrossWebAppendAsksThenLands(t *testing.T) {
 	if m == nil || !strings.Contains(body, "Yes, append it") || !strings.Contains(html.UnescapeString(body), "New to it") {
 		t.Fatalf("the dialog doesn't put the question: %.600s", body)
 	}
-	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err != nil {
-		t.Fatalf("the asked append took the note: %v", err)
+	if d.text("~alice", "2026-01-02_10-00-00_idea") == "" {
+		t.Fatal("the asked append took the note")
 	}
 	form.Set("confirmed", html.UnescapeString(m[1]))
 	w = d.do("alice", "POST", "/append/"+note, form)
 	if got, want := w.Header().Get("Location"), "/page/"+target+"#idea"; w.Code != http.StatusFound || got != want {
 		t.Fatalf("the append with its yes: %d %q, want %s", w.Code, got, want)
 	}
-	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err == nil {
+	if d.text("~alice", "2026-01-02_10-00-00_idea") != "" {
 		t.Error("the note is still there")
 	}
 }
@@ -187,10 +185,10 @@ func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
 // The yes the dialog put for an append to ops/x, sent with ops/y, is no
 // yes to that append: the dialog comes back asking of ops/y, nothing
 // written.
-func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
-	noteAcrossWebGit(t, d)
-	note, other := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "y")
+func TestNoteAcrossWebAppendYesForAnotherPageAsksAgainOnSQLiteToo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
+	storetest.GitOn(t, d.wk.Store)
+	other := d.rel("ops", "y")
 	yes := noteAcrossWebAppendYes(d, "2026-01-02_10-00-00_idea", d.rel("ops", "x"), "Idea")
 	w := noteAcrossWebAppend(d, "2026-01-02_10-00-00_idea", other, "Idea", yes)
 	back := w.Header().Get("Location")
@@ -200,10 +198,10 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
 	if body := d.do("alice", "GET", back, nil).Body.String(); !strings.Contains(body, `name="confirmed"`) {
 		t.Errorf("the dialog doesn't ask again: %.600s", body)
 	}
-	if _, err := os.Stat(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md")); err != nil {
-		t.Errorf("the append asked again took the note: %v", err)
+	if d.text("~alice", "2026-01-02_10-00-00_idea") == "" {
+		t.Error("the append asked again took the note")
 	}
-	if got, _ := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(other)+".md")); string(got) != "# Y\n" {
+	if got := d.text("ops", "y"); got != "# Y\n" {
 		t.Errorf("ops/y holds %q", got)
 	}
 }
@@ -211,12 +209,9 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
 // Append to page of a note linking into alice's home, to ops' page, puts
 // the links it writes plain in the dialog's question, as text (a tag in
 // a link's words shows as written); the yes writes them as their words.
-func TestNoteAcrossWebAppendListsPlainLinks(t *testing.T) {
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+func TestNoteAcrossWebAppendListsPlainLinksOnSQLiteToo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
+	storetest.GitOn(t, d.wk.Store)
 	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
 	form := url.Values{"page": {target}, "heading": {"Idea"}}
 	w := d.do("alice", "POST", "/append/"+note, form)
@@ -229,8 +224,7 @@ func TestNoteAcrossWebAppendListsPlainLinks(t *testing.T) {
 	if w = d.do("alice", "POST", "/append/"+note, form); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/page/"+target) {
 		t.Fatalf("the append with its yes: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	got, err := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(target)+".md"))
-	if err != nil || !strings.Contains(string(got), "## Idea") || strings.Contains(string(got), "[[") {
-		t.Errorf("ops/x reads %q, %v", got, err)
+	if got := d.text("ops", "x"); !strings.Contains(got, "## Idea") || strings.Contains(got, "[[") {
+		t.Errorf("ops/x reads %q", got)
 	}
 }
