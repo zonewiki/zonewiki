@@ -1,11 +1,14 @@
 package content
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
@@ -13,27 +16,28 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// changesMovesSaid: what alice's Changes say, the folders not for sharing,
-// in sharing mode or not, one commit a line.
-func changesMovesSaid(cn *Content, sharing bool, folders ...string) string {
+// changesMovesSaid: what alice's Changes of say, the folders not for
+// sharing, one commit a line.
+func changesMovesSaid(cn *Content, of history.ChangesOf, folders ...string) string {
 	s := *cn.Settings()
 	s.NoshareFolder, s.NoshareTags = folders, nil
 	cn.Current.Store(&s)
 	var said []string
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{Sharing: sharing}, 50)) {
+	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), of, 50)) {
 		said = append(said, e.Msg)
 	}
 	return strings.Join(said, "\n")
 }
 
 // changesMovesWiki: alice moved a page of dev/secret/ into main, one of
-// main into dev/secret/ and one of dev's others into main.
+// main into dev/secret/ and one of dev's others into main; main/notes/l
+// links to those that came in.
 func changesMovesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\ngroups = dev\n")
 	storetest.GitOn(t, cn.Store)
 	storeLand(t, cn, "alice", "Fill dev", map[string]string{"dev/secret/in.md": "# Inwards\n", "dev/open.md": "# Openly\n"})
-	storeLand(t, cn, "alice", "Fill main", map[string]string{"main/out.md": "# Outwards\n"})
+	storeLand(t, cn, "alice", "Fill main", map[string]string{"main/out.md": "# Outwards\n", "main/notes/l.md": "# Links\n\n[[/dev/secret/in]] [[/dev/open]]\n"})
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	for _, m := range [][2]string{{"dev/secret/in", "main/in"}, {"main/out", "dev/secret/out"}, {"dev/open", "main/open"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
@@ -46,6 +50,7 @@ func changesMovesWiki(t *testing.T) *Content {
 // Changes in sharing mode leaves out a move between spaces from or to a
 // folder not for sharing, whether it is one commit (SQLite) or one in each
 // space's repository (git); a move whose sides are both for sharing stays.
+// So does Changes of a folder alone where the move changed a link.
 func TestChangesLeaveOutAMoveWithAHiddenSideOnSQLiteToo(t *testing.T) {
 	cn := changesMovesWiki(t)
 	for _, c := range []struct {
@@ -53,7 +58,7 @@ func TestChangesLeaveOutAMoveWithAHiddenSideOnSQLiteToo(t *testing.T) {
 		folder  string
 		hides   bool
 	}{{false, "dev/secret/", false}, {true, "dev/other/", false}, {true, "dev/secret/", true}} {
-		said := changesMovesSaid(cn, c.sharing, c.folder)
+		said := changesMovesSaid(cn, history.ChangesOf{Sharing: c.sharing}, c.folder)
 		for _, page := range []string{"main/in", "main/out"} {
 			if told := strings.Contains(said, page); told == c.hides {
 				t.Errorf("sharing %v, %s hidden: %s told %v:\n%s", c.sharing, c.folder, page, told, said)
@@ -62,11 +67,20 @@ func TestChangesLeaveOutAMoveWithAHiddenSideOnSQLiteToo(t *testing.T) {
 		if !strings.Contains(said, "main/open") || !strings.Contains(said, "dev/open") {
 			t.Errorf("sharing %v, %s hidden: the open move isn't told:\n%s", c.sharing, c.folder, said)
 		}
+		said = changesMovesSaid(cn, history.ChangesOf{Sharing: c.sharing, Under: "main/notes"}, c.folder)
+		rows := 3 // the two moves in, which changed main/notes/l, and its first text
+		if c.hides {
+			rows = 2
+		}
+		if strings.Count(said, "\n")+1 != rows || strings.Contains(said, "dev/secret/in") == c.hides || !strings.Contains(said, "dev/open") {
+			t.Errorf("sharing %v, %s hidden, main/notes alone:\n%s", c.sharing, c.folder, said)
+		}
 	}
 }
 
 // Where the pairings of the moves are gone (git), Changes in sharing mode
 // leaves out each part that made a page: where it came from isn't known.
+// A commit by hand in such words that made no page stays.
 func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		t.Skip("a wiki kept in one store pairs no move")
@@ -75,10 +89,48 @@ func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 	if err := os.RemoveAll(cn.StatePath("moves")); err != nil {
 		t.Fatal(err)
 	}
-	if said := changesMovesSaid(cn, false); strings.Count(said, "in from another space") != 3 {
+	if said := changesMovesSaid(cn, history.ChangesOf{}); strings.Count(said, "in from another space") != 3 {
 		t.Errorf("without sharing mode:\n%s", said)
 	}
-	if said := changesMovesSaid(cn, true); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
+	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
+		t.Errorf("in sharing mode:\n%s", said)
+	}
+	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Say("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
+	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Say("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
+	said := changesMovesSaid(cn, history.ChangesOf{Sharing: true})
+	for _, folder := range []string{"main/edited", "main/uploads"} {
+		if !strings.Contains(said, folder) {
+			t.Errorf("in sharing mode the commit by hand of %s isn't told:\n%s", folder, said)
+		}
+	}
+}
+
+// A later commit that carries the id of a move from a folder not for
+// sharing and edits the page it made is no part of it, though the pairing
+// names no version of main's: Changes in sharing mode lists it.
+func TestChangesListALaterCommitWithAHiddenMovesID(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("a wiki kept in one store pairs no move")
+	}
+	cn := changesMovesWiki(t)
+	var id string
+	for _, path := range must(filepath.Glob(cn.StatePath("moves", "*.json"))) {
+		b := must(os.ReadFile(path))
+		if !strings.Contains(string(b), `"main/in.md"`) {
+			continue
+		}
+		id = strings.TrimSuffix(filepath.Base(path), ".json")
+		var p store.MovePairing
+		if err := json.Unmarshal(b, &p); err != nil {
+			t.Fatal(err)
+		}
+		p.To.Version = ""
+		if err := os.WriteFile(path, must(json.Marshal(p)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storeLand(t, cn, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"main/in.md": "# Inwards\n\nmore\n"})
+	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}, "dev/secret/"); !strings.Contains(said, "Say more") || strings.Contains(said, "main/in") {
 		t.Errorf("in sharing mode:\n%s", said)
 	}
 }
