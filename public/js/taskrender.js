@@ -571,7 +571,7 @@ function render() {
   }
   const was = selectedBox();
   putHtml(app.listEl, st.activeView === 'plan' ? planHTML(filtered) : listHTML(orderedTasks));
-  app.fitTags();
+  app.fitRows();
   highlightIn(app.listEl);
   renderFigures(app.listEl);
   wireListHandlers(was);

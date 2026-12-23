@@ -662,13 +662,19 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 /* A list of 40rem and more has them beside the title: the meta's parts are the
    grid's, tags and signs in a column after the title, who has it at the left
-   of the dates' column, whose padding is its room. That column has one width in
-   every row (--dates) with a date or two signs, so the names line up; more
-   dates make it wider, and the name moves left with it. */
+   of the dates' column, whose padding is its room. So that the names line up,
+   that column has one width in every row with a name (--ends, js/taskrows.js):
+   what the widest of them needs, at least --dates (a date or two signs), at
+   most --most, past which a row's dates wrap under each other: what the title's
+   6rem leave (--rest, --signs: below, those of the row with the most signs). */
 @media (min-width: 641px) {
   @container (min-width: 40rem) {
     .tasks-app .task-item .task-meta { display: contents; }
-    .tasks-app .task-item { --who: clamp(4rem, 10cqi, 8rem); --dates: clamp(8.75rem, 100cqi - 31.25rem, 11rem); }
+    .tasks-app .task-item {
+      --rest: 14rem; --who: clamp(4rem, 10cqi, 8rem); --dates: clamp(8.75rem, 100cqi - 31.25rem, 11rem);
+      --most: clamp(9.5rem, 100cqi - var(--rest) - var(--who) - .5rem - var(--most-signs, 5rem), 18rem);
+    }
+    .tasks-app .tasks-list:has(.task-new) { --most-signs: 13rem; }
     .tasks-app .task-item :is(.task-tags-right, .task-signs, .task-assignee, .task-meta-right) {
       align-self: start; align-content: flex-start;
       padding-block: var(--mark-top) calc(var(--mark-top) - 2px);
@@ -691,16 +697,17 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
        padding, gaps, checkbox and ⋯, the title's 6rem; --signs: as many as there
        are, with news in words; --name: the name), and at least a date. */
     .tasks-app .task-meta-right {
-      grid-area: dates; row-gap: .2rem; box-sizing: border-box; --rest: 14rem; --signs: 0rem; --name: 0rem;
+      grid-area: dates; row-gap: .2rem; box-sizing: border-box; --signs: 0rem; --name: 0rem;
       max-width: max(9.5rem + var(--name), 100cqi - var(--rest) - var(--signs));
     }
     .tasks-app .task-tags-right ~ .task-meta-right { --signs: 5rem; }
     .tasks-app .task-tags-right:has(.task-new) ~ .task-meta-right { --signs: 13rem; }
-    .tasks-app .task-assignee + .task-meta-right { --name: calc(var(--who) + .5rem); padding-left: var(--name); min-width: calc(var(--name) + var(--dates)); }
+    .tasks-app .task-assignee + .task-meta-right { --name: calc(var(--who) + .5rem); padding-left: var(--name); width: var(--ends); max-width: none; }
+    .tasks-app .tasks-fitting .task-assignee + .task-meta-right { width: auto; min-width: calc(var(--name) + var(--dates)); max-width: calc(var(--name) + var(--most)); }
   }
 }
 @media (min-width: 641px) and (pointer: coarse) {
-  @container (min-width: 40rem) { .tasks-app .task-meta-right { --rest: 16.25rem; } }
+  @container (min-width: 40rem) { .tasks-app .task-item { --rest: 16.25rem; } }
 }
 /* Empty date placeholders (⏰ 📅 to set one): on hover. */
 .tasks-app .task-date-empty { display: none; }

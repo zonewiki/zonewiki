@@ -105,6 +105,95 @@ def test_names_stand_in_a_column_left_of_the_dates(rows, wiki, url):
     assert box_of(name.locator(".task-at"))["width"] <= 1
 
 
+KINDS = {      # one row for each thing that widens a row's right end, and plain ones
+    "Water the seedlings": {"assignee": "anna", "due_date": day(400), "recurrence": {"type": "weekly"}},
+    "Paint the fence": {"assignee": "ben", "start_date": day(40), "due_date": day(400)},
+    "Clean the gutters": {"assignee": "ben", "start_date": day(-40), "due_date": day(0), "tags": ["house"]},
+    "Call the school": {"assignee": "anna", "due_date": day(-2)},
+    "Sort the photos": {"assignee": "ben"},
+    "Fix the lamp": {"assignee": "anna", "start_date": day(0)},
+}
+
+
+def name_lefts(page):
+    """Where each row's name starts, by the row's title, measured as they show."""
+    still(page)
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.task-item')]
+        .filter(r => r.checkVisibility() && r.querySelector('.task-assignee'))
+        .map(r => [r.querySelector('.task-title').textContent.trim(), Math.round(r.querySelector('.task-assignee').getBoundingClientRect().x)]))""")
+
+
+@pytest.mark.parametrize("width", [1100, 1440, 1900])
+def test_names_line_up_whatever_the_dates_and_marks(rows, width):
+    """In every group, beside a repeat, two dates and comments."""
+    page = rows(KINDS, width=width, url="/tasks?view=plan")
+    photos = row(page, "Sort the photos").get_attribute("data-id")
+    assert page.request.post(f"/api/tasks/{photos}/comments", data={"text": "Noted."}).ok
+    page.reload()
+    lefts = name_lefts(page)
+    assert {*lefts} == {*KINDS}
+    assert len(set(lefts.values())) == 1, lefts
+    for title in lefts:
+        assert overlaps(page, title) == [], title
+        right = row(page, title).evaluate("""r => r.getBoundingClientRect().right - Math.max(...[...r.querySelectorAll('.task-meta-right > *')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect().right))""")
+        assert right < 10, (title, right)      # dates end at the row's end
+
+
+def test_names_line_up_again_after_a_change_a_filter_and_being_hidden(rows):
+    page = rows(KINDS, width=1440, url="/tasks?view=open&group=none")
+    wide = name_lefts(page)
+    app = page.locator(".tasks-app").first
+    search = "(e, q) => { e.value = q; e.dispatchEvent(new Event('input', { bubbles: true })); }"
+    box = page.locator("input[id^=task-filter-search]").first
+    box.evaluate(search, "photos")
+    expect(page.locator(".task-item")).to_have_count(1)
+    alone = name_lefts(page)
+    assert alone["Sort the photos"] > wide["Sort the photos"]      # its own dates' room only
+    # Drawn while it doesn't show, as in a closed tab.
+    app.evaluate("e => e.style.display = 'none'")
+    box.evaluate(search, "")
+    expect(page.locator(".task-item")).to_have_count(len(KINDS))
+    still(page)
+    app.evaluate("e => e.style.display = ''")
+    assert name_lefts(page) == wide
+    # The widest row loses a date: all names move right, still in one column.
+    row(page, "Paint the fence").locator(".task-start-info").click()
+    page.locator(".tasks-datepicker .dp-clear-btn").click()
+    expect(row(page, "Paint the fence").locator(".task-start-info")).to_have_class(re.compile("task-date-empty"))
+    page.mouse.move(0, 0)
+    lefts = name_lefts(page)
+    assert len(set(lefts.values())) == 1 and lefts["Sort the photos"] > wide["Sort the photos"], (lefts, wide)
+
+
+def test_tags_leave_a_title_the_widest_dates_leave_too_little(rows):
+    """A row without dates of its own, whose name stands left all the same."""
+    titles = ["Mow " + "the lawn " * n for n in range(1, 12)]
+    page = rows({**{t.strip(): {"assignee": "ben", "tags": ["garden"]} for t in titles}, "Water": KINDS["Paint the fence"]}, width=1440)
+    assert len(set(name_lefts(page).values())) == 1
+    below = page.evaluate("""() => [...document.querySelectorAll('.task-item:has(.task-tags)')].map(r => {
+        const t = r.querySelector('.task-content');
+        return [t.scrollWidth > t.clientWidth, r.matches('.task-tags-below')]; })""")
+    assert not [b for b in below if b == [True, False]], below      # a title cut off has no tags beside it
+    assert {b for _, b in below} == {True, False}
+
+
+def test_an_extreme_rows_dates_wrap_and_leave_the_titles_their_room(rows, new_page):
+    """News in words, a repeat and two dates with their years, in a list just wide enough for a column."""
+    page = rows({LONG: {"assignee": "ben", "tags": ["house"]}, "Water": {"assignee": "anna", "tags": ["garden"], "start_date": day(400), "due_date": day(800), "recurrence": {"type": "weekly"}}}, width=1440)
+    assert box_of(row(page, "Water"))["height"] < 45
+    anna = new_page()
+    anna.request.post("/login", form={"username": "anna", "password": "pw"})
+    water = row(page, "Water").get_attribute("data-id")
+    assert anna.request.post(f"/api/tasks/{water}/comments", data={"text": "Noted."}).ok
+    page.reload()
+    expect(row(page, "Water").locator(".task-new")).to_be_visible()
+    assert len(set(name_lefts(page).values())) == 1
+    assert box_of(row(page, "Water").locator(".task-meta-right"))["height"] > 45
+    for title in ("Clear the cellar", "Water"):
+        assert overlaps(page, title) == [], title
+        assert box_of(row(page, title).locator(".task-content"))["width"] >= (40 if title == "Water" else 96)
+
+
 def test_a_long_name_is_cut_off_and_whole_in_its_tooltip(rows):
     long = "maximiliane-von-hohenstein"
     page = rows({"Long": {"assignee": long, "due_date": day(2)}, "Short": {"assignee": "ben"}})

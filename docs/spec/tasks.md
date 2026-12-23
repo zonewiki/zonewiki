@@ -1428,7 +1428,9 @@ In a list of 40rem and more (640px; a narrower one is below) the title and the t
 else they all go to a line of their own under it, as wide as the row, and wrap there (`.task-tags-below`), while 📝, 💬 and news stay on the first line by the title, which is cut off with … only if it is too long without them.
 CSS can't keep those on the first line when the tags leave it, so `js/taskrows.js` measures the rows that have tags, all in one layout, when they are drawn and when the list's width changes.
 **Who has it** stands there in a column at the right, just left of the dates, muted and without its @ (which a screen reader still reads), so the names line up down the list; a long one is cut off with …, its tooltip has it whole.
-The column is the left of the dates' (`--who`, `--dates`): that is as wide in every row with a name, unless its dates need more, which moves the name left; a row no one has keeps no room for a name.
+The column is the left of the dates' (`--who`), and that has one width in every row with a name, in every group: what the widest dates and markers among them need (`--ends`), at least a date's room (`--dates`), at most 18rem or what leaves the title its 6rem (`--most`), past which a row's dates wrap under each other.
+The dates still end at the row's end, and a row no one has keeps no room for a name.
+`js/taskrows.js` measures it in the same layout as the tags, so it follows a change, a filter and a list that comes into view.
 Dates and markers are never clipped, and there keep to one line at the right end while the title has its 6rem and the signs and the name their room beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
 CSS works that out from the list's width (`.tasks-list` is a size container, `.task-meta-right`'s `max-width`), taking 5rem for the signs, 13rem with news in words.
 The title, the tags beside it, the name and the dates' first line stand on one line, in a page as on `/tasks`: the text sizes and line heights are the row's own, not the page's.
