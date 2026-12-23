@@ -35,8 +35,8 @@ func TestPlaceOfReadsAFolderAsTheNameTakenCountsIt(t *testing.T) {
 		space, user := ac.PlaceOf(f+"/p"), ac.PlaceOf("~/"+f+"/home/p")
 		for _, n := range placeFoldNames {
 			for folder, read := range map[string]bool{
-				place.SpaceStores.SpaceFolder(n): space == SpacePlace(n),
-				place.SpaceStores.UserFolder(n):  user == place.Place{Kind: place.OfUser, Name: n},
+				place.SpaceFolder(n): space == SpacePlace(n),
+				place.UserFolder(n):  user == place.Place{Kind: place.OfUser, Name: n},
 			} {
 				listed := slices.ContainsFunc(found, func(on store.StoreFolderOnDisk) bool { return on.Key == folder })
 				if read != (f == n) || listed != read {

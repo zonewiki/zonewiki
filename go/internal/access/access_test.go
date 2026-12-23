@@ -159,7 +159,7 @@ func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 	var want []string
 	main := ac.PlaceOf("main/index")
 	for _, p := range ac.IterPages() {
-		if ac.Layout().Lists(main, ac.PlaceOf(p.Slug)) && ac.CanFind(AsUser("alice"), p.Slug) {
+		if main.Lists(ac.PlaceOf(p.Slug)) && ac.CanFind(AsUser("alice"), p.Slug) {
 			want = append(want, p.Slug)
 		}
 	}
@@ -383,7 +383,7 @@ func TestHideNames(t *testing.T) {
 	if got := ac.HideCommitNames(AsUser("alice"), storage.VersionAt{}, msg, []string{photo}, photo); got != msg {
 		t.Errorf("alice's own folder: %q", got)
 	}
-	if got := place.SpaceStores.FoldersWithin("~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || place.SpaceStores.FoldersWithin("~/alice/home/d.md") != nil {
+	if got := place.FoldersWithin("~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || place.FoldersWithin("~/alice/home/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 	// A path in private/ or groups/ is read as any main-space path: its name
@@ -399,7 +399,7 @@ func TestHideNames(t *testing.T) {
 	// One a reader outside the main space may not see (the commit's own
 	// files) is named as a main-space path is, groups/ too.
 	for _, rel := range []string{"main/groups/dev/plan.md", "main/Groups/Dev/plan.md", "main/notes/plan.md"} {
-		if got := place.SpaceStores.HiddenAs(rel); got != "a private page" {
+		if got := place.HiddenAs(rel); got != "a private page" {
 			t.Errorf("%s is said as %q", rel, got)
 		}
 	}
@@ -579,7 +579,7 @@ func TestGroupFolders(t *testing.T) {
 // A "~" in a page's name is only the users' folder at the top (~/,
 // alice's ~/alice/home/), with users or without: SafePath opens no other
 // such name (~alice/, spelt as the users' folders were before, among
-// them), IterPages lists none, and StoreLayout.Slug makes none, so no
+// them), IterPages lists none, and place.Slug makes none, so no
 // page's name looks like a user's folder where it isn't one. A group's name
 // never starts with "~", so no group's folder is a user's, and a user's
 // name is never a group's folder: alice/ is the group alice's.
@@ -622,7 +622,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			if got := accessOpens(ac, c.slug); got != opens {
 				t.Errorf("users %v: SafePath(%q) opens: %v", users, c.slug, got)
 			}
-			if place.SpaceStores.UserMarkPlaced(pathpkg.Clean(c.slug)) != c.mark {
+			if place.UserMarkPlaced(pathpkg.Clean(c.slug)) != c.mark {
 				t.Errorf("users %v: UserMarkPlaced(%q): %v", users, c.slug, !c.mark)
 			}
 		}
@@ -658,15 +658,15 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			t.Errorf("%q is a user's name", name)
 		}
 	}
-	if place.SpaceStores.UserFolder("alice") == place.SpaceStores.SpaceFolder("alice") || !place.SpaceStores.InUserFolder(place.SpaceStores.UserFolder("alice")) || place.SpaceStores.InUserFolder(place.SpaceStores.SpaceFolder("alice")) ||
-		!place.SpaceStores.InSpaceFolder(place.SpaceStores.SpaceFolder("alice")) || place.SpaceStores.InSpaceFolder(place.SpaceStores.UserFolder("alice")) {
-		t.Errorf("a user's folder %s and a group's %s of the same name", place.SpaceStores.UserFolder("alice"), place.SpaceStores.SpaceFolder("alice"))
+	if place.UserFolder("alice") == place.SpaceFolder("alice") || !place.InUserFolder(place.UserFolder("alice")) || place.InUserFolder(place.SpaceFolder("alice")) ||
+		!place.InSpaceFolder(place.SpaceFolder("alice")) || place.InSpaceFolder(place.UserFolder("alice")) {
+		t.Errorf("a user's folder %s and a group's %s of the same name", place.UserFolder("alice"), place.SpaceFolder("alice"))
 	}
-	if got := place.SpaceStores.Slug(place.SpaceStores.UserFolder("alice") + "/My Notes"); got != place.SpaceStores.UserFolder("alice")+"/my-notes" {
+	if got := place.Slug(place.UserFolder("alice") + "/My Notes"); got != place.UserFolder("alice")+"/my-notes" {
 		t.Errorf("Slug and UserFolder spell a user's folder apart: %q", got)
 	}
 	for _, name := range []string{"~alice/x", "~", "~/x", "dev/~x", "main/x/~/alice/home/y", "~/alice/home/~x", "~/alice/home/x~"} {
-		if got := place.SpaceStores.Slug(name); got != "" && !place.SpaceStores.UserMarkPlaced(got) {
+		if got := place.Slug(name); got != "" && !place.UserMarkPlaced(got) {
 			t.Errorf("Slug(%q) = %q, a \"~\" out of place", name, got)
 		}
 	}
@@ -694,7 +694,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 		}
 		for _, slug := range []string{"~/_visitor/home/x", "~/_visitor", "~/.git/x", "~/.zone", "~_visitor/x", "~.git/x", "~/_x/y",
 			"~/alice/home/../../~_x/y", "~/alice/home/../../_x/y"} {
-			if ac.SafePath(slug) != "" || place.SpaceStores.UserMarkPlaced(pathpkg.Clean(slug)) {
+			if ac.SafePath(slug) != "" || place.UserMarkPlaced(pathpkg.Clean(slug)) {
 				t.Errorf("users %v: %q opens", users, slug)
 			}
 		}
@@ -727,12 +727,12 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 	}
 	// Nor does the task store read such a folder as a user's.
 	for folder, ok := range map[string]bool{"~/alice/home": true, "~/_visitor/home": false, "~/.x/home": false, "~": false, "~/alice": false} {
-		if _, got := place.SpaceStores.FolderOwner(folder); got != ok {
+		if _, got := place.FolderOwner(folder); got != ok {
 			t.Errorf("FolderOwner(%q): %v", folder, got)
 		}
 	}
 	for _, name := range []string{"~/.x/y", "~/y", "~ /y", "~/-x/y"} {
-		if s := mdtext.ToSlug(name); !place.SpaceStores.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
+		if s := mdtext.ToSlug(name); !place.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
 			t.Errorf("mdtext.ToSlug(%q) = %q", name, s)
 		}
 	}
@@ -1141,24 +1141,24 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 	for _, rel := range []string{"index", "spaces", "spaces.md", "Spaces", "spaces/x", "~", "~/ghost/home/x", "~ghost/x", "Main/x",
 		"main/../index", "\u017fpaces/~/ghost/x"} {
 		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
-			if f, ok := ac.Layout().Folder(p); p != (place.Place{}) || ok || f != "" {
+			if f, ok := p.Folder(); p != (place.Place{}) || ok || f != "" {
 				t.Errorf("%s(%q) = %+v, folder %q %v: want no one's, with no folder", how, rel, p, f, ok)
 			}
 		}
-		if p := ac.PlaceOf(rel); ac.Layout().Lists(p, place.Everyone()) || ac.Layout().Lists(place.Everyone(), p) {
+		if p := ac.PlaceOf(rel); p.Lists(place.Everyone()) || place.Everyone().Lists(p) {
 			t.Errorf("%q is listed with the main space's top", rel)
 		}
 	}
 	for _, rel := range []string{"main/index", "main/docs/x", "main/private/alice/x", "main/groups/dev/x", "main/spaces/x", "main/spacesx/y"} {
 		for how, p := range map[string]place.Place{"PlaceOf": ac.PlaceOf(rel), "HistoryPlaceOf": ac.HistoryPlaceOf(rel)} {
-			if f, ok := ac.Layout().Folder(p); p != place.Everyone() || !ok || f != place.SpaceStores.MainFolder() {
+			if f, ok := p.Folder(); p != place.Everyone() || !ok || f != place.MainFolder() {
 				t.Errorf("%s(%q) = %+v, folder %q %v: want the main space's", how, rel, p, f, ok)
 			}
 		}
 	}
 	// PlaceAt names a user's or a space's folder, never the main space's
 	// nor no one's.
-	for _, folder := range []string{place.SpaceStores.MainFolder(), "", "spaces", "~", "~/ghost", "~/ghost/home", "~/Alice/home", "Main"} {
+	for _, folder := range []string{place.MainFolder(), "", "spaces", "~", "~/ghost", "~/ghost/home", "~/Alice/home", "Main"} {
 		if p, ok := ac.PlaceAt(folder); ok || p != (place.Place{}) {
 			t.Errorf("PlaceAt(%q) = %+v, %v", folder, p, ok)
 		}
@@ -1166,7 +1166,7 @@ func TestNoOnesPlaceIsNeverTheMainSpaces(t *testing.T) {
 	if p, ok := ac.PlaceAt("dev"); !ok || p.Kind != place.OfSpace || p.Name != "dev" {
 		t.Errorf("PlaceAt(dev) = %+v, %v", p, ok)
 	}
-	for folder, want := range map[string]bool{place.SpaceStores.MainFolder(): true, "": true, "~": true, "~/alice": true, "dev": true,
+	for folder, want := range map[string]bool{place.MainFolder(): true, "": true, "~": true, "~/alice": true, "dev": true,
 		"~/alice/home": true, "dev/x": false, "main/x": false, "main/docs": false} {
 		if got := ac.SpaceTopByName(folder); got != want {
 			t.Errorf("SpaceTopByName(%q) = %v, want %v", folder, got, want)

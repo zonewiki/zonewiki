@@ -54,7 +54,7 @@ func TestOwnFilesAreSeenAndWhole(t *testing.T) {
 		{"alice", "Upload to " + task, task + "_assets/a.png", 0},
 		{store.Visitor, "Upload to " + task, task + "_assets/a.png", 0},
 	} {
-		words := place.SpaceStores.OwnWords(c.msg, ac.ownFiles(AsUser(c.who), []string{c.file, c.file}))
+		words := place.OwnWords(c.msg, ac.ownFiles(AsUser(c.who), []string{c.file, c.file}))
 		if len(words) != c.want {
 			t.Errorf("%s, %q: %+v, want %d words", c.who, c.msg, words, c.want)
 		}

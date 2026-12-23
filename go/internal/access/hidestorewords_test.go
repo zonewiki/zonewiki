@@ -85,19 +85,18 @@ func TestHidePrivateNamesFailsClosedOnSpaceStores(t *testing.T) {
 // those below its store's key (FoldersWithin).
 func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	l := ac.Layout()
 	for rel, want := range map[string]string{
 		"dev/plan.md": "a group's page", "~/alice/journal/plan.md": "a private page", "main/x.md": "a private page",
 		"dev/_tasks/files/t1/a.png": "a task's file", "spaces/dev/x": "a private page",
 	} {
-		if got := l.HiddenAs(rel); got != want {
+		if got := place.HiddenAs(rel); got != want {
 			t.Errorf("hiddenAs(%q) = %q, want %q", rel, got, want)
 		}
 	}
 	if got := ac.HideNames(AsUser("bob"), "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
 		t.Errorf("bob: %q", got)
 	}
-	if got := l.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
+	if got := place.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 }
@@ -382,7 +381,7 @@ func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
 }
 
 // One rule names a hidden name on both sides: what a summary landing in
-// dev's store keeps of another place (place.StoreLayout.HideOtherStores
+// dev's store keeps of another place (place.HideOtherStores
 // judging by the settings' places, people's Names, as store's land does:
 // the write side) is what the read side shows a reader who sees dev alone
 // (a connection narrowed to it), each path form and URL alike: a space
@@ -420,7 +419,7 @@ func TestHiddenAsOneRule(t *testing.T) {
 		if c.key == place.MainSpaceName {
 			reader = mainOnly
 		}
-		written, _ := place.SpaceStores.HideOtherStores(c.msg, c.key, nil, names)
+		written, _ := place.HideOtherStores(c.msg, c.key, nil, names)
 		read := ac.HideCommitNames(reader, hidePrivateNamesCommit, c.msg, nil)
 		if c.written == "=" && written != c.msg || c.written == "" && (written != read || written == c.msg) {
 			t.Errorf("%q: written %q, read %q", c.msg, written, read)

@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -152,7 +153,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 	return &taskfiles.Store{
 		Root:         func() string { return ac.Cfg.Data },
 		Storage:      func() storage.Files { return ac.wikiPages().Files() },
-		Folder:       func(owner Owner) string { return ac.Layout().OwnerFolder(owner) },
+		Folder:       func(owner Owner) string { return place.OwnerFolder(owner) },
 		FolderOwner:  func(folder string) (Owner, bool) { return taskFolderOwner(ac.Layout())(folder) },
 		Users:        func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
 		Private:      ac.HasPrivate,
@@ -182,7 +183,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 // store keeps the wiki whole), a store not made yet the one it will be;
 // an error where that folder is no store's.
 func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
-	key, _, ok := ac.StoreOf(path.Join(ac.Layout().OwnerFolder(owner), taskfiles.DirName))
+	key, _, ok := ac.StoreOf(path.Join(place.OwnerFolder(owner), taskfiles.DirName))
 	if !ok {
 		return "", fmt.Errorf("the task files of %s are in no store", owner)
 	}

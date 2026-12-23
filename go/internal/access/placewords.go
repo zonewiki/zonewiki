@@ -356,7 +356,7 @@ func (ac *Access) HomeURL(p place.Place) string {
 	case p.Kind == place.OfUser && p.Space == "":
 		return "/private"
 	case p.Kind == place.OfUser:
-		return mdtext.PathURL("page", ac.Layout().Home(p))
+		return mdtext.PathURL("page", p.Home())
 	}
 	return "/"
 }
@@ -492,7 +492,7 @@ func (ac *Access) pageSeenBy(slug string) string {
 // one repository, dev/ in format 4) after lead, for the seen-by words;
 // "" where the layout keeps no folder for p, never a bare "/".
 func (ac *Access) folderSaid(p place.Place, lead string) string {
-	if folder := ac.Layout().LinkedFolder(p); folder != "" {
+	if folder := p.LinkedFolder(); folder != "" {
 		return lead + folder + "/"
 	}
 	return ""
@@ -815,8 +815,8 @@ func NewFrom(source place.Place) string {
 // by (NewFrom: group:<name>, private, private:<space>) and its place;
 // "" for any other page, the wiki's own home among them.
 func (ac *Access) HomeFor(slug string) (string, place.Place) {
-	p, l := ac.PlaceOf(slug), ac.Layout()
-	if slug != l.Home(p) || l.LinkedFolder(p) == "" {
+	p := ac.PlaceOf(slug)
+	if slug != p.Home() || p.LinkedFolder() == "" {
 		return "", p
 	}
 	return NewFrom(p), p
@@ -840,9 +840,9 @@ func LinkMark(p place.Place) (class, title string) {
 func (ac *Access) FolderLabel(p place.Place, dir string) string {
 	switch p.Kind {
 	case place.OfUser:
-		return ac.privateTitle(p) + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
+		return ac.privateTitle(p) + strings.TrimPrefix(dir, p.LinkedFolder())
 	case place.OfSpace:
-		return p.Name + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
+		return p.Name + strings.TrimPrefix(dir, p.LinkedFolder())
 	}
 	return dir
 }
@@ -871,7 +871,7 @@ func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
 	return c, c != Crumb{}
 }
 
-// HomeText: what a place's home page (StoreLayout.Home) holds when Zonewiki
+// HomeText: what a place's home page (place.Place.Home) holds when Zonewiki
 // makes it: a user's private home's text, a group's (which asks what the
 // group is for), and for any other a heading alone.
 func HomeText(p place.Place) string {

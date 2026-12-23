@@ -15,6 +15,7 @@ import (
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -145,7 +146,7 @@ func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b
 	for _, owner := range owners {
 		r, err := ac.spaceRegistry(owner, keys)
 		if err != nil {
-			return nil, false, fmt.Errorf("the lists of the space in %s (%s): %w", ac.Layout().OwnerFolder(owner), unlistedRegistry, err)
+			return nil, false, fmt.Errorf("the lists of the space in %s (%s): %w", place.OwnerFolder(owner), unlistedRegistry, err)
 		}
 		for _, l := range r.Lists {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
@@ -201,7 +202,7 @@ func (ac *Access) listNameOwners(s *people.Settings) (owners []Owner, kept []str
 // task store reads. The task store asked of an unlisted one says "not
 // there", which is no answer.
 func (ac *Access) unlistedFiles(owner Owner, keys []storage.StoreKey) (files storage.Files, listed bool, err error) {
-	key := storage.StoreKey(ac.Layout().OwnerFolder(owner))
+	key := storage.StoreKey(place.OwnerFolder(owner))
 	if owner.Shared() || slices.Contains(keys, "") || slices.Contains(keys, key) {
 		return nil, true, nil
 	}

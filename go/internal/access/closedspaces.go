@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -28,13 +29,13 @@ import (
 // Zonewiki made a repository for is away (ReposAway): the space is no
 // store then, and its tasks would read as none.
 func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
-	s, l := ac.Settings(), ac.Layout()
+	s := ac.Settings()
 	out, err := ac.madeTaskSpacesLeft(s, every)
 	if err != nil {
 		return nil, err
 	}
 	for _, u := range tasksyntax.SortedKeys(s.Users) {
-		top, named := l.PrivateStoresFolder(u)
+		top, named := place.PrivateStoresFolder(u)
 		if !named {
 			continue
 		}
@@ -43,7 +44,7 @@ func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 			return nil, fmt.Errorf("the folders of %s can't all be listed: %w", top, err)
 		}
 		for _, f := range folders {
-			if o, ok := l.FolderOwner(f); ok && !slices.Contains(every, o) {
+			if o, ok := place.FolderOwner(f); ok && !slices.Contains(every, o) {
 				out = append(out, o)
 			}
 		}

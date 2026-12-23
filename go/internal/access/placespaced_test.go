@@ -110,21 +110,20 @@ func placeSpacedProbeRels(t *testing.T) []string {
 // the store is a user's.
 func TestPlaceSpacedRuleOnEveryProbe(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	l := place.SpaceStores
 	somebody := 0
 	for _, rel := range placeSpacedProbeRels(t) {
 		_, clean := place.FromPage(rel)
 		key, _, stored := place.StoreOf(rel)
 		if p := ac.PlaceOf(rel); p.Kind != place.OfNoOne {
 			somebody++
-			folder, ok := l.Folder(p)
+			folder, ok := p.Folder()
 			if !clean || !stored || !ok || folder != key || !strings.HasPrefix(rel, key+"/") {
 				t.Errorf("PlaceOf(%q) = %+v: folder %q %v, store %q %v, clean %v", rel, p, folder, ok, key, stored, clean)
 			}
 		}
 		if p := ac.HistoryPlaceOf(rel); p.Kind != place.OfNoOne {
-			folder, ok := l.Folder(p)
-			owner, _ := l.FolderOwner(key)
+			folder, ok := p.Folder()
+			owner, _ := place.FolderOwner(key)
 			u, user := owner.User()
 			if !clean || !stored || !ok || folder != key && !(user && p.Kind == place.OfUser && p.Name == u && p.Space == "") {
 				t.Errorf("HistoryPlaceOf(%q) = %+v: folder %q %v, store %q %v, clean %v", rel, p, folder, ok, key, stored, clean)

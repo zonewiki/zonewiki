@@ -42,7 +42,7 @@ func TestAPrivateSpaceIsFoundByItsFile(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", rel, got, want)
 		}
 	}
-	if got := ac.Layout().LinkedFolder(alice("journal")); got != "~/alice/journal" {
+	if got := alice("journal").LinkedFolder(); got != "~/alice/journal" {
 		t.Errorf("its folder: %q", got)
 	}
 	if !ac.CanSee(AsUser("alice"), "~/alice/journal/x") || ac.CanSee(AsUser("bob"), "~/alice/journal/x") ||

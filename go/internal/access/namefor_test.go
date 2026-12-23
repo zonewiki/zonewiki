@@ -50,9 +50,8 @@ func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 // are where the layout keeps those places.
 func TestNameForTellsAnUnseenPlaceNothing(t *testing.T) {
 	ac, pr := nameForProbe(t)
-	l := place.SpaceStores
-	zp, _ := l.PrivateSpaceFolder("alice", "zpmade")
-	if got := [3]string{l.SpaceFolder("zqmade"), zp, l.UserFolder("alice")}; got != [3]string{probetest.Spaces.Made, probetest.Private.Made, probetest.Homes.Made} {
+	zp, _ := place.PrivateSpaceFolder("alice", "zpmade")
+	if got := [3]string{place.SpaceFolder("zqmade"), zp, place.UserFolder("alice")}; got != [3]string{probetest.Spaces.Made, probetest.Private.Made, probetest.Homes.Made} {
 		t.Fatalf("the layout keeps the made places at %q", got)
 	}
 	for _, who := range []Asker{probetest.Bob, probetest.Narrowed} {

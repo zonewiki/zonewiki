@@ -186,7 +186,7 @@ func safeSlug(l place.StoreLayout, slug string) (string, bool) {
 		return "", false
 	}
 	clean := path.Clean(slug)
-	if !l.UserMarkPlaced(clean) {
+	if !place.UserMarkPlaced(clean) {
 		return "", false
 	}
 	for rest := clean; ; { // part by part, no slice of them (it runs on every page a listing walks)
@@ -231,7 +231,7 @@ func rulesUnder(layout func() place.StoreLayout) storage.NameRules {
 // fileOK: under the layout l, rel names a file the store may hold: one
 // safeSlug accepts (a file put by hand in a page's folder, notes/x.pdf, as
 // a page's name), or an upload, a file in one of the uploads' folders
-// (l.UploadIn: the shared _assets, a space's, a user's, a private space's
+// (place.UploadIn: the shared _assets, a space's, a user's, a private space's
 // in its user's folder, a task's files' _assets, a private space's task's
 // among them; a task's folder only under an id place.TaskFolderRE takes)
 // under a name an upload may have (pagefiles.UploadNamed: no leading ".",
@@ -248,21 +248,21 @@ func fileOK(l place.StoreLayout, rel string) bool {
 	if _, ok := safeSlug(l, rel); ok || taskfiles.TaskRel(rel, taskFolderOwner(l)) {
 		return true
 	}
-	name, ok := l.UploadIn(rel, pagefiles.UploadFolderPart)
+	name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
 	return ok && pagefiles.UploadNamed(name)
 }
 
 // taskFolderOwner: whose task files the folder holds under l, as the task
 // store reads a folder (taskfiles.Store.FolderOwner): the shared owner's
-// folder (l.OwnerFolder, the main folder) the shared owner's, any other
-// l.FolderOwner's; the no one's folder (place.NoOwnersFolder) no one's.
+// folder (place.OwnerFolder, the main folder) the shared owner's, any other
+// place.FolderOwner's; the no one's folder (place.NoOwnersFolder) no one's.
 // So main/_tasks/ is the shared owner's, and _tasks/ at the top no one's.
 func taskFolderOwner(l place.StoreLayout) func(folder string) (Owner, bool) {
 	return func(folder string) (Owner, bool) {
-		if folder != place.NoOwnersFolder && folder == l.OwnerFolder(taskmodel.SharedOwner()) {
+		if folder != place.NoOwnersFolder && folder == place.OwnerFolder(taskmodel.SharedOwner()) {
 			return taskmodel.SharedOwner(), true
 		}
-		return l.FolderOwner(folder)
+		return place.FolderOwner(folder)
 	}
 }
 
@@ -461,7 +461,7 @@ func (ac *Access) PartPages(take func(place.Place) bool) (pages []pagefiles.Page
 		list("", storage.Whole())
 		return pages, unlisted
 	}
-	main := ac.Layout().MainFolder()
+	main := place.MainFolder()
 	for _, folder := range parts {
 		if take(ac.PlaceIn(folder)) || folder == main && take(ac.PlaceOf(path.Join(main, GuideSlug))) {
 			list(folder, storage.Under(folder))
@@ -500,7 +500,7 @@ func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.Pag
 	if err != nil {
 		return nil, err
 	}
-	main := ac.Layout().MainFolder()
+	main := place.MainFolder()
 	guide := path.Join(main, GuideSlug)
 	if (foldedIn(under, main) || foldedIn(main, under)) && ac.CanWrite(user, guide) && !ac.CanFind(user, guide) {
 		in = in.And(ac.mainPagesScope())

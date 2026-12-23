@@ -358,7 +358,7 @@ func TestTheListNamesOwnersAreTheMadeSpaces(t *testing.T) {
 	mustDo(t, err)
 	got := map[string]int{}
 	for _, o := range owners {
-		got[ac.Layout().OwnerFolder(o)]++
+		got[place.OwnerFolder(o)]++
 	}
 	for _, folder := range []string{place.MainSpaceName, "dev", "lone", "shed"} {
 		if got[folder] != 1 {

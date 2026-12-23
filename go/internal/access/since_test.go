@@ -63,7 +63,7 @@ func TestARequestRunningAcrossALossWritesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ac, recipes := sinceWiki(t, "", "bob:writes"), SpacePlace("recipes")
-			own := ac.PlaceOf(place.SpaceStores.UserFolder("bob") + "/notes")
+			own := ac.PlaceOf(place.UserFolder("bob") + "/notes")
 			if bob := AsUser("bob"); !ac.Writes(recipes, bob) || !ac.Writes(own, bob) {
 				t.Fatal("bob doesn't write before the change")
 			}
@@ -189,7 +189,7 @@ func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
 			if n := private(AsUser("bob")); slices.Contains(n, 0) {
 				t.Fatalf("bob has no private space before the change: %v", n)
 			}
-			places := []place.Place{main, {Kind: place.OfGuide}, SpacePlace("recipes"), ac.PlaceOf(place.SpaceStores.UserFolder("bob") + "/notes")}
+			places := []place.Place{main, {Kind: place.OfGuide}, SpacePlace("recipes"), ac.PlaceOf(place.UserFolder("bob") + "/notes")}
 			for _, p := range places {
 				if !ac.Member(p, AsUser("bob")).In() {
 					t.Fatalf("bob isn't in %+v before the change", p)

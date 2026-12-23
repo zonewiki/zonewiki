@@ -8,7 +8,7 @@
 // main space's. A wiki not named yet has no users: what is in ~/ is no
 // one's there. What a place is, its kinds and where it keeps
 // what is its, which doesn't depend on the wiki, are package place's (Place,
-// StoreLayout.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
+// place.Place.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
 // wiki's names in placealias.go); here a place is found for a path, an
 // owner or a folder (PlaceOf, PlaceAt, OwnerPlace, HistoryPlaceOf), with
 // what the wiki's settings and its folders on disk say. Nothing in this
@@ -19,7 +19,7 @@
 // else: in the server's Go code no place's folder is put together outside
 // them, and a path into one starts from the folder they give (the
 // templates' texts and the browser's code spell the names themselves).
-// Elsewhere code asks for a place's folder (Layout().Folder, UserFolder,
+// Elsewhere code asks for a place's folder (Place.Folder, UserFolder,
 // SpaceFolder, OwnerFolder for the task store; PrivateFolder in
 // membership.go for an asker's own), whether a path is in a user's or a
 // group's folder (InUserFolder, InSpaceFolder), and for the name of the
@@ -64,7 +64,7 @@ func SpacesFolderKey(key string) bool {
 
 // mainPagesScope: the store's scope of the main space's pages
 // (WalkMainPages): main's folder (MainFolder), nothing beside it.
-func (ac *Access) mainPagesScope() storage.Scope { return storage.Under(ac.Layout().MainFolder()) }
+func (ac *Access) mainPagesScope() storage.Scope { return storage.Under(place.MainFolder()) }
 
 // holdsFolders: rel (slash-separated) is a folder that holds places'
 // folders and is no place itself, where what is put straight in it is no
@@ -93,7 +93,7 @@ func (ac *Access) SpaceTopByName(folder string) bool {
 // the space (PlaceAt): ~/<user>/<name> exactly as spelled.
 func (ac *Access) privateTop(folder string) bool {
 	p := ac.PlaceOf(folder + "/x")
-	return p.Space != "" && ac.Layout().LinkedFolder(p) == folder
+	return p.Space != "" && p.LinkedFolder() == folder
 }
 
 // taskFilesOwner: whose folder the files of the task id are kept in: the
@@ -132,9 +132,8 @@ func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 // (EveryOwner) is the layout's (OwnerFolder), so a task missing from its
 // files is missing from the wiki.
 func (ac *Access) taskStoreOnLayout() bool {
-	l := ac.Layout()
 	for _, o := range ac.TaskFiles.EveryOwner() {
-		if ac.TaskFiles.Folder(o) != l.OwnerFolder(o) {
+		if ac.TaskFiles.Folder(o) != place.OwnerFolder(o) {
 			return false
 		}
 	}
@@ -144,7 +143,7 @@ func (ac *Access) taskStoreOnLayout() bool {
 // taskOwnerOnLayout: owner, ok false where the task store's folder of it
 // is not the layout's.
 func (ac *Access) taskOwnerOnLayout(owner Owner) (Owner, bool) {
-	if ac.TaskFiles.Folder(owner) != ac.Layout().OwnerFolder(owner) {
+	if ac.TaskFiles.Folder(owner) != place.OwnerFolder(owner) {
 		return Owner{}, false
 	}
 	return owner, true
@@ -167,7 +166,7 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 		folder, kept := taskFilesKept(l, owner, p.Name)
 		return folder, ok && kept
 	}
-	return l.Uploads(p)
+	return p.Uploads()
 }
 
 // taskFilesKept: the folder of the uploads of the task id of owner under
@@ -176,8 +175,8 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 // visitor's, a private space home's), which keeps none: never
 // spaces/~/_tasks/files/<id>.
 func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
-	folder, named := l.TaskFilesFolder(owner, id)
-	if l.OwnerFolder(owner) == place.NoOwnersFolder {
+	folder, named := place.TaskFilesFolder(owner, id)
+	if place.OwnerFolder(owner) == place.NoOwnersFolder {
 		return "", false
 	}
 	return folder + "/_assets", named
@@ -398,7 +397,7 @@ func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
-	owner, ok := place.SpaceStores.FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	if !ok { // no owner's key: no one's, never main's
 		return place.Place{Kind: place.OfNoOne}
 	}
@@ -530,7 +529,7 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
 	}
-	owner, ok := ac.Layout().FolderOwner(key)
+	owner, ok := place.FolderOwner(key)
 	if u, user := owner.User(); ok && user {
 		space, private := owner.Space()
 		if s.Users[u] == nil || private && !s.Spaces().PrivateSpace(u, space) {
@@ -560,7 +559,7 @@ func (ac *Access) OnePast(a, b string) bool {
 	return oka && okb && ka == kb && ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
 }
 
-// PlaceAt: the place whose folder (StoreLayout.LinkedFolder) is folder, exactly as it
+// PlaceAt: the place whose folder (place.Place.LinkedFolder) is folder, exactly as it
 // is spelled: a user's ("~/alice/home", of a user there is) or a group's
 // ("dev", a name a group can have), as a route or a link names it.
 // ok false for any other folder (one that only folds to a place's,
@@ -568,8 +567,7 @@ func (ac *Access) OnePast(a, b string) bool {
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
 // wouldn't give.
 func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
-	l := ac.Layout()
-	if p := ac.PlaceOf(folder + "/x"); l.LinkedFolder(p) != "" && l.LinkedFolder(p) == folder {
+	if p := ac.PlaceOf(folder + "/x"); p.LinkedFolder() != "" && p.LinkedFolder() == folder {
 		return p, true
 	}
 	return place.Place{}, false
@@ -585,12 +583,12 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 // key is a store at all is the store's table's to say (Repositories), not
 // this.
 func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Place, bool) {
-	l, folder := ac.Layout(), place.StoreFolder(string(key))
+	folder := place.StoreFolder(string(key))
 	if folder == "" {
 		return place.Place{}, false
 	}
 	p := ac.placeOfSpaced(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
-	if got, ok := l.Folder(p); ok && got == folder {
+	if got, ok := p.Folder(); ok && got == folder {
 		return p, true
 	}
 	return place.Place{}, false
@@ -635,7 +633,7 @@ func (ac *Access) addressedFolder(name string) (string, bool) {
 	if strings.HasSuffix(name, "/") {
 		return "", false
 	}
-	return ac.Layout().AddressedFolder(name)
+	return place.AddressedFolder(name)
 }
 
 // GroupPlace: the place of the group named group, as a route, a form or a
@@ -644,7 +642,7 @@ func (ac *Access) addressedFolder(name string) (string, bool) {
 // name no group can have, and above all a personal space's ("~alice",
 // which has no SpaceFolder), which is never a group's.
 func (ac *Access) GroupPlace(group string) (place.Place, bool) {
-	if p, ok := ac.PlaceAt(ac.Layout().SpaceFolder(group)); ok && p.Kind == place.OfSpace {
+	if p, ok := ac.PlaceAt(place.SpaceFolder(group)); ok && p.Kind == place.OfSpace {
 		return p, true
 	}
 	return place.Place{}, false
@@ -700,7 +698,7 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	}
 	// The layout's OwnerFolder: also the visitor's ("_visitor"), an "@" name and a private space home, which no store
 	// keeps, are no one's (the zero Place), never a user's.
-	if ac.Layout().OwnerFolder(owner) == place.NoOwnersFolder {
+	if place.OwnerFolder(owner) == place.NoOwnersFolder {
 		return place.Place{}
 	}
 	u, _ := owner.User()
@@ -807,7 +805,7 @@ func (ac *Access) madeSpaces() ([]string, error) {
 	}
 	var names []string
 	for _, f := range folders {
-		if place.SpaceName(f) && ac.Layout().InSpaceFolder(f) {
+		if place.SpaceName(f) && place.InSpaceFolder(f) {
 			names = append(names, f)
 		}
 	}
@@ -833,7 +831,7 @@ func (ac *Access) isTaskFile(rel string) bool {
 // spelled.
 func (ac *Access) isMainTaskFile(rel string) bool {
 	key, _, ok := place.SpacedTaskFile(rel)
-	return ok && key == ac.Layout().MainFolder()
+	return ok && key == place.MainFolder()
 }
 
 // inTasksFolder: rel is in a tasks' folder (<key>/_tasks/… as spelled),
@@ -874,7 +872,7 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder may start with one (%s/), so Zonewiki doesn't `+
 		"list, open or search these pages, nor re-point the links on them when a page moves. "+
 		`Rename each without the "~"; the links to it then need re-pointing by hand.`,
-		strings.Join(shown, ", "), ac.Layout().UserFolder("<name>"))
+		strings.Join(shown, ", "), place.UserFolder("<name>"))
 }
 
 // userFolderWord: a user's folder a message names alone (Rel "~/bob"),

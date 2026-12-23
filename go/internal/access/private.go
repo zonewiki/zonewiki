@@ -40,7 +40,7 @@ func (ac *Access) PrivateHomeSlug(user Asker) string {
 // like the wiki's own home).
 func (ac *Access) IsPrivateHome(slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.Personal() && slug == ac.Layout().Home(p)
+	return p.Personal() && slug == p.Home()
 }
 
 // PrivateSpaceHome: the home of user's private space name
@@ -54,7 +54,7 @@ func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	case ac.PrivateSpaceTitle(user, name) == "" || ac.PrivateFolder(user) == "":
 		return ""
 	}
-	if dir, ok := ac.Layout().PrivateSpaceFolder(user.Name, name); ok {
+	if dir, ok := place.PrivateSpaceFolder(user.Name, name); ok {
 		return place.IndexOf(dir)
 	}
 	return ""
@@ -70,7 +70,7 @@ func GroupHomeText(group string) string {
 
 // GroupHomeSlug: the home of a group's folder ("dev/index").
 func (ac *Access) GroupHomeSlug(group string) string {
-	return place.IndexOf(ac.Layout().SpaceFolder(group))
+	return place.IndexOf(place.SpaceFolder(group))
 }
 
 // GroupHomeURL: the URL of a group's home, the route GET /groups/{group}
@@ -83,7 +83,7 @@ func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // wiki's own home and a private one).
 func (ac *Access) IsGroupHome(slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.ForMembers() && strings.EqualFold(path.Clean(slug), ac.Layout().Home(p))
+	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
 }
 
 // Prefixed: rest in each of the folders.
@@ -106,7 +106,7 @@ func (ac *Access) privateOffered(user Asker, from string) string {
 	case folder == "" || from == "private":
 		return folder
 	case inSpace && NewFromRE.MatchString(from) && ac.Settings().Spaces().PrivateSpace(user.Name, name):
-		if folder, ok := ac.Layout().PrivateSpaceFolder(user.Name, name); ok {
+		if folder, ok := place.PrivateSpaceFolder(user.Name, name); ok {
 			return folder
 		}
 	}
@@ -126,7 +126,7 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 		return "", "", false
 	}
 	if p, there := ac.GroupPlace(g); there && ac.Sees(p, user) {
-		return g, ac.Layout().LinkedFolder(p), true
+		return g, p.LinkedFolder(), true
 	}
 	return "", "", false
 }
@@ -148,7 +148,7 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 		folder = ac.privateOffered(user, from)
 	}
 	_, name, _ := place.StoreOf(slug)
-	if folder == "" || !ac.Layout().MainHolds(slug) || !ac.PlaceOf(slug).Shared() {
+	if folder == "" || !place.MainHolds(slug) || !ac.PlaceOf(slug).Shared() {
 		return "", ""
 	}
 	target = folder + "/" + name

@@ -27,7 +27,7 @@ func TestSpaceFoldersTable(t *testing.T) {
 	}
 	ac := placeSpacedAccess(t)
 	for _, r := range table.Rows {
-		if got := ac.Layout().LinkedFolder(ac.PlaceOf(r.Rel)); got != r.Spaces {
+		if got := ac.PlaceOf(r.Rel).LinkedFolder(); got != r.Spaces {
 			t.Errorf("%q: %q, want %q", r.Rel, got, r.Spaces)
 		}
 	}

@@ -450,13 +450,12 @@ func (ac *Access) PrivatePlaces(user Asker) []place.Place {
 	if !ac.givenPrivate(user) {
 		return nil
 	}
-	l := ac.Layout()
 	var out []place.Place
 	if ac.HasPrivate(user) {
 		out = append(out, place.Place{Kind: place.OfUser, Name: user.Name})
 	}
 	for _, sp := range ac.PrivateSpaces(user) {
-		folder, named := l.PrivateSpaceFolder(user.Name, sp.Name)
+		folder, named := place.PrivateSpaceFolder(user.Name, sp.Name)
 		if p, ok := ac.PlaceAt(folder); named && ok {
 			out = append(out, p)
 		}
@@ -504,7 +503,7 @@ func (ac *Access) folderTargets(user Asker) []FolderTarget {
 	places = append(places, ac.PrivatePlaces(user)...)
 	var out []FolderTarget
 	for _, p := range places {
-		if folder, ok := ac.Layout().Folder(p); ok && ac.MayMakePageIn(user, folder) {
+		if folder, ok := p.Folder(); ok && ac.MayMakePageIn(user, folder) {
 			title, sign := ac.OfferedTitle(p)
 			if sign != "" {
 				title = SignedText(p, title)
@@ -733,7 +732,7 @@ func (ac *Access) PrivateFolder(user Asker) string {
 	if user.Name == "" || user.Name == store.Visitor {
 		return ""
 	}
-	return ac.Layout().UserFolder(user.Name)
+	return place.UserFolder(user.Name)
 }
 
 // LacksPrivate: user is a user of this wiki whose private place isn't there
@@ -777,12 +776,11 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // (strayEntries; main and ~ are no made space's, and a user's folder of no
 // user is StrayPrivate's). A top that can't be listed is the error.
 func (ac *Access) StraySpaces() ([]string, error) {
-	l := ac.Layout()
 	entries, err := ac.strayEntries("")
 	var stray []string
 	for _, e := range entries {
-		folder := l.SpaceFolder(e.name)
-		if strings.HasPrefix(e.name, ".") || !l.InSpaceFolder(folder) {
+		folder := place.SpaceFolder(e.name)
+		if strings.HasPrefix(e.name, ".") || !place.InSpaceFolder(folder) {
 			continue
 		}
 		sp, there := ac.Space(e.name)

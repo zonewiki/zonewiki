@@ -118,11 +118,11 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice", "bob")
 	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
-	uploads, _ := place.SpaceStores.Uploads(journal)
-	folder, _ := place.SpaceStores.Folder(journal)
+	uploads, _ := journal.Uploads()
+	folder, _ := journal.Folder()
 	address, _ := journal.AddressFolder()
 	kept, _ := ac.KeptFolder(journal)
-	got := []string{folder, place.SpaceStores.Home(journal), uploads, address, pagefiles.UploadRel(place.SpaceStores, journal, "a b.png"),
+	got := []string{folder, journal.Home(), uploads, address, pagefiles.UploadRel(place.SpaceStores, journal, "a b.png"),
 		pagefiles.UploadURL(journal, "a b.png"), kept, journal.User(), journal.Author(), journal.ListsOwner().String()}
 	want := []string{"~/alice/journal", "~/alice/journal/index", "~/alice/journal/_assets", "spaces/~alice/journal",
 		"~/alice/journal/_assets/a b.png", "/spaces/~alice/journal/_assets/a%20b.png",
@@ -130,7 +130,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("alice's journal:\n got %q\nwant %q", got, want)
 	}
-	if f, ok := place.SpaceStores.AddressedFolder("~alice/journal"); !ok || f != folder {
+	if f, ok := place.AddressedFolder("~alice/journal"); !ok || f != folder {
 		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
 	}
 	if p, ok := ac.PlaceAt(folder); ok || p != (place.Place{}) || ac.PlaceOf(folder+"/x") != (place.Place{}) {
@@ -167,10 +167,10 @@ type placeAnswers struct {
 // answersOf: what p answers user, its label that of the folder dir.
 func answersOf(ac *Access, p place.Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
-		from: NewFrom(p), home: place.SpaceStores.Home(p), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p, AsUser("alice")),
+		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p, AsUser("alice")),
 		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
 		uploadRel: pagefiles.UploadRel(place.SpaceStores, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
-	if folder, ok := place.SpaceStores.Uploads(p); ok {
+	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}
 	a.mark[0], a.mark[1] = ac.PlaceMark(p)

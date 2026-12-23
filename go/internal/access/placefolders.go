@@ -128,7 +128,7 @@ func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) 
 // place that none of the wiki's stores is kept at or below, so the disk is
 // asked what lies there; the store's error where the pages can't be opened.
 func (ac *Access) noStoreKeeps(folder string) (bool, error) {
-	ofUser, ok := ac.Layout().PrivateStoresFolder(path.Base(folder))
+	ofUser, ok := place.PrivateStoresFolder(path.Base(folder))
 	if !place.IsStoreKey(folder) && (!ok || ofUser != folder) {
 		return false, nil
 	}

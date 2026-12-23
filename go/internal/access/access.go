@@ -372,7 +372,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
-	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(l.MainFolder()+"/"+GuideSlug), user):
+	case wikiFailed && mayBeMains(l, file, p) && !ac.writesGuide(ac.PlaceOf(place.MainFolder()+"/"+GuideSlug), user):
 		return false
 	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
 		return false
@@ -1202,9 +1202,9 @@ func settingsParts(l place.StoreLayout, s *people.Settings) ([]string, error) {
 	if all {
 		return nil, errSpacesUnread
 	}
-	out := []string{l.MainFolder()}
+	out := []string{place.MainFolder()}
 	for _, name := range slices.Concat(s.Spaces().Names(), unread) {
-		out = append(out, l.SpaceFolder(name))
+		out = append(out, place.SpaceFolder(name))
 	}
 	for user := range s.Users {
 		names, unread := s.Spaces().PrivateFiles(user)
@@ -1212,7 +1212,7 @@ func settingsParts(l place.StoreLayout, s *people.Settings) ([]string, error) {
 			return nil, errSpacesUnread
 		}
 		for _, name := range append(names, "") { // "": the personal space
-			if folder, ok := l.PrivateSpaceFolder(user, name); ok {
+			if folder, ok := place.PrivateSpaceFolder(user, name); ok {
 				out = append(out, folder)
 			}
 		}
@@ -1249,7 +1249,7 @@ func (ac *Access) seenByName(user Asker) ([]string, error) {
 	}
 	var out []string
 	for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.PrivatePlaces(user)) {
-		if folder, ok := ac.Layout().Folder(p); ok && ac.Sees(ac.PlaceIn(folder), user) { // as its pages are judged: no place of one who is no user
+		if folder, ok := p.Folder(); ok && ac.Sees(ac.PlaceIn(folder), user) { // as its pages are judged: no place of one who is no user
 			out = append(out, folder)
 		}
 	}
@@ -1331,12 +1331,12 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 	}
 	main := place.Everyone()
 	inMain := ac.Sees(main, user)
-	if !ac.Layout().NamesKeptDir(msg) && inMain {
+	if !place.NamesKeptDir(msg) && inMain {
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
 	l := ac.Layout()
-	return ac.hideStoreWords(user, l, v, msg, l.OwnWords(msg, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, l, v, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1371,7 +1371,6 @@ func (ac *Access) namesListUnseen(user Asker, msg string, cut bool) bool {
 // that name them, each with what stands for it (inMain: user is in the
 // main space).
 func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[string]string {
-	l := ac.Layout()
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
 		if p := ac.HistoryPlaceOf(f); p.Shared() && !ac.isTaskFile(f) {
@@ -1380,21 +1379,21 @@ func (ac *Access) hiddenNames(user Asker, hidden []string, inMain bool) map[stri
 			}
 			// A path of the main space to who isn't in it: whole, and
 			// every folder it is in, with its "/" as Zonewiki writes one.
-			as := l.HiddenAs(f)
+			as := place.HiddenAs(f)
 			names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 			for i := strings.IndexByte(f, '/'); i >= 0; i = nextSlash(f, i) {
 				names[f[:i+1]] = as
 			}
 			continue
 		}
-		as := l.HiddenAs(f)
+		as := place.HiddenAs(f)
 		names[f], names[strings.TrimSuffix(f, ".md")] = as, as
 		// The folders of a file kept in a user's or a group's folder, where
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
 		if !ac.isMainTaskFile(f) && !ac.Sees(ac.HistoryPlaceOf(f), user) {
-			for _, folder := range l.FoldersWithin(f) {
+			for _, folder := range place.FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~/alice/a b
 				// into notes").
@@ -1433,9 +1432,9 @@ func replaceNames(msg string, names map[string]string) string {
 func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string, seen ...string) string {
 	l := ac.Layout()
 	if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
-		return l.HiddenAs(source)
+		return place.HiddenAs(source)
 	}
-	return ac.hideStoreWords(user, l, v, source, l.OwnWords(source, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, l, v, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 
 // hideStoreWords: msg with each name user may not see in the commit v
@@ -1456,7 +1455,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 // wiki read as written, and a word of a space or user the settings have is
 // a store's. own: words of msg known to be user's to see, one of another
 // store inside it hidden to its own end alone
-// (place.StoreLayout.OwnWords).
+// (place.OwnWords).
 func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, ac.KeptWhole()
 	for _, k := range ac.HistoryKeys() {
@@ -1467,7 +1466,7 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	if known {
 		urls = place.URLSpans(msg)
 	}
-	found, words := l.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores, kept)...)
+	found, words := place.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores, kept)...)
 	if len(found) == 0 && len(words) == 0 {
 		return msg
 	}
@@ -1481,15 +1480,15 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 		isStore = func(key string) bool {
 			name, _, _ := strings.Cut(strings.TrimPrefix(key, place.UserMark+"/"), "/")
 			_, known := ac.userFolderPlace(name)
-			return kept(key) || known && key == l.UserFolder(name)
+			return kept(key) || known && key == place.UserFolder(name)
 		}
 	}
-	return l.HideJudged(msg, words, isStore, urls)
+	return place.HideJudged(msg, words, isStore, urls)
 }
 
 // ownFiles: of the commit's files user sees (seen), those that lie in a
 // place they see (asked here again): what its message may name as its own
-// (place.StoreLayout.OwnWords). No task's file, each judged by its task.
+// (place.OwnWords). No task's file, each judged by its task.
 func (ac *Access) ownFiles(user Asker, seen []string) []string {
 	var out []string
 	for _, f := range seen {
@@ -1649,8 +1648,7 @@ func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
 // IsQuicknote: slug is a note (the layout's QuicknoteRE) at the top of a
 // user's private folder, their personal space's (~/alice/home/…).
 func (ac *Access) IsQuicknote(slug string) bool {
-	l := ac.Layout()
-	return l.QuicknoteRE().MatchString(slug) && l.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
+	return place.QuicknoteRE().MatchString(slug) && place.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
 }
 
 // The task's types the access code names, package taskmodel's, under the
