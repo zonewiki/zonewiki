@@ -1179,7 +1179,7 @@ zonewiki format --abort
 |------|-------|
 | 0 | Formatted, in format 4 already, a dry run that nothing refuses, or nothing to abort |
 | 2 | Usage |
-| 3 | Refused before anything was written in the wiki (a dry run's stage is removed again), every reason a line on stderr, `refused: <word>: <text>`, the word one of `readers` (a dry run whose readers would change: `result` `dry-run`, `readers` `changed`, the files on stdout), `running`, `store`, `format`, `import`, `git`, `aside`, `reserved`, `collision`, `no-users`, `space`, `owner`, `rename`, `disk`, `settings`, `special` |
+| 3 | Refused before anything was written in the wiki (a dry run's stage is removed again), every reason a line on stderr, `refused: <word>: <text>` (for an unfinished import only `import` and what was found before it: the rest shows on the next run), the word one of `readers` (a dry run whose readers would change: `result` `dry-run`, `readers` `changed`, the files on stdout), `running`, `store`, `format`, `import`, `git`, `aside`, `reserved`, `collision`, `no-users`, `space`, `owner`, `rename`, `disk`, `settings`, `special` |
 | 4 | Stopped before the switch (an error, a signal, `--max-time`, readers that would change or can't be told): the stage removed (or, where it can't be, its path said), the wiki as it was |
 | 5 | Stopped in the switch: no release serves the folder; run it again, which takes it on |
 | 1 | Anything else (`--status` tells 4 from 5) |
