@@ -116,10 +116,11 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
     page.keyboard.press("c")
     page.keyboard.press("n")
     page.locator("#new-note-title").fill("Idea")
-    with page.expect_event("dialog") as dialog:
+    said = []   # accepted as it opens: press() waits for the key up, which an open alert holds
+    page.once("dialog", lambda d: (said.append(d.message), d.accept()))
+    with page.expect_event("dialog"):
         page.locator("#new-note-title").press("Enter")
-    assert "The wiki is full:" in dialog.value.message
-    dialog.value.accept()
+    assert "The wiki is full:" in said[0]
     expect(page).to_have_url(re.compile(r"/page/main/index$"))
 
 
@@ -130,10 +131,11 @@ def test_a_note_git_fails_says_so(page, wiki):
     page.keyboard.press("c")
     page.keyboard.press("n")
     page.locator("#new-note-title").fill("Idea")
-    with page.expect_event("dialog") as dialog:
+    said = []   # accepted as it opens: press() waits for the key up, which an open alert holds
+    page.once("dialog", lambda d: (said.append(d.message), d.accept()))
+    with page.expect_event("dialog"):
         page.locator("#new-note-title").press("Enter")
-    assert dialog.value.message == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
-    dialog.value.accept()
+    assert said[0] == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
     expect(page).to_have_url(re.compile(r"/page/main/index$"))
     lock.unlink()
 
