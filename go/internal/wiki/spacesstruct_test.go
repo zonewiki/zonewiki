@@ -9,18 +9,17 @@ import (
 	"zonewiki/internal/spaces"
 )
 
-// A wiki's spaces are made on the wiki's own Content and News, NewWiki's
-// and NewWikiIn's alike, so spaces read the store NewWikiIn swaps in and
-// mail through the wiki's news (a nil news would make AskToJoin panic),
+// A wiki's spaces are made, NewWiki's and NewWikiIn's alike,
 // with their four hourly caps made, each to the limit spaces.New gives it
 // (Take on a nil cap panics, and a cap of another limit lets more through
 // or fewer; spaces' TestTestSpacesAreOnItsContentAndNews holds New's
-// limits to spaces' constants). The news field and the limits are spaces'
-// own, read here by reflection. Made without git, as testWiki's wiki is:
+// limits to spaces' constants; TestEveryLayerHoldsTheOneStore holds that
+// they are on the wiki's Content and News). The limits are spaces' own,
+// read here by reflection. Made without git, as testWiki's wiki is:
 // with git on, a sign-up's check also reads the history
 // (userNameHasHistory), and the tests made on it would check something
 // else without saying so.
-func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
+func TestAWikisSpacesAreCapped(t *testing.T) {
 	for when, made := range map[string]func() *Wiki{"new": NewWiki, "of a folder": func() *Wiki { return testWiki(t, nil) }} {
 		wk := made()
 		if wk.Spaces == nil {
@@ -34,12 +33,8 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 			}
 			return -1
 		}
-		news := own.FieldByName("news")
 		wrongs := map[string]bool{
-			"made without git":      wk.Store.Cfg != nil && wk.Store.Cfg.Caps.History,
-			"on the wiki's Content": wk.Spaces.Content != wk.Content,
-			"on the wiki's Store":   wk.Spaces.Store != wk.Content.Store,
-			"on the wiki's News":    news.IsNil() || news.Pointer() != reflect.ValueOf(wk.News).Pointer(),
+			"made without git": wk.Store.Cfg != nil && wk.Store.Cfg.Caps.History,
 		}
 		for _, field := range []string{"SignupsByClient", "SignupsInAll", "ResetsByClient", "linksMade"} {
 			wrongs["capping "+field+" as spaces.New does"] = limit(own, field) < 0 || limit(own, field) != limit(fresh, field)

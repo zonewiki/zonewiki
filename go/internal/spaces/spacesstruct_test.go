@@ -10,7 +10,7 @@ import (
 // that news (a nil news would make AskToJoin panic), with their four
 // hourly caps made, each to its limit (Take on a nil cap panics, and a cap
 // of another limit lets more through or fewer): as the wiki's spaces are
-// (the wiki's TestAWikisSpacesAreOnItsContentAndNews holds them to what
+// (the wiki's TestAWikisSpacesAreCapped holds them to what
 // New makes). Made with git on (storetest.GitOn), each store a listed
 // repository of the format's: on a repository per space a store with no
 // repository is one Zonewiki didn't make, so the tests made on it would
