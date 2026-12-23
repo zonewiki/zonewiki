@@ -698,7 +698,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 | The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
-| Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode, and a page's box of it doesn't say its name |
+| Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode, and where its tasks show there, nothing says its name: it reads "(hidden)" |
 | Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one |
 | Shows only the tags (on request: Filter by tag) | `tag` | the page's embed | The filter: `a,b` both, `a\|b` either, `-a` without |
 | Shows only the tasks of (on request: Filter by person; with someone to assign to) | `assignee` | the page's embed | `me` whoever looks, a user's name, `a\|b` either, `none` no one's, `-a` not theirs |
@@ -2396,6 +2396,7 @@ and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: l
 **Only `/tasks` has it**: a page that embeds a list shows the list, as any embed does, and no switcher, so the Tasks module and the wiki's pages stay apart; the pages are a list's Backlinks.
 With no list there is no switcher.
 Another user's private list is not in it; in sharing mode a list that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
+Its tasks still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
 
 **The row is one line**: with more pills than fit, it scrolls sideways, the current pill brought into view (`js/listsrow.js`),
 and an end with pills out of sight that way fades into the capsule (`.more-before`, `.more-after` on `.tasks-places`, set by `fadeEnds`; overlays, since a mask on the scrolling line would hide More's panel too), so the row says it goes on.

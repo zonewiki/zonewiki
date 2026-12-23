@@ -38,7 +38,6 @@ type tasksEmbedView struct {
 	Tag, View     string           // View: the tab the embed's own view= opens on (openedTab), "" none: the tab the browser tab remembers, else SourceView
 	SourceView    string           // the tab its source's Opens on names (openedTab), "" none: the leftmost
 	List          string           // the list it shows, by its address (a ref); "" none
-	ListHidden    bool             // List may not be named: sharing mode hides it (Req.ListHidden)
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
 	Mine          string           // My tasks (list=mine, to who has it: HasMine): "1"; assignment counts there
@@ -187,7 +186,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		News:          sv.wk.Tasks.HasUpdatesFor(rq),
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.Access.PrivateFolder(user),
-		ListsJSON:     sv.listChoicesJSON(user, choices),
+		ListsJSON:     sv.listChoicesJSON(rq, choices),
 		Unfollowed:    strings.Join(sv.wk.Shared.WatchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !sv.wk.Tasks.InboxOwner(user).Shared(),
 		Data:          template.HTML(data),
@@ -222,7 +221,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		}
 		v.Out, v.Mine = strings.Join(refs, "|"), "1"
 	} else if shown {
-		v.List, v.ListHidden = list.Ref, rq.ListHidden(list)
+		v.List = list.Ref
 	} else if tasksyntax.IsInbox(scope, lists) {
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}
@@ -364,23 +363,27 @@ type listChoice struct {
 	// CanWriteList: who reads its space alone, a viewer): the task app
 	// offers its tasks to read, nothing to change (tasks.js writesTask).
 	Reads bool `json:"reads,omitempty"`
+	// Hidden: sharing mode hides the list (Req.ListHidden): the task app
+	// shows its tasks and says its name nowhere (tasks.js listLabel).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
-// listChoicesJSON: the lists user sees, by their refs in order, as JSON
+// listChoicesJSON: the lists rq's user sees, by their refs in order, as JSON
 // (tasksEmbedView.ListsJSON).
-func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListInfo) string {
+func (sv *Server) listChoicesJSON(rq *shared.Req, lists map[string]wiki.ListInfo) string {
 	choices := []listChoice{}
-	follows := sv.wk.Tasks.FollowsList(user, lists)
+	follows := sv.wk.Tasks.FollowsList(rq.Who(), lists)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		choices = append(choices, sv.listChoiceOf(user, lists[ref], follows[ref]))
+		choices = append(choices, sv.listChoiceOf(rq, lists[ref], follows[ref]))
 	}
 	return jsonobj.Text(choices)
 }
 
 // listChoiceOf: the list l as the task app knows it (listChoice), for
-// user, who follows it since following ("" not).
-func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
-	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
+// rq's user, who follows it since following ("" not).
+func (sv *Server) listChoiceOf(rq *shared.Req, l wiki.ListInfo, following string) listChoice {
+	user := rq.Who()
+	return listChoice{Hidden: rq.ListHidden(l), Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(l.Owner)}

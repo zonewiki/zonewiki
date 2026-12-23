@@ -85,6 +85,14 @@ function renderEmpty() {
   }
 }
 
+// The list ref on a card: a link to it, but for one that sharing mode hides,
+// since the browser shows a link's address.
+function listTag(ref) {
+  const text = html`${app.listMembers(ref) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(ref)}`;
+  if (app.listHidden(ref)) return html`<span class="task-tag task-tag-list" title="${app.listTooltip(ref)}">${text}</span>`;
+  return html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(ref).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(ref)}">${text}</a>`;
+}
+
 // A task's card. draggable: it can be picked up (the tabs in the manual
 // order); extraClass: more classes for its <li>; day: that of its section on
 // the Plan board, whose heading says a start of that day already, and Today's
@@ -106,7 +114,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const listRef = app.taskList(task);
   // nor By list, where its section does.
   const listChip = listRef && listRef !== app.initList && !(st.activeView === 'plan' && st.cut === 'list')
-    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(listRef)}</a>` : '';
+    ? listTag(listRef) : '';
   // A click on a tag filters the list by it (tasks.js), but not where the
   // list has no filter: Updates with few cards (js/updates.js: data-few).
   const filters = !!app.filterSearch && !app.appEl.closest('[data-few]');

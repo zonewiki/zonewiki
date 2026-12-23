@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -610,8 +611,16 @@ func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
 		if list, _ := tabsViewAttr(h, "data-init-list"); list != "team" {
 			t.Fatalf("sharing %v: shows the list %q", sharing, list)
 		}
-		_, hidden := tabsViewAttr(h, "data-list-hidden")
-		return hidden
+		var lists []map[string]any
+		raw, _ := tabsViewAttr(h, "data-lists")
+		if err := json.Unmarshal([]byte(raw), &lists); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(lists, func(l map[string]any) bool { return l["ref"] == "team" })
+		if i < 0 {
+			t.Fatalf("sharing %v: the list isn't among %s", sharing, raw)
+		}
+		return lists[i]["hidden"] == true
 	}
 	if on(false) || on(true) {
 		t.Error("a list for sharing is hidden")

@@ -22,7 +22,7 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 		}
 	})
 	var got []listChoice
-	if err := json.Unmarshal([]byte(web(wk).listChoicesJSON(alice, wk.Tasks.TaskLists(alice))), &got); err != nil {
+	if err := json.Unmarshal([]byte(web(wk).listChoicesJSON(&shared.Req{User: alice}, wk.Tasks.TaskLists(alice))), &got); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]listChoice{
@@ -76,7 +76,7 @@ func TestListChoicesSayTheirStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	js := web(d.wk).listChoicesJSON(alice, d.wk.Tasks.TaskLists(alice))
+	js := web(d.wk).listChoicesJSON(&shared.Req{User: alice}, d.wk.Tasks.TaskLists(alice))
 	var got []listChoice
 	if err := json.Unmarshal([]byte(js), &got); err != nil {
 		t.Fatal(err)

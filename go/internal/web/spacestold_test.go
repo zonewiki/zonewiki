@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -48,10 +49,10 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 			t.Errorf("%s reads dev's list as %q, want %q", who, got, want)
 		}
 	}
-	if c := sv.listChoiceOf(alice, dev, ""); c.SpaceTitle != "" || len(c.Members) != 0 {
+	if c := sv.listChoiceOf(&shared.Req{User: alice}, dev, ""); c.SpaceTitle != "" || len(c.Members) != 0 {
 		t.Errorf("alice is told of dev's list: %q, %q", c.SpaceTitle, c.Members)
 	}
-	if c := sv.listChoiceOf(access.AsUser("bob"), dev, ""); c.SpaceTitle != "dev" || !slices.Equal(c.Members, []string{"bob", "carol"}) {
+	if c := sv.listChoiceOf(&shared.Req{User: access.AsUser("bob")}, dev, ""); c.SpaceTitle != "dev" || !slices.Equal(c.Members, []string{"bob", "carol"}) {
 		t.Errorf("bob is told of dev's list: %q, %q", c.SpaceTitle, c.Members)
 	}
 }

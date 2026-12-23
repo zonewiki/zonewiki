@@ -41,7 +41,8 @@ function renderHistory(task, { anew = false } = {}) {
   drawnHistory = drawing;
   // A series' occurrence names the one before it, where that one's
   // comments are: they stay on the occurrence they were written on.
-  const list = task && app.taskList(task);
+  const ref = task && app.taskList(task);
+  const list = ref && !app.listHidden(ref) ? ref : '';
   const before = task?.spawned_from ? html`<li><a class="task-history-before" href="/tasks?${String(new URLSearchParams({
     task: task.spawned_from, view: 'closed', ...(list ? { list } : {}) }))}">The occurrence before →</a></li>` : '';
   document.getElementById('task-edit-history-count' + app.sfx).textContent = entries.length || '';

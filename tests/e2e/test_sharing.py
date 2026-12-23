@@ -157,11 +157,15 @@ def test_noshare_pages_hidden_in_sharing_mode(new_page, wiki):
 
 def said_in_the_task_app(page):
     """All that a box and its dialogs say, shown now or not: texts,
-    tooltips, names for a screen reader, placeholders."""
-    return "\n".join(page.evaluate("""() => [...document.querySelectorAll('.tasks-app, .tasks-app *, dialog, dialog *')]
+    tooltips, names for a screen reader, placeholders, links."""
+    return said_in(page, ".tasks-app, .tasks-app *, dialog, dialog *")
+
+
+def said_in(page, sel):
+    return "\n".join(page.evaluate("""sel => [...document.querySelectorAll(sel)]
       .filter(el => el.tagName !== 'SCRIPT')
       .flatMap(el => [...[...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data),
-        ...['title', 'aria-label', 'placeholder'].map(a => el.getAttribute(a) || '')])"""))
+        ...['title', 'aria-label', 'placeholder', 'href'].map(a => el.getAttribute(a) || '')])""", sel))
 
 
 @pytest.mark.parametrize("sharing", [False, True], ids=["off", "on"])
@@ -208,3 +212,92 @@ def test_a_box_does_not_name_its_hidden_list_in_sharing_mode(page, wiki, sharing
     page.keyboard.press("m")   # Move to a list
     expect(page.locator("dialog[open]")).to_be_visible()
     named("the lists a task can go to")
+
+
+@pytest.mark.parametrize("url", ["/page/main/all?view=open&group=none", "/tasks?view=open&group=none", "/tasks?view=open&group=list"],
+                         ids=["box", "tasks", "by-list"])
+@pytest.mark.parametrize("sharing", [False, True], ids=["off", "on"])
+def test_every_task_shown_does_not_name_a_hidden_list_in_sharing_mode(page, wiki, sharing, url):
+    """Where every task shows, those of a list set to Hide when sharing do
+    too, and nothing says the list: not a card, a heading, the dialogs, a
+    message or a link's address (the browser shows it under the pointer)."""
+    make_list(page, "layoffs")
+    make_list(page, "shop")
+    assert page.request.post("/api/tasks/settings", data={"list": "layoffs", "set": {"noshare": "1"}}).ok
+    for title, fields in {"Write letter": {"list": "layoffs", "recurrence": {"type": "weekly"}, "start_date": "2026-01-05"},
+                          "Book room": {"list": "layoffs"}, "Buy milk": {"list": "shop"}}.items():
+        made = page.request.post("/api/tasks", data={"title": title, **fields})
+        assert made.ok, made.text()
+        if "recurrence" in fields:   # the next one's history links to this one
+            assert page.request.put(f"/api/tasks/{made.json()['id']}", data={"completed": True}).ok
+    wiki.write("main/all", "# All\n\n[[tasks:]]\n")
+    page.goto("/tasks")
+    if sharing:
+        sharing_on(page)
+    page.goto(url)
+    titles = page.locator(".task-item .task-title")
+    expect(titles).to_have_count(3)
+    name = "(hidden)" if sharing else "layoffs"
+
+    def named(where):
+        said = said_in(page, "body, body *")
+        assert ("layoffs" in said) is not sharing, where
+        assert "shop" in said, where   # another list is named as ever
+
+    def row(title):
+        return page.locator(".task-item", has_text=title)
+
+    if "group=list" in url:
+        expect(page.locator(".board-day-label", has_text=name)).to_have_count(1)
+    else:
+        chip = row("Book room").locator(".task-tag-list")
+        expect(chip).to_have_text(name)
+        assert (chip.get_attribute("href") is None) is sharing
+        assert row("Buy milk").locator(".task-tag-list").get_attribute("href") == "/tasks?list=shop"
+    named("the cards")
+    page.locator(".tasks-filter-btn").click()
+    page.locator("#task-filter-search").fill("letter")
+    expect(titles).to_have_text(["Write letter"])
+    named("the filter")
+    page.keyboard.press("Escape")
+    page.locator(".tasks-filter-clear").click()
+    expect(titles).to_have_count(3)
+    page.locator(".task-title", has_text="Write letter").click()
+    page.keyboard.press("Enter")
+    expect(page.locator("#task-edit-list")).to_be_visible()
+    assert page.locator("#task-edit-list option:checked").inner_text() == name
+    expect(page.locator(".task-history-before")).to_have_attribute("href", re.compile("view=closed"))
+    named("a task's dialog")
+    page.keyboard.press("Escape")
+    row("Buy milk").locator(".task-title").click()
+    page.keyboard.press("m")   # Move to a list
+    expect(page.locator("dialog[open]")).to_be_visible()
+    named("Move to a list")
+    page.locator("dialog[open] .bulk-list-row", has_text=name).click()
+    expect(page.get_by_text(f"1 task moved to list “{name}”")).to_be_visible()
+    assert ("layoffs" in said_in(page, "body, body *")) is not sharing, "the message"
+
+
+def test_a_list_the_page_does_not_know_is_not_named_in_sharing_mode(page, wiki):
+    """Made or renamed since the page came: whether it hides isn't known."""
+    make_list(page, "shop")
+    assert page.request.post("/api/tasks", data={"title": "Buy milk", "list": "shop"}).ok
+    page.goto("/tasks")
+    sharing_on(page)
+    page.goto("/tasks?view=open&group=list")
+    expect(page.locator(".board-day-label", has_text="shop")).to_have_count(1)
+    make_list(page, "layoffs")
+    assert page.request.post("/api/tasks", data={"title": "Book room", "list": "layoffs"}).ok
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".task-item", has_text="Book room")).to_be_visible(timeout=15000)
+    expect(page.locator(".board-day-label", has_text="(hidden)")).to_have_count(1)
+    assert "layoffs" not in said_in(page, "body, body *")
+
+
+def test_the_inbox_is_named_in_sharing_mode(page, wiki):
+    """It is no list, and none that hides."""
+    assert page.request.post("/api/tasks", data={"title": "Buy milk"}).ok
+    wiki.write("main/plan", "# Plan\n\n[[tasks: list=inbox]]\n")
+    page.goto("/page/main/plan?view=open&group=none")
+    sharing_on(page)
+    expect(page.locator(".tasks-filter-text")).to_have_text("Inbox")

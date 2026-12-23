@@ -142,7 +142,7 @@ func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	case err == nil:
 		made := listChoice{Ref: ref, Private: private}
 		if l, ok := sv.wk.Tasks.TaskLists(user)[ref]; ok {
-			made = sv.listChoiceOf(user, l, "")
+			made = sv.listChoiceOf(sv.newReq(r), l, "")
 		}
 		writeJSON(w, http.StatusCreated, struct {
 			listChoice
