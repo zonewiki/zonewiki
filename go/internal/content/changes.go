@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -46,10 +47,23 @@ func (cn *Content) WikiChanges(user access.Asker, of history.ChangesOf, limit in
 	return cn.ChangesSeen(cn.PastSeer(user), of, limit)
 }
 
-// changesSeen: WikiChanges, of the reader of past.
+// ChangesSeen: WikiChanges, of the reader of past.
 func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
+	return cn.changesShown(past, of, limit, cn.ShownAt(past, of.Sharing))
+}
+
+// changesShown: ChangesSeen, shown its ShownAt (a test's swaps the
+// settings between two files): the whole list of one set of settings
+// (UnderOneSet), else a commit that each of two sets hides a file of could
+// be listed with its message.
+func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf, limit int, shown func(sha, path string) bool) (entries []history.LogEntry, err error) {
+	cn.UnderOneSet(past.Seer, func(*people.Settings) { entries, err = cn.changesOnce(past, of, limit, shown) })
+	return entries, err
+}
+
+// changesOnce: changesShown, worked out once.
+func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limit int, shown func(sha, path string) bool) ([]history.LogEntry, error) {
 	user := past.Seer
-	shown := cn.ShownAt(past, of.Sharing)
 	see, keep := shown, changesKept(past, of, shown)
 	var paths []string
 	if of.Under != "" {
@@ -168,7 +182,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 	return hidden
 }
 
-// changesKept: whether changesSeen lists a commit (changesLog's keep) to
+// changesKept: whether ChangesSeen lists a commit (changesLog's keep) to
 // the reader of past, of the files it sees (shown): as of filters it.
 func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {

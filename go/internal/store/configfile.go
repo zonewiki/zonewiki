@@ -317,6 +317,10 @@ func (st *Store) BetweenRequests(s *Settings) {
 // tookSettings runs after the unlock and a request may run meanwhile, so
 // what a layer above keeps of the settings it keeps by the set it was
 // judged by (Pages.NoshareCache), not until it is told of the change.
+// A set is put in effect once and never again, not even to take a change
+// back (that is a new copy): an answer is known to be of one set by the
+// same pointer before and after it (Access.UnderOneSet), which a set gone
+// and come back would pass for.
 func (st *Store) swapSettings(s *Settings) *Settings { return st.Current.Swap(s) }
 
 // tookSettings: what a change in effect does besides (the remote, then

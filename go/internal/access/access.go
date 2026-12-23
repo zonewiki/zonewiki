@@ -150,6 +150,24 @@ func (ac *Access) SettingsUnder(user Asker) *people.Settings {
 	return ac.Settings()
 }
 
+// UnderOneSet: answer worked out of one set of settings: run with the set
+// user is asked under (SettingsUnder), and run again, whole, where another
+// was put in effect meanwhile. For an answer put together from several
+// questions, each of the settings of its moment (who is in the page's
+// space, noshare, each file of a commit): of two sets it could show what
+// both hide. answer starts from nothing each time and only reads: what
+// writes would write twice. A set is told from another by its pointer
+// (swapSettings in package store).
+func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
+	for {
+		s := ac.SettingsUnder(user)
+		answer(s)
+		if ac.SettingsUnder(user) == s {
+			return
+		}
+	}
+}
+
 // AdminWrites: user changes what only an admin changes (the web's admin
 // routes, an import keeping the file's names), an admin under the settings
 // in effect and a change waiting (UnderBoth).

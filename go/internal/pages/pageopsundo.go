@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -294,7 +295,7 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 	if len(changes) == 0 {
 		return none
 	}
-	gone, seen := pg.undoSeen(user, string(full.ID), changes)
+	gone, seen := pg.undoSeen(user, string(full.ID), changes, func(rel string) bool { return pg.CanSeePath(user, rel) })
 	if !seen {
 		return none
 	}
@@ -359,17 +360,25 @@ func (pg *Pages) movedPartRefusal(short, subject string, changes []history.FileC
 // undoSeen: whether user sees every file of the commit sha's changes (as
 // an undo writes it, or carried with its task), and gone: one of them in
 // its past alone (only a task's files are read so: seesTaskFilesPast).
-// seen false: one they see nowhere, checked no further.
-func (pg *Pages) undoSeen(user access.Asker, sha string, changes []history.FileChange) (gone, seen bool) {
-	for _, c := range changes {
-		if !pg.CanSeePath(user, c.Path) && !pg.CarriedWith(user, c.Path, changes) {
+// seen false: one they see nowhere, checked no further. sees: CanSeePath
+// of user (a test's swaps the settings between two files). All files of
+// one set of settings (UnderOneSet), else a commit that each of two sets
+// hides a file of could be undone, its message told.
+func (pg *Pages) undoSeen(user access.Asker, sha string, changes []history.FileChange, sees func(rel string) bool) (gone, seen bool) {
+	pg.UnderOneSet(user, func(*people.Settings) {
+		gone, seen = false, true
+		for _, c := range changes {
+			if sees(c.Path) || pg.CarriedWith(user, c.Path, changes) {
+				continue
+			}
 			if !pg.CanSeeInHistoryAt(user, c.Path, sha) {
-				return gone, false
+				seen = false
+				return
 			}
 			gone = true
 		}
-	}
-	return gone, true
+	})
+	return gone, seen
 }
 
 // undoFileRefusal: why user may not undo the change c of a commit (short:

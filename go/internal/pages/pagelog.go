@@ -484,7 +484,26 @@ func (pg *Pages) PageLog(user access.Asker, sharing bool, path string) ([]histor
 
 // PageLogSeen: PageLog, of the reader of past.
 func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) ([]history.GitEntry, error) {
+	return pg.pageLogShown(past, sharing, path, pg.ShownAt(past, sharing))
+}
+
+// pageLogShown: PageLogSeen, shown its ShownAt (a test's swaps the
+// settings between two files): the whole log of one set of settings
+// (UnderOneSet), else a commit that each of two sets hides a file of could
+// be told with its message.
+func (pg *Pages) pageLogShown(past *access.PastSeer, sharing bool, path string, shown func(sha, path string) bool) (log []history.GitEntry, err error) {
+	pg.UnderOneSet(past.Seer, func(*people.Settings) { log, err = pg.pageLogOnce(past, sharing, path, shown) })
+	return log, err
+}
+
+// pageLogOnce: pageLogShown, worked out once. In sharing mode none of a
+// page that is hidden now: the door asked that before, maybe of settings
+// since replaced, and the page's own file is known as seen below.
+func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, shown func(sha, path string) bool) ([]history.GitEntry, error) {
 	user := past.Seer
+	if rel, ok := pg.WikiRel(path); ok && sharing && !shown("", rel) {
+		return nil, nil
+	}
 	log, err := pg.pageLog(path, 0)
 	if err != nil {
 		return nil, err
@@ -499,7 +518,6 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) (
 	// what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
-	shown := pg.ShownAt(past, sharing)
 	for i, v := range seen {
 		written := AsWritten(past, sharing, v.Sha.Store, v.Author, v.Email)
 		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written); splits[i].AsksRenames() && v.renames != nil {

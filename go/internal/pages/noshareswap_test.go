@@ -1,9 +1,13 @@
 package pages
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 )
 
@@ -156,6 +160,80 @@ func TestAPageIsAskedAgainWhenTheSettingsAreSwappedMeanwhile(t *testing.T) {
 		})
 		if seen != c.seen || seen && !hidden {
 			t.Errorf("swapped %s: seen %v, hidden %v; want seen %v, and then hidden", name, seen, hidden, c.seen)
+		}
+	}
+}
+
+// oneSetSwapsAfter: shown, which puts the settings to in effect once, after
+// it first answered for one of rels: a swap between two files of a commit.
+// swapped tells that it did.
+func oneSetSwapsAfter(cn *Pages, to *people.Settings, shown func(sha, path string) bool, rels ...string) (swaps func(sha, path string) bool, swapped *bool) {
+	swapped = new(bool)
+	return func(sha, path string) bool {
+		seen := shown(sha, path)
+		if !*swapped && slices.Contains(rels, path) {
+			*swapped = true
+			cn.Current.Store(to)
+		}
+		return seen
+	}, swapped
+}
+
+// A page's log in sharing mode tells no commit's message when the settings
+// are swapped between two of its files, each set hiding the other one, nor
+// when the page itself is hidden by the set put in effect after the door
+// asked for it.
+func TestAPagesLogIsWorkedOutOfOneSet(t *testing.T) {
+	t.Parallel()
+	const message = "Secret merger plan"
+	cn := importOpContent(t)
+	storeLand(t, cn, "alice", message, map[string]string{"main/p.md": "# P\n", "main/a/q.md": "# Q\n", "main/b/r.md": "# R\n"})
+	path := cn.PagePathKey("main/p")
+	hidesQ, hidesR := []string{"main/a/"}, []string{"main/b/"}
+	for name, c := range map[string]struct {
+		from, to []string
+		told     bool
+	}{
+		"q hidden, then r": {hidesQ, hidesR, false}, "r hidden, then q": {hidesR, hidesQ, false},
+		"nothing hidden": {nil, nil, true},
+	} {
+		cn.Current.Store(noshareSwapTo(cn, c.from))
+		past := cn.PastSeer(access.AsUser("alice"))
+		shown, swapped := oneSetSwapsAfter(cn, noshareSwapTo(cn, c.to), cn.ShownAt(past, true), "main/a/q.md", "main/b/r.md")
+		log, err := cn.pageLogShown(past, true, path, shown)
+		if err != nil || len(log) != 1 || !*swapped {
+			t.Fatalf("%s: %d versions, swapped %v, %v", name, len(log), *swapped, err)
+		}
+		if told := strings.Contains(log[0].Msg, message); told != c.told {
+			t.Errorf("%s: told %q", name, log[0].Msg)
+		}
+	}
+	cn.Current.Store(noshareSwapTo(cn, []string{"main/p/"}))
+	if log, err := cn.PageLog(access.AsUser("alice"), true, path); err != nil || len(log) != 0 {
+		t.Errorf("the log of a page not for sharing: %+v, %v", log, err)
+	}
+}
+
+// Whether a user sees all of a commit they undo is asked of one set: a
+// commit in two spaces, one of them no one's under each set, is no commit
+// they see, whenever the settings are swapped.
+func TestACommitToUndoIsSeenUnderOneSet(t *testing.T) {
+	t.Parallel()
+	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\ngroups = dev, ops\n")
+	all, alice := cn.Settings(), access.AsUser("alice")
+	without := func(space string) *people.Settings { // its deletion for good is certain
+		return all.WithSpaceBook(all.Spaces().WithGoing(map[place.Place]string{cn.PlaceOf(space + "/x"): "1"}))
+	}
+	again := *all
+	changes := []history.FileChange{{Path: "dev/q.md", Kind: 'M'}, {Path: "ops/r.md", Kind: 'M'}}
+	for name, c := range map[string]struct {
+		from, to *people.Settings
+		seen     bool
+	}{"ops, then dev no one's": {without("ops"), without("dev"), false}, "both alice's": {all, &again, true}} {
+		cn.Current.Store(c.from)
+		sees, swapped := oneSetSwapsAfter(cn, c.to, func(_, rel string) bool { return cn.CanSeePath(alice, rel) }, "dev/q.md")
+		if _, seen := cn.undoSeen(alice, "", changes, func(rel string) bool { return sees("", rel) }); seen != c.seen || !*swapped {
+			t.Errorf("%s: seen %v, swapped %v; want seen %v", name, seen, *swapped, c.seen)
 		}
 	}
 }

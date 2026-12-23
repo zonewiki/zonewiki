@@ -206,17 +206,17 @@ func (pg *Pages) noshareKeptFor(s *people.Settings) bool {
 // of one set of settings, else a page hidden before a swap by who is in its
 // space and after it by noshare would be shown in between: sees reads the
 // settings at several places (whose place the page is, who is in it), so
-// both are asked again where the settings were swapped meanwhile. Every
-// door that asks both asks here (TestNoshareIsAskedWithWhoSees).
+// both are asked again where the settings were swapped meanwhile
+// (UnderOneSet). Every door that asks both asks here
+// (TestNoshareIsAskedWithWhoSees). Not for an asker put under a set of
+// their own (user.Under): that set never changes, so nothing is asked
+// again, while the page's place is still read of the settings in effect.
 func (pg *Pages) ShownTo(user access.Asker, sharing bool, slug string, sees func() bool) (seen, hidden bool) {
-	for {
-		s := pg.SettingsUnder(user)
+	pg.UnderOneSet(user, func(s *people.Settings) {
 		seen = sees()
 		hidden = seen && sharing && pg.noshareIn(s, pg.PageStore(), slug)
-		if pg.SettingsUnder(user) == s {
-			return seen, hidden
-		}
-	}
+	})
+	return seen, hidden
 }
 
 // HiddenPage: a page to leave out of this response: one the user doesn't
