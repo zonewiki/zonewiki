@@ -1087,11 +1087,11 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Widths: a page's text at most 42rem (`--text-w`) on a sheet of 48rem (`--sheet-w`), centred; code, tables and images may go wider (Middle: the text in `docs/spec/routes.md`).
 - `--nav-w` on `:root` is the width of the sidebar at the window's left (The sidebar in `docs/spec/navigation.md`), `0px` where there is none; `body` is padded by it.
   What is fixed at the window's centre (the selection bar, the undo toast, the search's bar from 641px) goes by it: `left: calc(50% + var(--nav-w) / 2)`, in a page's column too, as a fixed element is placed by the window there (measured in Chromium 153 and Firefox 155).
-- A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is `--text-page`: 16px / 1.6 on a phone and on paper, 18px from 641px, set in one rule; its lists, quotes and callouts set no size of their own.
-  `.page-content` without `data-rendered` is around other views' content too, which stays at 16px, and a task list in a page has the tasks' 14px.
+- A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is 16px / 1.6 on every screen and on paper, set in one rule; its lists, quotes and callouts set no size of their own.
+  `.page-content` without `data-rendered` is around other views' content too, and a task list in a page has the tasks' 14px.
 - Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6.
-- Headings in pages: `#` 34px, `##` 24px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size and space set sections apart, there are no rules under headings.
-- Tables: 16px (14px on a phone), the header row a step smaller and muted; lines only under rows.
+- Headings in pages: `#` 30px, `##` 22px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size and space set sections apart, there are no rules under headings.
+- Tables: 14px, the header row a step smaller and muted; lines only under rows.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
@@ -1101,7 +1101,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
   - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.
     In dark `--field`, `--picked`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
-  - What one types into or picks from has a frame of its own, `--field-border`, 2:1 against the sheet and the field; buttons, cards and lines have `--border`, and a field inside a framed box (`.chip-input`, `.pick`, `.task-prop`) has neither frame nor ground.
+  - A button and what one types into or picks from have the frame `--control-border`, 2:1 against the sheet and the field; cards and the lines between things have the fainter `--border`, the rows of a task list the faintest, `--divider`. A field inside a framed box (`.chip-input`, `.pick`, `.task-prop`) has neither frame nor ground.
   - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer.
     Print has none.
   - Highlighted code has Zonewiki's colours (`--code-keyword` and its neighbours), laid over the vendored themes', whose light one is too faint on `--code-bg`.
@@ -1114,7 +1114,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - In high contrast (`forced-colors`) grounds don't show: what is chosen has a frame (another one with the focus on it), and an icon drawn as a mask the text's colour (High contrast in `style.css`: a new one of either is added there).
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
-  - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
+  - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 30px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.

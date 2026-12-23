@@ -135,7 +135,7 @@ def test_a_sign_is_read_in_words(css_signs_page):
 
 
 def test_a_sign_makes_its_line_no_higher(css_signs_page):
-    for width in (1280, 390):      # the text at 18px and at 16px
+    for width in (1280, 390):
         text = css_signs_page(viewport={"width": width, "height": 900}).locator("article.page-content p", has_text="A plain")
         text.evaluate("p => { p.style.whiteSpace = 'nowrap'; }")      # the same line with and without
         before = box_of(text)["height"]

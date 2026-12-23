@@ -652,7 +652,7 @@ Sharing mode hides it with the others.
 
 ### The text on the sheet
 
-The page's sheet (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corner.
+The page's sheet (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 90 characters at 16px); the file row above the title reaches the sheet's corner.
 The sheet is up to 48rem wide (`--sheet-w`) beside the sidebar, from 1024px its sides 36px and from 1320px 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
 A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the sheet's width, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
 a table that can't be as narrow as that, or as the list item or quote it is in, scrolls in itself (`.table-scrolls`, `js/chrome.js`; in the visual editor by `style.css` alone), as every table does on a phone;

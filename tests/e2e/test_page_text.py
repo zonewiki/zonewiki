@@ -57,7 +57,7 @@ def text_style(page, selector, *names):
     return page.locator(selector).first.evaluate(STYLE_JS, list(names))
 
 
-@pytest.mark.parametrize("width,size,field", [(390, "16px", "16px"), (640, "16px", "16px"), (641, "18px", "14px")])
+@pytest.mark.parametrize("width,size,field", [(390, "16px", "16px"), (640, "16px", "16px"), (641, "16px", "14px")])
 def test_a_pages_text_has_one_size_in_the_page_and_the_editors(new_page, wiki, width, size, field):
     wiki.write("main/garden", TEXT)
     page = new_page(viewport={"width": width, "height": 900})
@@ -75,18 +75,18 @@ def test_a_pages_text_has_one_size_in_the_page_and_the_editors(new_page, wiki, w
         assert text_style(page, f".zv-host .ProseMirror > {block}" if block == "p" else f".zv-host {block}", "fontSize") == [size], block
 
 
-@pytest.mark.parametrize("width,table,head", [(390, "14px", "13px"), (1440, "16px", "14px")])
-def test_headings_stand_out_by_size_without_rules(new_page, wiki, width, table, head):
+@pytest.mark.parametrize("width", [390, 1440])
+def test_headings_stand_out_by_size_without_rules(new_page, wiki, width):
     wiki.write("main/garden", TEXT)
     page = new_page(viewport={"width": width, "height": 900})
     page.goto("/page/main/garden")
-    for selector, size in ((".page-header h1", "34px"), ("article h1", "34px"), ("article h2", "24px"), ("article h3", "18px"),
+    for selector, size in ((".page-header h1", "30px"), ("article h1", "30px"), ("article h2", "22px"), ("article h3", "18px"),
                            ("article h4", "16px"), ("article h5", "14px"), ("article h6", "14px")):
         assert text_style(page, selector, "fontSize", "fontWeight", "borderBottomWidth") == [size, "600", "0px"], selector
     for wrapper in (".page-header", ".section-header-h2", ".section-header-h3"):
         assert text_style(page, wrapper, "borderBottomWidth") == ["0px"], wrapper
-    assert text_style(page, "article td", "fontSize") == [table]
-    assert text_style(page, "article th", "fontSize") == [head]
+    assert text_style(page, "article td", "fontSize") == ["14px"]
+    assert text_style(page, "article th", "fontSize") == ["13px"]
     assert text_style(page, "article pre code", "fontSize") == ["14px"]
     # The row under the title: its tags and its tldr alike.
     assert text_style(page, ".page-meta-wrapper .page-tag", "fontSize") == text_style(page, ".tldr-label", "fontSize") == ["14px"]

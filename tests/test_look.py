@@ -22,13 +22,13 @@ SHEETS = ("style.css", "tasks.css")
 
 STEPS = {
     "--text-xs": ".8125rem", "--text-s": ".875rem", "--text-m": "1rem",
-    "--text-l": "1.125rem", "--text-xl": "1.5rem", "--text-xxl": "2.125rem",
+    "--text-l": "1.125rem", "--text-xl": "1.5rem", "--text-xxl": "1.875rem",
     "--radius-s": "4px", "--radius-m": "8px", "--radius-l": "12px", "--radius-xl": "18px",
     "--radius-round": "999px",
 }
-# Beside the steps: the page's own size, a page's text, and a phone's fields
+# Beside the steps: the page's own size and a phone's fields
 # (iOS zooms the page on focusing one under 16px).
-OTHER_SIZES = {"--text-body", "--text-page", "--text-input"}
+OTHER_SIZES = {"--text-body", "--text-input"}
 
 # What is off the scale on purpose: (selector, value) and why.
 OFF_THE_SCALE = {
@@ -39,6 +39,7 @@ OFF_THE_SCALE = {
         "a count beside such a tab's icon",
     (".place-pill.place-bar", "2px"): "a 3px bar",
     (".task-ref-badge", "max(.8125em, var(--text-xs))"): "follows its text, never under 13px",
+    (".page-content h2", "1.375rem"): "22px, between its title's 30px and its text's 16px",
     (".slide-body :is(h1, h2, h3)::after", "2px"): "a 3px bar",
     (".edit-bar", "16px 16px 0 0"): "the sheet's 18px less its ring",
     (".tasks-places-group", "var(--places-radius)"): "worked out from the pill's height",
@@ -233,14 +234,16 @@ def test_the_focus_ring_shows_on_what_the_accent_fills(look_rules):
     assert (named | NEVER_FOCUSED) - filled == set(), "no longer filled: take it off the rule or the list"
 
 
-def test_a_fields_frame_is_the_fields_own(look_rules):
-    """--field-border around what one types into or picks from, --border around
-    everything else (a file field's own button is a button)."""
-    field = re.compile(r"(^|[\s:(,>])(input|select|textarea)\b|-textarea\b|#modal-(filter|sort|where)\b"
-                       r"|\.(chip-input|lists-rail-filter|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$")
+def test_a_controls_frame_is_the_controls_own(look_rules):
+    """--control-border around a button and what one types into or picks from,
+    --border around everything else."""
+    control = re.compile(r"(^|[\s:(,>])(input|select|textarea|button)\b|-textarea\b|#modal-(filter|sort|where)\b"
+                         r"|\.(chip-input|lists-rail-filter|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$"
+                         r"|\.(btn(-primary|:disabled)?|dp-nav|dp-quick-btn|search-chip|task-read-btn|top-search|top-user > span"
+                         r"|view-tabs|tasks-cut)$|summary$")
     wrong = [(selector, value) for _, selector, decls in look_rules for prop, value in decls
              if prop in ("border", "border-color") and "::" not in selector and ":hover" not in selector
-             and ("var(--border)" if field.search(selector) else "var(--field-border)") in value]
+             and ("var(--border)" if control.search(selector) else "var(--control-border)") in value]
     assert wrong == []
 
 
@@ -333,10 +336,10 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
 
     for ground in ("--btn-primary", "--btn-primary-hover"):
         pair(f"a filled button's word on {ground}", colour("--btn-primary-fg"), colour(ground))
-    # A field's frame lies on its own ground, on the sheet. 2:1 is under the 3:1
+    # A field's or a button's frame lies on its own ground, on the sheet. 2:1 is under the 3:1
     # WCAG asks for a control's edge: Gernot's choice (2026-12-22).
     field = laid_on(colour("--field"), colour("--surface"))
-    frame = laid_on(colour("--field-border"), field)
+    frame = laid_on(colour("--control-border"), field)
     pair("a field's frame on the field", frame, field, 2)
     pair("a field's frame on the sheet", frame, colour("--surface"), 2)
     for turn in (*diagram_colours()[1], "--muted", "--overdue"):   # the last two: a gantt's done and critical

@@ -1458,7 +1458,7 @@ TITLE_LINES_JS = """sel => {
 
 
 @pytest.mark.parametrize("title,lines", [
-    ("Garden plan", 1), ("A plan for beds", 2), ("Garden plan for the coming year", 3)])
+    ("Garden plan", 1), ("A plan for the beds", 2), ("Garden plans for the coming year", 3)])
 def test_a_phones_title_has_no_empty_line_for_its_link_icon(new_page, wiki, title, lines):
     """The hidden copy-link icon after a page's title takes no room on a
     phone, so it never wraps to a line of its own; the editor's title
