@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -111,37 +112,76 @@ func TestAHeldCallOfATokenNoMoreIsRefused(t *testing.T) {
 	}
 }
 
-// An upload with a token replaced while the file was on its way is
-// refused, and nothing is kept of it.
+// An upload whose token was replaced, or whose ticket's token or connection
+// went, while the file was on its way is refused, and nothing is kept of it.
 func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
+	replaced := func(d *atOnceWiki, _ string) { heldReadsSet(d, "mcp-token", people.HashToken("another")) }
+	revoked := func(d *atOnceWiki, id string) {
+		d.change("bob", "/assistant/connections/"+id+"/revoke", url.Values{})
+	}
+	disabled := func(d *atOnceWiki, _ string) { d.change("dana", "/admin/users/bob/disable", url.Values{}) }
 	for name, c := range map[string]struct {
-		token  string // bob's in the end
-		status int
-	}{"left alone": {"bobs", http.StatusOK}, "replaced": {"another", http.StatusUnauthorized}} {
+		by     string                            // the token, or a ticket handed out under it or under a connection
+		change func(d *atOnceWiki, grant string) // nil: none
+	}{
+		"a token":                             {"token", nil},
+		"a token replaced":                    {"token", replaced},
+		"a token's ticket":                    {"token's ticket", nil},
+		"a token's ticket, it replaced":       {"token's ticket", replaced},
+		"a token's ticket, its user disabled": {"token's ticket", disabled},
+		"a connection's ticket":               {"connection's ticket", nil},
+		"a connection's ticket, it revoked":   {"connection's ticket", revoked},
+	} {
 		t.Run(name, func(t *testing.T) {
 			d := newAtOnceWiki(t)
 			heldReadsSet(d, "mcp-token", people.HashToken("bobs"))
-			var form bytes.Buffer
-			parts := multipart.NewWriter(&form)
-			f, err := parts.CreateFormFile("file", "a.txt")
+			_, grant, err := d.wk.Access.NewGrant("bob", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _ = io.WriteString(f, "hello")
-			if err := parts.WriteField("page", "dev/p"); err != nil {
-				t.Fatal(err)
+			ticket := shared.UploadTicket{User: access.AsUser("bob"), Name: "a.txt", Page: "dev/p"}
+			given := "bobs"
+			switch c.by {
+			case "token's ticket":
+				ticket.Token = people.HashToken("bobs")
+				given = d.wk.Shared.NewUploadTicket(ticket)
+			case "connection's ticket":
+				ticket.Grant = grant
+				given = d.wk.Shared.NewUploadTicket(ticket)
 			}
-			if err := parts.Close(); err != nil {
-				t.Fatal(err)
-			}
-			w := heldReadsDo(d, heldReadsToken("/api/upload", "bobs", parts.FormDataContentType(), &form), func() {
-				heldReadsSet(d, "mcp-token", people.HashToken(c.token))
+			form, kind := heldReadsForm(t)
+			want := http.StatusOK
+			w := heldReadsDo(d, heldReadsToken("/api/upload", given, kind, form), func() {
+				if c.change != nil {
+					want = http.StatusUnauthorized
+					c.change(d, grant)
+				}
 			})
-			if w.Code != c.status {
-				t.Errorf("%d, want %d: %.300s", w.Code, c.status, w.Body)
+			_, kept, err := d.wk.Pages.SeeUpload(d.wk.Access.PlaceOf("dev/p"), "a.txt")
+			if w.Code != want || err != nil || kept != (want == http.StatusOK) {
+				t.Errorf("%d, want %d; the file is kept: %v (%v): %.300s", w.Code, want, kept, err, w.Body)
 			}
 		})
 	}
+}
+
+// heldReadsForm: an upload's form of a.txt on dev/p, and its type.
+func heldReadsForm(t *testing.T) (form io.Reader, kind string) {
+	t.Helper()
+	var b bytes.Buffer
+	parts := multipart.NewWriter(&b)
+	f, err := parts.CreateFormFile("file", "a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.WriteString(f, "hello")
+	if err := parts.WriteField("page", "dev/p"); err != nil {
+		t.Fatal(err)
+	}
+	if err := parts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &b, parts.FormDataContentType()
 }
 
 // heldReadsSet: bob's key in the settings file set, in effect.

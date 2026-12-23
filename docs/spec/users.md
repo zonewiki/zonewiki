@@ -457,7 +457,7 @@ Where they can't all be read, or keep changing while they are (`rescanStores`, f
 The change made in Zonewiki takes itself up (`ChangeSettings`, `TakeSpacesNow`), or finds that another request's look did, and answers after.
 A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
 Whoever had an account when their request was let in and can't sign in any more (removed, disabled) is in no place for the rest of it, their own neither (`accountLost`, asked by `Member` and `UnderBoth`): it reads and writes nothing more, in the main space too, whose list may take in everyone.
-At `/mcp` and for an upload with a bearer token the token is asked again once the body is read (`mcpAuthorized`), and the call goes on as the asker it gives then: a token replaced or a connection revoked meanwhile is a 401, a connection given less has less.
+At `/mcp` and for an upload with a bearer token the token is asked again once the body is read (`mcpAuthorized`), for one with an upload ticket the token or connection the ticket is of (`ticketAsker`), and the call goes on as the asker it gives then: a token replaced or a connection revoked meanwhile is a 401, a connection given less has less.
 What such a request can meet:
 
 | Under a running request | What it finds |

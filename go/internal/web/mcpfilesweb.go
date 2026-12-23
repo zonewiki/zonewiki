@@ -35,7 +35,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 	hash := people.HashToken(given)
 	t, found := sv.wk.Shared.UploadTickets.ByHash[hash]
 	delete(sv.wk.Shared.UploadTickets.ByHash, hash)
-	if !found || !sv.wk.Store.Now().Before(t.Expires) || !validGrantUser(s, t.User.Name) {
+	if !found || !sv.wk.Store.Now().Before(t.Expires) {
 		return shared.UploadTicket{}, false
 	}
 	var ok bool
@@ -46,18 +46,18 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 }
 
 // ticketAsker: who the way in t was handed out under lets in under s, as
-// tokenAsker would: its connection as changed since, while it is
-// there and OAuth on (a list of connections that can't be read gives
+// tokenAsker would, no one who can't sign in: its connection as changed
+// since, while it is there and OAuth on (a list of connections that can't be read gives
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.
+// Asked as the ticket is taken and again once its file came (uploadForm).
 func (sv *Server) ticketAsker(s *wiki.Settings, t shared.UploadTicket) (asker.Asker, bool) {
 	name := t.User.Name
+	if !validGrantUser(s, name) {
+		return asker.Asker{}, false
+	}
 	if t.Grant == "" {
-		kept := ""
-		if u := s.Users[name]; u != nil {
-			kept = u.MCPToken
-		}
-		return letIn(s, access.AsUser(name)), t.Token != "" && t.Token == kept
+		return letIn(s, access.AsUser(name)), t.Token != "" && t.Token == s.Users[name].MCPToken
 	}
 	if !oauthOn(s) {
 		return asker.Asker{}, false
@@ -116,10 +116,13 @@ func byToken(r *http.Request) bool {
 	return ok
 }
 
-const wrongToken = "Unauthorized: wrong bearer token"
-
-// tokenRefused: the file routes' answer to a token that is no one's, or no more.
-func tokenRefused(w http.ResponseWriter, msg string) {
+// tokenRefused: the file routes' answer to a token or an upload ticket (r's)
+// that is no one's, or no more.
+func tokenRefused(w http.ResponseWriter, r *http.Request) {
+	msg := "Unauthorized: wrong bearer token"
+	if strings.HasPrefix(bearerOf(r), shared.TicketPrefix) {
+		msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
+	}
 	w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
 }
@@ -144,11 +147,7 @@ func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Re
 		return r, false
 	}
 	if !ok {
-		msg := wrongToken
-		if strings.HasPrefix(bearerOf(r), shared.TicketPrefix) {
-			msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
-		}
-		tokenRefused(w, msg)
+		tokenRefused(w, r)
 		return r, false
 	}
 	r = withAsker(r, user, via)
