@@ -919,7 +919,7 @@ The filter field shows only while it is used, by the same rules at every width (
 | The filter | Under the header |
 |------------|------------------|
 | not asked for, nothing filtered | nothing: the list starts there |
-| not asked for, on a page whose box has `tag=` or `assignee=` | those words (`#work @none`), quieter than the viewer's own, which follow on the same line; the **×** is there for the viewer's alone |
+| not asked for, on a page whose box has `list=`, `tag=` or `assignee=` | the list's name with the list sign, then those words (`shop #work @none`), quieter than the viewer's own, which follow on the same line; the **×** is there for the viewer's alone |
 | asked for: a click on the filter button (`.tasks-filter-btn`, "Filter (/)"), or `/`, `#`, `@` | the field (`.tasks-filter`), the cursor in it |
 | left with words in it, or set by what isn't the field (an address with `?tag=`, `?search=`, `?assignee=` or `?from=`) | the words as one line of text (`.tasks-filter-line`), a long one cut with an ellipsis and whole in its tooltip, and an **×** that clears them |
 
@@ -929,8 +929,8 @@ A press of the mouse elsewhere closes it only once the button is up, so the clic
 While the list is filtered the button is shaded and its sign in the accent colour (`.tasks-filter-on`).
 Closed opened from a filter tab keeps the tab's tags, lists and people, and says so only by its "← Back to" that tab.
 Only the viewer's words mark the button (`viewerFilter`), and **Save as tab** saves the same.
-A page's own (`pageWords`: an embed's `tag=` and `assignee=`) are said on the line alone, as its heading need not name them; a screen reader hears "Set by the page" before them, the tooltip says it too.
-A filter tab's words are said by the marked tab, and a list's name by the page's heading: neither is on the line.
+A page's own (`boxList`, `pageWords`: an embed's `list=`, `tag=` and `assignee=`) are said on the line alone, also where the page's heading says the list's name: it need not, and one rule is easier to read; a screen reader hears "Set by the page" before them, the tooltip says it too.
+A filter tab's words are said by the marked tab, and on `/tasks` the list's name by the heading: neither is on the line.
 The page's are locked chips in the field once it is open, and one typed again isn't said twice, as it narrows nothing.
 
 ### Filtering

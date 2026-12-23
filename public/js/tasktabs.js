@@ -142,7 +142,11 @@ const pageWords = [...new Set([
   // [[tasks: assignee=…]]: whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
 ])];
-const embedFilterWords = [...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []), ...pageWords];
+const listWord = app.initList ? TasksCore.listWordAt(app.initList, app.listHome) : '';
+const embedFilterWords = [...(listWord ? ['list:' + listWord] : []), ...pageWords];
+// The list a box on a page shows, by the name its chip has; the Tasks page's
+// own heading names the one it shows.
+const boxList = location.pathname === '/tasks' ? '' : app.inboxView ? 'Inbox' : listWord;
 // A chip that names a list (list:groceries) is marked as a list.
 const filterChips = app.filterSearch && app.chipField(app.filterSearch, {
   onChange: () => app.render(), locked: embedFilterWords,
@@ -165,7 +169,7 @@ const userFiltering = () => !!viewerFilter();
 // The filter field is behind the header's filter button: open, it has a line
 // of its own under the header, for as long as it has the focus (the button;
 // / # @, which go to the field: showFilter). Closed, the line says in words
-// what the page's tag= and assignee= narrow and what the viewer filters by,
+// which list a page's box shows, what its tag= and assignee= narrow and what the viewer filters by,
 // if anything (syncFilterShown, with each draw); the button's mark and the ×
 // are for the viewer's words alone.
 const part = sel => app.appEl?.querySelector(sel);
@@ -173,11 +177,12 @@ const fieldEl = part('.tasks-filter'), lineEl = part('.tasks-filter-line');
 const textBtn = part('.tasks-filter-text'), filterBtn = part('.tasks-filter-btn'), clearBtn = part('.tasks-filter-clear');
 function syncFilterShown() {
   if (!app.filterSearch) return;
-  const words = viewerFilter(), page = pageWords.join(' '), said = page && `. Set by the page: ${page}`;
+  const words = viewerFilter(), page = pageWords.join(' ');
+  const set = [boxList && `list ${boxList}`, page].filter(Boolean).join(' '), said = set && `. Set by the page: ${set}`;
   filterBtn.classList.toggle('tasks-filter-on', !!words);
-  lineEl.hidden = !(words || page) || !fieldEl.hidden;
+  lineEl.hidden = !(words || set) || !fieldEl.hidden;
   clearBtn.hidden = !words;
-  putHtml(textBtn, html`${page && html`<span class="tasks-filter-page">${page}</span> `}<span>${words}</span>`);
+  putHtml(textBtn, html`${boxList && html`<span class="tasks-filter-page task-tag-list">${boxList}</span> `}${page && html`<span class="tasks-filter-page">${page}</span> `}<span>${words}</span>`);
   textBtn.title = (words + said).replace(/^\. /, '');
   textBtn.setAttribute('aria-label', `Edit the filter${words && `: ${words}`}${said}`);
 }

@@ -259,17 +259,22 @@ def test_a_filter_from_the_address_shows_in_words(page, wiki, query, words, left
         "[document.querySelector('#tasks-list').offsetTop - document.querySelector('.tasks-header').offsetTop]")
 
 
-def test_a_tabs_own_words_and_a_pages_list_are_not_said(page, wiki):
-    """The marked tab says its words, the page's heading its list's name."""
+def test_a_tabs_own_words_and_the_tasks_pages_list_are_not_said(page, wiki):
+    """The marked tab says its words, the heading of /tasks its list's name;
+    a box on a wiki page says its list on the line."""
     filter_seed(page, wiki)
     make_list(page, "shop")
     wiki.write("main/shop", "# Shop\n\n[[tasks: list=shop]]\n")
     page.goto("/tasks?view=today")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(filter_line(page)).to_be_hidden()
-    page.goto("/page/main/shop?view=open")
+    page.goto("/tasks?list=shop&view=open")
     expect(page.locator(".tasks-app[data-loaded]")).to_be_visible()
     expect(filter_line(page)).to_be_hidden()
+    page.goto("/page/main/shop?view=open")
+    expect(filter_text(page)).to_have_text("shop")
+    expect(filter_text(page)).to_have_accessible_name("Edit the filter. Set by the page: list shop")
+    expect(page.locator(".tasks-filter-clear")).to_be_hidden()
 
 
 @pytest.mark.parametrize("window", [{}, TOUCH_PHONE], ids=["wide", "phone"])
