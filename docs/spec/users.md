@@ -461,7 +461,7 @@ What such a request can meet:
 |------|--------|
 | a page being shown | a menu may name a space whose page is refused; a reload mends it |
 | a user removed on the Admin page while a page moves out of their space, or into it | the removal waits for the page lock, so the move ends first |
-| a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and the start keeps the note of it for an admin, never trying again, also once the user is added again |
+| a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and the start keeps the note of it for an admin, never trying again, also once the user is added again; until an admin has mended that, the other space of the move can be neither closed nor deleted (`unfinishedRefused`) |
 
 A route that needs no login (`authExempt` but `/mcp`, which acts as its token's user) takes its settings itself.
 Such a route takes the settings once as it begins and answers from that one set (`login`, `SignedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, an old password's session after the naming) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it names no user yet, and a password it has is the one the session signed in with), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
@@ -1365,7 +1365,7 @@ So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
 The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`).
 Who is asked is one question, `NeedsEmail` (`go/internal/store/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
-The start, and a reload where why it does nothing changed, log that it does nothing without mail, or before the wiki is named (`WarnRequireEmailIdle`, in `tookSettings`, once the file is taken); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
+The start, and a reload where why it does nothing changed, log that it does nothing without mail, or before the wiki is named (`WarnRequireEmailIdle`, in `tookRest`, once the file is taken); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
 
 Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki`, `go/internal/web` and `go/` (the commands).
 

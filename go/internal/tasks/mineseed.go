@@ -34,7 +34,8 @@ const mineSeedView = "Today"
 // be read is left as it is, logged, and asked again at the next reload or
 // start; one written and not committed is logged as such (its key is
 // there: the next commit of the file takes it). Under the task files'
-// lock alone, never the pages' (settingsTaken runs under ReloadMu).
+// lock alone, never the pages': whose change of the settings brings it here
+// may hold that (removing a user).
 func (tk *Tasks) SeedMineTabs() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()

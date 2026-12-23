@@ -312,9 +312,12 @@ func (st *Store) SwapGoingNow() (rest func()) {
 // WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored),
 // by saying who made it; for a change of the spaces' files alone (the
 // settings file read as before) that line alone. Run with ReloadMu let
-// go: two changes' may cross, and a late one's sweeps only end more
-// connections and links, which the settings refuse by then or their user
-// makes again.
+// go, so two changes' may cross. A late one's sweeps only end more: a
+// connection or a link the settings refuse by then, or one of a user made
+// again or an admin raised again just then, which has to be made anew (an
+// invite link already mailed opens nothing). Two changes of git-remote that
+// cross (pointRemote reads it, then runs git) may leave the older one until
+// the next change of it or start.
 func (st *Store) tookRest(old, s *Settings, by string) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
