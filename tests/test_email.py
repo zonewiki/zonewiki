@@ -7,7 +7,6 @@ ZONE_MAIL_SPOOL each mail is a file in .zone/outbox/, which these tests
 read instead of a mail server."""
 
 import json
-import subprocess
 import re
 import stat
 import time
@@ -17,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, make_list
+from tests.conftest import HOST, git_in_each, make_list
 from tests.test_signup import FakeSMTP
 from tests.test_transfer import zonewiki
 
@@ -122,9 +121,8 @@ class TestTheMailFolder:
     def test_the_folder_is_not_in_git(self, client, git_wiki_dir, wiki):
         login(client, "bob")
         set_address(client, "bob@example.org")
-        import subprocess
-        out = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=wiki, capture_output=True, text=True).stdout
-        assert "outbox" not in out.replace("!! .zone/", "")
+        for args in (("status", "--porcelain", "--ignored"), ("ls-files",)):
+            assert "outbox" not in "".join(git_in_each(wiki, *args).values())
 
     def test_at_most_500_wait_and_the_next_is_dropped(self, bob, wiki):
         folder = wiki / ".zone" / "outbox"
@@ -402,15 +400,14 @@ class TestAViewersMorningsMail:
         # A mention on a page and the morning's mail: nothing about tasks.
         assert re.findall(r'name="mail" value="(\w+)"', body) == ["mentioned", "digest"] and "<legend>Tasks</legend>" not in body
         assert "someone mentions me (@name) on a page</span>" in body
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=git_wiki_dir, capture_output=True, text=True, env=settings.GIT_ENV).stdout
+        heads = git_in_each(git_wiki_dir, "rev-parse", "HEAD")
         resp = client.post("/notifications", data={"mail": ["digest", "assigned"]}, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/notifications?done=saved"
         assert json.loads((wiki / ".zone" / "watch" / "carol.json").read_text())["mail"] == ["digest"]
         body = client.get("/notifications?done=saved", headers=HOST).get_data(as_text=True)
         assert 'role="status">Saved.</p>' in body and 'name="mail" value="digest" checked>' in body
         assert "Nothing is sent until you have a confirmed mail address." in body
-        assert subprocess.run(["git", "rev-parse", "HEAD"], cwd=git_wiki_dir, capture_output=True, text=True,
-                              env=settings.GIT_ENV).stdout == head
+        assert git_in_each(git_wiki_dir, "rev-parse", "HEAD") == heads
         assert client.post("/notifications", data={}, headers=HOST).status_code == 303
         assert not (wiki / ".zone" / "watch" / "carol.json").exists()
 

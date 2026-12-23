@@ -6,14 +6,13 @@ import contextlib
 import hashlib
 import json
 import re
-import subprocess
 import time
 
 import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, git_in_each, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 
@@ -223,8 +222,7 @@ class TestChanges:
                 break
             time.sleep(.05)
         assert "Change settings: bob's role (by alice)" in client.live.log.read_text()
-        assert ".zone/" not in subprocess.run(["git", "ls-files"], cwd=git_wiki_dir, capture_output=True,
-                                              text=True, env=settings.GIT_ENV).stdout
+        assert ".zone/" not in "".join(git_in_each(git_wiki_dir, "ls-files").values())
 
     def test_the_change_applies_at_once(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/carol/role", role="admin")

@@ -100,6 +100,17 @@ def git_setup(tmp_path_factory) -> None:
     GoServer(_settings(), tmp_path_factory.mktemp("go") / "setup.log", flags=_flags()).stop()
 
 
+def git_in_each(wiki: Path, *args: str) -> dict[str, str]:
+    """git's output in every repository the wiki has now, by its folder:
+    main's and each user's own that is there (the wiki's top is in none). A
+    failed git, or no repository at all, fails the test."""
+    repos = [r for r in (wiki / layout.MAIN, *sorted(wiki.glob(layout.own("*")))) if (r / ".git").exists()]
+    assert repos, f"no repository in {wiki}"
+    return {r.relative_to(wiki).as_posix(): subprocess.run(["git", *args], cwd=r, capture_output=True, text=True,
+                                                           check=True, env=settings.GIT_ENV).stdout
+            for r in repos}
+
+
 def started(wiki: Path) -> bool:
     """The wiki has had its first start: its format file is there."""
     return (wiki / ".zone" / "format").exists()

@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, append_yes, content_hash, fresh_wiki, make_list, move_yes, share_choice, write_page
+from tests.conftest import HOST, append_yes, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -210,8 +210,8 @@ class TestSigningOut:
         # Kept as state beside the session key: the id and until when, not the cookie.
         kept = json.loads((git_wiki_dir / ".zone" / "signed-out").read_text())
         assert len(kept) == 1 and copy not in json.dumps(kept)
-        assert ".zone" not in subprocess.run(["git", "status", "--porcelain"], cwd=git_wiki_dir,
-                                             capture_output=True, text=True).stdout
+        for args in (("status", "--porcelain"), ("ls-files",)):
+            assert ".zone" not in "".join(git_in_each(git_wiki_dir, *args).values())
 
     def test_other_sessions_of_the_user_go_on(self, client, users):
         login(client, "alice", "alice-pw")
