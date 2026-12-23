@@ -63,6 +63,7 @@
      sets --accent or --link-missing anew doesn't change these. */
   --sharing:            #f59e0b;   /* the bar across the top, the chip's tint */
   --sharing-text:       #92400e;
+  --working:            #1f9460;   /* a dot saying that something is on: greener than the accent, which looks black that small */
   --overdue:            #b3261e;
   --due:                #9a4a0c;   /* due today, as text */
   --warning-text:       #92400e;
@@ -1769,7 +1770,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 
 #modal-filter {
   flex: 1;
-  min-width: 140px;
+  min-width: 110px;   /* so the order and the dot fit beside it on a 360px phone */
   font-size: var(--text-m);
 }
 
@@ -1843,17 +1844,11 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 }
 .unlinked-label input { cursor: pointer; }
 
-/* Semantic search on or not (js/search.js): a dot and a word, muted. */
-.search-mode {
-  display: inline-flex; align-items: center; gap: .35rem;
-  margin-left: auto; font-size: var(--text-xs); color: var(--muted); white-space: nowrap; cursor: help;
-}
-.search-mode::before {
-  content: ""; width: .5rem; height: .5rem; border-radius: 50%;
-  background: var(--muted);
-}
-.search-mode[data-state="on"]::before { background: var(--accent); }
-.search-mode[data-state="indexing"]::before { background: none; border: 2px solid var(--accent); }
+/* Search by meaning on, or indexing (js/search.js): a dot with its help
+   (.help-dot), hollow while indexing. Nothing where it is off or fails. */
+.search-mode { display: none; margin: 0 -.3125rem 0 auto; }   /* the dot itself ends where the results do */
+.search-mode:is([data-state="on"], [data-state="indexing"]) { display: flex; }
+.search-mode[data-state="indexing"] .help-dot::before { border-width: 2px; }
 
 .page-list { list-style: none; }
 
@@ -2366,6 +2361,9 @@ kbd {
 }
 .help-tip:hover, .help-tip:has(+ :popover-open) { border-color: var(--accent); color: var(--accent); }
 @media (pointer: coarse) { .help-tip::after { content: ""; position: absolute; inset: calc(.625rem - 23px); } }
+/* A green dot in place of the "?". All border, so that forced colours keep it. */
+.help-dot { border-width: 0; }
+.help-dot::before { content: ""; width: .625rem; height: .625rem; border: .3125rem solid var(--working); border-radius: 50%; }
 .help-text {
   box-sizing: border-box; width: max-content; max-width: min(18rem, 100vw - 1rem); padding: .6rem .75rem;
   background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius-m); box-shadow: var(--float-shadow);

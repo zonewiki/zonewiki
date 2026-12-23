@@ -2,6 +2,7 @@
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, wait_until
@@ -540,32 +541,121 @@ def test_preview_of_a_title_match(new_page, wiki):
     assert preview.evaluate("el => el.scrollTop") == 0
 
 
-def test_the_dialog_says_whether_search_goes_by_meaning(page, wiki):
+def meaning(page, state):
+    """Every /api/search from here on says this state (the tests have no
+    semantic index)."""
+    def answer(route):
+        resp = route.fetch()
+        route.fulfill(response=resp, headers={**resp.headers, "x-zone-semantic": state})
+    page.unroute("**/api/search*")
+    page.route("**/api/search*", answer)
+
+
+def meaning_dot(page):
+    return page.get_by_role("button", name="About search by meaning", exact=True)
+
+
+BY_MEANING = "Results are found by their words and by meaning."
+
+
+def test_the_dialog_shows_a_dot_while_search_goes_by_meaning(page, wiki):
+    """Off and failed show nothing at all; on and indexing a dot with its
+    explanation, following each search while the dialog is open."""
     seed(wiki)
     page.goto("/page/main/index")
     page.keyboard.press("Control+p")
-    mode = page.locator("#search-mode")
-    expect(mode).to_have_text("Keywords only")   # no semantic index in the tests
-    expect(mode).to_have_attribute("title", re.compile("ZONE_SEMANTIC_SEARCH"))
+    field, mode, dot, help_text = (page.locator("#modal-filter"), page.locator("#search-mode"),
+                                   meaning_dot(page), page.locator("#search-mode-help"))
+    expect(field).to_be_focused()
+    expect(mode).to_have_attribute("data-state", "off")
+    for state, words in (("on", BY_MEANING), ("failed", None), ("indexing", re.compile("still being indexed.*words only")),
+                         ("on", BY_MEANING), ("off", None)):
+        meaning(page, state)
+        field.fill("tomatoes" if field.input_value() != "tomatoes" else "tomato")
+        expect(mode).to_have_attribute("data-state", state)
+        expect(field).to_be_focused()
+        if words:
+            expect(dot).to_be_visible()
+            expect(dot).to_have_text("")
+            expect(dot).to_have_accessible_description(words)
+            expect(help_text).to_be_hidden()
+            dot.hover()
+            expect(help_text).to_be_visible()
+            expect(help_text).to_have_text(words)
+            page.mouse.move(2, 2)
+            expect(help_text).to_be_hidden()
+        else:
+            expect(mode).to_be_hidden()   # so no gap, and nothing for a screen reader
+            expect(dot).to_have_count(0)
+            expect(mode).to_have_text("")
 
-    def as_if_indexed(route):
-        resp = route.fetch()
-        route.fulfill(response=resp, headers={**resp.headers, "x-zone-semantic": "on"})
-    page.route("**/api/search*", as_if_indexed)
-    page.locator("#modal-filter").fill("tomatoes")
-    expect(mode).to_have_text("Keywords + meaning")
-    expect(mode).to_have_attribute("data-state", "on")
 
-
-def test_the_meaning_indicator_fits_the_dialog_on_a_phone(new_page, wiki):
+def test_the_dots_explanation_goes_with_it_and_the_focus_to_the_field(page, wiki):
     seed(wiki)
-    page = new_page(**TOUCH_PHONE)
     page.goto("/page/main/index")
-    page.evaluate("document.getElementById('search-modal').showModal()")
-    dialog = box_of(page.locator("#search-modal"))
-    mode = box_of(page.locator("#search-mode"))
-    assert mode["width"] > 0
-    assert dialog["x"] <= mode["x"] and mode["x"] + mode["width"] <= dialog["x"] + dialog["width"]
+    page.keyboard.press("Control+p")
+    field, help_text = page.locator("#modal-filter"), page.locator("#search-mode-help")
+    meaning(page, "on")
+    field.fill("tomatoes")
+    meaning_dot(page).click()
+    expect(help_text).to_be_visible()
+    meaning(page, "off")
+    field.evaluate("el => { el.value = 'tomato'; el.dispatchEvent(new Event('input')); }")   # leaves the focus on the dot
+    expect(page.locator("#search-mode")).to_be_hidden()
+    assert not help_text.evaluate("el => el.matches(':popover-open')")
+    expect(field).to_be_focused()
+
+
+def test_escape_closes_the_dots_explanation_before_the_dialog(page, wiki):
+    """Opened by key or by the pointer's rest, time after time."""
+    seed(wiki)
+    page.goto("/page/main/index")
+    page.keyboard.press("Control+p")
+    modal, field, help_text = page.locator("#search-modal"), page.locator("#modal-filter"), page.locator("#search-mode-help")
+    meaning(page, "on")
+    field.fill("tomatoes")
+    dot = meaning_dot(page)
+    dot.focus()
+    page.keyboard.press("Enter")
+    expect(help_text).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(help_text).to_be_hidden()
+    expect(dot).to_be_focused()
+    field.focus()
+    for _ in range(3):
+        dot.hover()
+        expect(help_text).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(help_text).to_be_hidden()
+        expect(modal).to_be_visible()
+        expect(field).to_be_focused()
+        page.mouse.move(2, 2)
+    page.keyboard.press("Escape")
+    expect(modal).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [360, 390])
+def test_the_meaning_dot_on_a_phone(new_page, wiki, width):
+    """Inside the dialog on the controls' line, a finger's reach of 44px, its
+    explanation inside the window."""
+    seed(wiki)
+    page = new_page(**{**TOUCH_PHONE, "viewport": {"width": width, "height": 780}})
+    page.goto("/page/main/index")
+    page.keyboard.press("Control+p")
+    meaning(page, "on")
+    page.locator("#modal-filter").fill("tomatoes")
+    dot, help_text = meaning_dot(page), page.locator("#search-mode-help")
+    expect(dot).to_be_visible()
+    dialog, sort, at = box_of(page.locator("#search-modal")), box_of(page.locator("#modal-sort")), box_of(dot)
+    assert sort["x"] + sort["width"] <= at["x"] and at["x"] + at["width"] <= dialog["x"] + dialog["width"]
+    assert sort["y"] < at["y"] + at["height"] / 2 < sort["y"] + sort["height"]
+    middle = at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
+    for dx, dy in ((0, 0), (-21, 0), (21, 0), (0, -21), (0, 21)):
+        assert dot.evaluate("(el, [x, y]) => document.elementFromPoint(x, y) === el", [middle[0] + dx, middle[1] + dy]), (dx, dy)
+    page.touchscreen.tap(middle[0], middle[1] + 20)
+    expect(help_text).to_be_visible()
+    box = box_of(help_text)
+    assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], box
     page.screenshot(path="tests/e2e/_screenshots/search-mode-phone.png")
 
 

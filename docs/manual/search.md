@@ -131,13 +131,13 @@ It understands German and English, also across the two, so an English question f
 Other languages are found by their words only.
 
 It is on when whoever runs Zonewiki has turned it on (how: [Semantic search](../spec/search.md#semantic-search)).
-The search dialog says which way it searches, right of its controls:
+A dot in the search dialog, right of its controls, says so; point at it or tap it for its explanation:
 
-| It says | Means |
-|---------|-------|
-| **Keywords + meaning** | Results are found by their words and by meaning |
-| **Meaning: indexing…** | Zonewiki is still reading the wiki for meaning, after it was turned on or after many changes; until then, by words |
-| **Keywords only** | Search by meaning is off, or isn't working |
+| Dot | Means |
+|-----|-------|
+| Green | Results are found by their words and by meaning |
+| A green ring | Zonewiki is still reading the wiki for meaning, after it was turned on or after many changes; until then, by words only |
+| None | Results are found by their words only: search by meaning is off, or isn't working |
 
 With it on, a page also shows **Related**: up to five pages closest to it in meaning, leaving out those it already links to or that link to it.
 

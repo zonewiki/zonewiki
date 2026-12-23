@@ -25,24 +25,28 @@ let modalCMSeq = 0;
 
 closeOnBackdropClick(searchModal);
 
-// Whether content matches are found by meaning too (retrieval.semantic_status):
-// the page says how it was when rendered, each /api/search how it is now.
+// Whether content matches are found by meaning too (SemanticStatus): the page
+// says how it was when rendered, each /api/search how it is now. A dot with
+// its help says it (Search mode in docs/spec/navigation.md); off and failed,
+// which have no words here, show nothing.
 const searchMode = document.getElementById('search-mode');
+const searchModeHelp = document.getElementById('search-mode-help');
 const SEARCH_MODES = {
-  on: ['Keywords + meaning', 'Content matches are found by their words and by meaning (semantic search).'],
-  indexing: ['Meaning: indexing…', 'Semantic search is still indexing the wiki; until then content matches are found by their words only.'],
-  failed: ['Keywords only', "The semantic search model fails (see Zonewiki's log); content matches are found by their words only."],
-  off: ['Keywords only', 'Semantic search is off (ZONE_SEMANTIC_SEARCH=on in .env turns it on); content matches are found by their words.'],
+  on: 'Results are found by their words and by meaning.',
+  indexing: 'The wiki is still being indexed for search by meaning. Until that is done, results are found by their words only.',
 };
 
 function showSearchMode(state) {
-  const mode = SEARCH_MODES[state];
-  if (!searchMode || !mode) return;
+  if (!searchMode || !state) return;
+  const words = SEARCH_MODES[state];
+  if (!words) {
+    searchModeHelp.hidePopover?.();   // an older browser has none
+    if (searchMode.contains(document.activeElement)) modalFilter.focus();
+  }
   searchMode.dataset.state = state;
-  searchMode.textContent = mode[0];
-  searchMode.title = mode[1];
+  searchModeHelp.textContent = words || '';
 }
-if (searchMode) showSearchMode(searchMode.dataset.state);
+showSearchMode(searchMode?.dataset.state);
 
 export function openSearchModal() {
   if (!searchModal) return;

@@ -354,6 +354,7 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     for turn in (*diagram_colours()[1], "--muted", "--overdue"):   # the last two: a gantt's done and critical
         pair(f"a diagram's word on {turn}", colour("--btn-primary-fg"), colour(turn))
     pair("#111 on the hit jumped to", colour("#111"), colour("--hit-current"))
+    pair("the dot of a search by meaning on its dialog", colour("--working"), colour("--surface"), 3)
     for under in UNDER:
         base = colour(under)
         assert base[3] == 1, f"{under} lies under everything"

@@ -85,9 +85,18 @@ any filter leaves the built-in pages out, and **Tasks** leaves the title list em
 
 ### Search mode
 
-**Search mode** (`#search-mode`, right of the controls) says whether Content matches are found by meaning too.
-A dot and a word: "Keywords + meaning" (dot in the accent colour), "Meaning: indexing…" (the wiki isn't embedded yet, e.g. after a start with a new model or chunking; dot faded), or "Keywords only" (semantic search off, or its model failing; grey); the tooltip says why and what turns it on.
-The page renders the state (`SemanticStatus`: on, indexing, failed, off) as `data-state`, every `/api/search` response says the current one in `X-Zone-Semantic`, and `js/search.js` words it (`SEARCH_MODES`), so "indexing" turns into "on" with the next search.
+**Search mode** (`#search-mode`, right of the controls) is a green dot (`--working`) that says Content matches are found by meaning too.
+The dot is a **?** without the question mark (The ?, below: `"Dot" true`), named "About search by meaning"; hover, a tap or a key opens its explanation.
+
+| State (`SemanticStatus`) | Shows |
+|--------------------------|-------|
+| on | a filled dot: results are found by their words and by meaning |
+| indexing (the wiki isn't embedded yet, e.g. after a start with a new model or chunking) | a hollow dot: until that is done, by words only |
+| off, failed | nothing, for a screen reader neither; a failure is in the server's log |
+
+The page renders the state as `data-state`, every `/api/search` response says the current one in `X-Zone-Semantic`, and `js/search.js` follows it and words it (`SEARCH_MODES`), so "indexing" turns into "on" with the next search.
+When the dot goes, its open explanation closes, and the focus, if on it, goes to the search field.
+Escape closes the explanation first, then the dialog.
 
 ### Built-in pages
 
@@ -319,6 +328,7 @@ Its text is plain, a sentence to three, without a link: what has to be clicked i
 It opens while a pointer rests on it or on its text, and by a click, a tap, Enter or Space, which keep it open; Escape, a click elsewhere, Tab or another one closes it.
 It is the browser's popover, over everything on the page, so without JavaScript a click opens it too, in the middle of the window; `js/helptip.js` adds the hover and places it under its button, or above where only there is room, inside the window's sides.
 On a touch screen the button takes a tap 44px across.
+With `"Dot" true` it shows a green dot in place of the question mark (`.help-dot`), as in the search dialog (Search mode).
 
 **New …** (`.settings-new`; Invite user on the admin page): a page's form that makes one more of what it lists is a `<details>` right after the heading, its button on the heading's line at the right end.
 The form has an id (`#new`), which a link opens it by, and after a refusal the page comes with it open, the reason above it and the fields as they were sent.
