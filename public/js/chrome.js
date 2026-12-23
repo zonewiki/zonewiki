@@ -158,17 +158,19 @@ export function followToc(entries) {
 // It is no role=menu: its items are links. The focus goes to the section
 // being read; ↑/↓ and Tab move, and Tab past an end, Esc and a click outside
 // give it back. A choice goes there and closes it, and so does whatever takes
-// the focus elsewhere, or changes the window's width.
+// the focus elsewhere, changes the window's or the page's column's width (the
+// button moves), or starts a presentation.
 
 const tocButton = document.querySelector('.toc-btn');
 const rail = document.getElementById('page-rail');
 const tocBackdrop = document.querySelector('.toc-backdrop');
 let tocOpener = null;   // what opened it, while it is open
-let tocWidth = 0;       // the window's width then
+let tocWidths = '';     // widthsNow() then
+const widthsNow = () => `${window.innerWidth} ${document.querySelector('.page-col').offsetWidth}`;
 
 export function openToc(opener) {
   tocOpener = opener;
-  tocWidth = window.innerWidth;
+  tocWidths = widthsNow();
   const r = opener.getBoundingClientRect();
   rail.style.setProperty('--toc-top', `${r.bottom + 4}px`);
   rail.style.setProperty('--toc-right', `${Math.max(4, document.documentElement.clientWidth - r.right)}px`);
@@ -228,12 +230,19 @@ if (tocButton) {
   tocButton.addEventListener('click', () => openToc(tocButton));
   tocBackdrop.addEventListener('click', () => closeToc(true));
   rail.addEventListener('click', e => { if (e.target.closest('a')) closeToc(false); });
-  // A phone's height changes as its address bar goes: only the width counts.
-  window.addEventListener('resize', () => { if (window.innerWidth !== tocWidth) closeToc(true); });
-  // The button gone while its menu is open: F2 hid the preview, the column is back.
-  new ResizeObserver(() => {
-    if (tocOpener === tocButton && !tocButton.getClientRects().length) closeToc(false);
-  }).observe(tocButton);
+  // Only the widths count: a phone's window changes its height as its address
+  // bar goes, the page's column as the text grows. F2 changes the column's,
+  // or in a wide window only takes the button away, as the right column is back.
+  const onSize = () => {
+    if (tocOpener && (widthsNow() !== tocWidths || !tocOpener.getClientRects().length)) closeToc(true);
+  };
+  window.addEventListener('resize', onSize);
+  const sizes = new ResizeObserver(onSize);
+  sizes.observe(tocButton);
+  sizes.observe(document.querySelector('.page-col'));
+  // The key p clicks it too. The focus doesn't go to the button, which Space
+  // would press under the slides.
+  document.getElementById('present-btn')?.addEventListener('click', () => closeToc(false));
   // A browser that keeps the page shows it again as it was.
   window.addEventListener('pagehide', () => closeToc(false));
 }

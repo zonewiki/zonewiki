@@ -73,6 +73,40 @@ def test_the_button_goes_by_the_texts_size(large_text_browser, base_url, wiki): 
     ctx.close()
 
 
+@pytest.mark.parametrize("path", ["page", "edit"])
+def test_it_stays_in_the_window_at_a_large_text_size(large_text_browser, base_url, wiki, path):  # noqa: F811
+    wiki.write("main/long", LONG)
+    ctx, page = _new_page(large_text_browser, base_url)
+    page.goto(f"/{path}/main/long")
+    if path == "edit":
+        page_editor(page)
+    for width in (641, 1000):
+        page.set_viewport_size({"width": width, "height": 900})
+        _open(page)
+        box = box_of(_menu(page))
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width, (width, box)
+        page.keyboard.press("Escape")
+    ctx.close()
+
+
+@pytest.mark.parametrize("title", ["Long", "Allotment plan", "A long title of a plan for the beds along the wall"])
+def test_a_page_from_uncommitted_changes_fits_a_phone(new_page, wiki, title):
+    # It has no ⋯: On this page, Commit and ← Uncommitted are beside its
+    # title, or on a line of their own under it.
+    wiki.write("main/long", LONG.replace("# Long", f"# {title}"))
+    phone = new_page(**TOUCH_PHONE)
+    for width in (320, 360, 390):
+        phone.set_viewport_size({"width": width, "height": 800})
+        phone.goto("/page/main/long?from=uncommitted")
+        expect(_button(phone)).to_be_visible()
+        buttons = phone.locator(".page-header-actions .btn")
+        expect(buttons).to_have_count(3)
+        for i in range(3):
+            box = box_of(buttons.nth(i))
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, (width, i, box)
+        assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+
 @pytest.mark.parametrize("width", [641, 767, 768, 1024, 1259])
 def test_the_top_row_keeps_the_buttons_room(page, wiki, width):
     # A deep path, the uncommitted count or the Sharing chip, the buttons:
@@ -181,6 +215,25 @@ def test_esc_and_b_are_its_own_while_it_is_open(page, wiki):
     expect(bar).to_be_visible()
     page.keyboard.press("Escape")
     expect(bar).to_be_hidden()
+
+
+@pytest.mark.parametrize("start", ["the key", "the entry"])
+def test_a_presentation_closes_it(page, wiki, start):
+    _view(page, wiki)
+    _open(page)
+    if start == "the key":
+        page.keyboard.press("p")
+    else:
+        page.locator("#present-btn").evaluate("el => el.click()")
+    slides = page.locator(".presentation-overlay")
+    expect(slides).to_be_visible()
+    _closed(page)
+    page.keyboard.press("ArrowDown")
+    expect(slides.locator(".slide-counter")).to_have_text(re.compile("^2 / "))
+    page.keyboard.press("Space")                    # opens nothing under them
+    _closed(page)
+    page.keyboard.press("Escape")
+    expect(slides).to_have_count(0)
 
 
 def test_the_tasks_keys_do_nothing_under_it(page, wiki):
@@ -315,9 +368,73 @@ def test_the_editors_follows_the_text(new_page, wiki):
     assert re.search("^(## New Part 4|New ## Part 4)$", field.text(), re.M), field.text()
 
 
-def test_beside_the_preview_it_shows_at_any_width(new_page, wiki):
+def _change_the_text(page, text):
+    """The editor's text changed with the focus left in the menu, as another
+    writer's change that is merged in."""
+    page.evaluate("async t => (await import('/public/js/editor.js')).editorSurface.applyText(t)", text)
+
+
+@pytest.mark.both_surfaces
+def test_a_change_of_the_text_leaves_it_open_and_reaches_the_list(new_page, wiki):
     wiki.write("main/long", LONG)
-    page = new_page(viewport={"width": 1700, "height": 900})
+    page = new_page(viewport=NARROW)
+    page.goto("/edit/main/long")
+    page_editor(page)
+    _open(page)
+    links = _menu(page).locator(".rail-toc a")
+    expect(links).to_have_count(7)
+    page.evaluate("scrollTo(0, 0)")
+    # The same headings, further down: the list is as it was, their places are not.
+    _change_the_text(page, LONG.replace("Beans.", "Beans.\n\n" * 40))
+    page.wait_for_timeout(600)
+    expect(_menu(page)).to_be_visible()
+    links.nth(3).click()
+    _closed(page)
+    expect(page.locator(".rail-toc a.active")).to_have_text("Part 4")
+    _open(page)
+    _change_the_text(page, LONG + "\n## One more\n\nText.\n")
+    expect(links).to_have_count(8)
+    expect(links.last).to_have_text("One more")
+    expect(_menu(page)).to_be_visible()
+
+
+@pytest.mark.both_surfaces
+def test_a_press_held_while_the_list_is_made_again_chooses(new_page, wiki):
+    wiki.write("main/long", LONG)
+    page = new_page(viewport=NARROW)
+    page.goto("/edit/main/long")
+    page_editor(page)
+    _open(page)
+    entry = box_of(_menu(page).locator("a", has_text="Part 5"), moving=True)
+    page.mouse.move(entry["x"] + 5, entry["y"] + entry["height"] / 2)
+    page.mouse.down()
+    page.wait_for_timeout(600)
+    page.mouse.up()
+    _closed(page)
+    expect(page.locator(".rail-toc a.active")).to_have_text("Part 5")
+
+
+def test_the_preview_shown_or_hidden_closes_it(new_page, wiki):
+    # The button stays, but elsewhere, as the card has another width.
+    wiki.write("main/long", LONG)
+    page = new_page(viewport=NARROW)
+    page.goto("/edit/main/long")
+    page_editor(page)
+    preview = page.locator(".preview-pane")
+    shown = preview.is_visible()
+    for _ in range(2):
+        _open(page)
+        page.keyboard.press("F2")
+        shown = not shown
+        expect(preview).to_be_visible(visible=shown)
+        _closed(page)
+        expect(_button(page)).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [1260, 1700, 2560, 3840])
+def test_beside_the_preview_it_shows_at_any_width(new_page, wiki, width):
+    wiki.write("main/long", LONG)
+    page = new_page(viewport={"width": width, "height": 900})
     page.goto("/edit/main/long")
     page_editor(page)
     expect(page.locator(".preview-pane")).to_be_visible()

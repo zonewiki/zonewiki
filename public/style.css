@@ -777,7 +777,8 @@ main {
     position: fixed; z-index: 1000; right: var(--toc-right);
     --toc-y: max(4px, min(var(--toc-top), 100dvh - 14rem));   /* room for a few lines, however low the button */
     top: var(--toc-y); max-height: calc(100dvh - var(--toc-y) - .5rem);
-    width: max-content; min-width: 14rem; max-width: min(22rem, 100vw - var(--toc-right) - .25rem);
+    --toc-room: calc(100vw - var(--toc-right) - .25rem);
+    width: max-content; min-width: min(14rem, var(--toc-room)); max-width: min(22rem, var(--toc-room));
     padding: .75rem; outline: none;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m);
     box-shadow: var(--float-shadow);
@@ -929,7 +930,8 @@ main {
    them (--head-actions-w). The editor's Done and ⋯ take the same room there,
    so a title breaks at the same word in both, and the
    editor's own title (its first H1, Editor layout) keeps the same end. A
-   page from the uncommitted list (Commit, ← Uncommitted) has its row. */
+   page from the uncommitted list (Commit, ← Uncommitted) has its row, on a
+   phone in a line under the title where they don't fit beside it. */
 .page-col { --head-actions-w: 0px; }
 @media screen and (max-width: 640px) {
   .page-col { --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem); }
@@ -952,6 +954,7 @@ main {
 :is(.page-top, .edit-bar) .btn-head { width: var(--head-main-w); padding-inline: 0; text-align: center; line-height: 1.6; }
 :is(.page-top, .edit-bar) .page-menu-btn { width: var(--head-menu-w); padding-inline: 0; }
 .frame-header:has(> .page-header-actions) { display: flex; }
+@media screen and (max-width: 640px) { .frame-header:has(> .page-header-actions) { flex-wrap: wrap; } }
 .frame-header:has(> .page-header-actions) > h1 { padding-inline-end: 0; }
 /* A grid, so the file row's negative margin moves the row alone, not the
    box the buttons are placed by. Its margin is the header's: what follows

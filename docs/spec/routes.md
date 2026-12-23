@@ -614,7 +614,7 @@ On a phone it is the first entry of the page's ⋯ (`.toc-item`, `pageMenuView.C
 
 It opens the column itself (`.rail.open`, `openToc` in `js/chrome.js`), without the links: under the button, on a phone as a sheet from the bottom.
 It is a list of links, not a `role="menu"`. The focus goes to the section being read; `↑`/`↓` and `Tab` move, and `Tab` past an end, `Esc` and a click outside close it, the focus going back to what opened it.
-A choice goes there and closes it; so do another width of the window and the column coming back (`F2`).
+A choice goes there and closes it; so do another width of the window or of the page's column (`F2`), and a presentation starting.
 While it is open `Esc` is its own, before the search highlights and a selection, and `b` and the task keys do nothing.
 Without JavaScript there is no button.
 

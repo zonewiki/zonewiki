@@ -23,14 +23,14 @@
 {{- /* The editor's bar: its buttons and the formatting bar; the visual
     editor's toolbar joins it (js/editor.js, style.css Editor layout). */}}
 <div class="edit-bar">
-  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{template "toc_button"}}{{template "frame_actions" .}}
   </div>
 {{template "format_bar" (dict)}}
 </div>
 {{- end}}
 {{- if and .Menu (not .Editing)}}
 <div class="page-top">
-  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
   </div>
 {{template "frame_head" .}}
 </div>
@@ -58,7 +58,7 @@
 <header class="page-header frame-header">
   {{template "frame_title" .}}
   {{- if not (or .Editing .Menu)}}
-  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
   </div>
   {{- end}}
 </header>

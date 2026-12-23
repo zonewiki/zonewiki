@@ -30,7 +30,7 @@ On a phone they are at the title's top right, and the title keeps its end free o
 They are in the markup once, first in `.page-top`, before the file row and the header, so Tab goes from the uncommitted count and the breadcrumb to them, then into the page; `style.css` (Page header) places them.
 The top row (`.top-bar`) keeps their room free, each button's width and the gap before it, by `:has()` for the buttons that are there, so neither the path, the uncommitted count nor the Sharing chip comes under them; one more button adds its own width.
 They scroll away with the row. Over a wider sheet (`.sheet-wide`) the row starts where it does on every view and ends on the sheet's edge.
-A page opened from Uncommitted Changes has **Commit** and **← Uncommitted** in the header, beside the title; the Tasks page has its ⋯ there too.
+A page opened from Uncommitted Changes has **Commit** and **← Uncommitted** in the header, beside the title, on a phone in a line under it where they don't fit; the Tasks page has its ⋯ there too.
 
 No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px; 6px under a title of two lines or more), 26px from there to the text.
 

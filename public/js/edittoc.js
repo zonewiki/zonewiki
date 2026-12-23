@@ -7,9 +7,10 @@
 // the text last changed, and at once when the editor's surface changes. A
 // click scrolls the editor to its heading, below the bars, and puts nothing
 // in the URL (from the column opened as a menu, js/chrome.js, the text has
-// the focus then, but not on touch, where the keyboard would come up); js/chrome.js marks the one being read. The view's list comes
-// with the page from the server; the editor's can't: it follows the text
-// typed, which only the browser has.
+// the focus then, but not on touch, where the keyboard would come up);
+// js/chrome.js marks the one being read. The view's list comes with the page
+// from the server; the editor's can't: it follows the text typed, which only
+// the browser has.
 
 import { followToc } from './chrome.js';
 import { markdownBlocks } from './mdtext.js';
@@ -18,8 +19,8 @@ import { markdownBlocks } from './mdtext.js';
 const TOC_MIN_HEADINGS = 3;
 
 // headings(): the live surface's, each { level, label, top() (in the
-// window, null when not shown), go() }; focus(): puts the focus in it. Returns update(now): the list made
-// again, now or after the pause.
+// window, null when not shown), go() }; focus(): puts the focus in it.
+// Returns update(now): the list made again, now or after the pause.
 export function editorToc(nav, headings, focus) {
   if (!nav) return () => {};
   let timer = 0;
@@ -31,28 +32,25 @@ export function editorToc(nav, headings, focus) {
       return;
     }
     const list = headings();
-    const ul = document.createElement('ul');
-    const entries = list.map(h => {
-      const li = document.createElement('li'), a = document.createElement('a');
-      if (h.level === 3) li.className = 'toc-h3';
-      a.href = '#';
-      a.textContent = h.label;
-      a.addEventListener('click', e => {
+    let links = [...nav.querySelectorAll('a')];
+    // The same headings: the links stay (a press on one meanwhile is still
+    // its click) and only learn where their headings are now.
+    const drawn = (a, h) => a.textContent === h.label && a.parentElement.className === levelClass(h);
+    if (links.length !== list.length || !links.every((a, i) => drawn(a, list[i]))) {
+      const at = links.indexOf(document.activeElement);
+      links = drawList(nav, list);
+      // The focus stays on its line of the list.
+      if (at >= 0) links[Math.min(at, links.length - 1)]?.focus({ preventScroll: true });
+    }
+    links.forEach((a, i) => {
+      a.onclick = e => {
         e.preventDefault();
-        h.go();
+        list[i].go();
         if (nav.closest('.rail.open') && !matchMedia('(pointer: coarse)').matches) focus();
-      });
-      li.append(a);
-      ul.append(li);
-      return [a, h.top];
+      };
     });
-    // The focus stays on its line of the list.
-    const at = [...nav.querySelectorAll('a')].indexOf(document.activeElement);
-    nav.querySelector(':scope > ul')?.remove();
-    nav.append(ul);
-    if (at >= 0) ul.querySelectorAll('a')[Math.min(at, list.length - 1)]?.focus({ preventScroll: true });
     nav.hidden = list.length < TOC_MIN_HEADINGS;
-    followToc(nav.hidden ? [] : entries);
+    followToc(nav.hidden ? [] : links.map((a, i) => [a, list[i].top]));
   }
   const update = (now = false) => {
     clearTimeout(timer);
@@ -65,6 +63,25 @@ export function editorToc(nav, headings, focus) {
   if (rail) new ResizeObserver(() => update()).observe(rail);
   rail?.addEventListener('zone:toc-open', () => update(true));
   return update;
+}
+
+const levelClass = h => (h.level === 3 ? 'toc-h3' : '');
+
+// The headings' list put in nav, in place of the one there; its links.
+function drawList(nav, list) {
+  const ul = document.createElement('ul');
+  const links = list.map(h => {
+    const li = document.createElement('li'), a = document.createElement('a');
+    li.className = levelClass(h);
+    a.href = '#';
+    a.textContent = h.label;
+    li.append(a);
+    ul.append(li);
+    return a;
+  });
+  nav.querySelector(':scope > ul')?.remove();
+  nav.append(ul);
+  return links;
 }
 
 // The scroll padding the bars take at the window's top (style.css, Editing).
