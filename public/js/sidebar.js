@@ -51,9 +51,12 @@ function onFocus(e) {
 function update() {
   if (isOver() && (fits() || !shows(button))) { setOver(false); return; }
   button.setAttribute('aria-expanded', String(isOver() || (fits() && !root.classList.contains('nav-collapsed'))));
-  const had = document.activeElement;
-  if (sidebar.contains(had) && !shows(had)) button.focus({ preventScroll: true });
+  if (held && !shows(held) && [held, document.body].includes(document.activeElement)) button.focus({ preventScroll: true });
 }
+
+// What in the sidebar has the focus. Kept when it is hidden with it: the
+// browser may have taken the focus off it before update asks.
+let held = null;
 
 export function toggleSidebar() {
   if (!button || !shows(button) || covered()) return;
@@ -77,6 +80,8 @@ if (button) {
   // collapsed one is as wide beside the preview as without, so that too.
   const sizes = new ResizeObserver(update);
   for (const el of [sidebar, backdrop, document.querySelector('.preview-pane')]) if (el) sizes.observe(el);
+  document.addEventListener('focusin', e => { held = sidebar.contains(e.target) ? e.target : null; });
+  sidebar.addEventListener('focusout', e => { if (shows(e.target)) held = null; });
   // A browser that keeps the page left by one of its links shows it again as it was.
   window.addEventListener('pagehide', () => { if (isOver()) setOver(false); });
   update();

@@ -609,7 +609,7 @@ def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
     expect(row).to_be_hidden()
 
 
-@pytest.mark.parametrize("how", ["b", "button", "narrower"])
+@pytest.mark.parametrize("how", ["b", "button", "narrower", "narrower, slowly"])
 def test_its_button_takes_the_focus_of_a_line_that_goes(page, wiki, how):
     make_list(page, "garden")
     page.set_viewport_size({"width": 1280, "height": 700})
@@ -620,6 +620,8 @@ def test_its_button_takes_the_focus_of_a_line_that_goes(page, wiki, how):
     elif how == "button":
         _button(page).click()
     else:
+        if how == "narrower, slowly":   # the browser takes the focus off the hidden line first
+            page.evaluate("matchMedia('(max-width: 1000px)').addEventListener('change', () => document.activeElement.blur())")
         page.set_viewport_size({"width": 800, "height": 700})
     expect(page.locator(".lists-rail")).to_be_hidden()
     still(page)
@@ -628,7 +630,7 @@ def test_its_button_takes_the_focus_of_a_line_that_goes(page, wiki, how):
     line = page.locator(".sidebar .module-link[data-module=notes]")
     line.focus()
     page.keyboard.press("b")
-    expect(line if how != "narrower" else _button(page)).to_be_focused()
+    expect(line if not how.startswith("narrower") else _button(page)).to_be_focused()
 
 
 def test_the_first_esc_closes_it_and_the_next_the_highlights(page, wiki):
