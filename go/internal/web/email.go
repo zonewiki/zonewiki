@@ -251,8 +251,14 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, notificationsHref+"?done=same", http.StatusSeeOther)
 		return
 	}
-	if err := sv.wk.Spaces.ChangeSettings(u.Name, setPending(u.Name, email)); err != nil {
-		sv.showEmail(w, r, http.StatusConflict, u, "", sv.withoutDataPath(err))
+	err := sv.wk.Spaces.ChangeSettings(u.Name, func(f *settingsfile.File) error {
+		if err := passwordStill(f, u.Name, u.PasswordHash, sharedEmailMsg(u.Name), "Incorrect password: nothing was changed."); err != nil {
+			return err
+		}
+		return setPending(u.Name, email)(f)
+	})
+	if err != nil {
+		sv.showEmail(w, r, refusedStatus(err), u, "", sv.withoutDataPath(err))
 		return
 	}
 	if remove {

@@ -56,6 +56,40 @@ func sharedPasswordMsg(name string) string {
 	return name + " is an account several people sign in to: its password is set by whoever runs this wiki, not here."
 }
 
+// oldPassword: a change refused, in the words of its form's wrong password,
+// as the password it was checked against opens nothing any more.
+type oldPassword string
+
+func (e oldPassword) Error() string { return string(e) }
+
+// passwordStill: nil where the password checked (its hash) is name's still
+// in the settings file f, else why the change its form asks for isn't made.
+// Asked inside the edit, as the form's body takes as long as its sender
+// likes: what a new password or a disabling meanwhile locks out changes
+// nothing more, and is told no more than a wrong password is (wrong).
+// shared: what a shared account is told (made so meanwhile).
+func passwordStill(f *settingsfile.File, name, checked, shared, wrong string) error {
+	u := f.User(name)
+	switch {
+	case u == nil:
+		return errors.New("there is no user " + name + " any more.")
+	case people.Truthy(u.Values["shared"].Value):
+		return errors.New(shared)
+	case u.Values["password"].Value != checked, people.Truthy(u.Values["disabled"].Value):
+		return oldPassword(wrong)
+	}
+	return nil
+}
+
+// refusedStatus: the status of a form whose change err refused: a wrong
+// password's (403) for one that is no longer the user's (passwordStill).
+func refusedStatus(err error) int {
+	if errors.As(err, new(oldPassword)) {
+		return http.StatusForbidden
+	}
+	return http.StatusConflict
+}
+
 func (sv *Server) showPassword(w http.ResponseWriter, r *http.Request, status int, v *passwordView) {
 	v.BreadcrumbHTML = sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Password"), "", false, "", "")
 	title := "Change the password"
@@ -117,20 +151,18 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	hash := people.HashPassword(password)
 	err := sv.wk.Spaces.ChangeSettings(name, func(f *settingsfile.File) error {
-		switch {
-		case name == "":
+		if name == "" {
 			return errors.New("no user is signed in: sign in again.")
-		case f.User(name) == nil:
-			return errors.New("there is no user " + name + " any more.")
-		case people.Truthy(f.User(name).Values["shared"].Value):
-			return errors.New(sharedPasswordMsg(name)) // made shared meanwhile
+		}
+		if err := passwordStill(f, name, old, sharedPasswordMsg(name), "Incorrect password: nothing was changed."); err != nil {
+			return err
 		}
 		f.Set(name, "password", hash)
 		return nil
 	})
 	if err != nil {
 		v.Error = sv.withoutDataPath(err)
-		sv.showPassword(w, r, http.StatusConflict, v)
+		sv.showPassword(w, r, refusedStatus(err), v)
 		return
 	}
 	// This session goes on, as the same one (its id kept: signing out still

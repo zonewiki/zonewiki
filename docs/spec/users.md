@@ -1381,6 +1381,7 @@ The form takes the password you have (`current`) and the new one twice (`passwor
 The password you have is asked for because a session someone else got hold of (an unlocked laptop, a copied cookie) mustn't be enough to take the account over.
 A wrong one changes nothing (**403** "Incorrect password: nothing was changed.") and counts against the client as a wrong login does (`loginThrottle`: **429** with the wait), so the page guesses a password no faster than the login page.
 A new one too short or typed two ways ("The new passwords differ.") is refused too (403).
+One no longer theirs as the change is written (a new password was set, or they were disabled, while the form was on its way) is answered as a wrong one, changes nothing and gives no session (`passwordStill`, which `POST /email` and a new MCP token ask too).
 A user removed meanwhile, or a wiki that got users meanwhile, is a 409 ("there is no user … any more.", "this wiki has users now: sign in again.").
 
 The new password's hash goes into the settings file the way the admin page writes it (`ChangeSettings`; logged with who changed it).

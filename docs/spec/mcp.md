@@ -49,6 +49,7 @@ Where `.zone/grants` can't be read the Connections list says so ("The connection
 #### Make a token
 
 **Make a token** (`POST /assistant/token`) makes a new token (32 random bytes, as the commands make), kept as its hash in the settings file the way the admin page writes it (`ChangeSettings`, so every rule of the commands holds, and the log says "alice's MCP token (by alice)").
+The password is asked again as the token is written, so one set anew meanwhile refuses it as a wrong password does (`passwordStill`).
 It replaces the one before, which stops working.
 The answer to the POST shows it **once** (`Cache-Control: no-store`), with the line for Claude Code (`claude mcp add --transport http zone <url> --header "Authorization: Bearer <token>"`) and the header for any other client; a click selects each.
 The page never shows it again: lost, make a new one.

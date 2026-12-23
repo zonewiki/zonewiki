@@ -34,7 +34,7 @@ func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
 	r := withAsker(httptest.NewRequest("POST", "/assistant/token", nil), access.AsUser("bob"), "")
 	for _, name := range []string{"", "carol"} {
 		// Refused before the write, in its own words, not by the reload after.
-		if err := users.setToken(r, name, people.HashToken("t"), false); err == nil || !strings.Contains(err.Error(), "no user of this wiki") {
+		if err := users.setToken(r, name, "", people.HashToken("t"), false); err == nil || !strings.Contains(err.Error(), "no user of this wiki") {
 			t.Errorf("a token written for %q: %v", name, err)
 		}
 	}

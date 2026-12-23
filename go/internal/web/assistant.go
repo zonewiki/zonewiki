@@ -212,7 +212,9 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 // file: the one that reads and changes, or (read) the one that only reads.
 // name is no user in the file (removed meanwhile, or ""): nothing is
 // written, else it made a section without a password, or a top-level token.
-func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error {
+// A token made asks passwordStill of the password checked for it (its
+// hash); taking one away asks for none.
+func (sv *Server) setToken(r *http.Request, name, checked, hash string, read bool) error {
 	return sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name == "" || f.User(name) == nil {
 			return errors.New("That account is no user of this wiki any more: no token was changed.")
@@ -222,9 +224,12 @@ func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error 
 		}
 		if hash == "" {
 			f.Unset(name, people.TokenKey(read))
-		} else {
-			f.Set(name, people.TokenKey(read), hash)
+			return nil
 		}
+		if err := passwordStill(f, name, checked, sharedTokenMsg(name), "Incorrect password: no token was made."); err != nil {
+			return err
+		}
+		f.Set(name, people.TokenKey(read), hash)
 		return nil
 	})
 }
@@ -253,10 +258,10 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := store.NewToken()
-	if err := sv.setToken(r, name, people.HashToken(token), readKind(r)); err != nil {
+	if err := sv.setToken(r, name, s.Users[name].PasswordHash, people.HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = sv.withoutDataPath(err)
-		sv.showAssistant(w, r, http.StatusConflict, v)
+		sv.showAssistant(w, r, refusedStatus(err), v)
 		return
 	}
 	v := sv.assistantData(r)
@@ -275,7 +280,7 @@ func (sv *Server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.refusedShared(w, r, s, name) {
 		return
 	}
-	if err := sv.setToken(r, name, "", readKind(r)); err != nil {
+	if err := sv.setToken(r, name, "", "", readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = sv.withoutDataPath(err)
 		sv.showAssistant(w, r, http.StatusConflict, v)
