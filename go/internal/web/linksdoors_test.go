@@ -32,8 +32,16 @@ type linksDoors struct {
 }
 
 // linksDoorsWiki: the wiki with texts, by "key/inner" (key main,
-// dev, ops or ~alice), each text expanded (expand).
+// dev, ops or ~alice), each text expanded (expand); on git alone
+// (OnSpaceStores skips the test on SQLite).
 func linksDoorsWiki(t *testing.T, texts map[string]string) *linksDoors {
+	t.Helper()
+	return linksDoorsOnStores(t, texts, "main", "dev", "ops", "~/alice/home")
+}
+
+// linksDoorsOnStores: linksDoorsWiki's wiki split among the stores split;
+// none: its stores are its settings', and the test runs on SQLite too.
+func linksDoorsOnStores(t *testing.T, texts map[string]string, split ...string) *linksDoors {
 	t.Helper()
 	d := &linksDoors{t: t}
 	pages := map[string]string{}
@@ -42,7 +50,9 @@ func linksDoorsWiki(t *testing.T, texts map[string]string) *linksDoors {
 		pages[d.rel(key, inner)] = d.expand(text)
 	}
 	d.wk = wikitest.New(t, pages)
-	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home")
+	if len(split) > 0 {
+		wikitest.OnSpaceStores(t, d.wk, split...)
+	}
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
 	d.h = web(d.wk).NewHandler()
 	return d
@@ -403,5 +413,31 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 	}
 	if body := d.do("alice", "GET", "/page/"+d.rel("ops", "c")+"?old_copy=other&old_at=x", nil).Body.String(); strings.Contains(body, "old copy") {
 		t.Errorf("an unknown old_copy is said: %.300s", body)
+	}
+}
+
+// The wiki's guide and a page it pulls in, on git and on SQLite: their
+// links to missing pages, bare, by a folder and from the wiki's top.
+func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
+	const links = "[[idea]] [[notes/idea]] [[{main/top}|top]] [[{dev/none}|devnone]] [[x]]\n"
+	d := linksDoorsOnStores(t, map[string]string{
+		"main/wiki-guide": "# Guide\n\n@style.md\n\n" + links, "main/style": "# Style\n\n" + links, "main/x": "# X\n", "dev/c": "# C\n",
+	})
+	for _, inner := range []string{"wiki-guide", "style"} {
+		if !d.wk.Access.PlaceOf("main/" + inner).WikiGuide() {
+			t.Fatalf("main/%s isn't the wiki's guide's", inner)
+		}
+		const shared = `" class="wikilink wikilink-missing wikilink-shared-new" title="Creates a shared page">`
+		on := "?from=private&amp;on=" + d.expand("{on:main/"+inner+"}")
+		want := []string{
+			`<a href="/page/main/idea` + on + shared + `idea</a>`,
+			`<a href="/page/main/notes/idea` + on + shared + `notes/idea</a>`,
+			`<a href="/page/main/top?from=private` + shared + `top</a>`,
+			`<a href="/page/dev/none" class="wikilink wikilink-missing">devnone</a>`,
+			`<a href="/page/main/x" class="wikilink">x</a>`,
+		}
+		if got := d.links("alice", "main", inner); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("alice's view of main/%s:\n got %s\nwant %s", inner, strings.Join(got, "\n     "), strings.Join(want, "\n     "))
+		}
 	}
 }

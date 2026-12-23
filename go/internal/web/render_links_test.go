@@ -71,19 +71,6 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 	}
 }
 
-// A missing link's page offered in the page's own folder is the link's
-// name inside its space (M5): "x" for main/x, not main/x. Here the From
-// (main's, handed in) and the marking page (alice's own) are of two
-// layouts on purpose: only the name offered is asked.
-func TestRenderLinksMissingLinkOffersTheNameInsideItsSpace(t *testing.T) {
-	sv, rq := renderLinksWiki(t, nil)
-	mine := layouttest.Own("alice", "x")
-	got := sv.markdown(nil, "[[x]]", &render.Env{Wikilink: sv.wikilinker(rq, map[string]bool{mine: true}, renderLinksFrom(t, "main/p.md"), layouttest.Own("alice", "p"))}, true)
-	if !strings.Contains(got, "wikilink-shared-new") || !strings.Contains(got, `href="/page/main/x?from=`) {
-		t.Errorf("a missing main/x beside her own x: %s", got)
-	}
-}
-
 // A page's sources resolve from the page (its space's x), and nothing in
 // them is marked or carries the page as ?on=; a refused href in them has
 // no target, as in the article.
