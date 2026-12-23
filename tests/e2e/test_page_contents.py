@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, _new_page, box_of, list_page
+from conftest import PHONE, TOUCH_PHONE, _new_page, box_of, list_page, page_fits
 from editor_driver import page_editor
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_sharing import sharing_on
@@ -104,7 +104,7 @@ def test_a_page_from_uncommitted_changes_fits_a_phone(new_page, wiki, title):
         for i in range(3):
             box = box_of(buttons.nth(i))
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, (width, i, box)
-        assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert page_fits(phone), width
 
 
 @pytest.mark.parametrize("width", [641, 767, 768, 1024, 1259])
@@ -126,7 +126,7 @@ def test_the_top_row_keeps_the_buttons_room(page, wiki, width):
         assert abs(row[2]["y"] - row[3]["y"]) < 1 and abs(row[2]["height"] - row[3]["height"]) < 1, row
         assert _button(page).evaluate("el => el.scrollWidth <= el.clientWidth")
         assert page.locator(".toc-word").evaluate("el => el.offsetWidth > 1") == (width >= 768)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page_fits(page)
 
 
 def test_it_opens_under_the_button_on_the_section_being_read(page, wiki):

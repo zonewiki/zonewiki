@@ -358,6 +358,12 @@ def has_icon(target, icon: str, name: str = ""):
         expect(drawn).to_have_attribute("aria-hidden", "true")
 
 
+def page_fits(page) -> bool:
+    """Nothing makes the page wider than its window as it was set. Not asked
+    of innerWidth: a phone's (is_mobile) grows with a page too wide."""
+    return page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
+
+
 def box_of(target, moving: bool = False):
     """Where an element is and how big: its bounding box, measured once the
     page stands still (still(page)). The one way a test measures: a list

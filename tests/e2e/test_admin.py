@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, box_of
+from conftest import PHONE, TOUCH_PHONE, box_of, page_fits
 from tests import settings
 
 
@@ -52,7 +52,7 @@ def test_the_list_fits_its_sheet(new_page, wiki, monkeypatch):
         for button in page.locator(".users-list .btn:visible").all():
             box = box_of(button)
             assert box["x"] + box["width"] <= sheet["x"] + sheet["width"], width
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert page_fits(page), width
         page.context.close()
 
 
@@ -214,7 +214,7 @@ def test_a_phone_shows_a_user_in_two_lines(new_page, wiki, monkeypatch):
     save = row.get_by_role("button", name="Save the role of bob")
     row.locator("select").select_option("viewer")
     assert box_of(save)["x"] + box_of(save)["width"] <= PHONE["width"]
-    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page_fits(phone)
     save.click()
     phone.wait_for_url("**/admin/users?done=role**")
     assert "role = viewer" in (wiki.root / ".zone" / "config").read_text()
@@ -223,7 +223,7 @@ def test_a_phone_shows_a_user_in_two_lines(new_page, wiki, monkeypatch):
     who, revoke = box_of(link.locator(".user-name")), box_of(link.get_by_role("button", name="Revoke"))
     assert revoke["y"] < who["y"] + who["height"] and revoke["x"] > who["x"]
     assert link.locator(".link-until").evaluate("e => getComputedStyle(e, '::before').content") == '"Works until "'
-    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")                 # nothing wider than the phone
+    assert page_fits(phone)                 # nothing wider than the phone
 
 
 @pytest.mark.parametrize("width", [320, 360, 390, 1000])
@@ -265,7 +265,7 @@ def test_a_rows_buttons_never_cover_each_other(new_page, wiki, monkeypatch, widt
         row.get_by_role("button", name=re.compile("Enable|Approve")).click(trial=True)     # nothing is over it
         row.locator(".user-manage > summary").click()                                      # and Manage… closes again
         expect(row.locator(".user-manage")).not_to_have_attribute("open", "")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page_fits(page)
 
 
 def test_a_refused_save_opens_its_row_at_the_field(admin):
@@ -283,6 +283,32 @@ def test_a_refused_save_opens_its_row_at_the_field(admin):
     expect(bob.locator(".pick-pill")).to_have_attribute("data-name", "dev")
     expect(bob.locator(".pick-input")).to_be_focused()
     expect(bob.locator(".pick-input")).to_be_in_viewport()
+
+
+def test_after_a_refused_save_the_question_names_what_is_lost(admin, wiki):
+    """bob is in design and dev; design and a group gone meanwhile are
+    refused. Without the gone one, Save asks about dev, which he does lose,
+    and not about the gone one, which he was never in."""
+    for group in ("design", "dev"):
+        admin.request.post("/groups", form={"name": group, "people": "bob"})
+    admin.request.post("/groups", form={"name": "gone", "people": ""})
+    admin.goto("/admin/users")
+    bob = manage(row_of(admin, "bob"))
+    bob.get_by_role("combobox", name="Groups of bob").fill("gone ")
+    bob.get_by_role("button", name="Take out dev").click()
+    save = bob.locator(".user-groups-form [type=submit]")
+    assert admin.request.post("/groups/gone/remove").ok
+    save.click()
+    expect(save).to_have_text("Yes, take bob out of dev")
+    save.click()
+    expect(bob.locator(".users-error")).to_contain_text("gone")
+    bob.get_by_role("button", name="Take out gone").click()
+    save.click()
+    expect(save).to_have_text("Yes, take bob out of dev")
+    assert "groups = design, dev" in (wiki.root / ".zone" / "config").read_text()
+    save.click()
+    admin.wait_for_url("**/admin/users?done=groups**")
+    assert "groups = design\n" in (wiki.root / ".zone" / "config").read_text().split("[user bob]")[1]
 
 
 def test_the_wiki_tab_takes_this_browsers_timezone(new_page, wiki, monkeypatch):
@@ -335,4 +361,4 @@ def test_a_wiki_setting_is_its_field_with_save_beside_it(new_page, wiki, monkeyp
     form = phone.locator(".editor-default-form")
     f, b = box_of(form.locator("select")), box_of(form.get_by_role("button", name="Save"))
     assert b["y"] >= f["y"] + f["height"]
-    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page_fits(phone)

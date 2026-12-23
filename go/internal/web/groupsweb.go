@@ -191,7 +191,7 @@ func (v *groupsView) openNew(r *http.Request) {
 	if ofGroups {
 		v.NewOfName, v.NewIncludes = r.PostFormValue("group"), r.PostFormValue("includes")
 	}
-	v.NewOpen = v.Error != "" && (ofGroups || r.Method == http.MethodPost && r.URL.Path == "/groups")
+	v.NewOpen = v.Error != "" && (v.MayMake || v.Admin) && (ofGroups || r.Method == http.MethodPost && r.URL.Path == "/groups")
 }
 
 // adminsFolders: the folders list gives, as page shows them to an admin

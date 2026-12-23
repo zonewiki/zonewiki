@@ -33,12 +33,13 @@ if (dialog) {
 // Taking someone out of a group takes its pages and lists from them at once,
 // as leaving one does (which asks): a Save that takes names out says whom
 // on its button first, and the second click saves. People of a group
-// (Groups: Manage…), a user's groups (the admin page).
+// (Groups: Manage…), a user's groups (the admin page; data-saved: those
+// saved, where the field has what a refused Save sent).
 for (const field of document.querySelectorAll('.group-form input[name="people"], .user-groups-form input[name="groups"]')) {
   const form = field.form, button = form?.querySelector('[type=submit]');
   if (!form || !button) continue;
   const names = text => text.split(/[\s,]+/).map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
-  const was = names(field.defaultValue), label = button.textContent, spoken = button.getAttribute('aria-label');
+  const was = names(field.dataset.saved ?? field.defaultValue), label = button.textContent, spoken = button.getAttribute('aria-label');
   const people = field.name === 'people', primary = button.classList.contains('btn-primary');
   let asked = '';
   const reset = () => {

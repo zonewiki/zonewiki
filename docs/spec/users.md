@@ -874,7 +874,7 @@ the fields for their role, groups and mail address, each with its **Save** (one 
 then **Reset password**, **Disable** and **Remove…**, the first two with what they do in sight beside them.
 What the roles mean is behind the "?" at Role, here and in Invite user; that an admin manages every user, group and space shows beside the select while admin is chosen.
 
-**On a phone** the row's buttons are on the name's line, the role and the groups under them, and Manage… stays in its place when it is open.
+**On a phone**, or where else the sheet is under 36rem wide (a container query, `.groups-list` in `style.css`), the row's buttons are on the name's line, the role and the groups under them. Manage… stays in its place when it is open, at every width.
 An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-links` in `style.css`).
 
 ### What an admin changes on a user

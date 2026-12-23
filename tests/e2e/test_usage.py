@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import SCREENSHOT_DIR, TOUCH_PHONE
+from conftest import SCREENSHOT_DIR, TOUCH_PHONE, page_fits
 from tests import settings
 
 
@@ -55,8 +55,8 @@ def test_on_a_phone_the_days_scroll_in_their_box(new_page, counted):
     phone.goto("/usage")
     expect(phone.locator(".usage-days")).to_be_visible()
     # The page itself is no wider than the screen: the wide table scrolls alone.
-    assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert page_fits(phone)
     assert phone.evaluate("(() => { const b = document.querySelector('.usage-scroll'); return b.scrollWidth > b.clientWidth; })()")
     for table in (".usage-sums", ".usage-users"):
-        assert phone.evaluate(f"document.querySelector('{table}').getBoundingClientRect().right <= window.innerWidth")
+        assert phone.evaluate(f"document.querySelector('{table}').getBoundingClientRect().right") <= phone.viewport_size["width"]
     phone.screenshot(path=str(SCREENSHOT_DIR / "usage-phone.png"), full_page=True)

@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, filter_field, make_list, still, wait_until
+from conftest import TOUCH_PHONE, box_of, filter_field, make_list, page_fits, still, wait_until
 
 FEW_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
 MANY_TABS = FEW_TABS + [{"name": f"Some tab {i}", "filter": f"#t{i}"} for i in range(1, 9)]
@@ -356,4 +356,4 @@ def test_a_phones_filter_goes_by_the_same_rules(new_page, wiki):
     phone.locator(".tasks-filter-clear").tap()
     expect(filter_line(phone)).to_be_hidden()
     wait_until(phone, lambda: filter_titles(phone).count() == 3)
-    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page_fits(phone)

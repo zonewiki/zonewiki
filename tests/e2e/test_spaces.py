@@ -8,7 +8,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of
+from conftest import box_of, page_fits
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -247,7 +247,7 @@ def test_delete_a_closed_space_for_good_by_keyboard(bob, wiki, private, width):
     expect(closed.get_by_role("button", name="Reopen…")).to_be_visible()
 
     def fits():
-        assert bob.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page_fits(bob)
         for part in (bob.locator(".space-ask"), bob.locator(".space-ask input[name=typed]"), closed.get_by_role("button", name="Delete for good…")):
             if part.count():
                 box = box_of(part)

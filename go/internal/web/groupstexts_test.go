@@ -2,6 +2,8 @@ package web
 
 import (
 	"html"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -68,5 +70,17 @@ func TestARefusedNewGroupComesBackOpen(t *testing.T) {
 		if w.Code < 400 || open != c.open || strings.Count(page, `role="alert"`) != 1 || strings.Contains(form, `role="alert"`) != c.open || !strings.Contains(form, c.kept) {
 			t.Errorf("%s %v: %d, open %v: %s", c.target, c.form, w.Code, open, form)
 		}
+	}
+}
+
+// A new group refused is said on the page also where the asker may make
+// none any more, so that there is no form to say it in.
+func TestARefusedGroupIsSaidWithoutItsForm(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nrole = viewer\n")
+	w := httptest.NewRecorder()
+	web(wk).showGroups(w, withUser(httptest.NewRequest("POST", "/groups", nil), "alice"), http.StatusForbidden, "", "not made", "", "")
+	page := w.Body.String()
+	if strings.Contains(page, "settings-new") || strings.Count(page, `role="alert">not made<`) != 1 {
+		t.Errorf("a viewer's page says the refusal %d times", strings.Count(page, "not made"))
 	}
 }

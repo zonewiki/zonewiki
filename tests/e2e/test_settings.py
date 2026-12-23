@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
+from conftest import PHONE, TOUCH_PHONE, box_of, page_fits, wait_until
 from tests import settings
 
 TABS = ["/assistant", "/password", "/notifications", "/appearance", "/groups", "/spaces", "/usage"]
@@ -57,9 +57,82 @@ def test_the_tabs_scroll_on_a_phone(new_page, wiki, users):
     phone = sign_in(new_page(**TOUCH_PHONE))
     for tab in TABS:
         phone.goto(tab)
-        assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
+        assert page_fits(phone), tab
         box = box_of(phone.locator(".admin-tabs [aria-current]"))
         assert box["x"] >= 0 and box["x"] + box["width"] <= PHONE["width"], tab
+
+
+def test_names_without_a_break_push_nothing_off_a_phone(new_page, wiki, users):
+    """On every settings and admin page, all that folds open: a title and a
+    group's name as long as they may be, and what the changes say of them."""
+    phone = sign_in(new_page(**{**TOUCH_PHONE, "viewport": {"width": 360, "height": 800}}))
+    long = "Donaudampfschifffahrts" * 4
+    phone.request.post("/groups", form={"name": "g" * 40, "people": "alice, bob"})
+    phone.request.post("/spaces", form={"for": "others", "name": "s" * 40, "title": "Short", "members": f"bob:owns, @{'g' * 40}"})
+    phone.request.post(f"/spaces/{'s' * 40}/title", form={"title": long})
+    phone.request.post("/spaces", form={"for": "me", "name": "p" * 40, "title": long})
+    for tab in [*TABS, "/admin/users", "/admin/wiki"]:
+        phone.goto(tab)
+        phone.evaluate("document.querySelectorAll('.sheet details').forEach(d => { d.open = true; })")
+        if tab == "/spaces":
+            expect(phone.locator(f"li[data-space={'s' * 40}] .space-changes")).to_contain_text("called it " + long)
+        box_of(phone.locator(".sheet"))      # once it stands still
+        assert page_fits(phone), tab
+
+
+# overlaps: at the window's width, for each row of the page's lists closed,
+# with each of its parts open alone and all open, the names of what lies
+# over something else, out of the window, or, being the last button, moved.
+OVERLAPS = """() => [...document.querySelectorAll('.groups-list > li')].flatMap(li => {
+  const folds = [...li.querySelectorAll(':scope > details')], out = [];
+  const parts = () => [...li.querySelectorAll(':scope > .group-name, :scope > .group-who, :scope > details > summary, :scope > form button')]
+    .map(e => ({ says: e.textContent.trim().slice(0, 30), r: e.getBoundingClientRect() }));
+  const last = () => { const a = li.getBoundingClientRect(), b = li.lastElementChild.querySelector('summary')?.getBoundingClientRect(); return b && [b.right - a.right, b.top - a.top]; };
+  const at = last();
+  for (const open of [[], ...folds.map(f => [f]), folds]) {
+    folds.forEach(f => { f.open = open.includes(f); });
+    const ps = parts(), how = open.map(f => f.querySelector('summary').textContent).join('+') || 'closed';
+    ps.forEach((p, i) => {
+      if (p.r.left < 0 || p.r.right > innerWidth) out.push(`${how}: ${p.says} out of the window`);
+      for (const q of ps.slice(0, i))
+        if (p.r.left < q.r.right - .5 && q.r.left < p.r.right - .5 && p.r.top < q.r.bottom - .5 && q.r.top < p.r.bottom - .5) out.push(`${how}: ${p.says} on ${q.says}`);
+    });
+    const now = last();
+    if (at && open.length === 1 && Math.hypot(now[0] - at[0], now[1] - at[1]) > 2) out.push(`${how}: the last button moved`);
+  }
+  folds.forEach(f => { f.open = false; });
+  return out;
+})"""
+
+
+def test_a_rows_parts_never_cover_each_other_at_any_width(new_page, wiki, users, monkeypatch):
+    """Whatever the window's width: the name, what is beside it and the
+    buttons of each kind of row, Manage… or Leave… open or not."""
+    long = "carol-anne-fitzgerald"
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", ""), "dave": ("pw", ""), long: ("pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "email": "alice@example.org"},
+                                                    "dave": {"disabled": "yes"}, long: {"disabled": "yes", "pending": "yes"}})
+    page = sign_in(new_page(viewport={"width": 1000, "height": 900}))
+    page.request.post("/spaces", form={"for": "others", "name": "shed", "title": "The garden shed", "members": "bob:owns"})
+    page.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
+    wrong = {}
+    for path in ("/admin/users", "/spaces", "/groups", "/assistant"):
+        page.goto(path)
+        for width in [*range(320, 1001, 20), 641, 721]:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_function("w => innerWidth === w", arg=width)
+            if said := page.evaluate(OVERLAPS):
+                wrong[f"{path} {width}"] = said
+    assert not wrong, json.dumps(wrong, ensure_ascii=False)
+
+
+def test_each_tokens_button_says_which(page, wiki, users, monkeypatch):
+    """With both tokens set there are two Manage…, each named by its token."""
+    sign_in(page)
+    page.request.post("/assistant/token", form={"password": "pw", "kind": "read"})
+    page.goto("/assistant")
+    names = [s.get_attribute("aria-label") or s.inner_text() for s in page.locator(".group-manage > summary").all()]
+    assert names == ["Manage the token…", "Manage the read-only token…"]
 
 
 def test_a_groups_buttons_are_on_its_line(page, wiki, users):
@@ -102,7 +175,7 @@ def test_a_rows_button_is_right_of_its_two_lines_on_a_phone(new_page, wiki, user
             leave.click()
             asks = box_of(row.locator(".space-leave button"))
             assert asks["x"] + asks["width"] <= width - 16, tab
-        assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
+        assert page_fits(phone), tab
 
 
 @pytest.mark.parametrize("row, make, label", [

@@ -64,7 +64,7 @@
       {{- template "row_refused" (dict "U" $u "Form" "groups" "Error" $error)}}
       <form method="post" action="/admin/users/{{$u.Name}}/groups" class="group-form user-groups-form">
         <span class="group-label"><label for="groups-{{$u.Name}}">Groups</label>{{template "help_tip" (dict "ID" (print "help-groups-" $u.Name) "About" "Groups" "Text" "Groups there are. A new one is made under Settings, Groups.")}}</span>
-        <input type="text" id="groups-{{$u.Name}}" name="groups" value="{{if eq $u.Refused "groups"}}{{$u.Typed}}{{else}}{{$u.Groups}}{{end}}"{{if eq $u.Refused "groups"}} autofocus{{end}} aria-label="Groups of {{$u.Name}}" placeholder="none" list="user-groups" data-pick="groups" autocomplete="off" spellcheck="false">
+        <input type="text" id="groups-{{$u.Name}}" name="groups" value="{{if eq $u.Refused "groups"}}{{$u.Typed}}{{else}}{{$u.Groups}}{{end}}"{{if eq $u.Refused "groups"}} data-saved="{{$u.Groups}}" autofocus{{end}} aria-label="Groups of {{$u.Name}}" placeholder="none" list="user-groups" data-pick="groups" autocomplete="off" spellcheck="false">
         <button type="submit" class="btn" aria-label="Save the groups of {{$u.Name}}">Save</button>
         {{- with $u.Also}}
         <p class="users-help user-in-also">also in {{.}}, by way of a group they are in</p>

@@ -17,7 +17,7 @@
     <p class="group-who"><strong>{{.User}}</strong> is an account several people sign in to: its token is set by whoever runs this wiki, not here.</p>
     {{- else}}
     <details class="group-manage space-manage"{{if .Error}} open{{end}}>
-      <summary class="btn">{{if .Has}}Manage…{{else if .Read}}Make a read-only token…{{else}}Make a token…{{end}}</summary>
+      <summary class="btn"{{if .Has}} aria-label="Manage the {{if .Read}}read-only {{end}}token…"{{end}}>{{if .Has}}Manage…{{else if .Read}}Make a read-only token…{{else}}Make a token…{{end}}</summary>
       {{- with .Error}}
       <p class="users-error" role="alert">{{.}}</p>
       {{- end}}
