@@ -232,19 +232,19 @@ func TestAConnectionsReachIsChangedOnlyByItsUserAsTheySawIt(t *testing.T) {
 		g, _ := ac.UserGrant("alice", id)
 		return g.Less
 	}
-	if found, err := ac.ReachGrant("bob", id, had, Less{}); found || err != nil {
+	if found, err := ac.ReachGrant("bob", id, had, Less{}, grantsCoverMay); found || err != nil {
 		t.Errorf("bob's change: %v %v", found, err)
 	}
-	if found, err := ac.ReachGrant("alice", "nothing", had, Less{}); found || err != nil {
+	if found, err := ac.ReachGrant("alice", "nothing", had, Less{}, grantsCoverMay); found || err != nil {
 		t.Errorf("an unknown id: %v %v", found, err)
 	}
-	if found, err := ac.ReachGrant("alice", id, Less{}, Less{}); found || !errors.Is(err, ErrGrantChanged) {
+	if found, err := ac.ReachGrant("alice", id, Less{}, Less{}, grantsCoverMay); found || !errors.Is(err, ErrGrantChanged) {
 		t.Errorf("a change from what it doesn't have: %v %v", found, err)
 	}
 	if l := reach(); l.ReadOnly || l.Spaces == nil || len(*l.Spaces) != 1 {
 		t.Fatalf("a refused change changed it: %+v", l)
 	}
-	if found, err := ac.ReachGrant("alice", id, had, to); !found || err != nil {
+	if found, err := ac.ReachGrant("alice", id, had, to, grantsCoverMay); !found || err != nil {
 		t.Errorf("alice's change: %v %v", found, err)
 	}
 	if l := reach(); !l.ReadOnly || l.Spaces == nil || len(*l.Spaces) != 1 {
@@ -355,7 +355,7 @@ func grantsCoverRefused(t *testing.T, ac *Access, tok GrantTokens, id string) {
 	if got, _, err := ac.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes); err == nil || got.Access != "" {
 		t.Errorf("renewed: %v %v", got, err)
 	}
-	if found, err := ac.ReachGrant("alice", id, Less{}, Less{ReadOnly: true}); err == nil {
+	if found, err := ac.ReachGrant("alice", id, Less{}, Less{ReadOnly: true}, grantsCoverMay); err == nil {
 		t.Errorf("reach changed: %v", found)
 	}
 	if _, err := ac.RevokeGrants(func(Grant) bool { return true }); err == nil {
@@ -415,5 +415,35 @@ func TestGrantsAreReadAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 	}
 	if got := grantsCoverClients(t, ac); got != "Bravoclient" {
 		t.Errorf("after the rewrite: %q", got)
+	}
+}
+
+// grantsCoverMay: the user may give a connection more.
+func grantsCoverMay() error { return nil }
+
+// What gives a connection more is asked of may as it is written, and not
+// made where may says no; what only takes away isn't asked.
+func TestAWiderReachIsAskedAsItIsWritten(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	no := errors.New("no more")
+	may := func() error {
+		if ac.grantsMu.TryLock() {
+			ac.grantsMu.Unlock()
+			t.Error("asked without the connections' lock")
+		}
+		return no
+	}
+	reads := Less{ReadOnly: true}
+	_, id := grantsCoverMake(t, ac, "alice", "C", reads)
+	if _, err := ac.ReachGrant("alice", id, reads, Less{}, may); !errors.Is(err, no) {
+		t.Errorf("wider: %v", err)
+	}
+	if g, _ := ac.UserGrant("alice", id); !g.Less.ReadOnly {
+		t.Error("it writes")
+	}
+	less := Less{ReadOnly: true, Spaces: grantsCoverSpaces("dev")}
+	if found, err := ac.ReachGrant("alice", id, reads, less, may); !found || err != nil {
+		t.Errorf("narrower: %v %v", found, err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"net/http"
 	"unicode/utf8"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
@@ -75,7 +76,26 @@ func passwordStill(f *settingsfile.File, name, checked, shared, wrong string) er
 		return errors.New("there is no user " + name + " any more.")
 	case people.Truthy(u.Values["shared"].Value):
 		return errors.New(shared)
-	case u.Values["password"].Value != checked, people.Truthy(u.Values["disabled"].Value):
+	}
+	return passwordKept(u, checked, wrong)
+}
+
+// passwordKept: nil where the user u of the settings file isn't disabled
+// and has the password whose hash is checked still; else wrong.
+func passwordKept(u *settingsfile.User, checked, wrong string) error {
+	if u.Values["password"].Value != checked || people.Truthy(u.Values["disabled"].Value) {
+		return oldPassword(wrong)
+	}
+	return nil
+}
+
+// passwordStands: passwordStill for a change that isn't the settings
+// file's (a connection's): nil where name can sign in under the settings in
+// effect, with the password they have in s, those it was checked under;
+// else wrong.
+func (sv *Server) passwordStands(s *people.Settings, name, wrong string) error {
+	now := sv.wk.Store.Settings()
+	if !validGrantUser(now, name) || !access.SameHash(sv.passwordStamp(s, name), sv.passwordStamp(now, name)) {
 		return oldPassword(wrong)
 	}
 	return nil

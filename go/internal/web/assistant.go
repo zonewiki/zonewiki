@@ -175,6 +175,24 @@ func (sv *Server) assistantPage(w http.ResponseWriter, r *http.Request) {
 	sv.showAssistant(w, r, http.StatusOK, v)
 }
 
+// widerWrong: a connection isn't given more, for the password.
+const widerWrong = "Incorrect password: nothing was changed."
+
+// widerRefused: why the form doesn't give a connection of name's more, for
+// the password it brings, and the status; "" where it does.
+func (sv *Server) widerRefused(r *http.Request, s *wiki.Settings, name string) (status int, why string) {
+	if r.PostFormValue("password") == "" { // no guess: not counted
+		return http.StatusForbidden, "That gives it more than it has: enter your password. Nothing was changed."
+	}
+	switch right, wait := sv.passwordAgain(r, s, name); {
+	case wait > 0:
+		return http.StatusTooManyRequests, waitMessage(wait)
+	case !right:
+		return http.StatusForbidden, widerWrong
+	}
+	return 0, ""
+}
+
 // passwordAgain: the form's password is the user name's, as making a token, allowing an assistant and giving a
 // connection more ask: each outlasts the session, so a session someone
 // else got hold of mustn't be enough. A wrong one counts against the
@@ -359,20 +377,16 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if to.Beyond(g.Less) {
-		if r.PostFormValue("password") == "" { // no guess: not counted
-			refuse(http.StatusForbidden, "That gives it more than it has: enter your password. Nothing was changed.", true)
-			return
-		}
-		if right, wait := sv.passwordAgain(r, s, name); wait > 0 {
-			refuse(http.StatusTooManyRequests, waitMessage(wait), true)
-			return
-		} else if !right {
-			refuse(http.StatusForbidden, "Incorrect password: nothing was changed.", true)
+		if status, why := sv.widerRefused(r, s, name); why != "" {
+			refuse(status, why, true)
 			return
 		}
 	}
-	found, err := sv.wk.Access.ReachGrant(name, id, g.Less, to)
+	found, err := sv.wk.Access.ReachGrant(name, id, g.Less, to, func() error { return sv.passwordStands(s, name, widerWrong) })
 	switch {
+	case errors.As(err, new(oldPassword)):
+		refuse(refusedStatus(err), err.Error(), true)
+		return
 	case errors.Is(err, access.ErrGrantChanged):
 		refuse(http.StatusConflict, err.Error(), false)
 		return

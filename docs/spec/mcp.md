@@ -262,6 +262,7 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
 
 - **Taking away needs no password**: to only read, without the private place, without a space, the main space among them.
 - **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a space it didn't have, the main space as any other; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/access/grants.go`).
+  As it is written it is asked again that the password is still theirs and they aren't disabled (`ReachGrant`): a form held open across a new password gives nothing and is answered as a wrong password.
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
   None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`loginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.

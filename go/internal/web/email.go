@@ -328,7 +328,9 @@ func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email str
 
 // emailConfirmRoute: /email/confirm/<token>. Opening it changes nothing
 // (mail scanners open links); its button confirms. Signed out, the login
-// page comes first and comes back here.
+// page comes first and comes back here. As it is written it is asked that
+// the user isn't disabled and has the password still that the request was
+// let in with (Asker.Since): a confirmed address gets their reset links.
 func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 	_, u, ok := sv.emailOwner(r)
 	if !ok {
@@ -348,11 +350,17 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		show(http.StatusOK)
 		return
 	}
-	email := u.EmailPending
+	email, letIn := u.EmailPending, u.PasswordHash
+	if s, ok := userOf(r).Since.(*wiki.Settings); ok && s.Users[u.Name] != nil {
+		letIn = s.Users[u.Name].PasswordHash
+	}
 	err := sv.wk.Spaces.ChangeSettings(u.Name, func(f *settingsfile.File) error {
 		fu := f.User(u.Name)
 		if fu == nil || cleanEmail(fu.Values["email-pending"].Value) != email {
 			return errors.New("the address was changed meanwhile: this link is for " + email + ".")
+		}
+		if err := passwordKept(fu, letIn, "You were signed out meanwhile: sign in and open the link again."); err != nil {
+			return err
 		}
 		if people.FileEmailOwner(f, email, u.Name) != "" {
 			return errors.New("another user of this wiki has the address " + email + " already: an address is one user's.")
@@ -363,7 +371,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		v.Error = sv.withoutDataPath(err)
-		show(http.StatusConflict)
+		show(refusedStatus(err))
 		return
 	}
 	http.Redirect(w, r, notificationsHref+"?done=confirmed", http.StatusSeeOther)

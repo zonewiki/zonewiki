@@ -574,9 +574,11 @@ var ErrGrantChanged = errors.New("that connection was changed meanwhile: look at
 // less than its user has, if it still has had (as its user saw it when
 // they chose: else ErrGrantChanged); found false: none such. Its tokens
 // stay; the next call with them is asked with the new reach
-// (connectionUser), as is every refresh. Whether the change may be made
-// (beyond, and the password) is for the caller to have asked.
-func (ac *Access) ReachGrant(user, id string, had, to Less) (found bool, err error) {
+// (connectionUser), as is every refresh. What gives it more (Beyond) the
+// caller has asked the password for; may, asked then under the connections'
+// lock as NewGrant's is, says why it is no longer to be given (its error is
+// handed on, nothing changed). What only takes away isn't asked.
+func (ac *Access) ReachGrant(user, id string, had, to Less, may func() error) (found bool, err error) {
 	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
@@ -585,6 +587,11 @@ func (ac *Access) ReachGrant(user, id string, had, to Less) (found bool, err err
 			}
 			if g.Less.Beyond(had) || had.Beyond(g.Less) {
 				return nil, ErrGrantChanged
+			}
+			if to.Beyond(g.Less) {
+				if err := may(); err != nil {
+					return nil, err
+				}
 			}
 			g.Less, found = to, true
 			return grants, nil

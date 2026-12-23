@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki/wikitest"
@@ -85,6 +86,87 @@ func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
 					t.Error("a session comes with the refusal")
 				}
 			})
+		}
+	}
+}
+
+// A connection is given more only while the password its form was checked
+// with is still its user's and they aren't disabled, though the form's body
+// was held open across the change; less is taken from it all the same.
+func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
+	const old = "alice-pw-1"
+	oldHash, setHash := people.HashPassword(old), people.HashPassword("set-meanwhile-1")
+	wider := url.Values{"may": {"write"}, "password": {old}}
+	for name, c := range map[string]struct {
+		had    access.Less
+		form   url.Values
+		change func(f *settingsfile.File) // nil: none
+		status int
+		reads  bool // the connection only reads after it
+	}{
+		"left alone":           {access.Less{ReadOnly: true}, wider, nil, http.StatusSeeOther, false},
+		"a new password":       {access.Less{ReadOnly: true}, wider, func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusForbidden, true},
+		"disabled":             {access.Less{ReadOnly: true}, wider, func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") }, http.StatusForbidden, true},
+		"less, a new password": {access.Less{}, url.Values{"may": {"read"}}, func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusSeeOther, true},
+	} {
+		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+oldHash+"\n[user bob]\npassword = "+oldHash+"\nrole = admin\n")
+		_, id, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", c.had, func(string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, held := c.form.Encode(), false
+		r := httptest.NewRequest("POST", "/assistant/connections/"+id+"/change", nil)
+		r.Body = &swapBody{r: strings.NewReader(body), swap: func() {
+			if held = true; c.change != nil {
+				change(t, wk, c.change)()
+			}
+		}}
+		r.ContentLength, r.Host = int64(len(body)), "localhost"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(gateSession(t, wk, "alice"))
+		w := httptest.NewRecorder()
+		web(wk).NewHandler().ServeHTTP(w, r)
+		if !held {
+			t.Fatalf("%s: the body wasn't read", name)
+		}
+		if g, _ := wk.Access.UserGrant("alice", id); w.Code != c.status || g.Less.ReadOnly != c.reads {
+			t.Errorf("%s: %d, want %d; it only reads: %v", name, w.Code, c.status, g.Less.ReadOnly)
+		}
+		if c.status == http.StatusForbidden && !strings.Contains(w.Body.String(), "Incorrect password: nothing was changed.") {
+			t.Errorf("%s: not answered as a wrong password: %s", name, w.Body)
+		}
+	}
+}
+
+// A mail address is confirmed only by who isn't disabled and has the
+// password still that their request was let in with; an account several
+// people sign in to confirms its own as ever.
+func TestAnAddressIsConfirmedUnderThePasswordLetInWith(t *testing.T) {
+	const email = "alice@example.org"
+	oldHash, setHash := people.HashPassword("alice-pw-1"), people.HashPassword("set-meanwhile-1")
+	for name, c := range map[string]struct {
+		change func(f *settingsfile.File) // nil: none
+		status int
+	}{
+		"left alone":     {nil, http.StatusSeeOther},
+		"shared":         {func(f *settingsfile.File) { f.Set("alice", "shared", "yes") }, http.StatusSeeOther},
+		"a new password": {func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusForbidden},
+		"disabled":       {func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") }, http.StatusForbidden},
+	} {
+		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+oldHash+"\nemail-pending = "+email+"\n[user bob]\npassword = "+oldHash+"\nrole = admin\n")
+		wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+		sv, alice := web(wk), access.AsUser("alice")
+		alice.Since = wk.Store.Settings()
+		if c.change != nil {
+			change(t, wk, c.change)()
+		}
+		r := httptest.NewRequest("POST", "/email/confirm/x", nil)
+		r.SetPathValue("token", sv.confirmToken("alice", email, wk.Store.Now().Add(confirmLifetime)))
+		w := httptest.NewRecorder()
+		sv.emailConfirmRoute(w, withAsker(r, alice, ""))
+		done := c.status == http.StatusSeeOther
+		if u := wk.Store.Settings().Users["alice"]; w.Code != c.status || (u.Email == email) != done || (u.EmailPending == "") != done {
+			t.Errorf("%s: %d, want %d; address %q, to confirm %q", name, w.Code, c.status, u.Email, u.EmailPending)
 		}
 	}
 }
