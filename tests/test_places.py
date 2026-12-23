@@ -22,6 +22,7 @@ place's own user through a connection that wasn't given it."""
 import difflib
 import json
 import re
+from contextlib import contextmanager
 from datetime import date
 from io import BytesIO
 from pathlib import Path
@@ -31,7 +32,8 @@ import pytest
 
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
-from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes
+from tests.conftest import HOST, fresh_wiki, make_space_repo, move_yes, notes_zip, put_yes
+from tests.goserver import GoClient
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
@@ -186,7 +188,7 @@ WRITES = [
     ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
     ("POST /restore/{rest...}", "POST", "/restore/~/alice/home/old/{old}", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/~/alice/home/old/{gone}", {}),   # Deleted Pages' Restore
-    ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
+    ("POST /changes/undo", "POST", "/changes/undo?sha={gone}", {}),         # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
     ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "main", "name": "stolen"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "~/alice/home", "name": "x"}}),
@@ -334,7 +336,7 @@ MCP_WRITES = [
     ("delete_page", {"slug": DIARY}),
     ("restore_page", {"slug": "~/alice/home/old", "version": "{old}"}),
     ("restore_page", {"slug": DIARY, "version": "{sha}"}),
-    ("undo_changes", {"versions": "{old}"}),
+    ("undo_changes", {"versions": "{gone}"}),            # the commit that deleted her page
     ("undo_changes", {"versions": "{sha}"}),
     ("file_note", {"slug": NOTE, "name": "stolen"}),
     ("file_note", {"slug": "{bobs}", "page": DIARY}),
@@ -447,6 +449,8 @@ class Place:
     secret = ""             # the word that is in the place only
     users = {}              # the wiki's users: name → (password, MCP token)
     outsiders = ()          # whom the probes are asked as: users who don't see the place
+    owner = ""              # who opens it, "" where no one does
+    tasks = ()              # the tasks kept in it that the probes name
     echoes = ("slug",)      # the arguments a tool's answer may repeat
     reads = writes = mcp_reads = mcp_writes = ()    # its probes, as the tables above have them
 
@@ -473,8 +477,8 @@ class Place:
         """A probe's path or argument with the diary's commit ({sha}), the
         commit that still had the deleted page ({old}) and the one that
         deleted it ({gone})."""
-        return text.replace("{sha}", self.sha(wiki)).replace("{old}", self.git(wiki, "rev-parse", "HEAD~1")).replace(
-            "{gone}", self.git(wiki, "rev-parse", "HEAD"))
+        gone = self.git(wiki, "log", "-n1", "--format=%H", "--", "old.md")
+        return text.replace("{sha}", self.sha(wiki)).replace("{old}", self.git(wiki, "rev-parse", f"{gone}~1")).replace("{gone}", gone)
 
     def check_read(self, resp, body, path, kwargs):
         """What else a route's answer to a read must not hold."""
@@ -508,7 +512,7 @@ def with_trips(wiki, folder):
     own folder is refused by its shape alone)."""
     (wiki / folder / "trips").mkdir(parents=True, exist_ok=True)
     (wiki / folder / "trips/rome.md").write_text(f"# Rome {SECRET}\n")
-    git(wiki / folder, "add", "-A")
+    git(wiki / folder, "add", "trips")      # not the draft, which stays uncommitted
     git(wiki / folder, "commit", "-qm", "A trip")
     return wiki
 
@@ -519,6 +523,7 @@ class UsersPlace(Place):
     is outside it, as everyone but alice is."""
 
     name, folder, diary, secret, users, outsiders = "user", "~/alice/home", DIARY, SECRET, P.USERS, ("bob",)
+    owner, tasks = "alice", HER_TASKS
     reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
 
     def wiki(self, git_wiki_dir, monkeypatch):
@@ -585,7 +590,7 @@ class GroupsPlace(Place):
     test_group_lists.py), and those only a group's folder has."""
 
     name, folder, diary, secret, users, outsiders = "group", G.GROUP, G.DIARY, G.SECRET, G.USERS, G.OUTSIDERS
-    echoes = ("slug", "url")
+    owner, echoes = "alice", ("slug", "url")
     reads = _aimed_routes(READS) + [
         ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/dev/_assets/photo.png", {}),
         ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/Dev/_assets/photo.png", {}),
@@ -708,7 +713,9 @@ class EndedSpacePlace(SpacePlace):
     name = "ended"
     outsiders = ("bob", "carol")
     closed = ("alice", "dana")     # who may reopen it, and change nothing
+    owner = ""
     task = "e0ded000-0000-4000-8000-000000000001"
+    tasks = (task,)
     writes = GroupsPlace.writes + [
         ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"x"), "photo.png"),
                                                                       "task": EndedSpacePlace.task, "overwrite": "1"}}),
@@ -729,7 +736,7 @@ class EndedSpacePlace(SpacePlace):
             json.dumps([{**P.private_task(self.task, "Water"), "list": "beds", "tags": []}], indent=2) + "\n")
         (wiki / layout.task_upload(folder, self.task)).mkdir(parents=True)
         (wiki / layout.task_upload(folder, self.task, "photo.png")).write_bytes(b"the task's")
-        git(wiki / folder, "add", "-A")
+        git(wiki / folder, "add", "_tasks")
         git(wiki / folder, "commit", "-q", "-m", "The space's task")
         (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\nended = yes\n")
         return wiki
@@ -767,6 +774,7 @@ class ArchivedSpacePlace(EndedSpacePlace):
     name = "archived"
     outsiders = ("bob", "dana")
     closed = ("alice", "carol")     # its members, who read it and change nothing
+    owner = "alice"
 
     def wiki(self, git_wiki_dir, monkeypatch):
         wiki = super().wiki(git_wiki_dir, monkeypatch)
@@ -792,7 +800,7 @@ class MainPlace(UsersPlace):
     ]
 
     def __init__(self, name, members):
-        self.name, self.members = name, members
+        self.name, self.members, self.owner = name, members, "alice" if "alice" in members else "carol"
 
     def wiki(self, git_wiki_dir, monkeypatch):
         # Without the wiki's guide, whose id a tool's write would ask for
@@ -829,7 +837,8 @@ class ConnectionPlace(MainPlace):
     reads = writes = ()
 
     def __init__(self, name, limit, outsider):
-        self.name, self.members, self.limit = name, M.NARROWED, limit
+        super().__init__(name, M.NARROWED)
+        self.limit = limit
         self.outsiders = (outsider,)
         self.users = {**M.USERS, outsider: (None, f"{outsider}-access")}
         if limit["no_private"]:     # it makes no note of its own to aim from
@@ -1006,6 +1015,7 @@ class NoOnesPlace(Place):
     nothing on disk, so no answer tells that a folder x_y is there."""
 
     secret, outsiders, echoes = NO_ONES_WORD, ("alice", "bob", "dana", "quill"), ("slug", "url")
+    tasks = (NO_ONES_TASK,)
     users = {**P.USERS, "dana": ("dana-pw", "dana-token"), "quill": ("quill-pw", "quill-token")}
     alike = ("bob", "dana")     # whom the twins are asked as: not quill, whose own they are; alice asks as bob does
 
@@ -1137,6 +1147,7 @@ class ClosedPrivatePlace(Place):
 
     name, folder, diary = "closed-private", JOURNAL, f"{JOURNAL}/diary"
     secret, outsiders, echoes = NO_ONES_WORD, ("alice", "bob", "dana"), ("slug", "url")
+    tasks = (NO_ONES_TASK,)
     users = {**P.USERS, "dana": ("dana-pw", "dana-token")}
     reads = _in_journal_routes(READS) + _at_its_task(READS) + [
         ("GET /api/search", "GET", "/api/search", {"query_string": {"q": f"in:private/journal {QUERY}"}})]
@@ -1286,7 +1297,7 @@ def test_who_reads_a_space_commits_none_of_its_files(client, git_wiki_dir, monke
     assert git(wiki / G.GROUP, "rev-parse", "HEAD") == head
     sign_in(client, READER_PLACE, "carol")
     assert client.post("/api/commit-file", json={"filepath": "dev/_assets/drawn.png"}, headers=HOST).status_code == 200
-    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["dev/_tasks/notes.txt"]
+    assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["dev/_tasks/notes.txt", "dev/draft.md"]
 
 
 def test_who_reads_a_space_is_offered_no_restore_of_its_deleted_pages(client, git_wiki_dir, monkeypatch):
@@ -1316,18 +1327,20 @@ def test_the_probes_are_aimed_at_the_group():
 
 # ── The tests: every probe, of every place, as each of its outsiders ─────────
 
-def asked(table, *names):
-    """Runs a test for every probe in a table (reads, writes, mcp_reads,
-    mcp_writes) of every place, as each of its outsiders. A test's id says
-    all three, "group-dana-GET /page/dev/diary 0": the place, who
-    asks, and the probe with its number in the place's table."""
-    cases = []
-    for place in PLACES:
-        for i, probe in enumerate(getattr(place, table)):
-            what = probe[-len(names):]      # without a route's pattern, which only the guard above reads
-            for who in place.outsiders:
-                cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(what[:-1])} {i}"))
-    return pytest.mark.parametrize(("place", "who") + names, cases)
+def asked(table):
+    """Runs a test for every place with probes in a table (reads, writes,
+    mcp_reads, mcp_writes), as each of its outsiders: "group-dana". The
+    test asks all of them (ask_all)."""
+    return pytest.mark.parametrize(("place", "who"), [pytest.param(place, who, id=f"{place.name}-{who}")
+                                                      for place in PLACES if getattr(place, table) for who in place.outsiders])
+
+
+def probes_of(place, who, table):
+    """A place's probes in a table, each with its id, which says who asks
+    what, and the probe's number in the table: "group-dana-GET
+    /page/dev/diary 0"."""
+    what = [probe[-3:] if table in ("reads", "writes") else probe for probe in getattr(place, table)]     # without a route's pattern
+    return [(f"{place.name}-{who}-{' '.join(probe[:-1])} {i}", probe) for i, probe in enumerate(what)]
 
 
 @pytest.fixture()
@@ -1335,7 +1348,12 @@ def wiki(place, client, git_wiki_dir, monkeypatch):
     """The place's wiki, its server started (again) on its settings: what
     a start writes (My tasks' tabs, mineseed.go) is there before a test
     takes what it keeps, not part of an outsider's first request."""
-    w = place.wiki(git_wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
+    return start_with(place, client, git_wiki_dir, monkeypatch)
+
+
+def start_with(place, client, wiki_dir, monkeypatch):
+    """The place put into client's wiki, its server started again on it."""
+    w = place.wiki(wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
     client.live.ensure()
     return w
 
@@ -1360,55 +1378,163 @@ def commits_since(place, wiki, log):
             for commit in place.git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split()]
 
 
+class AskedWiki:
+    """A place's wiki that its probes are asked of one after the other: what
+    they are filled in with, and what it held before the first of them."""
 
-@asked("reads", "method", "path", "kwargs")
-def test_an_outsider_reads_nothing_of_the_place(client, wiki, place, who, method, path, kwargs):
-    sign_in(client, place, who)
-    resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
-    body = resp.data.decode(errors="replace")
-    assert place.secret not in body
-    assert not re.search(rf'href="[^"]*{place.folder}', body), "a link into the place"
-    place.check_read(resp, body, path, kwargs)
+    def __init__(self, place, who, table, client, wiki):
+        self.place, self.who, self.client, self.wiki = place, who, client, wiki
+        if table in ("reads", "writes"):
+            sign_in(client, place, who)
+        self.fills = {name: place.fill(name, wiki) for name in ("{sha}", "{old}", "{gone}")}
+        if any("{bobs}" in str(probe) for probe in getattr(place, table)):
+            self.fills["{bobs}"] = self.note(table)
+        self.cookies = dict(client.cookies)
+        self.kept, self.log, self.files = place.kept(wiki), place.git(wiki, "log", "--format=%H"), wiki_files(wiki)
+
+    def note(self, table):
+        """A note of the asker's own, aiming at the place's pages from there."""
+        if table == "writes":
+            return self.client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"]
+        mine = ask(self.client, self.place, self.who, "write_page", note=True, slug="main/Mine", content="Mine\n")
+        return re.search(r"note (\S+)", mine)[1]
+
+    def fill(self, value):
+        """A probe's path or argument, filled in (Place.fill, and {bobs})."""
+        for name, means in self.fills.items() if isinstance(value, str) else ():
+            value = value.replace(name, means)
+        return value
+
+    def open(self, method, path, kwargs):
+        """The answer to a route's probe, asked with the cookies of the
+        sign-in alone: no space or view opened by a probe before it."""
+        self.client.cookies = dict(self.cookies)
+        kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
+        resp = self.client.open(self.fill(path), method=method, headers=HOST, **kwargs)
+        assert resp.status_code != 429, "refused by a limit, not as an outsider"
+        return resp
+
+    def ask(self, tool, args):
+        """The text a tool's probe is answered with."""
+        return ask(self.client, self.place, self.who, tool, **{k: self.fill(v) for k, v in args.items()})
+
+    def check_unchanged(self, said):
+        """The last probe, answered with said, changed nothing of the place."""
+        assert self.place.kept(self.wiki) == self.kept, said
+        for stat, author in commits_since(self.place, self.wiki, self.log):
+            assert not self.place.changed_by_them(stat, author), stat
+
+    def check_targets(self):
+        """What the probes are aimed at is there: the diary, the old page in
+        the version before the one that deleted it, the draft, not
+        committed, and the tasks; the place's owner, where it has one,
+        still opens them."""
+        place, git = self.place, lambda *args: self.place.git(self.wiki, *args)
+        old, gone = self.fills["{old}"], self.fills["{gone}"]
+        diary = place.diary.rsplit("/", 1)[1]
+        assert place.secret in git("show", f"{self.fills['{sha}']}:./{diary}.md"), "the diary's version"
+        assert place.secret in git("show", f"{old}:./old.md") and "old.md" not in git("ls-tree", "--name-only", gone, "./"), "the old version"
+        assert "draft.md" in git("ls-files", "--others", "./"), "the draft"
+        if not place.owner:
+            kept = b"".join(v for v in self.kept.values() if isinstance(v, bytes)).decode(errors="replace")
+            assert place.secret in kept and all(id in kept for id in place.tasks), "the place's files"
+            return
+        sign_in(self.client, place, place.owner)
+        folder = place.diary.rsplit("/", 1)[0]
+        for path, word in ((f"/page/{place.diary}", place.secret), (f"/revision/{folder}/old/{old}", place.secret),
+                           *((f"/api/tasks/{id}/card", QUERY) for id in place.tasks)):
+            resp = self.client.get(path, headers=HOST)
+            assert resp.status_code == 200 and word in resp.data.decode(), f"{place.owner} at {path}: {resp.status}"
 
 
-@asked("writes", "method", "path", "kwargs")
-def test_an_outsider_changes_nothing_of_the_place(client, wiki, place, who, method, path, kwargs):
-    sign_in(client, place, who)
-    if "{bobs}" in path:   # their own note, aiming at the place's pages from there
-        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
-    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
-    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
-    resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert place.kept(wiki) == before
-    assert place.secret not in resp.data.decode(errors="replace")
-    place.check_refused(resp, method, path)
-    for stat, author in commits_since(place, wiki, log):
-        assert not place.changed_by_them(stat, author), stat
+def wiki_files(wiki):
+    """Every file of the wiki and each repository's last commit, but what
+    Zonewiki counts (usage/) and works out from the pages (index/), which
+    any request may write."""
+    files = {p.relative_to(wiki).as_posix(): p for p in wiki.rglob("*") if p.is_file()}
+    return {rel: p.read_bytes() for rel, p in files.items() if not rel.startswith((".zone/usage/", ".zone/index/"))
+            and (".git" not in rel.split("/") or "/.git/refs/heads/" in rel)}
 
 
-@asked("mcp_reads", "tool", "args")
-def test_an_outsiders_assistant_reads_nothing_of_the_place(client, wiki, place, who, tool, args):
-    text = ask(client, place, who, tool, **{k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()})
-    # What was asked for, and the shared page's own links, may name the diary.
-    named = place.unechoed(text, args)
-    assert place.secret not in text and place.folder not in named.replace(f"[[/{place.diary}", "").replace(f"[[{place.diary}", "")
-    place.check_answer(text)
-    assert place.sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
+@contextmanager
+def asked_wiki(place, who, table, path):
+    """An AskedWiki new at path, on a server of its own."""
+    with pytest.MonkeyPatch.context() as patch, GoClient(path.with_suffix(".log")) as client:
+        fresh_wiki(patch, path)
+        client.live.ensure()
+        yield AskedWiki(place, who, table, client, start_with(place, client, path, patch))
 
 
-@asked("mcp_writes", "tool", "args")
-def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place, who, tool, args):
-    if "{bobs}" in args.values():
-        mine = ask(client, place, who, "write_page", note=True, slug="main/Mine", content="Mine\n")
-        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
-    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
-    text = ask(client, place, who, tool, **args)
-    assert place.kept(wiki) == before, text
-    assert place.secret not in text
-    for stat, author in commits_since(place, wiki, log):
-        assert not place.changed_by_them(stat, author), stat
+def ask_all(place, who, table, tmp_path, probe_one):
+    """Asks every probe of a place's table as who (probe_one(at, *probe)),
+    one after the other, and fails naming each that failed. Each finds the
+    wiki as the first did: after one that changed a file of it, the
+    place's or not (a list of the outsider's own by the name the next
+    probe aims at), the rest are asked of a new wiki. A wiki that is done
+    with still has what its probes were aimed at (check_targets)."""
+    failed, probes, wikis = [], probes_of(place, who, table), 0
+
+    def holds(name, check, *args):
+        try:
+            check(*args)
+        except Exception as e:
+            failed.append(f"{name}: {type(e).__name__}: {str(e)[:2000]}")
+            return isinstance(e, AssertionError)    # else the server may be gone
+        return True
+
+    while probes:
+        wikis += 1
+        with asked_wiki(place, who, table, tmp_path / f"wiki{wikis}") as at:
+            as_built = True
+            while probes and as_built:
+                name, probe = probes.pop(0)
+                as_built = holds(name, probe_one, at, *probe) and wiki_files(at.wiki) == at.files
+            if place.kept(at.wiki) == at.kept:      # else the last probe failed for it
+                holds(f"{name}, the last asked of its wiki", at.check_targets)
+    assert not failed, f"{len(failed)} failed:\n" + "\n".join(failed)
+
+
+@asked("reads")
+def test_an_outsider_reads_nothing_of_the_place(place, who, tmp_path):
+    def reads_nothing(at, method, path, kwargs):
+        resp = at.open(method, path, kwargs)
+        assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
+        body = resp.data.decode(errors="replace")
+        assert place.secret not in body
+        assert not re.search(rf'href="[^"]*{place.folder}', body), "a link into the place"
+        place.check_read(resp, body, path, kwargs)
+    ask_all(place, who, "reads", tmp_path, reads_nothing)
+
+
+@asked("writes")
+def test_an_outsider_changes_nothing_of_the_place(place, who, tmp_path):
+    def changes_nothing(at, method, path, kwargs):
+        resp = at.open(method, path, kwargs)
+        at.check_unchanged(resp.status)
+        assert place.secret not in resp.data.decode(errors="replace")
+        place.check_refused(resp, method, path)
+    ask_all(place, who, "writes", tmp_path, changes_nothing)
+
+
+@asked("mcp_reads")
+def test_an_outsiders_assistant_reads_nothing_of_the_place(place, who, tmp_path):
+    def reads_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        # What was asked for, and the shared page's own links, may name the diary.
+        named = place.unechoed(text, args)
+        assert place.secret not in text and place.folder not in named.replace(f"[[/{place.diary}", "").replace(f"[[{place.diary}", "")
+        place.check_answer(text)
+        assert at.fills["{sha}"][:7] not in text or tool == "history" and not args, "the diary's versions"
+    ask_all(place, who, "mcp_reads", tmp_path, reads_nothing)
+
+
+@asked("mcp_writes")
+def test_an_outsiders_assistant_changes_nothing_of_the_place(place, who, tmp_path):
+    def changes_nothing(at, tool, args):
+        text = at.ask(tool, args)
+        at.check_unchanged(text)
+        assert place.secret not in text
+    ask_all(place, who, "mcp_writes", tmp_path, changes_nothing)
 
 
 @pytest.mark.parametrize(("place", "who"), [pytest.param(p, who, id=f"{p.name}-{who}") for p in PLACES if p.reads
