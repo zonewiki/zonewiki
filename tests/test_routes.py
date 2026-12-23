@@ -1,6 +1,7 @@
 """Tests for Zonewiki HTTP routes — page view/edit/save, search, upload, auth,
 rename with reference updates, conflict detection, and API endpoints."""
 
+import errno
 import gzip
 import html
 import http.client
@@ -2904,20 +2905,30 @@ class TestVersion:
         typed; what it wrote there is its stderr."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         ours, its = os.openpty()
+        said = b""
         try:
-            os.write(ours, answer.encode())
-            proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", *args], text=True, stdin=its, stderr=its,
-                                    stdout=subprocess.PIPE, env={**env, "ZONE_DATA": str(wiki), "HOME": str(home), **more_env})
-            with proc.stdout:
-                out = proc.stdout.readline()
-                if " listening on " in out:
-                    proc.terminate()
-                proc.wait(timeout=60)
-            said = os.read(ours, 65536).decode().replace("\r\n", "\n")
+            try:
+                os.write(ours, answer.encode())
+                proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", *args], text=True, stdin=its, stderr=its,
+                                        stdout=subprocess.PIPE, env={**env, "ZONE_DATA": str(wiki), "HOME": str(home), **more_env})
+                with proc.stdout:
+                    out = proc.stdout.readline()
+                    if " listening on " in out:
+                        proc.terminate()
+                    proc.wait(timeout=60)
+            finally:
+                os.close(its)
+            # The kernel hands a terminal's output over in pieces: all of it
+            # was read at EIO, which comes once no one holds its other side.
+            while piece := os.read(ours, 65536):
+                said += piece
+        except OSError as e:
+            if e.errno != errno.EIO:
+                raise
         finally:
             os.close(ours)
-            os.close(its)
-        return subprocess.CompletedProcess(proc.args, 0 if " listening on " in out else proc.returncode, out, said)
+        return subprocess.CompletedProcess(proc.args, 0 if " listening on " in out else proc.returncode, out,
+                                           said.decode().replace("\r\n", "\n"))
 
     @staticmethod
     def _start(wiki: Path | str | None, home: Path | None = None, *args: str,

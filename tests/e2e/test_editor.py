@@ -564,6 +564,16 @@ HIDDEN_TASKS = (
 )
 
 
+def tick_and_follow(page, box):
+    """Clicks a box of the preview and waits for the preview that follows
+    the text. The box is checked from the click itself, so the content the
+    preview shows is marked first: the mark goes when it is replaced."""
+    page.locator("#editor-preview > *").first.evaluate("el => { el.dataset.before = ''; }")
+    box.click()
+    expect(page.locator("#editor-preview [data-before]")).to_have_count(0)
+    expect(box).to_be_checked()
+
+
 def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     """The preview shows the boxes the server's parser finds, and a click
     ticks the line of that box (the server says where each one is): a
@@ -573,11 +583,10 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     page.goto("/edit/main/hidden")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
-    boxes.nth(0).click()
     editor = page_editor(page)
+    tick_and_follow(page, boxes.nth(0))
     editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓"))
-    expect(boxes.nth(0)).to_be_checked()            # the preview that follows the text
-    boxes.nth(1).click()
+    tick_and_follow(page, boxes.nth(1))
     editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓", "second"))
     # A text changed since the preview: the click changes nothing until it follows.
     editor.set_text_without_input(editor.text() + "x")

@@ -398,11 +398,12 @@ def test_a_refused_upload_says_why(page, wiki, monkeypatch):
     goes and an alert gives the server's message."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 1KB\n")
     editor = _edit(page, wiki, "File: ", 6)
-    with page.expect_event("dialog") as dialog:
+    said = []   # accepted as it opens: an open alert holds the page, and what the test does on it
+    page.once("dialog", lambda d: (said.append(d.message), d.accept()))
+    with page.expect_event("dialog"):
         page.locator("#fmt-attach-input").set_input_files(
             {"name": "big.bin", "mimeType": "application/octet-stream", "buffer": b"x" * 2000})
-    assert "Too large: at most 1 KB" in dialog.value.message
-    dialog.value.accept()
+    assert "Too large: at most 1 KB" in said[0]
     editor.expect_text("# Fmt\n\nFile: ")
     assert not (wiki.root / layout.uploads(layout.MAIN, "big.bin")).exists()
 

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
@@ -171,6 +172,9 @@ func probeDoorsThere(data string) map[string]bool {
 // as bob does.
 func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	wk, pr := wikitest.ProbeWiki(t)
+	// An answer that says the time (/api/tasks/export's exported_at) says
+	// the same one at the three states: the clock moves between the rows only.
+	at := wikitest.Clock(t, wk, time.Now())
 	probeDoorsBobsNote(t, wk)
 	side := spacedDoorsSideOf(t, wk, place.SpaceStores)
 	only := []string{place.MainSpaceName}
@@ -191,6 +195,7 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 		aims := probeDoorsAims(t, data, tr)
 		for _, key := range slices.Sorted(maps.Keys(rows)) {
 			for _, who := range []string{"bob", "narrowed", "conn"} {
+				*at = at.Add(time.Second)
 				var answers, asked []string
 				ask := func() {
 					for _, a := range aims {

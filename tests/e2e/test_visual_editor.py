@@ -1719,14 +1719,21 @@ def test_the_task_list_dialog_writes_where_the_block_is_now(page, wiki):
 def test_a_merge_keeps_the_block_typed_in_and_the_caret(page, wiki):
     box = visual_uploads_open(page, wiki, "main/files", "# Files\n\nSee here\n\nOther\n")
     visual_uploads_caret_end(page, box, "See here")
-    page.keyboard.type(" x")
-    caret = page.evaluate("window.visualEditorSurface.editor.state.selection.from")
-    # No question takes the change in before the save (it comes every 2 s,
-    # as the save 2 s after the key): the save is what merges it.
+    # The caret after " x" is typed, from the text: a caret read after the
+    # typing may already be the one a merge left.
+    caret = len(" x") + page.evaluate("""() => { let end = null;
+      window.visualEditorSurface.editor.state.doc.descendants((n, pos) => { if (n.text === 'See here') end = pos + n.nodeSize; });
+      return end; }""")
+    # The change comes while the save is on its way, however late that is,
+    # and no question takes it in first: the save is what merges it.
     page.route("**/api/page-hash/main/**", lambda route: route.abort())
-    wiki.write("main/files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+
+    def changed_elsewhere(route):
+        wiki.write("main/files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+        route.continue_()
+    page.route("**/api/save/main/files", changed_elsewhere, times=1)
     with page.expect_response("**/api/save/main/files") as res:
-        pass
+        page.keyboard.type(" x")
     assert res.value.json().get("merged")
     expect(box.locator("p", has_text="Other changed elsewhere")).to_have_count(1)
     assert page.evaluate("window.visualEditorSurface.editor.state.selection.from") == caret
