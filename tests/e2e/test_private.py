@@ -346,6 +346,7 @@ def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):
     phone.wait_for_url(re.compile(r"/(page|edit)/~/alice/journal/index$"))     # its home, to make where it isn't yet
 
 
+@pytest.mark.task_dialog
 def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     """New list… on the Tasks page offers alice's private spaces as
     "🔒 Journal: only you"; the list made there is pinned as

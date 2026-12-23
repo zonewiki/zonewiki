@@ -483,6 +483,7 @@ def test_task_notes_complete_page_links(page, wiki):
     expect(page.locator("#task-edit-modal")).to_be_visible()
 
 
+@pytest.mark.task_dialog
 def test_a_private_tasks_title_completes_page_links(page, wiki):
     # As its notes: a new task goes to the Inbox, whose links resolve in the
     # user's own space.
@@ -527,6 +528,7 @@ def test_emoji_completion_in_the_editor(page, wiki):
         "# Notes\n\nDone 😄 :happ 🎉 :nosuchemoji: Note:ab 10:30 `x :tada:`\n```\n:tada:\n```\n👍")
 
 
+@pytest.mark.task_dialog
 def test_emoji_completion_in_task_title(page, wiki):
     # The task title (and Description) get the same completion.
     page.goto("/tasks?view=open&group=none")

@@ -73,6 +73,7 @@ def open_list_settings(page):
 SHARES = "Who is in the main space will see and change this task. It can’t be made private again."
 
 
+@pytest.mark.task_dialog
 def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice):
     """The List field takes an Inbox task into a shared list: the dialog
     says that this shares it, and assigns it to its user, so what was hers
@@ -431,6 +432,7 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     assert page.request.get("/api/tasks?with=order").json()["order"] == []
 
 
+@pytest.mark.task_dialog
 def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     """A file attached to a new task is uploaded for an id the dialog makes
     up, and the task is created with that id: its files are kept by the task
@@ -457,6 +459,7 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     task_notes(modal).expect_text(re.compile(rf"/_tasks/files/{id}/_assets/more\.txt"))
 
 
+@pytest.mark.task_dialog
 def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
     """Over plain http a browser has no crypto.randomUUID: the dialog puts
     the new task's id together itself, and another one for the next task."""
@@ -479,6 +482,7 @@ def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
     assert ids[0] != ids[1]
 
 
+@pytest.mark.task_dialog
 def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
     """A comment's file is kept by the task, as its description's are."""
     id = new(alice, "Talked about")["id"]
@@ -504,6 +508,7 @@ ATTACHED = [{"name": n, "mimeType": "text/plain", "buffer": b"hello"} for n in (
 
 @pytest.mark.parametrize("answer", ["uploaded", "cut off", "conflict"])
 @pytest.mark.parametrize("first, then", [("First", "Second"), ("First", None), (None, None)])
+@pytest.mark.task_dialog
 def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, answer):
     """A file still uploading when the dialog opens on another task (None: a
     new one) isn't linked there, nor are the files after it uploaded for
@@ -569,6 +574,7 @@ def start_upload(page, modal, field):
 
 
 @pytest.mark.parametrize("field", ["new description", "description", "comment"])
+@pytest.mark.task_dialog
 def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
     """Save pressed while a file is still uploading: the dialog stays open
     until the upload is done, then saves the text with the file's link,
@@ -602,6 +608,7 @@ def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
 
 
 @pytest.mark.parametrize("then", ["closed", "Second", "First"])
+@pytest.mark.task_dialog
 def test_cancel_while_save_waits_for_a_file_saves_nothing(alice, then):
     """Nor when the same task or another one was opened since."""
     for title in ("First", "Second"):
@@ -628,6 +635,7 @@ def test_cancel_while_save_waits_for_a_file_saves_nothing(alice, then):
         expect(title).to_have_value("typing")
 
 
+@pytest.mark.task_dialog
 def test_save_waiting_for_a_file_saves_the_assignee_typed_meanwhile(alice):
     """Save waits for a file still uploading; the name typed into Assignee
     meanwhile is the one saved, not the one there when Save was pressed."""
@@ -646,6 +654,7 @@ def test_save_waiting_for_a_file_saves_the_assignee_typed_meanwhile(alice):
 
 @pytest.mark.parametrize("then", ["closed", "reopened"])
 @pytest.mark.parametrize("field", ["description", "comment"])
+@pytest.mark.task_dialog
 def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice, field, then):
     """A file still uploading when its dialog is cancelled, and the dialog
     perhaps opened again on the same task: its link goes into no field (not
@@ -673,6 +682,7 @@ def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice,
 
 @pytest.mark.parametrize("answer", ["uploaded", "cut off"])
 @pytest.mark.parametrize("then", ["closed", "reopened"])
+@pytest.mark.task_dialog
 def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, then, answer):
     """Add pressed while a file uploads into the comment, then the dialog
     cancelled (and perhaps opened again on the task): the comment is saved
@@ -705,6 +715,7 @@ def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, the
 
 
 @pytest.mark.parametrize("field, by", [("description", "Save"), ("comment", "Save"), ("comment", "Add")])
+@pytest.mark.task_dialog
 def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
     """An upload that doesn't end holds Save (or Add) no longer than the
     next press: that one saves at once without the file, its placeholder
@@ -744,6 +755,7 @@ def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
 @pytest.mark.parametrize("refused", [False, True])
 @pytest.mark.parametrize("then", ["Second", "First"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
+@pytest.mark.task_dialog
 def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, then, refused):
     """The dialog cancelled while its comment is saved and opened again, on
     another task or the same: the end of that save neither saves, closes
@@ -788,6 +800,7 @@ def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, the
         ["Called"] if then == "First" and not refused else []) + ["A draft"]
 
 
+@pytest.mark.task_dialog
 def test_cancel_while_the_comment_is_being_saved_drops_the_rest(alice):
     """Save saves the comment first; cancelled meanwhile, the comment is
     there and the task is as it was."""
@@ -838,6 +851,7 @@ def expect_fields(modal, list, assignee, tags, due, start, importance, repeat):
 
 
 @pytest.mark.parametrize("then_closed", [False, True])
+@pytest.mark.task_dialog
 def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, then_closed):
     """A task's save refused once another dialog opened (and maybe closed
     again): that dialog is left alone, a notice says so, and what was typed
@@ -906,6 +920,7 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     assert task(alice, "Second")["description"] == "As it was"
 
 
+@pytest.mark.task_dialog
 def test_a_refused_save_brings_back_keep_after_done(alice):
     """Keep after done, ticked in a save that is refused once another dialog
     opened: not in that dialog, ticked again when the task opens again, and
@@ -944,6 +959,7 @@ def test_a_refused_save_brings_back_keep_after_done(alice):
 
 @pytest.mark.parametrize("then", [None, "Second"])
 @pytest.mark.parametrize("answer", ["refused", "no answer"])
+@pytest.mark.task_dialog
 def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, then):
     """A new task's create refused or unanswered: its dialog comes back with
     what was typed, or, once another dialog opened, the next Add task
@@ -989,6 +1005,7 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])
+@pytest.mark.task_dialog
 def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     """The session gone, a task's save is sent to the sign-in page: that is
     no save. The notice says to sign in, the dialog comes back with what
@@ -1017,6 +1034,7 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
 
 
+@pytest.mark.task_dialog
 def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice):
     """Two new tasks' creates unanswered while another dialog is open: each
     is kept, and the next two presses of New task bring them back, oldest first."""
@@ -1060,6 +1078,7 @@ def made_but_unanswered(page):
     return sent
 
 
+@pytest.mark.task_dialog
 def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
     """A new task the server made but whose answer was lost: Save again
     finds it, says so, shows it in the list, and makes no second one."""
@@ -1080,6 +1099,7 @@ def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])
+@pytest.mark.task_dialog
 def test_a_save_answered_by_a_page_not_the_task_is_not_saved(alice, which):
     """A 200 that isn't the task (a proxy's page, say): no save as far as
     the dialog knows; the notice says so and the dialog keeps the text."""

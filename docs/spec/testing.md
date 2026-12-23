@@ -118,6 +118,7 @@ Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
 - The pace of a touch: a swipe or quick move starts with `quick_touch(page, cdp, start, first_move)`, which sends the finger down and its first move again when this process took longer between them than a long press would allow (`LONG_PRESS_MS`): a busy machine otherwise turned the swipe into a drag.
 - No test is run again when it fails (no rerun plugin): a test that fails now and then waits for the wrong thing, and a rerun would hide that.
   Such a test is found, and its fix shown to hold, with `./run.sh flaky` (A test that fails now and then, below).
+- A test that opens the task dialog on `/tasks` is marked `task_dialog`: `page` and `new_page` then have a window of 900px, too narrow for a task's details beside the list (`page_window` in `tests/e2e/conftest.py`).
 - Touch: `new_page(**TOUCH_PHONE)` gives a phone context with touch input, `hover: none` and `pointer: coarse` (use `.tap()`).
   Long-press drags are sent as CDP touch events.
   Full-page screenshots of such a context lose the touch/hover emulation (Playwright re-renders with changed device metrics), so assert on computed styles/sizes rather than on a full-page image.

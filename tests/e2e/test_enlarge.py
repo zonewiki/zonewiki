@@ -263,6 +263,7 @@ def test_a_slides_image_opens_and_escape_goes_back_to_the_slide(page, wiki):
     expect(overlay).to_be_visible()
 
 
+@pytest.mark.task_dialog
 def test_a_tasks_notes_and_comments_have_it_too(page, wiki):
     _svg_file(wiki, "wide.svg", 2400, 1200)
     tid = page.request.post("/api/tasks", data={

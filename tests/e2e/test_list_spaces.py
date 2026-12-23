@@ -63,6 +63,7 @@ def three_todos(page):
     new_task(page, "Own thing", "private/todo")
 
 
+@pytest.mark.task_dialog
 def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     """All tasks names each task's list with its space but the main
     space's; the List field, the dialog that moves tasks and More tell the
@@ -111,6 +112,7 @@ def test_a_list_reads_with_the_spaces_new_title(bob, wiki):
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Kitchen / todo")
 
 
+@pytest.mark.task_dialog
 def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     """#todo in a new task's title is a tag, though lists are called todo:
     the List field keeps what it had, the completion offers no list, and
@@ -132,6 +134,7 @@ def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     assert (made.get("list") or "", made["tags"]) == ("", ["todo"])
 
 
+@pytest.mark.task_dialog
 def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     """New list… in the List field offers the spaces bob writes in, by
     their titles, starting on the space of the view: on the Tasks page of
@@ -154,6 +157,7 @@ def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
 
 @pytest.mark.parametrize("then", ["small closed", "Add task", "Mine"])
 @pytest.mark.parametrize("start", ["Add task", "Mine"])
+@pytest.mark.task_dialog
 def test_a_list_made_after_its_dialog_closed_is_put_nowhere(bob, wiki, start, then):
     """New list…'s answer after its dialog was closed (Esc on the small one;
     or both, and Add task or the private task Mine opened again): the list
@@ -304,6 +308,7 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     expect(target).not_to_have_class(re.compile(r"\btask-edit-target-warn\b"))
 
 
+@pytest.mark.task_dialog
 def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     """Discuss… on a page of recipes: its List field has recipes' lists
     first, then the others, each with its space."""
@@ -327,6 +332,7 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
 MARKUP = 'Soup <b id="x">&amp; "co"</b>'    # a space's title, as its owner writes it: text, never markup
 
 
+@pytest.mark.task_dialog
 def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     """recipes titled with < " and &: the move dialog's line for private
     tasks, the cards, tooltips, the List field and its line, New list…'s
@@ -386,6 +392,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     assert bob.locator("#x").count() == 0
 
 
+@pytest.mark.task_dialog
 def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
     """A task moved to another space is asked first, in the server's words,
     the space's title as text (an owner's free text, here with < " and &):
@@ -451,6 +458,7 @@ def test_a_move_to_another_space_asks_the_servers_question(bob, wiki):
     assert where("Three") == "recipes/todo" and where("Four") == "recipes/todo"
 
 
+@pytest.mark.task_dialog
 def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
     """Undo after a Save that moved a task to another space moves it back,
     which is a move to another space too: asked first, as the move was."""
@@ -476,6 +484,7 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
     assert where() == "todo"
 
 
+@pytest.mark.task_dialog
 def test_a_title_with_a_lock_is_never_drawn_as_one(bob, wiki):
     """bob's shared space titled "🔒 Team" and his private one titled "👥
     Mine": By list's sections have no drawn sign but the Inbox's lock,

@@ -81,6 +81,7 @@ def test_the_card_names_who_has_it(alice):
     expect(card(alice, "Mine").locator(".task-tags-right > *")).to_have_text(["team", "#work", "@alice"])
 
 
+@pytest.mark.task_dialog
 def test_the_modal_assigns_with_completion(alice):
     new(alice, "Call Sam")
     alice.goto("/tasks?view=open&group=none")
@@ -122,6 +123,7 @@ def test_the_modal_assigns_with_completion(alice):
     expect(modal.locator("#task-edit-history-list li").nth(1)).to_contain_text("Assigned to bob")
 
 
+@pytest.mark.task_dialog
 def test_a_name_that_is_no_user_keeps_the_modal_open(alice):
     new(alice, "Call Sam")
     alice.goto("/tasks?view=open&group=none")
@@ -138,6 +140,7 @@ def test_a_name_that_is_no_user_keeps_the_modal_open(alice):
     wait_for_assignee(alice, "Call Sam", "bob")
 
 
+@pytest.mark.task_dialog
 def test_a_new_task_s_title_assigns(alice):
     """@name in a new task's title: the task is for that user, and the
     Assignee field shows it. A new task starts in the Inbox, which is alice's
@@ -209,6 +212,7 @@ def test_the_name_list_stays_when_the_filter_is_left_and_entered_again(alice, wi
     expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
 
 
+@pytest.mark.task_dialog
 def test_the_filter_takes_names_me_and_none(alice, wiki):
     new(alice, "Mine", assignee="alice")
     new(alice, "Bob's", assignee="bob")
@@ -253,6 +257,7 @@ def test_the_filter_takes_names_me_and_none(alice, wiki):
     expect(alice.locator(".task-item")).to_have_count(3)
 
 
+@pytest.mark.task_dialog
 def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeypatch):
     new(alice, "Bob's", assignee="bob")
     new(alice, "Mine", assignee="alice")
@@ -594,6 +599,7 @@ def test_the_tasks_link_says_that_something_is_new_for_you(alice):
     expect(alice.locator(".top-updates-count")).to_be_hidden()
 
 
+@pytest.mark.task_dialog
 def test_opening_a_task_given_to_you_takes_the_new_away(alice):
     # bob gives alice two tasks. Opening one (its dialog, or its details)
     # takes its "new" away, on the card and on the Tasks link, and its
@@ -733,6 +739,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("2")
 
 
+@pytest.mark.task_dialog
 def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
     """By list with a list the page doesn't know (bob renamed it while
     alice's page was open, docs/spec/tasks.md, Views): its tasks are under
@@ -873,6 +880,7 @@ def test_what_you_gave_to_others_is_one_click_from_my_tasks(alice):
     expect(alice.locator(".tasks-cut [data-group=person]")).to_have_attribute("aria-pressed", "true")
 
 
+@pytest.mark.task_dialog
 def test_a_comment_is_its_authors(alice, new_page):
     """Only its author edits or deletes a comment; its space's owners delete
     any (alice, an admin, owns the main space: admins:owns)."""
@@ -939,6 +947,7 @@ def offers_to_read_only(page, title):
     assert not task(page, title).get("closed_at")   # still among the open ones
 
 
+@pytest.mark.task_dialog
 def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page):
     """bob reads the space garden alone: its list, a page that shows it and
     All tasks offer him its task to read, nothing to change (no New, no
@@ -980,6 +989,7 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page)
 
 
 @pytest.mark.parametrize("crew", [False, True])
+@pytest.mark.task_dialog
 def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(alice, wiki, new_page, monkeypatch, crew):
     """Under everyone:reads bob reads the main space's list team alone and
     is offered its task to read; in the group crew, which writes there, he
@@ -1002,6 +1012,7 @@ def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(al
         expect(bob.get_by_role("menuitem", name=name)).to_be_visible()
 
 
+@pytest.mark.task_dialog
 def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
     """In the space garden bob owns and alice, the admin, only writes: bob
     has Delete for good… on a closed task alice made and × on her comment;
@@ -1027,6 +1038,7 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
         expect(comment.locator("[data-comment-action=edit]")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_the_rights_shown_hang_on_no_body_flag(alice, wiki, new_page):
     """Delete for good… and a comment's ✎ and × are offered by who may, and
     by nothing else on the page: without data-users on the body (a visitor's
@@ -1221,6 +1233,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     assert task(alice, "Kept")["assignee"] == "bob" and task(alice, "Kept")["private"] is False
 
 
+@pytest.mark.task_dialog
 def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shared_list(page, wiki, monkeypatch):
     """The Assignee field of a private task holds its user's name, with no ×;
     someone else's asks for a shared list: the List field is marked, the line
@@ -1383,6 +1396,7 @@ def test_the_bell_is_on_every_page_and_follows_what_is_read(alice):
     expect(alice.locator(".top-updates")).to_be_visible()             # the bell stays
 
 
+@pytest.mark.task_dialog
 def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
     """The Today tab shows the tasks to do now, drawn as the Open tab draws
     its own: as one list, or in sections by person or by list (not by day:
@@ -1430,6 +1444,7 @@ def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
 
 # ── A group's lists ──────────────────────────────────────────────────────────
 
+@pytest.mark.task_dialog
 def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monkeypatch):
     """New list… makes a group's list (For: a group she is in); the heading
     says it, Who sees it… changes it, and Assign…, the Assignee field and the
@@ -1510,6 +1525,7 @@ def test_many_people_are_found_by_typing(page, wiki, monkeypatch):
     wait_for_assignee(page, "Hand me on", "zoe")
 
 
+@pytest.mark.task_dialog
 def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypatch):
     """Out of a group's list into one for everyone: the move dialog's row
     and the edit dialog's line say it, and a drop asks, as sharing a private
@@ -1566,6 +1582,7 @@ def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
     expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t write in this list anymore: it counts as no one’s")
 
 
+@pytest.mark.task_dialog
 def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypatch):
     """A list moved to a group: the task of someone not in it keeps the name,
     struck through, and counts as no one's (the filter's @none, By person's
@@ -1608,6 +1625,7 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
     expect(page.locator(".tasks-unassigned")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     """Follow in a shared task's menu (docs/spec/tasks.md, News on your
     tasks): the task is not yours to do, and what happens on it is in
@@ -1847,6 +1865,7 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     expect(items).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     # bob follows #team from its menu: a task alice adds is news to him, its
     # card says so; he unfollows that task alone from its own menu.
@@ -1943,6 +1962,7 @@ def test_tell_takes_a_name_still_in_the_box(alice):
     expect(alice.locator(".task-undo-toast")).to_have_text(re.compile("Told bob"))
 
 
+@pytest.mark.task_dialog
 def test_tell_on_a_task_starts_a_comment_naming_someone(alice):
     """Tell… in a shared task's menu opens its comment field with @ typed:
     the names are offered, and the comment that names bob tells him."""

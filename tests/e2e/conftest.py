@@ -503,6 +503,8 @@ SURFACES = ["markdown", "visual"]
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "task_dialog: the test opens the task dialog on the Tasks page, so its window "
+                            "is one that keeps it there (page_window)")
     config.addinivalue_line("markers", "both_surfaces(visual_xfail=None, visual_raises=None): run the test on each of the page "
                             "editor's surfaces, markdown and visual (the editor_surface fixture); visual_xfail: "
                             "why the visual run may fail yet (what it waits for), visual_raises: with which exception")
@@ -649,9 +651,20 @@ def team15b_mate(monkeypatch):
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "pat": ("pw", "")})
 
 
+def page_window(request):
+    """The window of page and new_page: DESKTOP, but TABLET for a test marked
+    task_dialog. The Tasks page is to show a task's details beside the list
+    where both fit: from 960px of room, about 1260px of window. Under 960px
+    of window they can't, whatever the sidebar and the padding take or a wiki
+    without lists leaves, so the dialog opens there. A test of the
+    dialog on /tasks is marked; one on a wiki page's embed, which has the
+    dialog at every width, isn't. Nor is one that needs a wide window."""
+    return TABLET if request.node.get_closest_marker("task_dialog") else DESKTOP
+
+
 @pytest.fixture()
-def page(browser, base_url, wiki):
-    ctx, pg = _new_page(browser, base_url)
+def page(browser, base_url, wiki, request):
+    ctx, pg = _new_page(browser, base_url, viewport=page_window(request))
     yield pg
     ctx.close()
     assert pg.js_errors == [], f"uncaught JS errors: {pg.js_errors}"
@@ -660,13 +673,13 @@ def page(browser, base_url, wiki):
 
 
 @pytest.fixture()
-def new_page(browser, base_url, wiki):
+def new_page(browser, base_url, wiki, request):
     """Factory for extra pages with a custom viewport / colour scheme / device
-    (e.g. new_page(**TOUCH_PHONE))."""
+    (e.g. new_page(**TOUCH_PHONE)); without a viewport, page's (page_window)."""
     opened = []
 
     def make(**kwargs):
-        ctx, pg = _new_page(browser, base_url, **kwargs)
+        ctx, pg = _new_page(browser, base_url, **{"viewport": page_window(request), **kwargs})
         opened.append((ctx, pg))
         return pg
 

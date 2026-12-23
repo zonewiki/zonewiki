@@ -1282,6 +1282,7 @@ def day_number(days: int) -> str:
     ("start:+3 #work", 3, rf"Nothing planned for \D*\b{day_number(3)}\b", False),
     ("#work", None, r"^Nothing here\.$", True),
 ])
+@pytest.mark.task_dialog
 def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
     """A filter tab's rules go by the days its words cover (tabDays): what
     it says empty (its day), Plan but on a tab of one day (an undated one
@@ -1485,6 +1486,7 @@ def test_a_cards_list_is_a_link_to_the_list(page, wiki):
     expect(card(page, "Milk").locator(".task-tag-list")).to_have_count(0)   # the list's own view doesn't repeat it
 
 
+@pytest.mark.task_dialog
 def test_tasks_link_shows_my_tasks(page, wiki):
     # The Tasks link opens My tasks, one task app of the signed-in user's
     # tasks (their Inbox, their own lists but one left out, the shared tasks
@@ -2079,6 +2081,7 @@ def test_a_closed_task_is_deleted_for_good_from_its_menu(page, wiki):
     assert page.request.get("/api/tasks/closed").json() == []
 
 
+@pytest.mark.task_dialog
 def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     """Comments stay on the occurrence they were written on; the next one's
     History ends with a link to it."""
@@ -2197,6 +2200,7 @@ def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     assert page.request.get("/api/tasks").json()[0]["description"] == "theirs"
 
 
+@pytest.mark.task_dialog
 def test_ctrl_s_and_ctrl_enter_save_the_task_dialog(page, wiki):
     """Ctrl+S and Ctrl+Enter, typed in the title or the description, save
     the task and close the dialog, as its Save does."""
@@ -2301,6 +2305,7 @@ def test_the_list_field_moves_a_task_to_another_list(page, wiki):
     assert task_by_title(page, "Prune")["tags"] == ["weekly"]
 
 
+@pytest.mark.task_dialog
 def test_the_list_field_makes_a_new_list(page, wiki):
     make_list(page, "chores")
     page.request.post("/api/tasks", data={"title": "Rake"})
@@ -2345,6 +2350,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     expect(page.locator("#task-edit-target")).to_have_text("Adds to the list yard: the main space sees it.")
 
 
+@pytest.mark.task_dialog
 def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -2377,6 +2383,7 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     assert task_by_title(page, "Alice's errand")["private"] is True
 
 
+@pytest.mark.task_dialog
 def test_a_tag_named_as_a_list_is_a_tag(page, wiki):
     # A list is no tag: tagging a task with a list's name leaves it where it
     # is. On the main task list a task that goes into a list stays in view,
@@ -2569,6 +2576,7 @@ def test_quick_add_is_not_applied_when_editing(page, wiki):
     assert task_by_title(page, "Old task tomorrow")["start_date"] is None
 
 
+@pytest.mark.task_dialog
 def test_a_titles_tags_join_the_tags_fields(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -2580,6 +2588,7 @@ def test_a_titles_tags_join_the_tags_fields(page, wiki):
     assert task_by_title(page, "Call Bob")["tags"] == ["home", "work", "phone"]
 
 
+@pytest.mark.task_dialog
 def test_a_title_left_unsaved_says_nothing_of_the_next_task(page, wiki):
     # What a new task's title set is forgotten with it: the fields of the task
     # opened next are its own, and so is its title, whatever words it has.
@@ -3114,6 +3123,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     # (test_selection_bar_moves_tasks_to_a_list). A task of the Inbox has
     # the list as a choice.
     page.keyboard.press("Escape")
+    page.set_viewport_size(TABLET)   # the task dialog's window (page_window in conftest.py)
     open_edit(page, "Bolts")
     expect(page.locator("#task-edit-list option")).to_have_text(["🔒 Inbox", "shop", "New list…"])
 
@@ -3278,6 +3288,7 @@ def closed_titles(page):
     return sorted(t["title"] for t in page.request.get("/api/tasks/closed").json() if t["wont_do"])
 
 
+@pytest.mark.task_dialog
 def test_a_task_is_closed_undone_never_deleted(page, wiki):
     seed_four(page)
     # Nothing offers Delete: not the menu, the selection bar or the edit modal.
@@ -3319,6 +3330,7 @@ def test_a_task_is_closed_undone_never_deleted(page, wiki):
     assert closed_titles(page) == ["Bolts", "Glue", "Nuts"]
 
 
+@pytest.mark.task_dialog
 def test_wont_do_in_the_dialog_drops_what_was_typed(page, wiki):
     """Won't do closes the task undone as it was: what was typed in the
     dialog and not saved is not written."""
@@ -3393,6 +3405,7 @@ def test_new_task_in_a_list_embed_goes_into_the_list(page, wiki):
     assert task_by_title(page, "Bread")["tags"] == []
 
 
+@pytest.mark.task_dialog
 def test_a_cards_list_comes_first_and_marked(page, wiki):
     make_list(page, "groceries")
     page.request.post("/api/tasks", data={"title": "Oat milk", "list": "groceries", "tags": "dairy"})
@@ -3490,6 +3503,7 @@ def test_focus_is_open_filtered(page, wiki):
     expect(page.locator(".tasks-list .plan-subdivider")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_focus_drag_sorts_into_open_order(page, wiki):
     # A shopping list: Open is the shop's order, Focus today's list. A new item
     # added on Focus is sorted in among today's items, and so lands in the
@@ -3752,6 +3766,7 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     expect(page.locator(".today-over-limit")).to_contain_text("(limit: 5)")
 
 
+@pytest.mark.task_dialog
 def test_task_added_on_focus_is_on_top(page, wiki):
     today = date.today().isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today}).json()["id"]
@@ -3767,11 +3782,12 @@ def test_task_added_on_focus_is_on_top(page, wiki):
     assert _by_order(page, "sort_order") == ["Added now", "Alpha", "Bravo"]
 
 
+@pytest.mark.task_dialog
 def test_new_task_is_selected_and_scrolled_into_view(page, wiki):
     today = date.today().isoformat()
     for i in range(30):
         page.request.post("/api/tasks", data={"title": f"Filler {i}", "start_date": today})
-    page.set_viewport_size({"width": 1000, "height": 600})
+    page.set_viewport_size({**TABLET, "height": 600})
     page.goto("/tasks?view=today")
     expect(_focus_titles(page)).to_have_count(30)
     page.locator("#task-add-btn").click()
@@ -3790,6 +3806,7 @@ def _open_titles(page):
       .map(el => el.querySelector('.task-title').textContent)""")
 
 
+@pytest.mark.task_dialog
 def test_open_is_one_list_with_new_tasks_on_top(page, wiki):
     ids = [page.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("Alpha", "Bravo")]
     rank(page, ids)
@@ -3808,6 +3825,7 @@ def test_open_is_one_list_with_new_tasks_on_top(page, wiki):
     expect(page.locator("#task-edit-inbox")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_double_click_on_title_or_notes_opens_modal(page, wiki):
     """The title and the notes open the modal too; nothing is edited in place."""
     page.request.post("/api/tasks", data={"title": "Paint fence", "description": "Two coats."})
@@ -4404,6 +4422,7 @@ def test_keep_checkbox_in_modal(page, wiki):
     wait_for_field(page, "Bread", "keep", False)
 
 
+@pytest.mark.task_dialog
 def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     # With users: a task made in a private list of yours is private (🔒 on
     # the card, in your own task files), and stays so in your Inbox; moved
@@ -4453,6 +4472,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(lists.locator("option").first).to_have_attribute("disabled", "")
 
 
+@pytest.mark.task_dialog
 def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypatch):
     # gifts is alice's private list, but a tag of that name is a tag: the
     # task stays where its list says. In the title, #gifts is the list.
@@ -4662,6 +4682,7 @@ def test_the_list_field_shows_for_a_name_where_there_is_no_list(page, wiki, monk
     assert page.request.get("/api/tasks").json() == []
 
 
+@pytest.mark.task_dialog
 def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
     # What the title's words say shows in the fields as it is typed, and what
     # they showed before once the word is gone; a field changed by hand takes
@@ -4753,6 +4774,7 @@ def test_a_name_typed_before_the_users_are_known_still_counts(page, wiki, monkey
     wait_for_field(page, "Ask about the loan", "assignee", "bob")
 
 
+@pytest.mark.task_dialog
 def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     # alice has a private list task, and bob made the main space's of that
     # name (he doesn't see hers): her own is "private/task", the main
@@ -4798,6 +4820,7 @@ def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     expect(card(page, "Call the bank")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     # bob made it in a shared list: it is shared for good, so alice's private
     # list and her Inbox are off for it. Her own private task can leave its
@@ -4894,6 +4917,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     expect(card(page, "Alice's errand").locator(".task-tag-list")).to_have_text("Private / secret")
 
 
+@pytest.mark.task_dialog
 def test_a_comment_can_be_edited_by_its_author(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -5002,6 +5026,7 @@ def test_checkboxes_in_task_notes(page, wiki):
     expect(checks.nth(0)).not_to_be_checked()
 
 
+@pytest.mark.task_dialog
 def test_notes_and_comments_render_as_on_a_page(page, wiki):
     # The page renderer draws the notes: headings, tables, highlighted code,
     # _italic_ (the formatting bar's), one paragraph for lines in a row.
@@ -5027,6 +5052,7 @@ def test_notes_and_comments_render_as_on_a_page(page, wiki):
     expect(page.locator("#task-edit-comment-list pre code.hljs .hljs-number")).to_have_text("2")
 
 
+@pytest.mark.task_dialog
 def test_a_comment_keeps_its_lines(page, wiki):
     # A comment typed on several lines shows on several lines, on the card
     # (under its time, not on the time's line) and in the dialog.
@@ -5075,6 +5101,7 @@ PASTE = """(url) => {
 }"""
 
 
+@pytest.mark.task_dialog
 def test_title_links(page, wiki):
     # Pasting a URL into the title asks for its name, as in the notes; the
     # card shows [name](url), [[wikilinks]] and bare URLs as links, menus
@@ -5103,6 +5130,7 @@ def test_title_links(page, wiki):
     expect(page.locator(".task-menu")).not_to_contain_text("](")
 
 
+@pytest.mark.task_dialog
 def test_note_checklist_starts_flush_with_the_text(page, wiki):
     # A checklist's boxes sit in the bullet column: the first starts where
     # the notes' text does, an item's text starts where a bullet item's
@@ -5137,6 +5165,7 @@ def test_note_checklist_starts_flush_with_the_text(page, wiki):
                - box_of(preview.locator("p"))["x"]) <= 1
 
 
+@pytest.mark.task_dialog
 def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -5202,6 +5231,7 @@ def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     expect(preview).to_be_hidden()
 
 
+@pytest.mark.task_dialog
 def test_notes_preview_ticks_the_box_the_server_rendered(page, wiki):
     # A "- [ ]" in a comment shows no box: ticking the box after it ticks its line.
     notes = "  Ünterwegs:\n\n<!--\n- [ ] hidden\n-->\n\n- [ ] tent"
@@ -5217,6 +5247,7 @@ def test_notes_preview_ticks_the_box_the_server_rendered(page, wiki):
     assert "- [ ] hidden" in value and re.search(r"- \[x\] tent <!--d:", value)
 
 
+@pytest.mark.task_dialog
 def test_the_preview_of_an_empty_description_says_so(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -5269,6 +5300,7 @@ def test_the_task_form_is_itself_outside_its_dialog(page, wiki):
     expect(save).to_be_hidden()
 
 
+@pytest.mark.task_dialog
 def test_notes_continue_checkbox_list_on_enter(page, wiki):
     # As in the page editor: Enter after a checkbox item starts the next one,
     # Enter on an empty item ends the list.
@@ -5339,6 +5371,7 @@ def test_filter_by_a_day_plans_it(page, wiki):
     expect(card(page, "Undated")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
     tid = page.request.post("/api/tasks", data={"title": "Report"}).json()["id"]
     page.request.put(f"/api/tasks/{tid}", data={"due_date": tomorrow()})
@@ -5364,6 +5397,7 @@ def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
     expect(history.locator("li").last).to_contain_text("Created")
 
 
+@pytest.mark.task_dialog
 def test_history_of_a_task_from_before_the_log(page, wiki):
     # No history field yet: the modal still shows when it was created.
     import json
@@ -5628,6 +5662,7 @@ def test_due_date_does_not_affect_order(page, wiki):
     expect(_focus_titles(page)).to_have_text(["New", "Old, due", "Ranked first", "Ranked second, due"])
 
 
+@pytest.mark.task_dialog
 def test_history_of_a_repeating_task_continues(page, wiki):
     today = date.today().isoformat()
     tid = page.request.post("/api/tasks", data={"title": "Water plants", "rec_type": "daily",
@@ -5828,6 +5863,7 @@ def _pick(page, d: str):
     pick_date(page.locator(".tasks-datepicker"), d)
 
 
+@pytest.mark.task_dialog
 def test_modal_warns_when_start_is_after_due_and_offers_a_fix(page, wiki):
     page.request.post("/api/tasks", data={"title": "Report", "due_date": _day(2)})
     page.goto("/tasks?view=open&group=none")
@@ -5890,6 +5926,7 @@ def test_quick_start_after_the_deadline_asks(page, wiki):
     assert task_by_title(page, "Late task")["due_date"] == _day(-1)
 
 
+@pytest.mark.task_dialog
 def test_comment_paste_of_a_url_asks_for_its_name(page, wiki):
     page.request.post("/api/tasks", data={"title": "Link in comment"})
     page.goto("/tasks?view=open&group=none")
@@ -5906,6 +5943,7 @@ def test_comment_paste_of_a_url_asks_for_its_name(page, wiki):
     expect(modal.locator(".task-comment-list li .task-comment-text a")).to_have_text(["the RFC"])
 
 
+@pytest.mark.task_dialog
 def test_comments_in_edit_modal(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plan on-call"})
     page.goto("/tasks?view=open&group=none")
@@ -6002,6 +6040,7 @@ def test_comments_in_edit_modal(page, wiki):
     assert len(task_by_title(page, "Plan on-call")["comments"]) == 2
 
 
+@pytest.mark.task_dialog
 def test_comment_of_several_lines(page, wiki):
     # A comment is markdown, as the notes are: paragraphs, lists, code.
     page.request.post("/api/tasks", data={"title": "Paint the fence"})
@@ -6049,6 +6088,7 @@ def test_comment_of_several_lines(page, wiki):
     assert box_of(text)["y"] >= box_of(when)["y"] + box_of(when)["height"] - 1
 
 
+@pytest.mark.task_dialog
 def test_comment_in_its_field_is_saved_with_the_task(page, wiki):
     # Save with a comment still in its field: the comment is not lost.
     page.request.post("/api/tasks", data={"title": "Call Bob"})
@@ -6063,6 +6103,7 @@ def test_comment_in_its_field_is_saved_with_the_task(page, wiki):
     wait_until(page, lambda: [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"])
 
 
+@pytest.mark.task_dialog
 def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     # Save saves the comment in its field first; refused, nothing is lost.
     page.request.post("/api/tasks", data={"title": "Call Bob"})
@@ -6092,6 +6133,7 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
 
 @pytest.mark.parametrize("answer", ["none", "a page"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
+@pytest.mark.task_dialog
 def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by, answer):
     """The comment's request gets no answer (the network gone), or a page
     that isn't the task (a proxy's): a notice says so, the field is
@@ -6125,6 +6167,7 @@ def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by, answer
     assert [c["text"] for c in task_by_title(page, "Call Bob again" if by == "Save" else "Call Bob")["comments"]] == ["Called"]
 
 
+@pytest.mark.task_dialog
 def test_a_comment_delete_with_no_answer_says_not_deleted(page, wiki):
     """× gets no answer: the notice says the comment wasn't deleted (not
     "saved"), and the comment stays in the list; once there is an answer,
@@ -6150,6 +6193,7 @@ def test_a_comment_delete_with_no_answer_says_not_deleted(page, wiki):
 
 
 @pytest.mark.parametrize("what", ["Add", "Delete"])
+@pytest.mark.task_dialog
 def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
     """The session gone, a comment's write is sent to the sign-in page:
     the notice says to sign in, the text stays in its enabled field (a
@@ -6202,6 +6246,7 @@ def _tab_stops(page, modal, limit=30):
     return stops
 
 
+@pytest.mark.task_dialog
 def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wiki):
     # Not through Edit | Preview, the formatting bar, Write a comment…, a
     # comment's ✎ and ×, links in comments, or History.
@@ -6251,6 +6296,7 @@ def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wik
     expect(comment.locator).to_be_hidden()
 
 
+@pytest.mark.task_dialog
 def test_repeat_stays_where_it_is_when_a_repeat_is_chosen(page, wiki):
     # Repeat has a line of its own under the dates: choosing a repeat adds
     # Every and From done beside it and moves nothing (it used to open on the
@@ -6273,6 +6319,7 @@ def test_repeat_stays_where_it_is_when_a_repeat_is_chosen(page, wiki):
     assert abs(box(every)["y"] - after["y"]) < 1 and box(every)["x"] > after["x"]   # beside it, on its line
 
 
+@pytest.mark.task_dialog
 def test_description_is_close_to_the_title(page, wiki):
     # "Description" is about as far under the title's field (and, on a new
     # task, the line saying where it goes) as "Tags" is under the description.
@@ -6293,6 +6340,7 @@ def test_description_is_close_to_the_title(page, wiki):
     assert 0 < top("label[for=task-edit-desc]") - bottom("#task-edit-title") <= tags_gap + 6
 
 
+@pytest.mark.task_dialog
 def test_the_dialog_shows_rare_fields_when_set_or_asked_for(page, wiki):
     # Repeat, Days before due and Keep after done are no part of a plain
     # task's dialog: the line under the fields offers them.
@@ -6349,6 +6397,7 @@ def test_the_dialog_shows_rare_fields_when_set_or_asked_for(page, wiki):
     expect(modal.locator("#task-edit-rec-note")).to_have_text("To repeat, a task needs a due or start date.")
 
 
+@pytest.mark.task_dialog
 def test_from_done_is_saved_and_shown_again(page, wiki):
     # From done, in a repeating task's dialog: the next one is counted from
     # the day it is done, not from its date.
@@ -6366,6 +6415,7 @@ def test_from_done_is_saved_and_shown_again(page, wiki):
         wait_until(page, lambda: repeats_from() == stored)
 
 
+@pytest.mark.task_dialog
 def test_a_date_set_by_days_or_the_fix_takes_its_word_out_of_the_title(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -6388,6 +6438,7 @@ def test_a_date_set_by_days_or_the_fix_takes_its_word_out_of_the_title(page, wik
     expect(due).to_have_value(_day(6))
 
 
+@pytest.mark.task_dialog
 def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
@@ -6434,6 +6485,7 @@ def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     assert box_of(notes.locator)["height"] > empty["height"] + 50
 
 
+@pytest.mark.task_dialog
 def test_importance_shows_before_the_title_and_is_set_four_ways(page, wiki):
     page.request.post("/api/tasks", data={"title": "Tax return", "importance": "high"})
     page.request.post("/api/tasks", data={"title": "Sort photos", "importance": "low"})
@@ -6515,6 +6567,7 @@ def test_importance_has_an_undo(page, wiki):
     wait_for_field(page, "Water plants", "importance", "high")
 
 
+@pytest.mark.task_dialog
 def test_importance_in_quick_add_and_the_filter(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plain one"})
     page.goto("/tasks?view=open&group=none")
@@ -6539,6 +6592,7 @@ def test_importance_in_quick_add_and_the_filter(page, wiki):
     expect(page.locator(".task-item")).to_have_count(3)
 
 
+@pytest.mark.task_dialog
 def test_new_task_has_no_comments_field(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator(".tasks-app").get_by_role("button", name="New task").click()
@@ -6765,6 +6819,7 @@ def _expand_setup(page):
     page.goto("/tasks?view=open&group=none")
 
 
+@pytest.mark.task_dialog
 def test_line_selecting_shows_the_title_details_on_request(page, wiki):
     # Selecting a task shows its whole title (wrapped), not its
     # notes; → (or 📝) opens them, ← closes them; Enter opens the modal.
@@ -6917,6 +6972,7 @@ def test_nothing_moves_under_a_pressed_button(page, wiki):
         "open while held": True, "moved while held": False, "reorders": [], "titles": True}
 
 
+@pytest.mark.task_dialog
 def test_line_double_click_below_expanded_opens_that_card(page, wiki):
     # A press on the card below the open one doesn't close that one at
     # once (which would pull the card up under the pointer): the
@@ -6987,6 +7043,7 @@ def test_line_double_click_below_expanded_opens_that_card(page, wiki):
     expect(below).not_to_have_class(DETAILS)
 
 
+@pytest.mark.task_dialog
 def test_line_task_with_nothing_more_stays_a_line(page, wiki):
     # A title that fits: selecting it changes nothing (no "expanded" card a
     # few pixels taller), notes or not; Enter opens it.
@@ -7021,6 +7078,7 @@ def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
     expect(phone.locator(".task-edit-modal[open]")).to_be_visible()
 
 
+@pytest.mark.task_dialog
 def test_full_cards_enter_opens_the_modal_at_once(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plain"})
     page.goto("/tasks?view=open&group=none")
@@ -7059,6 +7117,7 @@ def test_line_tap_expands_then_opens(new_page, wiki):
     expect(phone.locator(".task-edit-modal[open]")).to_be_visible()
 
 
+@pytest.mark.task_dialog
 def test_tasks_keys_work_right_after_the_modal_closes(page, wiki):
     # Regression: focus stayed on the closed modal's title field, so j/k,
     # Enter and Esc did nothing until a click somewhere.
@@ -7259,6 +7318,7 @@ def test_open_task_sets_its_details_apart(page, wiki):
     assert box_of(passport)["y"] + box_of(passport)["height"] - (c["y"] + c["height"]) >= 8
 
 
+@pytest.mark.task_dialog
 def test_comments_are_the_edit_modals_last_section(page, wiki):
     # After every field of the task, under a line; Save and Cancel stay at
     # the dialog's bottom edge however many comments there are.
@@ -7289,6 +7349,7 @@ def test_comments_are_the_edit_modals_last_section(page, wiki):
     expect(save).to_be_in_viewport()
 
 
+@pytest.mark.task_dialog
 def test_expanded_task_shows_its_latest_comments(page, wiki):
     tid = page.request.post("/api/tasks", data={"title": "Renew passport"}).json()["id"]
     for text in ("Photos done", "Form printed", "Appointment Tue", "Paid the fee"):
@@ -7617,6 +7678,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(page.locator(".tasks-app")).to_have_count(1)
 
 
+@pytest.mark.task_dialog
 def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     """A list's ⋯ menu pins it for you, moves its pill first, unpins it. A
     pin is a pill and no more: it says nothing about where a new task goes."""

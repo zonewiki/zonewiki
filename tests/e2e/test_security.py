@@ -4,6 +4,7 @@ Zonewiki's own scripts keep working."""
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from tests import layout
@@ -256,6 +257,7 @@ def test_a_tasks_title_is_text_in_a_plan_headers_menu(page, wiki):
     expect(page.locator("#evil3")).to_have_count(0)
 
 
+@pytest.mark.task_dialog
 def test_who_did_what_is_text_in_a_tasks_history_and_comments(page, wiki):
     # The names in a task's history and on its comments, written by hand,
     # show as text in its dialog (public/js/taskcomments.js).
