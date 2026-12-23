@@ -326,9 +326,15 @@ func gitRefuses(t *testing.T, cn *Tasks, refuse func(store.Landing) bool) {
 	t.Cleanup(func() { cn.Steps = nil })
 }
 
-func headSHA(t *testing.T, cn *Tasks) string {
+// headSHA: storetest.HeadSHA of each store key named, joined: it differs
+// once a write landed in any of them.
+func headSHA(t *testing.T, cn *Tasks, key string, more ...string) string {
 	t.Helper()
-	return storetest.HeadSHA(t, cn.Store, "main")
+	heads := storetest.HeadSHA(t, cn.Store, key)
+	for _, k := range more {
+		heads += " " + storetest.HeadSHA(t, cn.Store, k)
+	}
+	return heads
 }
 
 // importOpContent: a content with git and users: alice in the group dev,

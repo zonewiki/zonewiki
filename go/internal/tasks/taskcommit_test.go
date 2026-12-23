@@ -26,7 +26,7 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
-	head := headSHA(t, cn)
+	head := headSHA(t, cn, "main")
 	refuseCommits(t, cn)
 	data := jsonobj.Obj{}
 	data.Set("title", "second")
@@ -38,7 +38,7 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	if task == nil || openByID(cn, "alice")[task.ID] == nil {
 		t.Errorf("the task isn't written: %v", task)
 	}
-	if headSHA(t, cn) != head || len(must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))) == 0 {
+	if headSHA(t, cn, "main") != head || len(must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))) == 0 {
 		t.Errorf("committed, or not in the Uncommitted list: %v", must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})))
 	}
 }
@@ -101,7 +101,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	if err == nil || !pagefiles.WrittenAnyway(err) || task == nil {
 		t.Fatalf("the rejected write: %v", err)
 	}
-	head := headSHA(t, cn)
+	head := headSHA(t, cn, "main")
 	fix := jsonobj.Obj{}
 	fix.Set("title", "clean")
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, fix, ""); err != nil {
@@ -125,7 +125,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	_, file := catchUpLeftover(t, ph, cn)
 	refuseCommits(t, cn)
-	head := headSHA(t, cn)
+	head := headSHA(t, cn, "main")
 	data := jsonobj.Obj{}
 	data.Set("title", "third")
 	data.Set("list", "team")
@@ -133,7 +133,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	if err == nil || !pagefiles.WrittenAnyway(err) || third == nil || openByID(cn, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
-	if headSHA(t, cn) != head || draftWriterOf(cn, file) != "bob" {
+	if headSHA(t, cn, "main") != head || draftWriterOf(cn, file) != "bob" {
 		t.Errorf("committed, or the draft is %q's", draftWriterOf(cn, file))
 	}
 }
@@ -148,7 +148,7 @@ func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
 	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-qam", "by hand"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	head := headSHA(t, cn)
+	head := headSHA(t, cn, "main")
 	newTestTask(t, ph, cn, "bob", "third", false)
 	if got := catchUpCommit(cn, "HEAD~1"); strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-parse", "HEAD~1").Stdout) != head {
 		t.Errorf("a commit before the write's own: %q", got)
@@ -166,7 +166,7 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	catchUpLeftover(t, ph, cn)
-	head := headSHA(t, cn)
+	head := headSHA(t, cn, "main")
 	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", "", "")
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)

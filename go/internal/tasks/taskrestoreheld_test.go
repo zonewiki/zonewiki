@@ -12,7 +12,7 @@ import (
 // put back, nothing committed.
 func TestARestoreOrImportRefusesAnotherWikisLock(t *testing.T) {
 	cn, other := importOpContent(t), importOpContent(t)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "~/alice/home")
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
 	theirs := sharedtest.HoldPages(t, other)
@@ -22,7 +22,7 @@ func TestARestoreOrImportRefusesAnotherWikisLock(t *testing.T) {
 	if got, err := cn.ImportTasksOp(theirs, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); err == nil || got.IDs != nil {
 		t.Errorf("the import: %v, %v", got.IDs, err)
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "~/alice/home") != sha {
 		t.Error("a refused restore or import committed")
 	}
 }
@@ -33,7 +33,7 @@ func TestListOpsRefuseAnotherWikisLock(t *testing.T) {
 	cn, other := importOpContent(t), importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main")
 	alice := access.AsUser("alice")
 	theirs := sharedtest.HoldPages(t, other)
 	if _, err := cn.CreateListOp(theirs, alice, "market", false, false, "", ""); err == nil {
@@ -55,7 +55,7 @@ func TestListOpsRefuseAnotherWikisLock(t *testing.T) {
 	if err == nil {
 		t.Error("a list deleted under another wiki's lock")
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "main") != sha {
 		t.Error("a refused list op committed")
 	}
 }

@@ -101,14 +101,14 @@ func TestReorderMineWritesNothingTheMovesRefuse(t *testing.T) {
 	b := newTestTask(t, ph, cn, "alice", "B", true).ID
 	x := newTestTask(t, ph, cn, "bob", "X", true).ID
 	y := newTestTask(t, ph, cn, "bob", "Y", true).ID
-	head, aliceOrder := headSHA(t, cn), cn.MineOrder(alice)
+	head, aliceOrder := headSHA(t, cn, "~/alice/home"), cn.MineOrder(alice)
 	stop := errors.New("no such move")
 	var given []string
 	err := cn.ReorderMine(alice, "Reorder My tasks", func(order []string) ([]tasksyntax.TaskMove, error) {
 		given = order
 		return nil, stop
 	})
-	if !errors.Is(err, stop) || !slices.Equal(given, aliceOrder) || headSHA(t, cn) != head {
+	if !errors.Is(err, stop) || !slices.Equal(given, aliceOrder) || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("refused by its moves: %v, given %q (shown %q)", err, given, aliceOrder)
 	}
 	if err := cn.ReorderMine(bob, "Reorder My tasks", func(order []string) ([]tasksyntax.TaskMove, error) {
@@ -150,7 +150,7 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 		t.Fatal(err)
 	}
 	newTestTask(t, ph, cn, "alice", "In dev", false, "list", "dev/devboard")
-	head, lists := headSHA(t, cn), len(cn.TaskLists(alice))
+	head, lists := headSHA(t, cn, "main", "dev", "~/alice/home"), len(cn.TaskLists(alice))
 	if err := cn.CheckListDelete(alice, "board", "", false); err != nil {
 		t.Errorf("alice's empty list: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 	if err := cn.CheckListDelete(alice, "dev/devboard", "board", false); !errors.As(err, &ask) {
 		t.Errorf("dev's tasks into the main space aren't asked first: %v", err)
 	}
-	if headSHA(t, cn) != head || len(cn.TaskLists(alice)) != lists {
+	if headSHA(t, cn, "main", "dev", "~/alice/home") != head || len(cn.TaskLists(alice)) != lists {
 		t.Error("a check wrote")
 	}
 }

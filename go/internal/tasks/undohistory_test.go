@@ -17,7 +17,7 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main")
 	rel := undoHistoryTaskFile(t, cn, sha, "first")
 	if at, err := cn.undoOrder("main"); err != nil || len(at) == 0 || at[storage.VersionAt{Store: "main", ID: storage.Version(sha)}] != 0 {
 		t.Fatalf("%v %v", at, err)

@@ -37,7 +37,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
 	shared, own := cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
-	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, cn)
+	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, cn, "main", "~/alice/home")
 	if _, err := os.Stat(own); err == nil {
 		ownBefore = fileText(t, own)
 	}
@@ -75,7 +75,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if _, err := os.Stat(own); err == nil {
 		ownAfter = fileText(t, own)
 	}
-	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, cn) != sha {
+	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, cn, "main", "~/alice/home") != sha {
 		t.Error("planning the import wrote something")
 	}
 }
@@ -107,7 +107,7 @@ func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 	snap := func(id string) []json.RawMessage {
 		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 	}
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main")
 	there, errThere := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(milk.ID))
 	fresh, errFresh := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(tasklogic.UUID4()))
 	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
@@ -117,7 +117,7 @@ func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 	if err != nil || len(restored) != 0 {
 		t.Errorf("a restore of a task that is there: %v, %v", restored, err)
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "main") != sha {
 		t.Error("a restore that put nothing back committed")
 	}
 }
@@ -127,7 +127,7 @@ func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 // writes anything.
 func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	cn := importOpContent(t)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main", "~/alice/home", "~/vera/home")
 	notAFile := json.RawMessage(`"no tasks"`)
 	vera := access.AsUser("vera")
 	want := cn.MayWriteTasks(vera)
@@ -139,7 +139,7 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	if _, err := cn.ImportTasksOp(ph, access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
 		t.Errorf("an import of no export: %v", err)
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "main", "~/alice/home", "~/vera/home") != sha {
 		t.Error("a refused import committed")
 	}
 }
@@ -152,7 +152,7 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "bob", "His own", true) // bob's store made by its first write
 	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), "not JSON")
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "~/alice/home")
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
 	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
@@ -161,7 +161,7 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	if got, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || got.IDs != nil {
 		t.Errorf("the import: %v, %v", got.IDs, err)
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "~/alice/home") != sha {
 		t.Error("a refused restore or import committed")
 	}
 }
@@ -174,7 +174,7 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main")
 	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
 		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
 		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
@@ -200,7 +200,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "main")
 	got, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(got.IDs) != 2 || got.Skipped != 0 || got.Unassigned != 1 {
 		t.Fatalf("import: %+v, %v", got, err)
@@ -228,7 +228,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 // of the space garden, and nothing is written.
 func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
-	sha := headSHA(t, cn)
+	sha := headSHA(t, cn, "garden")
 	file := json.RawMessage(`[{"title": "Weed", "space": "garden"}]`)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
@@ -237,7 +237,7 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || got.IDs != nil {
 		t.Errorf("frank's import into garden: %v, %v (want %v)", got.IDs, err, want)
 	}
-	if headSHA(t, cn) != sha {
+	if headSHA(t, cn, "garden") != sha {
 		t.Error("a refused import committed")
 	}
 	// bob, who writes in garden, may.
@@ -252,6 +252,7 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 // refused the same, not skipped: frank learns nothing of garden's ids.
 func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
+	storetest.GitOn(t, cn.Store, "~/frank/home") // a repository to ask
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
 	if want == nil {
@@ -260,12 +261,12 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	refused := func(what string, file json.RawMessage) {
 		t.Helper()
-		sha := headSHA(t, cn)
+		sha := headSHA(t, cn, "garden", "~/frank/home")
 		got, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
 		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || got.IDs != nil || got.Skipped != 0 {
 			t.Errorf("%s: %v, %d skipped, %v (want %v)", what, got.IDs, got.Skipped, err, want)
 		}
-		if headSHA(t, cn) != sha {
+		if headSHA(t, cn, "garden", "~/frank/home") != sha {
 			t.Errorf("%s: a refused import committed", what)
 		}
 	}

@@ -31,14 +31,14 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	if got := openByID(cn, "alice")[id].Description; got != d {
 		t.Errorf("as written:\n%s", got)
 	}
-	head := headSHA(t, cn)
-	if task, err := cn.ToggleNoteCheck(alice, id, 7); err != nil || task.Description != d || headSHA(t, cn) != head {
-		t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn) != head)
+	head := headSHA(t, cn, "~/alice/home")
+	if task, err := cn.ToggleNoteCheck(alice, id, 7); err != nil || task.Description != d || headSHA(t, cn, "~/alice/home") != head {
+		t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
 	}
 	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0); err == nil {
 		t.Error("bob ticks a box of alice's private task")
 	}
-	if got := openByID(cn, "alice")[id].Description; got != d || headSHA(t, cn) != head {
+	if got := openByID(cn, "alice")[id].Description; got != d || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("after bob:\n%s", got)
 	}
 	task, err = cn.ToggleNoteCheck(alice, id, 1)

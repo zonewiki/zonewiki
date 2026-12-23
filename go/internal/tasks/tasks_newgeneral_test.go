@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -141,7 +142,8 @@ func newGeneralReadOnly(name string) access.Asker {
 func TestANewTaskMakesNoOtherList(t *testing.T) {
 	t.Parallel()
 	cn := newGeneralContent(t)
-	before := headSHA(t, cn)
+	storetest.GitOn(t, cn.Store, "ops", "dev", "~/bob/home") // each a repository to ask
+	before := headSHA(t, cn, "garden", "ops", "dev", "~/bob/home")
 	for _, c := range []struct{ user, ref string }{
 		{"frank", "garden/general"}, {"bob", "garden/plans"}, {"bob", "private/general"},
 		{"bob", "dev/general"}, {"frank", "nowhere/general"},
@@ -161,7 +163,7 @@ func TestANewTaskMakesNoOtherList(t *testing.T) {
 			t.Errorf("%s's lists: %+v", o, got)
 		}
 	}
-	if after := headSHA(t, cn); after != before {
+	if after := headSHA(t, cn, "garden", "ops", "dev", "~/bob/home"); after != before {
 		t.Error("something was committed")
 	}
 }
