@@ -112,44 +112,17 @@ func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (strin
 }
 
 // pageInPlace: the folders of the page kept at pageRel below the top of
-// p's folder under the layout l, the one its uploads' folder is in (main's
-// for everyone's and the guide's); ok false where pageRel is no page's clean path, isn't in
-// that folder, or p keeps no uploads a page may link to (no one's; a
-// task's, where no page is).
+// p's folder (Folder), the one its uploads' folder is in (main's for
+// everyone's and the guide's); ok false where pageRel is no page's clean
+// path, isn't in that folder, as spelled (MAIN/x is in none), or p has no
+// folder (no one's; a task's, where no page is).
 func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, bool) {
-	dirs, ok := pageDirs(pageRel)
-	switch {
-	case !ok:
-		return nil, false
-	case p.WikiGuide():
-		p = place.Everyone() // the guide's uploads are the main space's (UploadPlace)
-	case !p.Shared() && !p.Personal() && !p.ForMembers():
-		return nil, false // no one's, a task's: no page links to their uploads
-	}
-	uploads, ok := l.Uploads(p)
-	top, isFolder := strings.CutSuffix("/"+uploads, "/_assets")
-	top = strings.TrimPrefix(top, "/")
-	if !ok || !isFolder {
+	dirs, clean := pageDirs(pageRel)
+	top, kept := l.Folder(p)
+	if !clean || !kept || !strings.HasPrefix(pageRel, top+"/") {
 		return nil, false
 	}
-	return belowTop(l, top, pageRel, dirs)
-}
-
-// belowTop: dirs, the folders of the page at pageRel, below the place's
-// folder top; false where the page is not below it or in no
-// store the layout reads (StoreOf: under SpaceStores a store's name only
-// as spelled, so MAIN/x or Dev/x is in none).
-func belowTop(l place.StoreLayout, top, pageRel string, dirs []string) ([]string, bool) {
-	topParts := strings.Split(top, "/")
-	if _, _, ok := place.StoreOf(l, pageRel); !ok || len(dirs) < len(topParts) {
-		return nil, false
-	}
-	for i, t := range topParts {
-		if !strings.EqualFold(dirs[i], t) {
-			return nil, false
-		}
-	}
-	return dirs[len(topParts):], true
+	return dirs[strings.Count(top, "/")+1:], true
 }
 
 // pageDirs: the folders pageRel, a page's path in the wiki, lies in; ok

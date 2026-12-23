@@ -15,7 +15,7 @@ var spaceFoldersJSON []byte
 
 // Every row of testdata/spacefolders.json is what LinkedFolder answers of
 // the rel's place, in a wiki with dev and alice's journal (the column
-// spaces; one, the old layout's, is read by nothing any more).
+// spaces).
 func TestSpaceFoldersTable(t *testing.T) {
 	var table struct {
 		Rows []struct {

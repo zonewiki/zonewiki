@@ -424,8 +424,7 @@ func writeJSONDurable(path string, v any) error {
 // logged and left as it is (one line each: errLogged's are logged
 // already). Called before anything else lands, under the page writes'
 // lock and then the task files' (the caller's: no sequence lands
-// meanwhile). Under OneStore it isn't called: no sequence is ever
-// written there. An error, nothing finished, where the folder is there
+// meanwhile). An error, nothing finished, where the folder is there
 // and can't be listed: never read as "no intent", which would leave a
 // loss pending unsaid (the start stops on it).
 func (st *Store) FinishSequences(ctx context.Context) error {

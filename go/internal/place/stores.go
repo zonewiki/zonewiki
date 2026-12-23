@@ -1,5 +1,4 @@
-// The stores a wiki is kept in: which one holds a wiki rel, under the
-// layout of the time (one store for the whole wiki, or one per space).
+// The stores a wiki is kept in: which one holds a wiki rel.
 
 package place
 
@@ -17,50 +16,38 @@ import (
 type StoreLayout int
 
 const (
-	// OneStore: every rel is in the one store "" (a wiki in a format
-	// before the repository per space).
-	OneStore StoreLayout = iota
 	// SpaceStores: one store per space, a rel's first names say which:
 	// "~", a user's name and a private space's name, or a made space's
 	// name (or "main"), each followed by the rel inside it. The paths of
 	// a wiki kept whole in one store too (SQLite's: KeptWholeOf).
-	SpaceStores
+	SpaceStores StoreLayout = iota
 )
 
-// StoreOf: the store a wiki rel is kept in under l (its key, a space's
-// folder as written, "" the one store of OneStore), and the rel inside
-// it; false where it is no one's: under SpaceStores a rel at the top,
-// in no space's folder (spaces is reserved, a name no space may have
-// is none), or that is a space's folder itself; under a layout it
-// doesn't know, every rel. Read from the rel's
+// StoreOf: the store a wiki rel is kept in (its key, a space's folder
+// as written), and the rel inside it; false where it is no one's: a rel at
+// the top, in no space's folder (spaces is reserved, a name no space may
+// have is none), or that is a space's folder itself. Read from the rel's
 // names alone, as spelled: whether such a space exists is the router's
 // question, never place's.
 func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
-	switch l {
-	case OneStore:
-		return "", rel, true
-	case SpaceStores:
-		first, rest, _ := strings.Cut(rel, "/")
-		if first == UserMark {
-			user, rest, _ := strings.Cut(rest, "/")
-			name, inner, _ := strings.Cut(rest, "/")
-			if !UserNameRE.MatchString(user) || !PrivateSpaceName(name) || inner == "" {
-				return "", "", false
-			}
-			return UserMark + "/" + user + "/" + name, inner, true
-		}
-		if first == SpacesDir || first != MainSpaceName && !SpaceName(first) || rest == "" {
+	first, rest, _ := strings.Cut(rel, "/")
+	if first == UserMark {
+		user, rest, _ := strings.Cut(rest, "/")
+		name, inner, _ := strings.Cut(rest, "/")
+		if !UserNameRE.MatchString(user) || !PrivateSpaceName(name) || inner == "" {
 			return "", "", false
 		}
-		return first, rest, true
+		return UserMark + "/" + user + "/" + name, inner, true
 	}
-	return "", "", false
+	if first == SpacesDir || first != MainSpaceName && !SpaceName(first) || rest == "" {
+		return "", "", false
+	}
+	return first, rest, true
 }
 
-// KeptWholeOf: StoreOf for a wiki kept whole in one store on l's paths
-// (SQLite's, on SpaceStores' paths): the one store "" and the rel itself,
-// where StoreOf gives the rel a store; false where it is no one's under
-// l, as there. The paths are l's, the store one: a space's folder says
+// KeptWholeOf: StoreOf for a wiki kept whole in one store (SQLite's): the
+// one store "" and the rel itself, where StoreOf gives the rel a store;
+// false where it is no one's, as there. A space's folder says
 // who sees a page, not where it is kept.
 func KeptWholeOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 	if _, _, ok := StoreOf(l, rel); !ok {
@@ -75,21 +62,18 @@ func KeptWholeOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 const StoreIgnoreFile = ".gitignore"
 
 // StoreKeeps: rel is a file the store holding it keeps for itself, no
-// content of the space whose store it is: under SpaceStores the
-// StoreIgnoreFile at a store's top (made with its history: store's
-// GitSetup); under OneStore none, the wiki's top being no space's
-// folder that could end.
+// content of the space whose store it is: the StoreIgnoreFile at a
+// store's top (made with its history: store's GitSetup).
 func StoreKeeps(l StoreLayout, rel string) bool {
 	_, inner, ok := StoreOf(l, rel)
-	return ok && l == SpaceStores && inner == StoreIgnoreFile
+	return ok && inner == StoreIgnoreFile
 }
 
 // StoreFolder: the folder of the store key under the wiki's data folder
 // ("" for the one store ""): the prefix of every rel kept in it.
 func StoreFolder(key string) string { return key }
 
-// Slug: the rel a page's typed name says under l (a slug kept as it is):
-// under OneStore its slug (mdtext.ToSlug); under SpaceStores the space's
+// Slug: the rel a page's typed name says (a slug kept as it is): the space's
 // key as written (StoreOf) followed by the rest slugged, so the "~" of a
 // private space's key stays (design-6b, Facts), and the whole slugged
 // where its names are no space's; a space's key alone (a folder) or
@@ -99,45 +83,41 @@ func StoreFolder(key string) string { return key }
 // names (alice/home/x); so is one with a part "." or ".." (climbs), never
 // slugged into another page's name (ops/../dev/diary as ops/dev/diary).
 func (l StoreLayout) Slug(name string) string {
-	if l.climbs(name) {
+	if climbs(name) {
 		return ""
 	}
-	if l == SpaceStores {
-		name = strings.TrimSpace(name)
-		if key, inner, ok := StoreOf(l, strings.TrimRight(name, "/")+"/."); ok {
-			if s := mdtext.ToSlug(inner); s != "" {
-				return key + "/" + s
-			}
-			return key
+	name = strings.TrimSpace(name)
+	if key, inner, ok := StoreOf(l, strings.TrimRight(name, "/")+"/."); ok {
+		if s := mdtext.ToSlug(inner); s != "" {
+			return key + "/" + s
 		}
-		if strings.HasPrefix(name, UserMark) {
-			return ""
-		}
+		return key
+	}
+	if strings.HasPrefix(name, UserMark) {
+		return ""
 	}
 	return mdtext.ToSlug(name)
 }
 
-// climbs: under SpaceStores, a part of the typed name (spaces trimmed)
-// is "." or "..", which Slug refuses rather than drop (ToSlug's way: a
-// typed ops/../dev/diary would land as ops/dev/diary, another page);
-// under OneStore false, its slugs as released.
-func (l StoreLayout) climbs(name string) bool {
-	return l == SpaceStores && slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool {
+// climbs: a part of the typed name (spaces trimmed) is "." or "..", which
+// Slug refuses rather than drop (ToSlug's way: a typed ops/../dev/diary
+// would land as ops/dev/diary, another page).
+func climbs(name string) bool {
+	return slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool {
 		part = strings.TrimSpace(part)
 		return part == "." || part == ".."
 	})
 }
 
-// PromotedSlug: where a note moved into the wiki goes under l, folder/name
-// with date_ before the name where the date is kept (mdtext.PromotedSlug,
-// its answer under OneStore); under SpaceStores the folder's space key
-// stays as written (Slug), and no folder is the main space's (MainFolder),
-// the wiki's top there. "" where the name slugs to nothing. Its twin is
+// PromotedSlug: where a note moved into the wiki goes, folder/name with
+// date_ before the name where the date is kept (mdtext.PromotedSlug); the
+// folder's space key stays as written (Slug), and no folder is the main
+// space's (MainFolder). "" where the name slugs to nothing. Its twin is
 // promotedSlug in public/js/mdtext.js.
 func (l StoreLayout) PromotedSlug(folder, name, date string) string {
 	inner := mdtext.PromotedSlug("", name, date)
-	if l != SpaceStores || inner == "" {
-		return mdtext.PromotedSlug(folder, name, date)
+	if inner == "" {
+		return ""
 	}
 	if strings.Trim(folder, " /") == "" {
 		folder = l.MainFolder()
@@ -153,7 +133,7 @@ type StoreWord struct {
 	Rel   string // the rel its path reads as: case folded, "%2F" and "\\" as "/", without "spaces/" or a last "/"
 }
 
-// StoreWords: the words of text that are rels of a store of l, each with
+// StoreWords: the words of text that are rels of a store, each with
 // its store key, in the order they start. Read by spelling alone, so a
 // text over-names a store, never under; a caller that hides names must
 // be as safe: it shows a word only where its store exists and the reader
@@ -179,16 +159,13 @@ type StoreWord struct {
 // means a path is not asked). A store's key alone is a word of it
 // ("~/alice/secret", "dev/"), but a space's name without a slash is not
 // ("dev": that is any word), nor one with spaces around its slash
-// ("dev / plan", which privateNameRE doesn't read either). The old
+// ("dev / plan"). The old
 // spelling under "spaces/" names the same store ("spaces/dev/x",
 // "spaces/~/alice/home"); "%2F" and a backslash are read as "/".
 // Look-alikes are not read: letters that fold to no ASCII letter (a
 // fullwidth "～" or "ｄ"), other slashes ("／", "∕", "⁄"), "&#47;" and
-// "%252F". Under OneStore there are none: the one store "" is no word's.
+// "%252F".
 func (l StoreLayout) StoreWords(text string) []StoreWord {
-	if l != SpaceStores {
-		return nil
-	}
 	var found []StoreWord
 	prev := ' '
 	for i, r := range text {
@@ -203,7 +180,7 @@ func (l StoreLayout) StoreWords(text string) []StoreWord {
 }
 
 // storeWordAt: the length of the word of StoreWords that starts at at in
-// text, the key of its store under SpaceStores and the rel it reads as;
+// text, the key of its store and the rel it reads as;
 // false where it is no store's rel.
 func storeWordAt(text string, at int) (n int, key, rel string, ok bool) {
 	path := text[at : at+storePathLen(text[at:])]
@@ -243,8 +220,7 @@ func storePathLen(text string) int {
 // own is that path read from within ("alice/home/x" and "home/x" of
 // "~/alice/home/x", "dev/plan" of "main/dev/plan" in main) and is not
 // one, while the same text anywhere else is ("dev/x" in "main/a then
-// dev/x", though main's word goes on over it, NameGoesOn). Under
-// OneStore there are none.
+// dev/x", though main's word goes on over it, NameGoesOn).
 func (l StoreLayout) OtherStoresWords(text, key string) []StoreWord {
 	words, own := l.StoreWords(text), FoldName(key)
 	var other []StoreWord
@@ -268,24 +244,16 @@ func nameLetter(r rune) bool {
 
 // The words a commit message is shown in where a reader may not see
 // what it names: one rule for the read side (access's hideStoreWords,
-// hidePrivateNames, HideSourceNames) and the write side (store's Land,
+// HideSourceNames) and the write side (store's Land,
 // HideOtherStores).
 
-// HiddenAs: what a commit message says under l for a path its reader may
-// not see, at the read side (access) and the write side (HideOtherStores)
-// alike: "a task's file", one in a made space's folder "a group's page",
-// any other "a private page" (a layout that is neither: every path).
+// HiddenAs: what a commit message says for a path its reader may not see,
+// at the read side (access) and the write side (HideOtherStores) alike: "a
+// task's file", one in a made space's folder "a group's page", any other
+// "a private page".
 func (l StoreLayout) HiddenAs(name string) string {
-	switch l {
-	case OneStore:
-		if _, ok := TaskFileAt(name); ok {
-			return "a task's file"
-		}
-		name = strings.ToLower(FoldTop(name))
-	case SpaceStores:
-		if _, _, ok := SpacedTaskFile(name); ok {
-			return "a task's file"
-		}
+	if _, _, ok := SpacedTaskFile(name); ok {
+		return "a task's file"
 	}
 	if l.InSpaceFolder(name) {
 		return "a group's page"
@@ -293,18 +261,7 @@ func (l StoreLayout) HiddenAs(name string) string {
 	return "a private page"
 }
 
-// FoldTop: p with its first name spelled spaces if it folds to that, as
-// EqualFold folds it ("ſPACES/dev" is spaces/dev), for what reads that name
-// as text (HiddenAs); any other first name as it is.
-func FoldTop(p string) string {
-	if dir, rest, found := strings.Cut(p, "/"); found && strings.EqualFold(dir, SpacesDir) {
-		return SpacesDir + "/" + rest
-	}
-	return p
-}
-
-// SpacedStore: the store key of rel under SpaceStores and the rel inside
-// it, as spelled (StoreOf); false where the rel is no store's or is
+// SpacedStore: the store key of rel and the rel inside it, as spelled (StoreOf); false where the rel is no store's or is
 // spelled with an empty, "." or ".." name inside it (FromPage asks
 // that), so that what PlaceOf reads and what the router opens are one
 // string. Its false is no one's to every caller, never main's.
@@ -316,7 +273,7 @@ func SpacedStore(rel string) (key, inner string, ok bool) {
 }
 
 // SpacedTaskFile: the store key of rel and the id of the task whose file
-// it is, under SpaceStores, as spelled: <key>/_tasks/files/<id>/… where
+// it is, as spelled: <key>/_tasks/files/<id>/… where
 // SpacedStore takes the rel; false for any other path, and for a task's
 // folder itself.
 func SpacedTaskFile(rel string) (key, id string, ok bool) {
@@ -327,42 +284,6 @@ func SpacedTaskFile(rel string) (key, id string, ok bool) {
 		return "", "", false
 	}
 	return key, id, true
-}
-
-// TaskFileAt: the id of the task whose file rel is: in _tasks/files/<id>/
-// at the wiki's top (TaskFileOf) or in a space's folder
-// (spaces/<name>/_tasks/files/<id>/…, spaces/~/<user>/_tasks/files/<id>/…,
-// spaces/ in any case as PlaceOf reads it); ok false for any other path,
-// and for a task's folder itself.
-func TaskFileAt(rel string) (id string, ok bool) {
-	rest, ok := TaskFileOf(rel)
-	if !ok {
-		top, after, found := strings.Cut(rel, "/")
-		if users, mine := strings.CutPrefix(after, UserMark+"/"); mine {
-			after = users
-		}
-		if _, inner, inside := strings.Cut(after, "/"); found && inside && strings.EqualFold(top, SpacesDir) {
-			rest, ok = TaskFileOf(inner)
-		}
-	}
-
-	id, _, inFolder := strings.Cut(rest, "/")
-	return id, ok && inFolder
-}
-
-// TaskFileOf: what follows _tasks/files/ in rel ("<id>/_assets/scan.png"),
-// its two first names compared as EqualFold compares them (as PlaceOf
-// compares spaces/, and a case-insensitive volume a folder's name:
-// "_TASKS/Files/", "_taſks/files/" with ſ, "_tasKs/" with the Kelvin sign);
-// ok false for any other path.
-func TaskFileOf(rel string) (rest string, ok bool) {
-	dir, files, _ := strings.Cut(TaskFilesDir, "/")
-	first, after, ok1 := strings.Cut(rel, "/")
-	second, rest, ok2 := strings.Cut(after, "/")
-	if ok1 && ok2 && strings.EqualFold(first, dir) && strings.EqualFold(second, files) {
-		return rest, true
-	}
-	return "", false
 }
 
 // userMarkBefore: where a user's mark that ends at at in msg starts: "~"
@@ -613,7 +534,7 @@ type hiddenSpan struct {
 	as       string
 }
 
-// HideJudged: msg under l with its words (judged, sorted by where each
+// HideJudged: msg with its words (judged, sorted by where each
 // starts) hidden: without each hidden word of no store (isStore false)
 // that a shown word or a URL (urls) holds (withoutNoStoreInsideShown),
 // each other one with the rest of its line (hiddenToLineEnd), each part
@@ -628,8 +549,7 @@ func (l StoreLayout) HideJudged(msg string, words []JudgedWord, isStore func(key
 	return out.String() + msg[last:]
 }
 
-// hiddenSpans: the parts of msg to hide, in order, of its words (under
-// l): each word hiddenWithOverlaps gives, overlapping ones joined into one
+// hiddenSpans: the parts of msg to hide, in order, of its words: each word hiddenWithOverlaps gives, overlapping ones joined into one
 // part named as its first word is (HiddenAs). A part right after a user's
 // mark ("~/", "~", either after "spaces/") starts at the mark, and is a
 // user's path, named so: "~/alice/../bob/x" is "a private page", no "~/"
@@ -763,7 +683,7 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 	return "", false
 }
 
-// HideOtherStores: text, landing in the store key under l, as the read
+// HideOtherStores: text, landing in the store key, as the read
 // side shows it to a reader who sees key's store alone (design-9 open
 // point 3c), judging each path by the places the settings name (names:
 // people's Settings.Names) and nothing else: each word (StoreWords, a
@@ -778,13 +698,9 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // hides no more than itself (OwnWords). A word of no place names knows ("client/server",
 // "~/ghost") is kept as written, so a summary loses only what names
 // another place; the read side still judges it per reader. And the
-// places hidden, each once, for the log; none, and text as it is, under
-// any layout but SpaceStores. Where a summary lands, so a clone of key's
+// places hidden, each once, for the log. Where a summary lands, so a clone of key's
 // history gives no other place's names (store's Land).
 func (l StoreLayout) HideOtherStores(text, key string, files []string, names func(key string) bool) (string, []string) {
-	if l != SpaceStores {
-		return text, nil
-	}
 	own := FoldName(key)
 	ownUser, _, _ := strings.Cut(strings.TrimPrefix(own, UserMark+"/"), "/")
 	if !strings.HasPrefix(own, UserMark+"/") {

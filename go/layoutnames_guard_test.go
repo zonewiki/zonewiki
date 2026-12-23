@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// The layouts by name (place.OneStore, place.SpaceStores) are handed only
+// The layout by name (place.SpaceStores) is handed only
 // where the layout is the subject: package place, which answers for each;
 // store, which keeps the wiki's; test-helper packages that build today's
 // folders (layoutTodayFolders); and the funcs of layoutTodayFuncs: in
@@ -23,7 +23,7 @@ import (
 // else code asks the wiki's (Store.Layout()), so nothing outside these
 // answers for a layout the wiki isn't in: a name there is refused unless
 // it is compared with a layout read so (==, !=, a switch's case), which
-// hands it to nothing. Tests (_test.go) may name either. Not seen: a
+// hands it to nothing. Tests (_test.go) may name it. Not seen: a
 // layout spelled as place.StoreLayout(n), or through a variable of
 // package place's.
 func TestLayoutsAreNamedOnlyWhereTheyAreTheSubject(t *testing.T) {
@@ -52,11 +52,11 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 		refused bool
 	}{
 		{"f := place.FromPage(place.SpaceStores, rel)", true},
-		{"l := place.OneStore", true},
-		{"return place.OneStore.UserFolder(name)", true},
+		{"l := place.SpaceStores", true},
+		{"return place.SpaceStores.UserFolder(name)", true},
 		{"if l == place.SpaceStores { return }", false},
-		{"if place.OneStore != l { return }", false},
-		{"switch l { case place.OneStore, place.SpaceStores: }", false},
+		{"if place.SpaceStores != l { return }", false},
+		{"switch l { case place.SpaceStores: }", false},
 		{"return l.UserFolder(name)", false},
 	} {
 		src := "package x\n\nfunc g() {\n" + c.body + "\n}\n"
@@ -69,7 +69,7 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 		}
 	}
 	// A var that names a layout is refused like a func.
-	if found := layoutNamesFound("internal/web/views.go", "package x\n\nvar other = place.OneStore\n", map[layoutFunc]bool{}); len(found) == 0 {
+	if found := layoutNamesFound("internal/web/views.go", "package x\n\nvar other = place.SpaceStores\n", map[layoutFunc]bool{}); len(found) == 0 {
 		t.Error("a var naming a layout isn't refused")
 	}
 }
@@ -210,10 +210,10 @@ func layoutNamesSpec(spec ast.Spec) string {
 	return ""
 }
 
-// layoutName: sel is place.OneStore or place.SpaceStores.
+// layoutName: sel is place.SpaceStores.
 func layoutName(sel *ast.SelectorExpr) bool {
 	id, ok := sel.X.(*ast.Ident)
-	return ok && id.Name == "place" && (sel.Sel.Name == "OneStore" || sel.Sel.Name == "SpaceStores")
+	return ok && id.Name == "place" && sel.Sel.Name == "SpaceStores"
 }
 
 func layoutNamesRecv(e ast.Expr) string {
@@ -267,7 +267,7 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 	}{
 		{`l.UserFolder(user) + "/" + space`, true},
 		{`l.UserFolder(user) + "/journal"`, true},
-		{`place.OneStore.UserFolder(u) + "/" + s + "/index"`, true},
+		{`place.SpaceStores.UserFolder(u) + "/" + s + "/index"`, true},
 		{`(l.UserFolder(user) + "/") + space`, true},
 		{`"x" + l.UserFolder(u) + "/" + s`, true},
 		{`path.Join(l.UserFolder(u), s)`, true},

@@ -132,8 +132,7 @@ func appendNew(to, rels []string) []string {
 	return to
 }
 
-// LandSequence: l landed, where its rels lie in one store (always with
-// OneStore), as LandWrites lands it, l as handed, seq unasked; where
+// LandSequence: l landed, where its rels lie in one store, as LandWrites lands it, l as handed, seq unasked; where
 // they lie in several, cut into parts (cutSequence), each landed by
 // LandWrites in its order with seq.Say's words, l's assistant mark
 // (history.PartMark: never its summary or source, which say the whole

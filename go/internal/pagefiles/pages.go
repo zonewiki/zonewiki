@@ -62,8 +62,7 @@ func PagePart(name string) bool {
 // well have typed (a ':' or a device's name), ok false when it is none of
 // those: what a page's routes and an assistant's tools answer in place of a
 // bare "Bad Request". It speaks only of the name asked for: a "~" where
-// the layout l's UserMarkPlaced has none (spaces/~alice/x under OneStore,
-// where a user's folder was before spaces/~/) says where a personal
+// the layout l's UserMarkPlaced has none (~alice/x) says where a personal
 // space's pages are, not whether there is such a user.
 func NameRefusedIn(l place.StoreLayout, slug string) (why said.Said, ok bool) {
 	parts := strings.Split(slug, "/")
@@ -343,10 +342,7 @@ func PageLinkTargets(content string, f place.From, ks *embeds.Kinds) map[string]
 // the store stamped At: its title, the pages it links to, what its embeds
 // point to.
 type PageMetaEntry struct {
-	At storage.Stamp
-	// Layout: the wiki's layout its Targets were resolved under: an entry
-	// of another is stale (MetaAt), whatever its stamp.
-	Layout  place.StoreLayout
+	At      storage.Stamp
 	Title   string
 	Targets map[string]bool
 	// Refs: what the page's embeds point to, outside code (Kinds.Refs): the

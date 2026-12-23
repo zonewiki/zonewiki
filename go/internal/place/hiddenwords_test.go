@@ -31,7 +31,7 @@ func hideOtherStoresNames(k string) bool {
 // of main are words of their own); the places hidden handed back. Its
 // own words, a URL naming none and a word of no place the settings name
 // ("client/server", "and/or", "ops/plan", "~/ghost", a trailer's
-// "claude/web") are kept as written. Under OneStore nothing is replaced.
+// "claude/web") are kept as written.
 func TestHideOtherStores(t *testing.T) {
 	for _, c := range []struct {
 		text, want string
@@ -64,9 +64,6 @@ func TestHideOtherStores(t *testing.T) {
 		if got != c.want || !slices.Equal(hidden, c.hidden) {
 			t.Errorf("%q: %q, %q, want %q, %q", c.text, got, hidden, c.want, c.hidden)
 		}
-	}
-	if got, hidden := OneStore.HideOtherStores("Edit dev/plan", "", nil, hideOtherStoresNames); got != "Edit dev/plan" || hidden != nil {
-		t.Errorf("OneStore: %q, %v", got, hidden)
 	}
 }
 
@@ -111,34 +108,22 @@ func TestHideOtherStoresSpelledOrCleaned(t *testing.T) {
 	}
 }
 
-// HiddenAs names a path by what it is under each layout: a task's file,
-// a made space's page, any other a private page; under OneStore its
-// folders read in any case (FoldTop), and a layout that is neither hides
-// every path as a private page.
-func TestHiddenAsPerLayout(t *testing.T) {
-	for _, c := range []struct {
-		l          StoreLayout
-		name, want string
-	}{
-		{OneStore, "_TASKS/files/t1/scan.png", "a task's file"},
-		{OneStore, "spaces/~/alice/_tasks/files/t1/x.png", "a task's file"},
-		{OneStore, "ſPACES/dev/plan", "a group's page"},
-		{OneStore, "spaces/~/alice/x", "a private page"},
-		{OneStore, "_tasks/files/t1", "a private page"},
-		{SpaceStores, "dev/_tasks/files/t1/x.png", "a task's file"},
-		{SpaceStores, "dev/_tasks/files", "a group's page"},
-		{SpaceStores, "~/alice/home/x", "a private page"},
-		{StoreLayout(9), "dev/plan", "a private page"},
+// HiddenAs names a path by what it is: a task's file, a made space's page,
+// any other a private page, one of the old spelling too.
+func TestHiddenAs(t *testing.T) {
+	for name, want := range map[string]string{
+		"dev/_tasks/files/t1/x.png":          "a task's file",
+		"~/alice/home/_tasks/files/t1/x.png": "a task's file",
+		"dev/_tasks/files":                   "a group's page",
+		"dev/plan":                           "a group's page",
+		"~/alice/home/x":                     "a private page",
+		"main/x":                             "a private page",
+		"spaces/dev/plan":                    "a private page",
+		"_tasks/files/t1/x.png":              "a private page",
 	} {
-		if got := c.l.HiddenAs(c.name); got != c.want {
-			t.Errorf("%v %q: %q, want %q", c.l, c.name, got, c.want)
+		if got := SpaceStores.HiddenAs(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
 		}
-	}
-	if got := FoldTop("notes/x"); got != "notes/x" {
-		t.Errorf("FoldTop: %q", got)
-	}
-	if _, ok := TaskFileOf("_tasks"); ok {
-		t.Error("TaskFileOf: _tasks read as a task's file")
 	}
 }
 

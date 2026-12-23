@@ -10,10 +10,8 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// foldersTableJSON: what every folder method answers under each layout
-// for the probes (design-R7 section 2). Its "one" answers were recorded
-// from place.go's free functions before their bodies moved into the
-// methods, so it proves OneStore unchanged after those functions go.
+// foldersTableJSON: what every folder method answers for the probes
+// (design-R7 section 2).
 //
 //go:embed testdata/folders.json
 var foldersTableJSON []byte
@@ -21,7 +19,6 @@ var foldersTableJSON []byte
 type foldersRow struct {
 	Fn     string          `json:"fn"`
 	In     []string        `json:"in"`
-	One    json.RawMessage `json:"one"`
 	Spaces json.RawMessage `json:"spaces"`
 }
 
@@ -157,29 +154,22 @@ func foldersCompact(t *testing.T, raw json.RawMessage) string {
 	return string(foldersJSON(t, v))
 }
 
-// Every folder method answers each probe as the table records it, under
-// OneStore as place.go's free functions answered before the methods, under
-// SpaceStores as design-R7 section 2 says; and every method is probed.
+// Every folder method answers each probe as the table records it (as
+// design-R7 section 2 says); and every method is probed.
 func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 	t.Parallel()
 	table := foldersReadTable(t)
 	probed := map[string]int{}
 	for _, row := range table.Rows {
-		for _, c := range []struct {
-			l    place.StoreLayout
-			name string
-			want json.RawMessage
-		}{{place.OneStore, "OneStore", row.One}, {place.SpaceStores, "SpaceStores", row.Spaces}} {
-			got, ok := foldersAnswer(t, c.l, row)
-			if !ok {
-				t.Fatalf("the table names %q, no method", row.Fn)
-			}
-			if c.want == nil {
-				t.Fatalf("%s %q: no %s answer recorded", row.Fn, row.In, c.name)
-			}
-			if want := foldersCompact(t, c.want); string(got) != want {
-				t.Errorf("%s %s %q: %s; want %s", c.name, row.Fn, row.In, got, want)
-			}
+		got, ok := foldersAnswer(t, place.SpaceStores, row)
+		if !ok {
+			t.Fatalf("the table names %q, no method", row.Fn)
+		}
+		if row.Spaces == nil {
+			t.Fatalf("%s %q: no answer recorded", row.Fn, row.In)
+		}
+		if want := foldersCompact(t, row.Spaces); string(got) != want {
+			t.Errorf("%s %q: %s; want %s", row.Fn, row.In, got, want)
 		}
 		probed[row.Fn]++
 	}
@@ -190,55 +180,6 @@ func TestFoldersAnswerAsTheTableRecords(t *testing.T) {
 		if probed[fn] == 0 {
 			t.Errorf("the table probes no %s", fn)
 		}
-	}
-}
-
-// A layout that is neither answers as no one's: no folder, no owner, no
-// path in a place's folder, a message that may name a kept path.
-func TestFoldersOfAnUnknownLayoutAreNoOnes(t *testing.T) {
-	t.Parallel()
-	l := place.StoreLayout(99)
-	for _, p := range []place.Place{place.Everyone(), {Kind: place.OfUser, Name: "alice"}, {Kind: place.OfSpace, Name: "dev"}} {
-		if f, ok := l.Folder(p); ok || f != "" {
-			t.Errorf("Folder(%+v): %q, %v", p, f, ok)
-		}
-		if f, ok := l.Uploads(p); ok || f != "" || l.Home(p) != "" || l.LinkedFolder(p) != "" || l.Lists(p, p) {
-			t.Errorf("Uploads, Home, LinkedFolder or Lists of %+v answer %q, %v", p, f, ok)
-		}
-	}
-	for _, f := range []string{l.MainFolder(), l.SpaceFolder("dev"), l.UserFolder("alice"), l.OwnerFolder(taskmodel.SharedOwner())} {
-		if f != place.NoOwnersFolder {
-			t.Errorf("a folder %q; want the no one's %q", f, place.NoOwnersFolder)
-		}
-	}
-	if f, ok := l.PrivateSpaceFolder("alice", "journal"); ok || f != "" {
-		t.Errorf("PrivateSpaceFolder: %q, %v", f, ok)
-	}
-	if f, ok := l.PrivateStoresFolder("alice"); ok || f != "" {
-		t.Errorf("PrivateStoresFolder: %q, %v", f, ok)
-	}
-	if f, ok := l.UsersFolder(); ok || f != "" {
-		t.Errorf("UsersFolder: %q, %v", f, ok)
-	}
-	if f, ok := l.AddressedFolder("dev"); ok || f != "" {
-		t.Errorf("AddressedFolder: %q, %v", f, ok)
-	}
-	if o, ok := l.FolderOwner("main"); ok || o.Check() == nil {
-		t.Errorf("FolderOwner: %v, %v", o, ok)
-	}
-	if _, ok := l.UploadIn("main/_assets/x.png", foldersStarOK); ok || l.UploadFolderGlobs() != nil {
-		t.Error("UploadIn or UploadFolderGlobs answer an upload's folder")
-	}
-	for _, p := range []string{"main/x", "~/alice/home/x", "dev/x"} {
-		if l.MainHolds(p) || l.InUserFolder(p) || l.InSpaceFolder(p) || l.UserMarkPlaced(p) || l.QuicknoteRE().MatchString(p) {
-			t.Errorf("%q is read as in a place's folder", p)
-		}
-	}
-	if !l.NamesKeptDir("a plain message") {
-		t.Error("NamesKeptDir: false, which would show the message")
-	}
-	if n := l.FolderNames("dev/a/b.md"); n != 1 {
-		t.Errorf("FolderNames: %d, want 1, every folder inside", n)
 	}
 }
 

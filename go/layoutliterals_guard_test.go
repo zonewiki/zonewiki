@@ -32,7 +32,7 @@ var layoutLiteralExceptions = map[layoutLiteral]string{
 // layoutLiteral: a string literal's file, relative to go/, and its value.
 type layoutLiteral struct{ file, value string }
 
-// A path under spaces/ is spelled with place's names (SpacesDir, UsersDir,
+// A path under spaces/ is spelled with place's names (SpacesDir,
 // SpaceFolder, UserFolder, PrivateSpaceFolder), never as a string literal
 // in the code outside package place and package access, so that a change
 // of the layout is made there alone. The test fails for a string literal
@@ -82,7 +82,7 @@ func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
 	if len(found) > 0 {
 		t.Errorf("a path under spaces/ is a string literal outside package place and package access:\n%s\n"+
 			"Spell it with the wiki's layout (Store.Layout()): l.SpaceFolder(name), l.UserFolder(name), l.PrivateSpaceFolder(user, space), l.PrivateStoresFolder(user) or l.MainFolder(); "+
-			"place.SpacesDir and place.UsersDir for today's folders by name; "+
+			"place.SpacesDir for the first name of an upload's older address; "+
 			"or, where the literal is no path of the wiki's pages, list its file and value in layoutLiteralExceptions with why.", strings.Join(found, "\n"))
 	}
 	for key, why := range layoutLiteralExceptions {

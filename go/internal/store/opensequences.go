@@ -3,8 +3,7 @@
 // this run is landing now: a part left (a file changed meanwhile, or its
 // store no longer the wiki's: never tried again, kept for an admin) or
 // one the start couldn't tell or finish (kept, tried again at each
-// start), each as its files say. Under OneStore no intent is ever
-// written, so none is listed.
+// start), each as its files say.
 
 package store
 

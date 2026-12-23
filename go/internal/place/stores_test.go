@@ -4,12 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 )
 
-// The store of a wiki rel under each layout (design-router 1.3): under
-// OneStore every rel is the store ""'s as it is; under SpaceStores a
+// The store of a wiki rel (design-router 1.3): a
 // space's folder is its store's, and what lies at the top, in spaces/,
 // in a user's folder outside a space, or in a folder no space can be
 // called is no one's.
@@ -45,15 +43,9 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 		{"private/x.md", none},
 		{"shared/x.md", none},
 	} {
-		if key, inner, ok := place.StoreOf(place.OneStore, c.rel); key != "" || inner != c.rel || !ok {
-			t.Errorf("OneStore %q: %q, %q, %v; want the store \"\", the rel as it is", c.rel, key, inner, ok)
-		}
 		if key, inner, ok := place.StoreOf(place.SpaceStores, c.rel); (at{key, inner, ok}) != c.spaces {
 			t.Errorf("SpaceStores %q: %q, %q, %v; want %+v", c.rel, key, inner, ok, c.spaces)
 		}
-	}
-	if key, inner, ok := place.StoreOf(place.StoreLayout(99), "dev/a.md"); (at{key, inner, ok}) != none {
-		t.Errorf("an unknown layout: %q, %q, %v; want no one's", key, inner, ok)
 	}
 	for _, key := range []string{"", "dev", "~/alice/home"} {
 		if got := place.StoreFolder(key); got != key {
@@ -62,15 +54,9 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 	}
 }
 
-// A typed name's rel under each layout: under OneStore its slug
-// (mdtext.ToSlug, unchanged); under SpaceStores the space's key as
-// written (StoreOf) and the rest slugged, the whole slugged where its
-// names are no space's (design-6b, Facts), and "" (refused) for a name
-
-// StoreKeeps: under SpaceStores the .gitignore at a store's top, its
-// history's, and nothing else (one deeper in the space, or at the
-// wiki's top, outside every store, is content or no store's); under
-// OneStore nothing, the wiki's top being no space's folder.
+// StoreKeeps: the .gitignore at a store's top, its history's, and nothing
+// else (one deeper in the space, or at the wiki's top, outside every
+// store, is content or no store's).
 func TestStoreKeepsItsIgnoreFileAlone(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -90,20 +76,15 @@ func TestStoreKeepsItsIgnoreFileAlone(t *testing.T) {
 		if got := place.StoreKeeps(place.SpaceStores, c.rel); got != c.spaces {
 			t.Errorf("SpaceStores %s: %v, want %v", c.rel, got, c.spaces)
 		}
-		if place.StoreKeeps(place.OneStore, c.rel) {
-			t.Errorf("OneStore %s: kept, want none", c.rel)
-		}
 	}
 }
 
-// led by "~" that is no private space's.
+// A typed name's rel: the space's key as written (StoreOf) and the rest
+// slugged, the whole slugged where its names are no space's (design-6b,
+// Facts), and "" (refused) for a name led by "~" that is no private
+// space's.
 func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"Tickets/BUG 1234", "spaces/~/Alice/Notes", "spaces/~Alice", "~/alice/home/My Page", "Main/X", ""} {
-		if got, want := place.OneStore.Slug(name), mdtext.ToSlug(name); got != want {
-			t.Errorf("OneStore.Slug(%q) = %q, want ToSlug's %q", name, got, want)
-		}
-	}
 	for name, want := range map[string]string{
 		"~/alice/home/My Page":  "~/alice/home/my-page",
 		"~/alice/journal/A/B c": "~/alice/journal/a/b-c",
@@ -132,9 +113,9 @@ func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 }
 
 // A typed name with a part that is "." or ".." (spaces trimmed) is
-// refused under SpaceStores (""), never slugged into another page's name
+// refused (""), never slugged into another page's name
 // (ToSlug drops such a part: ops/../dev/diary would be ops/dev/diary);
-// dots inside a part are no climb. OneStore slugs as it always did.
+// dots inside a part are no climb.
 func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"ops/../dev/diary", "main/./a", "~/bob/home/../../alice/home/diary", " .. /a", "..", ".", "dev/x/ . ", "main/a/../../~/bob/home/x"} {
@@ -147,27 +128,16 @@ func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
-	for _, name := range []string{"ops/../dev/diary", "main/./a", " .. /a"} {
-		if got, want := place.OneStore.Slug(name), mdtext.ToSlug(name); got != want {
-			t.Errorf("OneStore.Slug(%q) = %q, want ToSlug's %q", name, got, want)
-		}
-	}
 	if got := place.SpaceStores.PromotedSlug("ops/../dev", "N", ""); got != "" {
 		t.Errorf("SpaceStores.PromotedSlug(ops/../dev) = %q, want \"\" (refused)", got)
 	}
 }
 
-// Where a note moved into the wiki goes under each layout: under
-// OneStore mdtext.PromotedSlug's answer, unchanged; under SpaceStores the
+// Where a note moved into the wiki goes: the
 // folder's space key as written, the rest slugged, no folder the main
 // space's.
 func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
-	for _, c := range [][3]string{{"Folder X", "My/Note", "2026-01-02"}, {"spaces/~/Alice/Notes", "n", ""}, {"", "n", ""}, {"a", "", ""}} {
-		if got, want := place.OneStore.PromotedSlug(c[0], c[1], c[2]), mdtext.PromotedSlug(c[0], c[1], c[2]); got != want {
-			t.Errorf("OneStore.PromotedSlug(%q) = %q, want mdtext's %q", c, got, want)
-		}
-	}
 	for _, c := range [][4]string{
 		{"~/alice/home", "My Note", "", "~/alice/home/my-note"},
 		{"~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"},
@@ -186,7 +156,7 @@ func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 // The words of a text that are a store's rels (design-4 4.1): by
 // spelling, case folded, starting after any rune that cannot continue a
 // name, at "~" or after "%2F" (overlapping where one starts inside
-// another), a path's runes read as privateNameRE reads them (any
+// another), a path's runes read as PathNameRune does (any
 // script's letters), going on past a space as NameGoesOn says; a store's
 // key alone with its slash, the old spelling under spaces/, %2F and a
 // backslash count; a bare space name, "dev / plan" and a look-alike
@@ -275,14 +245,6 @@ func TestStoreWordsSayWhereAndWhichRel(t *testing.T) {
 	}
 }
 
-// Under OneStore no word is a store's rel.
-func TestStoreWordsNoneUnderOneStore(t *testing.T) {
-	t.Parallel()
-	if got := place.OneStore.StoreWords("Move main/a.md to dev/b.md and ~/alice/home/x"); got != nil {
-		t.Errorf("OneStore found %v", got)
-	}
-}
-
 // A text written in a store names another where a word of that store
 // stands outside the paths of the store's own words: an own path read
 // from within names nothing more, the same text after it does, also
@@ -311,9 +273,6 @@ func TestOtherStoresWordsJudgedWhereTheyStand(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%q in %s: %q, want %q", c.text, c.key, got, c.want)
 		}
-	}
-	if got := place.OneStore.OtherStoresWords("Move main/a to dev/b", "main"); got != nil {
-		t.Errorf("OneStore found %v", got)
 	}
 }
 

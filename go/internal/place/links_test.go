@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
-// linksTableJSON: how links resolve and are written under each layout, a
+// linksTableJSON: how links resolve and are written, a
 // table the JS twin reads too (design-6b, 6b1 and 6b4).
 //
 //go:embed testdata/links.json
@@ -32,14 +31,13 @@ type linksTableWant struct {
 }
 
 type linksTableRow struct {
-	From    linksTableFrom  `json:"from"`
-	Link    string          `json:"link"`
-	Href    string          `json:"href"`
-	Written string          `json:"written"`
-	Form    string          `json:"form"`
-	Pages   []string        `json:"pages"`
-	One     *linksTableWant `json:"one"`
-	Spaces  *linksTableWant `json:"spaces"`
+	From    linksTableFrom `json:"from"`
+	Link    string         `json:"link"`
+	Href    string         `json:"href"`
+	Written string         `json:"written"`
+	Form    string         `json:"form"`
+	Pages   []string       `json:"pages"`
+	Spaces  linksTableWant `json:"spaces"`
 }
 
 type linksTable struct {
@@ -52,34 +50,22 @@ type linksTable struct {
 
 var linksTableForms = map[string]place.HrefForm{"md": place.RelMd, "bare": place.RelBare, "abs": place.Abs}
 
-// linksTableMakeFrom: the row's from under l, made as the code makes one
+// linksTableMakeFrom: the row's from, made as the code makes one
 // (From{} where the row gives none).
-func linksTableMakeFrom(l place.StoreLayout, f linksTableFrom) place.From {
+func linksTableMakeFrom(f linksTableFrom) place.From {
 	switch {
 	case f.Page != nil:
-		from, _ := place.FromPage(l, *f.Page)
+		from, _ := place.FromPage(place.SpaceStores, *f.Page)
 		return from
 	case f.Space != nil:
-		return place.FromSpace(l, *f.Space)
+		return place.FromSpace(place.SpaceStores, *f.Space)
 	case f.Nowhere:
-		return place.FromNowhere(l)
+		return place.FromNowhere(place.SpaceStores)
 	}
 	return place.From{}
 }
 
-// linksTableEach: each row's answer under each layout it gives one for.
-func linksTableEach(rows []linksTableRow, each func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant)) {
-	for _, r := range rows {
-		if r.One != nil {
-			each(place.OneStore, "OneStore", r, *r.One)
-		}
-		if r.Spaces != nil {
-			each(place.SpaceStores, "SpaceStores", r, *r.Spaces)
-		}
-	}
-}
-
-// The shared table: every row under every layout it names.
+// The shared table: every row.
 func TestLinksTable(t *testing.T) {
 	t.Parallel()
 	var table linksTable
@@ -89,14 +75,16 @@ func TestLinksTable(t *testing.T) {
 	if len(table.Links) == 0 || len(table.Hrefs) == 0 || len(table.LinkFor) == 0 || len(table.HrefFor) == 0 || len(table.Refuses) == 0 {
 		t.Fatalf("a section of the table is empty: %d %d %d %d %d", len(table.Links), len(table.Hrefs), len(table.LinkFor), len(table.HrefFor), len(table.Refuses))
 	}
-	linksTableEach(table.Links, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
+	for _, r := range table.Links {
+		w := r.Spaces
 		isPage := func(rel string) bool { return slices.Contains(r.Pages, rel) }
-		if rel, ok := place.ResolveLink(linksTableMakeFrom(l, r.From), r.Link, isPage); rel != w.Rel || ok != w.OK {
-			t.Errorf("%s ResolveLink(%+v, %q) pages %q: %q, %v; want %q, %v", name, r.From, r.Link, r.Pages, rel, ok, w.Rel, w.OK)
+		if rel, ok := place.ResolveLink(linksTableMakeFrom(r.From), r.Link, isPage); rel != w.Rel || ok != w.OK {
+			t.Errorf("ResolveLink(%+v, %q) pages %q: %q, %v; want %q, %v", r.From, r.Link, r.Pages, rel, ok, w.Rel, w.OK)
 		}
-	})
-	linksTableEach(table.Hrefs, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
-		rel, form, ok := place.ResolveHref(linksTableMakeFrom(l, r.From), r.Href)
+	}
+	for _, r := range table.Hrefs {
+		w := r.Spaces
+		rel, form, ok := place.ResolveHref(linksTableMakeFrom(r.From), r.Href)
 		if !ok {
 			rel, form = "", -1
 		}
@@ -105,81 +93,57 @@ func TestLinksTable(t *testing.T) {
 			want, known = -1, true
 		}
 		if !known || rel != w.Rel || ok != w.OK || form != want {
-			t.Errorf("%s ResolveHref(%+v, %q): %q, %v, %v; want %+v", name, r.From, r.Href, rel, form, ok, w)
+			t.Errorf("ResolveHref(%+v, %q): %q, %v, %v; want %+v", r.From, r.Href, rel, form, ok, w)
 		}
-	})
-	linksTableEach(table.LinkFor, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
-		if got := place.LinkFor(linksTableMakeFrom(l, r.From), r.Written, w.Rel); got != w.Want {
-			t.Errorf("%s LinkFor(%+v, %q, %q): %q; want %q", name, r.From, r.Written, w.Rel, got, w.Want)
-		}
-	})
-	linksTableEach(table.HrefFor, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
-		form, known := linksTableForms[r.Form]
-		if got := place.HrefFor(linksTableMakeFrom(l, r.From), w.Rel, form); !known || got != w.Want {
-			t.Errorf("%s HrefFor(%+v, %q, %s): %q; want %q", name, r.From, w.Rel, r.Form, got, w.Want)
-		}
-	})
-	linksTableEach(table.Refuses, func(l place.StoreLayout, name string, r linksTableRow, w linksTableWant) {
-		if got := place.RefusesHref(linksTableMakeFrom(l, r.From), r.Href); got != w.Refused {
-			t.Errorf("%s RefusesHref(%+v, %q): %v; want %v", name, r.From, r.Href, got, w.Refused)
-		}
-	})
-}
-
-// linksRoundTripCase: rels to link to from froms, under one layout.
-type linksRoundTripCase struct {
-	name  string
-	l     place.StoreLayout
-	froms []place.From
-	rels  []string
-}
-
-func linksRoundTripCases(t *testing.T) []linksRoundTripCase {
-	t.Helper()
-	page := func(l place.StoreLayout, rel string) place.From {
-		f, ok := place.FromPage(l, rel)
-		if !ok {
-			t.Fatalf("FromPage(%v, %q) not ok", l, rel)
-		}
-		return f
 	}
-	return []linksRoundTripCase{
-		{"OneStore", place.OneStore,
-			[]place.From{page(place.OneStore, "p"), page(place.OneStore, "spaces/dev/notes/p"), place.FromSpace(place.OneStore, "dev"), place.FromNowhere(place.OneStore)},
-			[]string{"idea", "spaces/dev/idea", "spaces/dev/notes/deep/x", "spaces/~/alice/x", "Meeting Notes", "spaces/dev/Meeting Notes", "a_b/c-d"}},
-		{"SpaceStores", place.SpaceStores,
-			[]place.From{page(place.SpaceStores, "dev/p"), page(place.SpaceStores, "dev/notes/deep/p"), page(place.SpaceStores, "main/x"),
-				page(place.SpaceStores, "~/alice/home/a/p"), place.FromSpace(place.SpaceStores, "~/alice/journal"), place.FromNowhere(place.SpaceStores)},
-			[]string{"dev/idea", "dev/notes/x", "main/idea", "main/a/b/c", "~/alice/home/x", "~/alice/journal/a/b", "dev/Meeting Notes", "main/a_b/c-d"}},
+	for _, r := range table.LinkFor {
+		w := r.Spaces
+		if got := place.LinkFor(linksTableMakeFrom(r.From), r.Written, w.Rel); got != w.Want {
+			t.Errorf("LinkFor(%+v, %q, %q): %q; want %q", r.From, r.Written, w.Rel, got, w.Want)
+		}
+	}
+	for _, r := range table.HrefFor {
+		w := r.Spaces
+		form, known := linksTableForms[r.Form]
+		if got := place.HrefFor(linksTableMakeFrom(r.From), w.Rel, form); !known || got != w.Want {
+			t.Errorf("HrefFor(%+v, %q, %s): %q; want %q", r.From, w.Rel, r.Form, got, w.Want)
+		}
+	}
+	for _, r := range table.Refuses {
+		w := r.Spaces
+		if got := place.RefusesHref(linksTableMakeFrom(r.From), r.Href); got != w.Refused {
+			t.Errorf("RefusesHref(%+v, %q): %v; want %v", r.From, r.Href, got, w.Refused)
+		}
 	}
 }
 
 // What LinkFor and HrefFor write resolves back to the rel they wrote it
 // for, in every form, with the rel a page (a written name, "Meeting
-// Notes", is found only as one). Under OneStore a link written from the
-// top as a written name is today's exception: [[/Meeting Notes]] is
-// slugged, as it always was.
+// Notes", is found only as one).
 func TestLinkRoundTrips(t *testing.T) {
 	t.Parallel()
-	for _, c := range linksRoundTripCases(t) {
-		for _, f := range c.froms {
-			for _, rel := range c.rels {
-				isPage := func(r string) bool { return r == rel }
-				for _, written := range []string{"old", "/old/x"} {
-					link := place.LinkFor(f, written, rel)
-					if c.l == place.OneStore && written != "old" && mdtext.ToSlug(rel) != rel {
-						continue
-					}
-					if got, ok := place.ResolveLink(f, link, isPage); link == "" || !ok || got != rel {
-						t.Errorf("%s from %+v: LinkFor(%q, %q) is %q, which resolves to %q, %v", c.name, f, written, rel, link, got, ok)
-					}
+	page := func(rel string) place.From {
+		f, ok := place.FromPage(place.SpaceStores, rel)
+		if !ok {
+			t.Fatalf("FromPage(%q) not ok", rel)
+		}
+		return f
+	}
+	for _, f := range []place.From{page("dev/p"), page("dev/notes/deep/p"), page("main/x"), page("~/alice/home/a/p"),
+		place.FromSpace(place.SpaceStores, "~/alice/journal"), place.FromNowhere(place.SpaceStores)} {
+		for _, rel := range []string{"dev/idea", "dev/notes/x", "main/idea", "main/a/b/c", "~/alice/home/x", "~/alice/journal/a/b", "dev/Meeting Notes", "main/a_b/c-d"} {
+			isPage := func(r string) bool { return r == rel }
+			for _, written := range []string{"old", "/old/x"} {
+				link := place.LinkFor(f, written, rel)
+				if got, ok := place.ResolveLink(f, link, isPage); link == "" || !ok || got != rel {
+					t.Errorf("from %+v: LinkFor(%q, %q) is %q, which resolves to %q, %v", f, written, rel, link, got, ok)
 				}
-				for _, form := range []place.HrefForm{place.RelMd, place.RelBare, place.Abs} {
-					href := place.HrefFor(f, rel, form)
-					got, gotForm, ok := place.ResolveHref(f, href)
-					if href == "" || !ok || got != rel || gotForm != form && !(gotForm == place.Abs && c.l == place.SpaceStores) {
-						t.Errorf("%s from %+v: HrefFor(%q, %v) is %q, which resolves to %q, %v, %v", c.name, f, rel, form, href, got, gotForm, ok)
-					}
+			}
+			for _, form := range []place.HrefForm{place.RelMd, place.RelBare, place.Abs} {
+				href := place.HrefFor(f, rel, form)
+				got, gotForm, ok := place.ResolveHref(f, href)
+				if href == "" || !ok || got != rel || gotForm != form && gotForm != place.Abs {
+					t.Errorf("from %+v: HrefFor(%q, %v) is %q, which resolves to %q, %v, %v", f, rel, form, href, got, gotForm, ok)
 				}
 			}
 		}
@@ -187,9 +151,8 @@ func TestLinkRoundTrips(t *testing.T) {
 }
 
 // A From not made by FromPage, FromSpace or FromNowhere (From{}, a
-// field never set) is not ok for any link in either layout, though its
-// layout field reads as OneStore's: nothing resolves from the top by
-// default (design-6b H3).
+// field never set) is not ok for any link: nothing resolves from the
+// top by default (design-6b H3).
 func TestZeroFromResolvesNothing(t *testing.T) {
 	t.Parallel()
 	var zero place.From
@@ -209,23 +172,21 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 			t.Errorf("ResolveHref(From{}, %q): %q, %v", href, rel, ok)
 		}
 	}
+	if !place.RefusesHref(zero, "a.md") || !place.RefusesHref(place.FromNowhere(place.SpaceStores), "a.md") {
+		t.Error("a relative href not refused from no space")
+	}
 	for _, form := range []place.HrefForm{place.RelMd, place.RelBare, place.Abs} {
 		if got := place.HrefFor(zero, "dev/a", form); got != "" {
 			t.Errorf("HrefFor(From{}, dev/a, %v): %q", form, got)
 		}
 	}
-	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores, place.StoreLayout(99)} {
-		if f, ok := place.FromPage(l, "x"); l != place.OneStore && (ok || f != zero) {
-			t.Errorf("FromPage(%v, x), no one's: %+v, %v", l, f, ok)
-		}
-	}
-	for _, rel := range []string{"dev/../p", "dev/a//p", "dev/./p", "dev/a/", "dev/%2e%2e/p", "dev/a%2Eb/p", "dev/a\\b/p"} {
+	for _, rel := range []string{"x", "dev/../p", "dev/a//p", "dev/./p", "dev/a/", "dev/%2e%2e/p", "dev/a%2Eb/p", "dev/a\\b/p"} {
 		if f, ok := place.FromPage(place.SpaceStores, rel); ok || f != zero {
-			t.Errorf("FromPage(SpaceStores, %q), a name inside the space unclean: %+v, %v", rel, f, ok)
+			t.Errorf("FromPage(%q), no one's or a name inside the space unclean: %+v, %v", rel, f, ok)
 		}
 	}
-	if place.FromNowhere(place.StoreLayout(99)) != zero || place.FromSpace(place.SpaceStores, "spaces") != zero {
-		t.Error("an unknown layout or no space's key made a From")
+	if place.FromSpace(place.SpaceStores, "spaces") != zero {
+		t.Error("no space's key made a From")
 	}
 }
 
@@ -234,15 +195,12 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 func TestLinkCandidatesInOrder(t *testing.T) {
 	t.Parallel()
 	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	one, _ := place.FromPage(place.OneStore, "spaces/dev/p")
 	for _, c := range []struct {
 		f    place.From
 		link string
 		want []string
 	}{
-		{one, "Meeting Notes", []string{"Meeting Notes", "meeting-notes"}},
-		{one, "idea", []string{"idea"}},
-		{one, "", nil},
+		{dev, "", nil},
 		{dev, "Meeting Notes", []string{"dev/Meeting Notes", "dev/meeting-notes"}},
 		{dev, "/Main/Meeting Notes", []string{"main/Meeting Notes", "main/meeting-notes"}},
 		{dev, "idea", []string{"dev/idea"}},
@@ -252,32 +210,6 @@ func TestLinkCandidatesInOrder(t *testing.T) {
 	} {
 		if got := place.LinkCandidates(c.f, c.link); !slices.Equal(got, c.want) {
 			t.Errorf("LinkCandidates(%+v, %q): %q; want %q", c.f, c.link, got, c.want)
-		}
-	}
-}
-
-// A wikilink's target rels: every candidate under SpaceStores, the slug
-// alone under OneStore (as before), none from the zero From.
-func TestTargetRelsKeepEveryCandidate(t *testing.T) {
-	t.Parallel()
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	one, _ := place.FromPage(place.OneStore, "spaces/dev/p")
-	for _, c := range []struct {
-		f    place.From
-		link string
-		want []string
-	}{
-		{one, "Meeting Notes", []string{"meeting-notes"}},
-		{one, "/Idea", []string{"idea"}},
-		{one, "???", nil},
-		{dev, "Meeting Notes", []string{"dev/Meeting Notes", "dev/meeting-notes"}},
-		{dev, "/main/Idea", []string{"main/Idea", "main/idea"}},
-		{dev, "/x", nil},
-		{place.FromNowhere(place.SpaceStores), "idea", nil},
-		{place.From{}, "idea", nil},
-	} {
-		if got := place.TargetRels(c.f, c.link); !slices.Equal(got, c.want) {
-			t.Errorf("TargetRels(%+v, %q): %q; want %q", c.f, c.link, got, c.want)
 		}
 	}
 }
@@ -316,48 +248,27 @@ func TestOwnerSpaceNamesTheTasksSpace(t *testing.T) {
 	}
 }
 
-// A task's text resolves from its owner's space under SpaceStores (a bare
-// link in it, a ".." above it refused), from the top under OneStore
-// whoever owns it, and from nowhere for an owner of no space.
+// A task's text resolves from its owner's space (a bare link in it, a ".."
+// above it refused), and from nowhere for an owner of no space.
 func TestFromOwnerIsTheOwnersSpace(t *testing.T) {
 	t.Parallel()
 	never := func(string) bool { return false }
 	for _, c := range []struct {
-		l    place.StoreLayout
 		o    taskmodel.Owner
 		want string // ResolveLink of "x"; "": not ok
 	}{
-		{place.SpaceStores, taskmodel.SpaceOwner("dev"), "dev/x"},
-		{place.SpaceStores, taskmodel.UserOwner("alice"), "~/alice/home/x"},
-		{place.SpaceStores, taskmodel.SharedOwner(), "main/x"},
-		{place.SpaceStores, taskmodel.Owner{}, ""},
-		{place.OneStore, taskmodel.SpaceOwner("dev"), "x"},
-		{place.OneStore, taskmodel.Owner{}, "x"},
+		{taskmodel.SpaceOwner("dev"), "dev/x"},
+		{taskmodel.UserOwner("alice"), "~/alice/home/x"},
+		{taskmodel.SharedOwner(), "main/x"},
+		{taskmodel.Owner{}, ""},
 	} {
-		f := place.FromOwner(c.l, c.o)
+		f := place.FromOwner(place.SpaceStores, c.o)
 		if rel, ok := place.ResolveLink(f, "x", never); rel != c.want && (ok || c.want != "") {
-			t.Errorf("FromOwner(%v, %v): [[x]] is %q, %v; want %q", c.l, c.o, rel, ok, c.want)
+			t.Errorf("FromOwner(%v): [[x]] is %q, %v; want %q", c.o, rel, ok, c.want)
 		}
 	}
 	if f := place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")); !place.RefusesHref(f, "../main/x") || place.RefusesHref(f, "y") {
 		t.Error(`FromOwner(dev): "../main/x" not refused or "y" refused`)
-	}
-}
-
-// Only a From of OneStore refuses nothing (RefusesAny): the zero From and
-// every From of SpaceStores may refuse.
-func TestRefusesAnyButOneStore(t *testing.T) {
-	t.Parallel()
-	for f, want := range map[place.From]bool{
-		place.FromNowhere(place.OneStore):                               false,
-		place.FromOwner(place.OneStore, taskmodel.SpaceOwner("dev")):    false,
-		place.FromNowhere(place.SpaceStores):                            true,
-		place.FromOwner(place.SpaceStores, taskmodel.SpaceOwner("dev")): true,
-		{}: true,
-	} {
-		if place.RefusesAny(f) != want {
-			t.Errorf("RefusesAny(%+v) = %v", f, !want)
-		}
 	}
 }
 
@@ -373,18 +284,6 @@ func TestAWikilinkNeverClimbsOutOfItsSpace(t *testing.T) {
 	for link, want := range map[string]string{"../x": "dev/x", "../../main/x": "dev/main/x", "./../~/alice/home/x": "dev/alice/home/x", "/dev/../main/x": "dev/main/x"} {
 		if rel, ok := place.ResolveLink(f, link, every); rel != want || !ok {
 			t.Errorf("ResolveLink(dev/notes/p, %q): %q, %v; want %q", link, rel, ok, want)
-		}
-	}
-}
-
-// A From says the layout it resolves under, so its callers ask no other.
-func TestFromSaysItsLayout(t *testing.T) {
-	t.Parallel()
-	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	for f, want := range map[place.From]place.StoreLayout{dev: place.SpaceStores, place.FromNowhere(place.SpaceStores): place.SpaceStores,
-		place.FromSpace(place.OneStore, ""): place.OneStore, place.FromNowhere(place.OneStore): place.OneStore} {
-		if f.Layout() != want {
-			t.Errorf("%+v: %v, want %v", f, f.Layout(), want)
 		}
 	}
 }

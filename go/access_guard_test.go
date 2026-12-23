@@ -876,7 +876,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// builds a folder (UserMark there only, the other parts not); and in
 	// reformat's oldlayout.go, which alone puts the old layout's together.
 	named := s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "UsersDir", "NoOwnersFolder")
+		return s.named(n, "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
 		if where != "internal/pagefiles/pages.go NameRefusedIn" && where != "internal/reformat/plan.go renameKey" && !strings.HasPrefix(where, "internal/reformat/oldlayout.go ") {

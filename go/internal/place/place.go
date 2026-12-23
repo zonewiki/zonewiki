@@ -1,5 +1,5 @@
 // What a place is, its kinds, and where it is kept: the folders of places,
-// the folders where they were kept before spaces/, and the patterns that
+// the folders where they were kept before the spaces, and the patterns that
 // spell a path into one in a text (docs/spec/users.md).
 
 package place
@@ -12,24 +12,17 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// SpacesDir is the folder of the places' folders: spaces/~/<user>/ holds a
-// user's private pages, spaces/<group>/ a group's (docs/spec/users.md,
-// Private pages, Group pages). A group's name never starts with "~"
-// (GroupNameRE), so the users' folder is never a group's, whatever the
-// two are called.
+// SpacesDir: the first name of a space's folder as an address writes it
+// (/spaces/dev/_assets/x, AddressFolder), and the folder that held every
+// space's before each was a store of its own: no store's now (StoreOf), and
+// no space may be called so.
 const SpacesDir = "spaces"
 
-// UserMark: the name of the folder in spaces/ that holds the users'
-// folders (spaces/~/alice/), the first letter of a personal space's name
-// in an address ("~alice", AddressedFolder), and the one name a page's
-// path may hold it as (UserMarkPlaced, mdtext.ToSlug).
+// UserMark: the name of the folder that holds the users' folders
+// (~/alice/), the first letter of a personal space's name in an address
+// ("~alice", AddressedFolder), and the one name a page's path may hold it
+// as (UserMarkPlaced, mdtext.ToSlug).
 const UserMark = "~"
-
-// UsersDir: the folder of the users' folders, spaces/~: no place itself,
-// what lies in it outside a user's folder is no one's (PlaceOf). Its own
-// folder rather than beside the made spaces' in spaces/, so that a commit
-// in one space rewrites a small tree, not one with an entry per user.
-const UsersDir = SpacesDir + "/" + UserMark
 
 // FormerUsersFolder, FormerGroupsFolder: the folders at the wiki's top
 // where Zonewiki 0.7 kept a user's pages (private/<user>/) and a group's
@@ -43,14 +36,11 @@ func FormerUsersFolder() string { return "private" }
 // FormerUsersFolder says the users'.
 func FormerGroupsFolder() string { return "groups" }
 
-// SpacesFolder: the folder that holds the users' and the groups' folders
-// (spaces), no place itself: what lies in it outside such a folder is no
-// one's (PlaceOf). For what takes that folder as a whole: lists it (what is
-// in it, what lies uncommitted there), compares with it, or names it in a
-// message or a log line. A place's own folder is UserFolder or
-// SpaceFolder, never this with a name joined to it, and whether a path
-// is in one is InUserFolder or InSpaceFolder, never this compared with a
-// part of it.
+// SpacesFolder: SpacesDir, for what takes that folder as a whole: looks for
+// what lies in it, compares with it, or names it in a message or a log
+// line. No place itself: what lies in it is no one's (PlaceOf). A place's
+// own folder is UserFolder or SpaceFolder, and whether a path is in one is
+// InUserFolder or InSpaceFolder, never this with a name joined to it.
 func SpacesFolder() string { return SpacesDir }
 
 // Place: whose a page or a file is, which its path alone says (where
@@ -66,7 +56,7 @@ type Place struct {
 	Kind PlaceKind // whose it is: no one's, everyone's, a user's, a group's or a task's
 	Name string    // the user (OfUser), the group (OfSpace) or the task (OfTask, its id) whose it is, else ""
 	// Space: of a user's place, the private space's name, its folder
-	// spaces/~/<user>/<space>; "" for the personal space, spaces/~/<user>,
+	// ~/<user>/<space>; "" for the personal space, ~/<user>/home,
 	// and for every other kind. Who is in it is its user alone, as of
 	// everything of their folder, and no one while its own deletion for good
 	// is certain (MembersIn), so it is never left out where it is known.
@@ -80,20 +70,20 @@ type Place struct {
 type PlaceKind int
 
 const (
-	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~/carol/x", "spaces/~/alice" itself, "spaces/~/x", "spaces/~alice/x", "spaces/x_y/z"), or the name spaces itself
-	OfEveryone                  // shared: outside spaces/
-	OfUser                      // in spaces/~/<user>/
-	OfSpace                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
+	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in no space's folder ("x", "~/alice/x", "spaces/dev/x"), or in a user's who is none
+	OfEveryone                  // shared: in main/
+	OfUser                      // in ~/<user>/<space>/
+	OfSpace                     // in <name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	OfTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
 	OfGuide                     // the wiki's guide (wiki-guide, the AGENTS.md and CLAUDE.md at the top, what they pull in): a place of its own, every user reads it, admins write it
 )
 
-// Everyone: the shared place, everyone's: the wiki's pages outside spaces/
-// and its uploads in _assets/, a shared list's tasks.
+// Everyone: the shared place, everyone's: the pages in main/
+// and its uploads in main/_assets/, a shared list's tasks.
 func Everyone() Place { return Place{Kind: OfEveryone} }
 
 // TaskFilesDir: the folder of the tasks' files in a space's folder, a
-// folder a task (_tasks/files/<id>/_assets/<file>; spaces/dev/_tasks/files/…
+// folder a task (_tasks/files/<id>/_assets/<file>; dev/_tasks/files/…
 // for a task of dev): a file attached to a task is kept in the task's
 // space (TaskFilesFolder; a new task's dialog's in its uploader's own until
 // the task is made), seen by who sees the task, and goes with it to
@@ -105,8 +95,8 @@ const TaskFilesDir = taskfiles.DirName + "/files"
 // PlaceOfTask: the place of the files of the task id.
 func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
 
-// SpaceName: name can be a made space's, the name of its folder in
-// spaces/ and of its file in .zone/spaces/: as a group's may be
+// SpaceName: name can be a made space's, the name of its folder
+// and of its file in .zone/spaces/: as a group's may be
 // (GroupNameRE), but none of the words that stand for a place or an entry
 // wherever a space is named (private, main, everyone, admins), nor shared,
 // which once named the main space's lists (SharedWord), so that no folder
@@ -121,7 +111,7 @@ func SpaceName(name string) bool {
 var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEntry, SharedWord}
 
 // ReservedSpaceNames: the names a made space may have today (SpaceName)
-// but not once each space is its own store (SpaceStores): spaces, the
+// but not once each space is its own store: spaces, the
 // old layout's folder; groups, 0.7's groups' folder (FormerGroupsFolder);
 // home, a user's personal space's name there. The format refuses a wiki
 // with such a space until the run names a new name for it, and none is
@@ -131,7 +121,7 @@ var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEnt
 var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), personalSpaceName}
 
 // ReservedPrivateSpaceNames: the names a private space may have today
-// (PrivateSpaceName) but not under SpaceStores, whose folder for it is
+// (PrivateSpaceName) but not once each space is its own store: the folder is
 // the personal space's (PrivateSpaceFolder): home. Read, never changed.
 var ReservedPrivateSpaceNames = []string{personalSpaceName}
 
@@ -280,29 +270,19 @@ func (p Place) AddressFolder() (string, bool) {
 	case OfEveryone, OfGuide:
 		return "", true
 	case OfUser:
-		return OneStore.SpaceFolder(UserMark+p.Name) + p.spaceSuffix(), true
-	case OfSpace, OfTask:
-		return OneStore.Folder(p)
+		return SpacesDir + "/" + UserMark + p.Name + p.spaceSuffix(), true
+	case OfSpace:
+		return SpacesDir + "/" + p.Name, true
+	case OfTask:
+		return TaskFilesDir + "/" + p.Name, true
 	}
 	return "", false
 }
 
 // NoOwnersFolder: the folder OwnerFolder gives an owner it can't file, one
-// whose name FolderOwner wouldn't read back: spaces/~ itself, no one's
-// place, read as no one's tasks, so a mistake there is kept from everyone.
-const NoOwnersFolder = UsersDir
-
-// privateSpaceOwner: whose task files the folder spaces/~/<rel> holds, rel
-// "<user>/<space>": that private space's where the user's name could be a
-// user's (UserNameRE, UserMarkPlaced) and the space's a private space's
-// (PrivateSpaceName), as spelled; false for any other.
-func privateSpaceOwner(folder, rel string) (taskmodel.Owner, bool) {
-	user, space, _ := strings.Cut(rel, "/")
-	if !UserNameRE.MatchString(user) || !OneStore.UserMarkPlaced(folder) || !PrivateSpaceName(space) {
-		return taskmodel.Owner{}, false
-	}
-	return taskmodel.PrivateSpaceOwner(user, space), true
-}
+// whose name FolderOwner wouldn't read back: spaces/~, in no
+// store, read as no one's tasks, so a mistake there is kept from everyone.
+const NoOwnersFolder = SpacesDir + "/" + UserMark
 
 // spaceAddress: a space's folder as an address names it (AddressFolder),
 // as a pattern: spaces/ and a made space's name, a personal space's
@@ -315,7 +295,7 @@ var (
 	// OwnUploadRE: an address of an upload kept in a space (UploadURL), in
 	// a page's text, with a site's address before it or not: group 1 the
 	// space's folder as an address names it ("spaces/~alice", kept in
-	// spaces/~/alice, AddressedFolder; "spaces/~alice/journal";
+	// ~/alice/home, AddressedFolder; "spaces/~alice/journal";
 	// "spaces/dev"; "" for the main
 	// space's _assets/), group 2 the file and what follows it. Whether it is
 	// a link of the wiki's own is asked of what comes before it and of the
@@ -335,11 +315,6 @@ var (
 	// (whoever takes the matches reads such a link another way).
 	SpacedUploadRE = regexp.MustCompile(`(\]\()((?:/(?:` + spaceAddress + `/)?|(?:\.{1,2}/)*)_assets/` +
 		`(?:[^\n<>"()\]]|\([^\n<>"()\]]*\))*?\.[A-Za-z0-9]{1,8})(\))`)
-	// QuicknoteRE: a note's slug's shape, at the top of a user's private
-	// folder (IsQuicknote checks that), or at the top level as notes were
-	// before users (now pages); the first group is its timestamp.
-	QuicknoteRE = regexp.MustCompile(`^(?:` + UsersDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
-		`\d{2}-\d{2}-\d{2})_(.+)$`)
 )
 
 // SpacedLink: a link to an upload written with spaces in the file's name:
@@ -493,7 +468,3 @@ func partsMatch(glob, parts []string, starOK func(string) bool) bool {
 // a letter or a digit. The one rule for a task's id: a snapshot's
 // (tasklogic.SnapshotIDRE) and the store's file rule (UploadIn) are it.
 var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
-
-// keptDirRE: spaces/ or the tasks' files, with its "/", in any case
-// (NamesKeptDir).
-var keptDirRE = regexp.MustCompile(`(?i)(?:` + SpacesDir + `|` + TaskFilesDir + `)/`)

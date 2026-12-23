@@ -23,64 +23,14 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 	}{
 		{"OwnUploadRE", place.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+))/)?_assets/([^\s()"'<>/]+)`},
 		{"SpacedUploadRE", place.SpacedUploadRE, `(\]\()((?:/(?:spaces/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/)?|(?:\.{1,2}/)*)_assets/(?:[^\n<>"()\]]|\([^\n<>"()\]]*\))*?\.[A-Za-z0-9]{1,8})(\))`},
-		{"QuicknoteRE", place.QuicknoteRE, `^(?:spaces/~/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
+		{"QuicknoteRE", place.SpaceStores.QuicknoteRE(), `^~/[a-z0-9-]+/home/(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {
 		if got := c.re.String(); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if got := place.OneStore.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
-		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets", "spaces/~/*/*/_tasks/files/*/_assets"}) {
+	if got := place.SpaceStores.UploadFolderGlobs(); !slices.Equal(got, []string{"*/_assets", "*/_tasks/files/*/_assets", "~/*/*/_assets", "~/*/*/_tasks/files/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
-	}
-}
-
-// Whether a path is in a user's or a group's folder: its first name spaces
-// and its second's first letter, as spelled (who folds case or cleans the
-// path does so first). IsQuicknote and NoteTaskCommit ask for a user's
-// folder, NotYours and NotYoursFolder for a group's, of the path in lower
-// case.
-func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		p             string
-		users, groups bool
-	}{
-		{"spaces/~/alice/x", true, false},
-		{"spaces/~/alice", true, false},
-		{"spaces/~", false, false}, // the users' folder: no user's
-		{"spaces/~/", false, false},
-		{"spaces/~alice/x", false, false}, // where a user's folder was before it had spaces/~/: nobody's
-		{"spaces/~alice", false, false},
-		{"spaces", false, false},
-		{"spaces/", false, false},
-		{"spaces/dev/x", false, true},
-		{"spaces/dev", false, true},
-		{"spaces/alice/x", false, true}, // a group's name, whatever user has it too
-		{"spacesx/~alice", false, false},
-		{"Spaces/~/alice", false, false},
-		{"SPACES/x", false, false},
-		{"spaceſ/x", false, false},
-		{"", false, false},
-		{"/spaces/~/alice", false, false},
-		{"x/spaces/~/alice", false, false},
-		{"notes/~alice", false, false},
-		{"private/alice/x", false, false},
-		{"groups/dev/x", false, false},
-		{"_tasks/tasks.json", false, false},
-	} {
-		if got := place.OneStore.InUserFolder(c.p); got != c.users {
-			t.Errorf("InUserFolder(%q): %v", c.p, got)
-		}
-		if got := place.OneStore.InSpaceFolder(c.p); got != c.groups {
-			t.Errorf("InSpaceFolder(%q): %v", c.p, got)
-		}
-		// NoteTaskCommit's test of a user's task file.
-		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {
-			if got, want := place.OneStore.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~/") && !strings.HasPrefix(f, "spaces/~//") && strings.Contains(f, "/_tasks/"); got != want {
-				t.Errorf("a user's task file %q: %v, want %v", f, got, want)
-			}
-		}
 	}
 }
 
@@ -88,15 +38,15 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
 	t.Parallel()
-	for owner, want := range map[string]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
-		if got := place.OneStore.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
+	for owner, want := range map[string]string{"": "main", "alice": "~/alice/home", "@dev": "dev", "@": place.NoOwnersFolder, "@@dev": place.NoOwnersFolder, "alice/journal": "~/alice/journal"} {
+		if got := place.SpaceStores.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
 	}
 	// The zero Owner (a field never set) is filed in no one's folder, never
-	// the wiki's top, the shared tasks' (seen failing before OwnerFolder
+	// the shared tasks' (seen failing before OwnerFolder
 	// asked Check).
-	if got := place.OneStore.OwnerFolder(taskmodel.Owner{}); got != place.NoOwnersFolder {
+	if got := place.SpaceStores.OwnerFolder(taskmodel.Owner{}); got != place.NoOwnersFolder {
 		t.Errorf("OwnerFolder of the zero owner: %q, want %q", got, place.NoOwnersFolder)
 	}
 	for _, c := range []struct {
@@ -104,17 +54,21 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		owner  string // read back as taskmodel.ParseOwner; none (the zero Owner) where not ok
 		ok     bool
 	}{
-		{"spaces/~/alice", "alice", true},
-		{"spaces/dev", "@dev", true},
-		{"spaces/alice", "@alice", true},
-		{"spaces/~/@dev", "", false},
+		{"~/alice/home", "alice", true},
+		{"dev", "@dev", true},
+		{"alice", "@alice", true},
+		{"~/@dev/home", "", false},
+		{"~", "", false},
+		{"~/alice", "", false},
+		{"spaces/dev", "", false},
+		{"", "", false},
 		{"spaces/~", "", false},
 		{"notes/x", "", false},
 		{"spaces/", "", false},
 		{"spaces", "", false},
 		{"Spaces/~/alice", "", false},
-		{"spaces/~/alice/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
-		{"spaces/~/alice/sub/x", "", false},
+		{"~/alice/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
+		{"~/alice/sub/x", "", false},
 		{"private/alice", "", false},
 		{"groups/dev", "", false},
 	} {
@@ -122,31 +76,31 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		if c.ok {
 			want = taskmodel.ParseOwner(c.owner)
 		}
-		if owner, ok := place.OneStore.FolderOwner(c.folder); owner != want || ok != c.ok {
+		if owner, ok := place.SpaceStores.FolderOwner(c.folder); owner != want || ok != c.ok {
 			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, want, c.ok)
 		}
 	}
 }
 
-// FolderOwner reads back exactly spaces/~/<user>/<space>, as spelled: no
+// FolderOwner reads back exactly ~/<user>/<space>, as spelled: no
 // other case, no deeper folder, no space named index, nothing around "..".
 func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 	t.Parallel()
 	for folder, want := range map[string]taskmodel.Owner{
-		"spaces/~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
-		"spaces/~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
+		"~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
+		"~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
 	} {
-		if got, ok := place.OneStore.FolderOwner(folder); got != want || !ok {
+		if got, ok := place.SpaceStores.FolderOwner(folder); got != want || !ok {
 			t.Errorf("FolderOwner(%q): %q %v", folder, got, ok)
 		}
 	}
 	for _, folder := range []string{
-		"spaces/~/alice/a/b", "spaces/~/Alice/journal", "spaces/~/alice/Journal", "spaces/~/alice/index",
-		"spaces/~/alice/..", "spaces/~/alice/../bob", "spaces/~/../alice/journal", "spaces/~/alice//journal",
-		"spaces/~/alice/journal/", "spaces/~/alice/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
-		"spaces/~/alice/_tasks", "spaces/~/alice/.zone", "spaces/~alice/journal", "spaces/dev/journal",
+		"~/alice/a/b", "~/Alice/journal", "~/alice/Journal", "~/alice/index",
+		"~/alice/..", "~/alice/../bob", "~/../alice/journal", "~/alice//journal",
+		"~/alice/journal/", "~/alice/", "~/@dev/journal", "~/_visitor/journal",
+		"~/alice/_tasks", "~/alice/.zone", "~alice/journal", "dev/journal", "spaces/~/alice/journal",
 	} {
-		if got, ok := place.OneStore.FolderOwner(folder); ok {
+		if got, ok := place.SpaceStores.FolderOwner(folder); ok {
 			t.Errorf("FolderOwner(%q): %q", folder, got)
 		}
 	}
@@ -170,33 +124,33 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 	t.Parallel()
 	notTilde := func(part string) bool { return part != "" }
-	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
-		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
-		"spaces/~/alice/notes/_assets/n": "n", "spaces/~/alice/journal/_tasks/files/t/_assets/c": "c"} {
-		if got, ok := place.OneStore.UploadIn(rel, notTilde); !ok || got != name {
+	for rel, name := range map[string]string{"main/_assets/x.png": "x.png", "dev/_assets/.tmp": ".tmp", "main/_tasks/files/t1/_assets/f": "f",
+		"dev/_tasks/files/t1/_assets/g": "g", "~/alice/home/_assets/a": "a", "~/alice/home/_tasks/files/t/_assets/b": "b",
+		"~/alice/notes/_assets/n": "n", "~/alice/journal/_tasks/files/t/_assets/c": "c"} {
+		if got, ok := place.SpaceStores.UploadIn(rel, notTilde); !ok || got != name {
 			t.Errorf("%s: %q, %v; want %q", rel, got, ok, name)
 		}
 	}
-	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "spaces/dev/_tasks/files/_assets/x",
-		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x", "spaces/~/~bob/_assets/x", "spaces/a~b/_assets/x"} {
-		if got, ok := place.OneStore.UploadIn(rel, notTilde); ok {
+	for _, rel := range []string{"x.png", "_assets/x", "main/_assets", "main/notes/_assets/x", "~/_assets/x", "~/alice/_assets/x", "main/_assets/sub/x", "dev/_tasks/files/_assets/x",
+		"~/alice/home/b/_assets/x", "main/_ASSETS/x", "~/~bob/home/_assets/x", "a~b/_assets/x", "spaces/dev/_assets/x"} {
+		if got, ok := place.SpaceStores.UploadIn(rel, notTilde); ok {
 			t.Errorf("%s: %q taken", rel, got)
 		}
 	}
 }
 
-// Only the shared owner's tasks are kept at the wiki's top (""): an owner
+// Only the shared owner's tasks are kept in main: an owner
 // OwnerFolder can't place goes to no one's folder, never the shared one.
 // Seen failing with Owner.User planted to refuse "@" (SpaceOwner("")).
-func TestOnlyTheSharedOwnerIsFiledAtTheTop(t *testing.T) {
+func TestOnlyTheSharedOwnerIsFiledInMain(t *testing.T) {
 	for _, o := range []taskmodel.Owner{{}, taskmodel.SpaceOwner(""), taskmodel.UserOwner("@"), taskmodel.ParseOwner("a/b/c"), taskmodel.ParseOwner("/x"),
 		taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev"), taskmodel.PrivateSpaceOwner("alice", "journal")} {
-		if place.OneStore.OwnerFolder(o) == "" {
+		if place.SpaceStores.OwnerFolder(o) == "main" {
 			t.Errorf("%q is filed with the shared tasks", o)
 		}
 	}
-	if place.OneStore.OwnerFolder(taskmodel.SharedOwner()) != "" {
-		t.Errorf("the shared tasks are filed in %q", place.OneStore.OwnerFolder(taskmodel.SharedOwner()))
+	if place.SpaceStores.OwnerFolder(taskmodel.SharedOwner()) != "main" {
+		t.Errorf("the shared tasks are filed in %q", place.SpaceStores.OwnerFolder(taskmodel.SharedOwner()))
 	}
 }
 
@@ -297,30 +251,23 @@ func TestSpacedUploadLinksAskOnlyOfNamesAFileCanHave(t *testing.T) {
 }
 
 // One rule for a task's id: a task's files' folder in an uploads' glob
-// (UploadIn) is one TaskFolderRE takes, in both layouts, so the store
-// holds no files under an id no task's folder can have ("_t", "-t").
+// (UploadIn) is one TaskFolderRE takes, so the store holds no
+// files under an id no task's folder can have ("_t", "-t").
 func TestTaskIDRuleIsTheUploadFolders(t *testing.T) {
 	t.Parallel()
 	anyPart := func(string) bool { return true }
-	for _, l := range []place.StoreLayout{place.OneStore, place.SpaceStores} {
-		top := l.MainFolder()
-		if top != "" {
-			top += "/"
+	l := place.SpaceStores
+	for id, want := range map[string]bool{"t1": true, "0b6e-4f_x": true, "T": true, "_t": false, "-t": false, "": false} {
+		rel := "main/" + place.TaskFilesDir + "/" + id + "/_assets/x.png"
+		if _, got := l.UploadIn(rel, anyPart); got != want {
+			t.Errorf("UploadIn(%q) = %v, want %v", rel, got, want)
 		}
-		for id, want := range map[string]bool{"t1": true, "0b6e-4f_x": true, "T": true, "_t": false, "-t": false, "": false} {
-			rel := top + place.TaskFilesDir + "/" + id + "/_assets/x.png"
-			if _, got := l.UploadIn(rel, anyPart); got != want {
-				t.Errorf("%v: UploadIn(%q) = %v, want %v", l, rel, got, want)
-			}
-			if got := place.TaskFolderRE.MatchString(id); got != want {
-				t.Errorf("TaskFolderRE(%q) = %v, want %v", id, got, want)
-			}
+		if got := place.TaskFolderRE.MatchString(id); got != want {
+			t.Errorf("TaskFolderRE(%q) = %v, want %v", id, got, want)
 		}
-		// A space's folder named like an id is no task's: the rule is the task folder's alone.
-		if l == place.OneStore {
-			if _, ok := l.UploadIn("spaces/-dev/_assets/x.png", anyPart); !ok {
-				t.Error("a space's folder held to a task id's rule")
-			}
-		}
+	}
+	// A user's folder longer than an id may be is no task's: the rule is the task folder's alone.
+	if _, ok := l.UploadIn("~/"+strings.Repeat("a", 65)+"/home/_assets/x.png", anyPart); !ok {
+		t.Error("a user's folder held to a task id's rule")
 	}
 }

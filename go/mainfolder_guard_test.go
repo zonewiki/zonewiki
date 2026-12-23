@@ -9,7 +9,7 @@ import (
 
 // Place.AddressFolder and a layout's Folder (l.Folder(p),
 // StoreLayout.Folder) answer ok false for no one's place, whose folder is
-// "": the main space's folder (MainFolder) under OneStore, so a caller
+// "": the main space's address, so a caller
 // that drops the ok (f, _ := p.AddressFolder(); f, _ := l.Folder(p)) reads no
 // one's as the main space again. No file but a test drops it: a caller that means "a user's
 // or a space's folder" asks LinkedFolder, one that may meet the main space

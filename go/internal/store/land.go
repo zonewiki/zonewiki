@@ -393,8 +393,8 @@ func landedRels(a storage.Landing) []string {
 // A word of no place the settings name ("client/server", a trailer's
 // "claude/web") lands as written. Where the settings can't tell the
 // places (registryError) and a word needs judging, an error: nothing
-// lands raw. Under OneStore, and on a store that keeps every space
-// (StoreOf's place.KeptWholeOf: SQLite, format 1-3's contract), message
+// lands raw. On a store that keeps every space (StoreOf's
+// place.KeptWholeOf: SQLite), message
 // as it is: there is no other store, and the doors hide per reader what
 // it names (pages.CommitSaid).
 func (st *Store) otherStoresNamed(message string, key router.Key, files []string) (string, error) {

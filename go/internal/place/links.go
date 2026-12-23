@@ -1,9 +1,7 @@
-// Links resolved and written under the layout of the time: a wikilink's
-// page, a markdown link's href, from the text they are written in
-// (design-6b). Under OneStore every answer is the one the wiki gave
-// before; under
-// SpaceStores a link is its space's: a bare one in the text's own space,
-// a "/"-led one in the space it names first.
+// Links resolved and written: a wikilink's page, a markdown link's href,
+// from the text they are written in (design-6b). A link is its space's: a
+// bare one in the text's own space, a "/"-led one in the space it names
+// first.
 
 package place
 
@@ -16,16 +14,15 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// From: where a text's links are resolved from, under its layout: the
-// space it is in (its store's key) and the folders below that space's
-// top it is in. Made by FromPage, FromSpace or FromNowhere only: the
-// zero From (a field never set) resolves no link and writes none, in
-// either layout, so that nothing resolves from the top by default.
+// From: where a text's links are resolved from: the space it is in (its
+// store's key) and the folders below that space's top it is in. Made by
+// FromPage, FromSpace or FromNowhere only: the zero From (a field never
+// set) resolves no link and writes none, so that nothing resolves from the
+// top by default.
 type From struct {
 	set    bool
-	layout StoreLayout
-	key    string // the space's store key (StoreOf); "" under OneStore
-	spaced bool   // a space is known: every From under OneStore, none of FromNowhere's under SpaceStores
+	key    string // the space's store key (StoreOf)
+	spaced bool   // a space is known: every From but FromNowhere's
 	dir    string // the folders the text is in, below the space's top, as its page's rel spells them
 }
 
@@ -33,54 +30,38 @@ type From struct {
 // their personal space, where their own tasks are (OwnerSpace).
 const personalSpaceName = "home"
 
-// FromPage: the From of the page rel's text under l; false where the
-// rel is no one's (StoreOf) or, under SpaceStores, spelled with an empty,
-// "." or ".." name inside its space.
+// FromPage: the From of the page rel's text; false where the rel is no
+// one's (StoreOf) or spelled with an empty, "." or ".." name inside its
+// space.
 func FromPage(l StoreLayout, rel string) (From, bool) {
 	key, inner, ok := StoreOf(l, rel)
-	if !ok || l == SpaceStores && !cleanRel(inner) {
+	if !ok || !cleanRel(inner) {
 		return From{}, false
 	}
 	dir := inner[:max(strings.LastIndex(inner, "/"), 0)] // "" at the top
-	return From{set: true, layout: l, key: key, spaced: true, dir: dir}, true
+	return From{set: true, key: key, spaced: true, dir: dir}, true
 }
 
 // FromSpace: the From of a text with no page that is kept in the space
-// key (a task's note: OwnerSpace), at the space's top. Under OneStore the
-// key is not asked: every text is the one store's, and such a text's
-// links resolve from the wiki's top, as before. The zero From where key
-// is no space's under SpaceStores, or l is no layout.
+// key (a task's note: OwnerSpace), at the space's top; the zero From where
+// key is no space's.
 func FromSpace(l StoreLayout, key string) From {
-	switch {
-	case l == OneStore:
-		return From{set: true, layout: l, spaced: true}
-	case l == SpaceStores && IsStoreKey(key):
-		return From{set: true, layout: l, key: key, spaced: true}
+	if !IsStoreKey(key) {
+		return From{}
 	}
-	return From{}
+	return From{set: true, key: key, spaced: true}
 }
 
 // FromNowhere: the From of a text no space is known for (a link copied to
-// be pasted anywhere). Under SpaceStores it resolves only links that name
-// their space ("/dev/x", "/page/dev/x") and writes every link so; under
-// OneStore it is the wiki's top.
-func FromNowhere(l StoreLayout) From {
-	switch l {
-	case OneStore:
-		return From{set: true, layout: l, spaced: true}
-	case SpaceStores:
-		return From{set: true, layout: l}
-	}
-	return From{}
-}
+// be pasted anywhere). It resolves only links that name their space
+// ("/dev/x", "/page/dev/x") and writes every link so.
+func FromNowhere(l StoreLayout) From { return From{set: true} }
 
-// Layout: the layout f resolves under (OneStore for the zero From, which
-// resolves nothing in either): a caller of f asks it here, so it never
-// pairs f with a layout read elsewhere.
-func (f From) Layout() StoreLayout { return f.layout }
+// Layout: the layout f resolves under.
+func (f From) Layout() StoreLayout { return SpaceStores }
 
-// OwnerSpace: the space an owner's tasks are kept in under SpaceStores,
-// the From of their texts: the shared owner's main, a user's their
+// OwnerSpace: the space an owner's tasks are kept in, the
+// From of their texts: the shared owner's main, a user's their
 // personal space (~/<user>/home), a private space's its own, a group's
 // the space of its name; false for the zero Owner and an owner no space
 // is (a name StoreOf refuses, a group called main).
@@ -107,9 +88,8 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 }
 
 // FromOwner: the From of a task's text (its title, notes, comments) of
-// the owner o: its space's top (OwnerSpace, FromSpace); under OneStore
-// the wiki's top, as before; the zero From, which resolves nothing, where
-// o has no space under SpaceStores.
+// the owner o: its space's top (OwnerSpace, FromSpace); the zero From,
+// which resolves nothing, where o has no space.
 func FromOwner(l StoreLayout, o taskmodel.Owner) From {
 	key, _ := OwnerSpace(o)
 	return FromSpace(l, key)
@@ -133,38 +113,20 @@ func LinkCandidates(f From, page string) []string {
 	return out
 }
 
-// TargetRels: the rels a wikilink's page part (trimmed) is listed under
-// as a page's target (its backlinks, pagefiles.PageLinkTargets), asking
-// no page whether it is there, so a page's targets keep with its own text
-// (cached by its stamp; design-6b M2). Under SpaceStores every candidate
-// (LinkCandidates): where both pages are there, both list the link; under
-// OneStore its slug alone, as before (none where nothing is left).
-func TargetRels(f From, page string) []string {
-	if f.set && f.layout == OneStore {
-		if slug := mdtext.ToSlug(page); slug != "" {
-			return []string{slug}
-		}
-		return nil
-	}
-	return LinkCandidates(f, page)
-}
-
-// InnerRel: the part of rel inside its space under f's layout (StoreOf),
-// a suffix of rel: under OneStore all of it, under SpaceStores what
-// follows the space's key. False from the zero From and where rel is no
-// one's.
+// InnerRel: the part of rel inside its space (StoreOf), a suffix of rel:
+// what follows the space's key. False from the zero From and where rel is
+// no one's.
 func InnerRel(f From, rel string) (string, bool) {
 	if !f.set {
 		return "", false
 	}
-	_, inner, ok := StoreOf(f.layout, rel)
+	_, inner, ok := StoreOf(SpaceStores, rel)
 	return inner, ok
 }
 
 // ResolveLink: the page a wikilink's page part (trimmed) names from f:
-// the name as written where isPage has it, else its slug (ToSlug). Under
-// OneStore from the wiki's top; under SpaceStores a bare link is in
-// f's space (from its top, not the page's folder), a "/"-led one in the
+// the name as written where isPage has it, else its slug (ToSlug). A bare
+// link is in f's space (from its top, not the page's folder), a "/"-led one in the
 // space its first names say (lowercased; the rest is slugged, never the
 // space's key); false where it names no space, f knows none for a bare
 // link, or nothing is left.
@@ -186,8 +148,6 @@ func linkRels(f From, page string) (written, slug string, ok bool) {
 	switch {
 	case !f.set:
 		return "", "", false
-	case f.layout == OneStore:
-		return page, mdtext.ToSlug(page), true
 	case mdtext.TopLink(page):
 		key, inner, ok := topLinkSpace(page)
 		if !ok {
@@ -253,20 +213,17 @@ const (
 // it is written. It only resolves: which hrefs a caller leaves alone (a
 // folder, a file of another extension, Zonewiki's own _folders) stays the
 // caller's. False for an external href (a scheme, "//", "/" but
-// "/page/", an anchor) and where nothing is left. Under OneStore ".."
-// is clamped at the top and the rel after "/page/" is taken as written; under SpaceStores a relative href is in f's
-// space, ".." above its top refused, and "/page/" must name a space.
+// "/page/", an anchor) and where nothing is left. A relative href is in
+// f's space, ".." above its top refused, and "/page/" must name a space.
 func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 	if !f.set {
 		return "", RelBare, false
 	}
 	if rest, abs := strings.CutPrefix(href, "/page/"); abs {
-		if f.layout == SpaceStores {
-			if _, inner, ok := StoreOf(SpaceStores, rest); !ok || !cleanRel(inner) {
-				return "", Abs, false
-			}
+		if _, inner, ok := StoreOf(SpaceStores, rest); !ok || !cleanRel(inner) {
+			return "", Abs, false
 		}
-		return rest, Abs, rest != ""
+		return rest, Abs, true
 	}
 	if p, md := strings.CutSuffix(href, ".md"); md {
 		if hasAnyPrefix(href, "http://", "https://", "//", "/") {
@@ -283,8 +240,7 @@ func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 }
 
 // resolvePath: the rel a path relative to f's folder names, "." and ".."
-// normalized (ResolveHref's step, after its rules): under OneStore ".."
-// stops at the top, as before; under SpaceStores ".." above the space's
+// normalized (ResolveHref's step, after its rules): ".." above the space's
 // top is refused, so is a name a browser may read as a climb
 // (climbsInBrowser), and so is a path of FromNowhere. False where nothing
 // is left.
@@ -307,14 +263,14 @@ func walkPath(f From, p string) (rel string, refused bool) {
 		switch {
 		case name == ".." && len(norm) > 0:
 			norm = norm[:len(norm)-1]
-		case f.layout == SpaceStores && (name == ".." || climbsInBrowser(name)):
+		case name == ".." || climbsInBrowser(name):
 			return "", true
-		case name != ".." && name != "" && name != ".":
+		case name != "" && name != ".":
 			norm = append(norm, name)
 		}
 	}
 	rel = strings.Join(norm, "/")
-	if f.layout == SpaceStores && rel != "" {
+	if rel != "" {
 		rel = f.key + "/" + rel
 	}
 	return rel, false
@@ -325,10 +281,8 @@ var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
 // RefusesHref: whether a reader's browser would take href, written in
 // f's text, to a page f may not name, so that it is shown with no target
-// (a markdown link as its text, a raw HTML href dropped). Never under
-// OneStore, where every href goes where it always went (ResolveHref
-// clamps). Else, with its query and fragment not asked and read as a
-// browser reads it (tabs and line breaks dropped, the ends trimmed, a
+// (a markdown link as its text, a raw HTML href dropped). With its
+// query and fragment not asked and read as a browser reads it (tabs and line breaks dropped, the ends trimmed, a
 // backslash a slash): an href with a scheme, an anchor alone or a path
 // from the top that is no page's (percent-decoded and dot-normalized, as
 // the server reads it: not "/page/…") is not refused; a path to a page
@@ -345,9 +299,6 @@ var urlSchemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 // its path, dotSegments). The
 // zero From refuses every page's href (testdata/links.json, "refuses").
 func RefusesHref(f From, href string) bool {
-	if !RefusesAny(f) {
-		return false
-	}
 	if i := strings.IndexAny(href, "?#"); i >= 0 {
 		href = href[:i]
 	}
@@ -379,18 +330,12 @@ func RefusesHref(f From, href string) bool {
 	return refused
 }
 
-// RefusesAny: whether RefusesHref may refuse an href from f: false for
-// a From of OneStore, true for every other (the zero From's too), so a
-// render under OneStore asks nothing (render.Env.Refuses nil) and stays
-// as it was.
-func RefusesAny(f From) bool { return !f.set || f.layout != OneStore }
-
 // ownFolder: href, as RefusesHref reads it, is "/page/" and a folder of
 // f's own space ending in "/" (its top "/page/dev/", or "/page/dev/a/"),
 // spelled by clean names: a folder a relative href from f may name too.
 func ownFolder(f From, href string) bool {
 	folder, ok := strings.CutSuffix(strings.TrimPrefix(href, "/page/"), "/")
-	if !ok || !strings.HasPrefix(href, "/page/") || !f.set || f.layout != SpaceStores || !f.spaced {
+	if !ok || !strings.HasPrefix(href, "/page/") || !f.spaced {
 		return false
 	}
 	inner, in := strings.CutPrefix(folder, f.key+"/")
@@ -398,22 +343,13 @@ func ownFolder(f From, href string) bool {
 }
 
 // LinkFor: the page part of a wikilink to rel written in f's text, where
-// written is the page part it replaces (a writer keeps its words). Under
-// OneStore rel, "/"-led where written was; under SpaceStores the rel
+// written is the page part it replaces (a writer keeps its words): the rel
 // inside the space where rel is in f's and written wasn't "/"-led, else
 // "/<key>/<inner>". "" where f or rel is no one's.
 func LinkFor(f From, written, rel string) string {
+	key, inner, ok := StoreOf(SpaceStores, rel)
 	switch {
-	case !f.set:
-		return ""
-	case f.layout == OneStore && mdtext.TopLink(written):
-		return "/" + rel
-	case f.layout == OneStore:
-		return rel
-	}
-	key, inner, ok := StoreOf(f.layout, rel)
-	switch {
-	case !ok || !cleanRel(inner):
+	case !f.set || !ok || !cleanRel(inner):
 		return ""
 	case f.spaced && key == f.key && !mdtext.TopLink(written):
 		return inner
@@ -422,23 +358,15 @@ func LinkFor(f From, written, rel string) string {
 }
 
 // HrefFor: a markdown link's href to rel from f in the form asked: a
-// relative one from f's folder (relPath's), or "/page/rel".
-// Under SpaceStores a relative form only to a rel of f's own space, else
-// "/page/rel". "" where f or rel is no one's.
+// relative one from f's folder (relPath's), or "/page/rel", which is
+// also what a rel of another space than f's gets. "" where f or rel is no one's.
 func HrefFor(f From, rel string, form HrefForm) string {
-	if !f.set {
+	key, inner, ok := StoreOf(SpaceStores, rel)
+	if !f.set || !ok || !cleanRel(inner) {
 		return ""
 	}
-	inner := rel
-	if f.layout == SpaceStores {
-		key, in, ok := StoreOf(f.layout, rel)
-		if !ok || !cleanRel(in) {
-			return ""
-		}
-		if !f.spaced || key != f.key {
-			form = Abs
-		}
-		inner = in
+	if !f.spaced || key != f.key {
+		form = Abs
 	}
 	switch form {
 	case Abs:
@@ -449,8 +377,7 @@ func HrefFor(f From, rel string, form HrefForm) string {
 	return relPath(inner, f.dir)
 }
 
-// IsStoreKey: key is a space's store key under SpaceStores, as spelled
-// (main, a made space's name, ~/<user>/<space>), its folder in the wiki's
+// IsStoreKey: key is a space's store key, as spelled (main, a made space's name, ~/<user>/<space>), its folder in the wiki's
 // (StoreFolder): the folders the store scans, an import places an
 // archive's repositories at.
 func IsStoreKey(key string) bool {
@@ -501,8 +428,8 @@ func cleanRel(rel string) bool {
 // as a dot segment, though it isn't "." or "..": one holding a backslash
 // (a separator in an http URL), a percent-encoded dot (%2e, in any case),
 // a tab or line break (dropped from a URL anywhere) or a space or control
-// character at either end (trimmed from a URL's ends). Refused under
-// SpaceStores, where a climb may leave the space.
+// character at either end (trimmed from a URL's ends). Refused, as
+// a climb may leave the space.
 func climbsInBrowser(name string) bool {
 	if name != "" && (name[0] <= ' ' || name[len(name)-1] <= ' ') {
 		return true

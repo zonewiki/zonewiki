@@ -244,7 +244,7 @@ func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
 	}
 }
 
-// With one store (OneStore) a sequence is LandWrites: no .zone/sequences
+// In one store a sequence is LandWrites: no .zone/sequences
 // folder is made.
 func TestSequenceNoZoneDirUnderOneStore(t *testing.T) {
 	if openStore != nil {

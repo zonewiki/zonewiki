@@ -1,5 +1,5 @@
 // Package place: what a place is (Place, its kinds), where it is kept (its
-// folder, the folders of all places, where they were kept before spaces/,
+// folder, the folders of all places, where they were kept before the spaces,
 // the patterns that spell such a path in a text) and the names of users,
 // groups and spaces and the words that are no one's name. A place answers
 // here what doesn't depend on who asks or on the wiki: which kind it is,

@@ -54,7 +54,7 @@ func MakeablePrivateSpaceName(name string) bool {
 var GroupNameRE = regexp.MustCompile(`^[` + nameClass + `][` + nameClass + `-]{0,39}$`)
 
 // UserNameRE: what a user may be called. A user's name is a folder name
-// (spaces/~/<name>/), so letters, digits and inner hyphens.
+// (~/<name>/), so letters, digits and inner hyphens.
 var UserNameRE = regexp.MustCompile(`^[` + nameClass + `]+(-[` + nameClass + `]+)*$`)
 
 // nameClass: the letters and digits of a group's, space's and user's name
@@ -117,8 +117,7 @@ const SharedWord = "shared"
 // PathNameClass: the letters, digits and marks of a path's name in free
 // text (a commit message), with "_" (inside a regex's brackets), as
 // PathNameRune reads them. It, PathRune and NameGoesOn are the one
-// reading of a path's name in text: access's privateNameRE (OneStore)
-// and StoreLayout.StoreWords (SpaceStores) read by them.
+// reading of a path's name in text: StoreLayout.StoreWords reads by them.
 const PathNameClass = `\p{L}\p{N}\p{M}_`
 
 // PathNameRune: r is of PathNameClass: a letter, digit or mark of any
@@ -133,7 +132,7 @@ func PathRune(r rune) bool { return PathNameRune(r) || strings.ContainsRune("./-
 
 // NameGoesOn: after a path found in free text, at a space, the name goes
 // on: an upload's name may hold spaces ("Upload
-// spaces/~/alice/_assets/Arztbrief März.pdf"), so the words after it are
+// ~/alice/home/_assets/Arztbrief März.pdf"), so the words after it are
 // its until one that goes on with Zonewiki's message (" to ", " (MCP)" …).
 func NameGoesOn(rest string) bool {
 	if !strings.HasPrefix(rest, " ") || len(rest) < 2 {

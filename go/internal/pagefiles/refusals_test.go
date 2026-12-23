@@ -15,18 +15,18 @@ import (
 func TestNameRefused(t *testing.T) {
 	t.Parallel()
 	tilde := func(slug string) string {
-		return msgPageNameTilde.With(slug, place.OneStore.UserFolder("<name>")).String()
+		return msgPageNameTilde.With(slug, place.SpaceStores.UserFolder("<name>")).String()
 	}
 	for _, c := range []struct{ slug, want string }{
 		{"con", msgPageNameDevice.With("con").String()},
 		{"notes/NUL.md", msgPageNameDevice.With("NUL.md").String()},
 		{"notes/a:b", msgPageNameColon.With("a:b").String()},
-		{"spaces/~alice/x", tilde("spaces/~alice/x")},
+		{"~alice/x", tilde("~alice/x")},
 		{"notes/~x", tilde("notes/~x")},
-		{"spaces/~/alice/~x", tilde("spaces/~/alice/~x")},
-		{"spaces/~/alice/~", tilde("spaces/~/alice/~")}, // "~" placed only right after spaces/
+		{"~/alice/home/~x", tilde("~/alice/home/~x")},
+		{"~/alice/home/~", tilde("~/alice/home/~")}, // "~" placed only first
 	} {
-		why, ok := NameRefusedIn(place.OneStore, c.slug)
+		why, ok := NameRefusedIn(place.SpaceStores, c.slug)
 		if got := why.String(); !ok || got != c.want {
 			t.Errorf("NameRefused(%q) = %q, %v, want %q", c.slug, got, ok, c.want)
 		}
@@ -34,8 +34,8 @@ func TestNameRefused(t *testing.T) {
 	if !strings.Contains(tilde("x"), `"~"`) || !strings.Contains(msgPageNameDevice.With("con").String(), `"con"`) {
 		t.Error("the refusals don't name what they refuse")
 	}
-	for _, slug := range []string{"notes/a", "spaces/~/alice/x", "console", "a/com10", "lpt"} {
-		if why, ok := NameRefusedIn(place.OneStore, slug); ok {
+	for _, slug := range []string{"notes/a", "~/alice/home/x", "console", "a/com10", "lpt"} {
+		if why, ok := NameRefusedIn(place.SpaceStores, slug); ok {
 			t.Errorf("NameRefused(%q) refused: %q", slug, why.String())
 		}
 	}
@@ -57,7 +57,7 @@ func TestUnsafeRefusal(t *testing.T) {
 		{"aux", false, msgPageNameDevice.With("aux").String()},
 		{"a:b", true, msgPageNameColon.With("a:b").String()},
 	} {
-		err := UnsafeRefusal(place.OneStore, c.name, c.quoted)
+		err := UnsafeRefusal(place.SpaceStores, c.name, c.quoted)
 		r, ok := refusal.RefusalOf(err)
 		if !ok || r.Kind != refusal.RefusedInvalid {
 			t.Errorf("UnsafeRefusal(%q) = %v, not a refusal of a bad request", c.name, err)
