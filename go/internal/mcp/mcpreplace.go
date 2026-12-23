@@ -263,7 +263,7 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 		return nil, err
 	}
 	if err := tl.underSeen(spec.under, user); err != nil {
-		return nil, err
+		return nil, tl.orFolderNow(err, spec.under+"/", user)
 	}
 	if spec.maxPages, err = mcpInt(args, "max_pages", 50, 1000); err != nil {
 		return nil, err

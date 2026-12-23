@@ -92,7 +92,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			return "", ToolErr("No task with this id")
 		}
 	} else if !ours {
-		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
+		return "", tl.orPageNow(ToolErr("Nothing uploaded: "+tl.NotYours(strings.Trim(page, "/"), user)), page, user)
 	}
 	if !args.Has("text") && !args.Has("content_base64") {
 		// No content: the file is on the assistant's disk, which sends it
@@ -262,15 +262,15 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	owner, name, ok := tl.pageUploadFile(page, target, user)
-	if !ok {
-		owner, name, ok = tl.UploadFile(target, user)
+	f, name, err := tl.openAsked(page, target, user)
+	said := ""
+	if errors.Is(err, fs.ErrNotExist) { // the link of a page at its old address
+		if to := tl.pageNow(page, user); to != "" {
+			f, name, err = tl.openAsked(to, target, user)
+			said = nowAt(page, to)
+		}
 	}
-	var f fs.File
-	if ok {
-		f, err = tl.wk.Shared.OpenUpload(owner, name)
-	}
-	if !ok || errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
 		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png', " +
 			"or a link relative to the page ('_assets/photo.png', '../_assets/photo.png') with that page as page")
@@ -285,7 +285,26 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	return fileToolContent(f, name, st.Size(), base)
+	content, err := fileToolContent(f, name, st.Size(), base)
+	if err != nil || said == "" {
+		return content, err
+	}
+	return append(TextContent(said), content...), nil
+}
+
+// openAsked: the file a link's target names, relative to the page
+// (pageUploadFile) or by its address (UploadFile), open, and its name;
+// fs.ErrNotExist for none that user may read.
+func (tl *Tools) openAsked(page, target string, user asker.Asker) (fs.File, string, error) {
+	owner, name, ok := tl.pageUploadFile(page, target, user)
+	if !ok {
+		owner, name, ok = tl.UploadFile(target, user)
+	}
+	if !ok {
+		return nil, "", fs.ErrNotExist
+	}
+	f, err := tl.wk.Shared.OpenUpload(owner, name)
+	return f, name, err
 }
 
 // fileToolContent: read_file's answer for the file name of size bytes,

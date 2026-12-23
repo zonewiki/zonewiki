@@ -37,7 +37,7 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{wk.Pages.NotYoursFolder("MAIN/x").String(), "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"},
 		{wk.Access.GroupHomeSlug("dev"), "dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: ~/alice/home/ only this user, dev/, ops/"},
-		{For(wk).GroupsNote(access.AsUser("bob")), ""},
+		{For(wk).GroupsNote(access.AsUser("bob")), "\n\nWhere a page is kept is who sees it: ~/bob/home/ only this user, main/ everyone who uses the wiki."},
 		{For(wk).NotYours("~/carol/home/x", asker.Asker{Name: "bob", NoPrivate: true}), `"~/carol/home/x": ~/ holds the users' private folders, and this connection wasn't given yours`},
 		{For(wk).NotYours("~/carol/home/x", access.AsUser("")), `"~/carol/home/x": ~/ holds the users' private folders, which only their users see`},
 		{access.GroupHomeURL("dev"), "/groups/dev"},

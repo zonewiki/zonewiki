@@ -19,7 +19,7 @@
     },
     "under": {
      "type": "string",
-     "description": "Only pages in this folder and its subfolders, without tasks, e.g. 'tickets' or 'projects' (the slug part before a '/')."
+     "description": "Only pages in this folder and its subfolders, without tasks, e.g. 'main/tickets' or 'dev'."
     },
     "notes": {
      "type": "boolean",
@@ -104,7 +104,7 @@
     },
     "under": {
      "type": "string",
-     "description": "Only pages in this folder and its subfolders, e.g. 'tickets'."
+     "description": "Only pages in this folder and its subfolders, e.g. 'main/tickets'."
     },
     "limit": {
      "type": "integer",
@@ -132,7 +132,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'git-remote' or 'journal/2026-09'."
+     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'main/git-remote' or 'dev/plan'."
     },
     "heading": {
      "type": "string",
@@ -163,7 +163,7 @@
     },
     "under": {
      "type": "string",
-     "description": "Only pages in this folder and its subfolders, e.g. 'tickets' or 'projects' (the slug part before a '/')."
+     "description": "Only pages in this folder and its subfolders, e.g. 'main/tickets' or 'dev'."
     },
     "orphans": {
      "type": "boolean",
@@ -191,7 +191,7 @@
    "properties": {
     "under": {
      "type": "string",
-     "description": "Only pages in this folder and its subfolders, e.g. 'tickets'."
+     "description": "Only pages in this folder and its subfolders, e.g. 'main/tickets'."
     }
    }
   },
@@ -234,7 +234,7 @@
     },
     "under": {
      "type": "string",
-     "description": "Recent changes in this folder only, e.g. 'tickets'."
+     "description": "Recent changes in this folder only, e.g. 'main/tickets'."
     },
     "assistant": {
      "type": "string",
@@ -303,7 +303,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page the content is meant for, also a new one ('messages/2026-10-11_reply'), or a folder ('messages/'). Leave it out for the whole wiki's guide."
+     "description": "The page the content is meant for, also a new one ('main/messages/2026-10-11_reply'), or a folder ('main/messages/'). Leave it out for the whole wiki's guide."
     },
     "guides": {
      "type": "array",
@@ -353,7 +353,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The new page's slug or name, folders separated by '/', e.g. 'tickets/bug-1234' ('Tickets/BUG 1234' becomes that)."
+     "description": "The new page's slug or name, its space's folder first (main/, dev/, ~/<user>/home/), e.g. 'main/tickets/bug-1234' ('main/Tickets/BUG 1234' becomes that)."
     },
     "content": {
      "type": "string",
@@ -410,7 +410,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'git-remote' or 'journal/2026-09'."
+     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'main/git-remote' or 'dev/plan'."
     },
     "old_string": {
      "type": "string",
@@ -506,7 +506,7 @@
     },
     "under": {
      "type": "string",
-     "description": "Only pages in this folder, e.g. 'tickets'."
+     "description": "Only pages in this folder, e.g. 'main/tickets'."
     },
     "dry_run": {
      "type": "boolean",
@@ -556,7 +556,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'git-remote' or 'journal/2026-09'."
+     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'main/git-remote' or 'dev/plan'."
     },
     "content": {
      "type": "string",
@@ -611,16 +611,16 @@
     },
     "folder": {
      "type": "string",
-     "description": "Move to the wiki: the folder it goes in, e.g. 'conversations'; none: the top level."
+     "description": "Move to the wiki: the folder it goes in, e.g. 'main/conversations'; none: main/."
     },
     "keep_date": {
      "type": "boolean",
      "default": false,
-     "description": "Move to the wiki: keep the note's date in front of the name ('conversations/2026-10-15_alex-sam-debrief')."
+     "description": "Move to the wiki: keep the note's date in front of the name ('main/conversations/2026-10-15_alex-sam-debrief')."
     },
     "page": {
      "type": "string",
-     "description": "Append: the page to add the note to, e.g. 'people/alex'."
+     "description": "Append: the page to add the note to, e.g. 'main/people/alex'."
     },
     "heading": {
      "type": "string",
@@ -691,17 +691,17 @@
  {
   "name": "rename_page",
   "title": "Rename or move a page",
-  "description": "Rename a page or move it to another folder. Links to it, on pages and in tasks, follow. A folder ('projects/', with the slash) moves with all its pages and subfolders, in one commit. To another space it asks first: confirm.",
+  "description": "Rename a page or move it to another folder. Links to it, on pages and in tasks, follow. A folder ('main/projects/', with the slash) moves with all its pages and subfolders, in one commit. To another space it asks first: confirm.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'git-remote' or 'journal/2026-09'. Or a folder, with a trailing slash: 'journal/'."
+     "description": "The page's slug, e.g. 'main/git-remote', or a folder's with a trailing slash: 'main/journal/'."
     },
     "new_slug": {
      "type": "string",
-     "description": "The new slug, e.g. 'projects/leaf/mcp'; for a folder, the folder's new path."
+     "description": "The new slug, e.g. 'main/projects/leaf/mcp'; for a folder, the folder's new path."
     },
     "confirm": {
      "type": "string",
@@ -740,7 +740,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'git-remote' or 'journal/2026-09'."
+     "description": "The page's slug as search_wiki or list_pages give it, e.g. 'main/git-remote' or 'dev/plan'."
     },
     "summary": {
      "type": "string",
@@ -1225,7 +1225,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "A page's slug, a folder with a trailing slash ('projects/'), or a list ('#team')."
+     "description": "A page's slug, a folder with a trailing slash ('main/projects/'), or a list ('#team')."
     },
     "watch": {
      "type": "boolean",

@@ -223,7 +223,7 @@ A write aimed at one is refused with the spaces that are its own, which says not
 A name the tools take (a page's, a new page's or a rename's target, a folder's for `read_guides`, `file_note` or `watch_page`) is judged by the name gate first (`access.NameFor`, in `pageName`, `mcpPageSlug`, `guidePage` and `readGuides`): one in a place the asker doesn't see, a made space, one listed but without its store, or one that isn't, gets that same `NotYours` refusal, or "No page …" where a page that is there was asked for, before the store is asked of the name, so neither the words nor what is looked up tell the three apart (`TestAToolTellsAnUnseenPlaceNothing`).
 A typed name to be slugged (a new page's, a rename's target, a folder's) with a part that is `.` or `..` is, where the wiki keeps a store per space, `"<what was typed>" is not a usable page name`, never slugged into another page's name (`ops/../dev/diary` would be `ops/dev/diary`: `StoreLayout.Slug` answers none for it, `TestToolsRefuseATypedClimb`). The web's doors say it too and write nothing (`pages.NameUnusable`, `"<typed>" can't be a page's or folder's name`, for any typed name the layout slugs to nothing, "!!!" too): a new page and Move folder… answer it as a 400, the rename dialog says it, and an import refuses it rather than take the zip's folder (`TestPageDoorsWriteNothingOfATypedClimb`, `TestFolderMoveRefusesATypedClimb`, `TestImportSpacedRefusesATypedClimb`). A page that is there, named so by someone who sees it, is still found (`mcpPageSlug` tries the name as written first).
 A task list's the same: `create_task` into a list of such a space, `update_task` moving a task there and `rename_task_list` of one are refused naming the spaces whose lists it reaches, by the words of a list's address (`listReached` in `go/internal/mcp/mcptasks.go`, `ListSpacesReached`: "\"main/todo\": the main space isn't reached here; the spaces reached are private, crew"), and so is a list of a space that doesn't exist; a list missing from a space it reaches is "No list …"; `create_task_list`'s `space` is answered the same way.
-The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space, every page outside the spaces' folders, is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
+The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space (main/) is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
 It holds because the limit is in the one question everything asks (`Member` in `go/internal/access/membership.go`, which `Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there only a task every reader of the page sees (`pageWords`, the `task` kind's `Words`): in a page of the main space or the wiki's guide the main space's, in a private page its user's own, in a made space's page none, else a connection given that one space would find the title of a task of a space it wasn't given.
 
@@ -278,6 +278,11 @@ The tools are defined in `go/internal/mcp/mcp_tools.json` and listed below in tw
 A tool that writes is refused to a viewer and to a connection that only reads.
 
 - **Pages** are named as in read_page: a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`).
+- **An address from before the format** (`garden/beds`, `spaces/dev/plan`; `.zone/redirects`, Addresses in format 4 in `docs/spec/routes.md`), which an assistant's notes and the pages' text still hold, is followed where the tool's own lookup found nothing (`go/internal/mcp/mcpoldslug.go`, `TestMCPOldSlugAPageThereWins`).
+  A tool that reads (`read_page`, `history`, `read_guides`, `read_file`'s `page`, and `under` of `search_wiki`, `grep_wiki`, `list_pages`, `check_links` and `history`) answers for the page or folder now, and its first line says where that is: `"garden/beds" is an old address: the page is main/garden/beds now. Use that from now on.`
+  A tool that changes something never goes through one: its refusal names the address now (`TestMCPOldSlugWriteRefusedNamesNew`).
+  Where the user may write at the old name, in a space called as an old folder was, `write_page` makes a new page there and `upload_file` keeps the file there, as for any name without a page.
+  Only a page or folder that is there and that this connection sees is named: everyone else gets the answer of a wiki without the table, word for word (`TestMCPOldSlugReadSeenUnseen`).
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
   `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
@@ -493,7 +498,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 
 Creates a page.
 `content`'s description gives the frontmatter's format and keys (`tags`, `tldr`, `sources`; see Frontmatter in `rendering.md`), since a model writing a page otherwise learns them only from pages it has read.
-The slug may be a name (`Tickets/BUG 1234` → `tickets/bug-1234`, `mdtext.ToSlug`); folders starting with `_` or `.` are refused (`newSlug` via `SafePath`: Zonewiki doesn't list or serve pages there).
+The slug may be a name (`main/Tickets/BUG 1234` → `main/tickets/bug-1234`, `StoreLayout.Slug`); folders starting with `_` or `.` are refused (`newSlug` via `SafePath`: Zonewiki doesn't list or serve pages there).
 Content gets one trailing newline.
 
 **An existing page** (`mcpPageSlug`) is an error that points at edit_page/append_to_page, unless `overwrite`, which replaces its text.
@@ -909,8 +914,8 @@ A refusal costs one call and sends each guide once per conversation, before the 
 
 ## Who sees a page
 
-For a user who is in a group (Group pages in `docs/spec/users.md`) the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`GroupsNote`: "~/alice/home/ only this user, dev/ the people in that space, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
+The instructions say, before the guide, that where a page is kept is who sees it,
+and name the user's folders, `main/` among them (`TestMCPInstructionsNameMainAndHome`), and to one with more than the main space and their own folder how to file by them (`GroupsNote`: "~/alice/home/ only this user, dev/ the people in that space, main/ everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
 The user's other private spaces are named beside their own folder ("~/alice/home/, ~/alice/journal/ only this user"), as `PrivatePlaces` lists them: to the user alone, over a connection given their Private, also where they are in no made space; one that is removed, or whose file can't be read (the log says so), is not named.
 The refusal of a page under `~/` that isn't theirs names the same folders, in the same words whether or not that page, space or user exists (`NotYours`): "yours to read or write", or "yours to read" to a viewer and a connection that only reads.
 Of many folders in one, the instructions and the refusals name the first ten, then how many more of the user's own and where ("and 290 more under ~/alice/", "and 2 more at the wiki's top"; `namesSaid`, `namedAtMost`), since a client may cut long instructions; the main space is always named, and the instructions then say that `list_pages` shows the folders not named that hold pages.
@@ -955,7 +960,7 @@ else the newest,
 and sends `instructions` (`mcpInstructions`): what What the assistant is told says, and Offer to capture.
 The instructions stay short (about 1.3 KB, a test keeps them under 1.9 KB): Claude Code cuts a server's instructions at about 2 KB, so what every session needs comes first and the tools' descriptions carry the details;
 the wiki's guide is appended after them (The wiki's guide), cut there too, which is why the instructions point to `read_guides`.
-For a user in a group, a note on who sees a page goes before the guide (Who sees a page).
+A note on who sees a page goes before the guide (Who sees a page).
 
 ### Size of the tool list
 

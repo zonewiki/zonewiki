@@ -67,7 +67,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	slug := existing
 	if slug == "" {
 		if slug, err = tl.newSlug(raw, user); err != nil {
-			return "", err
+			return "", tl.orPageNow(err, raw, user)
 		}
 	}
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
@@ -651,7 +651,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	}
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
-		return "", err
+		return "", tl.orFolderNow(err, raw, user)
 	}
 	rawNew, err := strArg(args, "new_slug", true)
 	if err != nil {
@@ -749,7 +749,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 	}
 	slug, err := tl.pageOrNewSlug(raw, user)
 	if err != nil {
-		return "", err
+		return "", tl.orPageNow(err, raw, user)
 	}
 	entries, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slug))
 	if err != nil {
@@ -757,7 +757,11 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 	}
 	i := tl.versionOf(slug, entries, version)
 	if i < 0 {
-		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
+		err := ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
+		if len(entries) == 0 { // no page was ever there
+			err = tl.orPageNow(err, raw, user)
+		}
+		return "", err
 	}
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err

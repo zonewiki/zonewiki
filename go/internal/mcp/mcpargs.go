@@ -205,7 +205,7 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // returned cleaned (path.Clean, as PageNamed judged it): "spaces/ops/../dev/a"
 // is spaces/dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
-	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
+	raw = typedSlug(raw)
 	for _, slug := range []string{raw, tl.wk.Store.Layout().Slug(raw)} {
 		if slug == "" {
 			continue
@@ -229,11 +229,11 @@ func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 }
 
 // namedPage: the existing page raw names (mcpPageSlug), refused where
-// there is none user sees.
+// there is none user sees, with its address now where raw is an old one.
 func (tl *Tools) namedPage(raw string, user asker.Asker) (string, error) {
 	slug, err := tl.mcpPageSlug(raw, user)
 	if err == nil && slug == "" {
-		err = ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
+		err = tl.orPageNow(ToolErr("No page "+strconv.Quote(raw)+". Use search_wiki or list_pages to find its slug."), raw, user)
 	}
 	return slug, err
 }
@@ -247,6 +247,11 @@ func slugInput(raw string) string {
 	}
 	raw, _, _ = strings.Cut(raw, "#")
 	return raw
+}
+
+// typedSlug: slugInput's name without slashes around it and ".md" after it.
+func typedSlug(raw string) string {
+	return strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 }
 
 // mcpNoFile: hostFile's answer where the wiki's store keeps no page as a
@@ -294,7 +299,7 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 // pageSlug: the slug a page of a name or slug has ("Tickets/BUG 1234" →
 // "tickets/bug-1234"), as typed: "" where it names none.
 func (tl *Tools) pageSlug(raw string) string {
-	slug := tl.wk.Store.Layout().Slug(strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md"))
+	slug := tl.wk.Store.Layout().Slug(typedSlug(raw))
 	if slices.Contains(strings.Split(slug, "/"), "") {
 		return ""
 	}
@@ -306,7 +311,7 @@ func (tl *Tools) usableSlug(raw string) (string, error) {
 	if slug := tl.pageSlug(raw); slug != "" {
 		return slug, nil
 	}
-	return "", ToolErr(strconv.Quote(strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")) + " is not a usable page name")
+	return "", ToolErr(strconv.Quote(typedSlug(raw)) + " is not a usable page name")
 }
 
 // pageName: the slug a page of a name or slug has (pageSlug), whether or

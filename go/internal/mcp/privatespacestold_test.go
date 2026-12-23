@@ -90,10 +90,10 @@ func TestTheInstructionsNameTheUsersPrivateSpaces(t *testing.T) {
 		who  asker.Asker
 		want string
 	}{
-		{"alice", access.AsUser("alice"), "who sees it: " + hers + " only this user, dev/ the people in that space, anywhere else everyone"},
+		{"alice", access.AsUser("alice"), "who sees it: " + hers + " only this user, dev/ the people in that space, main/ everyone"},
 		{"alice, only reading", access.Less{ReadOnly: true}.Asker("alice"), " Here the user only reads " + hers + ", dev/, the main space: nothing can be written"},
 		{"alice, given her Private and dev", access.Less{Spaces: &dev}.Asker("alice"), "Only these spaces are reached here: " + hers + ", dev/. The main space"},
-		{"carol, in no made space", access.AsUser("carol"), "who sees it: ~/carol/home/, ~/carol/diary/ only this user, anywhere else everyone"},
+		{"carol, in no made space", access.AsUser("carol"), "who sees it: ~/carol/home/, ~/carol/diary/ only this user, main/ everyone"},
 	} {
 		if note := tl.GroupsNote(c.who); !strings.Contains(note, c.want) || !strings.Contains(tl.instructionsWithGuide(c.who), note) {
 			t.Errorf("%s: %q, want %q", c.name, note, c.want)
@@ -208,7 +208,7 @@ func TestTheFoldersNamedAreCapped(t *testing.T) {
 	for _, c := range []struct {
 		name, got, want string
 	}{
-		{"alice", tl.GroupsNote(alice), where + ", anywhere else everyone who uses the wiki."},
+		{"alice", tl.GroupsNote(alice), where + ", main/ everyone who uses the wiki."},
 		{"alice, the rest", tl.GroupsNote(alice), "who no longer will." + rest},
 		{"alice, only reading", tl.GroupsNote(access.Less{ReadOnly: true}.Asker("alice")), " Here the user only reads " + hers + ", " + spaces + ", the main space: nothing can be written"},
 		{"alice, without the main space", tl.GroupsNote(access.Less{Spaces: &made}.Asker("alice")), "Only these spaces are reached here: " + hers + ", " + spaces + ". The main space"},
@@ -224,12 +224,12 @@ func TestTheFoldersNamedAreCapped(t *testing.T) {
 	for _, c := range []struct {
 		name, got, want string
 	}{
-		{"bob, in ten", tl.GroupsNote(bob), "\n\nWhere a page is kept is who sees it: ~/bob/home/ only this user, " + ten + " the people in that space, anywhere else everyone who uses the wiki. " + rule},
+		{"bob, in ten", tl.GroupsNote(bob), "\n\nWhere a page is kept is who sees it: ~/bob/home/ only this user, " + ten + " the people in that space, main/ everyone who uses the wiki. " + rule},
 		{"bob, refused", tl.NotYours("~/alice/p11/x", bob), `"~/alice/p11/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`},
 		{"bob, refused a space", tl.NotYours("g11/x", bob), `"g11/x": of the wiki's top, only the folders of the spaces you are in are yours to read or write (` + ten + ")"},
-		{"an admin", tl.GroupsNote(access.AsUser("root")), "\n\nWhere a page is kept is who sees it: ~/root/home/ only this user, g00/ the people in that space, anywhere else everyone who uses the wiki. " + rule + " They own the main space."},
+		{"an admin", tl.GroupsNote(access.AsUser("root")), "\n\nWhere a page is kept is who sees it: ~/root/home/ only this user, g00/ the people in that space, main/ everyone who uses the wiki. " + rule + " They own the main space."},
 		{"an admin, refused", tl.NotYours("~/alice/p11/x", access.AsUser("root")), `"~/alice/p11/x": of ~/, only your own folder ~/root/home/ is yours to read or write`},
-		{"carol, in none", tl.GroupsNote(carol), ""},
+		{"carol, in none", tl.GroupsNote(carol), "\n\nWhere a page is kept is who sees it: ~/carol/home/ only this user, main/ everyone who uses the wiki."},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, c.got, c.want)

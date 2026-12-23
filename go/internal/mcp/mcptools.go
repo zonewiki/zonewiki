@@ -83,9 +83,13 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if !ok || strings.TrimSpace(raw) == "" {
 		return "", ToolErr("slug must be a non-empty string")
 	}
+	said := ""
 	slug, err := tl.namedPage(raw, user)
 	if err != nil {
-		return "", err
+		if slug = tl.pageNow(raw, user); slug == "" {
+			return "", err
+		}
+		said = nowAt(raw, slug) + "\n"
 	}
 	content, err := tl.pageText(slug)
 	if err != nil {
@@ -93,7 +97,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	whole := content
 	// The whole page's hash, whatever part is read: write_page's base_hash.
-	head := "slug: " + slug + "\n" + tl.pageInfo(slug, base) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
+	head := said + "slug: " + slug + "\n" + tl.pageInfo(slug, base) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
 	heading, err := strArg(args, "heading", false)
 	if err != nil {
 		return "", err
@@ -452,48 +456,28 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		return "", ToolErr("version needs the page's slug too")
 	}
 	if raw == "" {
-		since, err := tl.dateArg(args, "since")
-		if err != nil {
-			return "", err
-		}
-		under, err := underArg(args)
-		if err != nil {
-			return "", err
-		}
-		via, err := strArg(args, "assistant", false)
-		if err != nil {
-			return "", err
-		}
-		outside, err := boolArg(args, "outside")
-		if err != nil {
-			return "", err
-		}
-		watched, err := boolArg(args, "watched")
-		if err != nil {
-			return "", err
-		}
-		if watched && !tl.wk.Shared.MayWatch(user) {
-			return "", ToolErr(noWatchMsg)
-		}
-		of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
-		if via = history.OnOneLine(via, history.ClientNameMost); strings.EqualFold(via, "any") {
-			of.Assistant = true
-		} else {
-			of.Via = via
-		}
-		return tl.recentChanges(of, limit, user)
+		return tl.wikiHistory(args, limit, user)
 	}
-	slug, err := tl.pageOrSeenSlug(raw, user) // a deleted page has a history too
-	if err != nil {
-		return "", err
+	said := ""
+	slug, path, entries, err := tl.pageLog(raw, user)
+	if slug == "" || err == nil && len(entries) == 0 {
+		if to := tl.pageNow(raw, user); to != "" {
+			said = nowAt(raw, to) + "\n"
+			slug, path, entries, err = tl.pageLog(to, user)
+		}
 	}
-	path := tl.wk.Access.PagePathKey(slug)
-	entries, err := tl.pageLog(user, path, raw)
+	if err == nil && len(entries) == 0 {
+		err = ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+	}
 	if err != nil {
 		return "", err
 	}
 	if version != "" {
-		return tl.pageChange(slug, path, entries, version)
+		change, err := tl.pageChange(slug, path, entries, version)
+		if err != nil {
+			return "", err
+		}
+		return said + change, nil
 	}
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
@@ -514,9 +498,44 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	} else if held {
 		state = " (it has changes not committed yet, newer than the first version listed)"
 	}
-	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
+	return said + "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
 		"removed | what (\"through …\" after it: written by an assistant). history with a version shows " +
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
+}
+
+// wikiHistory: history without a slug: the wiki's changes, as its other
+// arguments narrow them.
+func (tl *Tools) wikiHistory(args jsonobj.Obj, limit int, user asker.Asker) (string, error) {
+	since, err := tl.dateArg(args, "since")
+	if err != nil {
+		return "", err
+	}
+	under, err := underArg(args)
+	if err != nil {
+		return "", err
+	}
+	via, err := strArg(args, "assistant", false)
+	if err != nil {
+		return "", err
+	}
+	outside, err := boolArg(args, "outside")
+	if err != nil {
+		return "", err
+	}
+	watched, err := boolArg(args, "watched")
+	if err != nil {
+		return "", err
+	}
+	if watched && !tl.wk.Shared.MayWatch(user) {
+		return "", ToolErr(noWatchMsg)
+	}
+	of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
+	if via = history.OnOneLine(via, history.ClientNameMost); strings.EqualFold(via, "any") {
+		of.Assistant = true
+	} else {
+		of.Via = via
+	}
+	return tl.recentChanges(of, limit, user)
 }
 
 // byAuthor: " (by alice)" after a commit's message, " (by alice and bob)"
@@ -569,18 +588,19 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 	return slug + ", version " + e.Sha.ID.Short() + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
 }
 
-// pageLog: the versions of the page at path as user sees them (PageLog),
-// at least one; a tool error where git couldn't give them or there are
-// none (raw: the page as the model named it).
-func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, error) {
-	entries, err := tl.wk.Pages.PageLog(user, false, path)
-	switch {
-	case err != nil:
-		return nil, historyErr(err)
-	case len(entries) == 0:
-		return nil, ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+// pageLog: the page raw names (pageOrSeenSlug: a deleted one has a history
+// too; slug "" where it is refused), its path and its versions as user sees
+// them (PageLog), none where it never was; a tool error where git couldn't
+// give them.
+func (tl *Tools) pageLog(raw string, user asker.Asker) (slug, path string, entries []wiki.GitEntry, err error) {
+	if slug, err = tl.pageOrSeenSlug(raw, user); err != nil {
+		return "", "", nil, err
 	}
-	return entries, nil
+	path = tl.wk.Access.PagePathKey(slug)
+	if entries, err = tl.wk.Pages.PageLog(user, false, path); err != nil {
+		err = historyErr(err)
+	}
+	return slug, path, entries, err
 }
 
 // pendingSaid: recentChanges' line of the files under (a folder, "": all)
@@ -621,6 +641,16 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 		return "", historyErr(err)
 	}
 	out := tl.pendingSaid(user, under)
+	if len(entries) == 0 && len(out) == 0 {
+		if to := tl.folderNow(under, user); to != "" { // once: user finds a page in to, so folderNow leads no further
+			of.Under = to
+			text, err := tl.recentChanges(of, limit, user)
+			if err != nil {
+				return "", err
+			}
+			return nowAt(under, to+"/") + "\n" + text, nil
+		}
+	}
 	// The pages that mention the user and that they haven't opened since
 	// (news's mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.
@@ -1015,12 +1045,12 @@ type mcpTool struct {
 
 // ToolTable: every tool mcp_tools.json defines, by name.
 var ToolTable = map[string]mcpTool{
-	"search_wiki":      {Run: (*Tools).searchWiki},
+	"search_wiki":      {Run: readsUnder((*Tools).searchWiki)},
 	"search_tasks":     {Run: (*Tools).searchTasks},
-	"grep_wiki":        {Run: (*Tools).grepWiki},
+	"grep_wiki":        {Run: readsUnder((*Tools).grepWiki)},
 	"read_page":        {Run: (*Tools).readPage},
-	"list_pages":       {Run: (*Tools).listPages},
-	"check_links":      {Run: (*Tools).checkLinks},
+	"list_pages":       {Run: readsUnder((*Tools).listPages)},
+	"check_links":      {Run: readsUnder((*Tools).checkLinks)},
 	"history":          {Run: (*Tools).history},
 	"list_tags":        {Run: (*Tools).listTags},
 	"zone_help":        {Run: (*Tools).zoneHelp},

@@ -378,7 +378,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	raw = strings.TrimSuffix(slugInput(raw), ".md")
-	folder := strings.Trim(raw, "/")
+	raw, folder, said := tl.guidesNow(raw, strings.Trim(raw, "/"), user)
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business:
@@ -428,7 +428,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	where := guidesWhere(folder, slug)
 	if len(found) == 0 {
-		return "No guides apply to " + where + ": write as the conversation and the wiki suggest.", nil
+		return said + "No guides apply to " + where + ": write as the conversation and the wiki suggest.", nil
 	}
 	ids := make([]any, len(found))
 	for i, g := range found {
@@ -443,7 +443,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 			out = append(out, g.header()+"\n"+cutGuide(g))
 		}
 	}
-	return strings.Join(out, "\n\n"), nil
+	return said + strings.Join(out, "\n\n"), nil
 }
 
 // guidesWhere: what read_guides says its guides are for: the wiki, the
@@ -504,9 +504,9 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // the spaces the asker reaches (a connection given less, only those, and
 // what it may do there) and no other, and says so where the main space
 // isn't among them. Of many folders it names the first (namesSaid), and
-// the tool that shows the rest. Nothing for one who reaches the main space and no
+// the tool that shows the rest. One who reaches the main space and no
 // made space, has no private space beside their own folder, and writes
-// wherever they reach.
+// wherever they reach is told the folders alone.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
 	roles := tl.yourSpaces(user, true)
 	mine := 0 // how many are their Private's, which come first
@@ -515,6 +515,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	}
 	in := roles[mine:] // the made spaces'
 	var where []string
+	mainAt := notYoursWordsOf(tl.wk.Store.Layout()).main
 	if mine > 0 {
 		where = append(where, namesSaid(roles[:mine])+" only this user")
 	}
@@ -529,18 +530,19 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	switch main := place.Everyone(); {
 	case tl.wk.Access.Sees(main, user):
 		roles = append(roles, tl.reachedAs(user, main, "the main space"))
+		places := "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, mainAt+" everyone who uses the wiki"), ", ") + "."
 		if len(in) == 0 && mine < 2 && allWrite(roles) {
-			return ""
+			return places
 		}
 		if len(where) == 0 { // the main space alone, so a page's folder decides nothing
 			return "\n\n" + strings.TrimPrefix(rolesNote(roles), " ")
 		}
-		return "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, "anywhere else everyone who uses the wiki"), ", ") + ". " + rule + rolesNote(roles)
+		return places + " " + rule + rolesNote(roles)
 	case len(where) == 0:
 		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
 	}
 	return "\n\nOnly these spaces are reached here: " + namesSaid(roles) +
-		". The main space, every page outside the spaces' folders, is not: nothing there is read or written. " +
+		". The main space (" + mainAt + ") is not: nothing there is read or written. " +
 		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
 }
 

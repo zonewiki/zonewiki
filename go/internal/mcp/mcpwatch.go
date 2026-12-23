@@ -63,7 +63,8 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 		key = keyOf(user, slug, "")
 	}
 	if key == "" {
-		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
+		none := ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it.")
+		return "", tl.orFolderNow(tl.orPageNow(none, raw, user), raw, user)
 	}
 	tl.wk.News.SetWatch(user, key, on)
 	what := "the page " + key

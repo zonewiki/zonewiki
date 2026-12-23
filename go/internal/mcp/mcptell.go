@@ -40,7 +40,7 @@ func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (stri
 		return "", err
 	}
 	if slug == "" {
-		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+		return "", tl.orPageNow(ToolErr("No page "+strconv.Quote(raw)+". Use list_pages to find its slug."), raw, user)
 	}
 	told, untold, err := tl.wk.News.TellPage(user, slug, names, groups, note)
 	if err != nil {

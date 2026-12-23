@@ -125,7 +125,7 @@ It is how a space's pages are found without a search or a link: its table of con
 - **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (**🔒 Private**, **👥 dev**) its place's top.
   A page or folder of the main space starts with the main space's crumb (its title, or **The main space**, as `/folder/main` itself is named: `MainLabel`), which opens `/folder/main`, so a page at the top, the home page too, has a way to a folder view; only for who is in the main space.
   A folder its asker would find nothing in (its view answers 404) is a plain word, not a link (`buildBreadcrumb`).
-- **A space's top is its folder**: `/folder/<name>` for a made space, `/folder/~/<user>/home` for your personal space, and `/folder/main` for the main space, where its crumb leads (`/folder/` is no folder).
+- **A space's top is its folder**: `/folder/<name>` for a made space, `/folder/~/<user>/home` for your personal space, and `/folder/main` for the main space, where its crumb leads (`/folder/` is no folder; on a wiki that `zonewiki format` moved it leads to `/folder/main`).
 - **Sort**: by name (the page's title, A–Z) or, with `?sort=edited`, by last edit, newest first; a link above the list switches, and a subfolder's link keeps the order. The subfolders stay A–Z.
 - **The index first**: a folder's `index` page heads its list whichever the order, and the view lists it; it doesn't open it in place of the folder.
 - **The summary line**: the page's frontmatter `tldr`, or else the first line of its text below the title that is no heading, fence, table or embed, without its markdown, at most 200 characters.

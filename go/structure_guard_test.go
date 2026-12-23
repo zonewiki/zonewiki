@@ -500,7 +500,7 @@ var complexFuncs = map[string]int{
 	"internal/mcp/mcptasks.go Tools.mcpTaskText":            30,
 	"internal/mcp/mcptasks.go Tools.taskFields":             35,
 	"internal/mcp/mcptasks.go Tools.taskSearchAsked":        18,
-	"internal/mcp/mcptools.go Tools.history":                25,
+	"internal/mcp/mcptools.go Tools.history":                23,
 	"internal/mcp/mcptools.go Tools.listPages":              22,
 	"internal/mcp/mcptools.go Tools.recentChanges":          25,
 	"internal/mcp/mcptools.go Tools.zoneHelp":               20,

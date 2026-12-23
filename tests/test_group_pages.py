@@ -1115,7 +1115,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
         return resp.get_json()["result"]["instructions"]
     said = instructions("alice")
     assert ("Where a page is kept is who sees it: ~/alice/home/ only this user, dev/ the people in that space, "
-            "anywhere else everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
+            "main/ everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
     line = say.page_seen_in_space("dev", "@dev", "alice, carol and vera", layout.space("dev"))
     assert line in mcp(client, "alice", "read_page", slug=DIARY)

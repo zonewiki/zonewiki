@@ -1145,7 +1145,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               1, // part C: PageNamed before CanSee
 		"internal/mcp/mcpguides.go Tools.checkGuides":             1, // after ReadOnly (CanSee) of the same name
-		"internal/mcp/mcptools.go Tools.history":                  2, // part C: the MCP doors
+		"internal/mcp/mcptools.go Tools.history":                  1, // after pageLog of the same name
 		"internal/mcp/mcpwrite.go Tools.restorePage":              2, // part C: the MCP doors
 		"internal/web/editweb.go Server.apiPageHash":              1, // its editor read (OtherAuthor), after refuseNamed and refusePage of the same name
 		"internal/web/editweb.go Server.frameEditor":              1, // the editor readEditAsked opened, after its refuseNamed
@@ -1155,7 +1155,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/routes.go Server.viewPage":                  1, // after refuseNamed (NameFor) of the same name
 		"internal/web/views.go Server.outlinks":                   2, // the view's Links to: targets of a page the user reads, each shown only where they see it
 		"internal/mcp/mcpfiles.go Tools.uploadTaskRef":            1, // part C: the MCP doors
-		"internal/mcp/mcptools.go Tools.pageLog":                  1, // part C: the MCP doors
+		"internal/mcp/mcptools.go Tools.pageLog":                  2, // after pageOrSeenSlug (NameFor) of the same name
 		"internal/mcp/mcptools.go Tools.versionOf":                1, // part C: the MCP doors
 		"internal/news/mentions.go MentionsFor":                   1, // after CanSee of the same name
 		"internal/news/watch.go WatchKey":                         1, // after NameFor of the same name
