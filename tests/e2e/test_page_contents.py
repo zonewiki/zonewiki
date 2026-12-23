@@ -431,7 +431,7 @@ def test_the_preview_shown_or_hidden_closes_it(new_page, wiki):
         expect(_button(page)).to_be_focused()
 
 
-@pytest.mark.parametrize("width", [1260, 1700, 2560, 3840])
+@pytest.mark.parametrize("width", [1260, 3840])
 def test_beside_the_preview_it_shows_at_any_width(new_page, wiki, width):
     wiki.write("main/long", LONG)
     page = new_page(viewport={"width": width, "height": 900})

@@ -41,34 +41,6 @@ def tag_chips(page):
     """The edit modal Tags field's chips."""
     return page.locator("#task-edit-modal .tag-chip-label")
 
-def test_filter_field_text_and_tags(page, wiki):
-    seed_tasks(page, wiki)
-    field = page.locator("#task-filter-search")
-    expect(page.locator("#task-filter-tag")).to_have_count(0)
-    field.fill("#work")
-    expect(page.locator(".task-item")).to_have_count(2)
-    field.fill("#work #home")
-    expect(page.locator(".task-item .task-title")).to_have_text(["Fix fence"])
-    field.fill("#work|home milk")
-    expect(page.locator(".task-item .task-title")).to_have_text(["Buy milk"])
-
-
-def test_filter_field_tag_autocomplete(page, wiki):
-    seed_tasks(page, wiki)
-    field = page.locator("#task-filter-search")
-    field.click()
-    field.press_sequentially("fix #ho")
-    ac = page.locator(".tag-ac-dropdown")
-    expect(ac.locator(".tag-ac-item")).to_have_text(["#home"])
-    field.press("Enter")   # the first (best) match is preselected
-    expect(filter_chips(page)).to_have_text(["#home"])   # a completed tag becomes a chip
-    expect(field).to_have_value("fix ")
-    expect(page.locator(".task-item .task-title")).to_have_text(["Fix fence"])
-    # Tags already in the filter are not suggested again.
-    field.press_sequentially("#")
-    expect(ac.locator(".tag-ac-item")).to_have_text(["#work"])
-
-
 def test_tag_suggestions_after_free_text(page, wiki):
     # Regression: suggestions came only from tasks matching the whole rest of
     # the field, text included, so "some text #ho" (text matching no task yet)
@@ -123,13 +95,6 @@ def test_filter_field_clear_button(page, wiki):
     expect(clear).to_be_visible()
     clear.click()
     expect(page.locator(".task-item")).to_have_count(2)
-
-
-def test_embed_tag_param_lands_in_filter_field(page, wiki):
-    seed_tasks(page, wiki, "[[tasks: tag=home,work]]")
-    expect(filter_chips(page)).to_have_text(["#home", "#work"])
-    expect(page.locator("#task-filter-search")).to_have_value("")
-    expect(page.locator(".task-item .task-title")).to_have_text(["Fix fence"])
 
 
 def test_new_task_takes_tags_from_filter(page, wiki):

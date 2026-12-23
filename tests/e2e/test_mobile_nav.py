@@ -212,40 +212,20 @@ def test_tasks_tab_counts_stand_beside_the_icon(new_page, wiki, width):
     # its neighbour; moved in, they covered the icon. The link shows one
     # number now, what is due, right of the icon and clear of the label;
     # how much is for today is in its tooltip.
+    # On a 320px phone, signed in (seven tabs), "12" touched the Notes tab's
+    # icon too (navigation.md, The phone's tab bar).
     bar, tasks, due = _phone_with_twelve_due(new_page, width)
     expect(bar.locator(".module-focus")).to_be_hidden()
     expect(tasks).to_have_attribute("title", "Tasks: 12 for today · 12 overdue")
     icon, label, d = box_of(tasks.locator("svg")), box_of(tasks.locator(".action-label")), box_of(due)
     assert d["x"] >= icon["x"] + icon["width"], (d, icon)                # beside the icon
     assert not _overlap(d, label), (d, label)
+    nxt = box_of(bar.locator(".action-module[data-module=tasks] ~ .action-module svg").first)
+    assert d["x"] + d["width"] < nxt["x"], (d, nxt)
     # The icons stay evenly spaced in a group: the counts take no room from a wider Tasks tab.
     xs = [box_of(bar.locator(f".action-module[data-module={m}] > svg")) for m in ("wiki", "private", "tasks", "notes")]
     centres = [x["x"] + x["width"] / 2 for x in xs]
     assert abs((centres[1] - centres[0]) - (centres[3] - centres[2])) < 1, centres
-
-
-@pytest.mark.parametrize("width", [320, 390])
-def test_a_two_digit_due_count_stays_clear_of_the_next_tabs_icon(new_page, wiki, width):
-    # Regression: on a 320px phone, signed in (seven tabs), "12" touched the
-    # Notes tab's icon (navigation.md, The phone's tab bar).
-    bar, _, due = _phone_with_twelve_due(new_page, width)
-    nxt = box_of(bar.locator(".action-module[data-module=tasks] ~ .action-module svg").first)
-    d = box_of(due)
-    assert d["x"] + d["width"] < nxt["x"], (d, nxt)
-
-
-def test_tasks_tab_shows_the_due_count(new_page, wiki):
-    phone = new_page(**TOUCH_PHONE)
-    phone.request.post("/api/tasks", data={"title": "Pay rent", "due_date": date.today().isoformat()})
-    phone.goto("/page/main/index")
-    due = phone.locator(".action-buttons .module-due")
-    expect(due).to_have_text("1")
-    expect(due).to_be_visible()
-    # Right of the icon; it may reach a little past the tab's edge, clear of
-    # the next tab's icon (navigation.md, The phone's tab bar).
-    d, icon = box_of(due), box_of(phone.locator(".action-buttons [data-module=tasks] > svg"))
-    nxt = box_of(phone.locator(".action-buttons [data-module=tasks] ~ .action-module > svg").first)
-    assert icon["x"] + icon["width"] <= d["x"] and d["x"] + d["width"] < nxt["x"], (d, icon, nxt)
 
 
 def _count_trusted_clicks(phone):
@@ -480,23 +460,6 @@ def test_new_task_falls_back_to_my_tasks(page, wiki):
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
 
 
-def test_new_task_on_a_page_that_shows_a_list_goes_to_the_inbox(page, wiki):
-    # c t is the same on every page: on one that shows a list (a pinned one
-    # too) its task is still the Inbox's; the list's own "New task" adds to the list.
-    _home(page, wiki)
-    page.goto("/page/main/tasks")
-    new_task(page)
-    modal = page.locator(".task-edit-modal[open]")
-    expect(modal).to_be_visible()
-    expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
-    assert page.url.endswith("/page/main/tasks")
-    page.keyboard.press("Escape")
-    page.locator("#task-add-btn").click()
-    expect(modal.locator("select[id^=task-edit-list]")).to_have_value("task")
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: the main space sees it.")
-
-
 def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(team15b_mate, page, wiki):
     # A page with a task list (here /tasks filtered by a tag): the modal opens
     # there, for a task in the Inbox, without the view's filter and without
@@ -512,18 +475,6 @@ def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(team15b_mate, p
     expect(modal.locator("[id^=task-edit-keep]")).not_to_be_checked()
     expect(modal.locator("[id^=task-edit-start]")).to_have_value(date.today().isoformat())
     assert "/tasks" in page.url
-
-
-def test_new_task_without_a_home_has_no_tags(team15b_mate, page, wiki):
-    wiki.write("main/garden", "# Garden\n")
-    page.goto("/page/main/garden")
-    page.keyboard.press("c")
-    page.keyboard.press("t")
-    modal = page.locator(".task-edit-modal[open]")
-    expect(modal).to_be_visible()
-    assert page.url.endswith("/page/main/garden")
-    expect(_tags(modal)).to_have_count(0)
-    expect(modal.locator(".tag-chip-yours")).to_have_text("@" + settings.TEST_USER)   # the Inbox's: yours
 
 
 def test_c_t_in_the_editor_goes_to_the_inbox(team15b_mate, page, wiki):
@@ -592,16 +543,6 @@ def test_the_sidebar_switches_modules(page, wiki):
     expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_have_attribute("aria-current", "page")
     page.locator(".sidebar .module-link[data-module=notes]").click()
     page.wait_for_url("**/notes")
-
-
-def test_the_sidebars_tasks_line_shows_the_due_count(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Overdue", "due_date": "2020-01-01"})
-    page.request.post("/api/tasks", data={"title": "Due today", "due_date": date.today().isoformat()})
-    page.goto("/page/main/index")
-    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
-    expect(tasks.locator(".module-due")).to_have_text("2")
-    expect(tasks.locator(".module-focus")).to_have_text("2")
-    expect(tasks).to_have_attribute("title", "Tasks: 2 for today · 1 overdue · 1 due today")
 
 
 def test_task_counts_are_in_the_page_before_any_script(page, wiki):

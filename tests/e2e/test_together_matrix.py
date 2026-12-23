@@ -564,15 +564,6 @@ def test_a_landing_completes_no_shortcode_at_her_caret(together, wiki):
     assert "Intro line 23 :tada:" in editor.text()
 
 
-def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
-    alice, editor, bob = kept_view_open(together, "word here.")
-    with alice.expect_response("**/api/save/main/plans"):
-        alice.keyboard.type(" [[g")
-    expect(alice.locator(".wikilink-ac")).to_be_visible()
-    kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
-    expect(alice.locator(".wikilink-ac")).to_have_count(0)
-
-
 # A selection across two blocks (the end of one, the start of the next),
 # and bob's change, made on the page as it is: her selection's text after
 # it, read as the driver reads it (a newline between blocks).

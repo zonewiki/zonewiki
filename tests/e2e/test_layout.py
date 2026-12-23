@@ -1026,8 +1026,8 @@ def _right(box):
     return box["x"] + box["width"]
 
 
-@pytest.mark.parametrize("wide", [False, True])
-@pytest.mark.parametrize("width", [641, 1023, 1024, 1260, 1440, 1920])
+@pytest.mark.parametrize("width,wide", [(641, False), (1023, False), (1024, False), (1260, False),
+                                        (1440, False), (1440, True), (1920, False), (1920, True)])   # code widens the sheet from 1440
 def test_a_pages_buttons_end_the_top_row(new_page, wiki, width, wide):
     # Edit and ⋯ on the sheet's right edge, level with the row, a sheet made
     # wider by its code too; before them the uncommitted count, or the Sharing

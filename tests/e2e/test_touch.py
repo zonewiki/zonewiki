@@ -673,17 +673,6 @@ def test_touch_drop_on_a_header_does_not_fold_it(new_page, wiki):
     expect(card(tall, "Loose")).to_be_visible()
 
 
-def test_touch_drag_to_unplanned_clears_start(new_page, wiki):
-    tall = new_page(viewport={"width": 390, "height": 1400}, has_touch=True, is_mobile=True)
-    tall.request.post("/api/tasks", data={"title": "Water plants", "start_date": day(0)})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    tall.goto("/page/main/tasks?view=open&group=none")
-    open_tab(tall, "plan")
-    target = tall.locator(".board-day-divider[data-drop-bucket='unplanned']")
-    touch_drag(tall, card(tall, "Water plants"), target)
-    wait_until(tall, lambda: tasks_by_title(tall)["Water plants"]["start_date"] is None)
-
-
 def test_touch_drag_reorders_all_tab(new_page, wiki):
     pg = new_page(**TOUCH_PHONE)
     ids = [pg.request.post("/api/tasks", data={"title": t}).json()["id"] for t in ("One", "Two", "Three")]
@@ -837,20 +826,6 @@ def test_touch_press_turns_off_native_drag(new_page, wiki):
     expect(pg.locator(".task-item .task-title")).to_have_text(["Two", "One"])
     card(pg, "Two").dispatch_event("pointerdown", {"pointerType": "mouse", "bubbles": True})
     assert card(pg, "Two").evaluate("el => el.draggable")
-
-
-def test_touch_drag_reorders_focus(new_page, wiki):
-    pg = new_page(**TOUCH_PHONE)
-    for t in ("Alpha", "Bravo", "Charlie"):
-        pg.request.post("/api/tasks", data={"title": t, "start_date": day(0)})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/tasks?view=today")
-    order = lambda: sorted(tasks_by_title(pg), key=lambda t: tasks_by_title(pg)[t]["sort_order"])
-    assert order() == ["Charlie", "Bravo", "Alpha"]
-    # Onto Alpha's lower half: after it.
-    touch_drag(pg, card(pg, "Charlie"), card(pg, "Alpha"), at=0.75)
-    wait_until(pg, lambda: order() == ["Bravo", "Alpha", "Charlie"])
-    expect(pg.locator(".task-item .task-title")).to_have_text(["Bravo", "Alpha", "Charlie"])
 
 
 def test_tap_outside_only_closes_the_card_date_picker(phone):

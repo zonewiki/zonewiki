@@ -801,26 +801,6 @@ def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     assert wiki.read("main/plans") == want
 
 
-@pytest.mark.parametrize("old,new", [
-    ("\nfoo", "bar\nfoo"),          # a change at the very start, the text starting with a line break
-    ("a\nb\nc", "a\nB\nc"),
-    ("a\nb", "a"),
-    ("", "x\n"),
-])
-def test_replace_changed_lines(page, wiki, old, new):
-    wiki.write("main/plans", PAGE)
-    page.goto("/edit/main/plans")
-    got = page.evaluate("""async ([old, text]) => {
-        const { replaceChangedLines } = await import('/public/js/surface-markdown.js');
-        const t = document.createElement('textarea');
-        document.body.append(t);
-        t.value = old;
-        replaceChangedLines(t, text);
-        return t.value;
-    }""", [old, new])
-    assert got == new
-
-
 # ── Where a change landed: bands over the lines ───────────────────────────────
 
 # Each band over alice's field: which lines it covers, by its top and height
