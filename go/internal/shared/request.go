@@ -124,6 +124,11 @@ func (sh *Shared) PageFile(slug string) pagefiles.PageFile {
 	return pagefiles.PageFile{Path: filepath.Join(sh.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug}
 }
 
+// pageStat: the page whose facts the store gave as pi, as a listing keeps it.
+func (sh *Shared) pageStat(pi storage.PageInfo) pagefiles.PageStat {
+	return pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, Created: pi.Created, At: pi.At}
+}
+
 // Context: the request's Context (Ctx), which every read of the store
 // takes; the background's where there is no request or it has none.
 func (rq *Req) Context() context.Context {
@@ -158,7 +163,7 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 		sh.PageWalks.Add(1)
 		out = []pagefiles.PageStat{}
 		if err := sh.Listed(sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
-			out = append(out, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+			out = append(out, sh.pageStat(pi))
 			return true
 		})); err != nil {
 			if looked {
@@ -192,14 +197,14 @@ func (rq *Req) filesStats(sh *Shared) []pagefiles.PageStat {
 		if err != nil {
 			return nil
 		}
-		out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified, At: pi.At})
+		out = append(out, sh.pageStat(pi))
 	}
 	return out
 }
 
 // ShownStats: ListedStats for what is shown to rq's user alone, never for
 // a cache other requests share: where that listing failed as a whole, the
-// pages of the places they see (ListSeen), so that one they don't see that
+// pages of the places they see (listSeen), so that one they don't see that
 // can't be read stops nothing; whole false then, no page of any other
 // place among them. The error where a place they see can't be listed.
 func (rq *Req) ShownStats(sh *Shared) (stats []pagefiles.PageStat, whole bool, err error) {
@@ -210,8 +215,8 @@ func (rq *Req) ShownStats(sh *Shared) (stats []pagefiles.PageStat, whole bool, e
 		return stats, true, nil
 	}
 	out := []pagefiles.PageStat{}
-	if err := rq.ListSeen(sh, func(pi storage.PageInfo) bool {
-		out = append(out, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+	if err := rq.listSeen(sh, func(pi storage.PageInfo) bool {
+		out = append(out, sh.pageStat(pi))
 		return true
 	}); err != nil {
 		return nil, false, err
@@ -288,7 +293,7 @@ func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, err
 		sh.PageWalks.Add(1)
 		of := partStats{part: part}
 		err := sh.PageStore().List(ctx, in, func(pi storage.PageInfo) bool {
-			of.stats = append(of.stats, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+			of.stats = append(of.stats, sh.pageStat(pi))
 			return true
 		})
 		if sk, ok := storage.SkippedOf(err); ok {
@@ -313,11 +318,11 @@ func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, err
 	return out, unlisted, nil
 }
 
-// ListSeen: the pages of the places rq's user sees (Access.SeenScope)
+// listSeen: the pages of the places rq's user sees (Access.SeenScope)
 // handed to see, each with its facts (Pages.List): what is shown to them
 // where the whole wiki's listing failed. Its error (Listed) is of a place
 // they see, or of the table of the stores.
-func (rq *Req) ListSeen(sh *Shared, see func(storage.PageInfo) bool) error {
+func (rq *Req) listSeen(sh *Shared, see func(storage.PageInfo) bool) error {
 	in, err := sh.SeenScope(rq.Who())
 	if err != nil {
 		return sh.Listed(err)

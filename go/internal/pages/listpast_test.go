@@ -16,12 +16,12 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// listPastFacts: the slugs ListedFacts lists for who, and of the
+// listPastFacts: the slugs ShownStats lists for who, and of the
 // request's PageFiles those they find; nil, nil where it fails.
 func listPastFacts(t *testing.T, cn *Pages, who string) (facts, files []string) {
 	t.Helper()
 	rq := &shared.Req{User: access.AsUser(who)}
-	listed, err := cn.ListedFacts(rq)
+	listed, _, err := rq.ShownStats(cn.Shared)
 	if err != nil {
 		return nil, nil
 	}
@@ -46,10 +46,10 @@ func listPastFacts(t *testing.T, cn *Pages, who string) (facts, files []string) 
 func listPastWant(t *testing.T, cn *Pages, bobs []string) {
 	t.Helper()
 	if facts, files := listPastFacts(t, cn, "bob"); !slices.Equal(facts, bobs) || !slices.Equal(files, bobs) {
-		t.Errorf("bob's ListedFacts %q, PageFiles %q; want both %q", facts, files, bobs)
+		t.Errorf("bob's ShownStats %q, PageFiles %q; want both %q", facts, files, bobs)
 	}
-	if got, err := cn.ListedFacts(&shared.Req{User: access.AsUser("alice")}); err == nil {
-		t.Errorf("alice's ListedFacts past her own unlisted place: %d pages, no error", len(got))
+	if got, _, err := (&shared.Req{User: access.AsUser("alice")}).ShownStats(cn.Shared); err == nil {
+		t.Errorf("alice's ShownStats past her own unlisted place: %d pages, no error", len(got))
 	}
 	rq := &shared.Req{User: access.AsUser("bob")}
 	rq.PageFiles(cn.Shared)
@@ -66,7 +66,7 @@ func listPastWant(t *testing.T, cn *Pages, bobs []string) {
 
 // Another user's home that can't be listed takes no page out of bob's
 // lists, on git.
-func TestListedFactsPastAPlaceNotSeen(t *testing.T) {
+func TestShownStatsPastAPlaceNotSeen(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("only a wiki kept as files on disk has folders with a mode")
 	}
@@ -88,7 +88,7 @@ func TestListedFactsPastAPlaceNotSeen(t *testing.T) {
 
 // On SQLite a damaged row of a space bob isn't in, which comes before his
 // pages, takes none of them out of his lists either.
-func TestOnSQLiteListedFactsPastAPlaceNotSeen(t *testing.T) {
+func TestOnSQLiteShownStatsPastAPlaceNotSeen(t *testing.T) {
 	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
 	writersLand(t, cn, "", "~/bob/home/d.md", "# D\n\n[[/main/a]]\n", false)
 	bobs := []string{"main/a", "~/bob/home/d"}

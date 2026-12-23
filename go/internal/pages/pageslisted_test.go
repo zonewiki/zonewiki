@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -38,39 +37,24 @@ func TestPageThereKeepsAFailureApart(t *testing.T) {
 	}
 }
 
-// ListedFacts: every page with its facts, and the request keeps them as
-// its listing (PageFiles) where it had none; one it had stays. A listing
-// that failed as a whole is an error, and seeds nothing.
-func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
+// ListedTitle: the title as rq listed the page, though it was saved since;
+// in sharing mode the one of now.
+func TestListedTitleIsOfNowInSharingModeAlone(t *testing.T) {
+	storeOnDiskOnly(t, "a page saved by hand")
 	t.Parallel()
-	cn := testPages(t, map[string]string{"main/a": "# A\n", "main/n/b": "# B\n"})
+	cn := testPages(t, map[string]string{"main/s": "# Telling\n"})
 	rq := &shared.Req{}
-	got, err := cn.ListedFacts(rq)
-	if err != nil {
+	stats, _, err := rq.ShownStats(cn.Shared)
+	if err != nil || len(stats) != 1 || cn.ListedTitle(rq, stats[0]) != "Telling" {
+		t.Fatalf("listed: %v, %v", stats, err)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "s.md"), []byte("# Plain now\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	var slugs []string
-	for _, p := range got {
-		slugs = append(slugs, p.Slug)
-		if p.Info.Slug != p.Slug || p.Info.Modified.IsZero() || p.Info.Size == 0 {
-			t.Errorf("%s: facts %+v", p.Slug, p.Info)
-		}
+	if got := cn.ListedTitle(rq, stats[0]); got != "Telling" {
+		t.Errorf("saved since: titled %q, want as listed", got)
 	}
-	if !slices.Contains(slugs, "main/a") || !slices.Contains(slugs, "main/n/b") {
-		t.Errorf("listed %v", slugs)
-	}
-	if len(rq.Files) != len(got) {
-		t.Errorf("the request's listing: %d files of %d", len(rq.Files), len(got))
-	}
-	kept := &shared.Req{}
-	kept.Files = rq.Files[:1]
-	if _, err := cn.ListedFacts(kept); err != nil || len(kept.Files) != 1 {
-		t.Errorf("a listing the request had: %d files, %v", len(kept.Files), err)
-	}
-	ended, cancel := context.WithCancel(context.Background())
-	cancel()
-	failed := &shared.Req{Ctx: ended}
-	if got, err := cn.ListedFacts(failed); err == nil || got != nil || failed.Files != nil {
-		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.Files))
+	if got := cn.ListedTitle(&shared.Req{Sharing: true}, stats[0]); got != "Plain now" {
+		t.Errorf("saved since, in sharing mode: titled %q, want the title of now", got)
 	}
 }

@@ -419,6 +419,21 @@ func (pg *Pages) MetaPages(rq *shared.Req) []pagefiles.PageStat {
 	return stats
 }
 
+// ListedTitle: the title of p, a page of rq's listing (Req.ShownStats) its
+// caller found not hidden from rq's user (HiddenPage, CanFind), by the
+// stamp of that listing, so that its space isn't asked again for each page.
+// A user added to the space since may so see the title as listed, not as it
+// is now: accepted, they may read the page's history from then on. In
+// sharing mode it is the title of now, as HiddenPage judges a noshare tag by
+// the text of now: a save that took the tag and a telling title away would
+// else show that title.
+func (pg *Pages) ListedTitle(rq *shared.Req, p pagefiles.PageStat) string {
+	if rq.Sharing {
+		return pg.PageMetaEntryOf(p.Slug).Title
+	}
+	return pg.MetaAt(rq.Context(), p.Slug, p.At).Title
+}
+
 // AllBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all).
 func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {

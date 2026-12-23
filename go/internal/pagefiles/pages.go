@@ -31,12 +31,12 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// PageStat: a page's file, its mtime and its stamp when the page was
-// listed (the stamp says whether it changed, the mtime is shown).
+// PageStat: a page's file, its times and its stamp when the page was
+// listed (the stamp says whether it changed, the times are shown).
 type PageStat struct {
 	PageFile
-	Mtime time.Time
-	At    storage.Stamp
+	Mtime, Created time.Time
+	At             storage.Stamp
 }
 
 // RequestFacts: what the views ask of the request a Req was made from,

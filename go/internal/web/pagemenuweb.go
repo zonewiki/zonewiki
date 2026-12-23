@@ -402,7 +402,7 @@ func leadsToPage(next, slug string) bool {
 // Deleted Pages are pinned to the top of the empty query's list (special).
 func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	listed, err := sv.wk.Pages.ListedFacts(rq)
+	listed, _, err := rq.ShownStats(sv.wk.Shared)
 	if err != nil {
 		serverError(w, r, err) // not a wiki without pages
 		return
@@ -413,7 +413,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		if sv.wk.Pages.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		title, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
+		title := sv.wk.Pages.ListedTitle(rq, p)
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
 		private, group, in := access.MarkedAs(sv.wk.Access.PlaceOf(p.Slug))
 		space := ""
@@ -423,7 +423,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
 			"group": group, "space": space, "in": in, // the search modal's Where
 			"note":  sv.wk.Access.IsQuicknote(p.Slug), // the search modal's Notes filter
-			"mtime": p.Info.Modified.Unix(), "created": sv.wk.Pages.FmtDate(p.Info.Created), "edited": sv.wk.Pages.FmtDate(p.Info.Modified)})
+			"mtime": p.Mtime.Unix(), "created": sv.wk.Pages.FmtDate(p.Created), "edited": sv.wk.Pages.FmtDate(p.Mtime)})
 	}
 	sort.SliceStable(pages, func(i, j int) bool {
 		return strings.ToLower(pages[i]["title"].(string)) < strings.ToLower(pages[j]["title"].(string))

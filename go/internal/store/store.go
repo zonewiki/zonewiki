@@ -223,6 +223,10 @@ type Store struct {
 		router *router.Router
 	}
 
+	// StoreAsks counts how often a store was asked whether it may answer
+	// (servedWay), once or more a call (a test's measure).
+	StoreAsks atomic.Int64
+
 	// The configuration (config.go).
 
 	// Cfg: what is fixed for the process, from the environment (Config),

@@ -470,7 +470,7 @@ What such a request can meet:
 | Under a running request | What it finds |
 |------|--------|
 | a page being shown | a menu may name a space whose page is refused; a reload mends it |
-| a search or another question over several spaces while a space's store leaves the wiki (a user removed, a space deleted) | it may fail once, for anyone (`ErrGone` in `go/internal/router/router.go`), never showing a part as the whole; asked again it answers (the pages' listing asks again itself, `ListedFacts`) |
+| a search or another question over several spaces while a space's store leaves the wiki (a user removed, a space deleted) | it may fail once, for anyone (`ErrGone` in `go/internal/router/router.go`), never showing a part as the whole; asked again it answers (the pages' listing asks again itself, `Req.ShownStats`) |
 | its own user removed and added again under the name, or given a new password | users are told apart by their name: the request goes on as the user now there, and may write where both sets let that name |
 | a user removed on the Admin page while a page moves out of their space, or into it | the removal waits for the page lock, so the move ends first |
 | a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and the start keeps the note of it for an admin, never trying again, also once the user is added again; until an admin has mended that, the other space of the move can be neither closed nor deleted (`unfinishedRefused`) |

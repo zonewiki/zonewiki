@@ -152,7 +152,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	// The pages as the store lists them with their times: a listing that
 	// failed is an error, never a wiki without pages.
 	rq := &shared.Req{User: user}
-	listed, err := tl.wk.Pages.ListedFacts(rq)
+	listed, _, err := rq.ShownStats(tl.wk.Shared)
 	if err != nil {
 		_, err = listedWhole(nil, err) // in the tool's words
 		return "", err
@@ -167,8 +167,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		if !tl.listsPage(user, p.Slug, under, orphans, onlyQuicknote, counts) {
 			continue
 		}
-		title, _ := tl.wk.Pages.PageMeta(p.Path, p.Slug)
-		rows = append(rows, row{p.Info.Modified.UnixNano(), p.Slug, title})
+		rows = append(rows, row{p.Mtime.UnixNano(), p.Slug, tl.wk.Pages.ListedTitle(rq, p)})
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

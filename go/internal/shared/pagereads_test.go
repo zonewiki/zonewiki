@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access"
 )
 
 // An entry a listing of the pages can't read (a socket by a page's name)
@@ -48,5 +49,32 @@ func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	}
 	if stats, err := (&Req{Ctx: ctx}).ListedStats(cn); err == nil {
 		t.Errorf("pages' facts listed for an ended request: %v", stats)
+	}
+}
+
+// ShownStats: every page with its times and the stamp the store gives it,
+// and the request keeps them as its listing (PageFiles). A listing that
+// failed as a whole is an error, and seeds nothing.
+func TestShownStatsSeedsTheRequestsListing(t *testing.T) {
+	cn := testShared(t, map[string]string{"main/a": "# A\n", "main/n/b": "# B\n"})
+	rq := &Req{}
+	got, whole, err := rq.ShownStats(cn)
+	if err != nil || !whole || len(got) != 2 {
+		t.Fatalf("%d pages listed, whole %v, %v; want 2, whole", len(got), whole, err)
+	}
+	for _, p := range got {
+		pi, err := cn.PageStore().Stat(context.Background(), p.Slug)
+		if err != nil || p.Mtime.IsZero() || p.Created.IsZero() || p.At != pi.At || !p.Mtime.Equal(pi.Modified) || !p.Created.Equal(pi.Created) {
+			t.Errorf("%s listed as %+v; the store says %+v, %v", p.Slug, p, pi, err)
+		}
+	}
+	if len(rq.Files) != len(got) {
+		t.Errorf("the request's listing: %d files of %d", len(rq.Files), len(got))
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	failed := &Req{Ctx: ended, User: access.AsUser("alice")}
+	if got, _, err := failed.ShownStats(cn); err == nil || got != nil || failed.Files != nil {
+		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.Files))
 	}
 }

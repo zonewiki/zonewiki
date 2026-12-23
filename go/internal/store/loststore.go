@@ -26,6 +26,7 @@ import (
 // store found without its repository answers no more, though it was opened
 // before.
 func (st *Store) servedWay(key router.Key) error {
+	st.StoreAsks.Add(1)
 	if why := st.unopenableErr(key); why != nil {
 		if why = st.repoBack(key, why); why != nil {
 			return why

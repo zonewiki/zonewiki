@@ -2791,6 +2791,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.CountUsage":                true,
 	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
 	"internal/mcp Store.Settings":                  true,
+	"internal/mcp Store.StoreAsks":                 true, // the page list's test counts how often the stores are asked: a number, no access given
 	"internal/mcp Store.TakeFolder":                true, // its tests alone: a wiki whose stores aren't read yet, which answers no page (TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask); no access given
 	"internal/mcp Store.UsageActive":               true,
 	"internal/mcp Store.Zone":                      true,
@@ -2813,6 +2814,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Settings":                  true,
 	"internal/web Store.SettingsError":             true,
 	"internal/web Store.StatePath":                 true,
+	"internal/web Store.StoreAsks":                 true, // the page list's test counts how often the stores are asked: a number, no access given
 	"internal/web Store.UsageActive":               true,
 	"internal/web Store.UsageFirstDay":             true,
 	"internal/web Store.UsageStats":                true,

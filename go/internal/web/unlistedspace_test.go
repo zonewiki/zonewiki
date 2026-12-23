@@ -35,11 +35,13 @@ func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 		{pages, "alice", "/page/main/m", http.StatusOK, "Linking"},
 		{pages, "alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
 		{pages, "alice", "/api/pages", http.StatusOK, `"main/n"`},
+		{pages, "alice", "/api/pages-list", http.StatusOK, `"main/n"`},
 		{pages, "alice", "/folder/main", http.StatusOK, "Linking"},
 		{pages, "bob", "/page/main/m", http.StatusOK, linksUnreadLine},
 		{lists, "alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
 		{lists, "bob", "/tasks?list=shared", http.StatusInternalServerError, ""},
 		{pages, "bob", "/api/pages", http.StatusInternalServerError, ""},
+		{pages, "bob", "/api/pages-list", http.StatusInternalServerError, ""},
 		{pages, "bob", "/folder/main", http.StatusOK, "Linking"},
 	} {
 		w := team15aGet(t, c.wk, c.who, c.target)
