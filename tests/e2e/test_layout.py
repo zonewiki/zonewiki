@@ -1574,6 +1574,18 @@ def large_text_browser(playwright_driver):
     b.close()
 
 
+def test_the_uncommitted_list_keeps_its_titles_whole_at_twice_the_text(large_text_browser, base_url, wiki):
+    wiki.write("main/other-notes", "# Other notes with a longer title\n")
+    ctx, page = _new_page(large_text_browser, base_url)
+    for width in (390, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.goto("/uncommitted")
+        assert box_of(page.locator(".hist-msg"))["width"] >= 160, width       # 5rem
+        diff, view = (box_of(page.locator(".hist-acts .btn", has_text=t)) for t in ("Diff", "View"))
+        assert view["y"] >= diff["y"] + diff["height"], width                 # as on a small phone
+    ctx.close()
+
+
 def test_the_right_column_asks_for_room_in_the_texts_size(large_text_browser, base_url, wiki):
     # Regression: the column came at 1260px whatever the text's size, and
     # left the sheet so little beside it that the title ran out of it and

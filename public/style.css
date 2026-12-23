@@ -3555,12 +3555,12 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 @media (max-width: 640px) {
   .hist-table .hist-rel { display: none; }
   .hist-table td { padding-inline: .4rem; }
-  .hist-table .hist-msg { overflow-wrap: anywhere; }
+  .hist-table .hist-msg { overflow-wrap: anywhere; min-width: 5rem; }
 }
 .hist-acts { white-space: nowrap; }
-/* The smallest phones: View under Diff leaves the title its room, and Commit
-   All stands under the heading. */
-@media (max-width: 360px) {
+/* The smallest phones (360px, more with larger text): View under Diff leaves
+   the title its room, and Commit All stands under the heading. */
+@media (max-width: 22.5em) {
   .page-header:has(> .page-header-actions > #commit-all-btn) { flex-wrap: wrap; }
   .page-header-actions:has(> #commit-all-btn) { margin-left: auto; }
   .hist-acts { white-space: normal; }
