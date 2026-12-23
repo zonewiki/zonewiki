@@ -254,49 +254,79 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const store = pageCopies();
   store?.purgeOthers();
   store?.signedIn();
-  let signingOut = false;
-  // The button saying "Signing out…" and its own text, put back when the
-  // page comes back from the back/forward cache.
-  let busy = null;
+  // The sign-out waiting for the copies' answers: its finish, and putBack,
+  // which gives the button its own text again. Null: none.
+  let signingOut = null;
+  const stay = () => { signingOut?.putBack(); signingOut = null; };
   window.addEventListener('pageshow', e => {
     if (!e.persisted) return;
-    signedOutHere = signingOut = false;
-    if (busy) { busy.button.textContent = busy.text; busy.button.removeAttribute('aria-busy'); busy = null; }
+    signedOutHere = false;
+    stay();
   });
+  const post = (slug, pairs, signal) => {
+    const body = new FormData();
+    for (const [name, value] of pairs) body.append(name, value);
+    return fetch(`/api/save/${slug}`, { method: 'POST', body, signal });
+  };
+  // Whether something here isn't saved, so that the browser would ask before
+  // leaving: found out by the event it would send. Asked here instead,
+  // before anything is removed: the browser asks after the submit, and
+  // doesn't say that the user stayed.
+  const unsaved = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const stays = () => !window.confirm('Sign out and leave this page? Something on it isn’t saved yet and may be lost.');
+  // Signing out now, the submit next: the browser doesn't ask again (this
+  // one time: a page still there, its post stopped, asks at the next
+  // leaving). The listener stops those after it, so it is the page's first
+  // (zonewiki.js imports this file before any other that has one; a
+  // window's capturing listeners don't run first for this event).
+  let leaving = false;
+  window.addEventListener('beforeunload', e => {
+    if (leaving) e.stopImmediatePropagation();
+    leaving = false;
+  });
+  const signOff = () => {
+    leaving = true;
+    signOut(() => window.localStorage, document.body.dataset.user);
+  };
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the
   // setup page's Sign out of a password-only session). The user's copies
   // waiting are posted first (sendCopies), the form held meanwhile and
   // submitted after, whatever they were answered (5 s at most), the
   // button saying so; a second press signs out at once.
-  const post = (slug, pairs, signal) => {
-    const body = new FormData();
-    for (const [name, value] of pairs) body.append(name, value);
-    return fetch(`/api/save/${slug}`, { method: 'POST', body, signal });
-  };
   document.addEventListener('submit', e => {
     const form = e.target;
     if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
-    const signOff = () => signOut(() => window.localStorage, document.body.dataset.user);
-    // Signed out once, whichever comes first: the copies' answers (or
-    // their limit), or a second press, which doesn't wait for them.
-    const finish = () => {
-      if (signingOut === 'done') return;
-      signingOut = 'done';
-      signOff();
-      HTMLFormElement.prototype.submit.call(form);
-    };
-    if (signingOut) { e.preventDefault(); finish(); return; }
+    if (signingOut) { e.preventDefault(); signingOut.finish(); return; }
+    const asked = unsaved();
+    if (asked && stays()) { e.preventDefault(); return; }
     const waiting = pageCopies();
     if (!waiting?.mine().length) { signOff(); return; }
     e.preventDefault();
-    signingOut = true;
     const button = form.querySelector?.('button');
+    const text = button?.textContent;
+    let done = false;
+    const mine = signingOut = {
+      putBack() {
+        if (!button) return;
+        button.textContent = text;
+        button.removeAttribute('aria-busy');
+      },
+      // Once, whichever comes first: the copies' answers (or their limit),
+      // or a second press, which doesn't wait for them. What was typed
+      // since the press is asked about here.
+      finish() {
+        if (done || signingOut !== mine) return;
+        if (!asked && unsaved() && stays()) { stay(); return; }
+        done = true;
+        signOff();
+        HTMLFormElement.prototype.submit.call(form);
+      },
+    };
     if (button) {
-      busy = { button, text: button.textContent };
       button.textContent = 'Signing out…';
       button.setAttribute('aria-busy', 'true');
     }
-    sendCopies(waiting, post).finally(finish);
+    sendCopies(waiting, post).finally(mine.finish);
   });
 }

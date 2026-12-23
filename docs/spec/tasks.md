@@ -1058,7 +1058,7 @@ Saved or discarded, the panel follows the selection again.
 - **A comment's Cancel** drops it, also while its Add waits for a file, and a file still uploading into it is linked nowhere ("“one.txt” wasn’t attached: you cancelled the comment.").
 - **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
 - **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded, and as long as the focus is in one of its fields; it is never printed.
-- **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`).
+- **Leaving the page** asks first, in the browser's words, also while a refused save's text waits for its task (`beforeunload`). Sign out asks in its own words (What the browser keeps of a user's text in `security.md`).
 
 #### Choosing another task with unsaved text
 

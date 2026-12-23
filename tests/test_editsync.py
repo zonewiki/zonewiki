@@ -2532,7 +2532,7 @@ def test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restor
       let refuse = true;
       st.setItem = (k, v) => { if (refuse && k.startsWith('zone-copy-signedout|')) throw new Error('full'); set(k, v); };
       const on = (t, f) => { h[t] = f; };
-      globalThis.window = { localStorage: st, addEventListener: on };
+      globalThis.window = { localStorage: st, addEventListener: on, dispatchEvent: () => true };
       globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: on };
       const mod = await import(COPY_URI + '?wired');
       const ed = mod.pageCopies().editor('p');
@@ -2763,7 +2763,7 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       };
       const submitted = [];
       globalThis.HTMLFormElement = { prototype: { submit() { submitted.push([...st.items.keys()].sort()); } } };
-      globalThis.window = { localStorage: st, addEventListener: on };
+      globalThis.window = { localStorage: st, addEventListener: on, dispatchEvent: () => true };
       globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: on };
       const mod = await import(COPY_URI + '?signout');
       const put = (slug, id, at, text) => st.items.set(`zone-copy|alice|${encodeURIComponent(slug)}|${id}`,
@@ -2817,6 +2817,68 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
                             ["/api/save/main/q", "third", True, "alice"]]
     assert got["submitted"] == [["zone-copy-signedout|alice"]]
     assert got["empty"] is False and got["emptySubmitted"] == 0
+
+
+@pytest.mark.parametrize("ends", ["the limit", "a second press"])
+def test_staying_after_the_copies_wait_changes_nothing(ends):
+    """Something typed while Sign out waits for the copies' answers is asked
+    about once the wait ends, by its limit or by a second press. Stay: the
+    copy kept, no mark, copies still written, the button as it was, and the
+    wait's own end signs no one out after. The next press asks before
+    anything is sent; told to leave, it asks no second time, and the
+    browser's own question is held off for that one leaving."""
+    got = editsync_run("""
+      const h = {};
+      const st = fakeStorage();
+      const timers = [];
+      globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+      globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null; };
+      const limit = async () => { timers.filter(t => t.fn).forEach(t => t.fn()); await settle(); await settle(); };
+      let posts = 0, submitted = 0, unsaved = false, answer = false, asked = 0;
+      globalThis.fetch = () => { posts++; return new Promise(() => {}); };
+      globalThis.HTMLFormElement = { prototype: { submit() { submitted++; } } };
+      globalThis.window = new EventTarget();
+      window.localStorage = st;
+      window.confirm = () => { asked++; return answer; };
+      const leaving = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: (t, f) => { h[t] = f; } };
+      const mod = await import(COPY_URI + '?stay');
+      window.addEventListener('beforeunload', e => { if (unsaved) e.preventDefault(); });
+      const key = 'zone-copy|alice|main%2Fp|a';
+      st.items.set(key, JSON.stringify({ v: 1, at: Date.now(), text: 'first', fields: [] }));
+      const button = { textContent: 'Sign out', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+                       removeAttribute(k) { delete this.attrs[k]; } };
+      const form = { getAttribute: () => '/logout', querySelector: () => button };
+      const press = () => h.submit({ defaultPrevented: false, target: form, preventDefault() {} });
+      const state = () => ({ keys: [...st.items.keys()], button: [button.textContent, { ...button.attrs }], posts, submitted, asked });
+      const out = {};
+      press();
+      await settle();
+      unsaved = true;
+      if (ENDS === 'the limit') await limit(); else press();
+      out.stayed = state();
+      await limit();
+      out.after = state();
+      const ed = mod.pageCopies().editor('q');
+      out.keeps = ed.keep({ text: 'b', fields: [] });
+      ed.clear();
+      press();
+      out.again = state();
+      answer = true;
+      press();
+      await limit();
+      out.left = state();
+      out.browserAsks = [leaving(), leaving()];
+      return out;
+    """.replace("ENDS", repr(ends)))
+    copy = "zone-copy|alice|main%2Fp|a"
+    stayed = {"keys": [copy], "button": ["Sign out", {}], "posts": 1, "submitted": 0, "asked": 1}
+    assert got["stayed"] == stayed and got["after"] == stayed
+    assert got["keeps"] is True
+    assert got["again"] == {**stayed, "asked": 2}
+    assert got["left"]["keys"] == ["zone-copy-signedout|alice"]
+    assert (got["left"]["posts"], got["left"]["submitted"], got["left"]["asked"]) == (2, 1, 3)
+    assert got["browserAsks"] == [False, True]
 
 
 def test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage():

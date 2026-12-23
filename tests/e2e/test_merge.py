@@ -1195,16 +1195,58 @@ def test_signing_out_removes_the_copies(editors):
 
 
 def test_signing_out_from_the_editor_leaves_no_copy(editors):
-    """alice types in the editor and signs out at once, her saves failing:
-    the page's save on leaving (pagehide) comes after Sign out removed the
-    copies and writes none again."""
+    """alice types in the editor and signs out at once, her saves failing,
+    answering that she leaves: the page's save on leaving (pagehide) comes
+    after Sign out removed the copies and writes none again."""
     alice, _ = editors
     alice.route("**/api/save/**", lambda route: route.abort())
     type_after(alice, " By Alice.", "First.")
-    alice.locator(".top-user").click()
-    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.once("dialog", lambda d: d.accept())
+    signout_press(alice)
     alice.wait_for_url(re.compile(r"/login"))
     assert copy_keys(alice) == []
+
+
+def signout_press(pg):
+    pg.locator(".top-user").click()
+    pg.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+
+
+@pytest.mark.parametrize("where", ["the editor", "the Tasks page"])
+def test_staying_at_sign_outs_question_changes_nothing(editors, where):
+    """A copy waits and something typed isn't saved: Sign out asks, and Stay
+    keeps the copy, sets no mark and leaves the button working. Asked again
+    and answered Sign out, she is signed out and no copy is left."""
+    alice, _ = editors
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    wait_until(alice, lambda: copy_keys(alice), settled=False)
+    if where == "the Tasks page":
+        assert alice.request.post("/api/tasks", data={"title": "Paint"}).ok
+        alice.goto("/tasks")
+        alice.locator(".task-item .task-title").click()
+        alice.get_by_role("complementary", name="Task details").locator("#task-edit-title").fill("Paint it")
+    keys = copy_keys(alice)
+    assert len(keys) == 1
+    asked = []
+    stay = lambda d: (asked.append(d.type), d.dismiss())
+    alice.on("dialog", stay)
+    for press in (1, 2):
+        signout_press(alice)
+        wait_until(alice, lambda: len(asked) == press, settled=False)
+        assert copy_keys(alice) == keys
+        assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") is None
+        button = alice.locator(".menu-signout button")
+        expect(button).to_have_text("Sign out")
+        expect(button).not_to_have_attribute("aria-busy", "true")
+        alice.keyboard.press("Escape")
+    alice.remove_listener("dialog", stay)
+    alice.on("dialog", lambda d: (asked.append(d.type), d.accept()))
+    signout_press(alice)
+    alice.wait_for_url(re.compile(r"/login"))
+    assert len(asked) == 3, "asked once, not by the browser too"
+    assert copy_keys(alice) == []
+    assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
 
 
 def test_signing_in_again_keeps_copies_again(editors):
