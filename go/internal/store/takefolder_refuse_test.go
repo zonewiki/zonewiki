@@ -133,6 +133,7 @@ func TestTakeFolderPackingNowWhileRefused(t *testing.T) {
 	r.packing.Lock()
 	r.packing.Running = true
 	r.packing.Unlock()
+	t.Cleanup(func() { endPack(r) })
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
 	}

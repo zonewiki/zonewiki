@@ -185,12 +185,8 @@ func TestPerRepoPackCountersAndBusy(t *testing.T) {
 	if dev.claimPack() {
 		t.Error("dev's pack claimed twice")
 	}
-	main.packing.Lock()
-	main.packing.Running = false
-	main.packing.Unlock()
-	dev.packing.Lock()
-	dev.packing.Running = false
-	dev.packing.Unlock()
+	endPack(main)
+	endPack(dev)
 }
 
 // Drafts are each repository's: index.md drafted in both, by its wiki
@@ -378,6 +374,7 @@ func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
 	if !dev.claimPack() {
 		t.Fatal("dev's pack not to be had")
 	}
+	t.Cleanup(func() { endPack(dev) })
 	st.PackAtStart()
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
 		main.packing.Lock()
