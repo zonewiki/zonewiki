@@ -175,6 +175,9 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 var commitsWhatIsThere = map[string]int{
 	"internal/shared/placelanding.go CommitThere": 1,
 	"internal/access/accessstruct.go commitTasks": 1, // a task write's registries and a start's filing, until B6.3b2b/b3
+	// a move's copies of uploads found there already, the same bytes, which a move cut off before may have left uncommitted (copyLands)
+	"internal/pages/movelanding.go landMove":          1,
+	"internal/pages/appendlanding.go AppendQuicknote": 1,
 }
 
 // landOnPathsToday: the writes still made above the store, each handing

@@ -94,9 +94,9 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 		}
 		return err
 	}, own, links, &unasked)
-	copies, expect := pg.copyLands(a.uploads)
+	copies, expect, there := pg.copyLands(a.uploads)
 	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug), commitwords.NoteAppendedHere.Say(target))
-	l := store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Expect: expect}
+	l := store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Expect: expect, Also: there}
 	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
 	switch {
 	case pagefiles.WrittenAnyway(err):

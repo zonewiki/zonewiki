@@ -414,8 +414,8 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // couldn't be planned (their links left); old: the old copies it left
 // (oldCopiesKept, naming oldAt, the move's old name), the move made.
 func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error, seq *store.Sequence, oldAt string) (mine []string, failed, old, err error) {
-	files, expect := pg.moveLands(m, plan, seq != nil)
-	l := store.Landing{User: user.Name, Message: message, Expect: expect}
+	files, expect, there := pg.moveLands(m, plan, seq != nil)
+	l := store.Landing{User: user.Name, Message: message, Expect: expect, Also: there}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
@@ -441,13 +441,14 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 }
 
 // moveLands: the files the mover's landing of m writes (landMove), and
-// the uploads' copies there already it expects as found: m's kept pages
+// the uploads' copies there already it expects as found (there: their
+// paths, copyLands): m's kept pages
 // moved as they are (each one written with its text as read at its new
 // name and taken away at its old, where across, it moves across stores,
 // and their stores differ), m's texts, each expecting its read's stamp
 // (a moved page's new file: absent), and the copies of plan not there
 // yet.
-func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []shared.FileLand, expect []storage.Expect) {
+func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []shared.FileLand, expect []storage.Expect, there []string) {
 	for _, k := range m.kept {
 		if across && pg.storeOfFile(k[0]) != pg.storeOfFile(k[1]) {
 			files = append(files, shared.FileLand{Path: k[1], Text: m.keptText[k[1]]}, shared.FileLand{Path: k[0], At: m.at[k[0]]})
@@ -462,22 +463,25 @@ func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []s
 		}
 		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
 	}
-	copies, expect := pg.copyLands(plan)
-	return append(files, copies...), expect
+	copies, expect, there := pg.copyLands(plan)
+	return append(files, copies...), expect, there
 }
 
 // copyLands: the files a landing writes for plan's copies of uploads
 // (moveLands, AppendQuicknote), those not there yet, and the ones there
-// already it expects as found.
-func (pg *Pages) copyLands(plan UploadPlan) (files []shared.FileLand, expect []storage.Expect) {
+// already it expects as found: there, their paths, for the landing's Also,
+// as one that a move cut off before left (the same bytes: UploadPlan)
+// may be in no version yet.
+func (pg *Pages) copyLands(plan UploadPlan) (files []shared.FileLand, expect []storage.Expect, there []string) {
 	for _, c := range plan.Copies {
+		path := filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel))
 		if c.There {
-			expect = append(expect, storage.Expect{Rel: c.Rel, At: c.at})
+			expect, there = append(expect, storage.Expect{Rel: c.Rel, At: c.at}), append(there, path)
 			continue
 		}
-		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: pg.FileBody(c.Src), Size: c.size})
+		files = append(files, shared.FileLand{Path: path, Body: pg.FileBody(c.Src), Size: c.size})
 	}
-	return files, expect
+	return files, expect, there
 }
 
 // storeOfFile: the store the file path lies in, as the store says

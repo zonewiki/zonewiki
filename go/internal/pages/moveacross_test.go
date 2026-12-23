@@ -462,3 +462,22 @@ func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
 		t.Error("a move stopped by a failed write beside it isn't said not whole")
 	}
 }
+
+// A copy of an upload that lies in the new space already, the same bytes
+// in no version yet (a move cut off before left it), goes into the move's
+// commit, a page's move and an append alike; a file there with other bytes
+// stays uncommitted.
+func TestMoveAcrossStoresCommitsTheCopyFoundThere(t *testing.T) {
+	const shows = "# A\n\n![p](/spaces/dev/_assets/p.png)\n"
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": shows})
+	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
+	putFile(t, pg, "main/_assets/p.png", []byte("png"))
+	putFile(t, pg, "main/_assets/q.png", []byte("other"))
+	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
+		t.Fatal(err)
+	}
+	un, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under("main/_assets")})
+	if err != nil || len(un) != 1 || !strings.HasSuffix(un[0].Rel, "_assets/q.png") {
+		t.Errorf("uncommitted in main: %+v, %v; want q.png alone", un, err)
+	}
+}
