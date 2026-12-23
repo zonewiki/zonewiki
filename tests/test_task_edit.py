@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node
 
 APP = """
 const els = {};
-const el = id => els[id] ??= { value: '', style: {}, focus() {}, on: {},
+const el = id => els[id] ??= { value: '', style: {}, focus() {}, on: {}, querySelectorAll: () => [],
   addEventListener(type, f) { (this.on[type] ??= []).push(f); } };
 globalThis.document = { getElementById: el, body: { dataset: {} } };
 const leaving = [];
@@ -43,7 +43,7 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
     return { task: got }; }, createTask: data => ask('create', data),
   withId: data => ({ ...data, id: app.lastOpening().newTaskId ||= `made-${asked.length}` }),
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
-  takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), reload: async () => { reloads++; return loads(); },
+  takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), loadFor: async id => { reloads++; return loads() ? { task: app.st.tasks.find(t => t.id === id) || null } : { task: null, why: 'no answer' }; },
   saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
   notesUploading: () => false, commentUploading: () => false, commentTyped: () => false };
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads', 'markSeen', 'fitNotes',
@@ -353,7 +353,7 @@ OUTSIDE = """
 app.fillFields = task => { fields = { title: task.title, description: task.description || '', tags: task.tags || [], keep: false,
   rec_type: null, rec_interval: 1, rec_from: 'due', due_date: task.due_date || null, importance: task.importance || 'normal' }; };
 const change = data => { app.st.tasks = app.st.tasks.map(t => t.id === 'a' ? { ...t, ...data } : t); return app.mergeOpening(); };
-const click = (what, field) => els['task-edit-outside'].on.click[0]({ target: { closest: () => ({ dataset: { [what]: field } }) } });
+const click = (what, field) => els['task-edit-outside'].on.click[0]({ target: { closest: () => ({ dataset: { [what]: field }, closest: () => null }) } });
 app.openIn(panel, 'a'); const mine = app.opening();
 """
 
@@ -402,6 +402,37 @@ def test_a_value_the_server_keeps_otherwise_is_no_one_elses(tmp_path):
     assert edited(tmp_path, PANEL + OUTSIDE + """
         fields.tags = ['X']; await save(); fields.tags = ['X', 'y']; await answers({ id: 'a', title: 'A', tags: ['x'] });
         out = [mine.outside, mine.data.tags, fields.tags];""") == [{}, ["x"], ["X", "y"]]
+
+
+def test_an_answer_during_a_composition_is_merged_after_it(tmp_path):
+    """With what was sent, so its value as the server keeps it isn't asked about."""
+    assert edited(tmp_path, PANEL + OUTSIDE + """
+        app.follow = () => { app.mergeOpening(); };
+        fields.tags = ['X']; await save(); app.form.compositionstart(); fields.tags = ['X', 'y'];
+        await answers({ id: 'a', title: 'A', tags: ['x'] }); app.form.compositionend(); await settle();
+        out = [mine.outside, mine.data.tags, fields.tags, app.unsaved()];""") == [{}, ["x"], ["X", "y"], True]
+
+
+def test_a_sent_value_found_answers_only_once(tmp_path):
+    """Arrived, it is settled: found again later it is someone's, and asked about."""
+    sent, outside, saves = edited(tmp_path, PANEL + OUTSIDE + """
+        fields.title = 'one'; await save(); await answers({ why: 'unanswered' });
+        change({ title: 'one' }); out = [mine.sent];
+        fields.title = 'two'; change({ title: 'three' }); click('keep', 'title');
+        change({ title: 'one' }); await save(); out.push(mine.outside, asked.length);""")
+    assert (sent, outside, saves) == (None, {"title": "one"}, 1)
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_a_lost_save_typed_back_is_still_unsaved(tmp_path, arrived):
+    """It may be written: the panel doesn't let go, and the next Save settles it."""
+    out = edited(tmp_path, PANEL + OUTSIDE + f"const arrived = {json.dumps(arrived)};" + """
+        fields.title = 'one'; await save(); await answers({ why: 'unanswered' }); fields.title = 'A';
+        out = [app.unsaved(), app.openIn(panel, 'b')];
+        loads = () => { if (arrived) app.st.tasks[0] = { id: 'a', title: 'one' }; return true; };
+        await save(); if (arrived) { out.push(asked.at(-1)[2]); await answers({ id: 'a', title: 'A' }); }
+        out.push(asked.length, app.unsaved());""")
+    assert out == [True, False, *([{"title": "A", "was": {"title": "one"}}, 2] if arrived else [1]), False]
 
 
 @pytest.mark.parametrize("arrived", ["yes", "no", "changed", "no list"])

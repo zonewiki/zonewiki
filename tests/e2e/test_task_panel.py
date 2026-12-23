@@ -1065,6 +1065,220 @@ def test_an_edited_comment_changed_elsewhere_is_asked_about(page, tasks, answer,
     assert texts() == ["Grey, mine"]
 
 
+def anywhere(page, task):
+    """The task as stored, closed or not."""
+    both = page.request.get("/api/tasks").json() + page.request.get("/api/tasks/closed").json()
+    return next(t for t in both if t["id"] == task["id"])
+
+
+def test_a_ticked_task_changed_elsewhere_is_asked_about(page, tasks):
+    """Its row stays, ticked, though the list no longer answers it: the task
+    is asked for as it is."""
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+    row(page, "Two").locator(".task-checkbox").click()
+    wait_until(page, lambda: anywhere(page, tasks[1]).get("closed_at"))
+    outside(page, tasks[1], title="Theirs")
+    title.press("Control+s")
+    expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
+    lines(page).get_by_role("button", name="Keep mine").click()
+    title.press("Control+s")
+    saved_or_gone(page)
+    assert anywhere(page, tasks[1])["title"] == "Mine"
+
+
+def saved_or_gone(page):
+    expect(page.locator(".task-panel[data-unsaved]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("closed", ["ticked here", "elsewhere", "deleted"])
+def test_an_edited_comment_of_a_task_that_went_overwrites_nothing(page, tasks, closed):
+    url = f"/api/tasks/{tasks[1]['id']}/comments"
+    comment = page.request.post(url, data={"text": "Grey"}).json()["comments"][0]
+    page.reload()
+    pick(page, "Two")
+    if closed == "ticked here":
+        row(page, "Two").locator(".task-checkbox").click()
+        wait_until(page, lambda: anywhere(page, tasks[1]).get("closed_at"))
+    panel(page).get_by_role("button", name="Edit comment").click()
+    field = task_comment(page).locator
+    field.fill("Grey, mine")
+    if closed == "elsewhere":
+        outside(page, tasks[1], completed=True)
+    page.request.put(f"{url}/{comment['id']}", data={"text": "Theirs"})
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if "/comments" in r.url else None)
+    if closed == "deleted":   # in neither answer
+        page.route(re.compile(r"/api/tasks(\?|$)"), lambda r: r.fulfill(json=[t for t in r.fetch().json() if t["id"] != tasks[1]["id"]]))
+    field.press("Control+Enter")
+    if closed == "deleted":
+        expect(page.get_by_text("Comment not saved: this task is no longer in this list. Copy what you typed.")).to_be_visible()
+    else:
+        expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
+    expect(field).to_have_value("Grey, mine")
+    unsaved_text = panel(page).locator("#task-edit-comment")
+    expect(unsaved_text).to_be_visible()
+    assert writes == [] and [c["text"] for c in anywhere(page, tasks[1])["comments"]] == ["Theirs"]
+    if closed == "deleted":
+        return
+    lines(page).get_by_role("button", name="Keep mine").click()
+    field.press("Control+Enter")
+    saved_or_gone(page)
+    assert [c["text"] for c in anywhere(page, tasks[1])["comments"]] == ["Grey, mine"]
+
+
+@pytest.mark.parametrize("field", ["description", "comment"])
+def test_take_it_ends_the_fields_upload(page, tasks, field):
+    """The link would land in the middle of the other's text."""
+    url = f"/api/tasks/{tasks[1]['id']}/comments"
+    comment = page.request.post(url, data={"text": "Grey"}).json()["comments"][0]
+    page.reload()
+    pick(page, "Two")
+    p = panel(page)
+    if field == "comment":
+        p.get_by_role("button", name="Edit comment").click()
+        text = task_comment(page).locator
+        text.fill("Mine")
+    else:
+        text = types_description(page, "Mine")
+    held = start_upload(page, p, field)
+    if field == "comment":
+        page.request.put(f"{url}/{comment['id']}", data={"text": "Theirs"})
+    else:
+        outside(page, tasks[1], description="Theirs")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    lines(page).get_by_role("button", name="Take it").click()
+    expect(page.get_by_text("“one.txt” wasn’t attached: you took the other text.")).to_be_visible()
+    with page.expect_response(re.compile("/upload|/files|/assets")):
+        held[0].continue_()
+    settle(page)
+    expect(text).to_have_value("Theirs")
+    saved(page)
+
+
+@pytest.mark.parametrize("typed", [True, False])
+def test_closed_that_cant_be_loaded_keeps_its_rows(page, tasks, typed):
+    """An error answered as JSON isn't "no closed tasks"."""
+    outside(page, tasks[1], completed=True)
+    page.goto("/tasks?view=closed")
+    pick(page, "Two")
+    shows(page, "Two")
+    if typed:
+        panel(page).locator("#task-edit-title").fill("Mine")
+    page.route("**/api/tasks/closed?*", lambda r: r.fulfill(status=500, json={"error": "no"}))
+    with page.expect_response("**/api/tasks/closed?*"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    settle(page)
+    expect(page.locator(".task-item")).to_have_count(1)
+    shows(page, "Mine" if typed else "Two")
+    expect(panel(page).locator(".task-outside-words")).to_have_count(0)
+
+
+@pytest.mark.parametrize("what", ["an edited comment", "a save after a lost one"])
+def test_signed_out_is_said_at_the_load_before_a_write(page, tasks, what):
+    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
+    page.reload()
+    pick(page, "Two")
+    if what == "an edited comment":
+        panel(page).get_by_role("button", name="Edit comment").click()
+        field = task_comment(page).locator
+    else:
+        field = panel(page).locator("#task-edit-title")
+    field.fill("Mine")
+    if what != "an edited comment":
+        page.route("**/api/tasks/*", lambda r: r.abort())
+        field.press("Control+s")
+        expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+        page.unroute("**/api/tasks/*")
+    page.context.clear_cookies()
+    field.press("Control+Enter")
+    expect(page.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
+    expect(page.get_by_text("Comment not saved")).to_have_count(0)
+    expect(field).to_have_value("Mine")
+    unsaved(page)
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_an_edited_comment_without_an_answer_is_no_one_elses(page, tasks, arrived):
+    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
+    page.reload()
+    pick(page, "Two")
+    panel(page).get_by_role("button", name="Edit comment").click()
+    field = task_comment(page).locator
+    field.fill("one")
+
+    def lost(route):
+        if arrived:
+            route.fetch()
+        route.abort()
+    page.route("**/comments/*", lost)
+    field.press("Control+Enter")
+    expect(page.get_by_text("Comment not saved: no answer from Zonewiki")).to_be_visible()
+    page.unroute("**/comments/*")
+    field.press("End")
+    page.keyboard.type(" two")
+    field.press("Control+Enter")
+    saved(page)
+    expect(lines(page)).to_have_count(0)
+    assert [c["text"] for c in stored(page, tasks[1]["id"])["comments"]] == ["one two"]
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_a_save_that_ends_in_the_servers_error_may_be_written(page, tasks, arrived):
+    pick(page, "Two")
+    title = panel(page).locator("#task-edit-title")
+    title.fill("Mine")
+
+    def broken(route):
+        if arrived:
+            route.fetch()
+        route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>")
+    page.route("**/api/tasks/*", broken)
+    title.press("Control+s")
+    expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    expect(page.get_by_text("Update rejected")).to_have_count(0)
+    page.unroute("**/api/tasks/*")
+    saves = []
+    page.on("response", lambda r: saves.append((r.status, r.request.post_data_json)) if r.request.method == "PUT" else None)
+    title.press("End")
+    page.keyboard.type(", and on")
+    title.press("Control+s")
+    saved(page)
+    assert saves == [(200, {"title": "Mine, and on", "was": {"title": "Mine" if arrived else "Two"}})]
+
+
+def test_the_foots_lines_are_heard_and_answered_one_after_the_other(page, tasks):
+    """The live region is rendered before it has text, taking no room; an
+    answer leads to the next line, Enter held down answers one."""
+    pick(page, "Two")
+    p = panel(page)
+    region = p.locator("#task-edit-outside")
+
+    def rendered():
+        assert region.evaluate("el => [getComputedStyle(el).display !== 'none', el.offsetWidth, el.getClientRects().length]") == [True, 0, 1]
+    rendered()
+    p.locator("#task-edit-title").fill("Mine")
+    types_description(page, "Mine")
+    rendered()
+    p.locator("#task-edit-importance").select_option("low")
+    outside(page, tasks[1], title="Theirs", description="Theirs", importance="high")
+    reloads(page)
+    expect(lines(page)).to_have_count(3)
+    keep = lines(page).get_by_role("button", name="Keep mine")
+    keep.nth(1).focus()
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(lines(page).locator("p")).to_have_text(["The title was changed outside this panel.", "The importance was changed outside this panel."])
+    expect(keep.nth(1)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(keep.first).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(lines(page)).to_have_count(0)
+    panel_has_keys(page)
+
+
 def test_an_open_comment_nobody_typed_in_takes_the_change(page, tasks):
     url = f"/api/tasks/{tasks[1]['id']}/comments"
     comment = page.request.post(url, data={"text": "Grey"}).json()["comments"][0]

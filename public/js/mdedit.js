@@ -148,15 +148,16 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   }
   // A second Save while one waits: it goes on without the files still
   // uploading, their placeholders taken out, and a notice names each.
-  // Ending later, they link nowhere. True when there was one.
-  function skipUploads() {
+  // Ending later, they link nowhere. True when there was one. words(name) says
+  // it where nothing is saved.
+  function skipUploads(words = name => `“${name}” is still uploading: saved without it.`) {
     const names = [];
     for (const run of running()) {
       run.skipped = true;
       run.drop?.();
       names.push(...run.left.map(f => f.name || 'The file'));
     }
-    for (const name of names) showNotice(`“${name}” is still uploading: saved without it.`);
+    for (const name of names) showNotice(words(name));
     wake();
     return names.length > 0;
   }

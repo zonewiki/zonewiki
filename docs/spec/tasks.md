@@ -1049,7 +1049,7 @@ Saved or discarded, the panel follows the selection again.
 - **A save that isn't taken whole** (no title, a name that is no one, a comment or the task refused, no answer) leaves everything as it was typed, and forgets what waited.
 - **A comment typed on while it is saved** goes on as an edit of that comment. Save pressed meanwhile waits for the comment, then saves the rest.
 - **A box ticked in the description** counts as unsaved at once; where it is in the text is asked of the server, and Save waits for the answer. Without one the box goes back and a notice says "The box wasn’t changed. Try again."
-- **A save without an answer** (the network gone, a page that isn't the task, an error of the server's) may have arrived all the same: the next Save loads the list first, and what is there of it counts as saved. Without a list either: "Not saved: no answer from Zonewiki".
+- **A save without an answer** (the network gone, a page that isn't the task, an error of the server's) may have arrived all the same: the next Save loads the list first, and what is there of it counts as saved. Without a list either: "Not saved: no answer from Zonewiki". Until then it counts as not saved, also typed back to what was there.
 - **A comment's Cancel** drops it, also while its Add waits for a file.
 - **Discard** opens the task as it is: the fields, the comment, also one whose Add waits for a file, and the uploads are dropped ("“one.txt” wasn’t attached: you discarded the changes.").
 - **In a window made narrow** a panel with something not saved stays, above the list, until it is saved or discarded, and as long as the focus is in one of its fields; it is never printed.
@@ -1072,8 +1072,10 @@ Save sends nothing while a line is open, and says so.
 The server refuses a title or description changed since the list was last loaded (Two people on one task): the list is loaded, and the foot asks; where nothing is left to ask, the save goes out once more.
 Any other field changed by someone in that time is overwritten, as with the dialog.
 
-A comment being edited is asked about the same way ("The comment was changed outside this panel."): the server takes any edit of its author's, so the panel loads the list before it sends one.
+A comment being edited is asked about the same way ("The comment was changed outside this panel."): the server takes any edit of its author's, so the panel loads the task before it sends one, and sends none it couldn't compare ("Comment not saved: this task is no longer in this list. Copy what you typed.").
 Deleted elsewhere meanwhile, a changed one is added as a new comment.
+A closed task (one just ticked keeps its row) isn't in the list's answer: it is asked for by its id among the closed ones (`loadFor` in `js/taskdata.js`).
+Take it on a text a file is still uploading into ends the upload ("“one.txt” wasn’t attached: you took the other text.").
 The comments and History are drawn again only where they changed, and not while a comment is edited in its place; a comment being written keeps its field, focus and caret.
 
 Nothing is merged while a save is under way (its answer is, at its end) or an input method is composing.
@@ -1084,7 +1086,7 @@ Nothing is merged while a save is under way (its answer is, at its end) or an in
 | it left and its text was changed too | "This task was changed and is no longer in this list. Copy what you typed." |
 | it can only be read by now: the fields take nothing more, there is only Discard | "You can only read this task now. What you typed isn’t saved: copy what you need." |
 
-While Closed is loaded again it keeps the tasks it shows, so the selection and the panel stay.
+While Closed is loaded again, or can't be, it keeps the tasks it shows, so the selection and the panel stay.
 
 #### The List field
 

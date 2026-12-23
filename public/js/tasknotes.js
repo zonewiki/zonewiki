@@ -192,7 +192,7 @@ const toggleNotesPreview = () => setNotesPreview(!previewing());
 // it saves the files' links, not their placeholders.
 const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 // A second Save while they upload: saved without them (js/mdedit.js).
-const skipNotesUploads = () => notesSurface?.skipUploads();
+const skipNotesUploads = words => notesSurface?.skipUploads(words);
 const notesUploading = () => !!notesSurface?.uploading();
 
 return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, withId, uploadsDone, skipNotesUploads, notesUploading };

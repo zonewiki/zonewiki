@@ -173,7 +173,9 @@ const lazyTexts = list => list.length > LAZY_FROM ? Promise.resolve(false) : ren
 let tasksGen = 0;
 let wrote = 0;   // the answers to this list's writes of one task so far
 let started = false;
-async function fetchTasks() {
+// forForm (loadFor): signed out is said, and thrown apart from other failures.
+const SIGNED_OUT = new Error('signed out');
+async function fetchTasks({ forForm = false } = {}) {
   // The first time, the tasks the page came with. Who can be
   // assigned comes with them (or is asked for once): the cards and the
   // filter's @me and @none go by it.
@@ -187,6 +189,7 @@ async function fetchTasks() {
   const query = [app.scopeQuery().slice(1), app.ownsOrder ? 'with=order' : '',
     pageScopes() ? 'held=' + encodeURIComponent(pageScopes()) : ''].filter(Boolean).join('&');
   const load = () => fetch('/api/tasks' + (query ? '?' + query : '')).then(async res => {
+    if (forForm && signedOut(res)) throw SIGNED_OUT;
     const word = res.headers.get('Zone-Tasks');
     if (word) document.body.dataset.tasksWord = word;
     const data = await res.json();
@@ -264,12 +267,52 @@ async function refresh() {
   await fetchTasks();
   if (st.activeView === 'closed') await fetchClosed();
 }
-// The same for who goes on by it: false when there was no list to be had.
-const reload = () => refresh().then(() => true, () => false);
+// The same for a form that goes on by it, with its task id as the server has it
+// now: null where neither the list nor the closed tasks have it. why: nothing
+// was loaded; that the user is signed out has been said.
+/** @param {string} id @returns {Promise<{task: Task|null, why?: 'signed out'|'no answer'}>} */
+async function loadFor(id) {
+  let at, task;
+  try {
+    do {
+      await fetchTasks({ forForm: true });
+      if (st.activeView === 'closed') await closedNeeded();
+      at = wrote;
+      task = st.tasks.find(t => t.id === id && !t.closed_at) || await closedNow(id);
+    } while (at !== wrote);
+  } catch (e) { return { task: null, why: e === SIGNED_OUT ? 'signed out' : 'no answer' }; }
+  return { task };
+}
+// The task id among the closed ones. A list may hold a closed task as it was
+// (one ticked, one beyond Closed's page): this one goes in its place.
+/** @param {string} id @returns {Promise<Task|null>} */
+async function closedNow(id) {
+  const year = st.tasks.find(t => t.id === id)?.closed_at?.slice(0, 4);
+  const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
+  if (signedOut(res)) throw SIGNED_OUT;
+  const task = (await closedPage(res)).tasks.find(t => t.id === id) || null;
+  await renderTexts(textsOf([task]));
+  const idx = st.tasks.findIndex(t => t.id === id && t.closed_at);
+  if (idx !== -1) {
+    if (task && app.inScope(task)) st.tasks[idx] = app.own(task); else st.tasks.splice(idx, 1);
+    app.render();
+  }
+  return task;
+}
+// A page of closed tasks; thrown where the answer is none: that isn't "no
+// closed tasks", and those held stay.
+/** @param {Response} res @returns {Promise<{tasks: Task[], total?: number}>} */
+async function closedPage(res) {
+  const page = res.ok ? await res.json() : null;
+  if (!Array.isArray(page?.tasks)) throw new Error('no closed tasks answered');
+  return page;
+}
 
 /** @type {Promise<void>|null} */
 let closedLoading = null;
-function fetchClosed() {
+// (Not to be had: the tasks held stay, and the next refresh asks again.)
+const fetchClosed = () => closedNeeded().catch(() => {});
+function closedNeeded() {
   if (st.closedLoaded) return Promise.resolve();
   // One request at a time.
   return closedLoading ||= loadClosed().finally(() => { closedLoading = null; });
@@ -301,8 +344,8 @@ async function loadClosed() {
     gen = tasksGen;
     asked = closedQuery();
     const res = await fetch('/api/tasks/closed?' + asked);
-    const page = await res.json();
-    closed = (page.tasks || []).filter(app.inScope);
+    const page = await closedPage(res);
+    closed = page.tasks.filter(app.inScope);
     total = page.total || 0;
     await lazyTexts(closed);
   } while (gen !== tasksGen || asked !== closedQuery());
@@ -499,7 +542,8 @@ async function writeTask(id, data, { quiet = false } = {}) {
   }
   const conflict = res.status === 409 && 'was' in data;
   if (conflict && quiet) res.text().catch(() => {});
-  else await noticeFromResponse(res, 'Update rejected');
+  // (After an error of the server's it may be written: "rejected" would be untrue.)
+  else await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
   return { task: null, why: conflict ? 'conflict' : res.status >= 500 ? 'unanswered' : 'refused' };
 }
 
@@ -787,5 +831,5 @@ async function wontDoMany(ids) {
   showUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, false));
 }
 
-return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, reload, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
 }

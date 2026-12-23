@@ -53,10 +53,22 @@ app.form.addEventListener('compositionend', () => { composing = false; setTimeou
 // values there are this form's own (as the server keeps them).
 function mergeOpening(answer = null, sent = []) {
   const mine = app.opening();
-  if (!mine?.host.keeps || !mine.data || composing || mine.saving && !answer) return false;
+  if (!mine?.host.keeps || !mine.data) return false;
+  if (composing) {
+    if (answer) mine.answer = [answer, sent];
+    return false;
+  }
+  if (mine.saving && !answer) return false;
+  if (mine.answer) {
+    const late = mine.answer;
+    mine.answer = null;
+    if (!answer) mergeOpening(...late);   // first, as it would have been
+  }
   const task = answer || st.tasks.find(t => t.id === mine.task.id);
   if (!task) {
     mine.gone ||= 'gone';
+    delete mine.outside.comment;
+    if (!mine.reads) Object.assign(mine.outside, app.mergeComment());
     app.syncPanel();
     return false;
   }
@@ -107,13 +119,13 @@ function drawOutside() {
   const mine = app.unsaved() ? app.opening() : null;
   const words = !mine ? '' : mine.reads ? READS : GONE[mine.gone] || '';
   const fields = mine ? FIELDS.filter(([field]) => field in mine.outside) : [];
-  const lines = html`${words && html`<p class="task-outside-words">${words}</p>`}${fields.map(([field, what, value]) => html`
+  const lines = !words && !fields.length ? html`` : html`<div class="task-outside-box">${words && html`<p class="task-outside-words">${words}</p>`}${fields.map(([field, what, value]) => html`
     <div class="task-outside" role="group" aria-label="${what} changed outside this panel">
       <p>${what} changed outside this panel.</p>
       <div class="task-outside-text" tabindex="0">${value(mine.outside)}</div>
       <button type="button" class="btn btn-small" data-take="${field}">Take it</button>
       <button type="button" class="btn btn-small" data-keep="${field}">Keep mine</button>
-    </div>`)}`;
+    </div>`)}</div>`;
   if (String(lines) === drawnLines) return;
   drawnLines = String(lines);
   if (outsideEl.contains(document.activeElement)) app.holdKeys();
@@ -121,11 +133,18 @@ function drawOutside() {
 }
 // Take it: the value shown, in the form. Keep mine: what is typed is held
 // against the value shown, so Save writes over that one alone, and a further
-// change is asked about again.
+// change is asked about again. The focus goes on to the next line's button.
+const taken = name => `“${name}” wasn’t attached: you took the other text.`;
+// Enter held down answers one line, not the next one unseen.
+outsideEl?.addEventListener('keydown', e => { if (e.repeat && e.target.closest('button')) e.preventDefault(); });
 outsideEl?.addEventListener('click', e => {
   const btn = e.target.closest('[data-take], [data-keep]'), mine = app.opening();
   if (!btn || !mine || mine.saving) return;
   const take = 'take' in btn.dataset, field = btn.dataset.take || btn.dataset.keep;
+  const at = [...outsideEl.querySelectorAll('.task-outside')].indexOf(btn.closest('.task-outside'));
+  // A file's placeholder goes with the text: its link would land in the other's.
+  if (take && field === 'description') app.skipNotesUploads(taken);
+  if (take && field === 'comment') app.skipCommentUploads(taken);
   const value = {};
   for (const k of keysOf(field)) { value[k] = mine.outside[k]; delete mine.outside[k]; }
   if (field === 'comment') app.settleComment(value.comment, take);
@@ -133,6 +152,8 @@ outsideEl?.addEventListener('click', e => {
   if (take && field === 'description') app.redrawNotes(mine.task, true);
   app.syncPanel();
   app.follow();
+  const next = [...outsideEl.querySelectorAll(take ? '[data-take]' : '[data-keep]')];
+  (next[at] || next[0])?.focus();
 });
 
 // Whether a change from outside waits for its answer, which Save then says.

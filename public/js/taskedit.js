@@ -62,6 +62,7 @@ const newOpening = host => ({
   gone: '',           // the list no longer has it: 'gone', or 'changed' as well
   left: false,        // only read by now, with something typed left to copy
   drawn: '',          // the task as last merged
+  answer: null,       // a save's answer that came during a composition, and what was sent
   // What is known of the task, set by adopt alone:
   task: null,         // as last taken in (null: a new one)
   reads: false,       // the user only reads it (setReads)
@@ -76,6 +77,7 @@ const newOpening = host => ({
   followed: {},       // the fields the title sets, each with what it held before (followTitle)
   editingCid: null,   // the comment the comment field edits; null: a new one
   commentWas: '',     // and the text that began from
+  commentSent: null,  // the text an edit of it without an answer had sent: it may arrive yet
 });
 let opened = newOpening(null);   // a blank one before the first
 // The opening while its host shows it (null: none open): after a wait,
@@ -95,15 +97,15 @@ function adopt(task) {
 const touched = () => Object.keys(changedFields(app.readFields())).length > 0;
 // Whether leaving the form would lose something, in a host that keeps it: a
 // field typed in (a half-typed tag or name counts), a comment, a file still
-// uploading, a box's tick, a change from outside not answered, a save or a
-// comment under way; of a task only read by now, what was typed before.
+// uploading, a box's tick, a change from outside not answered, a save that got
+// no answer (it may be written), a save or a comment under way; of a task only read by now, what was typed before.
 function unsaved() {
   const mine = opening();
   if (!mine?.host.keeps || !mine.data) return false;
   return under(mine) || (mine.reads ? mine.left : holdsText());
 }
 const holdsText = () => !!opened.tick || app.notesUploading() || app.commentUploading() || app.commentTyped() || touched()
-  || Object.keys(opened.outside).length > 0;
+  || !!opened.sent || Object.keys(opened.outside).length > 0;
 const under = mine => mine.waits || mine.saving || mine.commenting;
 // How far a save of it is: '', 'file' (it waits for one: Discard still
 // drops all) or 'out' (a request is, whose answer has to come first).
@@ -341,11 +343,11 @@ async function waitedFor(mine) {
   return opening() === mine;
 }
 // The list loaded again within a save, and the form merged with the task as it
-// is; false without an answer.
+// is; what kept it from being loaded, else ''.
 async function reloaded(mine) {
   mine.saving = true;
   app.syncPanel();
-  try { return await app.reload(); } finally {
+  try { return (await app.loadFor(mine.task.id)).why || ''; } finally {
     mine.saving = false;
     app.mergeOpening();
   }
@@ -353,44 +355,51 @@ async function reloaded(mine) {
 // Before the request: what a save without an answer had sent may be there by
 // now, and nothing goes out over a change from outside nobody answered.
 async function upToDate(mine) {
-  if (mine.sent && !await reloaded(mine)) { showNotice('Not saved: no answer from Zonewiki'); return false; }
+  const why = mine.sent ? await reloaded(mine) : '';
+  if (why === 'no answer') showNotice('Not saved: no answer from Zonewiki');
+  if (why) return false;
   return opening() === mine && !app.outsideStops() && !mine.reads;
 }
 // The server has another text than the form began from. Beside the list that is
 // shown to be answered; where nothing is left to ask, it is sent again, once.
 async function changedMeanwhile(mine, again) {
-  const loaded = await reloaded(mine);
-  if (opening() !== mine) return false;
-  if (loaded && !st.tasks.some(t => t.id === mine.task.id)) {
+  const why = await reloaded(mine);
+  if (opening() !== mine || why === 'signed out') return false;
+  if (!why && !st.tasks.some(t => t.id === mine.task.id)) {
     mine.gone = 'changed';
     app.syncPanel();
     return false;
   }
   if (app.outsideStops() || mine.reads) return false;
-  if (loaded && !again) return sendOpening(mine, true);
+  if (!why && !again) return sendOpening(mine, true);
   showNotice('Not saved: this task was changed meanwhile. Try again.');
   return false;
 }
 const tookIt = (mine, task) => { if (opened === mine) mine.host.saved(task); return true; };
-async function sendOpening(mine, again = false) {
+// The form as Save sends it, null where something is missing, which is said.
+function dataToSave(id) {
   // Read again after the wait: a name typed meanwhile is the one saved.
-  if (!app.checkAssignee()) return false;
-  const id = document.getElementById('task-edit-id' + app.sfx).value;
+  if (!app.checkAssignee()) return null;
   const data = app.readFields();
   if (app.batch() && !id) {
     // A line for someone else on a private list: as for one task (below),
     // nothing is sent until List names a shared list.
-    if (app.batchNeeds(data.assignee).some(Boolean)) return refuseList('A task for someone else needs a shared list');
-    return sendTitles(mine, data);
+    return app.batchNeeds(data.assignee).some(Boolean) ? refuseList('A task for someone else needs a shared list') : data;
   }
   if (!id) app.takeShorthand(data);
-  if (!data.title) { document.getElementById('task-edit-title' + app.sfx).focus(); return false; }
+  if (!data.title) { document.getElementById('task-edit-title' + app.sfx).focus(); return null; }
   // A task for someone, still in the user's Inbox (or a private list): it
   // needs a shared list. New list… in the field makes one.
   if (data.assignee === people.me && app.isPrivateList(data.list || '')) data.assignee = null;   // yours as it is
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('A task for someone else needs a shared list');
   // A point on a page, still in the user's Inbox: nobody else would see it.
   if (!id && app.discussing() && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('Choose a list the page’s readers see');
+  return data;
+}
+async function sendOpening(mine, again = false) {
+  const id = document.getElementById('task-edit-id' + app.sfx).value, data = dataToSave(id);
+  if (!data) return false;
+  if (app.batch() && !id) return sendTitles(mine, data);
   const created = mine.onCreated;
   // A refused save (a text someone else changed meanwhile, a list that
   // won't do): the form stays, or the dialog comes back, with what was typed
@@ -416,7 +425,10 @@ async function sendOpening(mine, again = false) {
   mine.saving = true;
   mine.host.sent();
   app.syncPanel();
-  if (id && !Object.keys(sent).length) return tookIt(mine, null);
+  if (id && !Object.keys(sent).length) {
+    mine.sent = null;   // looked for just now (upToDate), and not there
+    return tookIt(mine, null);
+  }
   const { keeps } = mine.host;
   let task, why;
   try {
@@ -452,7 +464,7 @@ async function sendTitles(mine, data) {
 // A save that wasn't taken, its opening still the last: as it was.
 function broughtBack(mine, created) { mine.onCreated = created; mine.host.refused(); return false; }
 // Save stops at the List field, which says why.
-function refuseList(why) { app.refuseList(why); return false; }
+function refuseList(why) { app.refuseList(why); return null; }
 // The opening goes on after its save: what was sent is what the form is held
 // against from now on, so what was typed meanwhile is still to be saved. The
 // answer is then merged as any change is: another field may be someone's.

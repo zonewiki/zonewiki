@@ -150,7 +150,7 @@ function placeCommentBox() {
 function openCommentBox(cid = null, text = '') {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
   app.lastOpening().editingCid = cid;
-  app.lastOpening().commentWas = cid ? text.trim() : '';
+  Object.assign(app.lastOpening(), { commentWas: cid ? text.trim() : '', commentSent: null });
   commentSurface.setText(text);
   commentBox.hidden = false;
   commentOpenBtn.hidden = true;
@@ -167,7 +167,7 @@ function closeCommentBox() {
 }
 function emptyCommentBox() {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
-  Object.assign(app.lastOpening(), { editingCid: null, commentWas: '' });
+  Object.assign(app.lastOpening(), { editingCid: null, commentWas: '', commentSent: null });
   commentSurface.setText('');
   commentBox.hidden = true;
   commentList.before(commentBox);
@@ -195,21 +195,24 @@ commentSurface.onInput(syncCommentAdd);
 // ("not deleted" for a DELETE).
 async function commentWrite(taskId, method, text, cid) {
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
+  // An edit that got no answer may be written all the same.
+  const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
   let res;
   try {
     res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(cid)}` : ''}`, {
       method, headers: { 'Content-Type': 'application/json' },
       body: text ? JSON.stringify({ text }) : undefined,
     });
-  } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (signedOut(res)) return null;
+  if (res.status >= 500) lost();
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
-  if (updated?.id !== taskId) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  if (updated?.id !== taskId) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
   const idx = st.tasks.findIndex(t => t.id === updated.id);
-  if (idx !== -1) st.tasks[idx] = app.own(updated);
+  if (idx !== -1) st.tasks[idx] = app.own(updated); else if (mine) keepComments(updated);
   if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
   app.render();
   app.refreshOtherInstances(app.instanceId);
@@ -260,10 +263,15 @@ async function addComment() {
 }
 // The task as the list holds it, or, gone from there, as the form took it in.
 const taskOf = id => st.tasks.find(t => t.id === id) || (app.lastOpening().task?.id === id ? app.lastOpening().task : null);
+// The comments of the opening's task, which the list no longer has.
+function keepComments(task) {
+  const { task: was } = app.lastOpening();
+  if (was?.id === task.id) app.adopt({ ...was, comments: task.comments });
+}
 const editedComment = (taskId, cid) => cid && taskOf(taskId)?.comments?.find(c => c.id === cid);
-// Whether the field holds a text no one saved.
+// Whether the field holds a text no one saved, or one whose save got no answer.
 const commentTyped = () => !commentBox.hidden
-  && commentSurface.getText().trim() !== app.lastOpening().commentWas;
+  && (app.lastOpening().commentSent !== null || commentSurface.getText().trim() !== app.lastOpening().commentWas);
 // The comment edited here, changed elsewhere (js/taskmerge.js): its text goes
 // into the field while nothing is typed; else { comment: its text }, to be
 // asked about.
@@ -271,13 +279,15 @@ function mergeComment() {
   const mine = app.lastOpening();
   const now = !commentBox.hidden && !mine.commenting && editedComment(st.commentsTaskId, mine.editingCid)?.text.trim();
   if (typeof now !== 'string' || now === mine.commentWas) return {};
+  // The edit that got no answer had arrived: what was typed on stays.
+  if (now === mine.commentSent) { settleComment(now, false); return {}; }
   if (commentTyped() && commentSurface.getText().trim() !== now) return { comment: now };
   settleComment(now, true);
   return {};
 }
 // The edit goes on from text, the comment as it is now; take: with it.
 function settleComment(text, take) {
-  app.lastOpening().commentWas = text;
+  Object.assign(app.lastOpening(), { commentWas: text, commentSent: null });
   if (take) commentSurface.applyText(text, { typed: false, scroller: app.lastOpening().host.scroller });
 }
 // The dialog closed or opened again while the comment waited for its
@@ -293,7 +303,7 @@ async function writeClosed(taskId, cid, linked) {
 }
 async function writeComment(taskId, opening) {
   const text = commentSurface.getText().trim();
-  if (!text || !commentTyped() || editedComment(taskId, opening.editingCid)?.text === text) { closeCommentBox(); return true; }
+  if (!text || !commentTyped() || opening.commentSent === null && editedComment(taskId, opening.editingCid)?.text === text) { closeCommentBox(); return true; }
   opening.commenting = true;
   app.syncPanel();
   let updated;
@@ -308,7 +318,7 @@ async function writeComment(taskId, opening) {
   if (commentSurface.getText().trim() !== text) {
     const focused = commentSurface.hasFocus();
     opening.editingCid ||= updated.comments?.findLast(c => c.text === text)?.id || updated.comments?.at(-1)?.id || null;
-    opening.commentWas = text;
+    Object.assign(opening, { commentWas: text, commentSent: null });
     placeCommentBox();
     if (focused) commentSurface.focus();
     return null;
@@ -320,14 +330,24 @@ async function writeComment(taskId, opening) {
 }
 // The comment's request: the task then, null where it wasn't taken. The server
 // takes an edit whatever the comment is by now, so in the panel, where a field
-// stands open for long, the list is loaded first: undefined, and nothing is
-// sent, where another text was saved elsewhere meanwhile.
+// stands open for long, the task is loaded first: undefined, and nothing is
+// sent, where another text was saved elsewhere meanwhile. Nor is it where no
+// copy could be loaded to compare with: the opening's own says nothing. One
+// deleted elsewhere is added as a new comment.
 async function sendComment(taskId, opening, text) {
   const cid = opening.editingCid;
   if (cid && opening.host.keeps) {
-    if (!await app.reload()) { showNotice('Comment not saved: no answer from Zonewiki'); return null; }
-    const now = editedComment(taskId, cid)?.text.trim() ?? opening.commentWas;
-    if (now !== opening.commentWas && now !== text) return undefined;
+    const { task, why } = await app.loadFor(taskId);
+    if (app.opening() !== opening) return null;
+    if (!task) {
+      if (why !== 'signed out') showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
+      return null;
+    }
+    if (!st.tasks.some(t => t.id === taskId)) keepComments(task);
+    const now = task.comments?.find(c => c.id === cid)?.text.trim();
+    if (now === undefined) return commentWrite(taskId, 'POST', text);
+    if (now !== opening.commentWas && now !== text && now !== opening.commentSent) return undefined;
+    return commentWrite(taskId, 'PUT', text, cid);
   }
   return editedComment(taskId, cid) ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text);
 }
@@ -372,7 +392,7 @@ commentList.addEventListener('click', async e => {
 });
 
 // A Save while files upload into the comment field goes on without them.
-const skipCommentUploads = () => commentSurface.skipUploads();
+const skipCommentUploads = words => commentSurface.skipUploads(words);
 const commentUploading = () => commentSurface.uploading();
 // The dialog opens on a task (null: a new one).
 function startComments(task) {
