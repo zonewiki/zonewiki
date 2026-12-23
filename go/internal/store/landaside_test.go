@@ -13,6 +13,9 @@ func asideKillLand(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -20,6 +23,6 @@ func asideKillLand(t *testing.T, dir string) {
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	text := "# New\n"
 	_, err = st.LandWrites(context.Background(), Landing{User: "alice", Message: "m", Writes: []storage.Write{
-		{Rel: "place/_x/a.pdf"}, {Rel: "index.md", Text: &text}}})
+		{Rel: "main/place/_x/a.pdf"}, {Rel: "main/index.md", Text: &text}}})
 	t.Fatalf("not killed: %v", err)
 }

@@ -27,7 +27,7 @@ func pruneAtStartStore(t *testing.T, locked bool) (st *Store, old string) {
 	}
 	var paths []string
 	for i := range 40 {
-		paths = append(paths, filepath.Join(st.Cfg.Data, fmt.Sprintf("p%d.md", i)))
+		paths = append(paths, filepath.Join(st.Cfg.Data, "main", fmt.Sprintf("p%d.md", i)))
 		if err := os.WriteFile(paths[i], fmt.Appendf(nil, "# Page %d\n", i), 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -35,9 +35,9 @@ func pruneAtStartStore(t *testing.T, locked bool) (st *Store, old string) {
 	if err := st.GitCommit("", "Pages", paths...); err != nil {
 		t.Fatal(err)
 	}
-	old = strings.TrimSpace(st.RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
+	old = strings.TrimSpace(gitStoreMain(st).RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
 	then := time.Now().Add(-gitrepo.PruneAfter - 7*24*time.Hour)
-	if err := os.Chtimes(filepath.Join(st.Cfg.Data, ".git", "objects", old[:2], old[2:]), then, then); err != nil {
+	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", ".git", "objects", old[:2], old[2:]), then, then); err != nil {
 		t.Fatal(err)
 	}
 	return st, old
@@ -76,7 +76,7 @@ func TestPruneAtStartOnlyWhenDueAndLocked(t *testing.T) {
 				}
 			}
 			st.pruneAtStart(takeFolderAllRepos(t, st), true)
-			if gone := st.RunGit("cat-file", "-e", old).Code != 0; gone != c.pruned {
+			if gone := gitStoreMain(st).RunGit("cat-file", "-e", old).Code != 0; gone != c.pruned {
 				t.Errorf("the old blob taken away: %v, want %v", gone, c.pruned)
 			}
 			mark, _ := os.ReadFile(pruneAtStartMark(st))
@@ -91,11 +91,11 @@ func TestPruneAtStartOnlyWhenDueAndLocked(t *testing.T) {
 // nothing and writes no mark, so the next start tries again.
 func TestPruneAtStartWritesNoMarkWhenItFails(t *testing.T) {
 	st, old := pruneAtStartStore(t, true)
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "refs", "heads", "broken"), []byte(strings.Repeat("1", 40)+"\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", ".git", "refs", "heads", "broken"), []byte(strings.Repeat("1", 40)+"\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	st.pruneAtStart(takeFolderAllRepos(t, st), true)
-	if st.RunGit("cat-file", "-e", old).Code != 0 {
+	if gitStoreMain(st).RunGit("cat-file", "-e", old).Code != 0 {
 		t.Error("the old blob is gone")
 	}
 	if _, err := os.Stat(pruneAtStartMark(st)); !os.IsNotExist(err) {
@@ -135,8 +135,8 @@ exit $c
 			t.Fatal("the prune's repack never started")
 		}
 	}
-	writePage(t, st, "during.md")
-	if err := st.GitCommit("", "During", filepath.Join(st.Cfg.Data, "during.md")); err != nil {
+	writePage(t, st, "main/during.md")
+	if err := st.GitCommit("", "During", filepath.Join(st.Cfg.Data, "main", "during.md")); err != nil {
 		t.Fatal(err)
 	}
 	<-done
@@ -151,7 +151,7 @@ exit $c
 // which would name commits the prune took away).
 func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 	st, old := pruneAtStartStore(t, true)
-	graphs := filepath.Join(st.Cfg.Data, ".git", "objects", "info", "commit-graphs")
+	graphs := filepath.Join(st.Cfg.Data, "main", ".git", "objects", "info", "commit-graphs")
 	if err := os.RemoveAll(graphs); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.pruneAtStart(takeFolderAllRepos(t, st), true)
-	if st.RunGit("cat-file", "-e", old).Code == 0 {
+	if gitStoreMain(st).RunGit("cat-file", "-e", old).Code == 0 {
 		t.Error("the old blob is kept: the prune didn't run")
 	}
 	if _, err := os.Stat(pruneAtStartMark(st)); !os.IsNotExist(err) {
@@ -179,14 +179,14 @@ func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 		t.Skip("no folder lock here:", err)
 	}
 	t.Cleanup(func() { st.folderLock.Close() })
-	writePage(t, st, "p.md")
-	if err := st.GitCommit("", "Page", filepath.Join(st.Cfg.Data, "p.md")); err != nil {
+	writePage(t, st, "main/p.md")
+	if err := st.GitCommit("", "Page", filepath.Join(st.Cfg.Data, "main", "p.md")); err != nil {
 		t.Fatal(err)
 	}
-	loose := st.LooseObjects()
+	loose := gitStoreMain(st).looseObjects()
 	st.pruneAtStart(takeFolderAllRepos(t, st), true)
-	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.pack")); len(packs) != 0 || st.LooseObjects() != loose {
-		t.Errorf("packs %v, loose objects %d of %d", packs, st.LooseObjects(), loose)
+	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.pack")); len(packs) != 0 || gitStoreMain(st).looseObjects() != loose {
+		t.Errorf("packs %v, loose objects %d of %d", packs, gitStoreMain(st).looseObjects(), loose)
 	}
 	if _, err := os.Stat(pruneAtStartMark(st)); err != nil {
 		t.Errorf("no mark: %v", err)

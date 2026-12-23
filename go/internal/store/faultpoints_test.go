@@ -57,27 +57,27 @@ func TestLandKilledAfterASetAsideKeepsItOutOfGit(t *testing.T) {
 		return
 	}
 	st := gitStoreRepo(t)
-	gitStoreWrite(t, st, "place/_x/a.pdf", "pdf")
-	gitStoreWrite(t, st, "index.md", "# Home\n")
+	gitStoreWrite(t, st, "main/place/_x/a.pdf", "pdf")
+	gitStoreWrite(t, st, "main/index.md", "# Home\n")
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "first"}} {
-		if r := st.RunGit(args...); r.Code != 0 {
+		if r := gitStoreMain(st).RunGit(args...); r.Code != 0 {
 			t.Fatalf("git %s: %s", args[0], r.Stderr)
 		}
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestLandKilledAfterASetAsideKeepsItOutOfGit$", "-test.count=1", "-test.v")
 	cmd.Env = append(os.Environ(), "ZONE_FAULT=write:2:kill", "ASIDE_KILL_DIR="+st.Cfg.Data)
 	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "fault point write 2 (\""+filepath.Join(st.Cfg.Data, "index.md")) {
+	if err == nil || !strings.Contains(string(out), "fault point write 2 (\""+filepath.Join(st.Cfg.Data, "main", "index.md")) {
 		t.Fatalf("not killed at the page's placing: %v\n%s", err, out)
 	}
 	asides, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".zone", "aside", "*", "0"))
 	if b, err := os.ReadFile(strings.Join(asides, "")); len(asides) != 1 || err != nil || string(b) != "pdf" {
 		t.Errorf("set aside: %q (%q, %v); want the removed file", asides, b, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(st.Cfg.Data, "index.md")); string(b) != "# Home\n" {
+	if b, _ := os.ReadFile(filepath.Join(st.Cfg.Data, "main", "index.md")); string(b) != "# Home\n" {
 		t.Errorf("index.md holds %q", b)
 	}
-	status := st.RunGit("status", "--porcelain", "--untracked-files=all")
+	status := gitStoreMain(st).RunGit("status", "--porcelain", "--untracked-files=all")
 	if status.Code != 0 || strings.Contains(status.Stdout, ".zone") || !strings.Contains(status.Stdout, "D place/_x/a.pdf") {
 		t.Errorf("git status after the kill: %q, %s", status.Stdout, status.Stderr)
 	}

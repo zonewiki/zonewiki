@@ -62,7 +62,7 @@ func sequenceFile(r *repo, rel string) string {
 	return string(b)
 }
 
-// With one store (OneStore, and SpaceStores with every rel in main),
+// With one store (every rel in main, whether or not there are others),
 // LandSequence is LandWrites with the Landing as handed: the same commit
 // message (no trailer, Say never called), tree and Landed as a twin
 // store's LandWrites.
@@ -80,19 +80,16 @@ func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
 	}
 	oneStore := func() (*Store, *repo) {
 		st := gitStoreRepo(t)
-		gitStoreWrite(t, st, "index.md", "# index\n")
-		if _, err := st.Land(Landing{Message: "Add index", Paths: []string{filepath.Join(st.Cfg.Data, "index.md")}}); err != nil {
+		gitStoreWrite(t, st, "main/index.md", "# index\n")
+		if _, err := st.Land(Landing{Message: "Add index", Paths: []string{filepath.Join(st.Cfg.Data, "main", "index.md")}}); err != nil {
 			t.Fatal(err)
 		}
 		st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-		return st, st.repoOf("")
+		return st, gitStoreMain(st)
 	}
 	split := func() (*Store, *repo) { st, main, _, _ := routedStore(t); return st, main }
-	for name, open := range map[string]func() (*Store, *repo){"OneStore": oneStore, "SpaceStores, main alone": split} {
-		prefix := ""
-		if name != "OneStore" {
-			prefix = "main/"
-		}
+	for name, open := range map[string]func() (*Store, *repo){"a started wiki": oneStore, "SpaceStores, main alone": split} {
+		prefix := "main/"
 		st, r := open()
 		twin, tr := open()
 		s, err := st.LandSequence(t.Context(), landing(prefix), noSay)

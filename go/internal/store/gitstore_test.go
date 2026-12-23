@@ -1304,9 +1304,29 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 	}
 }
 
-// gitStoreRepo: a store with git on, its wiki a repository with its first
-// commit, for the tests of the git side.
+// gitStoreRepo: a started wiki with git on, main/ a repository with its
+// first commit (gitStoreMain), for the tests of the git side.
 func gitStoreRepo(t *testing.T) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := startedGitStore(t, nil)
+	st.Cfg.Caps.History = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// gitUnstartedRepo: a store before its start, its wiki's folder the
+// repository, for the tests of one store's ways that a started wiki
+// doesn't have: TestGitSidePointsTheRemote (a repository per space ignores
+// git-remote), TestLandWritesOneStoreNamesAnything (a message naming
+// another space's path is rewritten there) and two TestPagestore... that
+// ask the whole wiki's history (refused of a repository per space). P8
+// takes it, with them.
+func gitUnstartedRepo(t *testing.T) *Store {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -1335,7 +1355,7 @@ func gitStoreWrite(t *testing.T, st *Store, rel, text string) {
 // pointRemote points origin at git-remote (added, then its url set), with
 // git alone; Point says git's words where it can't.
 func TestGitSidePointsTheRemote(t *testing.T) {
-	st := gitStoreRepo(t)
+	st := gitUnstartedRepo(t)
 	st.Cfg.Caps = gitCaps(true) // with git: it takes git-remote (Caps.Remote)
 	origin := func() string { return strings.TrimSpace(st.RunGit("remote", "get-url", "origin").Stdout) }
 	remote := func(url string) {

@@ -251,14 +251,14 @@ func TestSequenceNoZoneDirUnderOneStore(t *testing.T) {
 		t.Skip("the wiki kept in another store")
 	}
 	st := gitStoreRepo(t)
-	gitStoreWrite(t, st, "index.md", "# index\n")
-	if _, err := st.Land(Landing{Message: "Add index", Paths: []string{filepath.Join(st.Cfg.Data, "index.md")}}); err != nil {
+	gitStoreWrite(t, st, "main/index.md", "# index\n")
+	if _, err := st.Land(Landing{Message: "Add index", Paths: []string{filepath.Join(st.Cfg.Data, "main", "index.md")}}); err != nil {
 		t.Fatal(err)
 	}
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	text := "# moved\n"
 	if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Move", Writes: []storage.Write{
-		{Rel: "moved.md", Text: &text}, {Rel: "index.md"},
+		{Rel: "main/moved.md", Text: &text}, {Rel: "main/index.md"},
 	}}, sequenceIntentMoveSays()); err != nil {
 		t.Fatal(err)
 	}

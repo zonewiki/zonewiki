@@ -108,7 +108,7 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 // from the wiki's drafts: a draft's Land notes alice, NoteDraft bob, a
 // hand edit nobody; Drafts lists the two noted, Writers their writers.
 func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
-	st, _, _ := landWritesStore(t)
+	st, _, _ := landWritesOn(t, gitUnstartedRepo(t))
 	ctx := context.Background()
 	before := time.Now()
 	text := "# A\n"
@@ -152,7 +152,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 // Drafts (noted at its write, no git status read) while Unversioned no
 // longer lists it: a reader of Drafts asks Unversioned before acting.
 func TestPagestoreDraftsMayListATextTypedBackToItsVersion(t *testing.T) {
-	st, _, _ := landWritesStore(t)
+	st, _, _ := landWritesOn(t, gitUnstartedRepo(t))
 	ctx := context.Background()
 	v, d := "# A\n", "# A\ntyped\n"
 	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Create a", Writes: []storage.Write{{Rel: "a.md", Text: &v}}}); err != nil {

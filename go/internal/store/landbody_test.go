@@ -37,11 +37,11 @@ func TestLandWritesCallsABodyAgainOnABusyTry(t *testing.T) {
 	text := strings.Repeat("upload ", 1000)
 	body, calls := landBodyOf(text, true)
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Upload",
-		Writes: []storage.Write{{Rel: "d/up.md", Body: body, Size: int64(len(text))}}, Expect: []storage.Expect{{Rel: "d/up.md"}}})
+		Writes: []storage.Write{{Rel: "main/d/up.md", Body: body, Size: int64(len(text))}}, Expect: []storage.Expect{{Rel: "main/d/up.md"}}})
 	if err != nil || *calls != 2 || len(*hooked) != 1 {
 		t.Fatalf("%+v, %v; Body called %d times, %d commits: want landed, called twice", d, err, *calls, len(*hooked))
 	}
-	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "d", "up.md")); err != nil || string(b) != text {
+	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "main", "d", "up.md")); err != nil || string(b) != text {
 		t.Errorf("d/up.md: %d bytes, %v; want %d", len(b), err, len(text))
 	}
 }
@@ -60,11 +60,11 @@ func TestLandWritesCountsABodysSize(t *testing.T) {
 	st.Current.Store(&s)
 	body, calls := landBodyOf(strings.Repeat("x", 101), false)
 	_, err = st.LandWrites(context.Background(), Landing{User: "alice", Message: "Upload",
-		Writes: []storage.Write{{Rel: "up.md", Body: body, Size: 101}}, Expect: []storage.Expect{{Rel: "up.md"}}})
+		Writes: []storage.Write{{Rel: "main/up.md", Body: body, Size: 101}}, Expect: []storage.Expect{{Rel: "main/up.md"}}})
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull || *calls != 0 {
 		t.Errorf("101 bytes into 100 of room: %v, Body called %d times; want refused as full, never called", err, *calls)
 	}
-	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "up.md")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "main/up.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("up.md: %v", err)
 	}
 }

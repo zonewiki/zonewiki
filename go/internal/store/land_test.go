@@ -31,9 +31,9 @@ func landStopped(t *testing.T, git bool, stopAt Step) *landRun {
 	if git {
 		st = gitStoreRepo(t)
 	} else {
-		st = testStore(t, nil)
+		st = startedStore(t, nil)
 	}
-	r := &landRun{st: st, path: filepath.Join(st.Cfg.Data, "d", "e", "p.md")}
+	r := &landRun{st: st, path: filepath.Join(st.Cfg.Data, "main", "d", "e", "p.md")}
 	st.Committed = func(c Commit) { r.hooked = append(r.hooked, c) }
 	st.Steps = func(step Step, l Landing) error {
 		r.steps = append(r.steps, step)
@@ -55,7 +55,7 @@ func landStopped(t *testing.T, git bool, stopAt Step) *landRun {
 // committed: git has the page as written (nothing of it uncommitted).
 func (r *landRun) committed(t *testing.T) bool {
 	t.Helper()
-	out := r.st.RunGit("status", "--porcelain", "--untracked-files=all")
+	out := gitStoreMain(r.st).RunGit("status", "--porcelain", "--untracked-files=all")
 	if out.Code != 0 {
 		t.Fatalf("git status: %s", out.Stderr)
 	}
@@ -112,7 +112,7 @@ func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 }
 
 // With ZONE_SYNC on (Config.Sync), Land syncs the page's folders, those
-// the write made among them, up to the wiki's top; a sync the disk refuses
+// the write made among them, up to the store's folder; a sync the disk refuses
 // fails the write before git is asked: an error, the draft kept. Not
 // parallel: it swaps atomicfile.SyncFile.
 func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
@@ -130,7 +130,7 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	})
 	var steps []Step
 	st.Steps = func(step Step, l Landing) error { steps = append(steps, step); return nil }
-	p := filepath.Join(st.Cfg.Data, "d", "e", "p.md")
+	p := filepath.Join(st.Cfg.Data, "main", "d", "e", "p.md")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -144,25 +144,25 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	}
 	fail, synced, steps = false, nil, nil
 	if sha, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || sha == "" ||
-		!slices.Equal(synced, []string{"d/e", "d", "."}) {
+		!slices.Equal(synced, []string{"main/d/e", "main/d", "main"}) {
 		t.Errorf("Land: %q, %v, synced %q", sha, err, synced)
 	}
 }
 
 // With ZONE_SYNC on and no git, Land still syncs the page's folders up to
-// the wiki's top: a write without history is on disk when it is said done.
+// the store's folder: a write without history is on disk when it is said done.
 func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
-	st := testStore(t, nil)
+	st := startedStore(t, nil)
 	st.Cfg.Sync = true
 	synced := storeSyncs(t)
-	p := filepath.Join(st.Cfg.Data, "d", "p.md")
+	p := filepath.Join(st.Cfg.Data, "main", "d", "p.md")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte("text\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(st.Cfg.Data, "d"), filepath.Clean(st.Cfg.Data)}
+	want := []string{filepath.Join(st.Cfg.Data, "main", "d"), filepath.Join(st.Cfg.Data, "main")}
 	if _, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || !slices.Equal(synced(), want) {
 		t.Errorf("Land without git: %v, synced %q, want %q", err, synced(), want)
 	}
@@ -172,7 +172,12 @@ func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
 // every name a page's), its steps and the hook's commits noted.
 func landWritesStore(t *testing.T) (*Store, *[]Step, *[]Commit) {
 	t.Helper()
-	st := gitStoreRepo(t)
+	return landWritesOn(t, gitStoreRepo(t))
+}
+
+// landWritesOn: landWritesStore's pages' store and notes, on st.
+func landWritesOn(t *testing.T, st *Store) (*Store, *[]Step, *[]Commit) {
+	t.Helper()
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	var steps []Step
 	var hooked []Commit
@@ -196,18 +201,18 @@ func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
 	st, steps, hooked := landWritesStore(t)
 	text := "# P\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p",
-		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}})
+		Writes: []storage.Write{{Rel: "main/d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/d/p.md"}}})
 	if err != nil || len(d.Version) != 40 || !slices.Equal(*steps, []Step{StepSync, StepCommit, StepTell}) {
 		t.Fatalf("%+v, %v; steps %q", d, err, *steps)
 	}
-	if len(*hooked) != 1 || (*hooked)[0].Sha.ID != d.Version || (*hooked)[0].User != "alice" || !slices.Equal((*hooked)[0].Changed, []string{"d/p.md"}) {
+	if len(*hooked) != 1 || (*hooked)[0].Sha.ID != d.Version || (*hooked)[0].User != "alice" || !slices.Equal((*hooked)[0].Changed, []string{"main/d/p.md"}) {
 		t.Errorf("the hook heard %+v", *hooked)
 	}
-	if log := st.RunGit("log", "-1", "--format=%an %s"); strings.TrimSpace(log.Stdout) != "alice Add p" {
+	if log := gitStoreMain(st).RunGit("log", "-1", "--format=%an %s"); strings.TrimSpace(log.Stdout) != "alice Add p" {
 		t.Errorf("the commit: %q", log.Stdout)
 	}
 	if _, err := st.LandWrites(context.Background(), Landing{User: "bob", Message: "Add p again",
-		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}}); !errors.Is(err, storage.ErrChanged) || len(*hooked) != 1 {
+		Writes: []storage.Write{{Rel: "main/d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/d/p.md"}}}); !errors.Is(err, storage.ErrChanged) || len(*hooked) != 1 {
 		t.Errorf("an Expect that doesn't hold: %v, hooked %d", err, len(*hooked))
 	}
 }
@@ -218,17 +223,17 @@ func TestLandRefusesWritesItCantJudge(t *testing.T) {
 	st := gitStoreRepo(t)
 	text := "x"
 	placing := 0
-	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Placing: func() func() { placing++; return nil }}
+	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}, Placing: func() func() { placing++; return nil }}
 	if _, err := st.Land(l); err == nil || placing != 0 {
 		t.Errorf("writes landed without the pages' store, or Placing called %d times", placing)
 	}
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	l.Paths = []string{filepath.Join(st.Cfg.Data, "q.md")}
+	l.Paths = []string{filepath.Join(st.Cfg.Data, "main", "q.md")}
 	l.Draft = true
 	if _, err := st.Land(l); err == nil || placing != 0 {
 		t.Errorf("a draft landed beside paths, or Placing called %d times", placing)
 	}
-	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "p.md")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "main/p.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("p.md: %v", err)
 	}
 	l.Draft, l.Paths = false, []string{filepath.Join(st.Cfg.Data, "..", "q.md")}
@@ -245,14 +250,14 @@ func TestLandRefusesWritesItCantJudge(t *testing.T) {
 // writes go into the writes' commit.
 func TestLandCommitsPathsWithItsWrites(t *testing.T) {
 	st, _, _ := landWritesStore(t)
-	q := filepath.Join(st.Cfg.Data, "q.md")
+	q := filepath.Join(st.Cfg.Data, "main", "q.md")
 	if err := os.WriteFile(q, []byte("q\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	text := "p\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p and q", Paths: []string{q},
-		Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "p.md"}}})
-	if err != nil || !slices.Equal(d.Changed, []string{"p.md", "q.md"}) {
+		Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/p.md"}}})
+	if err != nil || !slices.Equal(d.Changed, []string{"main/p.md", "main/q.md"}) {
 		t.Errorf("%+v, %v: want p.md and q.md in one commit", d, err)
 	}
 }
@@ -261,7 +266,7 @@ func TestLandCommitsPathsWithItsWrites(t *testing.T) {
 // commit": Land fails and the file stays alice's draft.
 func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
 	st := gitStoreRepo(t)
-	p := filepath.Join(st.Cfg.Data, "gone.md")
+	p := filepath.Join(st.Cfg.Data, "main", "gone.md")
 	if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -293,11 +298,11 @@ func TestLandNeverRetriesABusyLandingItPlaced(t *testing.T) {
 	}
 	text := "# P\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p",
-		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}})
-	if tries != 1 || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) || !slices.Equal(d.Written, []string{"d/p.md"}) {
+		Writes: []storage.Write{{Rel: "main/d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/d/p.md"}}})
+	if tries != 1 || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) || !slices.Equal(d.Written, []string{"main/d/p.md"}) {
 		t.Errorf("tries %d, %+v, %v: want one try, ErrNotCommitted, d/p.md written", tries, d, err)
 	}
-	if b, rerr := os.ReadFile(filepath.Join(st.Cfg.Data, "d", "p.md")); rerr != nil || string(b) != text {
+	if b, rerr := os.ReadFile(filepath.Join(st.Cfg.Data, "main", "d", "p.md")); rerr != nil || string(b) != text {
 		t.Errorf("d/p.md: %q, %v", b, rerr)
 	}
 }

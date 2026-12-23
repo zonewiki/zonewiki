@@ -228,7 +228,7 @@ func TestLandRefusesHidingWithoutSettings(t *testing.T) {
 // Under one store the rule reads nothing: a message naming any space's
 // path lands as before, nothing logged.
 func TestLandWritesOneStoreNamesAnything(t *testing.T) {
-	st := gitStoreRepo(t)
+	st := gitUnstartedRepo(t)
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	var err error
 	logged := openStoreStderr(t, func() {

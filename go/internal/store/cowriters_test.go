@@ -92,7 +92,7 @@ func coWritersLanded(t *testing.T, fresh func(t *testing.T) *Store, cases []coWr
 				want += map[bool]string{true: "\n\n", false: "\n"}[i == 0] + "Co-authored-by: " + w
 			}
 			var got []string
-			if err := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(ctx,
+			if err := coWritersHistory(t, st).Log(ctx,
 				storage.LogAsk{In: storage.Whole(), Max: 1}, func(c storage.Change) bool {
 					got = append(got, strings.TrimSpace(c.Message))
 					return true
@@ -113,11 +113,22 @@ func TestLandNamesTheDraftsCoWriters(t *testing.T) {
 	}, coWritersCases("also", "writes", "paths"))
 }
 
+// coWritersHistory: the history of the store main/a.md is kept in, main/'s,
+// or the whole wiki's where it is kept in one.
+func coWritersHistory(t *testing.T, st *Store) storage.History {
+	t.Helper()
+	_, h, err := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}).HistoryAt("main/a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
 // coWritersVersions: how many versions st's history holds.
 func coWritersVersions(t *testing.T, st *Store) int {
 	t.Helper()
 	n := 0
-	if err := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})).Log(context.Background(),
+	if err := coWritersHistory(t, st).Log(context.Background(),
 		storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil {
 		t.Fatal(err)
 	}
@@ -136,18 +147,18 @@ func TestLandRefusesWhereADraftCantBeRead(t *testing.T) {
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	text := "# Draft\n"
 	for _, user := range []string{"bob", "alice"} {
-		if _, err := st.LandWrites(ctx, Landing{User: user, Message: "Edit", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+		if _, err := st.LandWrites(ctx, Landing{User: user, Message: "Edit", Draft: true, Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	path := filepath.Join(st.Cfg.Data, "a.md")
+	path := filepath.Join(st.Cfg.Data, "main/a.md")
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
 	before := coWritersVersions(t, st)
 	saved := "# Saved\n"
-	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "a.md", Text: &saved}}}); err == nil {
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: &saved}}}); err == nil {
 		t.Error("landed over a draft that can't be read; want refused")
 	}
 	if after := coWritersVersions(t, st); after != before {
@@ -163,13 +174,13 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 	st := gitStoreRepo(t)
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	text := "# Draft\n"
-	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
 	before := coWritersVersions(t, st)
 	for _, message := range []string{"", " \n"} {
 		saved := "# Saved\n"
-		if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: message, Writes: []storage.Write{{Rel: "a.md", Text: &saved}}}); err == nil {
+		if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: message, Writes: []storage.Write{{Rel: "main/a.md", Text: &saved}}}); err == nil {
 			t.Errorf("landed with the message %q; want refused", message)
 		}
 	}
@@ -186,28 +197,28 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 func TestLandRefusesWhereADraftIsAFolder(t *testing.T) {
 	ctx := context.Background()
 	st := gitStoreRepo(t)
-	h := r5WholeHistory(st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}))
+	h := coWritersHistory(t, st)
 	text, draft := "# A\n", "# Draft\n"
-	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Add", Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Add", Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &draft}}}); err != nil {
+	if _, err := st.LandWrites(ctx, Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "main/a.md", Text: &draft}}}); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(st.Cfg.Data, "a.md")
+	path := filepath.Join(st.Cfg.Data, "main/a.md")
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(path, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "b.md"), []byte("# B\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main/b.md"), []byte("# B\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := st.Draft("a.md"); err == nil {
+	if d, err := st.Draft("main/a.md"); err == nil {
 		t.Errorf("Draft of a folder: %+v; want an error", d)
 	}
-	if d, err := st.ForgettingDraft("a.md"); err == nil {
+	if d, err := st.ForgettingDraft("main/a.md"); err == nil {
 		t.Errorf("ForgettingDraft of a folder: %+v; want an error", d)
 	}
 	before := coWritersVersions(t, st)
@@ -226,7 +237,7 @@ func TestLandRefusesWhereADraftIsAFolder(t *testing.T) {
 		}
 		rels = append(rels, u.Rel)
 	}
-	if err != nil || !slices.Contains(rels, "a.md") || !slices.Contains(rels, "b.md") {
+	if err != nil || !slices.Contains(rels, "main/a.md") || !slices.Contains(rels, "main/b.md") {
 		t.Errorf("Unversioned: %q, %v; want a.md and b.md listed", rels, err)
 	}
 }
