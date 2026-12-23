@@ -484,6 +484,8 @@ A push to main, a pull request and a run started by hand never ask.
 The script and not an `if:` on the step decides, so nothing Forgejo reads differently in an expression can leave a check out.
 
 It asks with the run's own token (`github.token`), which may read the runs of its own repository, at the address the runner uses (`GITHUB_SERVER_URL`); there is nothing to set up.
+Over https the server's certificate is always checked, whatever `NODE_TLS_REJECT_UNAUTHORIZED` says: a wrong one gets no token, and the check runs.
+A redirect isn't followed; the check runs then too.
 GitHub's workflow has none of this: its tag's run does every check.
 Tests: `tests/test_ci_check.py`.
 

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import threading
 from pathlib import Path
@@ -59,13 +60,19 @@ class Forgejo:
         self.total = None      # what total_count says; None: as many as listed
         self.jobs = the_jobs()
         self.body = None       # sent as it is, in place of the runs
+        self.moved = False     # every read redirected first
         self.asked = []        # (path, Authorization)
         forgejo = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 forgejo.asked.append((self.path, self.headers["Authorization"]))
-                body = forgejo.answer(self.path)
+                if forgejo.moved and "moved" not in self.path:
+                    self.send_response(302)
+                    self.send_header("Location", f"{self.path}{'&' if '?' in self.path else '?'}moved")
+                    self.end_headers()
+                    return
+                body = forgejo.answer(self.path.removesuffix("?moved"))
                 self.send_response(forgejo.status if body is not None else 404)
                 self.end_headers()
                 self.wfile.write((body or "").encode())
@@ -76,6 +83,17 @@ class Forgejo:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def use_tls(self, folder):
+        """https from here on, with a certificate nobody trusts yet."""
+        cert, key = folder / "cert.pem", folder / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", cert], check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.url = self.url.replace("http:", "https:")
+        return cert
 
     def answer(self, path):
         actions = "/api/v1/repos/me/zone/actions/runs"
@@ -153,6 +171,13 @@ def test_a_tag_takes_mains_result(checkout, name):
     assert [path.split("/actions/")[1] for path, _ in checkout.forgejo.asked] == \
         [f"runs?head_sha={checkout.sha}&limit=50", "runs/194/jobs"]
     assert {auth for _, auth in checkout.forgejo.asked} == {f"token {TOKEN}"}
+
+
+def test_a_main_run_that_passed_whole_counts(checkout):
+    main_run(checkout)["status"] = "success"
+    for job in checkout.forgejo.jobs:
+        job["status"] = "success"
+    assert RUN_URL in checkout.check().stdout
 
 
 @pytest.mark.parametrize("how", [
@@ -238,6 +263,23 @@ def test_an_unreadable_answer_doesnt_count(checkout, body):
 def test_unreadable_jobs_dont_count(checkout, jobs):
     checkout.forgejo.jobs = jobs
     checkout.runs_the_check()
+
+
+def test_a_redirect_isnt_followed(checkout):
+    checkout.forgejo.moved = True
+    checkout.runs_the_check()
+    assert len(checkout.forgejo.asked) == 1
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl not installed")
+def test_the_token_goes_to_no_server_with_a_wrong_certificate(checkout, tmp_path):
+    # Whatever the environment says: with 0, node would check none.
+    cert = checkout.forgejo.use_tls(tmp_path)
+    checkout.runs_the_check(NODE_TLS_REJECT_UNAUTHORIZED="0")
+    checkout.runs_the_check()
+    assert checkout.forgejo.asked == []
+    done = checkout.check(NODE_TLS_REJECT_UNAUTHORIZED="0", NODE_EXTRA_CA_CERTS=str(cert))
+    assert RUN_URL in done.stdout, done.stderr
 
 
 def test_no_server_and_no_node_run_the_check(checkout, tmp_path):

@@ -10,6 +10,9 @@
 // the runner itself uses (GITHUB_SERVER_URL), with the run's own token.
 import { readFileSync } from "node:fs";
 
+// Set to 0, node would send the token to a server with any certificate.
+delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+
 const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, CHECKS_TOKEN } = process.env;
 
 // The matrix's checks, from the workflow itself, so a new one counts at once.
