@@ -5564,6 +5564,44 @@ def test_a_narrow_lists_row_takes_two_lines_at_most(page, wiki):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
 
 
+def test_a_narrow_lists_title_keeps_room_beside_its_tags(page, wiki):
+    """On one line with tags and dates a title has its 10rem, or is whole;
+    with less left they go under it, and it is whole there. A short title's
+    row that fits stays one line."""
+    narrow_rows(page)
+    long = "Two tags, a date and a title that goes on until the row has no room"
+    assert page.request.post("/api/tasks", data={"title": long, "list": "house", "tags": ["garden", "outside"], "due_date": _day(5)}).ok
+    page.reload()
+    expect(card(page, long)).to_be_visible()
+    for width in (1241, 1280, 1360, 1400, 1420):
+        page.set_viewport_size({"width": width, "height": 900})
+        still(page)
+        for title in (*NARROW_ROWS, long):
+            row = card(page, title)
+            shown, whole = row.locator(".task-content").evaluate("e => [e.clientWidth, e.scrollWidth]")
+            assert shown >= min(whole, 159), (width, title, shown, whole)
+    assert abs(box_of(card(page, "Paint the fence"))["height"] - 39) < .6
+
+
+def test_a_narrow_lists_drop_line_lies_over_the_next_row(page, wiki):
+    """The line between two rows is whole where the row under it has a ground."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    for title in ("Below", "Above"):
+        assert page.request.post("/api/tasks", data={"title": title}).ok
+    page.goto("/tasks?view=open&group=none")
+    above, below = card(page, "Above"), card(page, "Below")
+    above.evaluate("e => e.classList.add('task-drop-after')")
+    page.mouse.move(0, 0)
+    edge = box_of(below)
+    strip = {"x": edge["x"] + 100, "y": round(edge["y"]), "width": 50, "height": 1}      # the line's lowest pixel
+    line = page.screenshot(clip=strip)
+    below.evaluate("e => e.classList.add('task-selected')")
+    still(page)
+    assert page.screenshot(clip=strip) == line
+    above.evaluate("e => e.classList.remove('task-drop-after')")
+    assert page.screenshot(clip=strip) != line      # there was a line
+
+
 def test_a_narrow_lists_row_opens_under_its_lines(page, wiki):
     """The description as wide as the row, under tags and dates; closing it
     brings the row's height back. ⋯ stays on the title's line."""
@@ -5572,6 +5610,10 @@ def test_a_narrow_lists_row_opens_under_its_lines(page, wiki):
     row = card(page, "Paint the fence")
     row.hover()
     was = box_of(row)["height"]
+    assert abs(was - 65) < .6, was
+    tag, content = box_of(row.locator(".task-tag").first), box_of(row.locator(".task-content"))
+    assert tag["y"] >= content["y"] + content["height"], (tag, content)      # under the title
+    assert box_of(row.locator(".task-skip-btn"))["width"] > 25      # the mouse's target, as in a wide list
     row.locator(".task-expand-btn").click()
     expect(row.locator(".task-desc")).to_be_visible()
     desc, meta, whole = box_of(row.locator(".task-desc")), box_of(row.locator(".task-tag").last), box_of(row)

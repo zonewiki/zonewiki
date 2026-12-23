@@ -1344,7 +1344,7 @@ Wiring: `setupBoardDragAndDrop` per card plus list-level handlers attached once.
 
 ### Cards
 
-One layout for every card (`taskHTML`, tasks.css "Cards").
+The same markup for every card (`taskHTML`, tasks.css "Cards"), laid out by the list's width: from 40rem as here, narrower and on phones as below.
 The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it, markers and dates at the right end (`.task-meta` sits in the line), ⋯ last.
 **Nothing jumps on hover**: what is always shown (markers, 📝, 💬, dates) ends at the right and stays put; ⋯ and the expand button have their room beside it and, with a mouse, show on hover, on the selected card and with the focus inside (by opacity, so a key or a screen reader gets there), on touch always; what else hover adds (⏭, the empty ⏰ 📅, at 80% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
 A task with a description shows 📝 (`.task-has-notes`) on every card, since its line hides the description.
@@ -1374,8 +1374,8 @@ and a card with none of them stays one line, a private one's lock at its end (`.
 rows are ≥44px as a whole.
 There every tag shows: the tags flow in that line (`display: contents`) and wrap onto more lines rather than drop out, the dates following the last tag at the right end, or on the next line when they don't fit beside it, and wrap there too when they are wider than it.
 
-In a list narrower than 40rem beside a mouse or on a tablet (as beside a task's details up to a window of about 1430px, or at a larger text) a row that fits stays one line, 39px high: title, tags, then dates at the right end, the title cut off down to its 6rem.
-Where they don't fit beside that, tags, markers and dates go to a second line as on a phone, with the row's whole width, the dates under ⋯ too where they need the room, so a row with a list, two tags, two dates, a repeat and a box is two lines; only more tags than a line holds take another.
+In a list narrower than 40rem beside a mouse or on a tablet (as beside a task's details up to a window of about 1430px, or at a larger text) a row that fits stays one line, 39px high: title, tags, then dates at the right end, a long title cut off down to 10rem.
+Where they don't fit beside that (or beside a shorter title, whole), tags, markers and dates go to a second line as on a phone, with the row's whole width, the dates under ⋯ too where they need the room, so a row with a list, two tags, two dates, a repeat and a box is two lines; only tags, an assignee and dates that one line can't hold take another.
 CSS alone does it (a container query on `.tasks-list`): the row is a line of flex items that wraps, the checkbox and ⋯ lie in its padding; how tags and dates flow is said once, for it and the phone.
 
 ### One line per task

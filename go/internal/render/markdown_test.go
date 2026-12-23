@@ -102,13 +102,13 @@ func TestSections(t *testing.T) {
 	src := "# Title\n## One\n### Two\n#### Not one\n## Three\n"
 	html := render(t, src, Env{EditSlug: "notes/my page", SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
 	expectIn(t, html,
-		`<div class="section-header section-header-h2"><h2 id="one">One</h2><a href="/edit/notes/my%20page?section=1" class="section-edit-btn" title="Edit section">✎</a></div>`,
+		`<div class="section-header section-header-h2"><h2 id="one">One</h2><a href="/edit/notes/my%20page?section=1" class="section-edit-btn" aria-label="Edit section" title="Edit section"></a></div>`,
 		`<h3 id="two">Two</h3><details>☑ 1</details><a href="/edit/notes/my%20page?section=2"`,
 		`?section=3"`, "<h1 id=\"title\">Title</h1>\n", "<h4>Not one</h4>")
 	// Without edit_slug (a preview): no ✎, the chips still.
 	html = render(t, src, Env{SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
 	expectIn(t, html, "<h3 id=\"two\">Two</h3><details>☑ 1</details>\n")
-	expectNot(t, html, "section-header", "✎")
+	expectNot(t, html, "section-header", "section-edit-btn")
 }
 
 func TestImages(t *testing.T) {

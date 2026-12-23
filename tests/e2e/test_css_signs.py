@@ -105,18 +105,18 @@ def test_a_sign_shows_in_forced_colours(css_signs_page):
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_a_sections_pencil_is_the_icon(new_page, wiki, scheme):
-    """Drawn in the link's colour at a small icon's size; its name, title and
-    Enter are the link's."""
+    """Drawn in the link's colour at a small icon's size; named in
+    words, and Enter opens the section."""
     wiki.write("main/parts", "# Parts\n\n## First\n\nText.\n")
     page = new_page(color_scheme=scheme)
     page.goto("/page/main/parts")
     pencil = page.locator(".section-edit-btn")
     drawn = css_signs_drawn(pencil, "::before")
     assert (drawn["name"], drawn["ground"]) == ("edit", drawn["ink"])
-    expect(pencil).to_have_css("font-size", "0px")      # the character isn't drawn beside it
+    expect(pencil).to_have_text("")
     assert pencil.evaluate("e => getComputedStyle(e, '::before').width") == "14px"
     expect(pencil).to_have_attribute("title", "Edit section")
-    expect(pencil).to_have_accessible_name("✎")
+    expect(pencil).to_have_accessible_name("Edit section")
     page.emulate_media(forced_colors="active")
     assert css_signs_drawn(pencil, "::before")["ground"] == css_signs_drawn(pencil, "::before")["ink"]
     pencil.focus()

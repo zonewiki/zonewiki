@@ -604,7 +604,8 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .task-tags-right { display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: center; }
 .task-tags-right > :not(.task-new) { padding-inline: 0; }
 
-/* Cards (tasks.js taskHTML): one layout for every card. The first line:
+/* Cards (tasks.js taskHTML): the same markup for every card, laid out here for
+   a list of 40rem and more; a phone's and a narrow list's are below. The first line:
    checkbox, title, the tags right after it, markers and dates at the right
    end, the actions. Under it the notes, then the latest comments. A card
    shows only its line (title cut off with …, notes and comments hidden),
@@ -768,7 +769,7 @@ div.task-card-comment > .task-comment-when { display: block; }
   .tasks-app .task-item:has(.task-meta--bare .task-private) .task-content { padding-right: 1.5rem; }
 }
 /* A narrow list, as beside a task's details: tags and dates stand beside the
-   title while it keeps its 6rem, else on a second line, as a phone's. The row
+   title while it keeps 10rem or is whole, else on a second line, as a phone's. The row
    is a line of flex items that wraps there; the checkbox and ⋯ lie in its
    padding (--start, --end), out of the lines. */
 @media (min-width: 641px) {
@@ -782,7 +783,7 @@ div.task-card-comment > .task-comment-when { display: block; }
     .tasks-app .task-item .task-checkbox { left: .5rem; }
     .tasks-app .task-item .task-actions { right: .5rem; height: var(--line); }
     /* The room goes to the title first, up to its own width. */
-    .tasks-app .task-content { flex: 1000 1 6rem; max-width: max-content; }
+    .tasks-app .task-content { flex: 1000 1 10rem; max-width: max-content; }
     /* It reaches under ⋯, where its last item, an empty one, stands: beside
        the title that keeps the dates off ⋯; on a line of its own that is short
        of room the empty one wraps away, and the dates have the whole width. */
@@ -791,7 +792,6 @@ div.task-card-comment > .task-comment-when { display: block; }
     }
     .tasks-app .task-meta::after { content: ""; width: calc(var(--end) - .4rem); }
     .tasks-app .task-meta-right { gap: 0 .4rem; }
-    .tasks-app .task-meta-right > .task-skip-btn { width: 1.1rem; }
     .tasks-app :is(.task-news, .task-desc, .task-card-comments) { flex: 1 0 100%; box-sizing: border-box; margin-right: calc(-1 * var(--end)); }
   }
 }

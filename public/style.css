@@ -1219,10 +1219,10 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 .section-header-h3 { margin: 1.75rem 0 .5rem; }
 .section-header > :is(h2, h3) { margin: 0; }
 /* A section's ✎ is always shown, muted, so a phone has it without a tap
-   on the heading first. The character is the link's name; the icon is drawn
-   in its place. */
+   on the heading first. The icon is the stylesheet's, the link's name its
+   aria-label. */
 .page-content .section-edit-btn {
-  font-size: 0;
+  font-size: var(--text-xs);
   color: var(--muted);
   text-decoration: none;
   flex-shrink: 0;

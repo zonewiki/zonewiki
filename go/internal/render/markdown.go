@@ -843,7 +843,7 @@ func (r *zoneRenderer) heading(w util.BufWriter, src []byte, node ast.Node, ente
 		if r.sections <= len(r.env.SectionKeys) {
 			key = "&amp;h=" + r.env.SectionKeys[r.sections-1]
 		}
-		fmt.Fprintf(w, `<a href="%s?section=%d%s" class="section-edit-btn" title="Edit section">✎</a></div>`,
+		fmt.Fprintf(w, `<a href="%s?section=%d%s" class="section-edit-btn" aria-label="Edit section" title="Edit section"></a></div>`,
 			mdtext.PathURL("edit", r.env.EditSlug), r.sections, key)
 	}
 	w.WriteString("\n")
