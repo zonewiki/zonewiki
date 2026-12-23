@@ -259,10 +259,16 @@ jobs:
               # of an annotated one, and the release's notes are the tag's
               # message: fetch the tag as this repository has it.
               git fetch -q --force origin "+$GITHUB_REF:$GITHUB_REF"
-              if [ "$(git cat-file -t "$GITHUB_REF")" != tag ]; then
-                echo "$GITHUB_REF is not an annotated tag: not pushing it." >&2
+              # It may have been moved or made again since this run began: only
+              # one on the commit checked goes, its message checked once more,
+              # pushed by its own hash.
+              tag=$(git rev-parse "$GITHUB_REF")
+              tagged=$(git rev-parse "$tag^{commit}")
+              if [ "$tagged" != "$sha" ]; then
+                echo "$GITHUB_REF is on $tagged now, and this run checked $sha: not pushing it." >&2
                 exit 1
               fi
-              git push publish "$GITHUB_REF" ;;
+              scripts/check-tag-message.sh "${GITHUB_REF#refs/tags/}"
+              git push publish "$tag:$GITHUB_REF" ;;
           esac
           rm -f ~/.ssh/publish_key "$HOME/publish-check.sh"

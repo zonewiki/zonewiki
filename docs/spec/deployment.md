@@ -576,11 +576,14 @@ What the job does, in order:
    A tag may name a commit the other repository has already, so it is pushed all the same.
 4. Runs `PUBLISH_CHECK` if there is one: a script of the operator's own that gets `BASE` (the other repository's main, empty when it has none) and `HEAD` (the commit pushed) and refuses the push by failing.
    It is a secret so that a rule that is one person's business stays out of the repository.
-5. Pushes. A tag is fetched again from this repository first, since `actions/checkout` puts a lightweight tag of its own in place of an annotated one, and the release's notes are the tag's message; a tag that isn't annotated stops the job.
+5. Pushes. A tag is fetched again from this repository first, since `actions/checkout` puts a lightweight tag of its own in place of an annotated one, and the release's notes are the tag's message.
+   The tag may have been moved or made again while the run waited, so the job stops, and pushes nothing, unless the tag is on the commit this run checked (it names both),
+   is annotated, and has a message that mentions no one (`scripts/check-tag-message.sh`, again on the tag as fetched). It pushes that very tag object, by its hash.
+   main is pushed by the hash of the run's own commit, whatever main has become.
 
 The runs of the repository go one at a time (One run at a time, above), so two don't race for main.
 A pull request runs nothing of this: only a push to this repository starts the job, and secrets don't reach other repositories' pull requests.
-Tests: `tests/test_image.py` (the job's shape: after the checks, a push only, never forced, the host key's fingerprint).
+Tests: `tests/test_image.py` (the job's shape: after the checks, a push only, never forced, the host key's fingerprint), `tests/test_ci_publish.py` (the job's step run between repositories on disk: a tag moved, made again or not annotated).
 
 ## CI (GitHub Actions)
 

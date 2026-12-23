@@ -458,13 +458,14 @@ def test_forgejo_publishes_to_the_other_repository_only_as_it_is():
     """The github job pushes main's commit or a tag to the other repository
     after the checks, never forced (so the hashes there are Forgejo's), only
     for a push, with GitHub's host key held to its published fingerprint and
-    nothing sent without the key (docs/spec/deployment.md, Publishing to GitHub)."""
+    nothing sent without the key (docs/spec/deployment.md, Publishing to GitHub).
+    What the step does with a tag that was moved: tests/test_ci_publish.py."""
     ci = (REPO / ".forgejo" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     job = ci[ci.index("\n  github:\n"):]
     for line in ("    needs: [checks]\n", "    if: github.event_name == 'push' && vars.PUBLISH_REPO != ''\n",
                  "          fetch-depth: 0\n", "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU",
                  'if [ -z "$PUBLISH_KEY" ]; then', 'git push publish "$sha:refs/heads/main"',
-                 'git push publish "$GITHUB_REF"', "-o BatchMode=yes"):
+                 'git push publish "$tag:$GITHUB_REF"', "-o BatchMode=yes"):
         assert line in job, line
     # Never forced: no push with --force, -f or a "+" refspec. (The tag's
     # fetch is forced on purpose: it replaces the lightweight tag that
