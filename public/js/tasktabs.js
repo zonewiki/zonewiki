@@ -154,10 +154,11 @@ function filterQuery(but = '') {
 }
 // What the viewer filters by, as words: chips beyond the embed's locked ones
 // (a list= tasks always has its list's tag in the field, and isn't
-// filtered) and the text typed.
+// filtered) and the text typed, but for a locked word typed again, which
+// narrows nothing. Save as tab saves these.
 function viewerFilter() {
   const locked = new Set(embedFilterWords.map(w => w.toLowerCase()));
-  return [...(filterChips?.words() || []).filter(w => !locked.has(w.toLowerCase())), app.filterSearch?.value || ''].join(' ').trim();
+  return filterQuery().split(/\s+/).filter(w => w && !locked.has(w.toLowerCase())).join(' ');
 }
 const userFiltering = () => !!viewerFilter();
 
@@ -256,5 +257,5 @@ if (app.filterSearch) {
   });
 }
 
-return { tabButtons, tabs, leftmost, openLimit, tabOf, isWord, daysOf, shownDays, closedTabWords, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
+return { tabButtons, tabs, leftmost, openLimit, tabOf, isWord, daysOf, shownDays, closedTabWords, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, viewerFilter, userFiltering, shown, showFilter, syncFilterShown };
 }

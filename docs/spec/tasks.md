@@ -926,7 +926,7 @@ A click on the words, or Enter with the focus on them, opens the field again.
 The field closes with a second click on the button, with Esc (an open completion takes the first), and when the focus leaves it for elsewhere: not for its own chips, buttons and completion, nor for the **Save as tab** dialog, which gives the focus back.
 A press of the mouse elsewhere closes it only once the button is up, so the click lands on what it was made on; the words' line is as tall as the field, so one in the other's place moves nothing.
 While the list is filtered the button is shaded and its sign in the accent colour (`.tasks-filter-on`), so what narrows the list is never out of sight.
-Only the viewer's words count (`viewerFilter`): a filter tab's are said by the tab, and a page's locked ones (a list's name, an embed's `tag=`) by the page's heading; those are chips in the field once it is open.
+Only the viewer's words count (`viewerFilter`): a filter tab's are said by the tab, and a page's locked ones (a list's name, an embed's `tag=`) by the page's heading; those are chips in the field once it is open, and one typed again isn't said, as it narrows nothing. **Save as tab** saves the same words.
 
 ### Filtering
 
@@ -1582,7 +1582,8 @@ Edit goes back to the field, focused.
 **A click or tap into the preview** does the same, in the dialog and the panel (`switchOnClick` in `js/tasknotes.js`; the pointer is a text field's there), with the caret where the click was:
 at that place of the line clicked where the markdown has the line's words just as often as the preview shows them (`clickedPlace`), else at the text's end.
 A link, a checkbox, a button and a fold's title keep their own click, and a click with a modifier or another button, one that selects text (a drag, a double-click) and a scroll don't switch.
-A mouse's click waits 300 ms for a second one, as a double-click selects a word, and does nothing if the focus is elsewhere by then (`Esc`, another task); a tap switches at once.
+A mouse's click waits 300 ms for a second one, as a double-click selects a word, and does nothing if the focus is elsewhere by then (`Esc`, another task).
+A tap, or a pen's, switches at once, as a phone shows its keyboard only for a focus in the tap itself; which it was, the click says (`pointerType`), or the press before it in a browser whose clicks don't.
 A task only read has no Edit, and a click does nothing there.
 The dialog always opens in Edit, the panel beside the list in Preview where there is a description.
 
@@ -1796,7 +1797,7 @@ What you see and do there:
 | **Mark all read** | beside the page's heading, while there is news: all of them read at once, with the page's other news; it then says **Undo**, which puts them back (Updates in `docs/spec/navigation.md`) |
 | A task read | stays where it was, muted, its mark quiet, **until you leave the page**: nothing goes away while you look, and what you just read can be opened again |
 | Nothing there | no Tasks section: the page shows the kinds of news that have some, and one line when there is none at all |
-| The filter button | from eight cards on; fewer need none |
+| The filter button | from eight cards on; fewer need none, and the header shows only while something filters them (`?search=`) or the field is open (`/`) |
 
 It has **no tabs, no order of your own and no new task**: nothing is dragged or ranked there, no Closed link, no settings, export or import.
 A task given to you is also in My tasks, as before, where it is ranked; Updates only says that it came.

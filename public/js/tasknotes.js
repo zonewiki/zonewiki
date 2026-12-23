@@ -120,18 +120,21 @@ function setNotesPreview(show, focus = true, at = null) {
 // with a job of its own or that selects. A mouse's waits for a second click,
 // and is off if by then the focus went elsewhere (Esc, another task); a tap's
 // doesn't: a phone shows its keyboard only for a focus in the tap itself.
-let clickWait = 0;
+// The pointer is the click's own; a browser whose clicks don't name theirs
+// has it from the press before (pressedBy).
+let clickWait = 0, pressedBy = '';
 function switchOnClick(e) {
   clearTimeout(clickWait);
   if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   if (app.lastOpening().reads || e.target.closest(OWN_CLICK)) return;
   const mine = app.opening(), at = clickedPlace(e, notesPreview, notesSurface.getText());
   const edit = () => { if (getSelection().isCollapsed) setNotesPreview(false, true, at); };
-  if (app.st.lastPointerType === 'touch') edit();
+  if ((e.pointerType || pressedBy) !== 'mouse') edit();
   else clickWait = setTimeout(() => {
     if (previewing() && app.opening() === mine && notesPreview.contains(document.activeElement)) edit();
   }, DOUBLE_MS);
 }
+notesPreview?.addEventListener('pointerdown', e => { pressedBy = e.pointerType; });
 notesPreview?.addEventListener('click', switchOnClick);
 notesPreview?.addEventListener('mousedown', () => clearTimeout(clickWait));   // another press, which may become a drag
 // The description drawn as the form opens (one only read, and the panel's),

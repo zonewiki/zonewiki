@@ -151,11 +151,6 @@ async function save(which, after, view) {
 const notify = async pending => { const message = await pending; if (message) showNotice(message); };
 
 // ── Save as tab ──
-// The viewer's words in the filter field: not the page's own (locked).
-function userWords() {
-  const locked = new Set((app.embedFilterWords || []).map(w => w.toLowerCase()));
-  return app.filterQuery().split(/\s+/).filter(w => w && !locked.has(w.toLowerCase())).join(' ');
-}
 // Adds tab (named) to the set for whom, opening it.
 const addTab = (whom, tab) => { const set = newSet(whom); return save(set, tabsAfter('add', sets[set] || [], { tab }, set === 'own'), tab.name); };
 // Adds preset tab for whom at once, but asks first where it would hide
@@ -166,7 +161,7 @@ function addPreset(whom, tab) {
     v => addTab(whom, { ...tab, name: v.name }));
 }
 function saveAsTab(whom = 'own') {
-  const tab = { filter: userWords(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
+  const tab = { filter: app.viewerFilter(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
   const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
   ask('Save as tab', tab, { whom: choice, where: set => `${shows}, grouped and in the order shown, as ${newWords(set)}.` },
     v => addTab(v.whom, { ...tab, name: v.name }));

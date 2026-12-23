@@ -276,6 +276,9 @@ def test_a_tabs_and_a_pages_own_words_are_not_said(page, wiki):
     expect(page.locator(".tasks-filter .tag-chip-locked")).to_have_text(["#work"])
     page.keyboard.press("Escape")
     expect(filter_text(page)).to_have_text("fence")          # the viewer's alone
+    filter_field(page).fill("fence  #work")
+    page.keyboard.press("Escape")
+    expect(filter_text(page)).to_have_text("fence")          # the page's word typed narrows nothing
     page.locator(".tasks-filter-clear").click()
     expect(filter_titles(page)).to_have_count(2)
 

@@ -1709,6 +1709,32 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     expect(button).to_be_hidden()
 
 
+def test_updates_few_cards_have_no_header_but_while_they_are_filtered(alice, new_page):
+    """What narrows the cards is seen: the words of ?search=, the field that
+    / opens. The header goes again with the filter."""
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    for title in ("Paint", "Fence"):
+        t = new(alice, title, assignee="bob")
+        assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Half done"}).ok
+    alice.goto("/updates?search=fence")
+    cards, line, header = alice.locator(".task-item.task-update"), alice.locator(".tasks-filter-text"), alice.locator(".tasks-header")
+    expect(cards).to_have_count(1)
+    expect(line).to_be_visible()
+    expect(line).to_have_text("fence")
+    alice.locator(".tasks-filter-clear").click()
+    expect(cards).to_have_count(2)
+    expect(header).to_be_hidden()
+    alice.keyboard.press("/")
+    expect(alice.locator("#task-filter-search")).to_be_focused()
+    alice.keyboard.type("paint")
+    expect(cards).to_have_count(1)
+    alice.keyboard.press("Escape")
+    expect(line).to_have_text("paint")
+    alice.locator(".tasks-filter-clear").click()
+    expect(header).to_be_hidden()
+
+
 def test_updates_sheet_is_as_wide_as_other_views(alice):
     """Regression: Updates was a wide view without side columns, so on a
     big screen its sheet ran from one edge of the window to the other."""

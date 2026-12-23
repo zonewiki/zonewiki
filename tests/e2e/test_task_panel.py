@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, still, wait_until
+from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, still, wait_until
 from editor_driver import task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
@@ -2218,8 +2218,16 @@ def drawn(scope):
     return scope.locator("#task-edit-preview")
 
 
+def hold(page):
+    """Stops the page's clock: what follows is within the wait for a second
+    click however slow the machine is, until stays_drawn or resume."""
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 1)   # in seconds
+
+
 def stays_drawn(page, scope):
-    page.wait_for_timeout(500)
+    """Past the wait for a second click, on the page's clock (installed)."""
+    page.clock.run_for(500)
+    page.clock.resume()
     expect(drawn(scope)).to_be_visible()
     expect(task_notes(scope).locator).to_be_hidden()
 
@@ -2247,6 +2255,7 @@ def shed(page):
     """A task with links, boxes and an image in its description, in the panel."""
     page.request.post("/login")
     made = new(page, "Shed", description=SHED)
+    page.clock.install()
     page.goto("/tasks")
     pick(page, "Shed")
     expect(drawn(panel(page)).get_by_role("checkbox")).to_have_count(2)
@@ -2323,15 +2332,17 @@ def test_selecting_the_drawn_description_doesnt_edit(page, shed):
     selected = lambda: page.evaluate("getSelection().toString().trim()")  # noqa: E731
     last = drawn(p).get_by_text("Last words")
     box = box_of(last)
+    hold(page)
     page.mouse.dblclick(box["x"] + 8, box["y"] + 8)
     assert selected() == "Last"
     stays_drawn(page, p)
     assert selected() == "Last"
     y = box["y"] + box["height"] / 2
+    hold(page)
     page.mouse.click(box["x"] + 60, y)
     page.mouse.move(box["x"] + 1, y)
     page.mouse.down()
-    page.wait_for_timeout(400)            # the press is held past the wait of the click before it
+    page.clock.run_for(400)            # the press is held past the wait of the click before it
     page.mouse.move(box["x"] + 30, y, steps=4)
     page.mouse.up()
     assert selected()
@@ -2348,16 +2359,19 @@ def test_a_click_left_at_once_doesnt_take_the_keys_back(page, shed):
     pick(page, "Shed")
     p = panel(page)
     expect(drawn(p)).to_contain_text("Last words")
+    hold(page)
     click_after(page, p, "Last words")
     page.keyboard.press("Escape")
     stays_drawn(page, p)
+    hold(page)
     click_after(page, p, "Last words")
     pick(page, "Other")
-    shows(page, "Other")
     stays_drawn(page, p)
+    shows(page, "Other")
 
 
 def test_a_click_edits_no_description_only_read(page, wiki, monkeypatch):
+    page.clock.install()
     paint_only_read(page, monkeypatch, "Two coats")
     p = panel(page)
     expect(drawn(p)).to_have_css("cursor", "auto")
@@ -2410,6 +2424,7 @@ def test_a_click_edits_while_a_save_runs(page, shed):
 def test_a_tap_edits_the_description_and_a_scroll_doesnt(new_page, wiki):
     page = new_page(viewport={"width": 1440, "height": 800}, has_touch=True)
     new(page, "Shed", description="\n\n".join(f"Line {n}" for n in range(80)))
+    page.clock.install()
     page.goto("/tasks")
     row(page, "Shed").locator(".task-title").tap()
     p = panel(page)
@@ -2429,3 +2444,37 @@ def test_a_tap_edits_the_description_and_a_scroll_doesnt(new_page, wiki):
     spot = notes.caret_spot()
     assert spot.before + spot.after == "Line 9"
     expect(notes.locator).to_be_in_viewport()
+
+
+def test_a_tap_edits_the_description_in_the_tap_itself(new_page, wiki):
+    """A phone shows its keyboard only for a focus in the tap itself; no row
+    was tapped before."""
+    phone = new_page(**TOUCH_PHONE)
+    phone.request.post("/login")
+    phone.goto("/tasks")
+    phone.locator("#task-add-btn").tap()
+    modal = phone.locator("#task-edit-modal")
+    notes = task_notes(modal)
+    notes.locator.tap()
+    phone.keyboard.type("Buy long nails")
+    modal.get_by_role("button", name="Preview", exact=True).tap()
+    expect(drawn(modal)).to_have_text("Buy long nails")
+    phone.evaluate("""() => addEventListener('click', () => {
+        window.inTheTap = !!document.activeElement.closest('#task-edit-desc'); }, { once: true })""")
+    drawn(modal).get_by_text("Buy long nails").tap()
+    expect(notes.locator).to_be_focused()
+    assert phone.evaluate("window.inTheTap")
+
+
+def test_a_mouse_selects_a_word_though_the_list_was_last_touched(new_page, wiki):
+    page = new_page(viewport={"width": 1440, "height": 800}, has_touch=True)
+    new(page, "Shed", description="Last words")
+    page.clock.install()
+    page.goto("/tasks")
+    row(page, "Shed").locator(".task-title").tap()
+    p = panel(page)
+    box = box_of(drawn(p).get_by_text("Last words"))
+    hold(page)
+    page.mouse.dblclick(box["x"] + 8, box["y"] + 8)
+    stays_drawn(page, p)
+    assert page.evaluate("getSelection().toString().trim()") == "Last"

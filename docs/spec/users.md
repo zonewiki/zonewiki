@@ -2141,7 +2141,7 @@ Not there: a group as an assignee, and rules that go by the assignee (who may cl
 |-------|-----|
 | The dialog | the **Assignee** field, after Tags |
 | A new task's title | `@name` at the end |
-| The card | `@anna` after the tags |
+| The card | `@anna` after the tags; in a wide list `anna` in a column left of the dates |
 | The filter | `@anna`, `@anna\|bob`, `-@anna`, `@me`, `@none` |
 | A page | `[[tasks: assignee=me]]` |
 | By person | a section per assignee, on the Open tab |

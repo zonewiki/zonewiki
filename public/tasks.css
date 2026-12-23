@@ -1209,8 +1209,9 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    happened (the button's look is the rows': style.css). */
 .task-news .task-read-btn { margin-left: auto; }
 /* A few cards need no filter (js/updates.js: data-few), and Updates has
-   nothing else in the band above the cards. */
-.updates-tasks[data-few] .tasks-header { display: none; }
+   nothing else in the band above the cards: it shows while something filters
+   (an address with ?search=) or the field is open (/). */
+.updates-tasks[data-few] .tasks-header:not(:has(.tasks-filter-on, .tasks-filter:not([hidden]))) { display: none; }
 .updates-tasks .tasks-app .tasks-list { margin-top: .4rem; }
 /* What happened, on a line of its own under the card's line: all of it
    since you last looked, when the latest was, and what the latest comment
