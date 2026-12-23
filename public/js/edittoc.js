@@ -6,7 +6,8 @@
 // markup, and only from three headings on). It is made again 300ms after
 // the text last changed, and at once when the editor's surface changes. A
 // click scrolls the editor to its heading, below the bars, and puts nothing
-// in the URL; js/chrome.js marks the one being read. The view's list comes
+// in the URL (from the column opened as a menu, js/chrome.js, the text has
+// the focus then, but not on touch, where the keyboard would come up); js/chrome.js marks the one being read. The view's list comes
 // with the page from the server; the editor's can't: it follows the text
 // typed, which only the browser has.
 
@@ -17,9 +18,9 @@ import { markdownBlocks } from './mdtext.js';
 const TOC_MIN_HEADINGS = 3;
 
 // headings(): the live surface's, each { level, label, top() (in the
-// window, null when not shown), go() }. Returns update(now): the list made
+// window, null when not shown), go() }; focus(): puts the focus in it. Returns update(now): the list made
 // again, now or after the pause.
-export function editorToc(nav, headings) {
+export function editorToc(nav, headings, focus) {
   if (!nav) return () => {};
   let timer = 0;
   function build() {
@@ -36,13 +37,20 @@ export function editorToc(nav, headings) {
       if (h.level === 3) li.className = 'toc-h3';
       a.href = '#';
       a.textContent = h.label;
-      a.addEventListener('click', e => { e.preventDefault(); h.go(); });
+      a.addEventListener('click', e => {
+        e.preventDefault();
+        h.go();
+        if (nav.closest('.rail.open') && !matchMedia('(pointer: coarse)').matches) focus();
+      });
       li.append(a);
       ul.append(li);
       return [a, h.top];
     });
+    // The focus stays on its line of the list.
+    const at = [...nav.querySelectorAll('a')].indexOf(document.activeElement);
     nav.querySelector(':scope > ul')?.remove();
     nav.append(ul);
+    if (at >= 0) ul.querySelectorAll('a')[Math.min(at, list.length - 1)]?.focus({ preventScroll: true });
     nav.hidden = list.length < TOC_MIN_HEADINGS;
     followToc(nav.hidden ? [] : entries);
   }
@@ -55,6 +63,7 @@ export function editorToc(nav, headings) {
   // list is made then, as it wasn't while hidden.
   const rail = nav.closest('.rail');
   if (rail) new ResizeObserver(() => update()).observe(rail);
+  rail?.addEventListener('zone:toc-open', () => update(true));
   return update;
 }
 

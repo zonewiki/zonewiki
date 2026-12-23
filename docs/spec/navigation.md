@@ -339,7 +339,7 @@ What it does depends on whether there is room for the names beside the page, whi
   The Tasks page's keys do nothing under it; beside it, **Enter**, **Space** and **Tab** on one of its lines or buttons are that one's, with a task selected too.
   A menu opened from it isn't elsewhere: Esc closes the menu first, then the sidebar.
 - A line with the focus that goes with the names (a task list's) leaves it to the button.
-- **b** does nothing while you type, in a presentation, or with a dialog, a menu or a date picker open.
+- **b** does nothing while you type, in a presentation, or with a dialog, a menu, the page's contents (**On this page**) or a date picker open.
 - Without scripts the button stays hidden and the sidebar goes by the window's width and the cookie; a page before a login has neither button nor class, a phone shows neither.
 
 ### The breadcrumb

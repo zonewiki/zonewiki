@@ -1,5 +1,6 @@
 {{- /* /help: Zonewiki's manual, and the spec beside it (help.go). A document
     laid out as a page is: the text, its headings on the right from 1260px,
+    behind the button On this page where the window is narrower,
     and at its end the manual's pages before and after it. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
@@ -11,6 +12,9 @@
 {{- else}}
 <div class="page-grid">
 <div class="page-col read-only">
+{{- if .RailTocHTML}}
+<div class="page-top"><div class="page-header-actions">{{template "toc_button"}}</div></div>
+{{- end}}
 <article class="page-content help-content" data-rendered>
   {{.ArticleHTML}}
 </article>
@@ -21,7 +25,8 @@
 </nav>
 {{- end}}
 </div>
-<aside class="rail" aria-label="About this page">{{template "rail_toc" (dict "toc" .RailTocHTML)}}</aside>
+<aside class="rail" id="page-rail" aria-label="About this page">{{template "rail_toc" (dict "toc" .RailTocHTML)}}</aside>
+<div class="toc-backdrop" hidden></div>
 </div>
 {{- end}}
 {{end}}

@@ -150,6 +150,94 @@ export function followToc(entries) {
   queueToc();
 }
 
+// ── On this page, as a menu ──────────────────────────────────────────────────
+// Where the column doesn't show (a narrower window, the editor's preview in
+// its place) the button On this page, or on a phone the entry in the page's
+// ⋯ (js/pagemenu.js), opens the column itself over the page (.rail.open;
+// style.css), its links left out: one list, marked and kept as in the column.
+// It is no role=menu: its items are links. The focus goes to the section
+// being read; ↑/↓ and Tab move, and Tab past an end, Esc and a click outside
+// give it back. A choice goes there and closes it, and so does whatever takes
+// the focus elsewhere, or changes the window's width.
+
+const tocButton = document.querySelector('.toc-btn');
+const rail = document.getElementById('page-rail');
+const tocBackdrop = document.querySelector('.toc-backdrop');
+let tocOpener = null;   // what opened it, while it is open
+let tocWidth = 0;       // the window's width then
+
+export function openToc(opener) {
+  tocOpener = opener;
+  tocWidth = window.innerWidth;
+  const r = opener.getBoundingClientRect();
+  rail.style.setProperty('--toc-top', `${r.bottom + 4}px`);
+  rail.style.setProperty('--toc-right', `${Math.max(4, document.documentElement.clientWidth - r.right)}px`);
+  rail.classList.add('open');
+  rail.tabIndex = -1;
+  tocBackdrop.hidden = false;
+  tocButton.setAttribute('aria-expanded', 'true');
+  rail.dispatchEvent(new Event('zone:toc-open'));   // the editor's list is made now (js/edittoc.js)
+  markToc();
+  window.addEventListener('keydown', onTocKey, true);
+  document.addEventListener('focusin', onTocFocus);
+  (rail.querySelector('.rail-toc:not([hidden]) a.active') || rail).focus({ preventScroll: true });
+}
+
+function closeToc(refocus) {
+  if (!tocOpener) return;
+  const opener = tocOpener;
+  tocOpener = null;
+  window.removeEventListener('keydown', onTocKey, true);
+  document.removeEventListener('focusin', onTocFocus);
+  rail.classList.remove('open');
+  rail.removeAttribute('tabindex');
+  tocBackdrop.hidden = true;
+  tocButton.setAttribute('aria-expanded', 'false');
+  if (refocus) opener.focus({ preventScroll: true });
+}
+
+// On the window in the capture phase: before the page's other keys.
+function onTocKey(e) {
+  if (!['Escape', 'Tab', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.stopPropagation();
+  // Asked for at each key: the editor's list changes with its text.
+  const links = [...rail.querySelectorAll('a')].filter(a => a.getClientRects().length);
+  const at = links.indexOf(document.activeElement);
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeToc(true);
+  } else if (e.key === 'Tab') {
+    // Past the end the browser goes on from the button; before the start, to it.
+    if (e.shiftKey ? at > 0 : at < links.length - 1) return;
+    if (e.shiftKey) e.preventDefault();
+    closeToc(true);
+  } else {
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? at + 1 : Math.max(at, 0) - 1;
+    links.at(next % links.length)?.focus();
+  }
+}
+
+function onTocFocus(e) {
+  if (!rail.contains(e.target)) closeToc(false);
+}
+
+if (tocButton) {
+  tocButton.hidden = false;
+  document.querySelector('.page-menu .toc-item')?.removeAttribute('hidden');
+  tocButton.addEventListener('click', () => openToc(tocButton));
+  tocBackdrop.addEventListener('click', () => closeToc(true));
+  rail.addEventListener('click', e => { if (e.target.closest('a')) closeToc(false); });
+  // A phone's height changes as its address bar goes: only the width counts.
+  window.addEventListener('resize', () => { if (window.innerWidth !== tocWidth) closeToc(true); });
+  // The button gone while its menu is open: F2 hid the preview, the column is back.
+  new ResizeObserver(() => {
+    if (tocOpener === tocButton && !tocButton.getClientRects().length) closeToc(false);
+  }).observe(tocButton);
+  // A browser that keeps the page shows it again as it was.
+  window.addEventListener('pagehide', () => closeToc(false));
+}
+
 // "Back to top" under the column's TOC, once the page has scrolled a
 // screen down.
 (function () {
@@ -166,7 +254,7 @@ export function followToc(entries) {
   });
 }());
 
-// The column's two boxes, and the Tasks page's lists, scroll on their own
+// The column's two boxes scroll on their own
 // where they have more than their room; a fade at the top or bottom edge
 // (.rail-more-above/-below) says there is more. Looked at again when the box
 // changes size: the window, its content (the editor's list), its neighbour.
@@ -176,7 +264,7 @@ export function followToc(entries) {
     box.classList.toggle('rail-more-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
   };
   const sizes = new ResizeObserver(entries => entries.forEach(e => update(e.target)));
-  document.querySelectorAll('.rail-toc, .rail-links, .rail-lists').forEach(box => {
+  document.querySelectorAll('.rail-toc, .rail-links').forEach(box => {
     box.addEventListener('scroll', () => update(box), { passive: true });
     sizes.observe(box);
   });
@@ -233,7 +321,7 @@ export function followToc(entries) {
 // The server renders the counts into the page (no change of width after it
 // has painted); refreshDueBadge keeps them current: every minute, when the
 // tab comes back, and after tasks writes (tasks.js). The task list
-// switcher's places (.tasks-place, and their lines in the lists' column,
+// switcher's places (.tasks-place, and their lines in the sidebar,
 // .lists-rail-place) carry counts too, refreshed with them.
 const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]');
 // (Asked for at each refresh: the row is drawn again when a list is made on

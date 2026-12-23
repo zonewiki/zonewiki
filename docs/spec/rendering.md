@@ -21,6 +21,7 @@ The shared shell renders the product brand as `Zonewiki` (page titles, the switc
 Every rendered page displays a `<header class="page-header">` above the article content containing:
 
 - An `<h1>` with the page title (see The title, below)
+- **On this page**, where the right column doesn't show (On this page, as a menu, in `docs/spec/routes.md`)
 - An Edit button linking to `/edit/<slug>`
 - A **⋯ page menu** with the rarer actions (The page menu, below)
 
@@ -39,6 +40,7 @@ The ⋯ button (`.page-menu-btn`) opens the menu `#page-menu` (`page_menu` in `t
 
 | Entry | Shown | Does |
 |---|---|---|
+| **On this page** | on a phone, on a page with a list of its headings | the list as a sheet (On this page, as a menu, in `docs/spec/routes.md`) |
 | **Present** | only on a page with headings | presentation mode (`#present-btn`, `p`) |
 | **History** | git only | the page's history (Version history) |
 | **Print…** | always | the browser's print dialog (see Print and PDF) |

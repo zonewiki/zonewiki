@@ -505,7 +505,8 @@ if (editorTextarea && previewPane) {
   // The right column's list of the text's headings (js/edittoc.js), made
   // again as the text, the surface or the window's width changes.
   const toc = editorToc(document.querySelector('.page-grid.editing .rail-toc'), () => (surface === visual
-    ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror'), visual.editor) : markdownHeadings(md)));
+    ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror'), visual.editor) : markdownHeadings(md)),
+  () => surface.focus({ preventScroll: true }));
   // The field's width changes with the window and the preview (F2): its
   // lines wrap anew.
   window.addEventListener('resize', () => toc());

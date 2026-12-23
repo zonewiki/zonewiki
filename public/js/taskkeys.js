@@ -42,9 +42,10 @@ document.addEventListener('keydown', async e => {
   if (keyPrefix.key) return;
   // The ⋯ menu owns the keyboard while open (its buttons take Enter/Space)
   if (st.taskMenu) return;
-  // So does the sidebar while it lies over the page (js/sidebar.js); beside
-  // it, Enter, Space and Tab on one of its lines, buttons or More lists are theirs.
-  if (document.querySelector('.sidebar.over')) return;
+  // So do the sidebar while it lies over the page (js/sidebar.js) and the
+  // page's contents opened as a menu (js/chrome.js); beside the page, Enter,
+  // Space and Tab on one of the sidebar's lines, buttons or More lists are theirs.
+  if (document.querySelector('.sidebar.over, .rail.open')) return;
   if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.sidebar :is(a, button, summary)')) return;
 
   // Ctrl+Z undo — works everywhere except inside the edit modal and where

@@ -1243,6 +1243,7 @@ type pageMenuView struct {
 	Quicknote               bool                 // a note: Move to wiki…, Append to page…
 	Renamable               bool                 // Rename…, Delete… (renamable)
 	Editing                 bool                 // the editor's (editorMenu): the switch, Rename… and Delete… alone
+	Contents                bool                 // On this page, a phone's: a page with a list of its headings, the editor always
 	Watches                 bool                 // Watch or Unwatch: the reader can watch pages
 	Watching                bool                 // and watches this one
 	WatchedBy               string               // the watched folder it is in, "" for none

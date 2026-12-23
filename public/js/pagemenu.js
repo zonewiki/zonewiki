@@ -3,6 +3,7 @@ import { ONE_STORE, fromNowhere, layoutOf, linkFor, promotedSlug, slugOf } from 
 import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
 import { editorSurface } from './editor.js';
+import { openToc } from './chrome.js';
 
 // ── Page delete dialog ────────────────────────────────────────────────────────
 
@@ -59,7 +60,8 @@ async function printPage() {
   const backdrop = document.querySelector('.page-menu-backdrop');
   if (!menu || !backdrop) return;
   let opener = null;
-  const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(el => !el.hidden);
+  // Those that show: On this page is a phone's.
+  const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(el => el.getClientRects().length);
 
   function close(refocus) {
     if (menu.hidden) return;
@@ -100,8 +102,10 @@ async function printPage() {
   menu.addEventListener('click', e => {
     const item = e.target.closest('[role="menuitem"]');
     if (!item) return;
+    const btn = opener;
     close(false);
-    if (item.dataset.action === 'delete') document.getElementById('page-delete-dialog')?.showModal();
+    if (item.dataset.action === 'contents') openToc(btn);
+    else if (item.dataset.action === 'delete') document.getElementById('page-delete-dialog')?.showModal();
     else if (item.dataset.action === 'rename') openRename();
     else if (item.dataset.action === 'privacy') document.getElementById('page-privacy-dialog')?.showModal();
     else if (item.dataset.action === 'tell') openTell();

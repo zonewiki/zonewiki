@@ -56,7 +56,7 @@ FILLED_WITHOUT_TEXT = {
 NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new", ".task-new"}
 
 # Variables no stylesheet defines: what sets them.
-SET_FROM_JS = {"--edit-bar-shift": "js/editor.js"}
+SET_FROM_JS = {"--toc-top": "js/chrome.js", "--toc-right": "js/chrome.js", "--edit-bar-shift": "js/editor.js"}
 
 # Every opacity under 1 (outside @keyframes): (selector, value) and why. Text
 # takes --muted instead; what a later piece of the redesign changes names it.

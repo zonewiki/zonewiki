@@ -23,14 +23,14 @@
 {{- /* The editor's bar: its buttons and the formatting bar; the visual
     editor's toolbar joins it (js/editor.js, style.css Editor layout). */}}
 <div class="edit-bar">
-  <div class="page-header-actions">{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
   </div>
 {{template "format_bar" (dict)}}
 </div>
 {{- end}}
 {{- if and .Menu (not .Editing)}}
 <div class="page-top">
-  <div class="page-header-actions">{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
   </div>
 {{template "frame_head" .}}
 </div>
@@ -38,7 +38,7 @@
 {{template "frame_head" .}}
 {{- end}}{{template "frame_main" .}}
 </div>{{template "frame_after" .}}
-<aside class="rail" aria-label="About this page">
+<aside class="rail" id="page-rail" aria-label="About this page">
 {{- template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
 <div class="rail-links">
 {{- if .LinksUnread}}{{template "links_unread"}}{{end}}
@@ -47,6 +47,7 @@
 {{- template "files_section" (dict "files" .Files "copy" true)}}
 </div>
 </aside>
+<div class="toc-backdrop" hidden></div>
 </div>
 {{- with .Menu}}{{template "page_menu" .}}{{end}}
 {{- end}}
@@ -57,7 +58,7 @@
 <header class="page-header frame-header">
   {{template "frame_title" .}}
   {{- if not (or .Editing .Menu)}}
-  <div class="page-header-actions">{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if or .RailTocHTML .Editing}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
   </div>
   {{- end}}
 </header>
@@ -77,6 +78,13 @@
     and all ("reload" went to /page/%22reload%22). */}}
 {{define "commit_form" -}}
 <form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"{{if .version}} data-version{{end}}><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">{{if .version}}Save as a version{{else}}Commit{{end}}</button></form>
+{{- end}}
+
+{{- /* On this page: opens the right column as a menu where it doesn't show
+    (js/chrome.js, which shows the button; style.css, On this page, as a
+    menu); a phone has an entry in the ⋯ instead, where there is a ⋯. */}}
+{{define "toc_button" -}}
+<button type="button" class="btn toc-btn" aria-expanded="false" aria-controls="page-rail" title="On this page" hidden>{{template "icon_contents"}}<span class="toc-word">On this page</span></button>
 {{- end}}
 
 {{define "menu_button" -}}
@@ -130,6 +138,10 @@
     position: fixed. */}}
 {{define "page_menu" -}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Page actions" hidden>
+{{- /* A phone's way to the page's contents (toc_button's elsewhere); js/chrome.js shows it. */}}
+{{- if .Contents}}
+<button type="button" role="menuitem" class="toc-item" data-action="contents" hidden>On this page</button>
+{{- end}}
 {{- if .Editing}}
 {{- /* The editor's: the switch to the other editor, named by js/editor.js. */}}
 <button type="button" role="menuitem" id="editor-switch-item" hidden>Edit visually</button>
@@ -243,9 +255,9 @@
     headings, toc), and ↑ Back to top, which js/chrome.js shows once the page
     has scrolled a screen down. live: the editor's, whose list js/edittoc.js
     makes of the text's headings as they are typed (hidden while it has
-    too few). */}}
+    too few, which the column opened as a menu says). */}}
 {{define "rail_toc" -}}
-{{if or .toc .live}}<nav class="rail-toc" aria-label="On this page"{{if not .toc}} hidden{{end}}><p class="rail-label">On this page</p>{{.toc}}</nav>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a>
+{{if or .toc .live}}<nav class="rail-toc" aria-label="On this page"{{if not .toc}} hidden{{end}}><p class="rail-label">On this page</p>{{.toc}}</nav>{{end}}{{if .live}}<p class="rail-few">The list comes with three headings.</p>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a>
 {{- end}}
 
 {{- /* The editor's hint after Move to wiki (?paste=<slug>): the moved page's

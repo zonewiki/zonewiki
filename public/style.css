@@ -333,7 +333,7 @@ body {
     .tasks-filter-btn[aria-expanded="true"], .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
     .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
-    .sidebar :is(.module-link, .top-updates)[aria-current], .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
+    .sidebar :is(.module-link, .top-updates)[aria-current], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
     .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
     outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px);
   }
@@ -753,16 +753,50 @@ main {
     --rail-h: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - 2rem);
     top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem);
   }
-  .rail > * { min-height: 0; overflow-wrap: anywhere; }
   .rail-toc:not([hidden]) ~ .rail-links { flex: none; max-height: calc((var(--rail-h) - 5rem) / 2); }
-  :is(.rail-toc, .rail-links) { overflow-y: auto; }
-  /* One with more than it shows scrolls; a fade marks the edge with more
-     (js/chrome.js sets the classes). */
-  .rail-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
-  .rail-more-above { mask-image: linear-gradient(to top, #000 calc(100% - 2.5rem), transparent); }
-  .rail-more-above.rail-more-below {
-    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+}
+.rail > * { min-height: 0; overflow-wrap: anywhere; }
+:is(.rail-toc, .rail-links) { overflow-y: auto; }
+/* One with more than it shows scrolls; a fade marks the edge with more
+   (js/chrome.js sets the classes). */
+.rail-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
+.rail-more-above { mask-image: linear-gradient(to top, #000 calc(100% - 2.5rem), transparent); }
+.rail-more-above.rail-more-below {
+  mask-image: linear-gradient(to bottom, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+}
+
+/* On this page, as a menu: where the column doesn't show, the button (Page
+   header) or a phone's entry in the ⋯ opens the column itself (.open,
+   js/chrome.js) under it, on a phone as a sheet from the bottom as the ⋯
+   is, without its links. --toc-top and --toc-right: the button's place. */
+.toc-backdrop, .rail-few { display: none; }
+@media screen {
+  .toc-backdrop:not([hidden]) { display: block; position: fixed; z-index: 999; inset: 0; }
+  .page-grid > .rail.open {
+    display: flex; flex-direction: column; box-sizing: border-box;
+    position: fixed; z-index: 1000; right: var(--toc-right);
+    --toc-y: max(4px, min(var(--toc-top), 100dvh - 14rem));   /* room for a few lines, however low the button */
+    top: var(--toc-y); max-height: calc(100dvh - var(--toc-y) - .5rem);
+    width: max-content; min-width: 14rem; max-width: min(22rem, 100vw - var(--toc-right) - .25rem);
+    padding: .75rem; outline: none;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m);
+    box-shadow: var(--float-shadow);
   }
+  .rail.open > .rail-links, .rail.open > .rail-top[hidden], .page-grid.editing > .rail.open > .rail-top { display: none; }
+  .rail.open > .rail-toc[hidden] ~ .rail-few { display: block; font-size: var(--text-s); color: var(--muted); }
+  .rail.open .rail-toc li a { padding-block: .3rem; }
+  .rail.open a:focus-visible { outline: var(--frame, 2px solid var(--accent)); outline-offset: var(--frame-in, -2px); }
+  #page-menu .toc-item { display: none; }
+}
+@media screen and (max-width: 640px) {
+  .toc-backdrop:not([hidden]) { background: rgba(0, 0, 0, .35); }
+  .page-grid > .rail.open {
+    inset: auto 0 0; width: auto; max-width: none; max-height: 75dvh;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+    padding: 1rem 1rem calc(.6rem + env(safe-area-inset-bottom));
+  }
+  .rail.open .rail-toc li a, .rail.open > .rail-top { padding-block: .6rem; font-size: var(--text-m); }
+  #page-menu .toc-item { display: flex; }
 }
 
 /* From 1024px every sheet is --sheet-w wide where the window has the room,
@@ -935,12 +969,14 @@ main {
   /* In the top row, on the middle of its 2.25rem: over the sheet's border,
      the gap and the row's band. The row keeps their room free, each
      button's width and the gap before it, for the buttons that are there:
-     one more adds its own. */
+     one more adds its own, as On this page does where the right column
+     doesn't show. */
   .page-top > .page-header-actions {
     position: absolute; right: calc(-1px - var(--sheet-pad-x));
     bottom: calc(100% + var(--sheet-pad-top) + 1px + 1rem + (2.25rem - var(--head-actions-h)) / 2);
   }
-  .top-bar { padding-inline-end: calc(var(--row-edit, 0px) + var(--row-menu, 0px)); }
+  .top-bar { padding-inline-end: calc(var(--row-toc, 0px) + var(--row-edit, 0px) + var(--row-menu, 0px)); }
+  main:has(.page-top > .page-header-actions > .toc-btn:not([hidden])) { --row-toc: calc(var(--head-toc-w) + .5rem); }
   main:has(.page-top > .page-header-actions > .btn-head) { --row-edit: calc(var(--head-main-w) + .5rem); }
   main:has(.page-top > .page-header-actions > .page-menu-btn) { --row-menu: calc(var(--head-menu-w) + .5rem); }
 }
@@ -948,6 +984,38 @@ main {
   /* Over a wider sheet (.sheet-wide) the row starts where it does on every
      view, and ends on the sheet's edge, with the buttons. */
   main:has(> .page-grid > .sheet-wide > .page-top) > .top-bar { max-width: none; margin-inline-end: var(--side); }
+}
+
+/* On this page (toc_button), before Edit, wherever the right column doesn't
+   show: in a narrower window, and beside the editor's preview at any width.
+   An icon where the row or the editor's bar has no room for the words (in
+   em, as the column's breakpoint: 768px at the usual text size). A phone has
+   it in the ⋯, and the button only where there is none: the manual, a page
+   from the uncommitted list. */
+:root { --head-toc-w: 2.1rem; }
+@media (max-width: 640px) { :root { --head-toc-w: 2.75rem; } }
+@media (min-width: 48em) { :root { --head-toc-w: 7.25rem; } }
+.edit-bar { --head-toc-w: 2.1rem; }
+.btn.toc-btn { width: var(--head-toc-w); padding-inline: 0; text-align: center; line-height: 1.6; }
+.toc-btn > svg { display: block; margin: auto; }
+.toc-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 48em) {
+  .toc-btn:not(.edit-bar *) > svg { display: none; }
+  .toc-btn:not(.edit-bar *) > .toc-word { position: static; width: auto; height: auto; clip-path: none; }
+}
+@media screen and (max-width: 640px) {
+  .page-header-actions:has(> .page-menu-btn) > .toc-btn { display: none; }
+}
+@media screen and (min-width: 78.75em) {
+  .page-grid:not(:has(> .preview-pane.visible)) .toc-btn { display: none; }
+  main:has(.page-top > .page-header-actions > .toc-btn:not([hidden])) { --row-toc: 0px; }
+}
+/* The manual has its title in the text: the button stands over the sheet as
+   a page's buttons do, on a phone at the title's end, and takes no line. */
+.page-top:not(:has(> .page-header)) { margin-bottom: 0; }
+.page-top + .help-content > h1:first-child { padding-inline-end: var(--head-actions-w); }
+@media screen and (max-width: 640px) {
+  .page-top:not(:has(> .page-header)) > .page-header-actions { position: absolute; top: 0; right: 0; }
 }
 
 /* The visual editor's title (its first H1) is set as this one. */
@@ -2953,7 +3021,10 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
     top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px);
     /* Inside the ring's shadow (1px), its corners the card's less the ring. */
     margin: calc(1px - var(--sheet-pad-top)) calc(1px - var(--sheet-pad-x)) .5rem;
-    padding-inline: calc(var(--sheet-pad-x) - 1px);
+    /* Done and ⋯ stand out in the corner, as far from the ring as from the
+       bar's edges: with On this page before them every button of the
+       formatting bar still has its room beside the preview. */
+    padding-inline: calc(var(--sheet-pad-x) - 1px) .5rem; gap: .5rem;
     border-radius: 16px 16px 0 0;
   }
   .edit-bar::before, .edit-bar::after { content: ""; position: absolute; inset-inline: -2px; }
@@ -3328,7 +3399,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
     display: grid; column-gap: 1.5rem;
     grid-template-columns: minmax(0, var(--sheet-w)) minmax(20rem, 1fr);
   }
-  .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
+  .page-grid.editing:has(> .preview-pane.visible) > .rail:not(.open) { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
   .page-grid.editing > .preview-pane.visible {
     position: sticky; top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem); align-self: start;

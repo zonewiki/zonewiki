@@ -14,6 +14,7 @@ The editor opens where you were reading: the paragraph at the top of your window
 **Done** takes you back the same way, to the part you were editing.
 While you edit, the page has a green frame and its toolbar a green tint; on a phone, a green line runs along the top of the screen.
 On a big screen the column on the right lists the text's headings as you write them; click one to go there.
+Where there is no column, or the preview is in its place, the list icon before **Done** opens it (on a phone: ⋯ → **On this page**).
 
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
 `F2` hides or shows the preview.

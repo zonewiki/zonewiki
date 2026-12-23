@@ -417,8 +417,10 @@ class TestViewPage:
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert '<main class="wide">' in body
         # The page first, then its column.
-        col, column = body.split('<div class="page-col">', 1)[1].split('<aside class="rail" aria-label="About this page">', 1)
+        col, column = body.split('<div class="page-col">', 1)[1].split('<aside class="rail" id="page-rail" aria-label="About this page">', 1)
         toc, right = column.split("</aside>", 1)[0].split('<div class="rail-links">', 1)
+        # The same list behind a button, in a phone's ⋯ menu too.
+        assert col.count('class="btn toc-btn"') == body.count('class="toc-item"') == 1
         # Its top: the headings as "On this page", then ↑ Back to top.
         assert toc.startswith('<nav class="rail-toc" aria-label="On this page">') and 'class="rail-top"' in toc
         assert re.findall(r'href="(#[^"]+)"', toc) == ["#beds", "#roses", "#paths"]
@@ -539,6 +541,7 @@ class TestViewPage:
         write_page(wiki_dir, "main/garden", "# Garden\n\n[[toc]]\n\n## Beds\n\n## Paths\n")
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert '<a class="rail-top" href="#" hidden>↑ Back to top</a>' in body and 'class="rail-toc"' not in body
+        assert "toc-btn" not in body and "toc-item" not in body
         right = body.split('<div class="rail-links">', 1)[1].split("</aside>", 1)[0]
         assert "<section" not in right
 

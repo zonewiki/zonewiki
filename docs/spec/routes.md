@@ -605,6 +605,19 @@ Its room is kept while it is hidden, so the links don't move; without a list it 
 The column is at most as high as the window, and the list and the links share it, each scrolling on its own: under a list the links take what they need up to half, the list the rest.
 A fade marks the edge with more (`.rail-more-above`/`-below`, set by `js/chrome.js`, CSS `mask-image`), and the list scrolls in its box (never the page) to keep the marked entry in view.
 
+### On this page, as a menu
+
+Where the column doesn't show, a button **On this page** (`.toc-btn`, `toc_button`) opens the same list as a menu: before **Edit** in the top row below 1260px, in the manual too, and in the editor's bar, there beside markdown's preview at any width, as the preview has the column's place.
+It is there for everyone who reads the page (a viewer, a visitor, in sharing mode), on a page with a list; in the editor always, which says "The list comes with three headings." while there are fewer.
+The words show from 768px (`48em`); in a narrower window, and in the editor's bar at every width, it is an icon with the same name.
+On a phone it is the first entry of the page's ⋯ (`.toc-item`, `pageMenuView.Contents`); where there is no ⋯ (the manual, a page from Uncommitted Changes) the button shows there too.
+
+It opens the column itself (`.rail.open`, `openToc` in `js/chrome.js`), without the links: under the button, on a phone as a sheet from the bottom.
+It is a list of links, not a `role="menu"`. The focus goes to the section being read; `↑`/`↓` and `Tab` move, and `Tab` past an end, `Esc` and a click outside close it, the focus going back to what opened it.
+A choice goes there and closes it; so do another width of the window and the column coming back (`F2`).
+While it is open `Esc` is its own, before the search highlights and a selection, and `b` and the task keys do nothing.
+Without JavaScript there is no button.
+
 ### The column: the page's connections
 
 Below, in a box of their own (`.rail-links`), are Backlinks,

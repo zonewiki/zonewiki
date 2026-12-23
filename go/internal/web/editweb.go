@@ -154,7 +154,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	f.TitleInText = !a.isNew && !v.HasSection && mdtext.TitleFirst(a.content) && !front.Chat
 	// The page's ⋯: the switch; Rename… and Delete… of a whole page there
 	// (a visitor, on a public wiki, edits and makes pages, and moves none).
-	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true}
+	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true, Contents: true}
 	if !a.isNew && !v.HasSection {
 		sv.menuRename(rq, slug, a.q, f.Menu)
 	}

@@ -388,6 +388,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		start = sv.gettingStarted(rq, slug, content)
 		spaceImport = sv.wk.SpaceImport(rq, slug)
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
+		f.Menu.Contents = len(toc) >= railTocMinHeadings
 		f.FileRowHTML, metaRow = sv.fileRowOf(rq, f, path, content, true), metaRowOf(content)
 	}
 	if f.Menu != nil && f.Menu.Renamable {

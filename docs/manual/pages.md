@@ -63,7 +63,9 @@ On a wide screen a column on the right has both:
 - Below it are the page's connections:
   **Backlinks** (pages that link here), **Linked tasks**, **Related**, **Links to** (the pages this one links to) and **Files** (the files it links to or shows).
 
-On narrower screens there is no column: the connections are at the end of the page,
+On narrower screens there is no column.
+Click **On this page** at the top to see the headings; on a phone it is the first entry of the page's ⋯ menu.
+The connections are at the end of the page,
 and a `← 3` chip in the top row says how many pages link here; hover or tap it to see them.
 
 ### Backlinks and linked tasks
