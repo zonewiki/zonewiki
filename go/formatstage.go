@@ -899,7 +899,12 @@ func (r *formatRun) stageMain(wk *wiki.Wiki) int {
 	}
 	defer h.Unlock()
 	r.refused, r.plan = nil, nil
-	r.logOld = wk.Store.LogKeptWhole
+	r.logOld = func(ask storage.LogAsk, see func(storage.Change) bool) error {
+		if err := wk.Store.UnfinishedImport(); err != nil {
+			return err // part of a wiki: its history doesn't tell of the rest
+		}
+		return store.LogAtRoot(r.data, ask, see)
+	}
 	if r.zone, err = r.seeZone(); err != nil {
 		r.refuse("owner", "the .zone files can't be looked at (%v)", err)
 		return r.sayRefused()

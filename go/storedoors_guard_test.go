@@ -93,6 +93,9 @@ var storeNotForDoors = []string{
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
 	"FolderOwnerError", "FreeBytes", "SameMount", "CanWrite", "ReposFormat",
+	// The history of the repository in any folder, past the access layer
+	// (privacy): the format's alone (storeForMain), for its last-change table.
+	"LogAtRoot",
 	// The stores' folders on disk, listed in the settings or not: the
 	// names of users' private spaces no one may see (privacy); access's
 	// strays alone.
@@ -159,7 +162,7 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // and each root entry on the root's mount (SameMount), a root
 // folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
-// ReposFormat).
+// ReposFormat), and the old history (LogAtRoot).
 // eval --sample asks a folder that is no wiki yet whether it holds a .zone
 // (HasStateDir).
 // Not SettingsLock: adopt's switch builds the space's file's write on
@@ -167,7 +170,7 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir"}
+	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the

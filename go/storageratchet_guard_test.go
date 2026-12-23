@@ -339,7 +339,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stage":                        1, // the old .zone handed to reformat.State (os.DirFS)
 	"formatstage.go formatRun.stageFile":                    5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
 	"formatstage.go formatRun.stageLastChange":              1, // the last-change table written into the stage, for Zonewiki's user alone
-	"formatstage.go formatRun.stageMain":                    1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
+	"formatstage.go formatRun.stageMain":                    2, // the settings lock held from the stage's start to its end (LockSettingsForFormat); an import that didn't finish (UnfinishedImport)
 	"formatstage.go formatRun.stageRepos":                   1, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.bindFirstShas":                2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
 	"formatstage.go formatRun.stagedFiles":                  1, // the stage's files walked, to check them against the old head's

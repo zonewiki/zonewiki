@@ -286,6 +286,23 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
 }
 
+// A wiki an import didn't finish in is part of one: the format stops before
+// it switches, in the start's words, and the wiki stays format 3.
+func TestFormatStopsOnAnUnfinishedImport(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, store.ImportDirName+"/spaces/dev/late.md", "# Late\n")
+	code, _, errs := formatStageRun(t, getenv, nil)
+	if code == 0 || !strings.Contains(errs, "an import didn't finish in "+dir) || !strings.Contains(errs, "Run zonewiki import again") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, store.OldFormatFileName)); err != nil || strings.TrimSpace(string(b)) != "3" {
+		t.Errorf("the format file %q (%v), want 3", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "main")); !os.IsNotExist(err) {
+		t.Errorf("a main/ was laid out (%v)", err)
+	}
+}
+
 // A dry run stages the whole wiki (each space's repository, the new
 // .zone's files, a page's links rewritten), reports and removes the stage
 // and its journal: the wiki byte for byte as it was. A real run formats

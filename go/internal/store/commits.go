@@ -64,14 +64,14 @@ func (st *Store) history() (h storage.History, ctx context.Context, cancel conte
 	return h, ctx, cancel, err
 }
 
-// LogKeptWhole: ask asked of the history of a wiki kept whole (history:
-// its one store's, opened for it where OpenPages hasn't), within
-// history.ScanTimeout, see called as its Log calls it; errSeveralStores
-// where it is kept in several. The format's one pass over the old
-// history for the last-change table (design-6c 8, D6).
-func (st *Store) LogKeptWhole(ask storage.LogAsk, see func(storage.Change) bool) error {
-	h, _, cancel, err := st.history()
-	cancel()
+// LogAtRoot: ask asked of the git history of the repository at dir, within
+// history.ScanTimeout, see called as its Log calls it; an error where dir
+// has none, never no versions. The folder of a wiki in the old layout,
+// whose one repository is at its top: the format's one pass over it for the
+// last-change table (design-6c 8, D6). No Store's table is asked: it serves
+// no such wiki.
+func LogAtRoot(dir string, ask storage.LogAsk, see func(storage.Change) bool) error {
+	h, err := storeHistory(dir, new(gitstore.DraftMap)) // versions alone are read: no drafts
 	if err != nil {
 		return err
 	}
