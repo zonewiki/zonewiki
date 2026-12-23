@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _new_page, box_of, still, wait_until
+from conftest import _new_page, box_of, list_page, still, wait_until
 from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
 from tests import layout, settings
 
@@ -491,6 +491,21 @@ def test_the_text_and_its_preview_stand_centred(new_page, wiki, collapsed):
     card = box_of(page.locator(".page-col"))
     page.goto("/page/main/garden")
     assert box_of(page.locator(".page-col"))["x"] == card["x"]
+
+
+def test_a_task_list_in_the_preview_is_as_wide_as_the_text(new_page, wiki):
+    # As on the page, so the text and its preview look centred with one too.
+    page = new_page(viewport={"width": 1920, "height": 1000})
+    list_page(page, wiki, "main/shop", "# Shop\n\nWhat we need.\n\n[[tasks: list=shop]]\n")
+    for width in (1920, 2560):
+        page.set_viewport_size({"width": width, "height": 1000})
+        for url, within in (("/page/main/shop", ".page-content"), ("/edit/main/shop", "#editor-preview")):
+            page.goto(url)
+            tasks = page.locator(f"{within} .tasks-app")
+            expect(tasks).to_be_visible()
+            still(page)
+            text, box = box_of(page.locator(f"{within} > p").first), box_of(tasks)
+            assert (box["x"], box["width"]) == (text["x"], 672), (width, url, text, box)
 
 
 

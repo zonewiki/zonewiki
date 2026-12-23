@@ -3423,7 +3423,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
    card and the preview's text, at its reading width, stand as one group in
    the middle of main, under a top row as wide (--pair-w: the group's width,
    --pair-side: the room left of it and right of it); only the preview's
-   wide tables, code, images and task lists use the room at its right.
+   wide tables, code and images use the room at its right.
    Narrower, it stacks under the card. */
 .preview-pane { display: none; min-width: 0; }
 .preview-pane.visible { display: block; padding: 1.25rem 1.75rem; }
@@ -3451,7 +3451,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   #editor-preview > :is(pre, table, p.img-block) {
     width: max-content; min-width: min(100cqw, var(--text-w)); max-width: 100cqw;
   }
-  #editor-preview > .tasks-app { max-width: none; }
+  #editor-preview > .tasks-app { margin-inline: 0; }   /* at the text's side, not in the middle of the box */
 }
 
 #editor-preview .preview-hl {

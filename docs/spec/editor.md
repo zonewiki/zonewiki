@@ -42,7 +42,7 @@ A phone has no card: a 3px line in the accent is fixed at the window's top (belo
 - **The live preview** updates as the user types (debounced, ~300ms) by calling `POST /api/preview`, which returns rendered HTML.
   It is a grid child after the card (`.preview-pane`, `frame_after` in `edit.html`), shown at first from a 1000px window in markdown, F2 toggling it.
   A page opening in the visual editor shows it only once in markdown (a switch, a fallback), never while the visual editor loads.
-  From 1000px wide, shown, it takes the column's place: the card keeps its width and the preview fills the rest, sticking to the window's top (below a wiki notice, as the editor's bar does) and scrolling on its own; its text keeps the reading width (42rem), wide tables, code blocks, images alone in a paragraph and task lists use the rest.
+  From 1000px wide, shown, it takes the column's place: the card keeps its width and the preview fills the rest, sticking to the window's top (below a wiki notice, as the editor's bar does) and scrolling on its own; its text and task lists keep the reading width (42rem), wide tables, code blocks and images alone in a paragraph use the rest.
   The card and the preview's text stand as one group in the middle of what the sidebar leaves, the top bar as wide as the group (`--pair-w`, `--pair-side` in `style.css`); in a window without room to spare they fill it.
   It follows the window's scroll over the text (the markdown surface's `scrollRatio` and `onScroll`) and the caret's block.
   Narrower, it stacks under the card.
