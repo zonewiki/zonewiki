@@ -1,0 +1,21 @@
+# What the image builds are sent (Containerfile, Containerfile.tools): only
+# what they COPY. Everything else stays out, the history, the worktrees under
+# .claude/ and .env with it, which made every build send gigabytes to the
+# engine. A new COPY needs its line here (tests/test_image.py).
+*
+!go.mod
+!go/
+go/zonewiki
+!zonefiles.go
+!README.md
+!LICENSE
+!THIRD_PARTY_LICENSES
+!public/
+!scripts/pack-vendor.sh
+!docs/manual/
+!docs/spec/
+!docs/screenshots/*.png
+!git-core-ppa.asc
+!tests/requirements.txt
+!tests/eslint/package.json
+!tests/eslint/package-lock.json

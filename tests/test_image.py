@@ -154,6 +154,20 @@ def test_the_binary_is_built_with_zones_own_files():
     assert "COPY public/" not in final and "COPY docs/" not in final
 
 
+def test_the_builds_are_sent_only_what_they_copy():
+    # Without .dockerignore every build sent the whole checkout to the engine,
+    # its history and worktrees too. It leaves out all but what a COPY names.
+    ignore = [line for line in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
+              if line and not line.startswith("#")]
+    copied = {source for line in re.findall(r"^COPY (?!--from)(.+)$", CONTAINERFILE + TOOLS, re.M)
+              for source in line.split()[:-1]}
+    assert ignore[0] == "*"
+    sent = {line[1:] for line in ignore if line.startswith("!")}
+    folders = tuple(entry for entry in sent if entry.endswith("/"))
+    assert [source for source in copied if source not in sent and not source.startswith(folders)] == []
+    assert [entry for entry in sent if not any(source.startswith(entry) for source in copied)] == []
+
+
 def test_the_root_module_is_there_for_go_mod_download():
     # go/go.mod takes the module of Zonewiki's own files from ../ (replace): both
     # images fetch the modules with the root's go.mod beside go/.

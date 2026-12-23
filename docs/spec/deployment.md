@@ -12,6 +12,7 @@ the data directory (its data format) and its backups, moving a wiki to another Z
 | File | What it is |
 |------|------------|
 | `Containerfile` | The image, in three stages |
+| `.dockerignore` | What an image build is sent: only what the `Containerfile`s copy (podman reads it too) |
 | `compose.yaml` | Runs the prebuilt image, without the repo (a computer, a server, a NAS) |
 | `compose.build.yaml` | In a checkout: builds the image from it and runs the `zonewiki` container |
 | `compose.podman.yaml` | Rootless podman only: `userns_mode: keep-id` (`run.sh` adds it) |
