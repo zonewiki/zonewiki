@@ -128,7 +128,7 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
-	wk := newIn(t, nil, true)
+	wk := newIn(t)
 	storetest.PagesInStores(t, wk.Store, pages)
 	if err := wk.Store.PagesByHand(pages); err != nil {
 		t.Fatal(err)
@@ -262,21 +262,15 @@ func failingGit(t *testing.T, sub string) {
 }
 
 // newIn: testWiki's wiki of the folder dir (wikitest's newIn).
-func newIn(t testing.TB, pages map[string]string, spaced bool) *Wiki {
+func newIn(t testing.TB) *Wiki {
 	t.Helper()
-	noshare := "noshare = #noshare, secret/\n"
-	if spaced { // the main space's secret/, where rule 3 puts a test's secret pages
-		noshare = "noshare = #noshare, main/secret/\n"
-	}
-	wk, err := NewWikiIn(t.TempDir(), pages, noshare)
+	wk, err := NewWikiIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n") // the main space's secret/, where rule 3 puts a test's secret pages
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
-	if spaced {
-		if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
-			t.Fatal(err)
-		}
+	if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
 	}
 	// The main space's first list, as a wiki made with users has it: asked
 	// nothing until the test gives the wiki users.

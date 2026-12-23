@@ -14,7 +14,7 @@ import (
 // two stores the start's finish answers an error, which stops the start
 // (MakeReady: Fatal).
 func TestFinishSequencesListingFailedStopsTheStart(t *testing.T) {
-	wk := newIn(t, nil, true)
+	wk := newIn(t)
 	for _, k := range []string{"main", "dev"} {
 		if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, k), 0o777); err != nil {
 			t.Fatal(err)
