@@ -465,7 +465,7 @@ func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
 
 // A copy of an upload that lies in the new space already, the same bytes
 // in no version yet (a move cut off before left it), goes into the move's
-// commit, a page's move and an append alike; a file there with other bytes
+// commit; a file there with other bytes
 // stays uncommitted.
 func TestMoveAcrossStoresCommitsTheCopyFoundThere(t *testing.T) {
 	const shows = "# A\n\n![p](/spaces/dev/_assets/p.png)\n"

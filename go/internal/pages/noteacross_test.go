@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -217,6 +218,22 @@ func TestNoteAcrossAppendCopiesTheUpload(t *testing.T) {
 	}
 	if got := storePage(pg, "dev/x.md"); !strings.Contains(got, "](/spaces/dev/_assets/p.png)") || strings.Contains(got, "~alice") {
 		t.Errorf("dev/x holds %q, want the section pointing at dev's copy", got)
+	}
+}
+
+// The same copy found in dev already, in no version yet, goes into the
+// append's commit (as a page's move: copyLands).
+func TestNoteAcrossAppendCommitsTheCopyFoundThere(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{noteAcrossNote: "# Idea\n\n![p](/spaces/~alice/_assets/p.png)\n"})
+	putFile(t, pg, "~/alice/home/_assets/p.png", []byte("png"))
+	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
+	asked := pg.CheckAppend(access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", "")
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", digestOf(asked)); err != nil {
+		t.Fatal(err)
+	}
+	un, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under("dev/_assets")})
+	if err != nil || len(un) != 0 {
+		t.Errorf("uncommitted in dev: %+v, %v; want none", un, err)
 	}
 }
 
