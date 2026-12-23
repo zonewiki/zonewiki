@@ -426,8 +426,9 @@ for (const type of ['mousedown', 'click', 'dblclick']) {
 }
 listEl.addEventListener('click', e => {
   if (!app.onTag(e)) return;
-  // The mouse moved along the tag, as when selecting text: no click.
-  if (st.lastPointerType !== 'touch' && Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > 4) return;
+  // The mouse moved along the tag, as when selecting text: no click. (One by
+  // script, as assistive technology's, has no place: detail 0.)
+  if (e.detail && st.lastPointerType !== 'touch' && Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > 4) return;
   tagClicked = true;
   app.filterByTag(e.target.closest('.task-tag-filter').dataset.tag);
 });

@@ -978,7 +978,7 @@ A click on a tag of a card adds it to that list's filter as a chip (`filterByTag
 A tag the filter requires already changes nothing; one it leaves out (`-#a`, `-#a|b`) is taken out of that word first; beside a choice (`#a|b`) the tag comes as a word of its own, which narrows the choice to it (`TasksCore.requireTag`).
 A tag with a pipe of its own is written `\|` there, by the field's completion and by a tag's rename in an embed's or a link's `tag=`; the server reads both the same (`tasksyntax.FilterParts`).
 By touch it is as with the card's list: the first tap selects the card, a tap on a tag of the selected card filters.
-Shift+click and Ctrl+click select cards there as elsewhere on the card, and a card is dragged by its tags too; a press that moves more than 4px before it is let go (selecting text) does nothing.
+Shift+click and Ctrl+click select cards there as elsewhere on the card, and a card is dragged by its tags too; a press that moves more than 4px before it is let go (selecting text) does nothing, while a click by script, as assistive technology makes, always counts.
 A tag is underlined only under the pointer (its tooltip "Filter by #a") and is no stop of the Tab key: the keyboard's way is `#`, which opens the field and suggests the tags.
 Who only reads a list filters it so too; where a list has no filter (Updates with few cards) its tags are plain words.
 

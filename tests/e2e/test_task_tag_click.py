@@ -93,6 +93,17 @@ def test_a_double_click_on_a_tag_is_the_one_click(page, wiki):
     nothing_chosen(page)
 
 
+def test_a_click_without_a_pointer_on_a_tag_filters(page, wiki):
+    """Assistive technology clicks by script: it has no place to be far from
+    the last press of the mouse."""
+    tag_seed(page)
+    page.goto(OPEN)
+    tag_row(page, "Fix bug").locator(".task-title").click()
+    tag_in(page, "Fix fence", "home").evaluate("e => e.click()")
+    expect(page.locator(".tasks-filter-text")).to_have_text("#home")
+    expect(page.locator(".task-item .task-title")).to_have_text(["Buy milk", "Fix fence"])
+
+
 def test_shift_and_ctrl_on_a_tag_select_the_card(page, wiki):
     tag_seed(page)
     page.goto(OPEN)
