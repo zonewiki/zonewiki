@@ -308,7 +308,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   An admin is asked for twice: as the request comes in (`adminOnly`), and again as its change is made (`ChangeAsAdmin`, and `WhileAdmin` for invite and reset links), after the request's body, which may come slowly, is read.
   The second time the settings file itself is asked too, which may hold a change not yet in effect; who was disabled, removed or demoted meanwhile changes nothing and gets the same 404 (`TestAnAdminNoMoreChangesNothing`), also for a form that is refused or changes nothing, whose answer could tell what there is (`TestAnAdminNoMoreIsToldNothing`), and in place of the admin pages, which ask again as they are shown.
   Who was removed or disabled meanwhile reads nothing more in it, the main space and their own place neither (`accountLost`).
-  What was already being sent, a download or a clone, runs to its end.
+  What was already being sent, a download or a clone, runs to its end; a clone is judged again once its request's body has come (`Clone` in `go/internal/access/clone.go`), before anything is sent.
   What a route that needs no login writes (`authExempt`: the login, setup, sign-up, a welcome link, OAuth's open calls) is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the settings in effect), so a change made while its form was on the way lets no one in.
   It gives the error, which never repeats a password or token, only to someone signed in on a named wiki, since it may name users; otherwise, and to everyone before the naming, it points to the log.
 

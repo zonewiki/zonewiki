@@ -391,3 +391,39 @@ func TestCloneUnreadablePackRunsNothing(t *testing.T) {
 		t.Errorf("an unreadable pack request: %+v %d %v %q", ans, n, err, out.String())
 	}
 }
+
+// cloneAwaited: a pack request whose body comes only after change.
+type cloneAwaited struct{ change func() }
+
+func (r cloneAwaited) Read([]byte) (int, error) { r.change(); return 0, io.EOF }
+
+// A pack is judged again once its request's body has come: a space closed,
+// or its member taken off, while the body was awaited is not there, and
+// the store runs on nothing.
+func TestCloneIsJudgedAgainOnceItsBodyCame(t *testing.T) {
+	for name, c := range map[string]struct {
+		file string
+		want CloneAnswer
+	}{
+		"left alone": {"members = alice:owns, bob:writes\n", cloneYes},
+		"closed":     {"members = alice:owns, bob:writes\nended = yes\n", cloneNo},
+		"taken off":  {"members = alice:owns\n", cloneNo},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ac := cloneJudgeAccess(t)
+			bob, came := AsUser("bob"), false
+			bob.Since = ac.Settings()
+			var out bytes.Buffer
+			ans, n, err := ac.Clone(t.Context(), bob, "dev", cloneAwaited{func() { came = true; writeSpace(t, ac, "dev", c.file) }}, &out)
+			if !came {
+				t.Fatal("the body wasn't read")
+			}
+			if ans != c.want {
+				t.Errorf("%+v, want %+v", ans, c.want)
+			}
+			if ran := n > 0 || err != nil || out.Len() > 0; ran != (c.want == cloneYes) {
+				t.Errorf("the store ran: %v (n %d, err %v)", ran, n, err)
+			}
+		})
+	}
+}
