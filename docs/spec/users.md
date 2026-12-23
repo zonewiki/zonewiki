@@ -439,7 +439,7 @@ one command at a time (the store's lock handle, `LockSettings`: `LockFile` on `.
 keeping the comments and order of the lines they don't change (`go/internal/settingsfile`: `File.Set`, `Unset`, `RemoveUser`, `Write`).
 Zonewiki logs a warning when others may read it.
 
-Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `SettingsWrote`), whoever's request takes the change up; one taken up together with another change names no one.
+Changes go to the log, not the history: each reload that took a change logs what changed by name and key only, never a value (`SettingsChange`: `Change settings: add user carol, alice's password, locale`), and who made it on the Users tab (`(by alice)`, `SettingsWrote`), whoever's request takes the change up; one taken up together with another change names no one, nor does the same change made by hand later.
 
 #### How reloading works
 
@@ -1331,7 +1331,7 @@ So a mistyped address, or one typed for someone, gets one mail with a text nobod
 `POST /email/resend` mails the link for the address that waits once more; it takes no password, since it sends what was asked for with one, to the address given then.
 The link is `/email/confirm/<token>`, on `base-url`, or where that isn't set on the address the request came in on (which the Host check let in).
 The token is when the link ends and a MAC over the user, the address and that time, made with the session key (`confirmToken`, `sign`): Zonewiki keeps nothing for it, and it stops working with the address it names.
-`POST /email/confirm/<token>` writes `email` and takes `email-pending` out, as the user's own change in the log (`emailConfirmRoute`).
+`POST /email/confirm/<token>` writes `email` and takes `email-pending` out, as the user's own change in the log (`emailConfirmRoute`), only while they aren't disabled and have the password their request was let in with (403 otherwise).
 The links sent are counted in `.zone/confirms` (who for, when and, for a mailed reset link (Forgot your password), its kind; a day back; owner-only, not committed), not in memory: a Zonewiki that sleeps when idle would start the count anew with each start (`countMail`).
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
 Without mail in the deployment, `/notifications`, `/email` and what is under it are 404.

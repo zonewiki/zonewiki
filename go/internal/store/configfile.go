@@ -260,6 +260,8 @@ func (st *Store) swapSettings(s *Settings) (rest func()) {
 	if old == nil || !s.SameFile(old) {
 		if w := st.SettingsWrote.Load(); w != nil && w.By != "" && old != nil && old.ReadFrom(w.From) && s.ReadFrom(w.Text) {
 			by = " (by " + w.By + ")" // a change on the Users tab (ChangeSettings)
+			// Named once: the same change made by hand later is no one's.
+			st.SettingsWrote.CompareAndSwap(w, nil)
 		}
 	}
 	return func() { st.tookRest(old, s, by) }

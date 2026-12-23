@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,5 +55,53 @@ func TestAChangeAnotherLookTookNamesItsAuthor(t *testing.T) { // not beside othe
 		if !strings.Contains(log, c.line) || strings.Count(log, "Change settings:") != 1 {
 			t.Errorf("%s: the log %q, want the line %q", name, log, c.line)
 		}
+		wrote, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changeAuthorByHand(t, wk, path, string(before))
+		if log := changeAuthorByHand(t, wk, path, strings.TrimPrefix(string(wrote), c.byHand)); strings.Contains(log, "(by") {
+			t.Errorf("%s: the same change by hand later: %q", name, log)
+		}
+	}
+}
+
+// changeAuthorByHand: the log of the look that takes text, written into the
+// settings file by hand, up.
+func changeAuthorByHand(t *testing.T, wk *spacesTestWiki, path, text string) string {
+	t.Helper()
+	if err := settingsfile.Write(path, text); err != nil {
+		t.Fatal(err)
+	}
+	wk.LastLook = time.Time{}
+	log := spacesStderrOf(t, wk.ReloadSettings)
+	if !strings.Contains(log, "Change settings:") {
+		t.Fatalf("the change by hand isn't taken up: %q", log)
+	}
+	return log
+}
+
+// A change that couldn't be written is no one's: made by hand after it, it
+// isn't logged as theirs.
+func TestAChangeNotWrittenNamesNoOneLater(t *testing.T) { // not beside others: it reads what goes to stderr
+	wk, path := heldWiki(t)
+	if err := wk.ChangeSettings("dana", func(f *settingsfile.File) error { f.Set("", "locale", "en"); return nil }); err != nil {
+		t.Fatal(err) // the file as Zonewiki writes it
+	}
+	text, dir := "", filepath.Dir(path)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	err := wk.ChangeSettings("dana", func(f *settingsfile.File) error {
+		f.Set("", "locale", "de")
+		text = f.Text()
+		return os.Chmod(dir, 0o500)
+	})
+	if err == nil {
+		t.Fatal("written: the test sees nothing")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if log := changeAuthorByHand(t, wk, path, text); strings.Contains(log, "(by") {
+		t.Errorf("logged as a failed change's author's (%v): %q", err, log)
 	}
 }

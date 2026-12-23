@@ -112,3 +112,23 @@ func TestAChangesAuthorIsItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// A change's author is named once: the same change made by hand after it was
+// taken up, and taken back, is no one's.
+func TestAnAuthorIsNamedOnce(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.SettingsTaken = func(_, _ *Settings) {}
+	st.SettingsWrote.Store(&SettingsWrote{By: "alice", From: "", Text: "locale = de\n"})
+	log := finishStderr(t, func() {
+		for _, text := range []string{"", "locale = de\n", "", "locale = de\n"} {
+			f, err := people.ParseConfig(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.PutInEffect(must(people.LoadSettings(f)))()
+		}
+	})
+	if strings.Count(log, "Change settings: locale") != 3 || strings.Count(log, "(by alice)") != 1 {
+		t.Errorf("the changes' lines: %q", log)
+	}
+}
