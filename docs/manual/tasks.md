@@ -4,7 +4,7 @@ Zonewiki has a task app beside the wiki: what you have to do, when you plan to d
 It is a full task manager, with a board to plan your days, lists, repeating tasks and, in a team, assignees and comments.
 Tasks share the wiki's links and search, so a task can point to a page and a page can show its tasks.
 
-![The Tasks page on the Open tab, grouped by Plan: an Unplanned section, then Today, Tomorrow and the next days, each with its task cards](../screenshots/tasks.png)
+![The Tasks page on the Open tab, grouped by Plan: an Unplanned section, then Today, Tomorrow and the next days, each with its tasks, and the chosen one's details beside them](../screenshots/tasks.png)
 
 ## What a task is
 

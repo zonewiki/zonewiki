@@ -16,6 +16,7 @@ import tempfile
 import json
 import base64
 import http.cookiejar
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
@@ -31,6 +32,7 @@ WIKI = Path(tempfile.mkdtemp(prefix="zonewiki_screenshots_"))
 os.environ.update(ZONE_DATA=str(WIKI))
 os.environ.pop("ZONE_ALLOW_REMOTE", None)
 (WIKI / ".zone").mkdir()
+MAIN = WIKI / "main"   # the main space's pages, a git repo of its own
 # The wiki is named before it first starts (as `zonewiki user add` names it):
 # one user, an admin, whom the browser and the API calls below sign in as.
 USER, PASSWORD = "anna", "screenshots-pw"
@@ -51,11 +53,16 @@ def day(n: int) -> str:
 
 
 def write_config():
-    """The settings file: the hosts, and USER with a quick password hash."""
-    from tests.goserver import password_hash
+    """The settings file (the hosts, and USER with a quick password hash) and
+    the main space's."""
+    from tests.goserver import MAIN_SPACE, password_hash
     path = WIKI / ".zone" / "config"
     path.write_text(f"hosts = 127.0.0.1\n\n[user {USER}]\npassword = {password_hash(PASSWORD)}\nrole = admin\n")
     path.chmod(0o600)
+    space = WIKI / ".zone" / "spaces" / "main"
+    space.parent.mkdir()
+    space.write_text(MAIN_SPACE)
+    space.chmod(0o600)
 
 
 PAGES = {
@@ -167,7 +174,7 @@ TASKS = [
 
 def build_wiki():
     for slug, text in PAGES.items():
-        path = WIKI / f"{slug}.md"
+        path = MAIN / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
@@ -186,8 +193,11 @@ def sign_in(base):
 def post(base, path, data):
     req = urllib.request.Request(base + path, data=json.dumps(data).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    with API.open(req) as r:
-        return json.loads(r.read() or b"null")
+    try:
+        with API.open(req) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"{path}: {e.code} {e.read().decode()}")
 
 
 def main():
@@ -202,37 +212,40 @@ def main():
     base = f"http://127.0.0.1:{srv.port}"
     sign_in(base)
 
-    ids = [post(base, "/api/tasks", t)["id"] for t in TASKS]
+    # A list of the main space, so that the tasks are everyone's and link to
+    # its pages.
+    home = post(base, "/api/tasks/lists", {"name": "home", "space": "main"})["ref"]
+    ids = [post(base, "/api/tasks", {"list": home, **t})["id"] for t in TASKS]
     post(base, f"/api/tasks/{ids[0]}/comments", {"text": "Hardware store has them on Saturday."})
     # A task inline on the page, as a chip.
-    shed = WIKI / "projects/garden-shed.md"
+    shed = MAIN / "projects/garden-shed.md"
     shed.write_text(shed.read_text().replace(
         "- Shelves now, or once the walls are stained?\n",
         f"- Shelves now, or once the walls are stained?\n\nNext: [[task:{ids[0][:8]}]]\n"))
     subprocess.run(["git", "commit", "-qm", "Next step", "--author", f"{USER} <{USER}@zone>", "--", str(shed)],
-                   cwd=WIKI, check=True)
+                   cwd=MAIN, check=True)
 
     # An assistant's run of work, for Changes: commits with the trailer every
     # assistant's write carries (Which assistant in docs/spec/mcp.md), in
     # USER's name as Zonewiki makes them, written by hand so that no assistant
     # has to be connected.
     def assistant_edit(slug, before, after, message, source=""):
-        path = WIKI / f"{slug}.md"
+        path = MAIN / f"{slug}.md"
         path.write_text(path.read_text().replace(before, after))
         trailers = "Assistant: Claude" + (f"\nSource: {source}" if source else "")
         subprocess.run(["git", "commit", "-qm", f"{message} (MCP)\n\n{trailers}", "--author", f"{USER} <{USER}@zone>",
                         "--", str(path)],
-                       cwd=WIKI, check=True)
+                       cwd=MAIN, check=True)
 
     assistant_edit("projects/garden-shed", "(warped).\n",
                    "(warped).\n- **Week 3**: roofer's quote: 480 € for the gutter, two weeks' lead time.\n",
-                   "Update projects/garden-shed: add the quote", source="the roofer's mail")
+                   "Update main/projects/garden-shed: add the quote", source="the roofer's mail")
     assistant_edit("reading-list", "*The Backyard Builder*\n",
                    "*The Backyard Builder*\n- *Braiding Sweetgrass*, Robin Wall Kimmerer\n",
-                   "Update reading-list: add Braiding Sweetgrass")
+                   "Update main/reading-list: add Braiding Sweetgrass")
     assistant_edit("garden/rain-barrel", "gravel bed.\n",
                    "gravel bed.\n\nThe shed's gutter feeds it: see the roofer's quote in the shed's log.\n",
-                   "Update garden/rain-barrel: link the gutter")
+                   "Update main/garden/rain-barrel: link the gutter")
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -247,21 +260,22 @@ def main():
             pg.wait_for_load_state("networkidle")
             pg.wait_for_timeout(300)
 
-        # 1. A page on a wide screen: contents left, links right.
+        # 1. A page on a wide screen: contents and links right.
         pg = page(1440, 900)
-        pg.goto("/page/projects/garden-shed")
+        pg.goto("/page/main/projects/garden-shed")
         settle(pg)
         pg.screenshot(path=OUT / "page.png")
 
-        # 2. The tasks' Open tab with Plan on: the board.
-        pg = page(1280, 820)
-        pg.goto("/tasks?view=open&group=day")
+        # 2. The tasks' Open tab with Plan on: the board, one task open beside it.
+        pg = page(1440, 900)
+        pg.goto(f"/tasks?view=open&group=day&task={ids[0]}")
         settle(pg)
+        pg.evaluate("scrollTo(0, 0)")
         pg.screenshot(path=OUT / "tasks.png")
 
         # 3. The editor with live preview, in dark mode.
         pg = page(1440, 820, scheme="dark")
-        pg.goto("/edit/recipes/sourdough")
+        pg.goto("/edit/main/recipes/sourdough")
         settle(pg)
         pg.screenshot(path=OUT / "editor.png")
 
@@ -276,7 +290,7 @@ def main():
         # as phones next to the desktop shots rather than as a wall of text;
         # at 2x the text stays sharp. The README shows it at PHONE_WIDTH.
         shots = []
-        for url in ("/page/projects/garden-shed", "/page/tasks"):
+        for url in ("/page/main/projects/garden-shed", "/tasks"):
             pg = page(390, 780, scale=2, is_mobile=True, has_touch=True)
             pg.goto(url)
             settle(pg)

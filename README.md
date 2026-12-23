@@ -26,9 +26,9 @@ You can connect your own AI assistant to it too: its home page says how.
 >
 > Zonewiki's code is written by AI coding agents, directed by one developer and held to a spec and to tests: [How Zonewiki is made](#how-zonewiki-is-made) says what that means for you.
 
-![A wiki page in Zonewiki: the page in the middle, its table of contents on the left, backlinks and linked tasks on the right](docs/screenshots/page.png)
+![A wiki page in Zonewiki: the page in the middle, its table of contents, backlinks and linked tasks on the right](docs/screenshots/page.png)
 
-![Tasks on the plan board: tasks grouped by the day they're planned for, Unplanned first, then Today, Tomorrow and the days ahead](docs/screenshots/tasks.png)
+![Tasks on the plan board: tasks grouped by the day they're planned for, Unplanned first, then Today, Tomorrow and the days ahead, and the chosen task's details beside them](docs/screenshots/tasks.png)
 
 ## Why Zonewiki
 
@@ -68,7 +68,7 @@ A wiki can also be public, to read or to edit.
 
 **Everywhere.** Keyboard shortcuts (`?` lists them), light and dark mode, and a phone layout you can install on the home screen.
 
-<p align="center"><img src="docs/screenshots/phone.png" width="640" alt="Zonewiki on a phone: a wiki page, and the Today view of Tasks"></p>
+<p align="center"><img src="docs/screenshots/phone.png" width="640" alt="Zonewiki on a phone: a wiki page, and all open tasks by day"></p>
 
 ## What Zonewiki is not
 
