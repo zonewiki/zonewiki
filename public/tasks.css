@@ -1288,6 +1288,8 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-edit-form .format-bar[hidden] { display: none; }
 .task-notes-empty { color: var(--muted); font-style: italic; }
 .task-notes-preview:focus { outline: none; }
+/* A click into it edits (js/tasknotes.js switchOnClick). */
+.task-edit-form:not(.task-reads) .task-notes-preview { cursor: text; }
 /* The preview's checkboxes are the card's, not the modal's field boxes. */
 .task-field .task-notes-preview input.task-list-item-checkbox { width: var(--mark); height: var(--mark); accent-color: var(--link); }
 /* Clearly not the text field: tinted, outlined in the accent colour, and

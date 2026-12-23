@@ -1016,7 +1016,7 @@ Under it, on Updates and in an embed there is no panel, only the dialog.
 The panel has the dialog's fields, comments and keys, and a task is edited in it.
 A double-click, Enter, Edit…, Tell… and 💬 lead into it (`showInPanel`): to the title, or the comment field for the last two; a second tap opens nothing over the page and brings up no keyboard.
 New opens the dialog at every width, and so does a task whose row isn't drawn.
-A description opens drawn, as its card has it, since a task is read more often than changed; **Edit** or F2 goes to the field.
+A description opens drawn, as its card has it, since a task is read more often than changed; **Edit**, F2 or a click into it goes to the field (Edit and Preview).
 Who only reads the task can type, tick, upload and save nothing there (A task you only read).
 
 It looks like a sheet to read: the title at 24px (on a touch screen too, whose fields and ⋯ are as high as a finger needs), a line for each field with its name before it (List, Start, Due, Importance, the others shown, Tags, Assignee), then the description and the comments.
@@ -1561,6 +1561,11 @@ It is tinted, outlined and labelled PREVIEW at its top (stays while it scrolls),
 Ticking a box in it ticks the item in the text, at the mark the server said that box is at, and records when and by whom, as on the card (`toggleCheckboxText` in `js/mdtext.js`, mirroring `mdtext.ToggleCheckbox`; local time; Checkbox index mapping in `docs/spec/editor.md`), so the preview shows the date chip; unticking takes the date out.
 The hidden field can't take the browser's undo; unticking undoes it.
 Edit goes back to the field, focused.
+**A click or tap into the preview** does the same, in the dialog and the panel (`switchOnClick` in `js/tasknotes.js`; the pointer is a text field's there), with the caret where the click was:
+at that place of the line clicked where the markdown has the line's words just as often as the preview shows them (`clickedPlace`), else at the text's end.
+A link, a checkbox, a button and a fold's title keep their own click, and a click with a modifier or another button, one that selects text (a drag, a double-click) and a scroll don't switch.
+A mouse's click waits 300 ms for a second one, as a double-click selects a word, and does nothing if the focus is elsewhere by then (`Esc`, another task); a tap switches at once.
+A task only read has no Edit, and a click does nothing there.
 The dialog always opens in Edit, the panel beside the list in Preview where there is a description.
 
 ### Where the HTML comes from

@@ -9,13 +9,37 @@ import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } fr
 import { taskTextPage } from './completion.js';
 import { showNotice } from './taskutil.js';
 
+// A click in the drawn description on one of these is theirs, no wish to edit.
+const OWN_CLICK = 'a, button, input, summary, label, audio, video, .enlargeable';
+// A mouse's click waits this long for a second one, which selects a word.
+const DOUBLE_MS = 300;
+
+// Where in text the click e into its drawing el was: found by the line of the
+// text node hit, as it stands in text just as often as in the drawing. The
+// text's end where it can't be told (an entity, a word a link's address has too).
+function clickedPlace(e, el, text) {
+  const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  const range = !pos && document.caretRangeFromPoint?.(e.clientX, e.clientY);   // Safari
+  const node = pos?.offsetNode || range?.startContainer, offset = pos ? pos.offset : range?.startOffset;
+  if (node?.nodeType !== Node.TEXT_NODE || !el.contains(node)) return text.length;
+  const before = node.data.slice(0, offset).split('\n').pop();
+  const line = before + node.data.slice(offset).split('\n')[0];
+  if (!line.trim()) return text.length;
+  const above = document.createRange();
+  above.selectNodeContents(el);
+  above.setEnd(node, offset - before.length);
+  const parts = text.split(line), nth = above.toString().split(line).length;
+  if (parts.length !== el.textContent.split(line).length) return text.length;
+  return parts.slice(0, nth).join(line).length + before.length;
+}
+
 export function initTaskNotes(app) {
 // The notes are edited as a page is (js/mdedit.js): the formatting bar
 // (shown while the field has the focus, tasks.css), completion, snippets,
 // lists, file paste and drop. Tab stays the key to the next field (it still
 // expands a snippet). Edit | Preview (or F2) switches the field for the
 // notes as the card will show them, in the field's place and at least as
-// tall; it opens in Edit.
+// tall; it opens in Edit. A click into the preview edits too (switchOnClick).
 // The field, as the markdown surface (js/surface-markdown.js) has it:
 // created further down, null where the app has no edit modal.
 let notesSurface = null;
@@ -79,14 +103,37 @@ function switchNotes(show) {
   if (notesBar) notesBar.hidden = show;
   notesModeBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.notesMode === 'preview') === show)));
 }
-function setNotesPreview(show, focus = true) {
+// at: where the caret goes in the field, else where it was.
+function setNotesPreview(show, focus = true, at = null) {
   if (!notesPreview) return;
   switchNotes(show);
   // Focus follows: the hidden field would drop it out of the modal, whose
   // keys (F2 back, Esc) then wouldn't reach it. Arrows scroll the preview.
   if (show) { notesPreview.innerHTML = ''; fetchNotesPreview(); if (focus) notesPreview.focus({ preventScroll: true }); }
-  else { fitNotes(); if (focus) notesSurface.focus(); }
+  else {
+    fitNotes();
+    if (at !== null) notesSurface.placeCaret(at);   // first: the focus scrolls to it
+    if (focus) notesSurface.focus();
+  }
 }
+// A click into the drawing edits the text there, as Edit does, but for one
+// with a job of its own or that selects. A mouse's waits for a second click,
+// and is off if by then the focus went elsewhere (Esc, another task); a tap's
+// doesn't: a phone shows its keyboard only for a focus in the tap itself.
+let clickWait = 0;
+function switchOnClick(e) {
+  clearTimeout(clickWait);
+  if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (app.lastOpening().reads || e.target.closest(OWN_CLICK)) return;
+  const mine = app.opening(), at = clickedPlace(e, notesPreview, notesSurface.getText());
+  const edit = () => { if (getSelection().isCollapsed) setNotesPreview(false, true, at); };
+  if (app.st.lastPointerType === 'touch') edit();
+  else clickWait = setTimeout(() => {
+    if (previewing() && app.opening() === mine && notesPreview.contains(document.activeElement)) edit();
+  }, DOUBLE_MS);
+}
+notesPreview?.addEventListener('click', switchOnClick);
+notesPreview?.addEventListener('mousedown', () => clearTimeout(clickWait));   // another press, which may become a drag
 // The description drawn as the form opens (one only read, and the panel's),
 // from the same HTML as its card's: kept per text and asked for once, so j/k
 // down a list asks for nothing again. Where its boxes are in the text is

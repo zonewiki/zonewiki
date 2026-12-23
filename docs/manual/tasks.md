@@ -197,6 +197,7 @@ In a narrower window a task opens in a dialog instead, and so does a new task ev
 A task has Title, Description, Tags, List, Due, Start and Importance.
 Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due** (another way to set the start date) and **+ Keep after done**.
 The description has the editor's formatting bar and **Edit** | **Preview** (`F2`).
+Where it is shown as the finished text, click into it to edit it there.
 **Save** (or `Ctrl+Enter`) saves; if two people edit the same task, only the fields you changed are saved.
 If a save fails, what you typed is still there, so you can try again.
 If you were signed out meanwhile, a notice says so: sign in in another tab, then click **Save** again.

@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, _new_page, box_of, list_page, make_list, settle, still, wait_until
+from conftest import PHONE, TABLET, _new_page, box_of, list_page, make_list, quick_touch, settle, still, wait_until
 from editor_driver import task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
@@ -2199,3 +2199,233 @@ def test_discard_looks_off_while_a_save_runs(page, tasks):
     expect(discard).to_have_css("cursor", "default")
     go()
     saved(page)
+
+
+# A click on the drawn description edits it (switchOnClick in
+# public/js/tasknotes.js), a mouse's once no second one can make it a double
+# click (DOUBLE_MS): what must not switch is looked at after that.
+SHED = """See [the shop](https://example.com/shop), then buy *some* long nails.
+
+- [ ] nails for the roof
+- [ ] nails
+
+![plan](/public/apple-touch-icon.png)
+
+Last words"""
+
+
+def drawn(scope):
+    return scope.locator("#task-edit-preview")
+
+
+def stays_drawn(page, scope):
+    page.wait_for_timeout(500)
+    expect(drawn(scope)).to_be_visible()
+    expect(task_notes(scope).locator).to_be_hidden()
+
+
+def click_after(page, scope, words, **kw):
+    """A click into the drawn description, right after words, the end of a
+    text of its own."""
+    at = drawn(scope).evaluate("""(el, words) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+            const i = walk.currentNode.data.indexOf(words);
+            if (i < 0) continue;
+            const r = document.createRange();
+            walk.currentNode.parentElement.scrollIntoView({ block: 'center' });
+            r.setStart(walk.currentNode, i); r.setEnd(walk.currentNode, i + words.length);
+            const box = r.getBoundingClientRect();
+            return [box.right - 1, box.top + box.height / 2];
+        }
+    }""", words)
+    page.mouse.click(*at, **kw)
+
+
+@pytest.fixture()
+def shed(page):
+    """A task with links, boxes and an image in its description, in the panel."""
+    page.request.post("/login")
+    made = new(page, "Shed", description=SHED)
+    page.goto("/tasks")
+    pick(page, "Shed")
+    expect(drawn(panel(page)).get_by_role("checkbox")).to_have_count(2)
+    return made
+
+
+def test_a_click_into_the_drawn_description_edits_it_there(page, shed):
+    p = panel(page)
+    expect(drawn(p)).to_have_css("cursor", "text")
+    click_after(page, p, "long")
+    notes = task_notes(p)
+    expect(notes.locator).to_be_focused()
+    expect(drawn(p)).to_be_hidden()
+    expect(p.get_by_role("button", name="Edit", exact=True)).to_have_attribute("aria-pressed", "true")
+    saved(page)                                  # nothing is changed yet
+    page.keyboard.type("er")
+    notes.expect_text(SHED.replace("long", "longer"))
+    unsaved(page)
+    p.get_by_role("button", name="Preview", exact=True).click()
+    expect(drawn(p)).to_contain_text("longer nails")
+    click_after(page, p, "Last words")
+    expect(notes.locator).to_be_focused()
+    page.keyboard.press("Control+s")
+    saved(page)
+    assert stored(page, shed["id"])["description"] == SHED.replace("long", "longer")
+    page.keyboard.press("Escape")
+    expect(row(page, "Shed")).to_have_class(re.compile("task-selected"))
+    expect(notes.locator).not_to_be_focused()
+
+
+@pytest.mark.parametrize("words, before", [("some", "See [the shop](https://example.com/shop), then buy *some"), ("nails for", "- [ ] nails for"),
+                                           ("a & b", "")], ids=["in bold", "said twice", "not told"])
+def test_the_caret_is_where_the_click_was_or_at_the_end(page, wiki, words, before):
+    """At the end where the text drawn isn't found as it stands in the markdown."""
+    text = SHED + "\n\na &amp; b"
+    new(page, "Shed", description=text)
+    page.goto("/tasks")
+    pick(page, "Shed")
+    p = panel(page)
+    expect(drawn(p)).to_contain_text("a & b")
+    click_after(page, p, words)
+    notes = task_notes(p)
+    expect(notes.locator).to_be_focused()
+    line = text[:notes.caret()].split("\n")[-1]
+    assert line == before if before else notes.caret() == len(text)
+
+
+def test_a_click_with_a_job_of_its_own_doesnt_edit(page, shed):
+    p = panel(page)
+    box = drawn(p).get_by_role("checkbox").first
+    box.click()
+    expect(box).to_be_checked()
+    stays_drawn(page, p)
+    p.get_by_role("button", name="Discard").click()
+    expect(box).not_to_be_checked()
+    page.evaluate("addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault(); })")
+    drawn(p).locator("a").click()
+    stays_drawn(page, p)
+    for key in ("Control", "Shift", "Alt"):
+        page.keyboard.down(key)
+        click_after(page, p, "Last")
+        page.keyboard.up(key)
+        stays_drawn(page, p)
+        page.evaluate("getSelection().removeAllRanges()")
+    for button in ("right", "middle"):
+        click_after(page, p, "Last", button=button)
+        stays_drawn(page, p)
+
+
+def test_selecting_the_drawn_description_doesnt_edit(page, shed):
+    """A double click's word and a drag's words stay selected; a click takes
+    the selection away and edits."""
+    p = panel(page)
+    selected = lambda: page.evaluate("getSelection().toString().trim()")  # noqa: E731
+    last = drawn(p).get_by_text("Last words")
+    box = box_of(last)
+    page.mouse.dblclick(box["x"] + 8, box["y"] + 8)
+    assert selected() == "Last"
+    stays_drawn(page, p)
+    assert selected() == "Last"
+    y = box["y"] + box["height"] / 2
+    page.mouse.click(box["x"] + 60, y)
+    page.mouse.move(box["x"] + 1, y)
+    page.mouse.down()
+    page.wait_for_timeout(400)            # the press is held past the wait of the click before it
+    page.mouse.move(box["x"] + 30, y, steps=4)
+    page.mouse.up()
+    assert selected()
+    stays_drawn(page, p)
+    assert selected()
+    click_after(page, p, "nails for")
+    expect(task_notes(p).locator).to_be_focused()
+
+
+def test_a_click_left_at_once_doesnt_take_the_keys_back(page, shed):
+    """Esc, or another task, before the click became an edit."""
+    new(page, "Other", description="About it")
+    page.reload()
+    pick(page, "Shed")
+    p = panel(page)
+    expect(drawn(p)).to_contain_text("Last words")
+    click_after(page, p, "Last words")
+    page.keyboard.press("Escape")
+    stays_drawn(page, p)
+    click_after(page, p, "Last words")
+    pick(page, "Other")
+    shows(page, "Other")
+    stays_drawn(page, p)
+
+
+def test_a_click_edits_no_description_only_read(page, wiki, monkeypatch):
+    paint_only_read(page, monkeypatch, "Two coats")
+    p = panel(page)
+    expect(drawn(p)).to_have_css("cursor", "auto")
+    click_after(page, p, "Two coats")
+    stays_drawn(page, p)
+    page.keyboard.press("Escape")
+    modal = in_dialog(page, "Paint")
+    click_after(page, modal, "Two coats")
+    stays_drawn(page, modal)
+
+
+def test_a_click_into_the_dialogs_preview_edits_it(page, shed):
+    modal = in_dialog(page, "Shed")
+    modal.get_by_role("button", name="Preview", exact=True).click()
+    expect(drawn(modal)).to_contain_text("Last words")
+    click_after(page, modal, "nails for")
+    notes = task_notes(modal)
+    expect(notes.locator).to_be_focused()
+    page.keyboard.type(" all")
+    notes.expect_text(SHED.replace("nails for", "nails for all"))
+
+
+def test_a_click_on_an_image_that_opens_nothing_edits(page, shed):
+    """An image is enlarged from its card, not from this drawing."""
+    p = panel(page)
+    drawn(p).get_by_role("img", name="plan").click()
+    expect(task_notes(p).locator).to_be_focused()
+    assert task_notes(p).caret() == len(SHED)
+
+
+def test_a_click_edits_while_a_save_runs(page, shed):
+    go = held_save(page, lambda route: route.continue_())
+    p = panel(page)
+    p.locator("#task-edit-title").fill("Shed, painted")
+    p.get_by_role("button", name="Save", exact=True).click()
+    expect(p.get_by_role("button", name="Discard")).to_be_disabled()
+    click_after(page, p, "Last words")
+    notes = task_notes(p)
+    expect(notes.locator).to_be_focused()
+    page.keyboard.type(" typed")
+    go()
+    expect(p.get_by_role("button", name="Discard")).to_be_enabled()
+    notes.expect_text(SHED + " typed")
+    expect(notes.locator).to_be_focused()
+    page.keyboard.press("Control+s")
+    saved(page)
+    assert stored(page, shed["id"])["description"] == SHED + " typed"
+
+
+def test_a_tap_edits_the_description_and_a_scroll_doesnt(new_page, wiki):
+    page = new_page(viewport={"width": 1440, "height": 800}, has_touch=True)
+    new(page, "Shed", description="\n\n".join(f"Line {n}" for n in range(80)))
+    page.goto("/tasks")
+    row(page, "Shed").locator(".task-title").tap()
+    p = panel(page)
+    line = drawn(p).get_by_text("Line 5", exact=True)
+    box = box_of(line)
+    x, y = box["x"] + 10, box["y"] + 5
+    cdp = page.context.new_cdp_session(page)
+    quick_touch(page, cdp, (x, y), (x, y - 30))
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - 90}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    wait_until(page, lambda: p.evaluate("el => el.scrollTop") > 0)
+    stays_drawn(page, p)
+    line = drawn(p).get_by_text("Line 9", exact=True)
+    line.tap()
+    notes = task_notes(p)
+    expect(notes.locator).to_be_focused()
+    spot = notes.caret_spot()
+    assert spot.before + spot.after == "Line 9"
+    expect(notes.locator).to_be_in_viewport()
