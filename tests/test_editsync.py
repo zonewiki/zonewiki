@@ -2826,7 +2826,8 @@ def test_staying_after_the_copies_wait_changes_nothing(ends):
     copy kept, no mark, copies still written, the button as it was, and the
     wait's own end signs no one out after. The next press asks before
     anything is sent; told to leave, it asks no second time, and the
-    browser's own question is held off for that one leaving."""
+    browser's own question is held off for that one leaving. Shown again
+    after it, the page asks at each Sign out."""
     got = editsync_run("""
       const h = {};
       const st = fakeStorage();
@@ -2869,6 +2870,10 @@ def test_staying_after_the_copies_wait_changes_nothing(ends):
       await limit();
       out.left = state();
       out.browserAsks = [leaving(), leaving()];
+      // A browser that sends no beforeunload (iOS), the page shown again after.
+      const shown = () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+      shown(); press(); shown(); press();
+      out.shownAgain = asked;
       return out;
     """.replace("ENDS", repr(ends)))
     copy = "zone-copy|alice|main%2Fp|a"
@@ -2879,6 +2884,7 @@ def test_staying_after_the_copies_wait_changes_nothing(ends):
     assert got["left"]["keys"] == ["zone-copy-signedout|alice"]
     assert (got["left"]["posts"], got["left"]["submitted"], got["left"]["asked"]) == (2, 1, 3)
     assert got["browserAsks"] == [False, True]
+    assert got["shownAgain"] == 5
 
 
 def test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage():

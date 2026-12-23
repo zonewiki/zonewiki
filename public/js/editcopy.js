@@ -298,6 +298,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
     const form = e.target;
     if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
     if (signingOut) { e.preventDefault(); signingOut.finish(); return; }
+    leaving = false;   // a leaving that sent no beforeunload (iOS), the page shown again since
     const asked = unsaved();
     if (asked && stays()) { e.preventDefault(); return; }
     const waiting = pageCopies();
