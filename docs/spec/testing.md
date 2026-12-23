@@ -22,6 +22,9 @@ plus helpers that modules import from `tests.conftest`: `HOST`,
 `backlinks` and `task_backlinks` (a page's link sections).
 The browser tests' `wiki` fixture builds on `git_wiki_dir`.
 
+`tests/asked.py` asks a whole table of probes in one test: `ask_all` gives each a wiki no probe before it changed (a new one after a probe that wrote a file) and names every probe that failed.
+A module that uses it says in an `AskedWiki` of its own what the wiki is, what no probe may change and what the probes are aimed at.
+
 ### The server under test
 
 `tests/goserver.py`: the binary is built once per run (`go build` in `go/`, by pytest's first process, which hands the path to the xdist workers in `ZONE_TEST_BINARY`).
@@ -144,7 +147,7 @@ CI leaves out those that read the source and say how it is written: `./run.sh te
 |------|----------|---------------|
 | `test_every_route_is_covered` (`tests/test_places.py`) | Every route Zonewiki registers is probed for leaks of another user's private page and tasks, or exempt | Add a probe to `READS` or `WRITES` (or, with a reason, to `EXEMPT`) |
 | `test_every_tool_is_covered` (`tests/test_places.py`) | Every MCP tool is probed the same way | Add a probe to `MCP_READS` or `MCP_WRITES` |
-| `tests/test_places.py` | Those probes, asked of every place in `PLACES` as each of its outsiders: a user's private place as an editor, a group's folder and a made space (the probes that have to do with pages and files, aimed at it) as an editor and an admin outside it, the made space listed as the same (its title on `/spaces` in Listed spaces, or an admin's Other spaces, alone, and in no other answer), the made space closed as the same, a member of it among them, and its writes as who may reopen it too (`closed_to`: nobody changes a closed space through any door), the made space with a user who reads it (`closed`: they change nothing of it through any door) and one who reads it and writes through a group (`writes_too`: never refused as one who reads it alone), and the main space narrowed and off as an editor and an admin outside it | Nothing to add for a place: each takes the tables' probes; fix the leak. The four tests of an outsider ask a place's whole table in one test, each probe of a wiki no probe before it changed (`ask_all`), and name every probe that failed. A further kind of place is one more `Place` there |
+| `tests/test_places.py` | Those probes, asked of every place in `PLACES` as each of its outsiders: a user's private place as an editor, a group's folder and a made space (the probes that have to do with pages and files, aimed at it) as an editor and an admin outside it, the made space listed as the same (its title on `/spaces` in Listed spaces, or an admin's Other spaces, alone, and in no other answer), the made space closed as the same, a member of it among them, and its writes as who may reopen it too (`closed_to`: nobody changes a closed space through any door), the made space with a user who reads it (`closed`: they change nothing of it through any door) and one who reads it and writes through a group (`writes_too`: never refused as one who reads it alone), and the main space narrowed and off as an editor and an admin outside it | Nothing to add for a place: each takes the tables' probes; fix the leak. The four tests of an outsider ask a place's whole table in one test (`ask_all`, Fixtures and helpers). A further kind of place is one more `Place` there |
 | `tests/test_group_lists.py` | A group's list leaks nothing to non-members on the routes that show or write tasks and lists | No completeness check: add a probe to `READS`/`WRITES` for a new task or list route by hand |
 | `tests/test_narrowed.py` | The MCP probes of the two modules above, asked by the owner through a connection without the place, answer as to a stranger | Fix the door that asks a name instead of the asker (`go/internal/access/access.go`, `go/internal/access/membership.go`) |
 | `test_every_write_route_is_probed` (`tests/test_roles.py`) | Every write route is refused to a viewer with nothing changed or committed, and changes nothing of the main space for a user who reads it through `everyone:reads` (nor is one who also writes there through a group refused as one who reads it alone) | Add it to `WRITES` (or `EXEMPT`); a viewer's write goes in `viewerWrites` |
@@ -483,6 +486,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_config.py` | users.md | The settings file through the server: reloads, a broken file, kept out of git |
 | `tests/test_env_example.py` | deployment.md | Guard (above) |
 | `tests/test_e2e_harness.py` | testing.md | Guard (above) |
+| `tests/test_asked.py` | testing.md | `ask_all`: what it names when probes fail, when it asks the rest of a new wiki |
 | `tests/test_client_harness.py` | testing.md | The API tests' client: an answer that never comes says whether the server still runs and how its log ends |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
