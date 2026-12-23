@@ -19,9 +19,7 @@ import (
 // there is one; else the admin's link on the address their request came in
 // on (https when a proxy says so), and a sign-up mail's the path alone.
 func TestLinkAddresses(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin // who makes links
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n") // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string

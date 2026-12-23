@@ -545,6 +545,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceadopt.go adoptNotNamed":             1, // the format file's word that the wiki is not named yet
 	"internal/spaces/naming.go nameAtReload":                  1, // the format file asked before the naming writes it (store.NotNamedYet), as NamingRefused does
 	"internal/spaces/naming.go nameWiki":                      2,
+	"internal/spaces/settingsedit.go WhileAdmin":              2,
 	"internal/spaces/settingsedit.go changeSettings":          1,
 	"internal/spaces/settingsedit.go reloadSettings":          2, // BetweenRequests: the stores read again (store.tookSettings rescans)
 	"internal/spaces/settingsedit.go saveConfig":              3,
@@ -628,6 +629,7 @@ var storageReadsStay = map[string]string{
 	"internal/pages/cuttemps.go SweepAtStart":                 "an age sweep at start: what a stopped write left, by its age",
 	"internal/pages/cuttemps.go cutPacks":                     "an age sweep at start: what a stopped write left, by its age",
 	"internal/wiki/imports.go SweepImports":                   "a waiting import in .zone/imports: local under every store, its age the folder's own",
+	"internal/spaces/settingsedit.go WhileAdmin":              "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go changeSettings":          zoneSettingsFirstRead,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          zoneOwnFile,
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             zoneOwnFile,

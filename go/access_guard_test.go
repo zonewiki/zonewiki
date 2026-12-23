@@ -258,6 +258,34 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 		"Read them through SettingsUnder alone.")
 }
 
+// An admin route changes something only while its asker is still an admin
+// (Server.adminChange, Spaces.WhileAdmin): adminOnly asks before the body
+// is read. So what writes the settings, the links and the removed users
+// without that question is called in web where it is listed, each with why
+// it needs none, and a new admin route goes the asked way.
+func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
+	today := map[string]int{
+		"internal/web/admin.go Server.userRemoveRoute":   3, // NoteRemoved in adminChange's edit; RevokeLink and RevokeGrantsOf follow a removal made
+		"internal/web/assistant.go Server.setToken":      1, // a user's own MCP token
+		"internal/web/email.go Server.emailConfirmRoute": 1, // a user's own address, by its mailed link
+		"internal/web/email.go Server.emailRoute":        1, // a user's own address
+		"internal/web/linksweb.go Server.linkRoute":      1, // in WhileAdmin
+		"internal/web/linksweb.go Server.revokeRoute":    1, // in WhileAdmin
+		"internal/web/password.go Server.passwordRoute":  1, // a user's own password
+		"internal/web/setup.go Server.setLogin":          2, // the first user: there is no admin yet
+	}
+	s, found := readSource(t), map[string][]string{}
+	for where, at := range s.outside(nil, func(n ast.Node) bool {
+		return s.of(n, "Spaces", "ChangeSettings", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrantsOf")
+	}) {
+		if strings.HasPrefix(where, "internal/web/") {
+			found[where] = at
+		}
+	}
+	holdTo(t, nil, found, today, "writes what an admin changes without asking whether they still are one",
+		"In an admin route change the settings with adminChange, and anything else in Spaces.WhileAdmin.")
+}
+
 // readsBothSets: the functions that read the settings in effect (Settings)
 // beside the set their asker is put under (SettingsUnder), each for its
 // reason, with the number of its reads of Settings. clonesStore: the setting

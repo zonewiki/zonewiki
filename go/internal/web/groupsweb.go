@@ -338,11 +338,10 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
-	if err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) { sv.refuseGroups(w, r, err, "", "") }, func(f *settingsfile.File) error {
 		spaces.SetIncludes(f, group, includes)
 		return nil
-	}); err != nil {
-		sv.refuseGroups(w, r, err, "", "")
+	}) {
 		return
 	}
 	// Who left it, by name.

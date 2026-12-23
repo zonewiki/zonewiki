@@ -201,11 +201,11 @@ func (sv *Server) emailPage(w http.ResponseWriter, r *http.Request) {
 // cleanEmail: an address as it is kept: lowercase, as the settings file's.
 func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// setPending writes name's address to confirm into the settings file
-// (email "": none at all), taking the confirmed one out: what a user's
-// mail goes to is never an address they replaced.
-func (sv *Server) setPending(by, name, email string) error {
-	return sv.wk.Spaces.ChangeSettings(by, func(f *settingsfile.File) error {
+// setPending: the edit that writes name's address to confirm into the
+// settings file (email "": none at all), taking the confirmed one out: what
+// a user's mail goes to is never an address they replaced.
+func setPending(name, email string) func(f *settingsfile.File) error {
+	return func(f *settingsfile.File) error {
 		if f.User(name) == nil {
 			return errors.New("there is no user " + name + " any more.")
 		}
@@ -216,7 +216,7 @@ func (sv *Server) setPending(by, name, email string) error {
 			f.Set(name, "email-pending", email)
 		}
 		return nil
-	})
+	}
 }
 
 // emailRoute: POST /email: the address (email) and the password they have
@@ -251,7 +251,7 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, notificationsHref+"?done=same", http.StatusSeeOther)
 		return
 	}
-	if err := sv.setPending(u.Name, u.Name, email); err != nil {
+	if err := sv.wk.Spaces.ChangeSettings(u.Name, setPending(u.Name, email)); err != nil {
 		sv.showEmail(w, r, http.StatusConflict, u, "", sv.withoutDataPath(err))
 		return
 	}
@@ -380,8 +380,7 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 		sv.afterChange(w, r, "", u.Name) // as it is
 		return
 	}
-	if err := sv.setPending(userOf(r).Name, u.Name, email); err != nil {
-		sv.refuseChange(w, r, err)
+	if !sv.adminChange(w, r, sv.refuseChange, setPending(u.Name, email)) {
 		return
 	}
 	done := "email-removed"

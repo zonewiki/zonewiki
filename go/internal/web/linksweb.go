@@ -64,9 +64,14 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 			"try again later.", spaces.LinksPerHour))
 		return
 	}
-	token, err := sv.wk.Spaces.MakeLink(sv.wk.Store.LatestSettings(), kind, name, role, userOf(r).Name)
-	if err != nil {
+	var token string
+	err := sv.wk.Spaces.WhileAdmin(userOf(r), func() (err error) {
+		token, err = sv.wk.Spaces.MakeLink(sv.wk.Store.LatestSettings(), kind, name, role, userOf(r).Name)
+		return err
+	})
+	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
 		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.withoutDataPath(err))
+	}, err) {
 		return
 	}
 	v := sv.usersData(r)
@@ -77,9 +82,12 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
 func (sv *Server) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	found, err := sv.wk.Spaces.RevokeLink(name)
-	if err != nil {
-		serverError(w, r, err)
+	found := false
+	err := sv.wk.Spaces.WhileAdmin(userOf(r), func() (err error) {
+		found, err = sv.wk.Spaces.RevokeLink(name)
+		return err
+	})
+	if !sv.adminMade(w, r, serverError, err) {
 		return
 	}
 	if !found {

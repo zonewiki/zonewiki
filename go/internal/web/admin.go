@@ -13,6 +13,7 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -55,7 +56,9 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 
 // adminOnly: the route answers admins only, under the settings in effect
 // and a change waiting too (AdminWrites: one demoted is refused at once);
-// anyone else gets a 404, as for a page that isn't there.
+// anyone else gets a 404, as for a page that isn't there. What the route
+// changes is asked again as it is made (adminChange, adminMade): the
+// request's body is read after this.
 func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !sv.wk.Access.AdminWrites(userOf(r)) {
@@ -64,6 +67,32 @@ func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// refusing: how a route answers a change that wasn't made.
+type refusing func(w http.ResponseWriter, r *http.Request, err error)
+
+// adminChange: every admin route's change of the settings file, made only
+// while the asker is an admin still (ChangeAsAdmin). false: it wasn't made,
+// and the answer is given (adminMade).
+func (sv *Server) adminChange(w http.ResponseWriter, r *http.Request, refuse refusing, edit func(f *settingsfile.File) error) bool {
+	return sv.adminMade(w, r, refuse, sv.wk.Spaces.ChangeAsAdmin(userOf(r), edit))
+}
+
+// adminMade: an admin's change was made (err nil). Where it wasn't it
+// answers: with adminOnly's 404 if the asker is no admin any more, also
+// where that came between the change's look and its write, else as refuse
+// says.
+func (sv *Server) adminMade(w http.ResponseWriter, r *http.Request, refuse refusing, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, refusal.ErrNotFound) || !sv.wk.Access.AdminWrites(userOf(r)):
+		http.NotFound(w, r)
+	default:
+		refuse(w, r, err)
+	}
+	return false
 }
 
 // usersView: the Users tab (users.html).
@@ -274,12 +303,10 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		spaces.SetUserRole(f, u.Name, role)
 		return nil
-	})
-	if err != nil {
-		sv.refuseChange(w, r, err)
+	}) {
 		return
 	}
 	sv.afterChange(w, r, "role", u.Name)
@@ -299,11 +326,10 @@ func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, err)
 		return
 	}
-	if err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		spaces.SetGroups(f, u.Name, groups)
 		return nil
-	}); err != nil {
-		sv.refuseChange(w, r, err)
+	}) {
 		return
 	}
 	sv.afterChange(w, r, "groups", u.Name)
@@ -320,12 +346,10 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoDisablingSelf))
 		return
 	}
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		spaces.SetUserDisabled(f, u.Name, disable)
 		return nil
-	})
-	if err != nil {
-		sv.refuseChange(w, r, err)
+	}) {
 		return
 	}
 	done := filepath.Base(r.URL.Path)
@@ -348,26 +372,23 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
 		return
 	}
-	// Noted first, so no stranger signs up as them; a name that can't be
-	// noted isn't removed.
-	if err := sv.wk.Spaces.NoteRemoved(u.Name); err != nil {
-		oplog.Logf("noting %s removed: %v", u.Name, err)
-		sv.refuseChange(w, r, wiki.RemovalNotNoted(u.Name, err))
-		return
-	}
 	done := "remove"
 	if held, err := sv.privateFolders(r); err != nil {
 		done = removedUnread
 	} else if held[sv.wk.Store.Layout().UserFolder(u.Name)] {
 		done = removedKept
 	}
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
+		// Noted first, so no stranger signs up as them; a name that can't be
+		// noted isn't removed.
+		if err := sv.wk.Spaces.NoteRemoved(u.Name); err != nil {
+			oplog.Logf("noting %s removed: %v", u.Name, err)
+			return wiki.RemovalNotNoted(u.Name, err)
+		}
 		spaces.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
 		return nil
-	})
-	if err != nil {
-		sv.refuseChange(w, r, err)
+	}) {
 		return
 	}
 	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
@@ -462,16 +483,16 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), name)
+	}, func(f *settingsfile.File) error {
 		if name == "" {
 			f.Unset("", "timezone")
 		} else {
 			f.Set("", "timezone", name)
 		}
 		return nil
-	})
-	if err != nil {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), name)
+	}) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=timezone", http.StatusSeeOther)
@@ -482,16 +503,16 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 // default, unsets it).
 func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("listed") == "yes"
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
+	}, func(f *settingsfile.File) error {
 		if on {
 			f.Unset("", "listed-spaces")
 		} else {
 			f.Set("", "listed-spaces", "no")
 		}
 		return nil
-	})
-	if err != nil {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
+	}) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)
@@ -507,16 +528,16 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showAdminWiki(w, r, http.StatusBadRequest, "", "That isn't an editor: choose visual or markdown.", "")
 		return
 	}
-	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
+	}, func(f *settingsfile.File) error {
 		if editor == people.EditorVisual {
 			f.Set("", "editor", editor)
 		} else {
 			f.Unset("", "editor")
 		}
 		return nil
-	})
-	if err != nil {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
+	}) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=editor", http.StatusSeeOther)

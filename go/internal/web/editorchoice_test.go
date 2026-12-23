@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -181,7 +182,7 @@ func TestEditorChoiceIsRefusedToWhoKeepsNone(t *testing.T) {
 // another value is refused with the file as it was.
 func TestEditorDefaultIsTheSettingsLine(t *testing.T) {
 	wk, _, path := editorChoiceWiki(t, "")
-	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "role", people.RoleAdmin) })() // in the file: the change asks it too
 	sv := web(wk)
 	post := func(editor string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/admin/wiki/editor", strings.NewReader(url.Values{"editor": {editor}}.Encode()))

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
@@ -274,6 +275,52 @@ func LeftGroup(before, now *people.Settings, group string) []string {
 // too). The log names user as who made it.
 func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
 	return sps.changeSettings(user, nil, edit)
+}
+
+// ChangeAsAdmin: ChangeSettings by an admin, asked once more as the change
+// is made whether user still is one (stillAdmin): a request's body may come
+// slowly, and who was disabled, removed or demoted meanwhile changes
+// nothing (ErrNotFound). Asked of the file as read for the edit, and it is
+// written only while it is still that file (saveConfig, under the settings
+// lock), so no change in between is passed over.
+func (sps *Spaces) ChangeAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
+	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+		if err := sps.stillAdmin(user, f.Read); err != nil {
+			return err
+		}
+		return edit(f)
+	})
+}
+
+// WhileAdmin does what an admin does beside the settings file (an invite or
+// a reset link made or revoked), user asked as ChangeAsAdmin asks and the
+// settings lock held until it is done, so they are an admin all the while.
+// do takes no settings lock itself.
+func (sps *Spaces) WhileAdmin(user access.Asker, do func() error) error {
+	h, err := sps.LockSettings()
+	if err != nil {
+		return err
+	}
+	defer h.Unlock()
+	text, _, err := h.Text()
+	if err != nil {
+		return err
+	}
+	if err := sps.stillAdmin(user, text); err != nil {
+		return err
+	}
+	return do()
+}
+
+// stillAdmin: ErrNotFound unless user is an admin by every set there is:
+// those AdminWrites asks, and those of the settings file's text, which may
+// hold a change not yet in effect (one with an error counts for nothing, as
+// everywhere: settingsBefore).
+func (sps *Spaces) stillAdmin(user access.Asker, text string) error {
+	if s, known := sps.settingsBefore(text); !known || !s.IsAdmin(user.Name) || !sps.AdminWrites(user) {
+		return refusal.ErrNotFound
+	}
+	return nil
 }
 
 // changeSettings: ChangeSettings, renamed saying which groups the change
