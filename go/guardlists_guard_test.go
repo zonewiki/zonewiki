@@ -2,10 +2,13 @@ package main
 
 import (
 	"go/build"
+	"go/parser"
+	"go/token"
 	"maps"
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -79,11 +82,10 @@ var heldUnnamed = map[string]string{
 
 // TestTheGuardsListsNameEveryFolder: every folder of go/ but package
 // main's (go/internal/'s, and one made beside it: go/cmd/x) is in
-// heldFolders or heldFoldersNot and in
-// importFolders (layerImportRules' rows) or importFoldersNot, never in
-// both; every folder of heldFolders is a package of held() or in
+// heldFolders or heldFoldersNot, never in both; every folder of heldFolders is a package of held() or in
 // heldUnnamed; every messages*.go of those folders is one of catalogFiles';
-// and every entry of the Not lists is a folder that is there.
+// and every entry of heldFoldersNot is a folder that is there. (That every
+// folder has its place among the layers, TestImportsGoDown holds.)
 func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 	var dirs []string
 	for _, dir := range goFolders(t) {
@@ -94,25 +96,19 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 	if len(dirs) < 30 {
 		t.Fatalf("only %d folders of go/ found: the guard would pass whatever the lists leave out", len(dirs))
 	}
-	for _, l := range []struct {
-		name string
-		read []string
-		not  map[string]string
-	}{{"heldFolders", heldFolders, heldFoldersNot}, {"importFolders", importFolders(), importFoldersNot}} {
-		for _, dir := range dirs {
-			_, out := l.not[dir]
-			switch in := slices.Contains(l.read, dir); {
-			case !in && !out:
-				t.Errorf("%s is neither in %s nor in %sNot: the guards that read %s would pass its code unread. Add it to %s, or say in %sNot why they needn't read it.",
-					dir, l.name, l.name, l.name, l.name, l.name)
-			case in && out:
-				t.Errorf("%s is in both %s and %sNot: take it out of %sNot.", dir, l.name, l.name, l.name)
-			}
+	for _, dir := range dirs {
+		_, out := heldFoldersNot[dir]
+		switch in := slices.Contains(heldFolders, dir); {
+		case !in && !out:
+			t.Errorf("%s is neither in heldFolders nor in heldFoldersNot: the guards that read heldFolders would pass its code unread. "+
+				"Add it to heldFolders, or say in heldFoldersNot why they needn't read it.", dir)
+		case in && out:
+			t.Errorf("%s is in both heldFolders and heldFoldersNot: take it out of heldFoldersNot.", dir)
 		}
-		for _, dir := range slices.Sorted(maps.Keys(l.not)) {
-			if !slices.Contains(dirs, dir) {
-				t.Errorf("%sNot names %s, which isn't a folder of go/ with Go files: take it out.", l.name, dir)
-			}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(heldFoldersNot)) {
+		if !slices.Contains(dirs, dir) {
+			t.Errorf("heldFoldersNot names %s, which isn't a folder of go/ with Go files: take it out.", dir)
 		}
 	}
 
@@ -218,6 +214,42 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 			t.Errorf("heldFoldersNotReach lists %s, which isn't on heldFoldersNot: take it out.", k)
 		}
 	}
+}
+
+// importsReach: whether the package path imports target, itself or
+// through any package of Zonewiki it imports (its tests aside), so a
+// test may not import a package that sits on top of target.
+func importsReach(t *testing.T, path, target string) bool {
+	t.Helper()
+	seen := map[string]bool{}
+	var reach func(p string) bool
+	reach = func(p string) bool {
+		if seen[p] || !strings.HasPrefix(p, "zonewiki/") {
+			return false
+		}
+		seen[p] = true
+		names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(p, "zonewiki/"), "*.go"))
+		if len(names) == 0 {
+			t.Fatalf("no Go files for %s: whether it imports %s can't be told", p, target)
+		}
+		for _, name := range names {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, im := range f.Imports {
+				q, _ := strconv.Unquote(im.Path.Value)
+				if q == target || reach(q) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return reach(path)
 }
 
 // unbuiltStandIns: by folder, the files go build leaves out on Linux, where

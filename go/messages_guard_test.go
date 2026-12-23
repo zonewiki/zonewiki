@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/tasksyntax"
@@ -494,4 +497,47 @@ func packageFiles(s *source) map[string]*ast.File {
 		}
 	}
 	return files
+}
+
+// namedWikiXAbove: the names the files of the web, the tools (mcp) and
+// main, their tests too, write as wiki.X (the package, not a local of that
+// name). For the guards that hold what the wiki forwards to the layers
+// above (the catalog's forwards) to what they read.
+func namedWikiXAbove(t *testing.T) map[string]bool {
+	t.Helper()
+	fset := token.NewFileSet()
+	mains, _ := filepath.Glob("*.go")
+	web, _ := filepath.Glob("internal/web/*.go")
+	mcp, _ := filepath.Glob("internal/mcp/*.go")
+	if len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
+		t.Fatal("no files in go/, internal/web or internal/mcp: the guard would pass whatever the wiki forwards")
+	}
+	used := map[string]bool{}
+	for _, name := range slices.Concat(mains, web, mcp) {
+		g, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		local := ""
+		for _, im := range g.Imports {
+			if path, _ := strconv.Unquote(im.Path.Value); path == "zonewiki/internal/wiki" {
+				local = "wiki"
+				if im.Name != nil {
+					local = im.Name.Name
+				}
+			}
+		}
+		ast.Inspect(g, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && local != "" {
+				if x, ok := sel.X.(*ast.Ident); ok && x.Name == local && x.Obj == nil { // the package, not a local of that name (go/parser resolves locals, not imports)
+					used[sel.Sel.Name] = true
+				}
+			}
+			return true
+		})
+	}
+	if len(used) == 0 {
+		t.Fatal("no file of the web, the tools or main names wiki.X: the guard would pass whatever the wiki forwards")
+	}
+	return used
 }

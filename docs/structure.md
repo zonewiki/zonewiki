@@ -41,8 +41,8 @@ short (TestReadFirstDocsStaySmall).
 Package main and the packages under it in go/internal/. From the bottom:
 pure code without Zonewiki's state (the leaf packages), the markdown
 renderer and the semantic index, the wiki, the assistants' tools and the
-web. Each imports of Zonewiki only what its list in
-go/layers_guard_test.go says, and only the web serves HTTP.
+web. Each imports of Zonewiki only what is below it
+(go/layers_guard_test.go), and only the web serves HTTP.
 
 - **package main** (go/*.go): the flags, the order of the start, the usage
   and the table of commands (main.go); each command in its file:

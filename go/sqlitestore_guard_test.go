@@ -53,11 +53,9 @@ var sqliteMainMayImport = map[string]bool{
 }
 
 // sqliteMayImport: whether the store's file path may import p of
-// Zonewiki: the store itself, or what storageLayerImports names for its
-// folder (a test also storageLayerTestImports').
+// Zonewiki: what its row of layers lists.
 func sqliteMayImport(path, p string) bool {
-	return p == "zonewiki/"+sqliteStoreFolder || storageLayerImports[sqliteStoreFolder][p] != "" ||
-		strings.HasSuffix(path, "_test.go") && storageLayerTestImports[sqliteStoreFolder][p] != ""
+	return layerRefuses(layerOf(sqliteStoreFolder), strings.TrimPrefix(p, "zonewiki/"), strings.HasSuffix(path, "_test.go")) == ""
 }
 
 // sqliteTaggedTestMayImport: name, a test file of the folder dir that

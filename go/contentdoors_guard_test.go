@@ -352,7 +352,7 @@ var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks"
 // doors (web, mcp, main, wikitest, and every package not below content but
 // the wiki) may name as content.X: none. A door reaches the wiki's Content
 // as wk.Content, without naming its type (web and mcp don't import package
-// content at all: TestWebImportsOnlyThoseBelow and its kin).
+// content at all: their rows in layers, TestImportsGoDown).
 var contentForDoors = []string{}
 
 // contentNotForDoors: the rest of package content's exported top-level
