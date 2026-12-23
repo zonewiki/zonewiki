@@ -1,6 +1,7 @@
 package access
 
 import (
+	"slices"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -181,6 +182,13 @@ func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ac, main := sinceWiki(t, "", "bob:writes"), place.Everyone()
+			writeSpaceFile(t, ac, "~bob/journal", "title = Journal\n")
+			private := func(user Asker) []int { // what lists his private spaces, counted
+				return []int{len(ac.PrivateSpaces(user)), len(ac.TaskPrivateSpaces(user)), len(ac.PrivatePlaces(user))}
+			}
+			if n := private(AsUser("bob")); slices.Contains(n, 0) {
+				t.Fatalf("bob has no private space before the change: %v", n)
+			}
 			places := []place.Place{main, {Kind: place.OfGuide}, SpacePlace("recipes"), ac.PlaceOf(place.SpaceStores.UserFolder("bob") + "/notes")}
 			for _, p := range places {
 				if !ac.Member(p, AsUser("bob")).In() {
@@ -195,6 +203,9 @@ func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
 				if ac.Member(p, bob) != people.NotIn || ac.Sees(p, bob) {
 					t.Errorf("bob is still in %+v", p)
 				}
+			}
+			if n := private(bob); slices.Max(n) != 0 {
+				t.Errorf("bob is still told of his private spaces: %v", n)
 			}
 			under := bob
 			under.Under = before

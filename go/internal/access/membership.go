@@ -745,9 +745,10 @@ func (ac *Access) LacksPrivate(user Asker) bool {
 
 // givenPrivate: user has a private folder (PrivateFolder), and their
 // connection was given it: whose private spaces are there for them, also
-// while their home is not (HasPrivate), its deletion for good certain.
+// while their home is not (HasPrivate), its deletion for good certain. Not
+// in a request running across the end of their account (accountLost).
 func (ac *Access) givenPrivate(user Asker) bool {
-	return ac.PrivateFolder(user) != "" && limitReaches(place.Place{Kind: place.OfUser, Name: user.Name}, user)
+	return ac.PrivateFolder(user) != "" && !accountLost(ac.SettingsUnder(user), user) && limitReaches(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
 // HomeGoing: the deletion for good of user's own home, begun while they
