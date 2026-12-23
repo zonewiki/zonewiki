@@ -79,17 +79,17 @@ def test_a_save_tells_the_host_it_went_out_and_how_it_ended(tmp_path):
 def test_a_refusal_that_comes_late_leaves_the_opening_shown_alone(tmp_path):
     """Its text waits for its own task's next opening, and is sent against
     what the refused one had opened with."""
-    late, title, notices, again, sent = edited(tmp_path, """
+    late, title, notices, again, sent, saves = edited(tmp_path, """
         app.openEditModal('a'); fields.title = 'typed'; await save();
         app.openEditModal('b'); log.length = 0;
         const other = app.opening();
         await answers(null);
         out = [[...log, app.opening() === other], fields.title, notices.length];
         app.openEditModal('a'); out.push(fields.title);
-        await save(); out.push(asked.at(-1));""")
+        await save(); out.push(asked.at(-1), asked.length);""")
     assert late == [True] and title == "B" and notices == 1
     assert again == "typed"
-    assert sent == ["update", "a", {"title": "typed", "was": {"title": "A"}}]
+    assert saves == 2 and sent == ["update", "a", {"title": "typed", "was": {"title": "A"}}]
 
 
 def test_a_late_answer_tells_the_host_nothing_of_another_opening(tmp_path):

@@ -9,8 +9,6 @@
 //
 // The form stands in a host (the dialog, js/taskdialog.js), which this part
 // knows only by its contract:
-//   el           the element the form is in; the form's keys are bound to it
-//                (bindKeys)
 //   show()       shows the form, hide() puts it away
 //   shown()      whether it shows the form: a state it keeps, not a look at
 //                the layout
@@ -21,9 +19,11 @@
 //   sent()       a save goes out; then, while no other opening took this
 //                one's place, one of
 //   saved(task)  it was taken: the task as saved, null where nothing had
-//                changed or several were made
+//                changed, and for several new ones, however many were made
+//                (their onCreated hears which)
 //   refused()    it wasn't: the form is to be seen again, as it was
-// A host tells app.hostClosed() each time it has closed.
+// A host binds the form's keys to its element once (app.bindKeys) and tells
+// app.hostClosed() each time it has closed.
 import { people, showNotice } from './taskutil.js';
 
 export function initTaskEdit(app) {

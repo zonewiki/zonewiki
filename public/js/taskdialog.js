@@ -5,7 +5,6 @@ export function initTaskDialog(app) {
 const { modal } = app;
 
 const dialogHost = {
-  el: modal,
   show: () => modal.showModal(),
   hide: () => modal.close(),
   shown: () => modal.open,

@@ -361,7 +361,7 @@ The same modal serves `c t` in the editor (a task in the Inbox).
 
 #### Several lines
 
-**Several lines** open the same modal in batch mode (`openTasksEdit(null, { titles, … })`, `setBatch` in `js/taskquick.js`): the titles are listed instead of the title field (each with its shorthand preview),
+**Several lines** open the same modal in batch mode (`openTasksEdit(null, { titles, … })`, `startTitle` in `js/taskquick.js`): the titles are listed instead of the title field (each with its shorthand preview),
 focus starts in Tags,
 and the fields (notes, tags, dates, repeat, keep) apply to every task.
 A line's own shorthand adds to them: its tags join the shared ones, its dates win over the shared ones.

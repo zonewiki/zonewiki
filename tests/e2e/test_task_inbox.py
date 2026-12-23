@@ -601,6 +601,33 @@ def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
     assert "[one.txt]()" not in saved
 
 
+@pytest.mark.parametrize("then", ["closed", "Second", "First"])
+def test_cancel_while_save_waits_for_a_file_saves_nothing(alice, then):
+    """Nor when the same task or another one was opened since."""
+    for title in ("First", "Second"):
+        new(alice, title, description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    title = modal.locator("#task-edit-title")
+    open_edit(alice, "First")
+    title.fill("Dropped")
+    held = start_upload(alice, modal, "description")
+    puts = []
+    alice.on("request", lambda r: puts.append(r.post_data) if r.method == "PUT" else None)
+    modal.locator(".task-edit-actions [type=submit]").click()
+    modal.locator("#task-edit-cancel").click()
+    expect(modal).to_be_hidden()
+    if then != "closed":
+        open_edit(alice, then)
+        title.fill("typing")
+    held[0].continue_()
+    alice.wait_for_timeout(800)
+    assert puts == []
+    if then != "closed":
+        expect(modal).to_be_visible()
+        expect(title).to_have_value("typing")
+
+
 def test_save_waiting_for_a_file_saves_the_assignee_typed_meanwhile(alice):
     """Save waits for a file still uploading; the name typed into Assignee
     meanwhile is the one saved, not the one there when Save was pressed."""
