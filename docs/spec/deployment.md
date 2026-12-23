@@ -1686,9 +1686,9 @@ A `.git` that is a file naming the repository elsewhere, and a partial clone's p
 
 ### Uploads
 
-**Uploads are left out of the comparing** (`NoDeltaForUploads`):
+**Uploads are left out of the comparing** (`NoDeltaForUploadsIn`):
 `-delta` for each uploads' folder, in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there (the line that keeps files as they are stored among it: No hook, fsmonitor or signing of a repository's runs in `docs/spec/security.md`).
-In format 4 each space's repository gets the two its folder has, `_assets/**` and `_tasks/files/*/_assets/**` (`NoDeltaForUploadsIn`).
+In format 4 each space's repository gets the two its folder has, `_assets/**` and `_tasks/files/*/_assets/**`.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
 ## How big a wiki can be

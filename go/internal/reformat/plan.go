@@ -1,5 +1,5 @@
 // Package reformat: the format step's pure parts (design-6c): the plan
-// that says where each path of a wiki in the old layout (place.OneStore)
+// that says where each path of a wiki in the old layout (oldlayout.go)
 // goes in the new one (place.SpaceStores), and the rewrites of texts and
 // state files made by it. It reads no tree itself: the command
 // (go/format.go) hands it the settings and the old head's files.
@@ -111,7 +111,7 @@ func NewPlan(s *people.Settings, rels []string, renames map[string]string) (*Pla
 func (pl *Plan) spacesOf(rels []string) []place.Place {
 	places := access.SpacesKept(pl.settings)
 	for _, rel := range rels {
-		if p := access.OneStorePlaceOf(pl.settings, rel); p.Kind == place.OfSpace && !slices.Contains(places, p) {
+		if p := oldPlaceOf(pl.settings, rel); p.Kind == place.OfSpace && !slices.Contains(places, p) {
 			places = append(places, p)
 		}
 	}
@@ -150,7 +150,7 @@ func (pl *Plan) table(places []place.Place) Refused {
 	var refused Refused
 	byKey := map[string]Space{} // by the key, case folded
 	for _, p := range places {
-		old := place.OneStore.LinkedFolder(p)        // "" for everyone's: the old layout's main folder
+		old := oldFolder(p)                          // "" for everyone's: the old layout's main folder
 		if old == "" && p.Kind != place.OfEveryone { // a kind SpacesKept doesn't yield today: never read as the main space's folder
 			refused = append(refused, Refusal{"space", "a space of kind " + strconv.Itoa(int(p.Kind)) + " (" + p.Name + ") has no folder of the old layout: the format can't tell what it holds"})
 			continue
@@ -235,7 +235,7 @@ func (pl *Plan) newFile(rel string) bool { return pl.new[rel] }
 
 // Moved: where the old rel (slash-separated, relative to the wiki) goes
 // in the new layout: the store's key of the space the old layout reads
-// it in (access.OneStorePlaceOf: cleaned, its folders' names folded,
+// it in (oldPlaceOf: cleaned, its folders' names folded,
 // renamed as the run says) and the rest of the rel as it is; false for
 // an orphan (no one's: in spaces/ in no space's folder, a removed
 // user's, spaces itself, a space not in the table: one ended, with
@@ -256,7 +256,7 @@ func (pl *Plan) moved(rel string) (key, folder, rest string, ok bool) {
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {
 		return "", "", "", false
 	}
-	p := access.OneStorePlaceOf(pl.settings, clean)
+	p := oldPlaceOf(pl.settings, clean)
 	depth := 0 // how many names of the rel its space's old folder has
 	switch {
 	case p.Kind == place.OfSpace:

@@ -13,7 +13,6 @@ package reformat
 import (
 	"strings"
 
-	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -22,9 +21,9 @@ import (
 
 // TaskText: the text of a task of owner (its title, notes or a comment)
 // as the new layout needs it, its links rewritten as Text rewrites a
-// page's, read from its owner's space's top under each layout
-// (place.FromOwner): under the old one the wiki's top, under the new one
-// the top of its space, renamed as the run says. There is no page, so a
+// page's, read from the wiki's top under the old layout (oldFromTop) and
+// under the new one from the top of its owner's space (place.FromOwner),
+// renamed as the run says. There is no page, so a
 // link to an upload of its own space is written by its address too. A
 // task of an owner whose space the plan doesn't keep (an orphan's, or
 // one with no space) is as it is.
@@ -34,8 +33,8 @@ func TaskText(pl *Plan, owner taskmodel.Owner, text string) (string, TextReport)
 	if !ok || !pl.keeps(key) {
 		return text, TextReport{}
 	}
-	from, to := place.FromOwner(place.OneStore, owner), place.FromOwner(place.SpaceStores, newOwner)
-	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved), newKey: key}
+	from, to := oldFromTop(), place.FromOwner(place.SpaceStores, newOwner)
+	r := linkRewrite{pl: pl, from: from, to: to, convert: linkConverter{from, to, pl.Moved}, newKey: key}
 	user, _ := owner.User()
 	return r.all(text, textHome(user))
 }
@@ -66,7 +65,7 @@ func Registry(pl *Plan, owner taskmodel.Owner, reg *taskfiles.Registry, where st
 // their lenient reads drop, such as a nameless or second list of a name,
 // goes, unreported), so the format changes no more than a wiki edit does.
 func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport, err error) {
-	st := &taskfiles.Store{FolderOwner: access.OneStoreTaskFolderOwner}
+	st := &taskfiles.Store{FolderOwner: oldTaskFolderOwner}
 	if owner, isReg := st.ListsOwner(oldRel); isReg {
 		reg, parsed := taskfiles.ParseRegistry(raw)
 		if !parsed {
@@ -109,7 +108,7 @@ func TasksFile(pl *Plan, oldRel string, raw []byte) (out []byte, rep TextReport,
 // IsTasksFile: the old head's file at oldRel is one TasksFile rewrites: a
 // task file or a registry of an owner under the old layout.
 func IsTasksFile(oldRel string) bool {
-	return taskfiles.TaskRel(oldRel, access.OneStoreTaskFolderOwner)
+	return taskfiles.TaskRel(oldRel, oldTaskFolderOwner)
 }
 
 // textHome: whose a text's private/ addresses are: the user whose
@@ -119,7 +118,7 @@ type textHome string
 
 // textHome: the textHome of the page at the old rel.
 func (pl *Plan) textHome(oldRel string) textHome {
-	o, _ := access.OneStorePlaceOf(pl.settings, oldRel).TasksOwner()
+	o, _ := oldPlaceOf(pl.settings, oldRel).TasksOwner()
 	user, _ := o.User()
 	return textHome(user)
 }

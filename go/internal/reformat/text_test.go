@@ -42,7 +42,7 @@ func reformatLinksFound(text string) (wikilinks, hrefs []string) {
 	return wikilinks, hrefs
 }
 
-// The property of settled 1 over every link form: moved(resolve(OneStore,
+// The property of settled 1 over every link form: moved(resolve(oldFrom,
 // old)) == resolve(SpaceStores, new), from a page of each space; a link
 // left is one whose old side resolves to nothing or to an orphan, and its
 // text is as written.
@@ -74,7 +74,7 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 		"spaces/~/alice/todo.md", "spaces/~/alice/journal/day.md"}
 	for _, src := range sources {
 		newSrc, _ := pl.Moved(src)
-		from, _ := place.FromPage(place.OneStore, src)
+		from := oldFromPage(src)
 		to, ok := place.FromPage(place.SpaceStores, newSrc)
 		if !ok {
 			t.Fatalf("no From for %q", newSrc)
@@ -89,10 +89,10 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 			var oldRel, newRel string
 			var oldOK, newOK bool
 			if len(oldW) == 1 {
-				oldRel, oldOK = place.ResolveLink(from, strings.TrimSpace(mdtext.ParseWikilink(oldW[0]).Page), oldIsPage)
+				oldRel, oldOK = from.resolveLink(strings.TrimSpace(mdtext.ParseWikilink(oldW[0]).Page), oldIsPage)
 				newRel, newOK = place.ResolveLink(to, strings.TrimSpace(mdtext.ParseWikilink(newW[0]).Page), newIsPage)
 			} else {
-				oldRel, _, oldOK = place.ResolveHref(from, oldH[0])
+				oldRel, _, oldOK = from.resolveHref(oldH[0])
 				newRel, _, newOK = place.ResolveHref(to, newH[0])
 			}
 			moved, laid := pl.Moved(oldRel)

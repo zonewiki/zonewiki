@@ -390,7 +390,8 @@ var readsBothSets = map[string]int{
 // groups by their names). kindFiles: the files that tell the kinds of place
 // apart, place.go, package place, membership.go and placewords.go (how a
 // place is said and shown), and the format's plan (reformat/plan.go: each
-// old place's key under the new layout, by its kind; reformat/watch.go:
+// old place's key under the new layout, by its kind; reformat/oldlayout.go:
+// whose each path of the old layout was, and its folder; reformat/watch.go:
 // a watch file's keys re-keyed by it, a user's home with their private
 // spaces), which the kind guard leaves out: access.go is
 // held by it as any other file. Wherever place.go is left out, so is
@@ -406,7 +407,7 @@ var (
 	placeFile      = append([]string{"internal/access/place.go", "internal/people/place.go"}, placePackage...)
 	membershipFile = []string{"internal/access/membership.go", "internal/people/membership.go"}
 	accessFiles    = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/access.go"}, placePackage...)
-	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go", "internal/reformat/plan.go", "internal/reformat/watch.go"}, placePackage...)
+	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go", "internal/reformat/plan.go", "internal/reformat/oldlayout.go", "internal/reformat/watch.go"}, placePackage...)
 )
 
 // placePackageFiles: package place's files but its tests, as they are on
@@ -828,9 +829,10 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 // joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	s := readSource(t)
+	inside := append([]string{"internal/reformat/oldlayout.go"}, placeFile...) // the old layout's folders, the format's alone
 	dirs := []string{place.SpacesDir}
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
-	found := s.outside(placeFile, func(n ast.Node) bool {
+	found := s.outside(inside, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if s.imported(x.Fun, "path", "Join") || s.imported(x.Fun, "path/filepath", "Join") || s.imported(x.Fun, "fmt", "Sprint", "Sprintf", "Sprintln") {
@@ -858,7 +860,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, inside, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Layout().Folder(p), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
@@ -871,12 +873,13 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// pagefiles's NameRefusedIn, the wiki's own check that a page's name has
 	// no "~" outside the users' folder, and in reformat's renameKey (a
 	// private space's name in a --rename, ~alice/journal), neither of which
-	// builds a folder (UserMark there only, the other parts not).
+	// builds a folder (UserMark there only, the other parts not); and in
+	// reformat's oldlayout.go, which alone puts the old layout's together.
 	named := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "UsersDir", "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
-		if where != "internal/pagefiles/pages.go NameRefusedIn" && where != "internal/reformat/plan.go renameKey" {
+		if where != "internal/pagefiles/pages.go NameRefusedIn" && where != "internal/reformat/plan.go renameKey" && !strings.HasPrefix(where, "internal/reformat/oldlayout.go ") {
 			named[where] = append(named[where], at...)
 		}
 	}
@@ -1592,7 +1595,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		}
 		at := s.fset.Position(id.Pos())
 		file := filepath.ToSlash(at.Filename)
-		if searchAsksWhoIsInWhat[file+" "+what] != "" {
+		if layersAskWhoIsInWhat[file+" "+what] != "" {
 			searchAsked[file+" "+what] = true
 			continue
 		}
@@ -1605,9 +1608,9 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
 		}
 	}
-	for _, k := range slices.Sorted(maps.Keys(searchAsksWhoIsInWhat)) {
+	for _, k := range slices.Sorted(maps.Keys(layersAskWhoIsInWhat)) {
 		if !searchAsked[k] {
-			t.Errorf("searchAsksWhoIsInWhat lists %s, which search doesn't use there: take it out.", k)
+			t.Errorf("layersAskWhoIsInWhat lists %s, which isn't used there: take it out.", k)
 		}
 	}
 	peopleWikiOnlyInterfaces(t, s, only)
@@ -1661,13 +1664,17 @@ func peopleWikiOnlyInterfacesTagged(t *testing.T, s *source, only map[types.Obje
 	peopleWikiOnlyInterfaces(t, tagged, taggedOnly)
 }
 
-// searchAsksWhoIsInWhat: the names of peopleWikiOnly search uses, as
-// "file name", each with why. Search is a layer of the wiki's own (Wiki
+// layersAskWhoIsInWhat: the names of peopleWikiOnly search and the
+// format use, as "file name", each with why. Search is a layer of the wiki's own (Wiki
 // embeds it), as content is, but it is handed askers the wiki narrowed:
 // it asks who is in what of the wiki (Sees, PlaceOf …), not of people.
-var searchAsksWhoIsInWhat = map[string]string{
-	"internal/search/searchindex.go Settings.Spaces": "placesKey keys an index by the spaces' member lists (Settings.Spaces().Key), not to answer who is in what",
-	"internal/search/searchindex.go spaceBook.Key":   "the same key (placesKey)",
+// The format reads a stopped wiki in a layout no wiki serves: there is none
+// to ask, and no asker.
+var layersAskWhoIsInWhat = map[string]string{
+	"internal/search/searchindex.go Settings.Spaces":     "placesKey keys an index by the spaces' member lists (Settings.Spaces().Key), not to answer who is in what",
+	"internal/search/searchindex.go spaceBook.Key":       "the same key (placesKey)",
+	"internal/reformat/oldlayout.go Settings.Spaces":     "whose private space an old path is in (oldPlaceOf), for where the format lays it out",
+	"internal/reformat/oldlayout.go spaceBook.PrivateIn": "the same (oldPlaceOf)",
 }
 
 // tasklogicWikiOnly: the names of package tasklogic that the wiki alone

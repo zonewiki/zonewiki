@@ -328,7 +328,7 @@ func TestImportChecksOwnersBeforeFetch(t *testing.T) {
 
 // An import of a wiki kept in a store per space gives each space's
 // repository the uploads' globs as they lie inside it
-// (history.NoDeltaForUploadsIn under place.SpaceStores), not the globs of
+// (history.NoDeltaForUploadsIn, place.SpaceStores' globs), not the globs of
 // a wiki kept whole.
 func TestImportPerSpaceWritesNoDeltaPerRepo(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "w")

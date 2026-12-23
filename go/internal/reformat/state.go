@@ -202,7 +202,7 @@ const (
 
 // config: the settings file with its noshare folders moved (noshare) and
 // the imprint and privacy links that are a wiki path moved as a page's
-// link is (place.Convert from the top), each through the settings
+// link is (linkConverter from the top), each through the settings
 // writer the commands use (settingsfile's Set), every other byte as it
 // was; not written where nothing changes.
 func config(in StateIn, out *StateOut) error {
@@ -223,13 +223,13 @@ func config(in StateIn, out *StateOut) error {
 			changed = true
 		}
 	}
-	link := place.Convert(place.FromNowhere(place.OneStore), place.FromNowhere(place.SpaceStores), in.Plan.Moved)
+	link := linkConverter{oldFromTop(), place.FromNowhere(place.SpaceStores), in.Plan.Moved}
 	for _, key := range []string{"imprint", "privacy"} {
 		v, set := f.Top[key]
 		if !set {
 			continue
 		}
-		if to, ok := link.Href(strings.TrimSpace(v.Value)); ok {
+		if to, ok := link.href(strings.TrimSpace(v.Value)); ok {
 			f.Set("", key, to)
 			changed = true
 		}
@@ -324,7 +324,7 @@ func (pl *Plan) noshareFolders(folder string) []string {
 // holds the users' folder and more (spaces), whose made spaces are then
 // the caller's to add; false for any other folder.
 func usersPrefix(folder string) (prefix string, spans, ok bool) {
-	users, _ := place.OneStore.UsersFolder()
+	users := oldUsersDir
 	newUsers, _ := place.SpaceStores.UsersFolder()
 	if folder == users || strings.HasPrefix(users, folder+"/") {
 		return newUsers, folder != users, true

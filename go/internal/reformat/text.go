@@ -33,7 +33,7 @@ type TextReport struct {
 // is resolved as the old layout reads it from oldRel (a wikilink's name
 // first as written where the old head has that file), laid out by
 // pl.Moved (a folder as a folder) and written from where the page goes
-// (place.Convert): inside its space bare or relative, another space's or
+// (linkConverter): inside its space bare or relative, another space's or
 // above its space's top from the top ([[/main/x]], "/page/main/x"). A
 // link that already opens that page from there stays as written. One
 // that resolves to nothing or to a page or folder the old head hasn't,
@@ -49,13 +49,13 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 	if !ok {
 		return text, TextReport{} // an orphan's: kept in the archive alone, never laid out
 	}
-	from, _ := place.FromPage(place.OneStore, oldRel)
+	from := oldFromPage(oldRel)
 	to, _ := place.FromPage(place.SpaceStores, newRel) // the zero From where it can't be: every link left
 	key, _, _ := strings.Cut(newRel, "/")
 	if sp, ok := pl.spaceOf(oldRel); ok {
 		key = sp.Key
 	}
-	r := linkRewrite{pl: pl, from: from, to: to, convert: place.Convert(from, to, pl.Moved), newRel: newRel, newKey: key}
+	r := linkRewrite{pl: pl, from: from, to: to, convert: linkConverter{from, to, pl.Moved}, newRel: newRel, newKey: key}
 	return r.all(text, pl.textHome(oldRel))
 }
 
@@ -65,8 +65,9 @@ func Text(pl *Plan, oldRel, text string) (string, TextReport) {
 // layout; newRel: its page's new rel, "" for a task's text.
 type linkRewrite struct {
 	pl             *Plan
-	from, to       place.From
-	convert        place.Converter
+	from           oldFrom
+	to             place.From
+	convert        linkConverter
 	newRel, newKey string
 	report         TextReport
 }
@@ -92,7 +93,7 @@ func (r *linkRewrite) wikilink(m string) string {
 	}
 	oldIsPage := func(rel string) bool { return r.pl.OldFile(rel + ".md") }
 	newIsPage := func(rel string) bool { return r.pl.newFile(rel + ".md") }
-	rel, ok := place.ResolveLink(r.from, page, oldIsPage)
+	rel, ok := r.from.resolveLink(page, oldIsPage)
 	if !ok || !oldIsPage(rel) {
 		r.left(m) // to nothing, or to a page the old head hasn't
 		return m
@@ -102,7 +103,7 @@ func (r *linkRewrite) wikilink(m string) string {
 			return m
 		}
 	}
-	written, ok := r.convert.Link(page, oldIsPage)
+	written, ok := r.convert.link(page, oldIsPage)
 	if !ok {
 		r.left(m)
 		return m
@@ -170,7 +171,7 @@ func (r *linkRewrite) rewrite(href, raw, dest string, site bool) (string, bool) 
 	case !pages.PageHref(raw):
 		return "", false
 	}
-	rel, _, ok := place.ResolveHref(r.from, dest)
+	rel, _, ok := r.from.resolveHref(dest)
 	if ok && strings.HasPrefix(rel, "_") {
 		return "", false // Zonewiki's own folders and views (MdLinkMisses)
 	}
@@ -182,7 +183,7 @@ func (r *linkRewrite) rewrite(href, raw, dest string, site bool) (string, bool) 
 			return "", false
 		}
 	}
-	out, ok := r.convert.Href(dest)
+	out, ok := r.convert.href(dest)
 	if !ok {
 		return r.left(href)
 	}
@@ -242,7 +243,7 @@ func (r *linkRewrite) left(href string) (string, bool) {
 // the new layout refuses it from the page (another space's:
 // place.RefusesHref).
 func (r *linkRewrite) folderHref(href, dest string, site bool) (string, bool) {
-	probe, _, ok := place.ResolveHref(r.from, dest+"page") // a name in the folder: the folder is its dir
+	probe, _, ok := r.from.resolveHref(dest + "page") // a name in the folder: the folder is its dir
 	folder := strings.TrimSuffix(path.Dir(probe), ".")
 	switch {
 	case ok && strings.HasPrefix(folder, "_"):

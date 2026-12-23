@@ -40,13 +40,13 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err != nil {
 		return nil, err
 	}
-	layout := g.st.Layout()
+	globs := g.st.Layout().UploadFolderGlobs()
 	for _, r := range rs {
 		if r.key == "" {
 			history.ExcludeState(r.dir()) // .zone/: the settings file, the secret key, the caches
 			g.st.UntrackState()
 		}
-		history.NoDeltaForUploadsIn(r.dir(), layout, place.StoreFolder(string(r.key)), g.st.Cfg.Sync)
+		history.NoDeltaForUploadsIn(r.dir(), globs, place.StoreFolder(string(r.key)), g.st.Cfg.Sync)
 	}
 	return nil, nil
 }

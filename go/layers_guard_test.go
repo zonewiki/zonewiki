@@ -478,17 +478,17 @@ var peopleImports = map[string]string{
 
 // reformatImports: the packages of Zonewiki the format's pure parts
 // (go/internal/reformat, design-6c) import, each with why. It reads the
-// old layout with the wiki's own reading, so access is its (settled
-// 13.17 D), and no tree, no git: the command hands it those. Of store
+// old layout itself (oldlayout.go), who reads a place with the wiki's own
+// reading, so access is its (settled 13.17 D), and no tree, no git: the command hands it those. Of store
 // only a folder's format file and journal (Status).
 var reformatImports = map[string]string{
-	"zonewiki/internal/access":     "the old layout's reading of a path and the spaces the settings keep, free of an Access (OneStorePlaceOf, OneStoreTaskFolderOwner, SpacesKept, SpaceFilesUnread), and the connections' limits renamed (GrantsRenamed)",
+	"zonewiki/internal/access":     "the spaces the settings keep (SpacesKept, SpaceFilesUnread), and a place and its readers in the new layout (SpaceStoresPlaceOf, PlaceReadersIn), free of an Access, and the connections' limits renamed (GrantsRenamed)",
 	"zonewiki/internal/history":    "a page's last commit as the pages read it (LastCommitOf) and the last-change table's row and folder (LastChange, LastChangeDir), which the format writes",
 	"zonewiki/internal/mdtext":     "a wikilink's parts and what is a task's embed, as the move's walk reads them",
 	"zonewiki/internal/pagefiles":  "an upload's address and its link relative to a page under the new layout (UploadAddressURL, UploadHref), as the wiki writes them",
 	"zonewiki/internal/pages":      "the walks that find a text's links (WalkFormatLinks, PageHref): the format writes no pattern of its own (design-6c section 11); a left draft's file (LeftDraft)",
 	"zonewiki/internal/people":     "the settings the plan is made from",
-	"zonewiki/internal/place":      "both layouts' folders and keys, and the names the new one reserves",
+	"zonewiki/internal/place":      "the new layout's folders and keys, links in it, and the names it reserves",
 	"zonewiki/internal/spaces":     "the links' type (WelcomeLink), which a staged links file is parsed as before the switch (StagedStateError)",
 	"zonewiki/internal/shared":     "the watch file's types (SeenAt, PageMention, MarkReadUndo, SpaceAsk, Watched), which the watch files are re-keyed in",
 	"zonewiki/internal/storage":    "a repo's key and commit, as the tasks-checked mark names them; a version of the old history and its files (Change), which the last-change table is read from",

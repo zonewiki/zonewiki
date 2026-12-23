@@ -361,54 +361,6 @@ func TestRefusesAnyButOneStore(t *testing.T) {
 	}
 }
 
-// The converter (6c's, built and tested here): a link or href resolved
-// under the old From, its rel moved, written under the new one; left as
-// written where it doesn't resolve or moved has no place for it.
-func TestConverterRewritesThroughMoved(t *testing.T) {
-	t.Parallel()
-	moved := func(rel string) (string, bool) {
-		switch {
-		case rel == "gone":
-			return "", false
-		case len(rel) > len("spaces/dev/") && rel[:len("spaces/dev/")] == "spaces/dev/":
-			return "dev/" + rel[len("spaces/dev/"):], true
-		}
-		return "main/" + rel, true
-	}
-	oldDev, _ := place.FromPage(place.OneStore, "spaces/dev/notes/p")
-	newDev, _ := place.FromPage(place.SpaceStores, "dev/notes/p")
-	oldMain, _ := place.FromPage(place.OneStore, "recipes/soup")
-	newMain, _ := place.FromPage(place.SpaceStores, "main/recipes/soup")
-	pages := func(rel string) bool { return rel == "Meeting Notes" }
-	for _, c := range []struct {
-		from, to    place.From
-		link, want  string
-		ok          bool
-		href, wantH string
-		okH         bool
-	}{
-		{oldDev, newDev, "spaces/dev/idea", "idea", true, "../idea.md", "../idea.md", true},
-		{oldDev, newDev, "idea", "/main/idea", true, "/page/idea", "/page/main/idea", true},
-		{oldDev, newDev, "/spaces/dev/idea", "/dev/idea", true, "/page/spaces/dev/x", "/page/dev/x", true},
-		{oldDev, newDev, "Meeting Notes", "/main/Meeting Notes", true, "../../../x", "/page/main/x", true},
-		{oldMain, newMain, "idea", "idea", true, "../idea", "../idea", true},
-		{oldMain, newMain, "/idea", "/main/idea", true, "/page/recipes/x", "/page/main/recipes/x", true},
-		{oldMain, newMain, "Spaces/Dev/X", "/dev/x", true, "../spaces/dev/x.md", "/page/dev/x", true},
-		{oldMain, newMain, "gone", "gone", false, "../gone", "../gone", false},
-		{oldMain, newMain, "", "", false, "https://example.com", "https://example.com", false},
-		{oldMain, place.From{}, "idea", "idea", false, "../idea", "../idea", false},
-		{place.From{}, newMain, "idea", "idea", false, "../idea", "../idea", false},
-	} {
-		conv := place.Convert(c.from, c.to, moved)
-		if got, ok := conv.Link(c.link, pages); got != c.want || ok != c.ok {
-			t.Errorf("Link(%q): %q, %v; want %q, %v", c.link, got, ok, c.want, c.ok)
-		}
-		if got, ok := conv.Href(c.href); got != c.wantH || ok != c.okH {
-			t.Errorf("Href(%q): %q, %v; want %q, %v", c.href, got, ok, c.wantH, c.okH)
-		}
-	}
-}
-
 // A wikilink is a name, never a path that climbs: under SpaceStores its
 // ".." names are slugged away and it stays in the from's space (its
 // written name, holding them, is no candidate), even where a page of

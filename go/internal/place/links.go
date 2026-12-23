@@ -450,53 +450,6 @@ func HrefFor(f From, rel string, form HrefForm) string {
 	return relPath(inner, f.dir)
 }
 
-// Converter: links rewritten from one From to another, through a map of
-// rels (6c's change of layout: Convert).
-type Converter struct {
-	from, to From
-	moved    func(oldRel string) (string, bool)
-}
-
-// Convert: a Converter that resolves a link under from, maps its rel by
-// moved (any rel, a page's or not; false: it has no place under to) and
-// writes it under to.
-func Convert(from, to From, moved func(oldRel string) (string, bool)) Converter {
-	return Converter{from, to, moved}
-}
-
-// Link: a wikilink's page part rewritten (isPage: the pages under from);
-// as written and false where it doesn't resolve, moved has no place for
-// it or to can't write it.
-func (c Converter) Link(page string, isPage func(rel string) bool) (string, bool) {
-	rel, ok := ResolveLink(c.from, page, isPage)
-	if !ok {
-		return page, false
-	}
-	if rel, ok = c.moved(rel); !ok {
-		return page, false
-	}
-	if out := LinkFor(c.to, page, rel); out != "" {
-		return out, true
-	}
-	return page, false
-}
-
-// Href: a markdown link's href rewritten in its form where to can write
-// that (HrefFor); as written and false as Link.
-func (c Converter) Href(href string) (string, bool) {
-	rel, form, ok := ResolveHref(c.from, href)
-	if !ok {
-		return href, false
-	}
-	if rel, ok = c.moved(rel); !ok {
-		return href, false
-	}
-	if out := HrefFor(c.to, rel, form); out != "" {
-		return out, true
-	}
-	return href, false
-}
-
 // IsStoreKey: key is a space's store key under SpaceStores, as spelled
 // (main, a made space's name, ~/<user>/<space>), its folder in the wiki's
 // (StoreFolder): the folders the store scans, an import places an

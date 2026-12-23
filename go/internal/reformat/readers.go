@@ -1,6 +1,6 @@
 // The format's readers check (step 6e, E0b and E8's proof): for every
 // file of the old head, who reads it now (the wiki's settings, the old
-// layout's reading, access.OneStorePlaceOf) against who reads it where
+// layout's reading, oldPlaceOf) against who reads it where
 // the plan lays it out (Moved), under the settings the stage wrote, as a
 // running wiki under SpaceStores reads it (access.SpaceStoresPlaceOf),
 // for every user and a visitor.
@@ -47,7 +47,7 @@ func (pl *Plan) ReadersChanged(rels []string, after *people.Settings) ([]Readers
 	}
 	var changed []ReadersChange
 	for _, rel := range rels {
-		before, ok := access.PlaceReadersIn(s, access.OneStorePlaceOf(s, rel))
+		before, ok := access.PlaceReadersIn(s, oldPlaceOf(s, rel))
 		if !ok {
 			return nil, fmt.Errorf("who reads %s now can't be told", rel)
 		}

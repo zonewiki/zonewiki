@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -324,22 +323,19 @@ func excludeFromGit(wiki, entry string) {
 	}
 }
 
-// NoDeltaForUploads tells the wiki's repository (its own
+// NoDeltaForUploadsIn tells the repository at dir (its own
 // .git/info/attributes, which is in no commit) not to look for differences
-// between uploads when it packs: NoDeltaForUploadsIn of a wiki kept whole.
-func NoDeltaForUploads(wiki string) { NoDeltaForUploadsIn(wiki, place.OneStore, "", false) }
-
-// NoDeltaForUploadsIn: NoDeltaForUploads of the repository at dir, the
+// between uploads when it packs (gitrepo.NoDeltaAttributes). dir is the
 // store whose folder in the wiki is store (place.StoreFolder; "": the
-// wiki's top) under layout: the layout's uploads' globs as they lie
-// inside it (storeGlobs), gitrepo.NoDeltaAttributes. Synced to disk where
-// sync (Config.Sync), as what git writes there is. Nothing where dir has
-// no .git.
-func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string, sync bool) {
+// wiki's top); globs the folders of uploads relative to the wiki, written
+// as they lie inside it (storeGlobs). Synced to disk where sync
+// (Config.Sync), as what git writes there is. Nothing where dir has no
+// .git.
+func NoDeltaForUploadsIn(dir string, globs []string, store string, sync bool) {
 	if st, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !st.IsDir() {
 		return
 	}
-	if err := addAttributes(dir, gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...), sync); err != nil {
+	if err := addAttributes(dir, gitrepo.NoDeltaAttributes(storeGlobs(globs, store)...), sync); err != nil {
 		oplog.Logf("could not update the attributes of %s: %v", dir, err)
 	}
 }

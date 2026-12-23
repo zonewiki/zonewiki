@@ -65,7 +65,7 @@ func (r *linkRewrite) upload(u pages.UploadRef) (string, bool) {
 	}
 	p := r.pl.renamed(sp.Place)
 	out := u.Site + pagefiles.UploadAddressURL(p, u.File)
-	if key, _, _ := strings.Cut(newRel, "/"+uploadsDir()+"/"); key == r.newKey && r.newRel != "" {
+	if key, _, _ := strings.Cut(newRel, "/"+oldUploadsName+"/"); key == r.newKey && r.newRel != "" {
 		out, ok = pagefiles.UploadHref(place.SpaceStores, p, r.newRel, u.File)
 	}
 	out += u.Keep
@@ -98,14 +98,6 @@ func (r *linkRewrite) unlinked(u pages.UploadRef) (string, bool) {
 	return "", false
 }
 
-// uploadsDir: the name of a space's uploads' folder, in either layout
-// (place.StoreLayout.Uploads); "." where there is none, which no file of
-// the old head is in: every upload's link then left and reported.
-func uploadsDir() string {
-	dir, _ := place.OneStore.Uploads(place.Everyone())
-	return path.Base(dir)
-}
-
 // taskUpload: the address of a task's file under place.UploadsPrefix
 // (/uploads/_tasks/<id>/<file>) for raw, a link's path (the site's address
 // taken off), where it is a task's file's old address
@@ -130,9 +122,9 @@ func (r *linkRewrite) taskUpload(raw string) (string, bool) {
 func oldUploadRel(u pages.UploadRef) string {
 	folder := ""
 	if name := place.UploadSpaceName(u.Folder); name != "" {
-		folder, _ = place.OneStore.AddressedFolder(name)
+		folder = oldAddressedFolder(name)
 	}
-	return path.Join(folder, uploadsDir(), u.File)
+	return path.Join(folder, oldUploadsName, u.File)
 }
 
 // writtenUpload: the link u as the text wrote it, near enough to report:
@@ -145,7 +137,7 @@ func writtenUpload(u pages.UploadRef) string {
 		}
 		return u.Site + place.UploadsPrefix + space + "/" + u.File + u.Keep
 	}
-	return u.Site + "/" + path.Join(u.Folder, uploadsDir(), u.File) + u.Keep
+	return u.Site + "/" + path.Join(u.Folder, oldUploadsName, u.File) + u.Keep
 }
 
 // host: the host of the site's address (the settings' base-url), lower

@@ -37,6 +37,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/reformat"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -1175,16 +1176,16 @@ func (r *importRun) writeState() error {
 	if err := r.spaces.write(r.wiki); err != nil {
 		return err
 	}
-	layout := place.OneStore
+	globs := reformat.OldUploadGlobs()
 	if r.perSpace() { // the start opens only the repositories on its list
-		layout = place.SpaceStores
+		globs = place.SpaceStores.UploadFolderGlobs()
 		if err := store.ListImported(r.wiki, r.found.Repos); err != nil {
 			return err
 		}
 	}
 	for _, folder := range r.found.Repos {
 		history.ExcludeState(r.repoDir(folder))
-		history.NoDeltaForUploadsIn(r.repoDir(folder), layout, folder, false)
+		history.NoDeltaForUploadsIn(r.repoDir(folder), globs, folder, false)
 	}
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", store.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {
@@ -1485,9 +1486,9 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 // layout the archive kept it in (perSpace: a store per space, its users
 // folder ~/ at the top).
 func countPages(dir string, perSpace bool) int {
-	layout := place.OneStore
+	placed := reformat.OldUserMarkPlaced
 	if perSpace {
-		layout = place.SpaceStores
+		placed = place.SpaceStores.UserMarkPlaced
 	}
 	n := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -1496,7 +1497,7 @@ func countPages(dir string, perSpace bool) int {
 		}
 		name := d.Name()
 		rel, _ := filepath.Rel(dir, path)
-		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !layout.UserMarkPlaced(filepath.ToSlash(rel))) {
+		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !placed(filepath.ToSlash(rel))) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(name, ".md") {

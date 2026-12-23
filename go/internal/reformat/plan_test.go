@@ -2,7 +2,7 @@ package reformat
 
 // The format's plan (design-6c section 2, settled 1, 4, 5, 12, O3, O4,
 // O7): where each old path goes, read with the old layout's own reading
-// (access.OneStorePlaceOf), and what refuses a wiki before anything is
+// (oldPlaceOf), and what refuses a wiki before anything is
 // written.
 
 import (
@@ -16,7 +16,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-	"zonewiki/internal/access"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -171,7 +170,7 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 	renamedSeen := map[string]bool{}
 	for _, old := range append(rels, "spaces/Dev/c.md", "Spaces/~/Alice/y.md") {
 		moved, ok := pl.Moved(old)
-		p := access.OneStorePlaceOf(s, old)
+		p := oldPlaceOf(s, old)
 		if p.Kind == place.OfGuide {
 			p = place.Everyone() // the guide lies in the main space's folder
 		}

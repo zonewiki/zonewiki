@@ -1072,39 +1072,6 @@ func TestNamingRefusesInAFolderOfAnotherOwner(t *testing.T) {
 	}
 }
 
-// A wiki's repository is told not to look for differences between uploads
-// when it packs (NoDeltaForUploads): its own attributes, in no commit,
-// written once and beside what is there.
-func TestNoDeltaForUploads(t *testing.T) {
-	t.Parallel()
-	st := testStore(t, map[string]string{"p": "# P\n"})
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	if !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
-		t.Fatal("no repository")
-	}
-	path := filepath.Join(st.Cfg.Data, ".git", "info", "attributes")
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("*.psd binary"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	history.NoDeltaForUploads(st.Cfg.Data)
-	history.NoDeltaForUploads(st.Cfg.Data)
-	b, _ := os.ReadFile(path)
-	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/*/_assets/** -delta\nspaces/~/*/*/_tasks/files/*/_assets/** -delta\n"; string(b) != want {
-		t.Errorf("attributes: %q, want %q", b, want)
-	}
-	if out := st.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
-		!strings.Contains(out, "spaces/~/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
-		t.Errorf("git reads them as: %s", out)
-	}
-	if out := st.RunGit("status", "--porcelain").Stdout; strings.Contains(out, "attributes") {
-		t.Errorf("the attributes are in the work tree: %s", out)
-	}
-}
-
 // storeGitWrites: helpers that change the test wiki's pages and commit each
 // change, as Zonewiki's page writes do (rel: a file's path in the wiki).
 type storeGitWrites struct{ t *testing.T }
