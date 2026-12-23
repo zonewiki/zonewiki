@@ -97,7 +97,7 @@ func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreK
 		return fmt.Errorf("whether %s is a user again can't be told: %w", user, err)
 	}
 	defer h.Unlock()
-	switch there, err := sps.userThere(h, user); {
+	switch there, err := sps.userThere(user); {
 	case err != nil:
 		return fmt.Errorf("whether %s is a user again can't be told, so their drafts, watches and tasks seen stay: %w", user, err)
 	case there:
@@ -119,20 +119,20 @@ func homeUser(l place.StoreLayout, key storage.StoreKey) (user string, ok bool) 
 }
 
 // userThere: there is a user of the name, by the settings in effect or by
-// the settings file as it is now, whose lock h is. No file is an error, not
-// a wiki without users: whose names it had isn't known.
-func (sps *Spaces) userThere(h *store.SettingsLock, user string) (bool, error) {
+// the settings file as it is now, whose lock the caller holds. A file that
+// isn't there or names no user (emptied, a write of it cut off) is an error,
+// not a wiki without users: whose names it had isn't known, and a running
+// wiki doesn't take such a file either (loginTakenAway).
+func (sps *Spaces) userThere(user string) (bool, error) {
 	if sps.Settings().Users[user] != nil {
 		return true, nil
-	}
-	if _, there, err := h.Text(); err != nil {
-		return false, err
-	} else if !there {
-		return false, errors.New("the settings file isn't there")
 	}
 	s, err := store.SettingsIn(sps.Cfg.Data)
 	if err != nil {
 		return false, err
+	}
+	if len(s.Users) == 0 {
+		return false, errors.New("the settings file isn't there or names no user")
 	}
 	return s.Users[user] != nil, nil
 }

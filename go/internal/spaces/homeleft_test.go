@@ -132,6 +132,8 @@ func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) {
 		"in effect":    {func(_ *testing.T, wk *spacesTestWiki) { wk.Settings().Users["alice"] = &people.User{Name: "alice"} }, false},
 		"in the file":  {config(homeLeftFile("bob", "dana", "alice")), false},
 		"damaged file": {config(homeLeftFile("bob", "dana") + "[user"), true},
+		"emptied file": {config(""), true},
+		"names nobody": {config("# who was here\n"), true},
 		"no file":      {func(t *testing.T, wk *spacesTestWiki) { mustDo(t, os.Remove(wk.ConfigPath())) }, true},
 		"unreadable file": {func(t *testing.T, wk *spacesTestWiki) {
 			mustDo(t, errors.Join(os.Remove(wk.ConfigPath()), os.Mkdir(wk.ConfigPath(), 0o700)))

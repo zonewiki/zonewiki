@@ -450,7 +450,7 @@ var storageReadsToday = map[string]int{
 	"internal/shared/watchdrop.go DropWatchFile":            1,
 	"internal/spaces/spacedrop.go DropSpacePlaces":          3,
 	"internal/spaces/spacedrop.go dropRemovedUsersFiles":    1,
-	"internal/spaces/spacedrop.go userThere":                2,
+	"internal/spaces/spacedrop.go userThere":                1,
 	"internal/tasks/spacedrop.go DropArchiveDocs":           3,
 	"internal/tasks/spacedrop.go DropTasksMark":             2,
 	"internal/tasks/taskseen.go DropSeenFile":               1,
