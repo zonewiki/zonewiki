@@ -74,7 +74,7 @@ type Access struct {
 	// GuidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
 	// which are its place: looked up at most once a second (the guide's
 	// files at the top and what they import, no walk), as PlaceOf asks for
-	// every page outside spaces/. Its own lock, apart from imports', whose
+	// every page of the main space. Its own lock, apart from imports', whose
 	// walk asks PlaceOf.
 	GuidePulls struct {
 		sync.Mutex

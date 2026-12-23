@@ -1,5 +1,5 @@
 // The private home (docs/spec/users.md, Private pages): each
-// user's private folder has an index page, spaces/~/<user>/index, the hub of
+// user's private folder has an index page, ~/<user>/home/index, the hub of
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
 // it is missing (EnsurePrivateHome, content/pageops.go).
 

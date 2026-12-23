@@ -39,8 +39,8 @@ import (
 // no ':' and none of its devices' names (pagefiles.PagePart), and no short 8.3 name or other case that it would find
 // another folder by (the path resolved is the path asked for).
 //
-// Nor for a "~" anywhere but first in a user's folder in spaces/
-// (UserMarkPlaced), where mdtext.ToSlug keeps it and nowhere else, and for
+// Nor for a "~" anywhere but first in a user's folder (~/<user>/,
+// UserMarkPlaced), where mdtext.ToSlug keeps it and nowhere else, and for
 // a name with a control character or a backslash
 // (mdtext.BadNameRune) or a double quote at its start: a line break in a
 // name started a commit message's next line, where git reads trailers
@@ -239,7 +239,7 @@ func rulesUnder(layout func() place.StoreLayout) storage.NameRules {
 // (taskfiles.TaskRel: an owner's tasks.json, closed.json,
 // closed-YYYY-MM.json, lists.json in their _tasks folder, the first three
 // in a list's folder there, of an owner taskFolderOwner reads the folder
-// as), and nothing else under a _tasks folder. spaces/~/<user>/<folder>/_assets
+// as), and nothing else under a _tasks folder. ~/<user>/<folder>/_assets
 // is an upload's folder by its name whether <folder> is a private space
 // or a page's folder: the rule says what the store may name, who may
 // write there is decided above it (who reads a task file: the task
@@ -397,15 +397,10 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 	ac.walkStore(in, page)
 }
 
-// WalkMainPages: WalkPages' walk of the pages in the main space's folder,
-// going into no space's: not into spaces/ in any case (holdsFolders),
-// where PlaceOf says no page is the main space's. Not counted as a walk of
-// the whole wiki.
+// WalkMainPages: WalkPages' walk of the pages in the main space's folder
+// alone (mainPagesScope). Not counted as a walk of the whole wiki.
 func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
-	ac.walkStore(ac.mainPagesScope(), func(p pagefiles.PageFile) bool {
-		top, _, _ := strings.Cut(p.Slug, "/")
-		return strings.Contains(p.Slug, "/") && ac.holdsFolders(top) || page(p)
-	})
+	ac.walkStore(ac.mainPagesScope(), page)
 }
 
 // IterPagesStrict: IterPages, or the error of a listing that failed as

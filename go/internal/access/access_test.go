@@ -141,8 +141,8 @@ func TestStrayPrivate(t *testing.T) {
 	}
 }
 
-// WalkMainPages hands on IterPages' pages but those in spaces/, in any
-// case: each page of the main space's folder, so every page its place
+// WalkMainPages hands on IterPages' pages of the main space alone: each
+// page of its folder, so every page its place
 // lists that anyone finds, and, until page ends it, no other.
 func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 	ac := testAccess(t, map[string]string{"main/index": "", "main/recipes/bread": "", "main/spacesuit/a": "", "main/zoo": "",

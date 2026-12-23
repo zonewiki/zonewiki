@@ -893,9 +893,9 @@ func TestSpacedListKeysTellNoList(t *testing.T) {
 	}
 }
 
-// spacedDoorsExportHead: what of an export says when it was made and what
-// was asked, not what it holds.
-var spacedDoorsExportHead = regexp.MustCompile(`"exported_at":"[^"]*","list":"[^"]*"`)
+// spacedDoorsExportHead: what of an export says when it was made, not what
+// was asked nor what it holds.
+var spacedDoorsExportHead = regexp.MustCompile(`"exported_at":"[^"]*",`)
 
 // The web's reads of one list tell its tasks, open and closed, to alice,
 // who may see it, and nothing to bob: he is answered as for a list of a
@@ -913,7 +913,9 @@ func TestSpacedListReadsTellTheirReaderAlone(t *testing.T) {
 	} {
 		said := func(who string, a wikitest.DoorsAim) (int, string) {
 			w, _ := side.ask(t, key, who, a)
-			return w.Code, spacedDoorsExportHead.ReplaceAllString(w.Body.String(), "")
+			body := spacedDoorsExportHead.ReplaceAllString(w.Body.String(), "")
+			// The list as asked, and nothing beside its name, is the asker's own word.
+			return w.Code, strings.Replace(body, `"list":"`+spacedDoorsList(spacedDoorsAim{DoorsAim: a})+`"`, `"list":"(asked)"`, 1)
 		}
 		noCode, none := said("bob", gone)
 		for _, at := range []string{"dev", "home", "journal"} {

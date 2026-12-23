@@ -27,8 +27,7 @@ import (
 // others come with ErrGrepPartUnread, the one error that has hits.
 //
 // The regex never reads a file user may not see: the store is given only
-// the folders of SeenFolders and the pages at the top user sees
-// (access.SeenScope). Hits it doesn't return still tell: a pattern that gives up
+// the folders of SeenFolders (access.SeenScope). Hits it doesn't return still tell: a pattern that gives up
 // on a line holding a word (PCRE's match limit, or the timeout) is an
 // error only where that word is, so a search over everything, its hits
 // filtered after, read other users' pages a guess at a time.

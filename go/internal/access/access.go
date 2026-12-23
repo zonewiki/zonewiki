@@ -719,7 +719,7 @@ func (ac *Access) InQuicknote(user Asker, slug string) bool {
 }
 
 // SeesIn: user sees pages that can be in the folder or below it: the
-// folder is in a place they see, or it is spaces/ itself or spaces/~
+// folder is in a place they see, or it is the wiki's top, ~ or ~/<user>
 // (holdsFolders), which are no one's place but hold theirs (their private
 // place where it is there for them, a group's they are in). The folder as it was
 // typed: cleaned and without regard to case here, as PlaceOf takes a page.
@@ -758,7 +758,7 @@ func (ac *Access) CanSeePath(user Asker, rel string) bool {
 // the doors that read the past alone (a page's versions, a version's text,
 // a diff, Changes, Deleted Pages, the names in a commit's message, the news
 // of a watched page): CanSeePath, but of the place the history's path is
-// in (HistoryPlaceOf), which reads spaces/ in any ASCII case alone, a
+// in (HistoryPlaceOf), a
 // connection's limits applied as for that place now. Never asked by a
 // door that shows or writes what lies on disk (CanSeePath).
 func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {

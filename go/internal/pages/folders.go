@@ -59,7 +59,7 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 // HiddenPage not); ok false for none. It walks those folders alone, not
 // the wiki's page list (a new page's editor asks it), up to the first page
 // found. dir "" is the wiki's top: a page of the main space found anywhere,
-// its folder walked without spaces/ (WalkMainPages), where none is.
+// its folder alone walked (WalkMainPages), where none is.
 func (pg *Pages) FoundFolder(rq *shared.Req, dir string) (found string, ok bool) {
 	l := pg.Layout()
 	for f := dir; f != "."; f = path.Dir(f) {

@@ -89,6 +89,10 @@ func TestPrivateSpacesUnreadStopTheirUserAloneOnSQLiteToo(t *testing.T) {
 		if (err != nil) != c.refused || err == nil && !slices.Contains(past, "main") {
 			t.Errorf("%s's past: %q, %v; want refused %v", who, past, err, c.refused)
 		}
+		// Nobody's scope covers what another user keeps, in either build.
+		if in, err := ac.SeenPartsScope(c.user); !c.refused && (err != nil || !in.Covers("main/a") || in.Covers("~/alice/plans/a")) {
+			t.Errorf("%s's parts: %v, %v; want main's, not alice's plans", who, in, err)
+		}
 		if store.OpenerInUse() == nil {
 			continue // on git the places seen are the stores'
 		}
