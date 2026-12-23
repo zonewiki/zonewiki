@@ -539,6 +539,21 @@ def test_enter_on_a_line_goes_there_with_a_task_selected(page, wiki, over):
     page.wait_for_url("**/notes")
 
 
+def test_space_and_tab_in_the_strip_are_its_own_with_a_task_selected(page, wiki):
+    _tasks_page(page)
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
+    _button(page).focus()
+    page.keyboard.press("Tab")                      # the next line, not the next tab
+    expect(page.locator(".top-search")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(_button(page)).to_be_focused()
+    page.keyboard.press("Space")                    # the button, not the task's tick
+    expect(_button(page)).to_have_attribute("aria-expanded", "true")
+    page.wait_for_timeout(300)
+    assert writes == []
+
+
 def test_the_tasks_keys_do_nothing_under_it(page, wiki):
     _tasks_page(page)
     writes = []
