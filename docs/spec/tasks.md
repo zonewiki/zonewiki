@@ -513,10 +513,10 @@ A drop on a day after the task's deadline (`planOnDay`, through `startsAfterDead
 not an overdue task dropped on Today) asks "Move the deadline too?" (`#task-deadline-modal`): Move deadline sets start and due to that day,
 with an undo toast restoring both;
 Cancel writes nothing (A start after the deadline).
-An empty section is only its dashed header row (min 1.9rem, 2.5rem on coarse pointers), which takes the drop; nothing grows when a drag starts.
+An empty section is only its header row, its name muted (min 2rem, 2.75rem on coarse pointers), which takes the drop; nothing grows when a drag starts.
 
-Day headers show a count and turn amber at the limit.
-Each day's header also says how many tasks are **due** that day, wherever their cards sit (`· 2 due`, muted, `.board-day-due`; `boardBuckets` gives each day its `due` list): the board places cards by start date, so without it a deadline would be invisible until its day.
+Day headers show a count, in bold with a warning sign at the limit.
+Each day's header also says how many tasks are **due** that day, wherever their cards sit (`2 due`, in the colour of a deadline today, `.board-day-due`; Unplanned's `2 overdue` in that of one past; `boardBuckets` gives each day its `due` list): the board places cards by start date, so without it a deadline would be invisible until its day.
 A click (or tap) on it, or on Unplanned's overdue count, lists those tasks in a menu (a bottom sheet on phones; `headerTasksMenu`), and picking one selects its card; the tooltip names them too.
 
 The board is Open grouped by day: every section is its share of the manual order, and Flat is what's left of Open: ranking across days.
@@ -554,10 +554,10 @@ Its header still counts the overdue tasks, most overdue first (Due date sorts th
 #### Carried over
 
 Carried over has no section: those tasks are on the Today tab already (a past start means available), so they are today's load, and the board's Today section holds them, in Open's order with the rest, so Today reads as Today does and its count and limit include them.
-A slipped plan stays visible without a section of its own: on Plan a carried-over card's "since Mon" badge is amber (`.task-carried`),
+A slipped plan stays visible without a section of its own: on Plan a carried-over card's "since Mon" is in the text's colour, not muted (`.task-carried`),
 and Today's header counts them,
-amber,
-before its due count (`· 3 carried`, `.board-day-carried`; `boardBuckets` gives Today its `carried` list, the longest-slipping first; a click lists them, `headerTasksMenu`, shown even folded).
+muted,
+before its due count (`3 carried`, `.board-day-carried`; `boardBuckets` gives Today its `carried` list, the longest-slipping first; a click lists them, `headerTasksMenu`, shown even folded).
 Committing to one again is optional: dropping it on Today's heading (its own section, but `dropOnBucket` starts it today: `recommit`) or swiping it right starts it today, which takes the badge away.
 
 ### By person and By list
@@ -595,7 +595,7 @@ A task's section is the list its `list` names, known to the page or not: the pag
 It is what you're working on now (`by:today`, as the filter reads it: started today or earlier, or due today or overdue, as `TasksCore.isFocus` says; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
 It is Open filtered: one list in the same order (`byOpenOrder`), so there is one manual order, and ordering on Today orders Open (The manual order).
 That fits a shopping list: Open is the shop's order, Today today's list, and an item added on Today (on top) is dragged into place among today's items, which places it in the shop's order.
-Due and overdue tasks have no section of their own: they keep their place in the order, marked by their deadline colour.
+Due and overdue tasks have no section of their own: they keep their place in the order, marked by their date's colour, weight and icon (Look).
 Today has no order of its own besides the start date: a start date is the one commitment.
 
 Its rules are those of a tab of today alone (A filter tab's rules): a new task made there starts today, a swipe left unplans, there is no Plan, and empty it says "Nothing planned for today" with **Plan your day**.
@@ -726,7 +726,7 @@ The line above Save says whose the settings are: the list's, for everyone (or "w
 ### The WIP limit
 
 A WIP limit (work in progress) is a tab's, Open's too: its `limit` in its set, set by **Edit…** on the tab (Saving and editing tabs).
-The tab shown warns at this many tasks while drawn as one list ("⚠ 6 tasks in Today (limit: 5)", with the tab's name), and on the Plan board a day section with at least this many is flagged amber, with a ⚠ titled "Over the limit (6/5)" (`.board-day--over`): the shown tab's limit, on the Open tab Open's own (`LIMIT` in `tasks.js`).
+The tab shown warns at this many tasks while drawn as one list ("⚠ 6 tasks in Today (limit: 5)", with the tab's name), and on the Plan board a day section with at least this many has its count in bold, with a ⚠ titled "Over the limit (6/5)" (`.board-day--over`): the shown tab's limit, on the Open tab Open's own (`LIMIT` in `tasks.js`).
 A tab without one has none: no tab borrows another's.
 A number outside 1–99 is refused (`CheckTabs`).
 
@@ -1187,7 +1187,7 @@ The task's own checkbox is `.task-checkbox input`, and a page's own checklist ne
 
 The checklist items in a task's description are its subtasks (`subtaskCounts` in `js/taskutil.js`, counted as the description renders them: not in code).
 A card's signs are line icons (`js/icons.js`), written here ⏰ due (its clock is filled once overdue), 📅 start, ↻ repeats, ⟲ keep, ⏭ skip, 📝 description, 💬 comments, ☑ subtasks, ⚠ over the limit, 🔒 private and 👥 shared; each has its name for a screen reader ("Due", "Overdue", "Private") or its button's.
-A card with subtasks says how many are done, "☑ 1/3" (`.task-subtasks`, in the accent once all are, `.task-subtasks-done`), where a card with another description has 📝: the line hides the description, and a click on it opens them as 📝 does.
+A card with subtasks says how many are done, "☑ 1/3" (`.task-subtasks`, in the text's colour once all are, `.task-subtasks-done`), where a card with another description has 📝: the line hides the description, and a click on it opens them as 📝 does.
 Completing a task with a subtask still open asks first ("“Plan trip” has 2 open subtasks.", **Complete anyway** or Cancel; `confirmOpenSubtasks`, `#task-subtasks-modal`): from the task's checkbox and Space (`tickTask`), and once for several selected tasks (Space, the selection bar's Done; `mayComplete`), where Cancel keeps the selection.
 Won't do, a task chip's checkbox on a page and an assistant (MCP) don't ask.
 
@@ -1284,21 +1284,21 @@ A card is dragged with the mouse, or on touch after a long press (Long-press dra
 The dragged card stays in its place, faded, and the pointer carries a small chip with its title (`dragChip`), not a copy of the card:
 a copy as big as the card sat over the place it would land and hid the line that marks it.
 With the mouse the chip is the browser's drag image (`carryChip`, `setDragImage`), below and right of the pointer; on touch it is above the finger (Long-press drag).
-Where it lands in an order is a line in the gap on that side of the card dropped on, with a dot at its left end (The manual order).
-The line is on one card at a time and changes only when that card or its side does (`markDrop`): it stays while the pointer crosses the card's insides, whose `dragleave`s bubble up to the card, and the gap between two cards, which is the list's, not a card's; a drop in the gap lands at the line, with the mouse and on touch.
+Where it lands in an order is a line on the divider at that side of the card dropped on, with a dot at its left end (The manual order).
+The line is on one card at a time and changes only when that card or its side does (`markDrop`): it stays while the pointer crosses the card's insides, whose `dragleave`s bubble up to the card, and where the list itself is under it, no card (beside a heading); a drop there lands at the line, with the mouse and on touch.
 
 Wiring: `setupBoardDragAndDrop` per card plus list-level handlers attached once.
 
 ### Cards
 
 One layout for every card (`taskHTML`, tasks.css "Cards").
-The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it (pills), markers and dates at the right end (`.task-meta` sits in the line), ⋯ last.
-**Nothing jumps on hover**: what is always shown (markers, 📝, 💬, dates, ⋯) ends at the right and stays put; what hover adds (⏭, the empty ⏰ 📅, at 60% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
+The first line: checkbox, title (as wide as it needs, at least 6rem; cut off with …, whole and wrapped on the expanded card), the tags right after it, markers and dates at the right end (`.task-meta` sits in the line), ⋯ last.
+**Nothing jumps on hover**: what is always shown (markers, 📝, 💬, dates) ends at the right and stays put; ⋯ and the expand button have their room beside it and, with a mouse, show on hover, on the selected card and with the focus inside (by opacity, so a key or a screen reader gets there), on touch always; what else hover adds (⏭, the empty ⏰ 📅, at 80% opacity, full on their own hover) appears left of it (first in `.task-meta-right`, CSS `order`).
 A task with a description shows 📝 (`.task-has-notes`) on every card, since its line hides the description.
 
 Under the line of a card whose details are open (One line per task): the description, then, under a small "Comments" heading (`.task-card-comments-label`) that says where the description ends, the latest 3 comments, newest first (`.task-card-comments`; "N earlier…" opens the modal at the comments).
 The description is plain text under the title, the task's own; only the comments have bars (Comments on a card), so the bar says which is which.
-The open card ends with room before the next task (`.task-details`: more padding and margin below).
+The open card ends with room before the next task (`.task-details`: padding below).
 
 **Every card shows every tag**.
 The title and the tags share the line (desktop: `.task-meta` is `display: contents`, its tags and dates are grid columns of their own, `tags` and `dates`, with a `1fr` spacer between): each is as wide as it needs when both fit;
@@ -1309,20 +1309,15 @@ The first line has one fixed height (`--line`), expanded or not, so expanding a 
 Empty date placeholders (⏰ 📅 to set one) show on hover, left of the dates; with a mouse their room, and ⏭'s, is kept while hidden (`visibility`), so hovering a card that is short of room rewraps nothing; touch, which has no hover, sets dates in the modal or from ⋯.
 A double-click anywhere on a card but its controls opens the modal (titles are edited there, not in place).
 
+On the Plan board by day a start that is its section's own day isn't repeated on the card: it shows as an empty date does, under the pointer, and is changed there.
+
 On phones (≤640px) the line is too short for title and dates,
 so the title has the first line to itself (beside the checkbox and ⋯, which keeps its finger-sized target without making the line taller),
 tags,
 markers and dates go to a second line with the card's whole width,
-and a card with none of them stays one line;
+and a card with none of them stays one line, a private one's lock at its end (`.task-meta--bare`);
 rows are ≥44px as a whole.
 There every tag shows: the tags flow in that line (`display: contents`) and wrap onto more lines rather than drop out, the dates following the last tag at the right end, or on the next line when they don't fit beside it.
-
-#### The planned cue
-
-A planned task's card gets a coloured left edge, the same on every tab for consistency: amber when it is in Today already (start today or earlier), blue when planned later (`task-planned-now`/`-later`).
-On Open it tells decided tasks from undecided ones without changing the order.
-A due/overdue urgency colour wins.
-The 📅 date is coloured too: blue for a later start, amber for today, plain for a past start ("since …", never a warning).
 
 ### One line per task
 
@@ -1385,22 +1380,26 @@ A link or a picture in a card, dragged, is dragged as itself (to another tab, sa
 
 ### Look
 
-Tasks have their own tones, set on `.tasks-app` (so a task card elsewhere keeps the page's): `--border` a step darker than the wiki's, which every line in it uses (cards, section headers, labels, fields), so cards and sections stand out;
-cards plain white on the warm paper of the page and on the white sheet,
-where a firmer border and the shadow set them off (`--card-bg`;
-in dark mode a step lighter than the page;
-the urgency tints are mixed with it, so a tinted card is never lighter than a plain one;
-not a hue: the urgency tints use red, orange, yellow and green, and a green, warm or blue tint on the cards swallowed them) with a soft resting shadow (`--card-shadow`;
-hover still lifts it, `--shadow`);
-Closed's heading a shade deeper than the cards (`--section-bg`);
-the day headers are lighter, a heading on a line rather than a filled bar, an empty day a dashed box (its drop target).
+A task is a flat row: no frame, no ground, a thin line under it (`--divider`), 38px high with a mouse and 44px on touch.
+Under the pointer its ground is `--btn-bg`; a selected one has `--row-picked` and a 2px line in the accent inside its left edge (the list clips what sticks out), with forced colours a frame (High contrast in `style.css`).
 
-A card's coloured left edge (3px; The planned cue) never shifts its content: a card without one makes up the 2px in padding, so checkboxes and titles line up on every card and every tab.
-Titles are bold and tags plain muted words (the list's chip has its tint and icon), so the cards' urgency colours stand out.
+**Colour is for what is due today or overdue, nothing else** in a row. The rest is the text's colour or muted (`--muted`), never an opacity, so it keeps 4.5:1 on every ground, light and dark:
+
+| | Colour | Weight | Icon |
+|---|---|---|---|
+| due later | muted | 400 | clock, "Due" |
+| due today | `--due` | 600 | clock, "Due" |
+| overdue | `--overdue` | 600 | the clock filled, "Overdue" |
+| a start, today's too | muted | 400 | calendar, "Start" |
+
+- So due today and overdue differ by the icon too, not by colour alone.
+- High importance is a bold **!**; a low task's title is muted and lighter, as is a task's read since on Updates; a closed one's is muted and struck through.
+- The list, tags, the lock, 📝, 💬 and the person are muted, your own name in bold.
+- News (**new**, **bob commented**) has a neutral ground or frame.
+
+A section's heading (a day, a sort's, Closed) is the text's own size in bold on a line, without capitals; an empty day's is muted.
+A section that folds has a caret after its name: under the pointer, with the focus, while folded, and always on touch.
 Every card of a list looks alike: a new one is told by its place, on top, not by a frame of its own.
-
-Dates as text take readable shades, at least 4.5:1 on every card, light and dark: `--start-today` (an ochre) for a start today, the carried-over badge and count and the Today limit's warning, `--start-later` (the note callout's slate blue) for a later start, `--due` for a deadline today and `--overdue` for one past.
-The bright colours of the cards' left edges are only about 2:1 on a card.
 
 ## Title links
 
@@ -1654,7 +1653,7 @@ What you see and do there:
 | Reading one | opening the task (its dialog or its details) marks it read, as everywhere; **Mark read**, at the right end of the line that says what happened, does so without opening it |
 | **Mark unread** | on a card you read, in the place of **Mark read**: your look is taken back, and the task has the news it had |
 | **Mark all read** | beside the page's heading, while there is news: all of them read at once, with the page's other news; it then says **Undo**, which puts them back (Updates in `docs/spec/navigation.md`) |
-| A task read | stays where it was, dimmed, its mark quiet, **until you leave the page**: nothing goes away while you look, and what you just read can be opened again |
+| A task read | stays where it was, muted, its mark quiet, **until you leave the page**: nothing goes away while you look, and what you just read can be opened again |
 | Nothing there | no Tasks section: the page shows the kinds of news that have some, and one line when there is none at all |
 | The filter field | from eight cards on; fewer need none |
 
@@ -2365,7 +2364,7 @@ The toast says "3 tasks moved to the new list “shop”"; its undo takes the ta
 
 ### A list on screen
 
-A list is marked as one wherever it shows: a list icon (an SVG mask in CSS `::before`, `--list-icon`, in the accent colour), a faint blue tint and a tooltip (`listTooltip`: "List", "List (private: only you see it)", "The group hiring's list: only its members (…) see it and its tasks"; the Inbox's "In your Inbox: only you see it", an Inbox of no one's (`InboxOwner`'s shared owner) "In the Inbox: in no list").
+A list is marked as one wherever it shows: a list icon (an SVG mask in CSS `::before`, `--list-icon`) and a tooltip, in the filter also a faint tint with the icon in the accent colour (`listTooltip`: "List", "List (private: only you see it)", "The group hiring's list: only its members (…) see it and its tasks"; the Inbox's "In your Inbox: only you see it", an Inbox of no one's (`InboxOwner`'s shared owner) "In the Inbox: in no list").
 A card shows its list as such a chip before its tags (`.task-tag-list`), but in a view of that one list and By list, where the section says it.
 On a card the chip is a link to the list (`/tasks?list=<name>`): a click opens the list, Ctrl+click or a middle click opens it in a tab, and it is underlined only under the pointer, so a card stays as calm as its tags.
 Like a link in a title it keeps its own click: it selects nothing, and a double-click on it opens no dialog.

@@ -501,11 +501,11 @@ func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[
 			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">`+sign+" "+sv.shortDate(due, day)+`</span>`)
 		}
 		if start != "" && start >= day {
-			state, label := " start-later", sv.shortDate(start, day)
+			label := sv.shortDate(start, day)
 			if start == day {
-				state, label = " start-today", "today"
+				label = "today"
 			}
-			badges = append(badges, `<span class="task-ref-badge task-ref-start`+state+`" title="Start `+html.EscapeString(start)+`">`+iconSign("start", "Start")+" "+label+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge task-ref-start" title="Start `+html.EscapeString(start)+`">`+iconSign("start", "Start")+" "+label+`</span>`)
 		}
 		if t.Recurrence != nil {
 			badges = append(badges, `<span class="task-ref-badge" title="Repeats">`+iconSign("repeats", "Repeats")+`</span>`)

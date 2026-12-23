@@ -1378,8 +1378,8 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
     expect(page.locator(".task-inbox-divider--only")).to_have_count(0)   # no Due section
     # In Open's order (newest first).
     expect(_focus_titles(page)).to_have_text(["Started, due later", "Started", "Due today", "Overdue"])
-    expect(card(page, "Overdue")).to_have_class(re.compile(r"\btask-urg-overdue\b"))
-    expect(card(page, "Due today")).to_have_class(re.compile(r"\btask-urg-today\b"))
+    expect(card(page, "Overdue").locator(".task-due")).to_have_class(re.compile(r"\btask-overdue\b"))
+    expect(card(page, "Due today").locator(".task-due")).to_have_class(re.compile(r"\btask-due-today\b"))
 
 
 def test_list_switcher_is_a_capsule_of_pills(page, wiki):
@@ -1898,6 +1898,7 @@ def test_every_quick_start_is_one_rule(page, wiki):
     card(page, "First").locator(".task-title").click()
     page.keyboard.press("f")
     wait_for_field(page, "First", "start_date", today)
+    card(page, "First").hover()                      # in Today's section the date shows under the pointer
     card(page, "First").locator(".task-start-info").click()
     pick_date(page.locator(".tasks-datepicker"), _day(2))
     wait_for_field(page, "First", "start_date", _day(2))
@@ -3399,12 +3400,12 @@ def test_a_cards_list_comes_first_and_marked(page, wiki):
     tags = card(page, "Oat milk").locator(".task-tag")
     expect(tags).to_have_text(["groceries", "#dairy"])
     expect(tags.first).to_have_class(re.compile(r"\btask-tag-list\b"))
-    # Icon, tint and a tooltip on the list's chip; a tag is plain.
+    # An icon and a tooltip on the list's chip, no tint in a row; a tag is plain.
     el, plain = tags.first, tags.nth(1)
     assert "svg" in el.evaluate("e => getComputedStyle(e, '::before').maskImage")
     assert plain.evaluate("e => getComputedStyle(e, '::before').content") in ("none", "normal")
-    bg = "e => getComputedStyle(e).backgroundColor"
-    assert el.evaluate(bg) != plain.evaluate(bg)
+    look = "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]"
+    assert el.evaluate(look) == plain.evaluate(look)
     assert el.get_attribute("title") == "List"
     assert not plain.get_attribute("title")
     # The dialog's Tags are its tags alone: the list has its own field.
@@ -3920,7 +3921,7 @@ def test_a_mouse_drag_carries_a_chip_beside_the_pointer(page, wiki):
     line = card(page, "Alpha").evaluate(
         "el => { const s = getComputedStyle(el, '::before'), r = el.getBoundingClientRect();"
         " return { content: s.content, top: parseFloat(s.top), left: parseFloat(s.left) } }")
-    assert line["content"] == '""' and line["top"] < 0
+    assert line["content"] == '""' and line["top"] == -5.5       # its 10px centred on the divider above
     page.mouse.up()
     wait_until(page, lambda: _open_titles(page) == ["Charlie", "Alpha", "Bravo"])
 
@@ -5375,47 +5376,147 @@ def test_history_of_a_task_from_before_the_log(page, wiki):
     expect(history.locator("li")).to_have_text("Mar 4, 2025 09:15 Created")
 
 
-def test_planned_tasks_are_marked_on_every_tab(page, wiki):
-    # A planned task gets a coloured left edge, the same on every tab: amber
-    # when it is for today already (start today or earlier, also "since" a past
-    # day), blue when planned later. Unplanned tasks get none.
-    today_tabs(page)   # All tasks with a Today, opening on it
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
-    in_week = (date.today() + timedelta(days=4)).isoformat()
-    for title, start in (("Since yesterday", yesterday), ("Thursday-ish", in_week), ("Undecided", None)):
+def rows_colour(page, name):
+    """The colour a variable of :root gives a text."""
+    return page.evaluate("""name => { const e = document.body.appendChild(document.createElement('i'));
+        e.style.color = `var(${name})`; const c = getComputedStyle(e).color; e.remove(); return c; }""", name)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_only_what_is_due_has_a_colour_in_a_row_on_every_tab(new_page, wiki, scheme):
+    """The rest is the text's ink or muted, never an opacity: the list, tags,
+    the lock, a start, high and low importance, Repeats, all subtasks done."""
+    page = new_page(color_scheme=scheme)
+    today_tabs(page)
+    make_list(page, "garden")
+    day = date.today().isoformat()
+    late, soon = ((date.today() + timedelta(days=n)).isoformat() for n in (-1, 2))
+    for title, extra in (("Late", {"due_date": late, "importance": "high"}), ("Now", {"due_date": day}), ("Soon", {"due_date": soon}),
+                         ("Low", {"importance": "low", "tags": ["shed"], "recurrence": {"type": "daily"}}),
+                         ("Since", {"start_date": late, "list": "garden", "description": "- [x] all"})):
+        page.request.post("/api/tasks", data={"title": title, "start_date": day, **extra})
+    page.goto("/tasks?view=open&group=none")
+    fg, muted, due, overdue = (rows_colour(page, v) for v in ("--fg", "--muted", "--due", "--overdue"))
+    assert len({fg, muted, due, overdue}) == 4
+    for tab in ("open", "focus", "plan"):
+        if tab != "open":
+            open_tab(page, tab)
+        for title, colour, icon in (("Late", overdue, "overdue"), ("Now", due, "due")):
+            when = card(page, title).locator(".task-due")
+            expect(when).to_have_css("color", colour)
+            expect(when).to_have_css("font-weight", "600")
+            has_icon(when, icon, icon.capitalize())
+        expect(card(page, "Soon").locator(".task-due")).to_have_css("color", muted)
+        expect(card(page, "Soon").locator(".task-due")).to_have_css("font-weight", "400")
+        expect(card(page, "Low").locator(".task-title")).to_have_css("color", muted)
+        looks = page.locator(".task-item").evaluate_all("""rows => rows.flatMap(row => [row, ...row.querySelectorAll('*')]
+            .filter(e => !e.closest('.task-due, .task-actions, input') && e.checkVisibility({ checkVisibilityCSS: true }))
+            .map(e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor, getComputedStyle(e).opacity].join('; ')))""")
+        assert set(looks) <= {f"{ink}; rgba(0, 0, 0, 0); 1" for ink in (fg, muted)}, tab
+
+
+def test_rows_are_flat_with_a_line_between_and_a_selected_one_is_whole(page, wiki):
+    # In a page too, whose list items have a margin.
+    for title in ("Three", "Two", "One"):
+        page.request.post("/api/tasks", data={"title": title, "due_date": date.today().isoformat()})
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    for url in ("/tasks?view=open&group=none", "/page/main/tasks?view=open&group=none"):
+        page.goto(url)
+        two = card(page, "Two")
+        two.locator(".task-title").click()
+        expect(two).to_have_class(re.compile(r"\btask-selected\b"))
+        page.mouse.move(0, 0)
+        boxes = [box_of(card(page, t)) for t in ("One", "Two", "Three")]
+        for above, below in zip(boxes, boxes[1:]):
+            assert abs(above["y"] + above["height"] - below["y"]) < .1
+        for css, value in (("border-bottom-width", "1px"), ("border-top-width", "0px"), ("border-left-width", "0px"), ("border-radius", "0px")):
+            expect(two).to_have_css(css, value)
+        expect(card(page, "One")).to_have_css("box-shadow", "none")
+        # Its mark is inside the row, as the list clips what sticks out.
+        expect(two).to_have_css("box-shadow", f"{rows_colour(page, '--accent')} 2px 0px 0px 0px inset")
+        expect(two).to_have_css("background-color", rows_colour(page, "--row-picked"))
+        expect(two).to_have_css("outline-style", "none")
+
+
+def test_a_selected_row_has_a_frame_with_forced_colours(new_page, wiki):
+    page = new_page(forced_colors="active")
+    for title in ("Two", "One"):
+        page.request.post("/api/tasks", data={"title": title})
+    page.goto("/tasks?view=open&group=none")
+    card(page, "One").locator(".task-title").click()
+    expect(card(page, "One")).to_have_css("outline-style", "solid")
+    expect(card(page, "One")).to_have_css("outline-offset", "-2px")
+    expect(card(page, "Two")).to_have_css("outline-style", "none")
+
+
+def test_a_rows_buttons_show_with_the_pointer_or_the_focus(page, wiki):
+    page.request.post("/api/tasks", data={"title": "Notes", "description": "Some"})
+    page.goto("/tasks?view=open&group=none")
+    dots, chevron = card(page, "Notes").locator(".task-menu-btn"), card(page, "Notes").locator(".task-expand-btn")
+    page.mouse.move(0, 0)
+    for button in (dots, chevron):
+        expect(button).to_have_css("opacity", "0")
+    dots.focus()   # by opacity, so a key or a screen reader gets there
+    expect(dots).to_be_focused()
+    expect(dots).to_have_css("opacity", "1")
+    dots.evaluate("e => e.blur()")
+    expect(dots).to_have_css("opacity", "0")
+    card(page, "Notes").hover()
+    for button in (dots, chevron):
+        expect(button).to_have_css("opacity", "1")
+
+
+def test_a_start_its_section_says_shows_under_the_pointer(page, wiki):
+    """On the Plan board by day; a carried-over task keeps its "since"."""
+    day, late = date.today().isoformat(), (date.today() - timedelta(days=1)).isoformat()
+    for title, start in (("Today's", day), ("Slipped", late)):
         page.request.post("/api/tasks", data={"title": title, "start_date": start})
-    page.goto("/tasks?view=open&group=none")
-    expect(card(page, "Since yesterday")).to_have_class(re.compile(r"\btask-planned-now\b"))
-    expect(card(page, "Thursday-ish")).to_have_class(re.compile(r"\btask-planned-later\b"))
-    expect(card(page, "Undecided")).not_to_have_class(re.compile(r"task-planned"))
-    edge = lambda title: card(page, title).evaluate("el => getComputedStyle(el).borderLeftColor")
-    assert edge("Since yesterday") != edge("Thursday-ish") != edge("Undecided")
-    # The 📅 date: blue for later; a past start ("since …") stays plain.
-    expect(card(page, "Thursday-ish").locator(".task-start-info")).to_have_class(re.compile(r"\bstart-later\b"))
-    expect(card(page, "Since yesterday").locator(".task-start-info")).not_to_have_class(re.compile(r"\bstart-(now|later)\b"))
+    open_board(page, wiki)
+    page.mouse.move(0, 0)
+    start = card(page, "Today's").locator(".task-start-info")
+    expect(start).to_be_hidden()
+    expect(card(page, "Slipped").locator(".task-start-info")).to_be_visible()
+    card(page, "Today's").hover()
+    expect(start).to_be_visible()
+    start.click()
+    pick_date(page.locator(".tasks-datepicker"), _day(2))
+    wait_for_field(page, "Today's", "start_date", _day(2))
+    open_tab(page, "open")
+    page.mouse.move(0, 0)
+    expect(start).to_be_visible()
 
-    open_tab(page, "focus")
-    expect(card(page, "Since yesterday")).to_have_class(re.compile(r"\btask-planned-now\b"))
-    open_tab(page, "plan")
-    expect(card(page, "Thursday-ish")).to_have_class(re.compile(r"\btask-planned-later\b"))
+
+def test_plan_headings_are_quiet_and_their_caret_shows_when_needed(page, wiki):
+    day = date.today().isoformat()
+    page.request.post("/api/tasks", data={"title": "One", "start_date": day, "due_date": day})
+    open_board(page, wiki)
+    page.mouse.move(0, 0)
+    head, empty = page.locator(f".board-day-divider[data-drop-day='{day}']"), page.locator(".board-day--empty").first
+    for css, value in (("text-transform", "none"), ("font-size", "14px"), ("border-bottom-style", "solid"), ("border-top-width", "0px")):
+        expect(head).to_have_css(css, value)
+        expect(empty).to_have_css(css, value)
+    expect(head.locator(".board-day-due")).to_have_css("color", rows_colour(page, "--due"))
+    caret = lambda: head.locator(".board-day-fold").evaluate("e => getComputedStyle(e, '::after').opacity")
+    assert caret() == "0"
+    head.hover()
+    assert caret() == "1"
+    head.locator(".board-day-fold").click()
+    page.mouse.move(0, 0)
+    expect(head).to_have_class(re.compile(r"\bboard-day--folded\b"))
+    assert caret() == "1"
 
 
-def test_due_colour_is_the_same_on_every_tab(page, wiki):
-    # Regression: Open's new cards had a grey background that painted over
-    # the deadline colour, so a task due today looked different on Open than
-    # on Focus.
-    today_tabs(page)   # All tasks with a Today, opening on it
-    today = date.today().isoformat()
-    page.request.post("/api/tasks", data={"title": "Due now", "due_date": today, "start_date": today})
-    page.goto("/tasks?view=open&group=none")
-    looks = lambda: card(page, "Due now").evaluate(
-        "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor]; }")
-    expect(card(page, "Due now")).to_be_visible()
-    on_open = looks()
-    for tab in ("focus", "plan"):
-        open_tab(page, tab)
-        expect(card(page, "Due now")).to_be_visible()
-        assert looks() == on_open, tab
+def test_a_private_tasks_lock_stands_on_a_phones_title_line(new_page, wiki):
+    phone = new_page(**TOUCH_PHONE)
+    title = "A private task with a title so long that the line has to cut it off"
+    phone.request.post("/api/tasks", data={"title": title})
+    phone.goto("/tasks?view=open&group=none")
+    row = card(phone, title)
+    lock, text, dots = (box_of(row.locator(s)) for s in (".task-private", ".task-content", ".task-menu-btn"))
+    assert text["y"] < lock["y"] and lock["y"] + lock["height"] < text["y"] + text["height"]
+    assert lock["x"] + lock["width"] <= dots["x"]
+    assert row.locator(".task-content").evaluate("e => parseFloat(getComputedStyle(e).paddingRight)") >= lock["width"]
+    assert 44 <= box_of(row)["height"] < 52 and dots["width"] == dots["height"] == 40
 
 
 def test_due_date_does_not_affect_order(page, wiki):
@@ -6548,7 +6649,7 @@ def test_every_card_shows_every_tag(page, wiki):
 
     page.mouse.move(0, 0)
     line = check()
-    assert box_of(item.locator(".task-content"))["height"] < 30    # the title is one line, cut off
+    assert box_of(item.locator(".task-content"))["height"] < 40    # the title is one line, cut off
     assert box_of(card(page, "Plain"))["height"] < 40              # a line, as ever
     # Hovering shows the empty 📅 in room kept for it: nothing rewraps.
     item.locator(".task-content").hover()
@@ -7045,15 +7146,13 @@ def test_expanded_task_keeps_its_line(page, wiki):
 def test_open_task_sets_its_details_apart(page, wiki):
     # An open task's description is plain, each comment hangs on a bar down
     # its left, "Comments" says where the description ends, and the card ends with room
-    # before the next task.
+    # before its line.
     page.request.post("/api/tasks", data={"title": "Below"})          # the newest is on top
     tid = page.request.post("/api/tasks", data={"title": "Renew passport", "description": "Photos first."}).json()["id"]
     page.request.post(f"/api/tasks/{tid}/comments", data={"text": "Form printed"})
     page.request.post("/api/tasks", data={"title": "Above"})
     page.goto("/tasks?view=open&group=none")
-    passport, after = card(page, "Renew passport"), card(page, "Below")
-    gap = lambda: box_of(after)["y"] - (box_of(passport)["y"] + box_of(passport)["height"])
-    closed_gap = gap()
+    passport = card(page, "Renew passport")
     open_details(page, "Renew passport")
     desc, comments = passport.locator(".task-desc"), passport.locator(".task-card-comments")
     # The description is plain; only a comment has a bar.
@@ -7065,7 +7164,7 @@ def test_open_task_sets_its_details_apart(page, wiki):
     expect(label).to_have_text("Comments")
     d, l, c = box_of(desc), box_of(label), box_of(comments.locator(".task-card-comment"))
     assert d["y"] + d["height"] < l["y"] < c["y"]
-    assert gap() >= closed_gap + 8
+    assert box_of(passport)["y"] + box_of(passport)["height"] - (c["y"] + c["height"]) >= 8
 
 
 def test_comments_are_the_edit_modals_last_section(page, wiki):

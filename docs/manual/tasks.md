@@ -336,7 +336,7 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 
 Only the first two show at first; the others are offered as "+ Tags of a new task" and so on.
 A tab's name and WIP limit are set on the tab itself: **Rename…** or **Edit…** in its menu ([Saving tabs](#saving-tabs)).
-At its WIP limit a tab warns, and on Plan the days with that many tasks turn amber.
+At its WIP limit a tab warns, and on Plan the days with that many tasks get a warning sign.
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters belong to that page; the rest is the list's wherever it shows.
 
 The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins).

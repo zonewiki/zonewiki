@@ -63,18 +63,7 @@
   --sharing:            #f59e0b;   /* the bar across the top, the chip's tint */
   --sharing-text:       #92400e;
   --overdue:            #b3261e;
-  --due-today:          #f97316;   /* a card's tint */
-  --due-soon:           #eab308;
-  --due-upcoming:       #22c55e;
   --due:                #9a4a0c;   /* due today, as text */
-  --planned-now:        #f59e0b;   /* a card's edge: in Focus */
-  --planned-later:      #7d9fbd;
-  --start-today:        #8a5a00;   /* a start as text */
-  --start-later:        #2f6291;
-  --unplan:             #8a5a00;   /* the swipe that takes a task out of the plan */
-  --over-limit:         #8a5a00;   /* more planned than the Focus limit */
-  --importance-high:    #9a4a0c;
-  --wontdo:             var(--overdue);
   --warning-text:       #92400e;
   --error-text:         var(--link-missing);
   --error-bg:           #fbeeee;
@@ -167,16 +156,6 @@
     --due:                #ffb59a;
     --overdue:            #ff989f;
     --sharing:            #f0b45a;
-    --due-today:          #ffb59a;
-    --due-soon:           #f0c674;
-    --due-upcoming:       #8fdc9f;
-    --planned-now:        #f0c674;
-    --planned-later:      #8fb6dc;
-    --start-today:        #f0c674;
-    --start-later:        #a9cdf2;
-    --unplan:             #f0c674;
-    --over-limit:         #f0c674;
-    --importance-high:    #ffa878;
     --error-bg:           rgba(255, 140, 148, .13);
     --conflict-text:      #ffcf7a;
     --conflict-bg:        rgba(240, 198, 116, .14);
@@ -334,11 +313,11 @@ body {
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
     .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
     .sidebar :is(.module-link, .top-updates)[aria-current], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
-    .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
+    .task-item.task-selected, .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
     outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px);
   }
   :is(.tasks-place-view, .lists-rail-item, .chip-input-save, .tag-chip-list, .task-tag-list)::before,
-  :is(.view-tabs button.active, .zv-style-btn)::after { background: CanvasText !important; }
+  :is(.view-tabs button.active, .zv-style-btn, .board-day-fold)::after { background: CanvasText !important; }
 }
 
 /* Shown only on small screens (see the 640px media query) */
@@ -872,8 +851,7 @@ main {
    on a sheet on the paper: white, in dark mode a step lighter, the side
    columns and the top row on the paper around it. Inside it the sheet is the page's background (--bg), so
    what paints itself in the page's colour (a folded section's label, …)
-   matches. Task cards on a sheet are white too, set off by a firmer
-   border and their shadow; the urgency tints mix with the card's colour. Phones keep the paper: the screen is the page there. The text
+   matches. Phones keep the paper: the screen is the page there. The text
    keeps the width every view's content has. */
 @media (min-width: 641px) {
   :is(.page-col:not(:has(> .sheet)), .sheet) {
@@ -884,18 +862,6 @@ main {
     --sheet-pad-top: 1.75rem; --sheet-pad-x: 2.25rem;   /* the editor's bar reaches the sheet's edges by them */
     padding: var(--sheet-pad-top) var(--sheet-pad-x) 2.5rem;
     box-shadow: var(--sheet-shadow);
-  }
-  :is(.page-col:not(:has(> .sheet)), .sheet) .tasks-app {
-    --border: rgba(60, 54, 34, .22);
-    --section-bg: #f1efe8;
-    --card-bg: var(--surface);
-  }
-}
-@media screen and (min-width: 641px) and (prefers-color-scheme: dark) {
-  :is(.page-col:not(:has(> .sheet)), .sheet) .tasks-app {
-    --border: rgba(190, 230, 220, .22);
-    --section-bg: #163037;
-    --card-bg: #10292f;
   }
 }
 @media (min-width: 641px) and (max-width: 1023px) {
@@ -2053,18 +2019,14 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 
 /* ── Task references ([[task:…]], taskRefHTML in go/internal/web/render.go) ─────────────────── */
 
-/* Inline: a small chip in the sentence. Alone in a list item: a checklist
-   row (no box), so a list of references reads like a checklist. */
+/* Its box to tick, its title in a link's colour, its dates; no frame around
+   them. Alone in a list item it is a checklist row, its title as text. */
 .task-ref {
   display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: .1rem .4rem;
   max-width: 100%;
-  padding: 0 .45rem 0 .3rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--code-bg);
   vertical-align: baseline;
 }
 .task-ref-check {
@@ -2074,19 +2036,17 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   accent-color: var(--link);
 }
 .task-ref-check:disabled { cursor: default; }
-.page-content .task-ref-title { color: var(--fg); text-decoration: none; min-width: 0; }
-.page-content .task-ref-title:hover { color: var(--link); text-decoration: underline; }
-.task-ref-badge { font-size: .75em; color: var(--muted); white-space: nowrap; }
+.page-content .task-ref-title { color: var(--link); text-decoration: none; min-width: 0; }
+.page-content .task-ref-title:hover { text-decoration: underline; }
+.task-ref-badge { font-size: max(.8125em, var(--text-xs)); color: var(--muted); white-space: nowrap; }
 .task-ref-due.overdue { color: var(--overdue); font-weight: 600; }
 .task-ref-due.due-today { color: var(--due); font-weight: 600; }
-.task-ref-start.start-today { color: var(--start-today); }
-.task-ref-start.start-later { color: var(--start-later); }   /* slate, as a later start on a card */
 .task-ref-list { font-family: var(--mono); }
 .task-ref-done .task-ref-title,
 .task-ref-wontdo .task-ref-title { color: var(--muted); text-decoration: line-through; }
-.task-ref-missing { color: var(--link-missing); border-style: dashed; padding: 0 .45rem; font-size: .9em; }
+.task-ref-missing { color: var(--link-missing); border-bottom: 1px dashed; font-size: .9em; }
 .task-ref-item { list-style: none; margin-left: -1.25rem; }
-.task-ref-item .task-ref { padding: 0; border: none; background: none; }
+.page-content .task-ref-item .task-ref:not(.task-ref-done, .task-ref-wontdo) .task-ref-title { color: var(--fg); }
 .task-ref-item .task-ref-check { margin-right: .05rem; }
 
 .task-date {
@@ -4101,19 +4061,19 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
 }
 .updates-section-line { margin: 0 0 .6rem; font-size: var(--text-s); color: var(--muted); }
 .updates-page p.updates-clear { margin: 2.5rem 0 2rem; text-align: center; font-size: var(--text-l); color: var(--muted); }
-.updates-page ul.updates-list { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.updates-page ul.updates-list { list-style: none; margin: .4rem 0 0; padding: 0; }
 .updates-page li.updates-row {
   position: relative; margin: 0;
   display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem;
-  padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);
+  padding: .5rem; border-bottom: 1px solid var(--divider);
 }
-.updates-page li.updates-row:hover { border-color: var(--muted); }
-.updates-page a.updates-row-page { font-weight: 600; color: var(--fg); text-decoration: none; }
-.updates-page a.updates-row-page::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-m); }
+@media (hover: hover) { .updates-page li.updates-row:hover { background: var(--btn-bg); } }
+.updates-page a.updates-row-page { font-weight: 500; color: var(--fg); text-decoration: none; }
+.updates-page a.updates-row-page::after { content: ""; position: absolute; inset: 0; }
 .updates-page a.updates-row-page:focus-visible { outline: none; }
-.updates-page a.updates-row-page:focus-visible::after { outline: 2px solid var(--link); outline-offset: 1px; }
+.updates-page a.updates-row-page:focus-visible::after { outline: 2px solid var(--link); outline-offset: -2px; }
 .updates-row-folder { font-size: var(--text-xs); color: var(--muted); }
-.updates-row-what { font-size: var(--text-s); color: var(--link); }
+.updates-row-what { font-size: var(--text-s); }
 .updates-row-what strong { font-weight: 600; }
 .updates-row-when { font-size: var(--text-s); color: var(--muted); }
 .updates-row-actions { position: relative; z-index: 1; margin-left: auto; display: inline-flex; align-items: baseline; gap: .75rem; }
@@ -4125,14 +4085,12 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
 .updates-row-read:hover, .task-read-btn:hover { color: var(--fg); border-color: var(--muted); }
 .updates-page p.updates-row-said {
   flex: 1 0 100%; margin: .2rem 0 0; padding-left: .5rem; font-size: var(--text-s); line-height: 1.4; color: var(--fg);
-  border-left: 2px solid color-mix(in srgb, var(--link) 45%, var(--border));
+  border-left: 2px solid var(--border);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   overflow-wrap: anywhere;
 }
-/* Read: dimmed, but what puts it back stays as clear as it was. */
-.updates-row.updates-read > :not(.updates-row-actions) { opacity: .55; }
-.updates-row.updates-read .updates-row-what { color: var(--muted); }
-.updates-row.updates-read .updates-row-said { border-left-color: var(--border); }
+/* Read: muted. */
+.updates-page .updates-row.updates-read :is(.updates-row-page, .updates-row-what, .updates-row-said) { color: var(--muted); font-weight: 400; }
 .updates-page .updates-more { margin-top: .5rem; }
 
 /* A mention (@name of a user who is told by it; go/markdown.go mention):

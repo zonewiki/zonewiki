@@ -8,7 +8,7 @@ import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
 import { ICONS, named, placeLabel } from './icons.js';
-import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
+import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
 const { SORTS } = TasksCore;
@@ -41,7 +41,7 @@ function htmlOf(kind, task, text) {
 
 // The shown tab's tasks in its order. Open and Focus show the manual order
 // as one list (ORDERED), Focus being Open filtered. A due task has no
-// section of its own: it keeps its place in the order, and its urgency
+// section of its own: it keeps its place in the order, and its date's
 // colour marks it. Updates: the latest news first (of many, the top is what
 // just happened), a read task where its news put it.
 function inViewOrder(filtered) {
@@ -84,8 +84,9 @@ function renderEmpty() {
 }
 
 // A task's card. draggable: it can be picked up (the tabs in the manual
-// order); extraClass: more classes for its <li>.
-function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '') {
+// order); extraClass: more classes for its <li>; day: that of its section on
+// the Plan board, whose heading says a start of that day already.
+function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '', day = '') {
   // A task ticked off here shows as it was, struck through (st.ticked), and
   // isn't picked up.
   const pending = st.ticked.has(task.id);
@@ -96,7 +97,6 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const closedClass = (task.closed_at ? 'task-closed' : '') + (task.wont_do ? ' task-wont-do' : '') +
     (pending ? ' task-completing' : '');
   const dueClass = dueDateClass(task);
-  const urgClass = urgencyClass(task);
   // The list the task is in, first and marked (icon, tint, tooltip), as in
   // the filter; not in a view of that one list, where every card would say it.
   // A link to the list (a tap follows it on the selected card only: tasks.js).
@@ -116,16 +116,6 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const lastComment = comments[comments.length - 1];
   const commentsDisplay = lastComment
     ? html`<button type="button" class="task-comments-btn" data-id="${task.id}" title="${commentStamp(lastComment) + ': ' + lastComment.text}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">${ICONS.comments} ${comments.length}</button>` : '';
-  // A planned task is either in Focus already (start today or earlier) or
-  // planned for later; the card's left edge and its 📅 date say which, the
-  // same on every tab.
-  const planned = !task.closed_at && task.start_date
-    ? (task.start_date <= todayStr() ? 'now' : 'later') : '';
-  const plannedClass = planned ? ` task-planned-${planned}` : '';
-  // A past start date reads "since Sep 21" in the plain meta colour, never
-  // as a warning, so only today's date is coloured amber.
-  const startClass = planned === 'later' ? 'start-later'
-    : planned && task.start_date === todayStr() ? 'start-now' : '';
   const dueSign = dueClass === 'task-overdue' ? named('overdue', 'Overdue') : named('due', 'Due');
   const startSign = named('start', 'Start');
   const dueDisplay = !task.closed_at
@@ -137,8 +127,8 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
     : (!task.closed_at && task.start_date < todayStr())
       ? `since ${shortDate(task.start_date)}` : formatDate(task.start_date);
   const startDisplay = !task.closed_at
-    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${startSign}${startLabel ? ' ' + startLabel : ''}</span>`
-    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">${startSign} ${formatDate(task.start_date)}</span>` : '');
+    ? html`<span class="task-date-info task-start-info task-clickable-date ${task.start_date && task.start_date !== day ? '' : 'task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${startSign}${startLabel ? ' ' + startLabel : ''}</span>`
+    : (task.start_date ? html`<span class="task-date-info task-start-info">${startSign} ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
         ? html`<span class="task-date-info task-wontdo-badge">${ICONS.wontDo} won't do</span>`
@@ -207,11 +197,11 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const tagsRight = tags || assigneeDisplay ? html`<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
   const privateDisplay = task.private
     ? html`<span class="task-private" title="Private: only you see it">${named('private', 'Private')}</span>` : '';
-  const hasRealMeta = !!(tags || assigneeDisplay || task.due_date || task.start_date || task.recurrence ||
-    task.keep || task.private || task.closed_at || commentsDisplay || notesDisplay);
   const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || notesDisplay;
-  const metaClass = (hasMeta && !hasRealMeta) ? 'task-meta task-meta--hover-only' : 'task-meta';
-  const metaHtml = hasMeta ? html`<div class="${metaClass}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${notesDisplay}${commentsDisplay}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
+  // Nothing in it that a line of its own on a phone is for: at most the lock.
+  const bare = !(tagsRight || recIcon || notesDisplay || commentsDisplay || closedDisplay || task.due_date ||
+    (task.start_date && task.start_date !== day));
+  const metaHtml = hasMeta ? html`<div class="task-meta${bare ? ' task-meta--bare' : ''}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${notesDisplay}${commentsDisplay}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
   // A card's details (its description, its latest comments) are in it, shown
   // when it is opened. Their HTML is the server's (htmlOf), and in a long
   // list it isn't fetched for every task up front (taskdata.js lazyTexts):
@@ -240,7 +230,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const expandBtn = descHtml || commentsHtml
     ? html`<button type="button" class="task-expand-btn" data-id="${task.id}" aria-expanded="${String(detailsShown)}" aria-label="Description and comments" title="Description and comments (l / h)">${ICONS.expand}</button>` : '';
   return html`
-    <li class="task-item ${closedClass} ${urgClass}${plannedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${task.id}"${attrs({ draggable: draggable ? 'true' : null, 'data-drag': draggable })}>
+    <li class="task-item ${closedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${task.id}"${attrs({ draggable: draggable ? 'true' : null, 'data-drag': draggable })}>
       <label class="task-checkbox">
         <input type="checkbox"${attrs({ checked: !!(task.closed_at || pending), disabled: reads })} data-id="${task.id}">
       </label>
@@ -287,7 +277,7 @@ function planHTML(filtered) {
       : { 'data-ordered': s.ordered ? '1' : null });
     const emptyCls = (s.tasks.length ? '' : ' board-day--empty') + (isFolded ? ' board-day--folded' : '');
     // The deadlines on this day, wherever their cards sit, Unplanned's
-    // overdue tasks (red) and Today's carried-over ones (amber; both shown
+    // overdue tasks and Today's carried-over ones (both shown
     // even folded): a click lists them (headerTasksMenu), the tooltip
     // names them.
     const listBtn = (list, which, title, cls = '') => list?.length
@@ -308,11 +298,11 @@ function planHTML(filtered) {
     // starts, so the section you aim at never moves under the pointer.
     // A section's tasks are its share of the manual order (where it is
     // `ordered`), placed among each other as on Open.
-    // A carried-over card's "since" badge is amber here (task-carried):
+    // A carried-over card's "since" is stronger here (task-carried):
     // on Today it is a slipped plan, not just an available task.
     const [shown, more] = isFolded ? [[], ''] : windowed('plan:' + s.key, s.tasks);
     const body = shown.map(t =>
-      taskHTML(t, true, 'board-item' + (s.date && TasksCore.isCarried(t, today) ? ' task-carried' : '')));
+      taskHTML(t, true, 'board-item' + (s.date && TasksCore.isCarried(t, today) ? ' task-carried' : ''), s.date));
     return html`${header}${body}${more}`;
   });
   return html`${sections}`;
@@ -367,7 +357,7 @@ function listHTML(orderedTasks) {
     displayTasks = [];
   }
   // Updates: in no order of the user's, so nothing is dragged or ranked; a
-  // task read since is dimmed (task-read).
+  // task read since is muted (task-read).
   else if (st.activeView === 'updates') {
     const [shown, more] = windowed('updates', displayTasks);
     out.push(shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me, people.listSince(t), people) ? '' : ' task-read'))), more);

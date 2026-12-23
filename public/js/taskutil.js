@@ -145,19 +145,6 @@ export function dueDateClass(task) {
   return '';
 }
 
-/** @param {Task} task */
-export function urgencyClass(task) {
-  if (!task.due_date || task.closed_at) return '';
-  const diff = Math.round(
-    (new Date(task.due_date + 'T00:00:00').getTime() - new Date(todayStr() + 'T00:00:00').getTime()) / 86400000
-  );
-  if (diff < 0)  return 'task-urg-overdue';
-  if (diff === 0) return 'task-urg-today';
-  if (diff <= 2)  return 'task-urg-soon';
-  if (diff <= 7)  return 'task-urg-upcoming';
-  return '';
-}
-
 // One dropdown for every place a tag is typed: the filter field (#tag), the
 // edit modal's Tags field, a new task's title (#tag shorthand) and the bulk
 // tag dialog. The best match (TasksCore.rankTags) is highlighted from the

@@ -108,7 +108,7 @@ class TestRendering:
         signed = say.signs(body)
         assert 'class="task-ref-badge task-ref-due overdue"' in body
         assert 'class="task-ref-badge task-ref-due due-today"' in body
-        assert 'class="task-ref-badge task-ref-start start-later"' in body
+        assert 'class="task-ref-badge task-ref-start"' in body   # no state: only a due date has a colour
         assert f'[keep Comes back when ticked off] [done Last done] <time class="local-date" datetime="{day(0)}">' in signed
         assert f'[overdue Overdue] <time class="local-date" datetime="{day(-2)}">' in signed
         assert f'[due Due] <time class="local-date" datetime="{day(0)}">' in signed

@@ -324,17 +324,17 @@ Nobody types ids: in the editor, `[[task:` (or the formatting bar's task button)
 
 ### What a chip shows
 
-The chip: a checkbox,
+The chip, without a frame around it: a checkbox,
 the title (links flattened, escaped) linking to the task in the tasks (`TaskHref`, list and archive year included),
-and badges, each a line icon with its name for a screen reader (`iconSign`): "Due", the deadline's clock (green today), "Overdue", the clock filled (red),
-"Start", a calendar, when today or later (amber today, blue later),
+and badges, each a line icon with its name for a screen reader (`iconSign`): "Due", the deadline's clock (in `--due` and bold today), "Overdue", the clock filled (in `--overdue`, bold),
+"Start", a calendar, when today or later (muted, as every other badge),
 "Repeats",
 "Comes back when ticked off" for a keep task (with "Last done", a check mark, and its date),
 the list's name;
 done tasks struck through with a check mark and the date (each date a `<time class="local-date">` in US English, which the browser rewrites in the `locale` setting; with `date-format = iso` `YYYY-MM-DD` from the server, see Dates in `docs/spec/tasks.md`), won't-do with a cross and "won't do" and a disabled checkbox.
 Unknown id: a red dashed `task <id>?` (`.task-ref-missing`).
 Pointing at the title shows the task's card (A link's preview card).
-A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row without the chip's box.
+A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row, its title in the text's colour rather than a link's.
 
 A completed recurring task stands for its series: the reference follows `spawned_from` to the current occurrence, so ticking it and reloading shows the next one.
 That link is Zonewiki's own: a task restored or imported keeps `spawned_from` only when it comes back as Zonewiki had it (the undo of its delete; Who made a change in `docs/spec/users.md`), so nobody makes a reference to a closed task stand for a task of theirs.
@@ -1091,7 +1091,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Light/dark mode via `prefers-color-scheme` media query; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
   - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs.
-    `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
+    The sheet sets `--bg` anew for what is inside it; a variable in `:root` made of another (`--error-text`) keeps the page's value there.
   - The look, light and dark: warm paper with a white sheet, and a petrol ground with a lighter petrol sheet; the accent is a deep green on the first, a light mint on the second.
     So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
   - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.

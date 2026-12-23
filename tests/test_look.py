@@ -38,6 +38,7 @@ OFF_THE_SCALE = {
     (".action-buttons :is(.module-due, .module-focus)", "var(--text-tab-count)"):
         "a count beside such a tab's icon",
     (".place-pill.place-bar", "2px"): "a 3px bar",
+    (".task-ref-badge", "max(.8125em, var(--text-xs))"): "follows its text, never under 13px",
     (".slide-body :is(h1, h2, h3)::after", "2px"): "a 3px bar",
     (".edit-bar", "16px 16px 0 0"): "the sheet's 18px less its ring",
     (".tasks-places-group", "var(--places-radius)"): "worked out from the pill's height",
@@ -53,7 +54,7 @@ FILLED_WITHOUT_TEXT = {
 }
 
 # Filled with the accent, and the keyboard never stops on it: a count, a badge.
-NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new", ".task-new"}
+NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new"}
 
 # Variables no stylesheet defines: what sets them.
 SET_FROM_JS = {"--toc-top": "js/chrome.js", "--toc-right": "js/chrome.js", "--edit-bar-shift": "js/editor.js"}
@@ -65,7 +66,6 @@ DRAGGED = "being dragged"
 FADES = "on its way out"
 HOVER = "a sign shown only under the pointer or with the focus"
 SIGN = "a sign that keeps 3:1"
-L5_DIMMED = "L5: rows, marks and dates are muted instead"
 OPACITIES = {
     (".tldr-toggle", "0"): "a checkbox its label stands for",
     (":is(.page-header, .page-content) :is(.heading-link, .heading-discuss)", "0"): HOVER,
@@ -76,31 +76,19 @@ OPACITIES = {
     (".changed-fading", "0"): FADES,
     (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
-    (".updates-row.updates-read > :not(.updates-row-actions)", ".55"): L5_DIMMED,
     (".tasks-place-view::before", ".8"): SIGN,
     (".tasks-places .tasks-place.is-dragging", ".45"): DRAGGED,
     (".lists-rail-item::before", ".8"): SIGN,
     (".lists-rail-mark", ".8"): SIGN,
     (".lists-rail .lists-rail-item.is-dragging", ".45"): DRAGGED,
-    (".tag-chip-list::before, .task-tag.task-tag-list::before", ".8"): SIGN,
-    (".board-day--empty .board-day-count", ".5"): L5_DIMMED,
-    (".task-item.task-closed", ".6"): L5_DIMMED,
+    (".board-day-fold::after", "0"): HOVER,
     (".task-item.task-dragging", ".4"): DRAGGED,
-    (".task-meta", ".85"): L5_DIMMED,
-    (".task-meta--hover-only", "0"): HOVER,
-    (".task-item:hover .task-meta--hover-only", ".85"): L5_DIMMED,
-    (".task-private", ".75"): L5_DIMMED,
-    (".task-assignee-former, .tag-chip-former .tag-chip-label", ".7"): L5_DIMMED,
-    (".tasks-app .task-item .task-meta, .tasks-app .task-item .task-meta--hover-only, "
-     ".tasks-app .task-item:hover .task-meta--hover-only", ".85"): L5_DIMMED,
-    (".tasks-app .task-meta > *", ".85"): L5_DIMMED,
-    (".task-date-empty", ".6"): L5_DIMMED,
+    (".tasks-app .task-actions > button", "0"): HOVER,
+    (".task-date-empty .ic", ".8"): SIGN,
     (".tasks-datepicker .dp-disabled", ".3"): DISABLED,
     (".tasks-datepicker .dp-quick-btn:disabled", ".3"): DISABLED,
     (".tasks-selbar .btn:disabled", ".45"): DISABLED,
     (".task-item.task-completing", ".45"): FADES,
-    (".task-item.task-update.task-read > :not(.task-news)", ".6"): L5_DIMMED,
-    (".task-item.task-update.task-read .task-news > :not(.task-read-btn)", ".6"): L5_DIMMED,
     (".task-field input:disabled, .task-field select:disabled", ".4"): DISABLED,
     (".task-prop :disabled", ".45"): DISABLED,
     (".task-comment-btn", "0"): HOVER,
@@ -322,10 +310,8 @@ def contrast(one, two):
 UNDER = ("--bg", "--nav-bg", "--surface")
 ON_IT = ("--field", "--btn-bg", "--code-bg", "--picked", "--row-picked")
 TEXTS = ("--fg", "--btn-fg", "--muted", "--link", "--link-hover", "--accent", "--link-missing", "--due", "--overdue",
-         "--warning-text", "--sharing-text", "--start-today", "--start-later", "--over-limit", "--unplan",
-         "--importance-high", "--wontdo")
+         "--warning-text", "--sharing-text")
 CALLOUTS = ("note", "tip", "important", "warning", "caution")
-CARD_TINTS = (("--overdue", 8), ("--due-today", 7), ("--due-soon", 5), ("--due-upcoming", 4))   # tasks.css .task-urg-…
 NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
            ("--diff-add-text", "--diff-add-bg"), ("--diff-del-text", "--diff-del-bg"))
 
@@ -375,23 +361,6 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
             pair(f"--sharing-text on its chip at {share}% on {under}", colour("--sharing-text"), chip)
     for text in (*(t for t in names if t.startswith("--code-") and t != "--code-bg"), "--fg"):
         pair(f"{text} in code", colour(text), colour("--code-bg"))
-    chosen = laid_on(colour("--row-picked"), colour("--code-bg"))
-    for text in ("--fg", "--link"):
-        pair(f"{text}, a task chip's title with its card open", colour(text), chosen)
     for text, ground in NOTICES[2:]:
         pair(f"{text} in code", colour(text), laid_on(colour(ground), colour("--code-bg")))
-    # A task's card, plain, tinted by its deadline, selected.
-    card = colour(card_ground(look_rules, dark))
-    for tint, share in ((None, 0), *CARD_TINTS):
-        on = laid_on((*colour(tint)[:3], share / 100), card) if tint else card
-        for ground, where in ((on, "a card"), (laid_on(colour("--row-picked"), on), "a selected card")):
-            for text in TEXTS:
-                pair(f"{text} on {where} tinted {tint}", colour(text), ground)
     assert faint == []
-
-
-def card_ground(rules, dark):
-    """A sheet's --card-bg: the last one set for it."""
-    media = "(prefers-color-scheme: dark)"
-    return [value for around, selector, decls in rules for prop, value in decls
-            if prop == "--card-bg" and ".sheet" in selector and (dark or not any(media in a for a in around))][-1]

@@ -129,7 +129,8 @@ def test_the_date_pickers_chosen_day_button_is_shaded(page, controls_wiki):
     controls_sign_in(page)
     assert page.request.post("/api/tasks", data={"title": "Water", "start_date": date.today().isoformat()}).ok
     page.goto("/tasks?view=open")
-    page.locator(".task-item .task-clickable-date:not(.task-date-empty)").first.click()
+    page.locator(".task-item").hover()   # Today's section says the start: it shows under the pointer
+    page.locator(".task-item .task-start-info").click()
     expect(page.locator(".dp-quick-btn.dp-selected")).to_have_css("background-color", PICKED)
 
 
