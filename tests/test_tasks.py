@@ -2292,6 +2292,18 @@ class TestTextChangedMeanwhile:
         assert client.put(url, json={"description": "third"}).status_code == 200
         assert client.put(url, json={"description": "x", "was": "first"}).status_code == 400
 
+    def test_a_text_kept_with_other_line_ends_is_the_dialogs(self, client):
+        """A browser's field reads "\\r\\n" as "\\n": no one changed the text."""
+        task = create_task(client, title="T", description="a\r\nb").get_json()
+        assert task["description"] == "a\r\nb"
+        url = f"/api/tasks/{task['id']}"
+        assert client.put(url, json={"description": "mine", "was": {"description": "a\nc"}}).status_code == 409
+        resp = client.put(url, json={"description": "a\nb\nc", "was": {"description": "a\nb"}})
+        assert resp.status_code == 200 and resp.get_json()["description"] == "a\nb\nc"
+        # Changed from outside since: refused.
+        assert client.put(url, json={"description": "a\r\nb\r\n\r\nc"}).status_code == 200
+        assert client.put(url, json={"description": "mine", "was": {"description": "a\nb\nc"}}).status_code == 409
+
 
 class TestMyTasksOrder:
     """My tasks has a manual order of its own (docs/spec/tasks.md, Lists → My

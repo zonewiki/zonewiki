@@ -141,11 +141,16 @@ func ValidateDate(raw json.RawMessage) (string, error) {
 	return day, nil
 }
 
+// fieldText: s as a form's text field gives it back: every line end "\n",
+// no blanks around it.
+func fieldText(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
+}
+
 // CommentText: a comment's text, stripped and capped; empty is refused.
 func CommentText(s string) (string, error) {
 	// Lines as a file keeps them, whatever the browser's form sent.
-	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
-	if s = strings.TrimSpace(s); s == "" {
+	if s = fieldText(s); s == "" {
 		return "", refusal.Refuse(msgTaskCommentEmpty)
 	}
 	return mdtext.RunePrefix(s, commentMax), nil
@@ -358,7 +363,10 @@ func StatusMessage(data jsonobj.Obj, st StatusChange, didSkip bool) string {
 // when the task's text is another one by now, someone else changed it
 // meanwhile, and writing would take their change away. Refused (409), with
 // nothing written: the dialog keeps what was typed. Fields are merged by
-// writing only what changed; a text can't be.
+// writing only what changed; a text can't be. Both sides are compared as a
+// form's field gives them (fieldText; a title's drops its line breaks): a
+// text kept otherwise, by the API or a file edited by hand, was changed by
+// no one.
 func TextUnchanged(t *taskmodel.Task, data jsonobj.Obj) error {
 	if !data.Has("was") {
 		return nil
@@ -371,7 +379,12 @@ func TextUnchanged(t *taskmodel.Task, data jsonobj.Obj) error {
 		if !was.Has(k) || !data.Has(k) {
 			continue
 		}
-		if s, _ := jsonobj.As[string](was[k]); strings.TrimSpace(s) != now {
+		s, _ := jsonobj.As[string](was[k])
+		s, now = fieldText(s), fieldText(now)
+		if k == "title" {
+			s, now = strings.ReplaceAll(s, "\n", ""), strings.ReplaceAll(now, "\n", "")
+		}
+		if s != now {
 			if k == "title" {
 				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskTitleChangedWhileEditing)
 			}

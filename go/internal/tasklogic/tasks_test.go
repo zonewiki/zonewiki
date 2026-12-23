@@ -299,6 +299,40 @@ func TestTextUnchanged(t *testing.T) {
 	if err := TextUnchanged(task, tlObj(t, `{"title": "x", "was": "Buy milk"}`)); !tlSays(err, refusal.RefusedInvalid, "was must be an object") {
 		t.Errorf("was a string: %v", err)
 	}
+	// A text kept with other line ends or blanks around it (the API, a file
+	// edited by hand) is what the dialog's fields make of it; one changed
+	// within is not.
+	for _, c := range []struct {
+		field, kept, was string
+		conflict         bool
+	}{
+		{"description", "a\r\nb", "a\nb", false},
+		{"description", "a\rb", "a\nb", false},
+		{"description", "\r\n  lead\nend \n", "lead\nend", false},
+		{"description", "a\nb", "a\r\nb", false},
+		{"description", "", " \r\n", false},
+		{"title", " Buy\r\n milk\n", "Buy milk", false},
+		{"description", "a\r\nb", "a\nc", true},
+		{"description", "a\r\n\r\nb", "a\nb", true},
+		{"description", "a\nb", "a b", true},
+		{"description", "a  b", "a b", true},
+		{"description", "a\n  b", "a\nb", true},
+		{"description", "a  \nb", "a\nb", true},
+		{"description", "", "a", true},
+		{"title", "Buy  milk", "Buy milk", true},
+		{"title", "Buy\nmilk", "Buy milk", true},
+	} {
+		task := &taskmodel.Task{Title: "T", Description: "D"}
+		if c.field == "title" {
+			task.Title = c.kept
+		} else {
+			task.Description = c.kept
+		}
+		err := TextUnchanged(task, tlObj(t, fmt.Sprintf(`{%q: "x", "was": {%q: %q}}`, c.field, c.field, c.was)))
+		if (err != nil) != c.conflict || err != nil && !tlSays(err, refusal.RefusedConflict, "changed this task's "+c.field) {
+			t.Errorf("%s kept %q, was %q: %v, conflict wanted: %v", c.field, c.kept, c.was, err, c.conflict)
+		}
+	}
 }
 
 // A history from a request or snapshot: entries with a time and an event
