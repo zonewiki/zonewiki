@@ -58,12 +58,13 @@ func (tk *Tasks) SetUpTasks() {
 	tk.markTasksChecked(ok, owners)
 }
 
-// CommitLeftTaskFiles: the task files an earlier run left uncommitted (a
+// CommitLeftTaskFiles: the task files and lists.json an earlier run left uncommitted (a
 // kill between a write and its commit) committed at the start, in one
 // commit per store in Zonewiki's name (LandTaskDrafts with ""): who wrote
 // them was in that run's memory only (the draft notes), and left for
 // later the next task write's commit would take them in under its own
-// writer's name. Pages, registries and a task's files stay as they are.
+// writer's name; a lists.json (a list's rename cut off after it) no task
+// write would take in at all. Pages and a task's files stay as they are.
 // Without git it does nothing; where git can't say what is uncommitted in
 // a store it logs that and commits nothing there (the leftover then stays
 // for the next task write's commit, as before this step); one store's
@@ -107,7 +108,8 @@ func (tk *Tasks) commitLeftIn(dirs []string, open map[string]bool) {
 	}
 	var paths []string
 	for _, f := range files {
-		if _, ok := tk.TaskFiles.FileOwner(f.Rel); ok && !open[f.Rel] {
+		_, tasks := tk.TaskFiles.FileOwner(f.Rel)
+		if _, lists := tk.TaskFiles.ListsOwner(f.Rel); (tasks || lists) && !open[f.Rel] {
 			paths = append(paths, filepath.Join(tk.Cfg.Data, filepath.FromSlash(f.Rel)))
 		}
 	}

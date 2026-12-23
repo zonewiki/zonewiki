@@ -155,7 +155,7 @@ func (tk *Tasks) taskFileNow(rel string) (text string, ok bool) {
 // taskFileChangedIDs: the ids of the tasks the task file path holds
 // otherwise than HEAD has it, by the tasks' text (a task added, changed,
 // moved or gone; all of a file new since HEAD), the file read through the
-// task store (taskFileNow). An error where HEAD's text or the file's
+// task store (taskFileNow); none for a lists.json. An error where HEAD's text or the file's
 // can't be read or parsed: what changed isn't known.
 func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*access.Task, bool) {
@@ -170,6 +170,9 @@ func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 		return tasks, ok
 	}
 	rel, _ := tk.WikiRel(path)
+	if _, lists := tk.TaskFiles.ListsOwner(rel); lists {
+		return nil, nil
+	}
 	before, okBefore := parse(tk.taskFileAtHead(rel))
 	after, okAfter := parse(tk.taskFileNow(rel))
 	if !okBefore || !okAfter {

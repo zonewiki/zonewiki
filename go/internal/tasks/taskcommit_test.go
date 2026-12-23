@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 )
 
 // A task write whose commit git refuses says so, as a page save does: the
@@ -212,5 +213,31 @@ func TestAStartCommitsATaskFileLeftUncommitted(t *testing.T) {
 	slices.Sort(left)
 	if want := []string{"index.md", "notes.txt"}; !slices.Equal(left, want) {
 		t.Errorf("uncommitted after the start: %v, want %v", left, want)
+	}
+}
+
+// A lists.json a killed run left uncommitted (a list's rename cut off
+// after it) is committed at the start too, in Zonewiki's name, naming no
+// task: no task write would take it in later.
+func TestAStartCommitsAListsFileLeftUncommitted(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	if _, err := cn.CreateListOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "board", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	cn.CommitLeftTaskFiles()
+	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Say(); got != want {
+		t.Errorf("the start's commit: %q, want %q", got, want)
+	}
+	if left := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
+		t.Errorf("still uncommitted: %v", left)
 	}
 }
