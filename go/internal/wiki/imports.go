@@ -282,9 +282,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) (string,
 	space, isPrivateSpace := strings.CutPrefix(who, ImportForPrivate)
 	switch {
 	case who == "":
-		// The main space's folder: the wiki's top under OneStore, main
-		// under SpaceStores (no store at the top there).
-		if own := wk.Store.Layout().MainFolder(); own != "" && !strings.HasPrefix(folder+"/", own+"/") {
+		if own := wk.Store.Layout().MainFolder(); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	case who == "private":

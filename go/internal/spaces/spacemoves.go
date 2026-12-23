@@ -73,10 +73,7 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 	for _, p := range append(sps.SpacePlaces(user), sps.PrivatePlaces(user)...) {
 		folders = append(folders, l.LinkedFolder(p))
 	}
-	top := rest // the main space's: the wiki's top under OneStore
-	if main := l.MainFolder(); main != "" {
-		top = main + "/" + rest
-	}
+	top := l.MainFolder() + "/" + rest // the main space's
 	var out []ShareTarget
 	for _, t := range append(access.Prefixed(folders, rest), top) {
 		to := sps.PlaceOf(t)
@@ -93,17 +90,13 @@ func (sps *Spaces) shareTargets(s *people.Settings, user access.Asker, slug stri
 	return out
 }
 
-// pathInPlace: slug's path inside its place from's folder under l (the
-// whole slug in the main space's at the wiki's top, OneStore's); ok false
-// for no one's, which has no folder, and for a slug that is the folder
-// itself or outside it.
+// pathInPlace: slug's path inside its place from's folder under l; ok
+// false for no one's, which has no folder, and for a slug that is the
+// folder itself or outside it.
 func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bool) {
 	f, kept := l.Folder(from)
 	if !kept {
 		return "", false
-	}
-	if f == "" { // the wiki's top (the main space's folder today): the whole slug
-		return slug, true
 	}
 	rest := strings.TrimPrefix(slug, f+"/")
 	return rest, rest != slug && rest != ""

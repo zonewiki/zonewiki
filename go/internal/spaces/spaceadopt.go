@@ -364,12 +364,8 @@ func (k placeKept) Error() string {
 // one that can't be looked at, and its key isn't on the list of the
 // repositories Zonewiki made (or the list can't be read): such a folder
 // is adopt's to take, its history with it, never --existing-folder's
-// (check S4). Only where each space is a store: in one store a space's
-// folder is no store key, and adopt doesn't run there.
+// (check S4).
 func (sps *Spaces) folderHoldsOthersGit(name string) bool {
-	if sps.Layout() != place.SpaceStores {
-		return false
-	}
 	folder := sps.Layout().SpaceFolder(name)
 	if there, err := sps.StoreRepoThere(folder); err == nil && !there {
 		return false

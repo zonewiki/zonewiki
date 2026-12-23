@@ -826,7 +826,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 // counts only where nothing the store lists lies at another case of its
 // path (spacePathOtherCase). One it couldn't see all of is none to take.
 // Where git keeps a store per space (the stores apart: no store "",
-// which holds a wiki kept whole, OneStore's or SQLite's) none
+// which holds a wiki kept whole, SQLite's) none
 // (TakesFolders).
 func (sps *Spaces) spaceFolderHolds(name string) bool {
 	if !sps.TakesFolders() {

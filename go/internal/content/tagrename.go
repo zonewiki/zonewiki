@@ -376,7 +376,7 @@ func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner
 // store, each a rewrite (every part gains), each in the same words and
 // marked Zone-Step, naming the tasks of its own files (tasksOf), so a
 // stop between two parts leaves the tag renamed in some stores, finished
-// forward at the start; in one store (always with OneStore) as one
+// forward at the start; in one store (always with SQLite) as one
 // landing, as before. done: its Commits noted, and its InPart where a
 // sequence was made in part, that error logged, not returned.
 func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix string, done *tagRename) error {

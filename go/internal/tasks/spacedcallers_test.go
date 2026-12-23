@@ -12,7 +12,7 @@ import (
 )
 
 // R7f: the task files' folders and paths as the wiki's layout files
-// them, the OneStore answers unchanged beside them.
+// them.
 
 // spacedCallersTasks: a test wiki on SpaceStores (main, dev,
 // ~/alice/home), with files written at their rels below Data.
@@ -37,27 +37,24 @@ func spacedCallersTasks(t *testing.T, files ...string) *Tasks {
 
 func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 	for _, c := range []struct {
-		path       string
-		one, split bool
+		path string
+		want bool
 	}{
-		{"_tasks/tasks.json", true, false},
-		{"main/_tasks/tasks.json", false, true},
-		{"spaces/~/alice/_tasks/tasks.json", true, false},
-		{"~/alice/home/_tasks/tasks.json", false, true},
-		{"spaces/dev/_tasks/tasks.json", true, false},
-		{"spaces/dev/_tasks/files/t1/_assets/a.png", true, false},
-		{"dev/_tasks/tasks.json", false, true},
-		{"~/alice/journal/_tasks/tasks.json", false, true},
-		{"dev/notes/x.md", false, false},
-		{"spaces/dev/notes/x.md", false, false},
-		{"Main/_tasks/tasks.json", false, false},
-		{"main/x.md", false, false},
+		{"_tasks/tasks.json", false},
+		{"main/_tasks/tasks.json", true},
+		{"spaces/~/alice/_tasks/tasks.json", false},
+		{"~/alice/home/_tasks/tasks.json", true},
+		{"spaces/dev/_tasks/tasks.json", false},
+		{"spaces/dev/_tasks/files/t1/_assets/a.png", false},
+		{"dev/_tasks/tasks.json", true},
+		{"~/alice/journal/_tasks/tasks.json", true},
+		{"dev/notes/x.md", false},
+		{"spaces/dev/notes/x.md", false},
+		{"Main/_tasks/tasks.json", false},
+		{"main/x.md", false},
 	} {
-		if got := taskFilesTouched(place.OneStore, []string{c.path}); got != c.one {
-			t.Errorf("OneStore: taskFilesTouched(%q) = %v, want %v", c.path, got, c.one)
-		}
-		if got := taskFilesTouched(place.SpaceStores, []string{c.path}); got != c.split {
-			t.Errorf("SpaceStores: taskFilesTouched(%q) = %v, want %v", c.path, got, c.split)
+		if got := taskFilesTouched(place.SpaceStores, []string{c.path}); got != c.want {
+			t.Errorf("taskFilesTouched(%q) = %v, want %v", c.path, got, c.want)
 		}
 	}
 }

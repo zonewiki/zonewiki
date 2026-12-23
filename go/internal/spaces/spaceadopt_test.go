@@ -303,8 +303,7 @@ func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
 
 // S4's check fails closed: a .git that can't be looked at (a symlink to
 // nothing), or a list of repositories that can't be read beside a .git,
-// counts as another's repository; in one store a space's folder is no
-// store key, and nothing is asked.
+// counts as another's repository.
 func TestAdoptFolderGitFailsClosed(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
@@ -325,11 +324,6 @@ func TestAdoptFolderGitFailsClosed(t *testing.T) {
 	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
 	if !wk.folderHoldsOthersGit("loft") {
 		t.Error("a list that can't be read: loft free")
-	}
-	one := spacesSpacesWiki(t)
-	adoptPut(t, one, "spaces/barn/.git/HEAD", "ref: refs/heads/main\n")
-	if one.folderHoldsOthersGit("barn") {
-		t.Error("one store: barn's .git asked")
 	}
 }
 

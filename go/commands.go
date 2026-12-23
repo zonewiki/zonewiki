@@ -786,13 +786,11 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 // userSpacesBeside: the folders of the user name's private spaces under l
 // that lie beside their personal space's folder (UserFolder), not in it,
 // and hold a page or a file, as folders (the store's Folders) lists the
-// folder they are in: under SpaceStores ~/alice/journal beside
-// ~/alice/home, each as PrivateSpaceFolder names it, A-Z; none under
-// OneStore, where they are in the personal space's folder, and nothing is
-// listed there.
+// folder they are in: ~/alice/journal beside ~/alice/home, each as
+// PrivateSpaceFolder names it, A-Z.
 func userSpacesBeside(l place.StoreLayout, folders func(under string) ([]string, error), name string) ([]string, error) {
 	top, ok := l.PrivateStoresFolder(name)
-	if !ok || top == l.UserFolder(name) { // in the personal space's folder (OneStore)
+	if !ok {
 		return nil, nil
 	}
 	held, err := folders(top)

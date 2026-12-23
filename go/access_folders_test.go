@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -58,28 +59,23 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 }
 
 // user remove names, beside the personal space's folder, each private
-// space's folder of the user's that holds something: under SpaceStores
-// those beside it (~/alice/journal beside ~/alice/home), none of another
-// user's nor a folder no private space has (~/alice/Notes); under
-// OneStore none and nothing listed, as they are in the personal space's
-// folder; the listing's error handed on (userSpacesBeside).
+// space's folder of the user's that holds something: those beside it
+// (~/alice/journal beside ~/alice/home), none of another user's nor a
+// folder no private space has (~/alice/Notes); the listing's error handed
+// on (userSpacesBeside).
 func TestUserRemoveNamesThePrivateSpacesBeside(t *testing.T) {
 	listed := map[string][]string{
 		"spaces/~": {"spaces/~/alice", "spaces/~/bob"},
 		"~/alice":  {"~/alice/notes", "~/alice/home", "~/alice/journal", "~/alice/Notes", "~/alice/home/x"},
 	}
 	folders := func(under string) ([]string, error) { return listed[under], nil }
-	for l, want := range map[place.StoreLayout][]string{place.OneStore: nil, place.SpaceStores: {"~/alice/journal", "~/alice/notes"}} {
-		if got, err := userSpacesBeside(l, folders, "alice"); err != nil || !slices.Equal(got, want) {
-			t.Errorf("layout %d: %v, %v; want %v", l, got, err, want)
-		}
+	want := []string{"~/alice/journal", "~/alice/notes"}
+	if got, err := userSpacesBeside(place.SpaceStores, folders, "alice"); err != nil || !slices.Equal(got, want) {
+		t.Errorf("%v, %v; want %v", got, err, want)
 	}
 	failed := errors.New("unlisted")
 	if _, err := userSpacesBeside(place.SpaceStores, func(string) ([]string, error) { return nil, failed }, "alice"); err != failed {
 		t.Errorf("a failed listing: %v, want it handed on", err)
-	}
-	if got, err := userSpacesBeside(place.OneStore, func(string) ([]string, error) { return nil, failed }, "alice"); err != nil || got != nil {
-		t.Errorf("OneStore: %v, %v; want nothing listed, as its private spaces are in the personal space's folder", got, err)
 	}
 }
 
@@ -124,5 +120,21 @@ func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
 	}
 	if want := "Their files stay in the wiki, seen by no one: ~/alice/home/, ~/alice/journal/. An admin deletes them with Delete for good… under Closed on Spaces; added again, alice has them back.\n"; !strings.HasSuffix(out.String(), want) {
 		t.Errorf("remove alice said %q, want it to end %q", out.String(), want)
+	}
+}
+
+// user remove before the wiki's first start, its folder holding the
+// settings alone: the user is removed, and nothing is said of folders.
+func TestUserRemoveBeforeTheFirstStart(t *testing.T) {
+	dir := t.TempDir()
+	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
+		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	code := userMain(wiki.NewWiki(), []string{"remove", "bob"}, getenv, strings.NewReader(""), &out, &errs)
+	if code != 0 || errs.Len() != 0 || out.String() != "Removed bob from .zone/config.\n" {
+		t.Errorf("remove bob: %d, %q, %q", code, out.String(), errs.String())
 	}
 }
