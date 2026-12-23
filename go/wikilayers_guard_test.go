@@ -86,7 +86,8 @@ func layerOwnNames(named *types.Named) []string {
 // layers that ask their questions of another store or settings, and every
 // guard of who asks what would still pass. So a layer field is told by its
 // type, that of a pointer field of Wiki, whichever layer it is reached
-// through. Copying a wiki or a layer is go vet's to refuse (copylocks).
+// through, and one written over through its pointer (*wk.Shared = …) is
+// set as well. Copying a wiki or a layer is go vet's to refuse (copylocks).
 // Tests aren't read.
 func TestOnlyAssembleSetsTheLayers(t *testing.T) {
 	s := readTypedSource(t)
@@ -98,7 +99,14 @@ func TestOnlyAssembleSetsTheLayers(t *testing.T) {
 			layers[p.Elem()] = true
 		}
 	}
-	layer := func(e ast.Expr) bool {
+	// written: a layer set, or written over whole through its pointer
+	// (*wk.Shared = shared.Shared{}, *p = …), the wiki's own too.
+	var layer func(e ast.Expr) bool
+	written := func(e ast.Expr) bool {
+		star, ok := ast.Unparen(e).(*ast.StarExpr)
+		return layer(e) || ok && (layers[s.info.TypeOf(star)] || types.Identical(s.info.TypeOf(star), wikiType))
+	}
+	layer = func(e ast.Expr) bool {
 		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
 		if !ok || s.info.Selections[sel] == nil {
 			return false
@@ -110,9 +118,9 @@ func TestOnlyAssembleSetsTheLayers(t *testing.T) {
 	found := s.outside(nil, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
-			return slices.ContainsFunc(n.Lhs, layer)
+			return slices.ContainsFunc(n.Lhs, written)
 		case *ast.RangeStmt:
-			return n.Key != nil && layer(n.Key) || n.Value != nil && layer(n.Value)
+			return n.Key != nil && written(n.Key) || n.Value != nil && written(n.Value)
 		case *ast.UnaryExpr:
 			return n.Op == token.AND && layer(n.X)
 		case *ast.CompositeLit:
