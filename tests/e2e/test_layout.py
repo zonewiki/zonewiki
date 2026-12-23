@@ -240,6 +240,18 @@ def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page,
     expect(pg.get_by_role("menuitem", name="Watch", exact=True)).to_be_visible()
 
 
+def test_a_page_watched_with_a_long_folder_stays_in_the_screen(new_page, wiki):
+    folder = "main/projects-of-the-orchard-and-the-garden/winter-plans-and-the-rest-of-it"
+    wiki.write(folder + "/pears", "# Pears\n")
+    phone = new_page(**TOUCH_PHONE)
+    phone.request.post("/watch", form={"folder": folder, "on": "1"})
+    phone.goto(f"/page/{folder}/pears")
+    mark = phone.locator("a.page-watched")
+    expect(mark).to_have_text(f"Watched with {folder}/")
+    m = box_of(mark)
+    assert m["x"] + m["width"] <= PHONE["width"], m
+
+
 def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch):
     """A space of more than three says how many see the page, their names
     in the mark's tip: one line above the title on a phone, however long

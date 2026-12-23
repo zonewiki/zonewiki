@@ -1,5 +1,5 @@
 """Edits not saved yet (docs/spec/routes.md): a page whose text bob
-auto-saved and didn't make a version says whose edits it is above its
+auto-saved and didn't make a version says whose edits it is under its
 title: bob reads his own with Continue editing and Save as a version,
 alice reads his name with his changes a link away."""
 
