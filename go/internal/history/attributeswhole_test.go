@@ -45,3 +45,15 @@ func TestAttributesStayWholeWhenAWriteFails(t *testing.T) {
 		t.Errorf("left: %q, %v", b, err)
 	}
 }
+
+// Where there is no repository there is none to tell: an error, and no .git
+// made with nothing but attributes in it.
+func TestKeepFilesAsStoredWithoutARepositoryIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	if err := KeepFilesAsStored(dir, false); err == nil {
+		t.Error("no error")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+		t.Errorf("a .git was made: %v", err)
+	}
+}

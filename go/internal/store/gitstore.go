@@ -198,12 +198,8 @@ func (r *repo) gitSetup() (bool, error) {
 	if err := r.folderError(); err != nil {
 		return false, err
 	}
-	if res := r.RunGit("init"); res.Code != 0 {
-		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
-		return false, nil
-	}
-	if err := history.KeepFilesAsStored(dir, r.st.Cfg.Sync); err != nil {
-		return false, dropNewRepository(dir, err)
+	if made, err := r.initHere(dir); !made || err != nil {
+		return false, err
 	}
 	r.noteSetUp()
 	r.setCommitter()
@@ -225,6 +221,25 @@ func (r *repo) gitSetup() (bool, error) {
 	}
 	if made {
 		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
+	}
+	return true, nil
+}
+
+// initHere: the repository made in dir (git init), its files kept as they
+// are stored; false where either failed (logged; gitSetup), and no .git of
+// its making is left. A repository git init found there, made by another
+// since gitSetup looked, is never taken away: an error, which stops the start.
+func (r *repo) initHere(dir string) (bool, error) {
+	res := r.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, "init") // its words are read below
+	if res.Code != 0 {
+		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
+		return false, nil
+	}
+	if err := history.KeepFilesAsStored(dir, r.st.Cfg.Sync); err != nil {
+		if !strings.HasPrefix(res.Stdout, "Initialized empty") { // git's own words: LC_ALL=C
+			return false, fmt.Errorf("the repository in %s, made as Zonewiki started, couldn't be set up: %w", dir, err)
+		}
+		return false, dropNewRepository(dir, err)
 	}
 	return true, nil
 }

@@ -185,6 +185,25 @@ func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
 	storedBytesHeld(t, st.Cfg.Data, nil)
 }
 
+// A repository made by someone else between the look and Zonewiki's git init,
+// which says it found one, is never taken away: an error stops the start.
+func TestGitSetupKeepsARepositoryMadeMeanwhile(t *testing.T) {
+	st := testStore(t, nil)
+	st.Cfg.Caps.History = true
+	git := filepath.Join(st.Cfg.Data, ".git")
+	makeRepoGit(t, st.Cfg.Data, "init", "-q")
+	if err := os.MkdirAll(filepath.Join(git, "info", "attributes"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	r := st.repoOf("")
+	if _, err := r.initHere(st.Cfg.Data); err == nil || !strings.Contains(err.Error(), "the repository in "+st.Cfg.Data) {
+		t.Errorf("the start: %v; want an error naming %s", err, st.Cfg.Data)
+	}
+	if _, err := os.Stat(git); err != nil {
+		t.Errorf("the repository went: %v", err)
+	}
+}
+
 // A repository that was there stays, whatever its attributes are.
 func TestGitSetupKeepsARepositoryThatWasThere(t *testing.T) {
 	st := testStore(t, nil)

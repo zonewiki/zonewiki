@@ -349,9 +349,12 @@ func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string, syn
 // (gitrepo.AsStoredAttributes): called where Zonewiki makes a repository
 // or takes a history into one, before the first file is added or checked
 // out, since what a .gitattributes in it says is anyone's who wrote it. An
-// error where it can't be written: go no further then. Synced to disk where
+// error where it can't be written, or no repository is there: go no further then. Synced to disk where
 // sync, as NoDeltaForUploadsIn's.
 func KeepFilesAsStored(dir string, sync bool) error {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		return err
+	}
 	return addAttributes(dir, []string{gitrepo.AsStoredAttributes}, sync)
 }
 
