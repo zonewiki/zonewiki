@@ -2273,6 +2273,7 @@ It is the browser's memory, not the wiki's: another browser marks it again.
 #### Dragging the pills
 
 A pinned list's pill dragged with the mouse to another place among the pinned lists puts the pins in that order (`data-reorder` on the row, for who may pin; `POST /tasks/pin-order`, `PinOrderOp`), in one commit ("Reorder the pinned lists").
+The row and the sidebar's lines keep one order: a drag in either moves both, and a refused save puts both back.
 Let go outside the row, it goes back.
 My tasks, the Inbox and More stay where they are.
 With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** again puts a list last.

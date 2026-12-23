@@ -46,10 +46,13 @@ function onFocus(e) {
 }
 
 // What the button says of the sidebar; one open over the page closes once
-// there is room beside it, or no sidebar at all (a phone's width).
+// there is room beside it, or no sidebar at all (a phone's width). A line with
+// the focus that no longer shows leaves it to the button.
 function update() {
   if (isOver() && (fits() || !shows(button))) { setOver(false); return; }
   button.setAttribute('aria-expanded', String(isOver() || (fits() && !root.classList.contains('nav-collapsed'))));
+  const had = document.activeElement;
+  if (sidebar.contains(had) && !shows(had)) button.focus({ preventScroll: true });
 }
 
 export function toggleSidebar() {

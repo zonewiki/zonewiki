@@ -57,7 +57,9 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 			}
 		}
 	})
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "hush", "", map[string]string{"noshare": "1"})
+	for _, hidden := range []string{"team", "hush"} { // a pin, and one under More
+		listTabsViewSet(t, wk, taskmodel.SharedOwner(), hidden, "", map[string]string{"noshare": "1"})
+	}
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
 	check := func(who, target, want string, drag bool) {
@@ -71,7 +73,7 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 		}
 	}
 	check("bob", "/tasks?list=team", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+ · dev / plum+ · Private / diary* · hush", true)
-	check("bob, sharing", "/tasks", "My tasks · [All tasks] · team · zeta / seeds+ · dev / plum+ · Private / diary*", false)
+	check("bob, sharing", "/tasks", "My tasks · [All tasks] · zeta / seeds+ · dev / plum+ · Private / diary*", false)
 	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", false)
 	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", true)
 	wikitest.Set(t, &people.ReloadEvery, 0)

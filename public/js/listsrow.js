@@ -51,20 +51,29 @@ function wireFilter(filter, items, box, headSel) {
   return apply;
 }
 
+// The pins' entries, in the row and in the sidebar's lines.
+const PINS = ['.tasks-places-group a.tasks-place[data-place^="list:"]', '.lists-rail-pins a.lists-rail-item[data-place^="list:"]'];
+const pinRef = a => a.dataset.place.slice('list:'.length);
+
+// The pins in the order of refs, in both; one refs doesn't name stays last.
+function orderPins(refs) {
+  const at = a => { const i = refs.indexOf(pinRef(a)); return i < 0 ? refs.length : i; };
+  for (const sel of PINS) {
+    const pins = [...document.querySelectorAll(sel)];
+    const anchor = pins.at(-1)?.nextSibling ?? null;
+    for (const a of pins.sort((x, y) => at(x) - at(y))) a.parentElement.insertBefore(a, anchor);
+  }
+}
+
 // Dragging a pinned list's entry puts the pins in the new order
 // (POST /tasks/pin-order), for who may pin (data-reorder on nav). With the
-// mouse only: a finger scrolls and taps here. vertical: the sidebar's lines,
+// mouse only: a finger scrolls and taps here. The other copy follows. vertical: the sidebar's lines,
 // else the row's pills.
 function wireDrag(nav, group, sel, vertical) {
   if (!nav?.hasAttribute('data-reorder') || !group) return;
   const pins = () => [...group.querySelectorAll(sel)];
-  const order = () => pins().map(a => a.dataset.place.slice('list:'.length));
+  const order = () => pins().map(pinRef);
   let dragged = null, before = null, dropped = false;
-  const restore = () => {
-    const by = new Map(pins().map(a => [a.dataset.place.slice('list:'.length), a]));
-    const anchor = pins().at(-1)?.nextSibling ?? null;
-    for (const ref of before) group.insertBefore(by.get(ref), anchor);
-  };
   if (pins().length < 2) return;
   for (const a of pins()) {
     a.draggable = true;
@@ -86,14 +95,15 @@ function wireDrag(nav, group, sel, vertical) {
       a.classList.remove('is-dragging');
       const now = order(), was = before;
       dragged = null;
-      if (!dropped) { restore(); return; }          // let go outside: as it was
+      if (!dropped) { orderPins(was); return; }          // let go outside: as it was
       if (now.join('\n') === was.join('\n')) return;
+      orderPins(now);
       const body = new URLSearchParams();
       for (const ref of now) body.append('list', ref);
       try {
         const res = await fetch('/tasks/pin-order', { method: 'POST', body });
         if (!res.ok) throw new Error(String(res.status));
-      } catch (_) { before = was; restore(); }
+      } catch (_) { orderPins(was); }
     });
   }
   group.addEventListener('dragover', e => { if (dragged) e.preventDefault(); });
@@ -238,8 +248,8 @@ sizes?.disconnect();
 sizes = new ResizeObserver(look);
 for (const el of [group, rail]) if (el) sizes.observe(el);
 
-wireDrag(nav, nav?.querySelector('.tasks-places-group'), 'a.tasks-place[data-place^="list:"]', false);
-wireDrag(rail, rail?.querySelector('.lists-rail-pins'), 'a.lists-rail-item[data-place^="list:"]', true);
+wireDrag(nav, nav?.querySelector('.tasks-places-group'), PINS[0], false);
+wireDrag(rail, rail?.querySelector('.lists-rail-pins'), PINS[1], true);
 }
 initRow();
 

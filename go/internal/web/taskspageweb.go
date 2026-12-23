@@ -71,7 +71,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		rq.TasksPlace = c.place
 		rememberTasksPlace(w, r, c.place)
 	}
-	// Wide: the side columns on big screens, the lists on the left.
+	// Wide: a sheet as wide as a page's, without its column.
 	sv.page(w, rq, status, "tasks_page.html", c.title, shell{wide: true}, sv.tasksPageViewOf(rq, q, c))
 }
 

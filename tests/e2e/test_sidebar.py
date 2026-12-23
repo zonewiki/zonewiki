@@ -609,6 +609,28 @@ def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
     expect(row).to_be_hidden()
 
 
+@pytest.mark.parametrize("how", ["b", "button", "narrower"])
+def test_its_button_takes_the_focus_of_a_line_that_goes(page, wiki, how):
+    make_list(page, "garden")
+    page.set_viewport_size({"width": 1280, "height": 700})
+    page.goto("/tasks")
+    page.locator(".lists-rail-all").focus()
+    if how == "b":
+        page.keyboard.press("b")
+    elif how == "button":
+        _button(page).click()
+    else:
+        page.set_viewport_size({"width": 800, "height": 700})
+    expect(page.locator(".lists-rail")).to_be_hidden()
+    still(page)
+    expect(_button(page)).to_be_focused()
+    # A line that stays keeps it.
+    line = page.locator(".sidebar .module-link[data-module=notes]")
+    line.focus()
+    page.keyboard.press("b")
+    expect(line if how != "narrower" else _button(page)).to_be_focused()
+
+
 def test_the_first_esc_closes_it_and_the_next_the_highlights(page, wiki):
     wiki.write("main/garden", "# Garden\n\nBeans and more beans.\n")
     page.set_viewport_size({"width": 800, "height": 700})

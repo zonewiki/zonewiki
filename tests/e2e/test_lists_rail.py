@@ -10,7 +10,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, SCREENSHOT_DIR, TABLET, box_of, list_page, make_list
+from conftest import PHONE, SCREENSHOT_DIR, TABLET, box_of, list_page, make_list, still
 from tests.conftest import own_tasks_file
 
 BIG = {"width": 1600, "height": 900}
@@ -232,6 +232,51 @@ def test_dragging_a_pin_in_the_sidebar_reorders_the_pins(new_page, wiki):
     assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # the pins are tester's
 
 
+ROW, LINES = ".tasks-places a.tasks-place-pinned", ".lists-rail-pins .lists-rail-item"
+
+
+def _pins(page, copy):
+    return page.locator(copy).evaluate_all("all => all.map(a => a.dataset.place.slice('list:'.length))")
+
+
+def _drag_first(page, copy, name):
+    """Drags the pin name before the first of copy, the row or the lines."""
+    first = page.locator(copy).first
+    if copy == ROW:
+        page.locator(f'{copy}[data-place="list:{name}"]').drag_to(first, target_position={"x": 2, "y": 10})
+    else:
+        page.locator(f'{copy}[data-place="list:{name}"]').drag_to(first, target_position={"x": 20, "y": 2})
+
+
+@pytest.mark.parametrize("over, copies", [(False, (LINES, ROW)), (False, (ROW, LINES)), (True, (LINES, ROW)), (True, (ROW, LINES))])
+def test_the_row_and_the_lines_keep_one_order_of_the_pins(new_page, wiki, over, copies):
+    page = new_page(viewport=TABLET if over else {"width": 1280, "height": 900})
+    for name in ("a", "b", "c"):
+        make_list(page, name, pin=True)
+    page.goto("/tasks")
+
+    def show(copy):
+        """By b: the lines beside or over the page, or the row."""
+        if (page.locator(".sidebar-toggle").get_attribute("aria-expanded") == "true") != (copy == LINES):
+            page.keyboard.press("b")
+        expect(page.locator(copy).first).to_be_visible()
+
+    posted = []
+    page.on("request", lambda r: posted.append(r.post_data) if r.url.endswith("/tasks/pin-order") else None)
+    for copy, name in zip(copies, ("c", "b")):
+        show(copy)
+        with page.expect_response("**/tasks/pin-order"):
+            _drag_first(page, copy, name)
+    assert posted == ["list=c&list=a&list=b", "list=b&list=c&list=a"]
+    assert _pins(page, ROW) == _pins(page, LINES) == ["b", "c", "a"]
+    # Refused, both are as they were.
+    page.route("**/tasks/pin-order", lambda route: route.fulfill(status=500))
+    with page.expect_response("**/tasks/pin-order"):
+        _drag_first(page, copies[1], "a")
+    still(page)
+    assert _pins(page, ROW) == _pins(page, LINES) == ["b", "c", "a"]
+
+
 def _many_lists(page):
     for i in range(8):
         make_list(page, f"list{i}")
@@ -253,6 +298,10 @@ def test_many_lists_are_folded_and_found_by_name(new_page, wiki):
     expect(page.locator(".lists-rail-all")).to_be_visible()
     field.press("Escape")                                   # empties it
     expect(field).to_have_value("")
+    expect(lines).to_have_count(8)
+    make_list(page, "herbs", pin=True)                      # made on the page: there at once, More lists still open
+    page.evaluate("document.dispatchEvent(new CustomEvent('zone:list-made', { detail: { ref: 'herbs' } }))")
+    expect(page.locator(".lists-rail-pins .lists-rail-name")).to_have_text(["herbs"])
     expect(lines).to_have_count(8)
     field.fill("list3")
     field.press("Enter")
