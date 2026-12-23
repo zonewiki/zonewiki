@@ -1,4 +1,4 @@
-"""Markdown rendering as pages show it: wikilinks, image widths, task dates,
+"""Markdown rendering as pages show it: wikilinks, image widths,
 frontmatter, sources, code, autolinks, callouts, external links, the
 breadcrumb. The text helpers underneath (slugs, titles, frontmatter
 parsing, checkbox toggling) have Go tests (go/internal/web/text_test.go, go/internal/wiki/text_test.go)."""
@@ -29,26 +29,6 @@ class TestWikilinks:
         assert 'wikilink-missing' in result
         assert 'href="/page/main/nonexistent-page?on=main%2Findex"' in result
 
-    def test_pipe_alias(self, client, wiki_dir):
-        write_page(wiki_dir, "main/target", "# Target\n")
-        result = main_preview(client, "See [[target|Custom Label]]")
-        assert "Custom Label" in result
-        assert 'href="/page/main/target"' in result
-
-    def test_slugifies_page_name(self, client, wiki_dir):
-        write_page(wiki_dir, "main/my-page", "# My Page\n")
-        assert 'href="/page/main/my-page"' in main_preview(client, "See [[My Page]]")
-
-    def test_multiple_wikilinks(self, client, wiki_dir):
-        write_page(wiki_dir, "main/page-a", "# A\n")
-        write_page(wiki_dir, "main/page-b", "# B\n")
-        assert main_preview(client, "[[page-a]] and [[page-b]]").count("href=") == 2
-
-    def test_html_special_chars_in_label_escaped(self, client, wiki_dir):
-        write_page(wiki_dir, "main/target", "# Target\n")
-        result = main_preview(client, "[[target|A & B]]")
-        assert ">A &amp; B</a>" in result
-
     def test_special_char_in_page_name(self, client, wiki_dir):
         write_page(wiki_dir, "main/a-b", "# A & B\n")
         assert 'href="/page/main/a-b"' in main_preview(client, "[[A & B]]")
@@ -59,18 +39,6 @@ class TestWikilinks:
         result = main_preview(client, "| Page | Note |\n|---|---|\n| [[target|The target]] | x |\n")
         assert '<td><a href="/page/main/target" class="wikilink">The target</a></td>' in result
         assert result.count("<td>") == 2
-
-    def test_not_in_an_html_attribute(self, client, wiki_dir):
-        # Raw HTML is goldmark's: a wikilink in an attribute stays text.
-        result = main_preview(client, '<span title="[[target]]">t</span>')
-        assert '<span title="[[target]]">t</span>' in result
-
-    def test_toc_is_no_directive(self, client):
-        # [[toc]] was removed (the side column lists a page's headings): it is
-        # an ordinary wikilink now, to a page named toc.
-        result = main_preview(client, "[[toc]]\n\n## Section A\n\nbody\n")
-        assert '<nav class="toc">' not in result
-        assert 'href="/page/main/toc?on=main%2Findex" class="wikilink wikilink-missing"' in result
 
     def test_a_heading_that_starts_or_ends_with_a_sign_has_the_id_its_links_name(self, client, wiki_dir):
         """One function gives a heading's id (mdtext.HeadingID) and a
@@ -96,55 +64,19 @@ class TestWikilinks:
 class TestImageWidths:
     """![alt|300](url) sizes the image."""
 
-    def test_sets_width_from_alt_pipe(self, client):
-        result = main_preview(client, "![photo|300](/img.png)\n")
-        assert 'width:300px' in result
-        assert 'alt="photo"' in result
-        assert '|300' not in result
-
-    def test_no_pipe_in_alt_unchanged(self, client):
-        result = main_preview(client, "![just a photo](/img.png)\n")
-        assert 'alt="just a photo"' in result and "style=" not in result
-
-    def test_max_width_always_set(self, client):
-        assert 'max-width:100%' in main_preview(client, "![x|100](/img.png)\n")
-
     def test_multiple_images(self, client):
         result = main_preview(client, "![a|200](/a.png) ![b|400](/b.png)\n")
         assert 'width:200px' in result
         assert 'width:400px' in result
         assert 'class="img-block"' not in result   # two images: not alone
 
-    def test_alone_in_its_paragraph_is_a_block(self, client):
-        """An image alone in its paragraph is marked, so wide screens may
-        let it grow beyond the text; one inside a sentence is not."""
-        assert '<p class="img-block"><img src="/a.png" alt="a" style="max-width:100%;width:200px" /></p>' \
-            in main_preview(client, "![a|200](/a.png)\n")
-        out = main_preview(client, "![Map](/_assets/map.png)\n\nSee ![icon](/_assets/i.png) here.\n")
-        assert '<p class="img-block"><img src="/_assets/map.png" alt="Map" /></p>' in out
-        assert "<p>See <img" in out
-
 
 class TestRenderMd:
-
-    def test_renders_basic_markdown(self, client):
-        assert "<strong>bold</strong>" in main_preview(client, "**bold** text")
-
-    def test_task_dates_rendered(self, client):
-        result = main_preview(client, "- [x] done task <!--t:2026-01-15T10:00:00 d:2026-01-16T11:00:00-->")
-        assert "task-date-created" in result and "task-date-done" in result
-        assert "2026-01-16" in result and "<!--" not in result
 
     def test_code_block_not_modified(self, client):
         result = main_preview(client, "```python\nprint('hello')\n```")
         assert "<code" in result
         assert "print" in result
-
-    def test_html_enabled(self, client):
-        assert "<div>" in main_preview(client, "<div>raw html</div>")
-
-    def test_checkboxes_rendered(self, client):
-        assert 'type="checkbox"' in main_preview(client, "- [ ] pending\n- [x] done\n")
 
     def test_ampersand_escaped_once(self, client):
         result = main_preview(client, "plain task with & ampersand")
@@ -240,11 +172,6 @@ class TestDisabledAttributeStripping:
         # Not a <button>: a page's buttons show as text (TestRawHTMLDefused, go/internal/render/markdown_test.go).
         assert '<span class="x" disabled>' in main_preview(client, '<span class="x" disabled>x</span>\n')
 
-    def test_task_checkbox_is_still_enabled(self, client):
-        html = main_preview(client, "- [ ] task\n")
-        checkbox = re.search(r'<input[^>]*task-list-item-checkbox[^>]*>', html).group(0)
-        assert "disabled" not in checkbox
-
 
 class TestDirectivesInsideCode:
     """[[wikilinks]] and [[tasks:]] are pre-processed on the raw text.
@@ -259,11 +186,6 @@ class TestDirectivesInsideCode:
 
     def test_wikilink_in_tilde_fence_stays_literal(self, client):
         assert "[[a|b]]" in main_preview(client, "~~~md\n[[a|b]]\n~~~\n")
-
-    def test_wikilink_in_inline_code_stays_literal(self, client):
-        html = main_preview(client, "Write `[[page]]` to link, e.g. [[page]].\n")
-        assert "<code>[[page]]</code>" in html
-        assert html.count('class="wikilink') == 1
 
     def test_double_backtick_inline_code(self, client):
         html = main_preview(client, "``a ` [[x]]`` and [[y]]\n")
@@ -302,12 +224,6 @@ class TestAutolinks:
     """Bare URLs become links (GFM autolinks) for text the paste prompt never
     saw: files edited on disk, unnamed pastes, URLs inside pasted text."""
 
-    def test_bare_url_www_and_email(self, client):
-        html = main_preview(client, "see https://example.com/a?b=1. and www.x.org, or me@x.org\n")
-        assert '<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1</a>.' in html
-        assert '<a href="http://www.x.org" target="_blank" rel="noopener noreferrer">www.x.org</a>' in html
-        assert '<a href="mailto:me@x.org">me@x.org</a>' in html
-
     def test_code_and_existing_links_untouched(self, client):
         html = main_preview(client, "`https://code.org` and [named](https://y.org)\n\n```\nhttps://fenced.org\n```\n")
         assert "<code>https://code.org</code>" in html
@@ -341,14 +257,6 @@ class TestCallouts:
 
 class TestExternalLinks:
     """Links to other sites open in a new tab; Zonewiki's own links don't."""
-
-    def test_marked_in_rendered_pages(self, client):
-        out = main_preview(client, "[a](https://example.com) https://x.org www.y.org [p](/page/main/x) [[Home]] [m](mailto:a@b.c)\n")
-        ext = ' target="_blank" rel="noopener noreferrer"'
-        assert f'<a href="https://example.com"{ext}>a</a>' in out
-        assert f'<a href="https://x.org"{ext}>' in out and f'<a href="http://www.y.org"{ext}>' in out
-        assert '<a href="/page/main/x">p</a>' in out and '<a href="mailto:a@b.c">m</a>' in out
-        assert out.count("_blank") == 3
 
     def test_full_url_to_leaf_itself_stays(self, client):
         out = main_preview(client, "[me](http://localhost:5000/page/main/y) [other](http://other:5000/)\n")

@@ -122,7 +122,7 @@ func TestImages(t *testing.T) {
 }
 
 func TestExternalLinks(t *testing.T) {
-	html := render(t, "[a](https://example.com) [b](/page/x) [c](http://leaf.local:5000/page/y) www.example.org http://nas:5000/x <https://auto.link> me@example.com\n",
+	html := render(t, "[a](https://example.com) [b](/page/x) [c](http://leaf.local:5000/page/y) www.example.org http://nas:5000/x <https://auto.link> me@example.com or https://example.com/a?b=1.\n",
 		Env{Host: "leaf.local:5000"})
 	expectIn(t, html,
 		`<a href="https://example.com" target="_blank" rel="noopener noreferrer">a</a>`,
@@ -130,7 +130,8 @@ func TestExternalLinks(t *testing.T) {
 		`<a href="http://www.example.org" target="_blank" rel="noopener noreferrer">www.example.org</a>`,
 		`<a href="http://nas:5000/x" target="_blank" rel="noopener noreferrer">http://nas:5000/x</a>`,
 		`<a href="https://auto.link" target="_blank" rel="noopener noreferrer">https://auto.link</a>`,
-		`<a href="mailto:me@example.com">me@example.com</a>`)
+		`<a href="mailto:me@example.com">me@example.com</a>`,
+		`<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1</a>.`) // the sentence's dot stays out
 }
 
 func TestTaskDates(t *testing.T) {
