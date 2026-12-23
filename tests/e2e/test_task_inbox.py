@@ -15,7 +15,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, more_menu, pick_date, say_yes, today_tabs, wait_until
+from conftest import make_list, more_menu, pick_date, say_yes, settle, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -711,6 +711,38 @@ def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, the
         modal.locator("#task-edit-title").press("Alt+c")
         task_comment(modal).expect_text("")
     assert task(alice, "First")["description"] == "As it was"
+
+
+@pytest.mark.parametrize("added", [False, True])
+@pytest.mark.task_dialog
+def test_a_cancelled_comments_file_stays_out_of_the_next_comment(alice, added):
+    """Its field cancelled while a file uploads, another comment begun there:
+    the link isn't put in that one. Added before, the first is saved with its
+    link all the same, and the second stays to be added."""
+    new(alice, "First")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "First")
+    held = start_upload(alice, modal, "comment")
+    comments, field = modal.locator("#task-edit-comments"), task_comment(modal)
+    if added:
+        comments.get_by_role("button", name="Add", exact=True).click()
+    modal.locator("#task-edit-comment-cancel").click()
+    comments.get_by_role("button", name="Write a comment…").click()
+    field.set_text("Another")
+    with alice.expect_response("**/api/upload"):
+        held[0].continue_()
+    said = lambda: [c["text"] for c in task(alice, "First").get("comments") or []]
+    if added:
+        wait_until(alice, said)
+    else:
+        expect(alice.get_by_text("“one.txt” wasn’t attached: you cancelled the comment.")).to_be_visible()
+    settle(alice)
+    field.expect_text("Another")
+    first = said()
+    assert len(first) == added and all(re.fullmatch(r"See \[one\.txt\]\(/_tasks/files/[^)]+/one\.txt\)", t) for t in first), first
+    comments.get_by_role("button", name="Add", exact=True).click()
+    expect(field.locator).to_be_hidden()
+    assert sorted(said()) == sorted([*first, "Another"])
 
 
 @pytest.mark.parametrize("field, by", [("description", "Save"), ("comment", "Save"), ("comment", "Add")])

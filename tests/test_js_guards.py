@@ -274,7 +274,7 @@ SURFACE_FIELD_IDS_ALLOWED = {
     ("js/taskcomments.js",
      "const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), "
      "{ tabIndents: false, page: () => app.taskTextPage(), "
-     "...app.formUploads });"),
+     "...commentUploads });"),
 }
 # The field as a textarea, outside its owners: the variable that holds it
 # (editorTextarea, descTextarea, app.descTextarea) or a surface's element,

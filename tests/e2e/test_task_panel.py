@@ -1515,10 +1515,10 @@ def test_an_answer_that_isnt_the_task_is_no_save(page, tasks, what, body):
     saved(page)
 
 
-@pytest.mark.parametrize("then", ["alone", "another begun", "with Save"])
+@pytest.mark.parametrize("then", ["alone", "another begun", "another begun, no Add", "with Save"])
 def test_a_comments_cancel_drops_it_while_it_waits(page, tasks, then):
     """Its Add waits for a file: put away, it isn't saved when that is there,
-    nor the next one before its own Add."""
+    nor the next one before its own Add; the file's link goes nowhere."""
     pick(page, "Two")
     p = panel(page)
     if then == "with Save":
@@ -1526,16 +1526,20 @@ def test_a_comments_cancel_drops_it_while_it_waits(page, tasks, then):
     held = start_upload(page, p, "comment")
     if then == "with Save":
         page.keyboard.press("Control+s")
-    else:
+    elif "no Add" not in then:
         p.get_by_role("button", name="Add", exact=True).click()
     p.locator("#task-edit-comment-cancel").click()
-    if then == "another begun":
+    expect(page.get_by_text("“one.txt” wasn’t attached: you cancelled the comment.")).to_be_visible()
+    if then == "with Save":
+        saved(page)                               # the save waits for that file no longer
+    if "another begun" in then:
         p.get_by_role("button", name="Write a comment…").click()
         page.keyboard.type("Another")
-    held[0].continue_()
-    if then == "another begun":
-        expect(task_comment(page).locator).to_have_value(re.compile(r"one\.txt"))      # it is uploaded
-        settle(page)
+    with page.expect_response("**/api/upload"):
+        held[0].continue_()
+    settle(page)
+    if "another begun" in then:
+        expect(task_comment(page).locator).to_have_value("Another")
         unsaved(page)
     else:
         saved(page)
