@@ -356,7 +356,9 @@ st.lastPointerType = 'mouse';
 // Whether the press started on the one selected card: the compat mousedown
 // that touch fires before the click selects it, so the click can't tell.
 let pressedSelected = false;
+let pressedAt = { x: 0, y: 0 };
 listEl.addEventListener('pointerdown', e => {
+  pressedAt = { x: e.clientX, y: e.clientY };
   st.lastPointerType = e.pointerType;
   const pressed = e.target.closest('.task-item');
   pressedSelected = !!pressed && st.selectedIds.size === 1 && st.selectedId === pressed.dataset.id;
@@ -424,6 +426,8 @@ for (const type of ['mousedown', 'click', 'dblclick']) {
 }
 listEl.addEventListener('click', e => {
   if (!app.onTag(e)) return;
+  // The mouse moved along the tag, as when selecting text: no click.
+  if (st.lastPointerType !== 'touch' && Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > 4) return;
   tagClicked = true;
   app.filterByTag(e.target.closest('.task-tag-filter').dataset.tag);
 });

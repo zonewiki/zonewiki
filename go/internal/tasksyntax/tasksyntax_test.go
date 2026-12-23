@@ -32,6 +32,28 @@ func TestRenameTagInText(t *testing.T) {
 	}
 }
 
+// A pipe of a tag's own is written \| in a filter, and a rename reads and
+// writes it so.
+func TestRenameTagWithAPipeInText(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ in, old, name, want string }{
+		{`[[tasks: tag=a\|b]]`, "b", "x", `[[tasks: tag=a\|b]]`},
+		{`[[tasks: tag=a\|b|b]]`, "b", "x", `[[tasks: tag=a\|b|x]]`},
+		{`[[tasks: tag=c|#A\|b]]`, "a|b", "x", `[[tasks: tag=c|#x]]`},
+		{`[[tasks: tag=a|b]]`, "a|b", "x", `[[tasks: tag=a|b]]`},
+		{`[[tasks: tag=c,-b]]`, "b", "x|y", `[[tasks: tag=c,-x\|y]]`},
+		{"/tasks?tag=a%5C%7Cb", "b", "x", "/tasks?tag=a%5C%7Cb"},
+		{"/tasks?tag=a%5C%7Cb", "a|b", "x", "/tasks?tag=x"},
+	} {
+		if got := RenameTagInText(c.in, c.old, c.name); got != c.want {
+			t.Errorf("%q, %s to %s: got %q, want %q", c.in, c.old, c.name, got, c.want)
+		}
+	}
+	if p := ParseTasksParams(`tag=a\|b`); EmbedUsesTag(p, "b") || !EmbedUsesTag(p, "a|b") {
+		t.Error(`tag=a\|b names the tag a|b, not b`)
+	}
+}
+
 // A list's rename in text: the embeds and /tasks links that name it, by
 // what the renamer says an address becomes; code and everything else stay.
 // Here the main space's shop becomes food.
@@ -237,6 +259,9 @@ func TestTagParamMatches(t *testing.T) {
 	}{
 		{"", []string{"a"}, true}, {"a", []string{"A", "b"}, true}, {"a,b", []string{"a"}, false}, {"a,b", []string{"a", "b"}, true},
 		{"a,-b", []string{"a", "b"}, false}, {"a,-b", []string{"a"}, true}, {"a|b", []string{"b"}, true}, {"a|b", []string{"c"}, false},
+		// \| is a pipe of the tag's own.
+		{`a\|b`, []string{"A|b"}, true}, {`a\|b`, []string{"b"}, false}, {`a\|b`, []string{"a", "b"}, false},
+		{`c|#a\|b`, []string{"a|b"}, true}, {`c|a\|b`, []string{"c"}, true}, {`c|a\|b`, []string{"b"}, false},
 	} {
 		if got := TagParamMatches(&taskmodel.Task{Tags: c.tags}, c.raw); got != c.want {
 			t.Errorf("tag=%q on %v: %v", c.raw, c.tags, got)

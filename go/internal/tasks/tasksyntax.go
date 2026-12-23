@@ -4,7 +4,6 @@
 package tasks
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -156,10 +155,6 @@ type taskFilter struct {
 	dates                       []dateWord
 }
 
-// filterPartRE: a part of a filter word: a|b is a and b, a\|b one, a pipe of
-// the tag's own (TasksCore.filterParts).
-var filterPartRE = regexp.MustCompile(`(?:\\\||[^|])+`)
-
 // ParseTaskFilter: the filter the words of q make: #tag (#a|b either),
 // -#tag, list:address, -list:address (a list's address read in the space
 // home, ListRefIn: the main space where there is no page, a page's space
@@ -174,8 +169,8 @@ func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	today := tk.Today()
 	parts := func(w, sigil string) []string {
 		var out []string
-		for _, p := range filterPartRE.FindAllString(w, -1) {
-			if p = strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(p, sigil), `\|`, "|")); p != "" {
+		for _, p := range tasksyntax.FilterParts(w) {
+			if p = strings.ToLower(strings.TrimPrefix(p, sigil)); p != "" {
 				out = append(out, p)
 			}
 		}

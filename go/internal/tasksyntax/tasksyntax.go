@@ -108,23 +108,41 @@ func ParseTasksParams(raw string) TasksParams {
 }
 
 var (
-	filterWordRE = regexp.MustCompile(`[^,|]+`)
+	// A part of a filter word, as written: a|b is a and b, a\|b one, a pipe
+	// of the tag's own (TasksCore.filterParts, tagPart).
+	filterPartRE = regexp.MustCompile(`(?:\\\||[^|])+`)
 	embedWordRE  = regexp.MustCompile(mdtext.NonSpaceClass + `+`)
 	// A link to /tasks with a query, as a page or a task writes it: on its
 	// own or after this wiki's address.
 	tasksURLRE = regexp.MustCompile(`(^|[\s(<"'\[]|https?://[^\s/)]+)/tasks\?([^\s)"'\]<>#]*)`)
 )
 
+// FilterParts: what the parts of a filter word name: `a|b` a and b, `a\|b`
+// the one a|b.
+func FilterParts(word string) []string {
+	parts := filterPartRE.FindAllString(word, -1)
+	for i, p := range parts {
+		parts[i] = partName(p)
+	}
+	return parts
+}
+
+func partName(part string) string { return strings.ReplaceAll(part, `\|`, "|") }
+
 // renameInFilter: a tag= or new= value with the tag old (lowercase) renamed;
-// a word keeps its "-" or "#", the commas and pipes stay.
+// a word keeps its "-" or "#", the commas and the pipes between tags stay.
 func renameInFilter(raw, old, name string) string {
-	return filterWordRE.ReplaceAllStringFunc(raw, func(word string) string {
-		bare := strings.TrimLeft(word, "-#")
-		if strings.ToLower(bare) == old {
-			return word[:len(word)-len(bare)] + name
-		}
-		return word
-	})
+	words := strings.Split(raw, ",")
+	for i, word := range words {
+		words[i] = filterPartRE.ReplaceAllStringFunc(word, func(part string) string {
+			bare := strings.TrimLeft(part, "-#")
+			if strings.ToLower(partName(bare)) == old {
+				return part[:len(part)-len(bare)] + strings.ReplaceAll(name, "|", `\|`)
+			}
+			return part
+		})
+	}
+	return strings.Join(words, ",")
 }
 
 // EmbedUsesTag: an embed names the tag old (lowercase) in tag= or new=.
@@ -444,7 +462,7 @@ func Retag(tags, add, remove []string) []string {
 }
 
 // TagParamMatches: a task passes an embed's tag= (TasksCore.tagParamToQuery):
-// `a|b` any of them, else comma-separated tags all there, `-tag` excluding.
+// `a|b` any of them (FilterParts), else comma-separated tags all there, `-tag` excluding.
 func TagParamMatches(t *taskmodel.Task, raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -452,7 +470,7 @@ func TagParamMatches(t *taskmodel.Task, raw string) bool {
 	}
 	tags := TaskTagsLower(t)
 	if strings.Contains(raw, "|") {
-		for _, x := range strings.Split(raw, "|") {
+		for _, x := range FilterParts(raw) {
 			if strings.TrimSpace(x) != "" && tags[strings.ToLower(strings.TrimLeft(strings.TrimSpace(x), "#"))] {
 				return true
 			}

@@ -75,7 +75,7 @@ task-edit-notes-edit-btn task-edit-preview task-edit-preview-btn
 task-edit-props task-edit-quick task-edit-rec-from
 task-edit-rec-interval task-edit-rec-note task-edit-rec-type
 task-edit-rec-unit task-edit-start task-edit-state task-edit-tags task-edit-target
-task-edit-title task-edit-wontdo task-filter-search
+task-edit-title task-edit-wontdo task-filter task-filter-search
 task-leave-modal task-leave-text task-import-cancel
 task-import-error task-import-file task-import-form task-import-modal
 task-import-tag task-import-title task-more-btn task-new-list-cancel

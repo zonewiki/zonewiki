@@ -248,7 +248,8 @@ export function noSpacesInTags(input, list) {
 
 // The word under the caret, if it starts with '#' (or '-#', an exclusion:
 // the word then starts after the '-'). Inside an OR word (#a|b) only the
-// part after the last pipe is being completed. `sigil`: '@' for a user's
+// part after the last pipe is being completed; `\|` is a pipe of the tag's own
+// (tagPart in tasks-core.js). `sigil`: '@' for a user's
 // name (@anna, -@anna, @anna|bob) instead.
 export function hashWordAtCaret(input, sigil = '#') {
   const val = input.value;
@@ -259,9 +260,10 @@ export function hashWordAtCaret(input, sigil = '#') {
   if (end < 0) end = val.length;
   const w = val.slice(start, end);
   if (!w.startsWith(sigil)) return null;
-  const pipe = w.lastIndexOf('|', caret - start - 1);
+  let pipe = w.lastIndexOf('|', caret - start - 1);
+  while (pipe > 0 && w[pipe - 1] === '\\') pipe = w.lastIndexOf('|', pipe - 1);
   const partStart = pipe >= 0 ? start + pipe + 1 : start;
-  const part = val.slice(partStart, end);
+  const part = val.slice(partStart, end).replace(/\\\|/g, '|');
   return { start, end, partStart, sigil, partial: part.startsWith(sigil) ? part.slice(1) : part };
 }
 

@@ -233,3 +233,40 @@ def test_a_tap_on_a_tag_selects_first_then_filters(new_page, wiki):
     tag_in(phone, "Buy milk", "home").tap()                    # another card's: selects that one
     expect(tag_row(phone, "Buy milk")).to_have_class(SELECTED)
     expect(phone.locator("#task-edit-modal")).to_be_hidden()
+
+
+@pytest.mark.parametrize("typed, chip", [("#a\\|b", "#a\\|bc"), ("-#a\\|b", "-#a\\|bc"), ("#home|a\\|b", "#home|a\\|bc"), ("#a\\|bc|ho", "#a\\|bc|home")])
+def test_a_tag_with_a_pipe_is_completed_whole(page, wiki, typed, chip):
+    tag_tasks(page, {"Piped": ["a|bc"], "Buy milk": ["home"], "Other": ["bcd"]})
+    page.goto(OPEN)
+    filter_field(page).press_sequentially(typed)
+    expect(page.locator(".tag-ac-item")).to_have_text(["#home" if chip.endswith("home") else "#a|bc"])   # not #bcd
+    page.keyboard.press("Tab")
+    expect(page.locator(".tasks-filter .tag-chip-label")).to_have_text([chip])
+
+
+def test_a_press_moved_along_a_tag_is_no_click(page, wiki, monkeypatch):
+    """As when selecting text, on a card that isn't dragged: one the user
+    only reads. A hand that shakes a little still clicks."""
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
+    make_list(page, "shop")
+    tag_tasks(page, {"Milk": ["refrigerated"], "Bread": ["dry"]}, list="shop")
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    page.goto("/tasks?list=shop&view=open&group=none")
+    box = box_of(tag_in(page, "Milk", "refrigerated"))
+    x, y = box["x"] + 8, box["y"] + box["height"] / 2
+
+    def press(by):
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + by, y, steps=4)
+        page.mouse.up()
+
+    press(30)
+    still(page)
+    expect(page.locator(".tasks-filter-line")).to_be_hidden()
+    nothing_chosen(page)
+    press(2)
+    shows_filter(page, "#refrigerated", ["Milk"])
