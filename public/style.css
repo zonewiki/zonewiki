@@ -3418,16 +3418,26 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 
 /* The live preview (frame_after in edit.html), a child of the page's grid
    after the card. From 1000px wide, shown, it takes the side column's
-   place: the card moves left, keeping its width, and the preview fills the
-   rest, sticking to the window's top and scrolling on its own as a side
-   column does. Narrower, it stacks under the card. */
+   place: the card keeps its width, and the preview fills the rest, sticking
+   to the window's top and scrolling on its own as a side column does. The
+   card and the preview's text, at its reading width, stand as one group in
+   the middle of main, under a top row as wide (--pair-w: the group's width,
+   --pair-side: the room left of it and right of it); only the preview's
+   wide tables, code, images and task lists use the room at its right.
+   Narrower, it stacks under the card. */
 .preview-pane { display: none; min-width: 0; }
 .preview-pane.visible { display: block; padding: 1.25rem 1.75rem; }
 @media (min-width: 1000px) {
-  main.wide:has(> .page-grid.editing > .preview-pane.visible) { max-width: none; }
-  main.wide:has(> .page-grid.editing > .preview-pane.visible) > .top-bar { max-width: none; margin-inline-start: 0; }
+  main.wide:has(> .page-grid.editing > .preview-pane.visible) {
+    --pair-gap: 1.5rem;
+    --pair-w: calc(var(--sheet-w) + var(--pair-gap) + 1.75rem + var(--text-w));   /* 1.75rem: the preview's side padding */
+    --pair-spare: calc(100% - var(--pair-w));
+    --pair-side: max(0px, min(var(--pair-spare) / 2, var(--pair-spare) - 1.75rem));   /* spare room only, none from the text */
+    max-width: none;
+  }
+  main.wide:has(> .page-grid.editing > .preview-pane.visible) > .top-bar { max-width: none; margin-inline: var(--pair-side); }
   .page-grid.editing:has(> .preview-pane.visible) {
-    display: grid; column-gap: 1.5rem;
+    display: grid; column-gap: var(--pair-gap); margin-inline-start: var(--pair-side);
     grid-template-columns: minmax(0, var(--sheet-w)) minmax(20rem, 1fr);
   }
   .page-grid.editing:has(> .preview-pane.visible) > .rail:not(.open) { display: none; }

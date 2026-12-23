@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _new_page, box_of, wait_until
+from conftest import _new_page, box_of, still, wait_until
 from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
 from tests import layout, settings
 
@@ -420,7 +420,7 @@ def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki, editor_su
 
 def test_the_preview_takes_the_right_columns_place(new_page, wiki):
     # From 1000px wide the preview, shown, takes the right column's place:
-    # the card moves left at its width, the preview fills the rest, its text
+    # the card keeps its width, the preview fills the rest, its text
     # at the reading width, a wide table wider. Narrower, it stacks under
     # the card.
     wide_table = "| " + " | ".join(f"Column {i} with a long header" for i in range(8)) + " |\n|" + "---|" * 8 + "\n"
@@ -449,6 +449,48 @@ def test_the_preview_takes_the_right_columns_place(new_page, wiki):
     page.set_viewport_size({"width": 900, "height": 900})
     card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
     assert pane["y"] >= card["y"] + card["height"] and abs(pane["x"] - card["x"]) < 40, (card, pane)
+
+
+@pytest.mark.parametrize("collapsed", [False, True])
+def test_the_text_and_its_preview_stand_centred(new_page, wiki, collapsed):
+    # The card and the preview's text are one group in the middle of what the
+    # sidebar leaves, the top bar as wide; where there is no room to spare
+    # they fill it. (The preview's box reaches further, for a wide table.)
+    wiki.write("main/garden", "# Garden\n\n" + "Words to fill a line of the page. " * 40 + "\n\n")
+    page = new_page(viewport={"width": 1920, "height": 1000})
+    page.goto("/page/main/garden")
+    if collapsed:
+        page.keyboard.press("b")
+        expect(page.locator("html")).to_have_class(re.compile("nav-collapsed"))
+    page.goto("/edit/main/garden")
+    text = page.locator("#editor-preview > p").first
+    expect(text).to_be_visible()
+    for width in (1000, 1100, 1280, 1440, 1600, 1760, 1920, 2560):
+        page.set_viewport_size({"width": width, "height": 1000})
+        still(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        nav, bar, card, pane, words = (box_of(at) for at in (
+            page.locator(".sidebar"), page.locator(".top-bar"), page.locator(".page-col"), page.locator(".preview-pane"), text))
+        assert nav["width"] == (56 if collapsed or width < 1600 else 232), width
+        left, right = card["x"] - nav["width"], width - words["x"] - words["width"]
+        if words["width"] < 671:         # no room to spare: from side to side, the preview's own side at its right
+            assert left <= 32 and abs(right - left - 28) < 1, (width, left, right)
+            end = pane["x"] + pane["width"]
+        else:
+            assert card["width"] == 768 and abs(left - right) < 1, (width, left, right)
+            end = words["x"] + words["width"]
+        assert abs(bar["x"] - card["x"]) < 1 and abs(bar["x"] + bar["width"] - end) < 1, (width, bar, card, words)
+    # A little room to spare goes to the preview's text first.
+    page.set_viewport_size({"width": 1652 if collapsed else 1828, "height": 1000})
+    still(page)
+    assert box_of(text)["width"] == 672
+    # Hidden, the card is where the page's is.
+    page.keyboard.press("F2")
+    expect(page.locator(".preview-pane")).to_be_hidden()
+    still(page)
+    card = box_of(page.locator(".page-col"))
+    page.goto("/page/main/garden")
+    assert box_of(page.locator(".page-col"))["x"] == card["x"]
 
 
 
