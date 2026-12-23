@@ -159,15 +159,17 @@ def test_the_ordinary_build_has_no_fault_point():
     """The program the tests run, built without a tag as a release is, holds
     no ZONE_FAULT, the variable of the fault matrix's build that makes a
     write fail (go/internal/atomicfile/faultpoints.go). The compiler has put
-    together a name written in parts. The spec it carries names it: that
-    file's text is taken out first."""
+    together a name written in parts. The first eight letters are looked for:
+    a comparison (k == "ZONE_FAULT") has the name in its instructions, cut
+    there on amd64, and smaller on arm64, where it isn't found. The spec it
+    carries names it: that file's text is taken out first."""
     built = binary().read_bytes()
     assert b"ZONE_DATA" in built   # its strings are read: an empty search finds nothing
     for spec in (REPO / "docs" / "spec").glob("*.md"):
         if b"ZONE_FAULT" in (text := spec.read_bytes()):
             assert text in built, spec
             built = built.replace(text, b"")
-    assert b"ZONE_FAULT" not in built
+    assert b"ZONE_FAU" not in built
 
 
 def test_the_builds_are_sent_only_what_they_copy():

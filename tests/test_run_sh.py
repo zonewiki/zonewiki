@@ -543,9 +543,10 @@ def test_the_guards_names_are_told_from_every_other_test():
     names = re.fullmatch(r"\^\((Test\w+(?:\|Test\w+)*)\)\$\n", r.stdout).group(1).split("|")
     assert "TestNoFunctionGetsMoreComplex" in names and "TestAskersAreMadeInFewPlaces" in names
     # A test of package main that reads the source is a guard, and in a file
-    # named so: quick would leave it out otherwise.
+    # named so: quick would leave it out otherwise. Told by a package of go/,
+    # a guards' reader, or the ".go" a walk of its own looks for.
     for f in (REPO / "go").glob("*_test.go"):
-        assert f.name.endswith("_guard_test.go") or not re.search(r'"go/(ast|parser)"|packagePaths\(', f.read_text()), f.name
+        assert f.name.endswith("_guard_test.go") or not re.search(r'"go/|\.go"|packagePaths\(|read\w*(Source|GoFile)\(', f.read_text()), f.name
     store = "".join(p.read_text() for p in (REPO / "go" / "internal" / "store").glob("formatguard*_test.go"))
     product = re.findall(r"^func (Test\w+)\(", store, re.M)
     assert product and not set(product) & set(names)

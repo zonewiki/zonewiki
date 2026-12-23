@@ -1,12 +1,13 @@
 #!/bin/sh
-# Prints the pattern go test -skip takes to leave out the guards
-# (docs/spec/testing.md, Guards), for ./run.sh test in CI:
+# Prints the pattern of the guards' names (docs/spec/testing.md, Guards):
+# ./run.sh test in CI leaves them out with it (go test -skip), and
+# ./run.sh quick runs package main's guards by it (-run):
 #
 #   scripts/guardnames.sh [FOLDER]    (go/ without one)
 #
 # The names are read from the *_guard_test.go files, each matched whole:
 # ^(TestA|TestB)$. It fails without printing one when it finds no name
-# (-skip with an empty pattern is no answer to "which are the guards"), and
+# (an empty pattern is no answer to "which are the guards"), and
 # when a test in another file has a guard's name: -skip goes by the name in
 # every package, and would drop that test too.
 set -e
