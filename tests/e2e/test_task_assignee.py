@@ -1737,9 +1737,18 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     expect(alice.locator("#updates-clear")).to_be_hidden()
     expect(bell).to_have_text("2")
     expect(alice.locator(".updates-page")).not_to_contain_text("What is new for you")   # the page explains nothing
-    # Mark read on a row: that one, dimmed and still there; Mark unread takes it back.
+    # The rows are flat, a line between them; Mark read on a row mutes that
+    # one, by colour and not by opacity, and it stays; Mark unread takes it back.
+    look = """row => [row, ...row.querySelectorAll('.updates-row-page, .updates-row-what, .updates-row-said')].map(e => {
+        const s = getComputedStyle(e); return [s.color, s.opacity, s.fontWeight]; })"""
+    muted = mention.locator(".updates-row-when").evaluate("e => getComputedStyle(e).color")
+    for css, value in (("border-bottom-width", "1px"), ("border-top-width", "0px"), ("border-left-width", "0px"),
+                       ("border-radius", "0px"), ("box-shadow", "none"), ("background-color", "rgba(0, 0, 0, 0)")):
+        expect(watched).to_have_css(css, value)
+    assert all(ink != muted for ink, _, _ in mention.evaluate(look))
     mention.locator(".updates-row-read").click()
     expect(mention).to_have_class(re.compile("updates-read"))
+    assert mention.evaluate(look)[1:] == [[muted, "1", "400"]] * 3 and mention.evaluate(look)[0][1] == "1"
     expect(mention.locator(".updates-row-read")).to_have_text("Mark unread")
     expect(alice.locator(".updates-mentions h2")).to_have_text("Mentions on pages")
     expect(bell).to_have_text("1")

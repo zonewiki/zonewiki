@@ -131,7 +131,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
     : (task.start_date ? html`<span class="task-date-info task-start-info">${startSign} ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
-        ? html`<span class="task-date-info task-wontdo-badge">${ICONS.wontDo} won't do</span>`
+        ? html`<span class="task-date-info">${ICONS.wontDo} won't do</span>`
         : html`<span class="task-date-info" title="${task.closed_at.slice(0, 10)}">done: ${shortDate(task.closed_at.slice(0, 10))}</span>`)
     : '';
 
@@ -328,7 +328,7 @@ function listHTML(orderedTasks) {
       ? html`<span class="closed-years">${years.map(y =>
           html`<button type="button" data-closed-year="${y}" aria-pressed="${String(y === shown)}">${y}</button>`)}</span>`
       : '';
-    out.push(html`<li class="task-inbox-divider task-inbox-divider--only closed-heading">Closed${yearBtns}</li>`);
+    out.push(html`<li class="task-inbox-divider task-inbox-divider--only">Closed${yearBtns}</li>`);
   }
   // The Closed view shows the page the server answered (js/taskdata.js
   // loadClosed), and says how many more there are.

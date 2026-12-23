@@ -98,12 +98,13 @@ class TestRendering:
     def test_badges(self, client, wiki_dir):
         late = task(client, title="Late", due_date=day(-2))
         soon = task(client, title="Soon", start_date=day(3), due_date=day(0))
+        now = task(client, title="Now", start_date=day(0))
         keep = task(client, title="Milk", keep=True, tags=["shop"])
         put(client, keep["id"], completed=True)          # keep: stays open, ✓ today
         make_list(client, "groceries", headers=HOST)
         listed = task(client, title="Eggs", list="groceries")
         write_page(wiki_dir, "main/notes", "# N\n\n" + " ".join(
-            f"[[task:{t['id'][:8]}]]" for t in (late, soon, keep, listed)) + "\n")
+            f"[[task:{t['id'][:8]}]]" for t in (late, soon, now, keep, listed)) + "\n")
         body = view(client)
         signed = say.signs(body)
         assert 'class="task-ref-badge task-ref-due overdue"' in body
@@ -111,7 +112,7 @@ class TestRendering:
         assert 'class="task-ref-badge task-ref-start"' in body   # no state: only a due date has a colour
         assert f'[keep Comes back when ticked off] [done Last done] <time class="local-date" datetime="{day(0)}">' in signed
         assert f'[overdue Overdue] <time class="local-date" datetime="{day(-2)}">' in signed
-        assert f'[due Due] <time class="local-date" datetime="{day(0)}">' in signed
+        assert "[due Due] Today</span>" in signed and "[start Start] Today</span>" in signed   # as a row says it
         assert f'[start Start] <time class="local-date" datetime="{day(3)}">' in signed
         assert f'href="/tasks?task={listed["id"]}&amp;view=open&amp;list=groceries"' in body
         assert '<span class="task-ref-badge task-ref-list">groceries</span>' in body

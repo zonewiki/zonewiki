@@ -52,6 +52,18 @@ def test_chip_checkbox_completes_and_undo_reopens(page, wiki):
     assert [e["event"] for e in _tasks_task(wiki, t["id"])["history"]] == ["created"]
 
 
+def test_a_chips_title_is_a_link_in_text_and_text_in_a_checklist_row(page, wiki):
+    ref = f"[[task:{_task(page, title='Call the plumber')['id'][:8]}]]"
+    wiki.write("main/notes", f"# Notes\n\nToday: {ref}, then [this](https://example.org/).\n\n- {ref}\n")
+    page.goto("/page/main/notes")
+    ink = "e => getComputedStyle(e).color"
+    text = page.locator("p", has=page.locator(".task-ref"))
+    link = text.locator("a[href='https://example.org/']").evaluate(ink)
+    assert text.evaluate(ink) != link
+    assert text.locator(".task-ref-title").evaluate(ink) == link
+    assert page.locator(".task-ref-item .task-ref-title").evaluate(ink) == text.evaluate(ink)
+
+
 def test_keep_task_chip_comes_back_and_undo_restores_its_dates(page, wiki):
     today = date.today().isoformat()
     t = _task(page, title="Milk", keep=True, start_date=today)

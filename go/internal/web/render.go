@@ -492,18 +492,18 @@ func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[
 	} else {
 		due, start := t.DueDate, t.StartDate
 		if due != "" {
-			state, sign := "", iconSign("due", "Due")
+			state, sign, label := "", iconSign("due", "Due"), sv.shortDate(due, day)
 			if due < day {
 				state, sign = " overdue", iconSign("overdue", "Overdue")
 			} else if due == day {
-				state = " due-today"
+				state, label = " due-today", "Today"
 			}
-			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">`+sign+" "+sv.shortDate(due, day)+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">`+sign+" "+label+`</span>`)
 		}
 		if start != "" && start >= day {
 			label := sv.shortDate(start, day)
 			if start == day {
-				label = "today"
+				label = "Today"
 			}
 			badges = append(badges, `<span class="task-ref-badge task-ref-start" title="Start `+html.EscapeString(start)+`">`+iconSign("start", "Start")+" "+label+`</span>`)
 		}

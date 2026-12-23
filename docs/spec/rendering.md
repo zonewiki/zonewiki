@@ -326,8 +326,8 @@ Nobody types ids: in the editor, `[[task:` (or the formatting bar's task button)
 
 The chip, without a frame around it: a checkbox,
 the title (links flattened, escaped) linking to the task in the tasks (`TaskHref`, list and archive year included),
-and badges, each a line icon with its name for a screen reader (`iconSign`): "Due", the deadline's clock (in `--due` and bold today), "Overdue", the clock filled (in `--overdue`, bold),
-"Start", a calendar, when today or later (muted, as every other badge),
+and badges, each a line icon with its name for a screen reader (`iconSign`): "Due", the deadline's clock (in `--due` and bold today, its date then the word "Today", as in a task's row), "Overdue", the clock filled (in `--overdue`, bold),
+"Start", a calendar, when today ("Today" too) or later (muted, as every other badge),
 "Repeats",
 "Comes back when ticked off" for a keep task (with "Last done", a check mark, and its date),
 the list's name;
@@ -1033,7 +1033,7 @@ No DOM and no imports, so Node runs them: `tests/test_text_parity.py` holds them
 
 ### The task app's helpers
 
-- `js/taskutil.js`: date formatting and classes (`formatDate`, `shortDate`, `dueDateClass`, `urgencyClass`, `todayStr`), `DATES`/`LOCALE`, notices and the toast's place, the tag autocomplete (`attachTagAc`) and `#` words at the caret, links in a title (`linkifyTitle`, `plainTitle`), comment stamps.
+- `js/taskutil.js`: date formatting and classes (`formatDate`, `shortDate`, `dueDateClass`, `todayStr`), `DATES`/`LOCALE`, notices and the toast's place, the tag autocomplete (`attachTagAc`) and `#` words at the caret, links in a title (`linkifyTitle`, `plainTitle`), comment stamps.
 - `js/tasktexts.js`: the HTML the server made of each text (`POST /api/render-notes`), kept per text and fetched once (`renderTexts`, `renderedHtml`, `textsOf`).
 
 ### The task app's modules

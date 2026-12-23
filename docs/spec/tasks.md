@@ -1304,7 +1304,9 @@ The open card ends with room before the next task (`.task-details`: padding belo
 The title and the tags share the line (desktop: `.task-meta` is `display: contents`, its tags and dates are grid columns of their own, `tags` and `dates`, with a `1fr` spacer between): each is as wide as it needs when both fit;
 short of room, both grow from their minimum (6rem for the title, the widest tag for the tags) by the same amount, so a long title can't push the tags out and many tags can't squeeze the title away.
 The tags then wrap onto more lines under the first, which makes a card two (or more) lines tall; the title is cut off with ….
-Dates and markers are never clipped: their column is as wide as they are (`white-space: nowrap`, so "📅 Tomorrow" counts as one piece) and stays at the first line's right end.
+Dates and markers are never clipped, and keep to one line at the right end while the title has its 6rem and the tags a tag's width beside them; short of that they wrap under each other, each whole (`white-space: nowrap`), so ⋯ stays in the row.
+CSS works that out from the list's width (`.tasks-list` is a size container, `.task-meta-right`'s `max-width`), taking 7.25rem for the widest tag: a longer one in a narrow list with many marks can still push ⋯ out.
+The title, the tags' first line and the dates' stand on one line, in a page as on `/tasks`: the text sizes and line heights are the row's own, not the page's.
 The first line has one fixed height (`--line`), expanded or not, so expanding a card moves nothing on its line.
 Empty date placeholders (⏰ 📅 to set one) show on hover, left of the dates; with a mouse their room, and ⏭'s, is kept while hidden (`visibility`), so hovering a card that is short of room rewraps nothing; touch, which has no hover, sets dates in the modal or from ⋯.
 A double-click anywhere on a card but its controls opens the modal (titles are edited there, not in place).
@@ -1317,7 +1319,7 @@ tags,
 markers and dates go to a second line with the card's whole width,
 and a card with none of them stays one line, a private one's lock at its end (`.task-meta--bare`);
 rows are ≥44px as a whole.
-There every tag shows: the tags flow in that line (`display: contents`) and wrap onto more lines rather than drop out, the dates following the last tag at the right end, or on the next line when they don't fit beside it.
+There every tag shows: the tags flow in that line (`display: contents`) and wrap onto more lines rather than drop out, the dates following the last tag at the right end, or on the next line when they don't fit beside it, and wrap there too when they are wider than it.
 
 ### One line per task
 

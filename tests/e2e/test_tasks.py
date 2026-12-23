@@ -3742,6 +3742,8 @@ def test_focus_limit_is_off_unless_set(page, wiki):
                                                           "was_tabs": json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))}).ok
     page.goto("/tasks?view=today")
     expect(page.locator(".today-over-limit")).to_contain_text("5 tasks in Today (limit: 5)")
+    bar, first = box_of(page.locator(".today-over-limit")), box_of(page.locator(".task-item").first)
+    assert 4 <= first["y"] - (bar["y"] + bar["height"]) <= 12      # the warning stands off the first row
     open_tab(page, "plan")
     expect(page.locator(".board-day--over")).to_have_count(1)
     # An embed of every task has All tasks' tabs, their limits; its own limit= is ignored.
@@ -5438,6 +5440,91 @@ def test_rows_are_flat_with_a_line_between_and_a_selected_one_is_whole(page, wik
         expect(two).to_have_css("outline-style", "none")
 
 
+def rows_fit(page, title):
+    """How far ⋯ ends inside its row, the height of the row, and whether the
+    marks and dates that show are whole and clear of the title and tags."""
+    return card(page, title).evaluate("""row => {
+        const box = e => e.getBoundingClientRect(), R = box(row), right = row.querySelector('.task-meta-right');
+        const left = Math.max(...[...row.querySelectorAll('.task-content, .task-tags-right > *')].map(e => box(e).right));
+        const end = box(row.querySelector('.task-actions')).left;
+        const marks = [...right.children].filter(e => e.checkVisibility({ checkVisibilityCSS: true })).map(box);
+        return { inside: R.right - box(row.querySelector('.task-menu-btn')).right, height: R.height,
+                 whole: marks.every(b => b.left >= left && b.right <= end && b.top >= R.top && b.bottom <= R.bottom),
+                 lines: new Set(marks.map(b => Math.round((b.top + b.bottom) / 2 / 8))).size }; }""")
+
+
+def test_a_rows_dates_wrap_when_it_is_short_of_room(page, new_page, wiki):
+    """⋯ stays in the row, and no date is cut; a row with room keeps its line."""
+    make_list(page, "house")
+    january, late = f"{date.today().year + 1}-01-08", (date.today() - timedelta(days=400)).isoformat()
+    private, shared = "File the tax return for this year", "Water the seedlings in the greenhouse"
+    long = "Two dates and a title that goes on and on until the row has no room left for it at all"
+    for title, extra in (
+            (private, {"tags": ["waiting-for-reply"], "start_date": late, "due_date": january, "recurrence": {"type": "yearly"}, "description": "- [ ] a"}),
+            (shared, {"list": "house", "tags": ["garden"], "start_date": _day(3), "due_date": january, "recurrence": {"type": "weekly"}, "description": "- [ ] a"}),
+            (long, {"start_date": _day(3), "due_date": _day(5)})):
+        assert page.request.post("/api/tasks", data={"title": title, **extra}).ok
+    page.goto("/tasks?view=open&group=none")
+    for width in (1440, 1024, 768, 641):
+        page.set_viewport_size({"width": width, "height": 900})
+        for title in (private, shared, long):
+            card(page, title).hover()
+            fit = rows_fit(page, title)
+            assert fit["inside"] >= 7.5 and fit["whole"], (width, title, fit)
+        assert fit["height"] < 40, (width, fit)      # the title is cut before the dates wrap
+        if width in (1024, 641):
+            assert (rows_fit(page, private)["lines"] > 1) == (width == 641)
+    tablet = new_page(**{**TOUCH_PHONE, "viewport": {"width": 768, "height": 900}})
+    tablet.goto("/tasks?view=open&group=none")
+    for title in (private, shared, long):
+        fit = rows_fit(tablet, title)
+        assert fit["inside"] >= 7.5 and fit["whole"], (title, fit)
+
+
+def test_a_rows_title_marks_and_dates_stand_on_one_line(new_page, wiki):
+    """On one centre, checkbox and ⋯ too, whatever the row has: on /tasks and
+    in a page, whose own text is larger."""
+    today, both = date.today().isoformat(), {"tags": ["shed"], "description": "Some"}
+    for ctx in ({}, TOUCH_PHONE):
+        page = new_page(**ctx)
+        if not ctx:
+            wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+            for title, extra in (("Bare", {}), ("Tagged", {**both, "due_date": today})):
+                page.request.post("/api/tasks", data={"title": title, **extra})
+        for url in ("/tasks?view=open&group=none", "/page/main/tasks?view=open&group=none"):
+            page.goto(url)
+            rows = {t: card(page, t).evaluate("""row => {
+                const mid = e => { const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
+                const base = e => { const s = e.appendChild(document.createElement('i')); s.style.cssText = 'display:inline-block;width:0;height:0';
+                    const y = s.getBoundingClientRect().bottom; s.remove(); return y; };
+                const all = (how, s) => [...row.querySelectorAll(s)].filter(e => e.checkVisibility()).map(how);
+                return { height: row.getBoundingClientRect().height, box: mid(row.querySelector('.task-checkbox input')),
+                         title: base(row.querySelector('.task-title')), text: all(base, '.task-tag, .task-due'),
+                         signs: all(mid, '.task-meta .ic'), dots: mid(row.querySelector('.task-menu-btn')) }; }""") for t in ("Bare", "Tagged")}
+            if not ctx:
+                assert abs(rows["Bare"]["height"] - rows["Tagged"]["height"]) < .1, (url, rows)
+            for name, r in rows.items():
+                assert abs(r["box"] - r["dots"]) < .6 and 4 < r["title"] - r["box"] < 6, (url, r)
+                texts = r["text"] if ctx else [r["title"], *r["text"]]      # a phone has them on a second line
+                assert not texts or max(texts) - min(texts) < .6, (url, name, r)
+                line = min(texts) - 5 if texts else r["box"]                # half a capital above the baseline
+                assert r["signs"] and all(abs(s - line) < 1 for s in r["signs"]), (url, name, r)
+
+
+def test_tags_that_wrap_start_under_the_first(new_page, wiki):
+    for ctx in ({"viewport": {"width": 1440, "height": 900}}, TOUCH_PHONE):
+        page = new_page(**ctx)
+        if ctx is not TOUCH_PHONE:
+            page.request.post("/api/tasks", data={"title": "Many " + "words " * 20, "tags": ["work", "a-rather-long-tag-name", "garden", "waiting-for-reply", "money", "another-long-tag-name"]})
+        page.goto("/tasks?view=open&group=none")
+        starts = page.locator(".task-item").evaluate("""row => {
+            const text = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+            const lines = new Map();
+            for (const b of [...row.querySelectorAll('.task-tag')].map(text)) if (!lines.has(Math.round(b.top))) lines.set(Math.round(b.top), b.left);
+            return [...lines.values()]; }""")
+        assert len(starts) > 1 and max(starts) - min(starts) < .5, starts
+
+
 def test_a_selected_row_has_a_frame_with_forced_colours(new_page, wiki):
     page = new_page(forced_colors="active")
     for title in ("Two", "One"):
@@ -5496,6 +5583,11 @@ def test_plan_headings_are_quiet_and_their_caret_shows_when_needed(page, wiki):
         expect(head).to_have_css(css, value)
         expect(empty).to_have_css(css, value)
     expect(head.locator(".board-day-due")).to_have_css("color", rows_colour(page, "--due"))
+    expect(empty).to_have_css("color", rows_colour(page, "--muted"))
+    # Under a dragged task an empty day's name takes the accent, as a full one's.
+    empty.evaluate("e => e.classList.add('board-drop-over')")
+    expect(empty).to_have_css("color", rows_colour(page, "--btn-primary"))
+    empty.evaluate("e => e.classList.remove('board-drop-over')")
     caret = lambda: head.locator(".board-day-fold").evaluate("e => getComputedStyle(e, '::after').opacity")
     assert caret() == "0"
     head.hover()
