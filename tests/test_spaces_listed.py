@@ -42,7 +42,7 @@ def test_an_owner_lists_a_space_and_every_user_sees_its_name_title_and_owners(cl
     row = listed_section(text).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert "Garden beds" in row and "(garden)" in row and "owned by alice" in row
     for other in ("bob", "vera", "pages", "people", "href", "writes", "reads"):
-        assert other not in row, other
+        assert other not in row.replace("[people]", ""), other      # the row's icon
     assert text.replace(listed_section(text), "").count("Garden beds") == 0 and "garden" not in text.replace(listed_section(text), "")
     sign_in(client, "dana")                         # an admin sees it under Other spaces, as before
     text = page(client)
