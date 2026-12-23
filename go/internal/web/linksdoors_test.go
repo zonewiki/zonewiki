@@ -6,7 +6,9 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"html"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -37,6 +39,16 @@ type linksDoors struct {
 func linksDoorsWiki(t *testing.T, texts map[string]string) *linksDoors {
 	t.Helper()
 	return linksDoorsOnStores(t, texts, "main", "dev", "ops", "~/alice/home")
+}
+
+// linksDoorsWikiToo: linksDoorsWiki's wiki, for a test that runs on SQLite
+// too: the same spaces, readers and pages, there kept whole in one store.
+func linksDoorsWikiToo(t *testing.T, texts map[string]string) *linksDoors {
+	t.Helper()
+	if storetest.KeptWhole() {
+		return linksDoorsOnStores(t, texts)
+	}
+	return linksDoorsWiki(t, texts)
 }
 
 // linksDoorsOnStores: linksDoorsWiki's wiki split among the stores split;
@@ -100,8 +112,16 @@ func (d *linksDoors) links(user, key, inner string) []string {
 	return linksDoorsLinkRE.FindAllString(w.Body.String(), -1)
 }
 
-// text: the page's file's text ("" none).
+// text: the page's file's text ("" none), read from the wiki's store where
+// one keeps it whole.
 func (d *linksDoors) text(key, inner string) string {
+	if storetest.KeptWhole() {
+		text, _, err := d.wk.Access.PageStore().Read(d.t.Context(), d.rel(key, inner))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			d.t.Fatal(err)
+		}
+		return text
+	}
 	b, _ := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(d.rel(key, inner))+".md"))
 	return string(b)
 }
@@ -113,7 +133,7 @@ func (d *linksDoors) text(key, inner string) string {
 // page reads to bob as a hidden one does). A bare link
 // is its space's, so dev's [[c]] is dev/c, live; a missing main page
 // from dev is marked as shared.
-func TestLinksDoorsMarksPerReader(t *testing.T) {
+func TestLinksDoorsMarksPerReaderOnSQLiteToo(t *testing.T) {
 	texts := map[string]string{
 		"main/a": "# A\n\n[[x]] [[gone]] [[{dev/c}|devc]] [[{dev/none}|devnone]] [[{~alice/d}|mine]]\n",
 		"main/x": "# X\n", "dev/c": "# C\n", "~alice/d": "# D\n", "ops/o": "# O\n",
@@ -131,7 +151,7 @@ func TestLinksDoorsMarksPerReader(t *testing.T) {
 	devB := []string{
 		`<a href="/page{dev/c}" class="wikilink">c</a>`,
 		`<a href="/page{dev/nope}?on={on:dev/b}" class="wikilink wikilink-missing">nope</a>`}
-	d := linksDoorsWiki(t, texts)
+	d := linksDoorsWikiToo(t, texts)
 	want := map[string][]string{
 		"alice main/a": mainA(devLinks...),
 		"bob main/a":   mainA(hidden("devc"), hidden("devnone"), hidden("mine")),
@@ -246,8 +266,8 @@ func (d *linksDoors) notes(user string, notes, ids []string) []string {
 // the id: a shared task's [[x]] is main's x, alice's private task's [[d]]
 // her own d. Bob, who doesn't see her task,
 // gets that note from no space: its bare link is its label alone.
-func TestLinksDoorsNotesResolveFromTheirTask(t *testing.T) {
-	d := linksDoorsWiki(t, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
+func TestLinksDoorsNotesResolveFromTheirTaskOnSQLiteToo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
 	var team, mine *access.Task
 	d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		team = wikitest.NewTask(ph, t, d.wk, "alice", "Sweep", false)
@@ -337,8 +357,8 @@ func linksDoorsTexts(d *linksDoors, want map[string]string) {
 // the asker can't see (6b5 review L4): carol (ops) is
 // offered no relink for ops/b's [[nope]] where only dev and alice's
 // personal space have a nope; alice, who sees dev, is offered dev's.
-func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSees(t *testing.T) {
-	d := linksDoorsWiki(t, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
+func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
 	for _, c := range []struct {
 		user   string
 		offers bool
