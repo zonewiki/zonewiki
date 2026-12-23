@@ -20,7 +20,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -446,17 +445,6 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 	coWrote := !of.Assistant && of.Via == "" && slices.Contains(m.With, of.By)
 	return (of.By == "" || author == of.By || coWrote) && (!of.Assistant || m.ByAssistant()) &&
 		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
-}
-
-// OwnStateCommit: e is Zonewiki's commit that took its own files in .zone/
-// out of git (UntrackState), by its subject and its files, all in .zone/,
-// none of which anyone sees: Changes lists it, to everyone, in those words
-// alone and with no file, no name and no mark (the wiki's changesLog); a commit by
-// hand of that subject is told the same, as it says nothing else. An
-// undo refuses it (UndoAsk.take: no one sees its files).
-func OwnStateCommit(e LogEntry) bool {
-	return e.Msg == UntrackMessage && len(e.Files)+len(e.Outside) == 0 && len(e.hidden) > 0 &&
-		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, people.StateDirName+"/") })
 }
 
 // MayNameHidden: msg may name what a file user doesn't see holds, which

@@ -149,7 +149,7 @@ func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 }
 
 // moveGitIn: git's output of args in the main space's repository, failing
-// the test where git fails (wiki's gitIn, untrackstate_test.go).
+// the test where git fails (wiki's gitIn).
 func moveGitIn(t *testing.T, cn *Pages, args ...string) string {
 	t.Helper()
 	r := storetest.GitIn(t, cn.Store, "main", args...)

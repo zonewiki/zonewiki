@@ -1,7 +1,7 @@
 // The git store's own work at a start and in the background, its
 // storage.Upkeep (the git side's): the folder checked before anything is
-// written (Check), the repository set up and .zone/ kept out of it
-// (AtStart), the start's pack (Soon), and whether a pack runs (Busy).
+// written (Check), the repositories set up (AtStart), the start's pack
+// (Soon), and whether a pack runs (Busy).
 // They stay here, where git, CommitMu (the lock gitstore's Land is handed
 // as Options.CommitLock) and the folder's lock are. Each does its work in
 // every repository of the wiki (allRepos): Check and AtStart end at the
@@ -27,11 +27,9 @@ func (g gitSide) Check(_ context.Context) error { return g.st.WikiFolderError() 
 // AtStart: storage.Upkeep's, the git side's: each repository made or
 // found (GitSetup, whose error stops the start), uploads stored without
 // deltas in each, by the layout's globs inside it (history's
-// NoDeltaForUploadsIn), and in the repository "" alone, the one that
-// holds the wiki's .zone/, .zone/ excluded (ExcludeState) and what git
-// still tracks there untracked (UntrackState): neither where the wiki
-// has no store "" (a repository per space). What it finds it says in
-// the log itself: no warnings to hand back.
+// NoDeltaForUploadsIn). The wiki's .zone/ is in none of them, and a
+// repository at the wiki's top stops the start before (RootRepoError).
+// What it finds it says in the log itself: no warnings to hand back.
 func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	if err := g.st.GitSetup(); err != nil {
 		return nil, err
@@ -42,10 +40,6 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 	}
 	globs := g.st.Layout().UploadFolderGlobs()
 	for _, r := range rs {
-		if r.key == "" {
-			history.ExcludeState(r.dir()) // .zone/: the settings file, the secret key, the caches
-			g.st.UntrackState()
-		}
 		history.NoDeltaForUploadsIn(r.dir(), globs, place.StoreFolder(string(r.key)), g.st.Cfg.Sync)
 	}
 	return nil, nil

@@ -251,10 +251,6 @@ func ExcludeState(wiki string) {
 	excludeFromGit(wiki, atomicfile.TempGlob)
 }
 
-// UntrackMessage: the subject of Zonewiki's commit that stops git keeping
-// .zone/ (UntrackState); Changes tells it in these words (OwnStateCommit).
-var UntrackMessage = commitwords.OwnFilesUntracked.Say()
-
 // GitError: the failure of the git call what ("ls-tree"), nil for none.
 func GitError(what string, r gitrepo.Result) error {
 	if r.Code == 0 {

@@ -76,7 +76,7 @@ func changesLogWiki(t *testing.T) *Content {
 	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), strings.TrimPrefix(layouttest.TasksFile(layouttest.Main), "main/"), "top.md")
 	commit("", "Save state", ".zone/state.json")
 	git("", "rm", "-q", "--cached", ".zone/state.json")
-	git("", "commit", "-q", "-m", history.UntrackMessage)
+	git("", "commit", "-q", "-m", "Stop keeping .zone")
 	git("", "checkout", "-q", "-b", "side")
 	commit("", "Side edit", "x/sub/c.md", "secret/t.md")
 	git("", "checkout", "-q", "-")
@@ -218,10 +218,7 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 					e.AddHidden(history.FileChange{Path: n, Kind: kind[0]})
 				}
 			}
-			if see != nil && history.OwnStateCommit(e) {
-				e.Author, e.CommitMark = "", history.CommitMark{} // Zonewiki's, in its words alone
-			}
-			if (see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)) && (keep == nil || keep(e)) {
+			if (see == nil || len(e.Files) > 0) && (keep == nil || keep(e)) {
 				entries = append(entries, e)
 			}
 		}

@@ -77,7 +77,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `mcp-read-token` | The same, of the token that only reads | any: not read | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
-| `git-remote` | Does nothing: each space has a repository of its own (A git remote in `docs/spec/deployment.md`); still read, and the log says that it is ignored (`pointRemote`) | a git remote's URL | none |
+| `git-remote` | Does nothing: each space has a repository of its own (A git remote in `docs/spec/deployment.md`); still read, and the log says that it is ignored (`sayRemoteIgnored`) | a git remote's URL | none |
 | `noshare` | Pages hidden in sharing mode (`docs/spec/navigation.md`) | `#tags` and `folders/`; empty: none | `#noshare` |
 | `locale` | How dates read and the day weeks start on (`docs/spec/tasks.md`) | a BCP 47 tag like `de-AT` | US English dates, weeks from Monday |
 | `date-format` | Dates as `YYYY-MM-DD` | `iso` | the locale's |
@@ -251,8 +251,9 @@ A plain token in the file is an error.
 
 ### Kept out of git
 
-The file is kept out of git, as all of `.zone/` is (the session key, caches, the query log): `.git/info/exclude` has `/.zone/*` (`ExcludeState`, also before a new wiki's first commit).
-An exclude doesn't untrack what git already tracks (a wiki begun on an early build, a `git add -f`): each start takes what git tracks in `.zone/` out of it, the files left on disk as they are, in a commit of those files alone by Zonewiki, "Stop keeping Zonewiki's own files in git", and says in the log how many earlier commits still hold them, which only rewriting the history takes out (`UntrackState`, in the git store's start, `Upkeep`'s `AtStart`, before the wiki's naming; a commit git refuses is said in the log and tried again at the next start).
+The file is kept out of git, as all of `.zone/` is (the session key, caches, the query log): it lies at the top of the wiki's folder, beside the spaces' repositories and in none of them.
+A git repository at the top itself, which could take it in, stops the start (`RootRepoError`); `zonewiki format` refuses an older wiki whose git keeps a file of `.zone/`, and says how to take it out (`checkStateTracked`).
+A `.zone/` inside a repository an import, an export or `zonewiki space adopt` makes is excluded there too (`/.zone/*` in its `.git/info/exclude`: `ExcludeState`).
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 
 A wiki still moves with its users: `zonewiki export` puts the file beside the history in its archive, and `zonewiki import` takes it from there, so everyone signs in where the wiki moves to with the password they had.
@@ -414,7 +415,7 @@ a new role applies from the user's next request, a lowered one to their writes a
 a changed MCP token takes effect at once, the old one refused, also in a call or an upload whose body is still on its way (How reloading works, below).
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
 The naming signs out a session of an old wiki `password`, as `SignedIn` checks.
-A new `git-remote` is said in the log to be ignored (`pointRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
+A new `git-remote` is said in the log to be ignored (`sayRemoteIgnored`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
 Throttles, caches and the search index stay.
 
 #### A file with an error

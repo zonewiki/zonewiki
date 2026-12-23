@@ -283,10 +283,10 @@ func gitOnPath() (bool, error) {
 }
 
 // gitCaps: the git store's capabilities (Config.Caps): with git on the
-// PATH it keeps the history, takes git-remote and transfers repositories;
+// PATH it keeps the history and transfers repositories;
 // its upkeep (setup, packing, the start's sweeps) runs either way.
 func gitCaps(git bool) storage.Caps {
-	return storage.Caps{History: git, Remote: git, Transfer: git, Upkeep: true}
+	return storage.Caps{History: git, Transfer: git, Upkeep: true}
 }
 
 // syncOf: ZONE_SYNC, on unless it says off; anything else is refused, as

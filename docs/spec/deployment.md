@@ -1299,7 +1299,7 @@ A named wiki whose settings name no user doesn't start (`StartKind`), and a relo
 ### A git remote
 
 The setting `git-remote` does nothing: each space is a repository of its own (A repository per space, above), and there is no repository of the wiki to hold a remote.
-It is still read, so a settings file that has it starts; the log says "this wiki keeps a repository per space: git-remote is ignored" at each start and when it changes (`pointRemote`).
+It is still read, so a settings file that has it starts; the log says "this wiki keeps a repository per space: git-remote is ignored" at each start and when it changes (`sayRemoteIgnored`).
 To push a space elsewhere, give its repository a remote with git, as the user Zonewiki runs as: `git -C main remote add origin URL` in the wiki folder, then `git -C main push origin HEAD`, and so for each space.
 Zonewiki doesn't push by itself (Backups, below).
 
@@ -1513,7 +1513,7 @@ So nothing of it is used as it is:
 2. **Fetch the history** into a repository made here, for each space's at its folder (`git init`, then `git fetch` of all branches and tags, with `transfer.fsckObjects`): what git reads and runs is this repository's config, never the archive's. All their sizes are checked before any files are checked out; a failure in one leaves none.
 3. **Check out** the branch the archive had checked out, with `core.symlinks=false`.
    With `--max-size`, the files' sizes are asked of the history first (`git ls-tree -l`): a small history can hold files far bigger than itself.
-   What the history keeps in `.zone/` (a `git add -f`: a member list, a settings file, a key) is taken out of the checked-out files: the import writes `.zone/` from what it read, and the first start untracks what git still keeps there.
+   What the history keeps in `.zone/` (a `git add -f`: a member list, a settings file, a key) is taken out of the checked-out files: the import writes `.zone/` from what it read. An archive of format 3 isn't started: `zonewiki format` refuses it while git still keeps such a file, and says the git commands that take it out.
    So is a `.zone-import` there, which would take the name of the folder the import works in.
 4. **Check the format** (`.zone/format`, or an older wiki's `.zone-format`): a newer one is refused, and so is one of Zonewiki 0.8 or older (1, 2 or no format file; An import, above). An archive of one repository per space is a wiki in format 4, and the import writes that; an archive of a wiki kept whole is in format 3 and keeps it: run `zonewiki format` on it before the start, which refuses it (The start's refusals, above).
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.

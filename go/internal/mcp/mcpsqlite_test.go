@@ -31,7 +31,7 @@ func mcpOnSQLite(t *testing.T, pages map[string]string) (*wiki.Wiki, *Tools) {
 	mcpSQLiteUse(t)
 	wk := wikitest.New(t, pages)
 	c := &wk.Store.Cfg.Caps
-	c.History, c.Remote, c.Transfer, c.Upkeep = true, false, false, false
+	c.History, c.Transfer, c.Upkeep = true, false, false
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	return wk, toolsFor(wk)
 }

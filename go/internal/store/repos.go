@@ -10,8 +10,8 @@
 // a repository's packing, then OpenPages' table (pageStore; the router's
 // later), then the repositories' table (repos), a leaf. A table's lock
 // guards the table alone: no git runs, no store is opened or asked and
-// no hook is called while it is held. A pack, a prune, a join or an
-// untrack takes the one CommitMu, freed after each repository, never
+// no hook is called while it is held. A pack, a prune or a join
+// takes the one CommitMu, freed after each repository, never
 // held across a loop over them: a landing in one repository waits for
 // another's prune, as it waits for a commit. A store made on its first
 // write (makeStore) holds its repository's making lock, below CommitMu

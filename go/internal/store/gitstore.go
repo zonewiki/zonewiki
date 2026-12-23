@@ -1,5 +1,5 @@
 // Version history in git: setting the wiki's repository up, .zone/ kept
-// out of git (ExcludeState, UntrackState), commits, diffs (a page's log
+// out of git (ExcludeState), commits, diffs (a page's log
 // across renames is changes.go's), the git side (gitSide).
 
 package store
@@ -58,11 +58,6 @@ func (st *Store) RunGitFor(timeout time.Duration, args ...string) GitResult {
 // RunGitIn: RunGitFor with input on git's standard input ("": none).
 func (st *Store) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
 	return st.repoOf("").RunGitIn(timeout, input, args...)
-}
-
-// RunGitEnv: RunGitIn with more of git's environment (GIT_INDEX_FILE=…).
-func (st *Store) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) GitResult {
-	return st.repoOf("").RunGitEnv(timeout, input, env, args...)
 }
 
 // RunGitPaths: the repository ""'s (repo.RunGitPaths).
@@ -145,8 +140,9 @@ func (st *Store) WikiRel(path string) (string, bool) {
 
 // GitSetup makes each of the wiki's repositories (allRepos; one, its
 // folder, for a wiki kept whole) a repository (its files as the first
-// commit), or gives an existing one a committer, then points origin at
-// the git-remote setting; a store the scan found makes none
+// commit), or gives an existing one a committer, then says that the
+// git-remote setting is ignored (sayRemoteIgnored); a store the scan
+// found makes none
 // (unopenableInPlace). It says in the log which it did: made the
 // repository, found one, or found no git to keep a history with. The
 // error, the first repository's: its folder is inside another repository
@@ -169,8 +165,8 @@ func (st *Store) GitSetup() error {
 		}
 		kept = kept && ok
 	}
-	if kept { // a failed git init: no repository to point
-		st.pointRemote()
+	if kept { // a failed git init: no history, which the log says
+		st.sayRemoteIgnored()
 	}
 	return nil
 }
@@ -563,53 +559,25 @@ func (r *repo) outerRepo() error {
 		data, top, filepath.ToSlash(rel))
 }
 
-// pointRemote points the history at git-remote (the settings file), with
-// git, through the git side's storage.Remote: at start, and when the
-// setting changes. A failure is logged; the wiki goes on. A store that
-// keeps no remote (Caps.Remote, openStore's) says once at each that the
-// setting is ignored, and starts.
-func (st *Store) pointRemote() {
-	remote := st.Current.Load().GitRemote
-	if remote == "" {
-		return
-	}
-	r, ok := storage.RemoteOf(st.Side())
-	if !ok || !st.Cfg.Caps.Remote {
-		if !st.Cfg.Caps.Remote && openStore != nil {
-			oplog.Logf("this wiki's store keeps no remote: git-remote is ignored")
-		}
-		return
-	}
-	if err := r.Point(context.Background(), remote); err != nil {
-		oplog.Logf("could not point origin at git-remote: %v", err)
+// sayRemoteIgnored says in the log that git-remote (the settings file)
+// is ignored, where it is set: at the git store's start (GitSetup) and
+// when the setting changes. No repository of the wiki gets a remote from
+// it: a space's is the host's to add, with git. Without git nothing is
+// said, as there is no history to point.
+func (st *Store) sayRemoteIgnored() {
+	switch {
+	case st.Current.Load().GitRemote == "":
+	case openStore != nil:
+		oplog.Logf("this wiki's store keeps no remote: git-remote is ignored")
+	case st.Cfg.Caps.History:
+		oplog.Logf("this wiki keeps a repository per space: git-remote is ignored")
 	}
 }
 
 // gitSide: the store's git side, with the optional pieces storage asks
-// of a store by type (Point, Upkeep's): reached through Side, asked of it
-// as of any store, never by a type assertion.
+// of a store by type (Upkeep's): reached through Side, asked of it as of
+// any store, never by a type assertion.
 type gitSide struct{ st *Store }
-
-// Point: storage.Remote's, the git side's: origin points at url (added,
-// or its url set); git's words where it couldn't. The repository ""'s
-// alone: a wiki kept in a repository per space points none, said in the
-// log.
-func (g gitSide) Point(_ context.Context, url string) error {
-	if rs, err := g.st.allRepos(); err != nil {
-		return err
-	} else if len(rs) != 1 || rs[0].key != "" {
-		oplog.Logf("this wiki keeps a repository per space: git-remote is ignored")
-		return nil
-	}
-	args := []string{"remote", "add", "origin", url}
-	if g.st.RunGit("remote", "get-url", "origin").Code == 0 {
-		args[1] = "set-url"
-	}
-	if r := g.st.RunGit(args...); r.Code != 0 {
-		return errors.New(strings.TrimSpace(r.Stderr))
-	}
-	return nil
-}
 
 // SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>", in
 // each of the wiki's repositories (allRepos).
@@ -888,66 +856,6 @@ func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 	defer st.CommitMu.Unlock()
 	repo.Drop(old)
 	return repo.Prune(context.Background(), history.GitTimeout)
-}
-
-// UntrackState: what git tracks in .zone/ despite the exclude (a wiki
-// begun on an early build, or a git add -f by hand) is untracked, the files
-// left on disk as they are, and taken out of the last commit in a commit
-// of its own by Zonewiki (commitUntrack); the log says how many earlier
-// commits hold them. A commit git refuses (a hook) leaves it all as it
-// was, said in the log, and the next start tries again. An ordinary start
-// asks git one ls-files.
-func (st *Store) UntrackState() {
-	if !st.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
-		return
-	}
-	dir := people.StateDirName + "/"
-	tracked := st.RunGit("ls-files", "-z", "--", dir)
-	if tracked.Code != 0 || tracked.Stdout == "" {
-		return
-	}
-	files := strings.Count(tracked.Stdout, "\x00")
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
-	earlier := "0"
-	if st.RunGit("rev-parse", "-q", "--verify", "HEAD").Code == 0 { // else an unborn HEAD: only staged
-		earlier = strings.TrimSpace(st.RunGit("rev-list", "--count", "HEAD", "--", dir).Stdout)
-		if err := st.commitUntrack(dir); err != nil {
-			oplog.Logf("git keeps %d of Zonewiki's own files in %s and won't take them out (%v): "+
-				"they stay in git, and the next start tries again", files, dir, err)
-			return
-		}
-	}
-	if r := st.RunGit("rm", "--cached", "-r", "-q", "-f", "--ignore-unmatch", "--", dir); r.Code != 0 {
-		oplog.Logf("git keeps %d of Zonewiki's own files in %s, and git rm --cached failed: %s", files, dir, strings.TrimSpace(r.Stderr))
-		return
-	}
-	oplog.Logf("git kept %d of Zonewiki's own files in %s (the settings file holds password hashes): they are out of git now (%q) and stay on disk as they were; "+
-		"%s earlier commits still hold them: to take them out of the history too, rewrite it (git filter-repo --invert-paths --path %s)",
-		files, dir, history.UntrackMessage, earlier, dir)
-}
-
-// commitUntrack: the last commit's files in dir taken out, in a commit by
-// Zonewiki made from an index of its own (GIT_INDEX_FILE), so nothing else
-// staged goes in; none when the last commit holds none. Called with
-// CommitMu held.
-func (st *Store) commitUntrack(dir string) error {
-	r := st.RunGit("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", dir)
-	if r.Code != 0 || r.Stdout == "" {
-		return history.GitError("ls-tree", r) // nil: none to take out
-	}
-	// A start killed while git wrote it (a long hook) left the index and its
-	// lock, which no other git command reads: neither stops this one.
-	index := filepath.Join(st.Cfg.Data, ".git", "zonewiki-untrack-index")
-	_ = os.Remove(index + ".lock")
-	defer os.Remove(index)
-	env := []string{"GIT_INDEX_FILE=" + index}
-	for _, args := range [][]string{{"read-tree", "HEAD"}, {"rm", "--cached", "-r", "-q", "--", dir}, {"commit", "-q", "--author", commitAuthor(""), "-m", history.UntrackMessage}} {
-		if r := st.RunGitEnv(history.GitTimeout, "", env, args...); r.Code != 0 {
-			return history.GitError(args[0], r)
-		}
-	}
-	return nil
 }
 
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki

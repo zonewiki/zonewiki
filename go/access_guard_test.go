@@ -1752,7 +1752,6 @@ var historyWikiOnly = map[string]string{
 	"LogEntry.AddHidden":     "keeps a file of a commit its reader doesn't see",
 	"CommitSplit":            "a commit's files split by what its reader sees, the hidden ones among them",
 	"CommitSplit.Hidden":     "the files of a commit its reader doesn't see",
-	"OwnStateCommit":         "a question asked of the files of a commit its reader doesn't see",
 	"GitEntry.MovedFrom":     "the path in another place a page's history starts at, which its reader may not see",
 	"LogEntry.Outside":       "the files of a commit outside the asked paths, which its reader may not see",
 	"ChangedTasks.Seen":      "the tasks UndoOffers takes as seen: one a door made would offer undos past what the reader sees",

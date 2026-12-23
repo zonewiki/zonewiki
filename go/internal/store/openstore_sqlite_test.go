@@ -67,7 +67,7 @@ func TestASQLiteLandingTellsItsCommit(t *testing.T) {
 // A store other than git's lands no files written on disk (Paths, Also):
 // refused, not written; its pages have no file (PagePath refuses); the
 // format is noted in .zone-format without a commit; its optional pieces
-// are its own (Side), with no remote.
+// are its own (Side).
 func TestASQLiteStoreLandsNoFilesOnDisk(t *testing.T) {
 	st := openStoreSQLite(t)
 	p := filepath.Join(st.Cfg.Data, "main", "p.md")
@@ -98,9 +98,6 @@ func TestASQLiteStoreLandsNoFilesOnDisk(t *testing.T) {
 	if _, ok := st.Side().(*sqlitestore.Store); !ok {
 		t.Errorf("Side is %T, not the SQLite store", st.Side())
 	}
-	if _, ok := storage.RemoteOf(st.Side()); ok {
-		t.Error("the SQLite store points a remote")
-	}
 }
 
 // git-remote on a store that keeps no remote is said in the log to be
@@ -110,12 +107,12 @@ func TestASQLiteStoreIgnoresGitRemoteInTheLog(t *testing.T) {
 	s := *st.Current.Load()
 	s.GitRemote = "https://example.org/wiki.git"
 	st.Current.Store(&s)
-	if got := openStoreStderr(t, st.pointRemote); got != "Zonewiki: this wiki's store keeps no remote: git-remote is ignored\n" {
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "Zonewiki: this wiki's store keeps no remote: git-remote is ignored\n" {
 		t.Errorf("logged %q", got)
 	}
 	s.GitRemote = ""
 	st.Current.Store(&s)
-	if got := openStoreStderr(t, st.pointRemote); got != "" {
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "" {
 		t.Errorf("logged without git-remote: %q", got)
 	}
 }

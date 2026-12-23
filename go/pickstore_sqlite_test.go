@@ -29,7 +29,7 @@ func TestZoneStorePicksSQLite(t *testing.T) {
 	if err != nil {
 		t.Errorf("ZONE_STORE=sqlite: %v; want the SQLite store", err)
 	}
-	if o == nil || !o.Caps.History || o.Caps.Remote || o.Caps.Transfer || o.Caps.Upkeep {
+	if o == nil || !o.Caps.History || o.Caps.Transfer || o.Caps.Upkeep {
 		t.Fatalf("the SQLite opener: %+v", o)
 	}
 	db := filepath.Join(t.TempDir(), "wiki.db")

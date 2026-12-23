@@ -34,7 +34,7 @@ import (
 // for every door that lists them (Changes in the browser, the MCP tool
 // history): of a commit only the files they may see (CanSeeInHistoryAt; of the
 // watched changes only the pages they watch), not a
-// commit that changed none of those (but history.OwnStateCommit), and its message without the names of
+// commit that changed none of those, and its message without the names of
 // what they don't see (HideNames), which are taken from all the commit's
 // files, not only those the filter asked git for: a commit listed for a
 // watched page may name a private one it moved there. In sharing mode a
@@ -91,10 +91,7 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 	for i := range entries {
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
-		if !history.OwnStateCommit(*e) {
-			v := e.Sha
-			e.Msg = cn.CommitSaid(user, shown, v, e.Msg, &e.CommitMark, splits[i], hidden, rn)
-		}
+		e.Msg = cn.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 	}
 	return entries, nil
 }

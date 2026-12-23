@@ -402,12 +402,10 @@ func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
 	}
 }
 
-// A failed git init leaves no history: GitSetup points no remote at it
-// (git's calls, by a git that fails each, without a "remote").
-func TestPerRepoFailedInitPointsNoRemote(t *testing.T) {
+// A failed git init leaves no history: GitSetup says nothing of
+// git-remote then (a git that fails each call).
+func TestPerRepoFailedInitSaysNothingOfTheRemote(t *testing.T) {
 	st, _, _ := perRepoStore(t, false)
-	st.repos.keys = nil // one repository, at Data: Point acts there
-	st.repos.layout = place.OneStore
 	s := *st.Current.Load()
 	s.GitRemote = "https://example.org/wiki.git"
 	st.Current.Store(&s)
@@ -417,12 +415,13 @@ func TestPerRepoFailedInitPointsNoRemote(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(calls)
-	if !strings.Contains(string(b), "init") || strings.Contains(string(b), "remote") {
-		t.Errorf("git's calls:\n%s\nwant an init and no remote", b)
+	said := openStoreStderr(t, func() {
+		if err := st.GitSetup(); err != nil {
+			t.Error(err)
+		}
+	})
+	if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "init") || strings.Contains(said, "git-remote") {
+		t.Errorf("git's calls:\n%s\nlogged %q, want an init and no word of git-remote", b, said)
 	}
 }
 

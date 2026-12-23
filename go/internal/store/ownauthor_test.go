@@ -12,10 +12,9 @@ import (
 )
 
 // Every commit Zonewiki makes for itself names Zonewiki as its author: the
-// first of a repository it makes, a landing's, and the one that takes its
-// own files out, whatever the environment it was started with (read once
-// per process, so in a run of its own) and the repository's config say. A
-// user's commit stays the user's.
+// first of a repository it makes and a landing's, whatever the environment
+// it was started with (read once per process, so in a run of its own) and
+// the repository's config say. A user's commit stays the user's.
 func TestZonewikisOwnCommitsNameTheirAuthor(t *testing.T) {
 	if os.Getenv("ZONE_OWN_AUTHOR_ENV") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
@@ -29,24 +28,32 @@ func TestZonewikisOwnCommitsNameTheirAuthor(t *testing.T) {
 		}
 		return
 	}
-	st := trackedStateStore(t)
-	gitIn(t, st, "config", "user.name", "Config Person")
-	gitIn(t, st, "config", "user.email", "config@example.com")
+	st, main, _ := perRepoStore(t, true)
+	git := func(args ...string) string {
+		t.Helper()
+		r := main.RunGit(args...)
+		if r.Code != 0 {
+			t.Fatalf("git %v: %s", args, r.Stderr)
+		}
+		return r.Stdout
+	}
+	git("commit", "-q", "--allow-empty", "-m", "Save settings")
+	git("config", "user.name", "Config Person")
+	git("config", "user.email", "config@example.com")
 	for user, msg := range map[string]string{"": "Own landing", "alice": "Alice's landing"} {
-		rel := "by-" + user + ".md"
+		rel := "main/by-" + user + ".md"
 		writeRel(t, st, rel, "# "+msg+"\n")
 		if err := st.GitCommit(user, msg, filepath.Join(st.Cfg.Data, rel)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	st.UntrackState()
 	by := map[string]string{}
-	for _, line := range strings.Split(gitIn(t, st, "log", "--format=%s|%an <%ae>"), "\n") {
+	for _, line := range strings.Split(git("log", "--format=%s|%an <%ae>"), "\n") {
 		subject, author, _ := strings.Cut(line, "|")
 		by[subject] = author
 	}
 	own := AppName + " <" + history.OwnEmail + ">"
-	for subject, want := range map[string]string{commitwords.InitialImport.Say(): own, "Own landing": own, history.UntrackMessage: own,
+	for subject, want := range map[string]string{commitwords.InitialImport.Say(): own, "Own landing": own,
 		"Alice's landing": "alice <alice@zone>", "Save settings": "Host Person <host@example.com>"} { // the last by hand: the environment counts
 		if by[subject] != want {
 			t.Errorf("%q is by %q, want %q", subject, by[subject], want)

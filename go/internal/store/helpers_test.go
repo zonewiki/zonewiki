@@ -191,3 +191,34 @@ func draftWriterOf(st *Store, path string) string {
 	}
 	return w
 }
+
+// writeRel writes text to the wiki rel in st's folder, for its owner alone.
+func writeRel(t *testing.T, st *Store, rel, text string) {
+	t.Helper()
+	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
+		t.Fatal("can't write", rel)
+	}
+}
+
+// gitIn: git's output of args at the top of st's wiki, failing the test
+// where git fails.
+func gitIn(t *testing.T, st *Store, args ...string) string {
+	t.Helper()
+	r := st.RunGit(args...)
+	if r.Code != 0 {
+		t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
+
+// fileState: a file's bytes, mode and time, as a check that it is untouched.
+func fileState(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	fi, err2 := os.Stat(path)
+	if err != nil || err2 != nil {
+		t.Fatal(err, err2)
+	}
+	return string(b) + fi.Mode().String() + fi.ModTime().Format(time.RFC3339Nano)
+}

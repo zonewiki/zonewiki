@@ -1100,8 +1100,9 @@ func (r *importRun) fetchHistory() error {
 	}
 	// What the history keeps in .zone/ (a git add -f) is the archive's word,
 	// never read as it is: a member list or a settings file from there would
-	// be no one's check. The import writes .zone/ (writeState); the start
-	// untracks what git still keeps there (UntrackState). A .zone-import
+	// be no one's check. The import writes .zone/ (writeState); what the
+	// top's git still keeps there zonewiki format refuses
+	// (checkStateTracked). A .zone-import
 	// would take the stage's name in ZONE_DATA (moveIntoPlace).
 	for _, folder := range r.found.Repos {
 		for _, name := range []string{people.StateDirName, store.ImportDirName} {

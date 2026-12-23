@@ -20,7 +20,7 @@ import (
 // call above the store is a new operation of the store, not one more list.
 // Counted, by what they are (any import name, a call or a value handed on,
 // a method promoted through a layer that embeds the store): the store's RunGit,
-// RunGitFor, RunGitIn, RunGitEnv, RunGitPaths, RunGitShares and WikiRepo,
+// RunGitFor, RunGitIn, RunGitPaths, RunGitShares and WikiRepo,
 // gitrepo.Repo's Run and Stream; a function declared above the store that
 // takes a list of strings and hands it on, or a copy of it, to one of
 // those (transferGit), whose callers are held as the calls themselves are;
@@ -83,7 +83,7 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 			git[fn] = true
 		}
 	}
-	method(s.store, "Store", "RunGit", "RunGitFor", "RunGitIn", "RunGitEnv", "RunGitPaths", "RunGitShares", "WikiRepo")
+	method(s.store, "Store", "RunGit", "RunGitFor", "RunGitIn", "RunGitPaths", "RunGitShares", "WikiRepo")
 	gitrepo := typedSource.im.pkgs["zonewiki/internal/gitrepo"]
 	if gitrepo == nil {
 		t.Fatal("package gitrepo wasn't read: the guard would pass whatever the source says")

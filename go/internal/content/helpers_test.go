@@ -17,7 +17,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
@@ -62,35 +61,8 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
-	cn := contentIn(t, nil, true)
-	storetest.PagesInStores(t, cn.Store, pages)
-	if err := cn.PagesByHand(pages); err != nil {
-		t.Fatal(err)
-	}
-	return cn
-}
-
-// oneStoreContent: a content of the layout before a repository per space
-// (place.OneStore, no format file), for trackedStateContent alone, whose
-// repository is at the wiki's top: pages by their slug, secret/ not for
-// sharing. It goes with history.OwnStateCommit.
-func oneStoreContent(t testing.TB, pages map[string]string) *Content {
-	t.Helper()
-	return contentIn(t, pages, false)
-}
-
-// contentIn: testContent's and oneStoreContent's content of a fresh
-// folder with these pages (slug → text, put in by NewIn), made a new wiki
-// of a repository per space as a start makes it where spaced
-// (StartFolder), else left on one store; with the main space's first list.
-func contentIn(t testing.TB, pages map[string]string, spaced bool) *Content {
-	t.Helper()
-	noshare := "noshare = #noshare, secret/\n"
-	if spaced { // the main space's secret/, where rule 3 puts a test's secret pages
-		noshare = "noshare = #noshare, main/secret/\n"
-	}
 	var cn *Content
-	cn, err := NewIn(t.TempDir(), pages, noshare,
+	cn, err := NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
@@ -104,12 +76,14 @@ func contentIn(t testing.TB, pages map[string]string, spaced bool) *Content {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settleContent(cn) })
-	if spaced {
-		if err := cn.StartFolder(cn.Settings()); err != nil {
-			t.Fatal(err)
-		}
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
 	}
 	if err := cn.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
+	storetest.PagesInStores(t, cn.Store, pages)
+	if err := cn.PagesByHand(pages); err != nil {
 		t.Fatal(err)
 	}
 	return cn
@@ -630,33 +604,4 @@ func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
 		t.Fatalf("%s: still waiting after 10s", what)
 		panic("unreached")
 	}
-}
-
-// trackedStateContent: a content with git whose .zone/config and .zone/secret_key
-// git tracks, in a commit by hand as an early build made it, beside a page
-// whose name begins with .zone and a file in .zonefoo/; uncommitted: an
-// edit of index.md, and a page staged by hand.
-func trackedStateContent(t *testing.T) *Content {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	// One repository at the top, as the early build had it: the layout
-	// before a repository per space.
-	cn := oneStoreContent(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	history.ExcludeState(cn.Cfg.Data)
-	for rel, text := range map[string]string{".zone/config": "[user alice]\npassword = hash\n", ".zone/secret_key": "key", ".zonefoo/x.md": "# X\n"} {
-		pastContentWriteRel(t, cn, rel, text)
-	}
-	moveGitIn(t, cn, "add", "-f", ".zone/config", ".zone/secret_key", ".zonefoo/x.md", ".zone-notes.md")
-	moveGitIn(t, cn, "commit", "-q", "-m", "Save settings")
-	pastContentWriteRel(t, cn, ".zone/config", "[user alice]\npassword = newer\n") // the file as it is now: modified
-	pastContentWriteRel(t, cn, "index.md", "# Home\n\nedited\n")
-	pastContentWriteRel(t, cn, "staged.md", "# Staged\n")
-	moveGitIn(t, cn, "add", "staged.md")
-	return cn
 }

@@ -9,7 +9,6 @@ import (
 type capsTestAll struct{}
 
 func (capsTestAll) Grep(context.Context, GrepAsk) ([]GrepHit, error) { return nil, nil }
-func (capsTestAll) Point(context.Context, string) error              { return nil }
 func (capsTestAll) Check(context.Context) error                      { return nil }
 func (capsTestAll) AtStart(context.Context) ([]Warning, error)       { return nil, nil }
 func (capsTestAll) Soon()                                            {}
@@ -23,18 +22,12 @@ func TestOptionalPiecesAreFoundByTheirOf(t *testing.T) {
 	if g, ok := GrepperOf(all); !ok || g == nil {
 		t.Error("GrepperOf missed the grep")
 	}
-	if r, ok := RemoteOf(all); !ok || r == nil {
-		t.Error("RemoteOf missed the remote")
-	}
 	if u, ok := UpkeepOf(all); !ok || u == nil || !u.Busy() {
 		t.Error("UpkeepOf missed the upkeep")
 	}
 	for _, none := range []any{nil, struct{}{}, "a store"} {
 		if g, ok := GrepperOf(none); ok || g != nil {
 			t.Errorf("GrepperOf(%#v) found one", none)
-		}
-		if r, ok := RemoteOf(none); ok || r != nil {
-			t.Errorf("RemoteOf(%#v) found one", none)
 		}
 		if u, ok := UpkeepOf(none); ok || u != nil {
 			t.Errorf("UpkeepOf(%#v) found one", none)

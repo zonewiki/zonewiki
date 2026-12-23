@@ -80,7 +80,7 @@ func TestLoadConfig(t *testing.T) {
 	}
 	_, gitErr := exec.LookPath("git")
 	git := gitErr == nil
-	if want := (storage.Caps{History: git, Remote: git, Transfer: git, Upkeep: true}); c.Caps != want {
+	if want := (storage.Caps{History: git, Transfer: git, Upkeep: true}); c.Caps != want {
 		t.Errorf("caps %+v with git on the PATH %v, want %+v", c.Caps, git, want)
 	}
 	file("")

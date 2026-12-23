@@ -135,13 +135,18 @@ func TestAtStartOneStoreStillInits(t *testing.T) {
 	}
 }
 
-// With no store "" (a repository per space), the steps for the
-// repository holding .zone/ run nowhere: a repository at the wiki's top
-// keeps what it tracks there and its excludes, and main's repository
-// gets no exclude of .zone/ but the uploads' globs as they lie inside it.
-func TestAtStartNoStateStepsWithoutRootStore(t *testing.T) {
-	st := trackedStateStore(t)
-	writeRel(t, st, FormatFileName, "4\n")
+// AtStart works in the spaces' repositories alone: one at the wiki's top
+// (which the start refuses before: RootRepoError) keeps what it tracks and
+// its excludes, and main's gets no exclude of .zone/, which lies in none,
+// but the uploads' globs as they lie inside it.
+func TestAtStartLeavesARootRepositoryAlone(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := takeFolderStore(t, "4\n", true)
+	gitIn(t, st, "init", "-q")
+	writeRel(t, st, ".git/info/exclude", "*.tmp\n")
+	gitIn(t, st, "add", "-f", ".zone/config")
 	main := filepath.Join(st.Cfg.Data, "main")
 	if out, err := exec.Command("git", "init", "-q", main).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)

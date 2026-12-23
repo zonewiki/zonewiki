@@ -28,8 +28,7 @@ import (
 // narrowed to the paths (changesIn): paths in none of them list nothing,
 // as a folder that isn't there. Of each commit only the files see takes
 // (given the commit and the path; nil: all), and a commit with none of
-// them is left out (but Zonewiki's own that took .zone/ out of git:
-// history.OwnStateCommit), as is one keep refuses (nil: none; it is given
+// them is left out, as is one keep refuses (nil: none; it is given
 // the commit with the files see took). A merge has no files here, as
 // git's log without -m listed none. A log the history couldn't give is an
 // error, a missing .git too; a wiki with no commit yet has none.
@@ -69,9 +68,8 @@ func (cn *Content) changesLog(since string, paths, folders []string, limit int, 
 
 // changesRow: the version c (v, with its store) as changesLog lists it (asked: its paths;
 // see: the files its reader sees), and whether it is listed: one with a
-// file see took, Zonewiki's own untrack commit (no author, no mark), or
-// any where see is nil. A merge has no files here, as git's log without
-// -m listed none.
+// file see took, or any where see is nil. A merge has no files here, as
+// git's log without -m listed none.
 func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, now time.Time, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
 	files := c.Files
 	if len(c.Parents) > 1 {
@@ -91,10 +89,7 @@ func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, now time.Ti
 			e.AddHidden(history.FileChange{Path: n, Kind: kind[0]})
 		}
 	}
-	if see != nil && history.OwnStateCommit(e) {
-		e.Author, e.CommitMark = "", history.CommitMark{} // Zonewiki's, in its words alone
-	}
-	return e, see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)
+	return e, see == nil || len(e.Files) > 0
 }
 
 // changesEntry: the version c (v, with its store) as a row of Changes has it, its files not

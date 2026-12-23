@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/pages"
@@ -98,18 +97,6 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 	}
 	key, _, _ := place.StoreOf(place.SpaceStores, rel)
 	return storetest.HeadSHA(t, cn.Store, key)
-}
-
-// moveGitIn: git's output of args in the wiki's folder, failing the test
-// where git fails (wiki's gitIn, untrackstate_test.go): a wiki kept whole
-// (oneStoreContent); a space's repository is storetest.GitIn's.
-func moveGitIn(t *testing.T, cn *Content, args ...string) string {
-	t.Helper()
-	r := cn.RunGit(args...)
-	if r.Code != 0 {
-		t.Fatalf("git %v: %s", args, r.Stderr)
-	}
-	return strings.TrimSpace(r.Stdout)
 }
 
 // moveHistoryContent: a content with git and users: alice in dev and ops,

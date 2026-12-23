@@ -1,8 +1,7 @@
 // What a store can do beyond Store (the storage design's section 6): the
 // capabilities it says it has (Caps), and the optional pieces a store, or
-// its git side, may have: a remote its history is pointed at (Remote),
-// work at a start and in the background (Upkeep), its own grep (Grepper),
-// a space deleted for good (SpaceEraser).
+// its git side, may have: work at a start and in the background (Upkeep),
+// its own grep (Grepper), a space deleted for good (SpaceEraser).
 // Each is reached by its XOf here, never by a type assertion above the
 // store (TestOptionalStorePiecesAreAskedInStorage).
 
@@ -12,20 +11,12 @@ import "context"
 
 // Caps: what a store can do beyond Store, asked once when the wiki's
 // config is read and kept on it, so a view knows what to show before it
-// asks the store. The git store's are git's: History, Remote and Transfer
-// where git is on the PATH; Upkeep always.
+// asks the store. The git store's are git's: History and Transfer where
+// git is on the PATH; Upkeep always.
 type Caps struct {
 	History  bool // versions are kept: the log, diffs, the deleted, undo, the uncommitted list
-	Remote   bool // the history can be pointed at a remote (the setting git-remote: Remote)
 	Transfer bool // a repository can be imported and exported (the transfer commands)
 	Upkeep   bool // the store has work at a start and in the background (Upkeep)
-}
-
-// Remote: a store whose history can be pointed at a remote (the setting
-// git-remote): Point points it at url, at the start and when the setting
-// changes. Zonewiki itself never pushes or pulls; that is the host's.
-type Remote interface {
-	Point(ctx context.Context, url string) error
 }
 
 // Warning: what a store's start found and the log says; the wiki starts
@@ -86,12 +77,6 @@ func SpaceEraserOf(st any) (SpaceEraser, bool) {
 func GrepperOf(st any) (Grepper, bool) {
 	g, ok := st.(Grepper)
 	return g, ok
-}
-
-// RemoteOf: st's remote, if its history can be pointed at one.
-func RemoteOf(st any) (Remote, bool) {
-	r, ok := st.(Remote)
-	return r, ok
 }
 
 // UpkeepOf: st's own upkeep, if it has work at a start or in the

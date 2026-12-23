@@ -752,8 +752,8 @@ var storageOptionalPieces = map[string]bool{"Grepper": true, "Remote": true, "Sp
 
 // TestOptionalStorePiecesAreAskedInStorage: no file under go/ outside
 // go/internal/storage asks a store for an optional piece by a type
-// assertion or a type switch (x.(storage.Grepper), case storage.Remote):
-// it asks storage's GrepperOf, RemoteOf, SpaceEraserOf or UpkeepOf, so a store
+// assertion or a type switch (x.(storage.Grepper), case storage.Upkeep):
+// it asks storage's GrepperOf, SpaceEraserOf or UpkeepOf, so a store
 // that gains or loses one is asked about it in one place. A store's own
 // tests may assert one (they test that store). The storage package is
 // found under the name its import gives it; a type alias, an interface of

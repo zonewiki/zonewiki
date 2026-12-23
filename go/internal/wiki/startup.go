@@ -174,8 +174,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 }
 
 // settingsTaken: what changes with the settings beyond reading them and
-// the git remote (SettingsTaken, from tookRest): the connections of who is no user any
-// more, however they went (the admin page ends them too, at once), else
+// saying that git-remote is ignored (SettingsTaken, from tookRest): the
+// connections of who is no user any more, however they went (the admin page ends them too, at once), else
 // one came alive again for a user later made under that name; the links
 // of who is no admin; My tasks' tabs given to who has none yet
 // (SeedMineTabs); and the morning's mail, whose loop looks again now
@@ -212,8 +212,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 }
 
 // MakeReady: the wiki made ready to serve: the session key, the store's
-// own start (Upkeep's AtStart: the git store's repository, its excludes,
-// .zone/ out of git; then the sequences across stores an earlier run
+// own start (Upkeep's AtStart: the git store's repositories; then the
+// sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
 // left open (FinishSpaceMove) and the task files it left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them

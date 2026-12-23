@@ -304,7 +304,8 @@ func logSpacesTaken(old, s *Settings) {
 }
 
 // tookRest: what a change in effect does besides, once its stores are read
-// again (the remote, then what the layers above do: SettingsTaken), and
+// again (what the layers above do: SettingsTaken, before it that
+// git-remote is ignored: sayRemoteIgnored), and
 // its lines in the log (require-email's where why it does nothing changed:
 // WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored),
 // by saying who made it; for a change of the spaces' files alone (the
@@ -312,9 +313,7 @@ func logSpacesTaken(old, s *Settings) {
 // go, so two changes' may cross. A late one's sweeps only end more: a
 // connection or a link the settings refuse by then, or one of a user made
 // again or an admin raised again just then, which has to be made anew (an
-// invite link already mailed opens nothing). Two changes of git-remote that
-// cross (pointRemote reads it, then runs git) may leave the older one until
-// the next change of it or start.
+// invite link already mailed opens nothing).
 func (st *Store) tookRest(old, s *Settings, by string) {
 	if old != nil {
 		logSpacesTaken(old, s)
@@ -326,7 +325,7 @@ func (st *Store) tookRest(old, s *Settings, by string) {
 	st.WarnRequireEmailIdle(old, s)
 	st.WarnNoLoginIgnored(old, s)
 	if s.GitRemote != old.GitRemote {
-		st.pointRemote()
+		st.sayRemoteIgnored()
 	}
 	// Not nil-guarded: NewWiki sets it, and a wiki without it panics here
 	// rather than keep a gone user's connections or a former admin's links.

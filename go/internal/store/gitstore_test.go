@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,6 +15,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -1302,22 +1302,6 @@ func gitStoreRepo(t *testing.T) *Store {
 	return st
 }
 
-// gitUnstartedRepo: a store before its start, its wiki's folder the
-// repository, for TestGitSidePointsTheRemote alone: a repository per space
-// ignores git-remote. It goes with that test.
-func gitUnstartedRepo(t *testing.T) *Store {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := testStore(t, nil)
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	return st
-}
-
 // gitStoreWrite writes text to the file rel in st's wiki.
 func gitStoreWrite(t *testing.T, st *Store, rel, text string) {
 	t.Helper()
@@ -1330,36 +1314,52 @@ func gitStoreWrite(t *testing.T, st *Store, rel, text string) {
 	}
 }
 
-// The git side is the store's storage.Remote, asked as of any store:
-// pointRemote points origin at git-remote (added, then its url set), with
-// git alone; Point says git's words where it can't.
-func TestGitSidePointsTheRemote(t *testing.T) {
-	st := gitUnstartedRepo(t)
-	st.Cfg.Caps = gitCaps(true) // with git: it takes git-remote (Caps.Remote)
-	origin := func() string { return strings.TrimSpace(st.RunGit("remote", "get-url", "origin").Stdout) }
-	remote := func(url string) {
-		s := *st.Current.Load()
-		s.GitRemote = url
-		st.Current.Store(&s)
-		st.pointRemote()
+// git-remote on a wiki kept in a repository per space is said in the log to
+// be ignored, at the start and when it is set, and no repository gets a
+// remote; nothing is said where it isn't set, or without git.
+func TestGitRemoteIsIgnoredInTheLog(t *testing.T) {
+	const ignored = "this wiki keeps a repository per space: git-remote is ignored\n"
+	st, main, dev := perRepoStore(t, true)
+	st.Cfg.Caps = gitCaps(true)
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "" {
+		t.Errorf("logged without git-remote: %q", got)
 	}
-	remote("https://example.org/one.git")
-	remote("https://example.org/two.git")
-	if got := origin(); got != "https://example.org/two.git" {
-		t.Errorf("origin %q after two settings, want the second", got)
+	s := *st.Current.Load()
+	s.GitRemote = "https://example.org/wiki.git"
+	st.Current.Store(&s)
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "Zonewiki: "+ignored {
+		t.Errorf("logged %q", got)
+	}
+	start := openStoreStderr(t, func() {
+		if err := st.GitSetup(); err != nil {
+			t.Error(err)
+		}
+	})
+	if strings.Count(start, ignored) != 1 {
+		t.Errorf("the start logged %q, want it said once", start)
+	}
+	// Taken up while Zonewiki runs: said at the change of git-remote alone.
+	st.SettingsTaken = func(_, _ *Settings) {}
+	const remote = "git-remote = https://example.org/wiki.git\n"
+	unset, set, other := must(people.LoadSettings(mustParse(t, ""))), must(people.LoadSettings(mustParse(t, remote))),
+		must(people.LoadSettings(mustParse(t, remote+"hosts = wiki.example.org\n")))
+	for _, c := range []struct {
+		what     string
+		old, now *Settings
+		want     int
+	}{{"git-remote set", unset, set, 1}, {"another setting changed", set, other, 0}} {
+		if got := openStoreStderr(t, func() { st.tookRest(c.old, c.now, "") }); strings.Count(got, ignored) != c.want {
+			t.Errorf("%s: logged %q, want the line %d times", c.what, got, c.want)
+		}
+	}
+	for _, r := range []*repo{main, dev} {
+		if got := r.RunGit("remote"); got.Code != 0 || got.Stdout != "" {
+			t.Errorf("%s has a remote: %+v", r.key, got)
+		}
 	}
 	st.Cfg.Caps = gitCaps(false)
-	remote("https://example.org/three.git")
-	if got := origin(); got != "https://example.org/two.git" {
-		t.Errorf("origin %q without git, want it left", got)
-	}
-	plain := testStore(t, nil)
-	r, ok := storage.RemoteOf(plain.Side())
-	if !ok {
-		t.Fatal("the git side has no remote")
-	}
-	if err := r.Point(context.Background(), "https://example.org/one.git"); err == nil {
-		t.Error("pointed a folder with no repository")
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "" {
+		t.Errorf("logged without git: %q", got)
 	}
 }
 

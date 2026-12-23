@@ -63,20 +63,3 @@ func TestTheGitStoresUpkeepIsTheStartsGitWork(t *testing.T) {
 		t.Error("the start's pack didn't end, or Busy still says it runs")
 	}
 }
-
-// A start of a wiki whose git tracks Zonewiki's own files in .zone/ (an
-// older Zonewiki's) untracks them in the git store's AtStart
-// (UntrackState): the settings and the secret key leave git's index.
-func TestTheGitStoresAtStartUntracksZonewikisFiles(t *testing.T) {
-	st := trackedStateStore(t)
-	up, ok := storage.UpkeepOf(st.Side())
-	if !ok {
-		t.Fatal("the git store has no Upkeep")
-	}
-	if _, err := up.AtStart(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitIn(t, st, "ls-files", "--", ".zone/"); got != "" {
-		t.Errorf("git still tracks .zone/ after AtStart: %q", got)
-	}
-}

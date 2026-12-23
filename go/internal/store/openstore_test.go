@@ -153,7 +153,7 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	s := *st.Current.Load()
 	s.GitRemote = "https://example.org/wiki.git"
 	st.Current.Store(&s)
-	if got := openStoreStderr(t, st.pointRemote); got != "Zonewiki: this wiki's store keeps no remote: git-remote is ignored\n" {
+	if got := openStoreStderr(t, st.sayRemoteIgnored); got != "Zonewiki: this wiki's store keeps no remote: git-remote is ignored\n" {
 		t.Errorf("logged %q", got)
 	}
 }

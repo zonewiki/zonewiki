@@ -341,7 +341,7 @@ func TestKeptWholeOf(t *testing.T) {
 			t.Errorf("KeptWholeOf(%q) = %q, %q, %v; want \"\", %q", rel, key, inner, ok, rel)
 		}
 	}
-	for _, rel := range []string{"top.md", "~/a/home", "spaces/x", "~/A!/home/x", "main"} {
+	for _, rel := range []string{"top.md", "~/a/home", "spaces/x", "~/A!/home/x", "main", ".zone/config"} {
 		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); ok {
 			t.Errorf("KeptWholeOf(%q) = %q, %q; want no one's", rel, key, inner)
 		}
