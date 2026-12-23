@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	_ "embed"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -88,7 +90,10 @@ var spacedToolsRows = []spacedToolsRow{
 	{"tell", func(a spacedToolsAim) map[string]any { return map[string]any{"slug": a.Rel, "to": []string{"alice"}} }},
 }
 
-// Every tool has a probe in spacedToolsRows, and every probe a tool.
+// Every tool has a probe in spacedToolsRows, and every probe a tool and
+// its answer in the table, for each asker at each place they may not see
+// (a no one's place aside, which is held to the wiki without its files,
+// and main's folder: spacedToolsUnderMain); the table has no other.
 func TestSpacedToolsCoverEveryTool(t *testing.T) {
 	for name := range ToolTable {
 		if !slices.ContainsFunc(spacedToolsRows, func(r spacedToolsRow) bool { return r.tool == name }) {
@@ -100,6 +105,18 @@ func TestSpacedToolsCoverEveryTool(t *testing.T) {
 			t.Errorf("probe of %s: no such tool", r.tool)
 		}
 	}
+	var asks []wikitest.DoorsAsk
+	aims := wikitest.DoorsAims(place.SpaceStores)
+	for _, row := range spacedToolsRows {
+		for _, ask := range spacedToolsAsks() {
+			for _, at := range ask.places {
+				if !slices.Contains(wikitest.DoorsNoOnes, at) && !row.underMain(at, spacedToolsAim{DoorsAim: aims[at]}) {
+					asks = append(asks, wikitest.DoorsAsk{Door: row.door(), Asker: ask.name, Place: at})
+				}
+			}
+		}
+	}
+	wikitest.ReadDoorsTable(t, spacedToolsTableJSON).Covers(t, asks)
 }
 
 // spacedToolsAims: the probe's places in wk (DoorsAims under its
@@ -235,12 +252,77 @@ func spacedToolsAsk(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToo
 	return out
 }
 
+// spacedToolsTableJSON: what each tool answers who may not see a place, written
+// down from the wiki of one store (TestSpacedToolsAnswerAsTheirOneStoreTwin).
+//
+//go:embed testdata/tools.json
+var spacedToolsTableJSON []byte
+
+// String: the answer as the tools' table has it.
+func (a spacedToolsAnswer) String() string {
+	out := "answered"
+	if a.Failed {
+		out = "refused"
+	}
+	if a.Names {
+		out += ", naming it"
+	}
+	if a.Wrote {
+		out += ", changing files"
+	}
+	if a.Said != "" {
+		out += ": " + a.Said
+	}
+	return out
+}
+
+// door: the probe as the table names it: the tool and its arguments, what
+// is the place's in them as a placeholder.
+func (r spacedToolsRow) door() string {
+	args := r.args(spacedToolsAim{wikitest.DoorsAim{Rel: "<page>", Folder: "<folder>", Addr: "<space>", Word: "<word>", Task: "<task>", Draft: "<draft>"},
+		"<hash>", "<hash>@<store>"})
+	out := r.tool
+	for _, k := range slices.Sorted(maps.Keys(args)) {
+		out += " " + k + "=" + strings.TrimSpace(fmt.Sprint(args[k]))
+	}
+	return out
+}
+
+// underMain: whether the probe at the place at asks of main's folder
+// itself, which the wiki of one store had no folder for
+// (spacedToolsUnderMain).
+func (r spacedToolsRow) underMain(at string, a spacedToolsAim) bool {
+	args := r.args(a)
+	_, under := args["under"]
+	return (under || r.tool == "read_guides" && strings.Trim(args["slug"].(string), "/") == a.Folder) && at == "main"
+}
+
+// spacedToolsAsker: whom the probe asks, by the table's name for them,
+// the places they may not see, and those whose words they mustn't be told.
+type spacedToolsAsker struct {
+	name           string
+	who            asker.Asker
+	places, unseen []string
+}
+
+// spacedToolsAsks: bob outside dev and alice's places, alice's connection
+// given dev alone at the main space and her own, alice at no one's places.
+func spacedToolsAsks() []spacedToolsAsker {
+	dev := []string{"dev"}
+	return []spacedToolsAsker{
+		{"bob", access.AsUser("bob"), []string{"dev", "home", "journal"}, []string{"dev", "home", "journal", "Dev"}},
+		{"conn", access.Less{NoPrivate: true, Spaces: &dev}.Asker("alice"), []string{"main", "home"}, []string{"main", "home", "journal", "Dev"}},
+		{"alice", access.AsUser("alice"), wikitest.DoorsNoOnes, []string{"Dev"}},
+	}
+}
+
 // Under SpaceStores every tool answers who may not see a place as on its
 // OneStore twin (a no one's place, which has none, as the same wiki
 // without its files): bob outside dev and alice's places, alice's
 // connection given dev alone at the main space and her own, alice at no
 // one's places; its history, versions, restore and undo by the bare hash
-// and by <hash>@<store> alike. No answer tells a word of a place the
+// and by <hash>@<store> alike, all as the table has it
+// (spacedToolsTableJSON). No answer tells a word of a place the
 // asker doesn't see, and no write changes a file of one. A name typed in
 // another case or unclean is slugged (dev/../main/quillon is
 // dev/main/quillon, Dev/quillon dev/quillon), on both sides alike, so
@@ -248,29 +330,20 @@ func spacedToolsAsk(t *testing.T, wk *wiki.Wiki, row spacedToolsRow, a spacedToo
 func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	spacedWk, twinWk, bareWk := wikitest.DoorsTwins(t)
 	spacedAims, twinAims, bareAims := spacedToolsAims(t, spacedWk), spacedToolsAims(t, twinWk), spacedToolsAims(t, bareWk)
-	dev := []string{"dev"}
-	conn := access.Less{NoPrivate: true, Spaces: &dev}.Asker("alice")
-	asks := []struct {
-		who            asker.Asker
-		places, unseen []string
-	}{
-		{access.AsUser("bob"), []string{"dev", "home", "journal"}, []string{"dev", "home", "journal", "Dev"}},
-		{conn, []string{"main", "home"}, []string{"main", "home", "journal", "Dev"}},
-		{access.AsUser("alice"), wikitest.DoorsNoOnes, []string{"Dev"}},
-	}
+	table := wikitest.ReadDoorsTable(t, spacedToolsTableJSON)
 	files := map[*wiki.Wiki]map[string]string{}
 	for _, wk := range []*wiki.Wiki{spacedWk, twinWk, bareWk} {
 		files[wk] = wikitest.DoorsFiles(t, wk)
 	}
 	for _, row := range spacedToolsRows {
-		for _, ask := range asks {
+		for _, ask := range spacedToolsAsks() {
 			var unseen []string
 			for _, u := range ask.unseen {
 				unseen = append(unseen, spacedAims[u].Word)
 			}
 			for _, at := range ask.places {
 				args := row.args(spacedAims[at])
-				if _, under := args["under"]; (under || row.tool == "read_guides" && strings.Trim(args["slug"].(string), "/") == spacedAims[at].Folder) && at == "main" {
+				if row.underMain(at, spacedAims[at]) {
 					spacedToolsUnderMain(t, spacedWk, row, spacedAims[at], ask.who, unseen, files[spacedWk])
 					continue
 				}
@@ -284,6 +357,11 @@ func TestSpacedToolsAnswerAsTheirOneStoreTwin(t *testing.T) {
 					t.Errorf("%s %v by %s at %s tells %v, changes %v (its twin %v, %v)", row.tool, args, ask.who.Name, at, got.Words, got.Touched, want.Words, want.Touched)
 				}
 				got.Words, want.Words, got.Touched, want.Touched = nil, nil, nil, nil
+				if other == twinWk {
+					door := wikitest.DoorsAsk{Door: row.door(), Asker: ask.name, Place: at}
+					table.Holds(t, door, got.String())
+					table.Holds(t, door, want.String())
+				}
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("%s %v by %s at %s: %+v, its twin %+v", row.tool, args, ask.who.Name, at, got, want)
 				}

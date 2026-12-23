@@ -3,6 +3,8 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	_ "embed"
+	"fmt"
 	"maps"
 	"mime/multipart"
 	"net/http"
@@ -644,10 +646,69 @@ func spacedDoorsChanged(data string, was, now map[string]string, unseen []string
 	return paths, touched
 }
 
+// spacedDoorsTableJSON: what each door answers who may not see a place, written
+// down from the wiki of one store (TestSpacedDoorsAnswerAsTheirOneStoreTwin).
+//
+//go:embed testdata/doors.json
+var spacedDoorsTableJSON []byte
+
+// String: the answer as the doors' table has it: its status and what that
+// says, where it sends, and that it names the page.
+func (a spacedDoorsAnswer) String() string {
+	out := fmt.Sprint(a.Code)
+	switch {
+	case a.Code < 300:
+		out += " answered"
+	case a.Code < 400:
+		out += " sent"
+	case a.Code == http.StatusNotFound:
+		out += " not there"
+	case a.Code < 500:
+		out += " refused"
+	default:
+		out += " failed"
+	}
+	if a.SendsThere {
+		out += " to the page"
+	} else if a.Sends {
+		out += " elsewhere"
+	}
+	if a.Names {
+		out += ", naming it"
+	}
+	return out
+}
+
+// Every probe of a door has its answer in the table, for each asker at
+// each place they may not see (a no one's place aside, which is held to
+// the wiki without its files), and the table has no other.
+func TestSpacedDoorsTableHasEveryDoor(t *testing.T) {
+	var asks []wikitest.DoorsAsk
+	for key := range spacedDoorsRows {
+		for _, ask := range spacedDoorsAsks {
+			for _, at := range ask.places {
+				if !slices.Contains(wikitest.DoorsNoOnes, at) {
+					asks = append(asks, spacedDoorsAsk(key, ask.who, at))
+				}
+			}
+		}
+	}
+	wikitest.ReadDoorsTable(t, spacedDoorsTableJSON).Covers(t, asks)
+}
+
+// spacedDoorsAsk: the ask of key by who at a place as the table names it.
+func spacedDoorsAsk(key, who, at string) wikitest.DoorsAsk {
+	if who == "" {
+		who = "visitor"
+	}
+	return wikitest.DoorsAsk{Door: key, Asker: who, Place: at}
+}
+
 // Under SpaceStores every door answers who may not see a place as its
 // OneStore twin answers the same probe of the same place (a no one's
 // place, which has none, as the same wiki without its files): its status,
-// whether it sends elsewhere and names the page; neither tells a word of
+// whether it sends elsewhere and names the page, which the table has
+// (spacedDoorsTableJSON); neither tells a word of
 // a place the asker doesn't see. A refused write leaves every wiki's
 // files as they were; what alice writes at no one's places changes the
 // same files of both wikis she is asked on, none of a place she doesn't
@@ -657,6 +718,7 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 	spaced, twin := spacedDoorsSideOf(t, spacedWk, place.SpaceStores), spacedDoorsSideOf(t, twinWk, place.OneStore)
 	bare := spacedDoorsSideOf(t, bareWk, place.SpaceStores)
 	spacedAims, twinAims := wikitest.DoorsAims(place.SpaceStores), wikitest.DoorsAims(place.OneStore)
+	table := wikitest.ReadDoorsTable(t, spacedDoorsTableJSON)
 	before := map[*spacedDoorsSide]map[string]string{}
 	for _, side := range []*spacedDoorsSide{spaced, twin, bare} {
 		before[side] = wikitest.DoorsFiles(t, side.wk)
@@ -682,7 +744,13 @@ func TestSpacedDoorsAnswerAsTheirOneStoreTwin(t *testing.T) {
 				}
 				got.Words, want.Words = nil, nil
 				if spacedDoorsUnlike[key+" "+ask.who+" "+at] != "" {
-					got.Code = want.Code
+					want.Code = got.Code
+				}
+				if other == twin {
+					table.Holds(t, spacedDoorsAsk(key, ask.who, at), got.String())
+					if spacedDoorsOwnTest[key] == "" {
+						table.Holds(t, spacedDoorsAsk(key, ask.who, at), want.String())
+					}
 				}
 				if !reflect.DeepEqual(got, want) && (spacedDoorsOwnTest[key] == "" || other == bare) {
 					t.Errorf("%s by %q at %s: %+v, its twin %+v", key, ask.who, at, got, want)
