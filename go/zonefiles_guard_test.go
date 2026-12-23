@@ -302,8 +302,8 @@ var zoneFileElsewhere = map[string]struct {
 	"transferstate.go userFiles.write":                   {1, zoneTransfer},
 }
 
-// Why a .zone file's path is made outside its owner, or a read of it stays
-// in storageReadsStay.
+// Why a .zone file's path is made outside its owner, or a file that
+// reads it is on storageReadsIn.
 const (
 	zoneTransfer          = "git by nature, a command's own files: export and import carry .zone's files as they are"
 	zoneSettingsFirstRead = "the settings file: store's, its first read, compared again under the lock"
