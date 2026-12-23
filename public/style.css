@@ -853,7 +853,7 @@ main {
 @media screen {
   .task-panel {
     --bg: var(--surface);
-    box-sizing: border-box; padding: 1.5rem; overflow-y: auto; overscroll-behavior: contain;
+    position: relative; box-sizing: border-box; padding: 1.5rem; overflow-y: auto; overscroll-behavior: contain;
     background: var(--bg); border: 1px solid var(--border);
     border-radius: var(--radius-xl); box-shadow: var(--sheet-shadow);
   }

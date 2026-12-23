@@ -186,7 +186,8 @@ Click the chevron, the lines of text or the speech bubble on its line (or press 
 Double-click a task, or press `Enter`, to edit it.
 On a touch screen, tap once to select and tap again to open.
 
-In a wide window the Tasks page shows the selected task's details beside the list: description, dates, comments and all.
+In a wide window the Tasks page shows the selected task's details beside the list: dates, description, comments and all.
+**⋯** beside its title has the same menu as the task's line.
 Change something there, and **Save** and **Discard** appear at the bottom.
 Until you choose one, the details stay on that task; if you click another or press **New task**, Zonewiki asks: save, discard or stay.
 `Esc` takes you back to the list without discarding anything, a comment you are writing included.

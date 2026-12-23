@@ -22,7 +22,7 @@
 {{- end}}
 </div>
 {{- /* The selected task's details, where there is room beside the list (style.css, js/taskpanel.js). */}}
-<aside class="task-panel task-panel-empty" aria-label="Task details"><p class="task-panel-words">Select a task to see it here.</p></aside>
+<aside class="task-panel task-panel-empty" aria-label="Task details"><p class="task-panel-words">Select a task to see it here.</p><button type="button" class="btn task-panel-menu" aria-label="Task actions" aria-haspopup="menu" title="Task actions">{{template "sign_dots"}}</button></aside>
 </div>
 {{end}}
 

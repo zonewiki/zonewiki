@@ -1019,6 +1019,11 @@ New opens the dialog at every width, and so does a task whose row isn't drawn.
 A description opens drawn, as its card has it, since a task is read more often than changed; **Edit** or F2 goes to the field.
 Who only reads the task can type, tick, upload and save nothing there (A task you only read).
 
+It looks like a sheet to read: the title at 24px, a line for each field with its name before it (List, Start, Due, Importance, the others shown, Tags, Assignee), then the description and the comments.
+A field's frame shows under the pointer and with the focus, always on a touch screen and in high contrast; the description being written and the comment field keep theirs.
+Tab follows this order (CSS `reading-flow`; a browser without it keeps the dialog's).
+**⋯** beside the title is the menu of the task's row, and leaves what is typed alone; it is off while the task has left the list.
+
 | Selected | The panel |
 |---|---|
 | One task | its details; a change from outside comes into them (A task changed while the panel shows it) |

@@ -150,8 +150,12 @@ def test_nothing_can_be_typed_ticked_or_saved_by_who_only_reads(page, wiki, monk
     expect(p.locator(".task-comment-text")).to_have_text("Grey")
     expect(p.locator("#task-edit-title")).not_to_be_editable()
     expect(p.locator("#task-edit-preview input[type=checkbox]")).to_be_disabled()
-    expect(p.locator("button:visible")).to_have_count(2)     # Due's and Start's, which are inert
-    expect(p.locator("button:visible:not([inert] button)")).to_have_count(0)
+    expect(p.locator("button:visible")).to_have_count(3)     # Due's and Start's, which are inert, and
+    dots = p.locator("button:visible:not([inert] button)")
+    expect(dots).to_have_accessible_name("Task actions")
+    dots.click()
+    expect(page.get_by_role("menuitem")).to_have_text(["Open…", "Copy link"])
+    page.keyboard.press("Escape")
     p.locator("#task-edit-title").click()
     page.keyboard.type("x j n")
     page.keyboard.press("Enter")
@@ -1848,3 +1852,139 @@ def test_a_long_task_scrolls_in_the_panel(page, wiki):
     shows(page, "Short")
     pick(page, "Long")
     assert panel(page).evaluate("el => el.scrollTop") == 0
+
+
+def in_a_line(page):
+    """Nothing stands out of the panel sideways, nor makes it or the page
+    scroll, and nothing lies under the title's ⋯."""
+    assert page.evaluate("""() => {
+        const p = document.querySelector('.task-panel'), box = p.getBoundingClientRect(), root = document.documentElement;
+        const wide = [p, root].filter(el => el.scrollWidth > el.clientWidth).map(el => el.className || 'page');
+        const menu = p.querySelector('.task-panel-menu').getBoundingClientRect();
+        if (p.querySelector('[name="title"]').getBoundingClientRect().right > menu.left) wide.push('the title');
+        for (const el of p.querySelectorAll('*')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 1 && !el.closest('.format-bar') && (r.left < box.left || r.right > box.right)) wide.push(el.className || el.tagName);
+        }
+        return wide;
+    }""") == []
+
+
+@pytest.mark.parametrize("size", [1280, 1440, "text at 200%"])
+def test_the_panels_look(size, request, base_url, wiki):
+    """The title as a heading with ⋯ beside it, then a line for each field,
+    the description and the comments, all from one edge; nothing scrolls
+    sideways, whatever is long."""
+    large = size == "text at 200%"
+    browser = request.getfixturevalue("large_text_browser" if large else "browser")
+    ctx, page = _new_page(browser, base_url, viewport={"width": 2700 if large else size, "height": 900})
+    page.request.post("/login")
+    t = new(page, "A title much longer than the panel is wide, " * 3, tags=["long-" * 30, "b"],
+            due_date="2031-05-01", description="Text " * 40 + "w" * 200)
+    new(page, "Two")
+    page.goto("/tasks")
+    pick(page, "Two")
+    p, rem = panel(page), 32 if large else 16
+    title, menu = p.locator("#task-edit-title"), p.get_by_role("button", name="Task actions")
+    still(page)
+    assert title.evaluate("e => getComputedStyle(e).fontSize") == f"{rem * 3 // 2}px"
+    assert "Serif" not in title.evaluate("e => getComputedStyle(e).fontFamily")
+    head, dots = box_of(title), box_of(menu)
+    assert abs(head["y"] + head["height"] / 2 - dots["y"] - dots["height"] / 2) < 2
+    assert abs(dots["x"] + dots["width"] + 1.5 * rem + 1 - box_of(p)["x"] - box_of(p)["width"]) < 2
+    expect(p.get_by_role("textbox", name="Title")).to_have_value("Two")
+    expect(p.get_by_role("textbox", name="Tags")).to_be_visible()
+    order = [box_of(p.locator(f))["y"] for f in (
+        "#task-edit-title", '[data-date-trigger="task-edit-start"]', '[data-date-trigger="task-edit-due"]',
+        "#task-edit-importance", "#task-edit-tags", "#task-edit-more", "#task-edit-desc", "#task-edit-comments")]
+    assert order == sorted(order) and len(set(order)) == len(order)
+    names = [box_of(p.get_by_text(name, exact=True))["x"] for name in ("Start", "Due", "Importance", "Description")]
+    assert max(names) - min(names) < 1.5
+    row(page, t["title"].strip()).locator(".task-title").click()
+    expect(title).to_have_value(t["title"].strip())
+    still(page)
+    in_a_line(page)
+    title.fill("Mine")
+    types_description(page, "Mine")
+    outside(page, t, title="Theirs " * 30, description="w" * 300)
+    reloads(page)
+    expect(lines(page)).to_have_count(2)
+    still(page)
+    in_a_line(page)
+    take, keep = (box_of(lines(page).first.get_by_role("button", name=n)) for n in ("Take it", "Keep mine"))
+    assert keep["x"] - take["x"] - take["width"] >= .45 * rem
+    ctx.close()
+
+
+def frame(loc):
+    return loc.evaluate("e => getComputedStyle(e).borderTopColor")
+
+
+def test_a_quiet_fields_frame_shows_when_it_is_used(page, tasks):
+    pick(page, "Two")
+    p = panel(page)
+    title, due = p.locator("#task-edit-title"), p.locator(".task-prop:has(#task-edit-due)")
+    none = "rgba(0, 0, 0, 0)"
+    assert frame(title) == frame(due) == none
+    title.hover()
+    assert frame(title) != none
+    due.hover()
+    assert frame(due) != none and frame(title) == none
+    for field, framed in ((title, title), (due.get_by_role("button"), due), (p.locator("#task-edit-tags"), p.locator(".task-field:has(#task-edit-tags)"))):
+        field.focus()
+        assert framed.evaluate("e => [getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineWidth]") == ["solid", "2px"]
+    # Where nothing hovers it is always there; so it is with the system's few colours.
+    page.emulate_media(forced_colors="active")
+    expect(due).not_to_have_css("border-top-color", none)
+
+
+def test_tab_goes_through_the_panel_as_it_looks(page, tasks):
+    pick(page, "Two")
+    p = panel(page)
+    p.locator("#task-edit-title").focus()
+    seen = []
+    for _ in range(4):
+        page.keyboard.press("Tab")
+        seen.append(page.evaluate("document.activeElement.dataset.dateTrigger || document.activeElement.id"))
+    assert seen == ["task-edit-start", "task-edit-due", "task-edit-importance", "task-edit-tags"]
+
+
+def test_the_panels_menu_is_the_rows_and_takes_no_text(page, tasks):
+    pick(page, "Two")
+    p, menu = panel(page), page.get_by_role("menu")
+    dots, title = p.get_by_role("button", name="Task actions"), p.locator("#task-edit-title")
+    row(page, "Two").hover()
+    row(page, "Two").locator(".task-menu-btn").click()
+    of_row = menu.inner_text()
+    page.keyboard.press("Escape")
+    dots.click()
+    assert menu.inner_text() == of_row
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    expect(dots).to_be_focused()
+    title.fill("Two, typed")
+    for act in ("Start today", "Importance…"):
+        dots.click()
+        menu.get_by_role("menuitem", name=act).click()
+    menu.get_by_role("menuitem", name="High").click()
+    wait_until(page, lambda: stored(page, tasks[1]["id"]).get("importance") == "high")
+    expect(p.locator("#task-edit-importance")).to_have_value("high")
+    expect(p.locator('[data-date-trigger="task-edit-start"]')).to_have_text("Today")
+    expect(title).to_have_value("Two, typed")
+    unsaved(page)
+    dots.click()
+    menu.get_by_role("menuitem", name="Won't do").click()
+    expect(row(page, "Two")).to_have_count(0)
+    expect(title).to_have_value("Two, typed")
+    unsaved(page)
+    p.get_by_role("button", name="Discard").click()
+    says(page, SELECT)
+    expect(dots).to_be_hidden()
+    # Closed elsewhere it has no row, so no menu either.
+    pick(page, "One")
+    title.fill("One, typed")
+    outside(page, tasks[0], completed=True)
+    reloads(page)
+    expect(p.locator(".task-outside-words")).to_be_visible()
+    expect(dots).to_be_disabled()
+    expect(title).to_have_value("One, typed")

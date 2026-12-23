@@ -22,6 +22,7 @@ const { st } = app;
 const panel = app.appEl?.closest('.tasks-beside')?.querySelector('.task-panel');
 if (!panel) return { follow() {}, syncPanel() {}, holdKeys() {}, showInPanel: () => false };
 
+const menuBtn = panel.querySelector('.task-panel-menu');
 const stateEl = document.getElementById('task-edit-state' + app.sfx);
 let on = false;          // it shows the form (no while a task is being filled in)
 let seenTimer = 0;
@@ -80,9 +81,12 @@ function syncPanel() {
   stateEl.textContent = !state ? '' : `${STATE_WORDS[state]}${next ? `, then ${next.id ? titleOf(next.id) : 'a new task'}` : ''}…`;
   // A request is out: what it saves can't be taken back from here.
   app.cancelBtn.disabled = state === 'out';
+  menuBtn.disabled = !st.tasks.some(t => t.id === task?.id);   // it left the list: no row, no menu
   const el = document.activeElement;
   if (el.disabled || !el.getClientRects().length) holdKeys();
 }
+// Its ⋯: the row's own menu, whatever is typed here.
+menuBtn.addEventListener('click', () => app.openTaskMenu(app.opening().task.id, menuBtn));
 app.form.addEventListener('input', syncPanel);
 app.form.addEventListener('change', syncPanel);
 app.cancelBtn.addEventListener('click', () => { if (on) discard(); });
