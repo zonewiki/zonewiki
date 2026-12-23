@@ -432,9 +432,11 @@ func AtSequenceIntent(wk *wiki.Wiki, do func()) {
 	}
 }
 
-// HeadSHA: the commit the repository of the space key is at
+// HeadSHA: the commit the repository of the space key is at, on SQLite
+// the newest version that changed something in the space
 // (storetest.HeadSHA: "main", "dev", "~/alice/home"; "" for a wiki kept
-// whole); the test fails where it holds no repository or git fails.
+// whole, its newest version); the test fails where the key names no
+// store's folder, or there is no such commit or version.
 func HeadSHA(t testing.TB, wk *wiki.Wiki, key string) string {
 	t.Helper()
 	return storetest.HeadSHA(t, wk.Store, key)

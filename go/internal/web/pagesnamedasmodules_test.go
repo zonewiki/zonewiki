@@ -11,7 +11,7 @@ import (
 // A page may be called as one of Zonewiki's own views is (notes), or begin
 // as a name Windows keeps for a device does (console), in whichever store
 // the wiki is kept: made, read, saved, renamed and deleted as any other.
-func TestPagesNamedNotesAndConsoleArePagesAsAnyOther(t *testing.T) {
+func TestPagesNamedNotesAndConsoleArePagesAsAnyOtherOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"notes", "console"} {
 		wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})

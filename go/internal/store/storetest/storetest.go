@@ -29,14 +29,19 @@ import (
 // write by "write": a test reading .zone/repos sees that difference. A
 // key of also only gets its repository: whether it is a store is the
 // settings'. A key of also that names no store's folder (place.
-// IsStoreKey, main) fails the test before anything is made. Where the wiki is kept whole (one
-// store), History on and GitSetup alone, which make or find the one
+// IsStoreKey) fails the test before anything is made, whichever store
+// the wiki is kept in. Where the wiki is kept whole (one store), History on and GitSetup alone, which make or find the one
 // repository. Where it is kept in another store (store.OpenerInUse),
 // History on alone: that store keeps its own history, and a start of
 // it sets up no git (no repository at the root, none per space). The
 // test fails on any error.
 func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 	t.Helper()
+	for _, k := range also {
+		if !place.IsStoreKey(string(k)) {
+			t.Fatalf("GitOn: %q names no store's folder", k)
+		}
+	}
 	if store.OpenerInUse() != nil {
 		st.Cfg.Caps.History = true
 		return
@@ -51,9 +56,6 @@ func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 			dirs[r.Key] = r.Dir
 		}
 		for _, k := range also {
-			if k != place.MainSpaceName && !place.IsStoreKey(string(k)) {
-				t.Fatalf("GitOn: %q names no store's folder", k)
-			}
 			dirs[k] = filepath.Join(st.Cfg.Data, filepath.FromSlash(string(k)))
 		}
 		for k, dir := range dirs {
@@ -113,12 +115,18 @@ func GitIn(t testing.TB, st *store.Store, key string, args ...string) store.GitR
 // HeadSHA: the commit the repository of the store key of st is at
 // (GitIn); the test fails where git does or prints none. Where the wiki
 // is kept in another store (store.OpenerInUse), which keeps one history
-// of the whole wiki and no repository, that history's newest version
-// whatever the key (storeHead).
+// of the whole wiki and no repository, the newest version of it that
+// changed something in the key's folder (storeHead): a write in main
+// leaves dev's as it was on either. The key "" is the wiki kept whole,
+// its newest version. A key that names no store's folder (place.
+// IsStoreKey) fails the test on either.
 func HeadSHA(t testing.TB, st *store.Store, key string) string {
 	t.Helper()
+	if key != "" && !place.IsStoreKey(key) {
+		t.Fatalf("HeadSHA: %q names no store's folder", key)
+	}
 	if store.OpenerInUse() != nil {
-		return storeHead(t, st)
+		return storeHead(t, st, key)
 	}
 	r := GitIn(t, st, key, "rev-parse", "HEAD")
 	sha := strings.TrimSpace(r.Stdout)
@@ -129,10 +137,11 @@ func HeadSHA(t testing.TB, st *store.Store, key string) string {
 }
 
 // storeHead: the newest version of the wiki kept in another store
-// (store.OpenerInUse), read through a handle of its own on its database
+// (store.OpenerInUse) that changed something under the folder key ("":
+// the newest of all), read through a handle of its own on its database
 // (store.DBName), closed after; the test fails where it can't be read
-// or holds none.
-func storeHead(t testing.TB, st *store.Store) string {
+// or there is none.
+func storeHead(t testing.TB, st *store.Store, key string) string {
 	t.Helper()
 	all := func(string) bool { return true }
 	s, err := store.OpenerInUse().Open(filepath.Join(st.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
@@ -142,9 +151,14 @@ func storeHead(t testing.TB, st *store.Store) string {
 	if c, ok := s.(io.Closer); ok {
 		defer c.Close()
 	}
-	v, err := s.Head(context.Background())
+	var v storage.Version
+	if key == "" {
+		v, err = s.Head(context.Background())
+	} else {
+		err = s.Log(context.Background(), storage.LogAsk{In: storage.Under(key), Max: 1}, func(c storage.Change) bool { v = c.ID; return true })
+	}
 	if err != nil || v == "" {
-		t.Fatalf("HeadSHA: the wiki's store has no newest version (%q, %v)", v, err)
+		t.Fatalf("HeadSHA: the wiki's store has no version of %q (%v)", key, err)
 	}
 	return string(v)
 }

@@ -656,7 +656,7 @@ def test_quick_on_a_changed_go_mod_runs_every_sqlite_run_too(sandbox):
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
     assert "-e QUICK_TAGGED=./internal/news ./internal/search ./internal/sqlitestore ./internal/taskfiles ./internal/wiki/wikitest " in run
-    assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/tasks ./internal/web ./internal/wiki " in run
+    assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/store/storetest ./internal/tasks ./internal/web ./internal/wiki " in run
     assert "-e QUICK_TAGEVERY=./internal/pages ./internal/shared ./internal/spaces ./internal/tasks " in run
 
 

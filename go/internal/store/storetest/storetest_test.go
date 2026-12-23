@@ -100,6 +100,55 @@ func TestGitInFailsWithoutARepository(t *testing.T) {
 	}
 }
 
+// storetestHeadsByStore: HeadSHA of st, a wiki of main and dev with
+// history, is each store's own: what commit (a page's text written at a
+// wiki rel, one commit) puts in main leaves dev's as it was. A key that
+// names no store's folder fails HeadSHA and GitOn, one no commit is in
+// (a mistyped dev) HeadSHA.
+func storetestHeadsByStore(t *testing.T, st *store.Store, commit func(rel string)) {
+	t.Helper()
+	commit("main/first.md")
+	commit("dev/x.md")
+	main, dev := HeadSHA(t, st, "main"), HeadSHA(t, st, "dev")
+	if main == dev {
+		t.Errorf("main and dev are both at %s: want each at its own commit", main)
+	}
+	commit("main/second.md")
+	if now := HeadSHA(t, st, "dev"); now != dev {
+		t.Errorf("dev is at %s after a commit in main: want %s still", now, dev)
+	}
+	if now := HeadSHA(t, st, "main"); now == main || now == dev {
+		t.Errorf("main is at %s after a commit in it, was at %s (dev %s): want the new one", now, main, dev)
+	}
+	for name, do := range map[string]func(tb testing.TB){
+		"names no store's folder: GitOn":   func(tb testing.TB) { GitOn(tb, st, "dev", "spaces") },
+		"names no store's folder: HeadSHA": func(tb testing.TB) { HeadSHA(tb, st, "spaces") },
+		"no commit is in: HeadSHA":         func(tb testing.TB) { HeadSHA(tb, st, "dve") },
+	} {
+		got := storetestFails(t, do)
+		if got == "" || strings.HasPrefix(name, "names") != strings.Contains(got, "names no store's folder") {
+			t.Errorf("a key that %s says %q, want its failure", name, got)
+		}
+	}
+}
+
+func TestHeadSHAIsTheStoresOwn(t *testing.T) {
+	st := storetestStore(t)
+	GitOn(t, st, "dev")
+	storetestHeadsByStore(t, st, func(rel string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)), []byte("# X\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		key, page, _ := strings.Cut(rel, "/")
+		for _, args := range [][]string{{"add", page}, {"-c", "user.name=alice", "-c", "user.email=alice@zone", "commit", "-q", "-m", rel}} {
+			if r := GitIn(t, st, key, args...); r.Code != 0 {
+				t.Fatalf("git %q in %s: exit %d: %s", args, key, r.Code, r.Stderr)
+			}
+		}
+	})
+}
+
 // PagesInStores' check: a page of main is in a store, one of a space the
 // settings never made (dev, bob's home) is not.
 func TestPagesOutsideStoresNamesPagesOfNoStore(t *testing.T) {
