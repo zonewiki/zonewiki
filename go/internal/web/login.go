@@ -25,10 +25,10 @@ func isLocalPath(u string) bool {
 }
 
 // login: the form, and a session for whoever passes it. All of it is
-// answered from one set of settings, taken as it begins: a login isn't
-// counted as running (checks), so a change can take effect under it, and
-// its session stays one of the set it was checked against (the user, the
-// password's stamp), which the next request finds out of date if it is.
+// answered from one set of settings, taken as it begins: a change
+// can take effect under it, and its session stays one of the set it was
+// checked against (the user, the password's stamp), which the next request
+// finds out of date if it is.
 func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Store.Settings()
 	errorText, status := "", http.StatusOK

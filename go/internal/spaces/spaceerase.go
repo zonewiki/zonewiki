@@ -200,7 +200,7 @@ func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, t
 // refused, or is asked first (its question, or the word typed is another
 // one); nil where it goes ahead. title: what the space is called to user.
 // The space's file is read from the disk, as it says now that the space is
-// closed.
+// closed and who owns it.
 func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed string) (title string, err error) {
 	if !sps.deletes(user, c) {
 		return "", refusal.ErrNotFound
@@ -214,6 +214,9 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	removed := c.user != "" && sps.Settings().Users[c.user] == nil
 	if sp.Erased || !removed && !sp.Ended && !sp.EndedPrivate {
 		return "", refusal.ErrNotFound // deleted, or reopened, meanwhile
+	}
+	if !sps.endedTheirs(user, c, sp) {
+		return "", refusal.ErrNotFound
 	}
 	if err := sps.unfinishedRefused(c, title); err != nil {
 		return "", err

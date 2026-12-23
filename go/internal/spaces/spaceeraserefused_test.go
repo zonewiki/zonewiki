@@ -79,6 +79,32 @@ func TestASpaceReopenedByHandIsntDeleted(t *testing.T) {
 	}
 }
 
+// Who a change of a closed space's list takes off its owners, written and
+// not in effect yet, deletes it no more, to the question as it is asked now
+// neither; who owns it still, and an admin whatever the list says, do.
+func TestWhoDeletesASpaceIsAskedOfItsFile(t *testing.T) {
+	for name, c := range map[string]struct {
+		user, list string
+		deletes    bool
+	}{
+		"taken off":      {"alice", "bob:owns", false},
+		"lowered":        {"alice", "alice:writes, bob:owns", false},
+		"an owner still": {"alice", "alice:owns, bob:owns", true},
+		"an admin":       {"dana", "bob:owns", true},
+	} {
+		wk, folder := deleteWiki(t, false, "shed")
+		text := "title = The shed\nmembers = " + c.list + "\nended = yes\n"
+		mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte(text), 0o600))
+		_, err := deleteYes(t, wk, c.user, "shed", "shed")
+		if c.deletes && err != nil || !c.deletes && err != refusal.ErrNotFound {
+			t.Errorf("%s: %v", name, err)
+		}
+		if deletePageThere(t, wk, false, folder) == c.deletes {
+			t.Errorf("%s: its page there: %v", name, !c.deletes)
+		}
+	}
+}
+
 // A space an adopt was cut off in its switch of isn't deleted: its folder
 // may lie in the archive.
 func TestASpaceOfACutOffAdoptIsntDeleted(t *testing.T) {

@@ -74,7 +74,11 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 	}, err) {
 		return
 	}
-	v := sv.usersData(r)
+	var v *usersView
+	if !sv.wk.Spaces.ForAdmin(userOf(r), func() { v = sv.usersData(r) }) { // as showUsers
+		http.NotFound(w, r)
+		return
+	}
 	v.Link, v.LinkUser, v.LinkKind = spaces.LinkURL(siteURL(sv.wk.Store.Settings().BaseURL, r, ""), token), name, kind
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
@@ -120,7 +124,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *spaces.WelcomeLink
-	s := sv.wk.Store.Settings() // the one set it asks: it isn't counted as running (checks)
+	s := sv.wk.Store.Settings() // the one set it asks: a change may take effect under it
 	ok, wait := sv.welcomeThrottle.Try(sv.wk.Store, key, "", func() bool {
 		link = sv.wk.Spaces.FindLink(r.PathValue("token"))
 		return link != nil && (link.Kind != "signup" || sv.wk.Spaces.SignupOn(s))

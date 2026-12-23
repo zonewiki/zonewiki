@@ -28,6 +28,9 @@ func (c walkedCtx) Value(key any) any     { c.once.Do(c.walked); return c.Contex
 // The Spaces page's rows are of one set of the settings: who a change takes
 // off a space, closed or not, or makes no admin any more, reads nothing of
 // what it is from that change on, though it comes while the rows are made.
+// An admin's row (EverySpace) is held by each row's own question (AdminAt)
+// here: between that question and the row nothing runs a test could change
+// the settings from.
 func TestTheSpacesPagesRowsAreOfOneSet(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -106,7 +109,9 @@ func TestASpacesChangesAreOfOneSet(t *testing.T) {
 }
 
 // What the Groups page names of a group's spaces is of the set its reader is
-// asked under: never the title a space they were in has only since.
+// asked under: never the title a space they were in has only since. (For an
+// asker under none it is the set it begins with; nothing runs within it a
+// test could change the settings from.)
 func TestAGroupsSpacesAreNamedUnderOneSet(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, userSection("alice", "")+userSection("bob", "groups = cooks\n")+userSection("dana", "role = admin\n"))

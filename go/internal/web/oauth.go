@@ -615,7 +615,7 @@ func (e *tokenRefusal) Error() string { return e.description }
 // or a refresh token for its next. What fails counts against the client
 // as a wrong MCP token does.
 func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Store.Settings() // the one set it answers from: it isn't counted as running (checks)
+	s := sv.wk.Store.Settings() // the one set it answers from: a change may take effect under it
 	if sv.oauthOff(s, w, r) {
 		return
 	}

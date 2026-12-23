@@ -322,8 +322,7 @@ func (sps *Spaces) restoreRefused(user access.Asker, c closing, was people.Space
 		return closedForGoodRefused(was)
 	case !was.Ended:
 		return nil
-	case !sps.reopens(user, c), // a right lost while the locks were waited for, in effect or in the file alone
-		c.user == "" && !sps.AdminAt(user, sps.closingPlace(c)) && !sps.inAsRead(user, was).Owns():
+	case !sps.reopens(user, c), !sps.endedTheirs(user, c, was): // a right lost while the locks were waited for
 		return refusal.ErrNotFound
 	}
 	if err := sps.unfinishedRefused(c, c.called(user, was)); err != nil {
@@ -337,6 +336,13 @@ func (sps *Spaces) restoreRefused(user access.Asker, c closing, was people.Space
 		return ask
 	}
 	return nil
+}
+
+// endedTheirs: user has a right to the closed space c by its file as read
+// too (was), which may hold a change of its list not in effect yet: an owner
+// there, or an admin; a private one is asked of no list.
+func (sps *Spaces) endedTheirs(user access.Asker, c closing, was people.Space) bool {
+	return c.user != "" || sps.AdminAt(user, sps.closingPlace(c)) || sps.inAsRead(user, was).Owns()
 }
 
 // restoreAsk: what reopening the closed space c, sp as its file says it,

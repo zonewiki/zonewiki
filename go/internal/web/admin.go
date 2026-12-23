@@ -470,25 +470,30 @@ func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 // showAdminWiki renders the Wiki tab, with what was done or refused; a 404
 // for who is no admin any more, as showUsers.
 func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
-	if !sv.wk.Access.AdminWrites(userOf(r)) {
+	var v *adminWikiView
+	if !sv.wk.Spaces.ForAdmin(userOf(r), func() { v = sv.adminWikiData(r, typed) }) {
 		http.NotFound(w, r)
 		return
 	}
+	v.Done, v.Error = done, refused
+	sv.page(w, sv.newReq(r), status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
+}
+
+// adminWikiData: what the Wiki tab shows; typed: the timezone as a refused
+// form sent it ("": the wiki's).
+func (sv *Server) adminWikiData(r *http.Request, typed string) *adminWikiView {
 	s := sv.wk.Store.Settings()
 	loc := store.ServerZone()
 	if s.Zone != nil {
 		loc = s.Zone
 	}
-	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Sequences: sv.sequenceNotice(r), Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
+	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Sequences: sv.sequenceNotice(r), Timezone: s.Timezone, Typed: cmp.Or(typed, s.Timezone), Zones: commonZones,
 		ListedSpaces:   s.ListedSpaces,
 		Editor:         cmp.Or(s.Editor, people.EditorMarkdown),
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
 		ServerZone:     time.Now().In(store.ServerZone()).Format("UTC-07:00"),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
-	if typed == "" {
-		v.Typed = s.Timezone
-	}
-	sv.page(w, sv.newReq(r), status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
+	return v
 }
 
 // timezoneRoute: POST /admin/wiki/timezone: the wiki's timezone from now

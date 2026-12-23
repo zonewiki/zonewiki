@@ -65,7 +65,7 @@ type setupView struct {
 // with it (/login, then back here). Decided by the users and the session,
 // not by whether the wiki has a login, so a wiki with a password isn't
 // sent home from here and back again. Asked of one set of settings, as it
-// begins: the route isn't counted as running (checks).
+// begins: a change may take effect under it.
 func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Store.Settings()
 	if s.Users != nil {

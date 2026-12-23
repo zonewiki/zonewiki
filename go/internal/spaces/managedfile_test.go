@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"strings"
@@ -14,7 +15,9 @@ import (
 // Who another owner's change just lowered, or took off, changes nothing
 // more in the space's file, though that change is written and not in effect
 // yet: they are refused as in their next request. Who owns it still, and an
-// admin whatever the list says, a list without an owner too, go ahead.
+// admin whatever the list says, a list without an owner too, go ahead; but
+// only an owner lists it, no admin who was one. One closed so changes no
+// more.
 func TestWhoManagesASpaceIsAskedOfItsFile(t *testing.T) {
 	t.Parallel()
 	const both = "alice:owns, bob:owns"
@@ -49,26 +52,40 @@ func TestWhoManagesASpaceIsAskedOfItsFile(t *testing.T) {
 		for change, c := range map[string]struct {
 			user, list string // who does it, and the list written meanwhile
 			want       error  // nil: made
+			was        string // the list before: both
+			closed     bool   // closed meanwhile too
 		}{
-			"lowered":             {"bob", "alice:owns, bob:writes", refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, "recipes")},
-			"taken off":           {"bob", "alice:owns", refusal.ErrNotFound},
-			"an owner still":      {"bob", "bob:owns, alice:owns", nil},
-			"an admin":            {"dana", "alice:owns", nil},
-			"an admin, no owners": {"dana", "alice:writes", nil},
+			"lowered":                {user: "bob", list: "alice:owns, bob:writes", want: refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, "recipes")},
+			"taken off":              {user: "bob", list: "alice:owns", want: refusal.ErrNotFound},
+			"an owner still":         {user: "bob", list: "bob:owns, alice:owns"},
+			"an admin":               {user: "dana", list: "alice:owns"},
+			"an admin, no owners":    {user: "dana", list: "alice:writes"},
+			"an admin, no owner now": {user: "dana", list: "alice:owns", was: both + ", dana:owns"},
+			"closed":                 {user: "bob", list: both, want: refusal.ErrNotFound, closed: true},
 		} {
+			if c.closed && (name == "close" || name == "reopen") {
+				continue // nothing to refuse
+			}
 			if c.user == "dana" && !o.admins {
-				continue
+				if c.was == "" {
+					continue // refused before it waits
+				}
+				c.want = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceListedOwners, "recipes")
+			}
+			was, ended := cmp.Or(c.was, both), o.ended
+			if c.closed {
+				ended = "ended = yes\n"
 			}
 			t.Run(name+", "+change, func(t *testing.T) {
 				t.Parallel()
 				wk, _ := spacesConfig(t, "listed-spaces = yes\n"+userSection("alice", "")+userSection("bob", "")+userSection("carl", "")+userSection("dana", "role = admin\n"))
-				spacesWriteSpace(t, wk, "recipes", "members = "+both+"\n"+o.ended)
+				spacesWriteSpace(t, wk, "recipes", "members = "+was+"\n"+o.ended)
 				path := wk.StatePath(people.SpaceFilesDir, "recipes")
 				written := false
 				do := func(yes string) error {
 					whileItWaits(wk, func() {
 						written = true
-						if err := os.WriteFile(path, []byte("members = "+c.list+"\n"+o.ended), 0o600); err != nil {
+						if err := os.WriteFile(path, []byte("members = "+c.list+"\n"+ended), 0o600); err != nil {
 							t.Error(err)
 						}
 					})
