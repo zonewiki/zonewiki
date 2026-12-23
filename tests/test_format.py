@@ -129,8 +129,6 @@ def format_old_address(c, name, old, new, reads):
     """The page's address in format 3 (old), asked of the server on the
     formatted wiki by who reads it or doesn't."""
     for door, was, now in (("page", old, new), ("folder", old.rpartition("/")[0], new.rpartition("/")[0])):
-        if not was:
-            continue   # the main space's top: /folder/ is its address still
         resp = c.get(f"/{door}/{was}?a=1", headers=HOST)
         if reads:
             assert (resp.status_code, resp.headers["Location"]) == (302, f"/{door}/{now}?a=1"), (name, was)

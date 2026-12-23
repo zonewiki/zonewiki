@@ -35,7 +35,8 @@ type redirect struct {
 // ParseRedirects: the table of the file's bytes. A line that isn't an
 // old folder, a tab and a new one, a folder spelled with a leading,
 // trailing or doubled slash, or two rules for one folder is an error
-// naming the line: never skipped.
+// giving the line's number, never its words, which may name a private
+// space: never skipped.
 func ParseRedirects(b []byte) (Redirects, error) {
 	var r Redirects
 	seen := map[string]bool{}
@@ -46,14 +47,14 @@ func ParseRedirects(b []byte) (Redirects, error) {
 	for i, line := range strings.Split(text, "\n") {
 		old, to, ok := strings.Cut(line, "\t")
 		if !ok || strings.Contains(to, "\t") || !cleanFolder(old) || !cleanFolder(to) {
-			return Redirects{}, fmt.Errorf("redirects line %d (%q): want <old folder>, a tab, <new folder>", i+1, line)
+			return Redirects{}, fmt.Errorf("line %d: want <old folder>, a tab, <new folder>", i+1)
 		}
 		var names []string
 		if old != "" {
 			names = strings.Split(FoldName(old), "/")
 		}
 		if key := strings.Join(names, "/"); seen[key] {
-			return Redirects{}, fmt.Errorf("redirects line %d (%q): a second rule for %q", i+1, line, old)
+			return Redirects{}, fmt.Errorf("line %d: a second rule for its old folder", i+1)
 		} else {
 			seen[key] = true
 		}

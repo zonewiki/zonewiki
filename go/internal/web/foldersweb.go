@@ -60,26 +60,15 @@ type folderPageRow struct{ Slug, Title, Summary, Edited string }
 // folderPage: GET /folder/<path>: the folder's subfolders, each with how
 // many pages its asker finds in it, then its pages (its index first),
 // by name or by last edit (?sort=edited), and New page here where they
-// write. A folder they find nothing in answers as one that isn't: 404, or,
-// at an address from before the wiki's format, by where it is now;
-// where what they see there couldn't all be listed, an error (not in
-// sharing mode, which would tell of a folder it hides).
+// write. A folder they find nothing in answers as one that isn't
+// (folderNotThere).
 func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	folder := r.PathValue("path")
 	byEdit := r.URL.Query().Get("sort") == "edited"
 	list, ok := sv.wk.Pages.ListFolder(rq, folder, wiki.FolderAsk{ByEdit: byEdit})
 	if !ok {
-		// Or its pages couldn't be listed, of the places they see alone.
-		if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
-			serverError(w, r, err)
-			return
-		}
-		if to, ok := sv.wk.Pages.FolderMovedTo(rq, folder); ok {
-			redirectOld(w, r, "folder", to)
-			return
-		}
-		http.NotFound(w, r)
+		sv.folderNotThere(w, r, rq, folder)
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
@@ -116,6 +105,28 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	title := crumbs[len(crumbs)-1].Label
 	v.BreadcrumbHTML = sv.breadcrumb(rq, crumbs, "folder:"+folder, true, title, "")
 	sv.page(w, rq, http.StatusOK, "folder.html", title, shell{}, v)
+}
+
+// folderNotThere answers the view of a folder its asker finds nothing in:
+// at an address from before the wiki's format, by where it is now
+// (Pages.FolderMovedTo); where what they see there couldn't all be listed,
+// an error (not in sharing mode, which would tell of a folder it hides);
+// else 404. The error comes first only where the name may be a folder's
+// now: any other lies in no space, so every place they see is listed for
+// it, and one that can't be read says nothing of the folder.
+func (sv *Server) folderNotThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, folder string) {
+	to, moved := sv.wk.Pages.FolderMovedTo(rq, folder)
+	if !moved || mayBeNamed(sv.wk.Access.FolderNameFor(rq.User, folder)) {
+		if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
+			serverError(w, r, err)
+			return
+		}
+	}
+	if moved {
+		redirectOld(w, r, "folder", to)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // folderCrumbs: the crumbs of the folder dir ("" or "." the wiki's top)

@@ -10,6 +10,7 @@ package access
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
@@ -41,10 +42,11 @@ func (ac *Access) OldSlug(user Asker, slug string, hidden func(slug string) bool
 }
 
 // OldFolder: OldSlug for a folder's address, a space's own folder too
-// (spaces/dev): the folder's name now, where user finds a page in it or
-// below that hidden doesn't leave out.
+// (spaces/dev) and the top ("", the main space's): the folder's name now,
+// where a page is in it or below that hidden, the whole of what user
+// doesn't find there (Pages.HiddenPage), doesn't leave out.
 func (ac *Access) OldFolder(user Asker, folder string, hidden func(slug string) bool) (string, bool) {
-	to, ok := ac.MovedTo(folder + "/page") // as FolderNameFor asks: the table has rules for what is in a folder
+	to, ok := ac.MovedTo(path.Join(folder, "page")) // as FolderNameFor asks: the table has rules for what is in a folder
 	to = strings.TrimSuffix(to, "/page")
 	if !ok || !ac.oldNameKept(folder, to, ac.FolderNameFor(user, to)) {
 		return "", false
@@ -55,7 +57,7 @@ func (ac *Access) OldFolder(user Asker, folder string, hidden func(slug string) 
 		return "", false
 	}
 	found := func(p pagefiles.PageFile) bool {
-		return strings.HasPrefix(p.Slug, to+"/") && ac.CanFind(user, p.Slug) && !hidden(p.Slug)
+		return strings.HasPrefix(p.Slug, to+"/") && !hidden(p.Slug)
 	}
 	if !slices.ContainsFunc(pages, found) {
 		return "", false

@@ -1,8 +1,9 @@
 // The redirect table as the wiki reads it: where an address of the old
-// layout leads (.zone/redirects, written by zonewiki format). Read once, when
-// the wiki's folder is taken (TakeFolder), and kept for good; what it
-// says is a name alone, whoever asks: who may be told is Access.OldSlug's
-// to say.
+// layout leads (.zone/redirects, written by zonewiki format). Read when the
+// wiki's stores are (StartStores), under a start's lock of the folder, so
+// that a Zonewiki just ending there has written what it blocks
+// (BlockSpaceRedirects), and kept for good. What it says is a name alone,
+// whoever asks: who may be told is Access.OldSlug's to say.
 
 package store
 

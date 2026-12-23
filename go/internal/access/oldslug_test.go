@@ -59,8 +59,8 @@ func TestOldSlugLeadsToAPageSeenAndThere(t *testing.T) {
 	}
 	for old, want := range map[string]string{
 		"garden": "main/garden", "spaces/dev": "dev", "spaces/dev/sub": "dev/sub", "spaces/~/alice": "~/alice/home",
-		"spaces/~/alice/diary": "~/alice/diary",
-		"none":                 "", "spaces/dev/plan": "", "spaces/dev/Sub": "", "spaces": "", "spaces/~": "", "spaces/gone": "", "": "",
+		"spaces/~/alice/diary": "~/alice/diary", "": "main",
+		"none": "", "spaces/dev/plan": "", "spaces/dev/Sub": "", "spaces": "", "spaces/~": "", "spaces/gone": "", "/": "",
 	} {
 		if to, ok := ac.OldFolder(alice, old, oldSlugShown); to != want || ok != (want != "") {
 			t.Errorf("the folder %q leads to %q (%v), not %q", old, to, ok, want)

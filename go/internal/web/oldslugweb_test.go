@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,15 +14,22 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// oldSlugWeb: oldSlugDo on a wiki with the redirect table text, alice in
-// dev, bob in the main space alone.
+// oldSlugWeb: oldSlugDo on oldSlugWiki with the redirect table text.
 func oldSlugWeb(t *testing.T, table string) func(user, method, target string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
+	return oldSlugDo(t, oldSlugWiki(t), table)
+}
+
+// oldSlugWiki: a wiki with alice in dev and ops, bob in the main space
+// alone.
+func oldSlugWiki(t *testing.T) *wiki.Wiki {
+	t.Helper()
 	wk := wikitest.New(t, map[string]string{"main/index": "# M\n", "main/garden/beds": "# Beds\n", "main/dev/plan": "# Main's\n",
-		"main/dev/only": "# Only\n", "main/spare": "# Spare\n", "dev/plan": "# Roadmap\n", "dev/shy": "---\ntags: [noshare]\n---\n# Shy\n",
+		"main/dev/only": "# Only\n", "main/dev/sub/x": "# Main's\n", "main/spare": "# Spare\n", "dev/plan": "# Roadmap\n", "dev/shy": "---\ntags: [noshare]\n---\n# Shy\n",
+		"dev/hid/a": "---\ntags: [noshare]\n---\n# Hid\n", "ops/run": "# Run\n", "dev/sub/y": "# Y\n",
 		"~/alice/home/a": "# A\n"})
-	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
-	return oldSlugDo(t, wk, table)
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	return wk
 }
 
 // oldSlugDo: wk's folder taken again with the redirect table text in it; a
@@ -41,7 +50,7 @@ func oldSlugDo(t *testing.T, wk *wiki.Wiki, table string) func(user, method, tar
 	}
 }
 
-const oldSlugWebTable = "\tmain\nspaces/dev\tdev\nspaces/~/alice\t~/alice/home\nspaces\t\n"
+const oldSlugWebTable = "\tmain\nspaces/dev\tdev\nspaces/ops\tops\nspaces/~/alice\t~/alice/home\nspaces\t\n"
 
 // oldSlugGoes: where a response redirects ("" no redirect).
 func oldSlugGoes(w *httptest.ResponseRecorder) string {
@@ -69,6 +78,7 @@ func TestAnOldAddressLeadsToThePageNow(t *testing.T) {
 		"/history/spaces/~/alice/a":       "/history/~/alice/home/a",
 		"/folder/spaces/dev?sort=edited":  "/folder/dev?sort=edited",
 		"/folder/garden":                  "/folder/main/garden",
+		"/folder/":                        "/folder/main",
 		"/folder/spaces/~/alice":          "/folder/~/alice/home",
 		"/page/dev/only":                  "/page/main/dev/only", // dev is a space now: nothing at the address, and "create this page" gives way
 		"/page/dev/plan":                  "",
@@ -88,6 +98,57 @@ func TestAnOldAddressLeadsToThePageNow(t *testing.T) {
 	}
 	if to := oldSlugGoes(do("", "GET", "/page/spaces/dev/plan", nil)); !strings.HasPrefix(to, "/login?") || !strings.Contains(to, "spaces") {
 		t.Errorf("signed out: to %q", to)
+	}
+}
+
+// A link Zonewiki makes now, a red link's (?on=) or one with where it leads
+// from (?from=), is no old bookmark: the editor of the new page opens, and
+// a name of no space they see answers as without the table.
+func TestARedLinkOpensItsEditorOverAnOldAddress(t *testing.T) {
+	do := oldSlugWeb(t, oldSlugWebTable)
+	for target, want := range map[string]string{
+		"/page/dev/only?on=dev/plan":     "/edit/dev/only?on=dev%2Fplan",
+		"/page/dev/only?from=group:dev":  "/edit/dev/only?from=group:dev",
+		"/page/spaces/dev/plan?on=dev/x": "",
+	} {
+		if w := do("alice", "GET", target, nil); oldSlugGoes(w) != want {
+			t.Errorf("%s: %d to %q, not %q", target, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+}
+
+// A folder that can't be read in a space they see is no matter to an old
+// address of another place, nor told to who isn't led on: who sees the
+// space gets the error they got without the table, bob the 404. A page
+// that may be at the address now, but can't be read, is never answered by
+// where an old one of the name went.
+func TestAnUnreadableFolderStopsNoOtherOldAddress(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder no one can read")
+	wk := oldSlugWiki(t)
+	do := oldSlugDo(t, wk, oldSlugWebTable)
+	dir := filepath.Join(wk.Store.Cfg.Data, "dev", "sub")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	for _, c := range []struct {
+		user, target string
+		code         int
+		to           string
+	}{
+		{"alice", "/folder/garden", http.StatusFound, "/folder/main/garden"},
+		{"alice", "/folder/spaces/ops", http.StatusFound, "/folder/ops"},
+		{"alice", "/folder/", http.StatusFound, "/folder/main"},
+		{"alice", "/folder/spaces/~/bob", http.StatusInternalServerError, ""},
+		{"alice", "/folder/spaces/~/nobody", http.StatusInternalServerError, ""},
+		{"alice", "/folder/dev/sub", http.StatusInternalServerError, ""},
+		{"alice", "/page/dev/sub/x", http.StatusInternalServerError, ""},
+		{"bob", "/folder/spaces/ops", http.StatusNotFound, ""},
+		{"bob", "/folder/garden", http.StatusFound, "/folder/main/garden"},
+	} {
+		if w := do(c.user, "GET", c.target, nil); w.Code != c.code || w.Header().Get("Location") != c.to {
+			t.Errorf("%s: %s: %d to %q, not %d to %q", c.user, c.target, w.Code, w.Header().Get("Location"), c.code, c.to)
+		}
 	}
 }
 
@@ -124,6 +185,7 @@ func TestAnOldAddressTellsNothingOfAPageNotSeen(t *testing.T) {
 		{"bob", "/page/spaces/~/alice/a", "/page/spaces/~/nobody/a"},
 		{"bob", "/folder/spaces/~/alice", "/folder/spaces/~/nobody"},
 		{"alice, sharing", "/page/spaces/dev/shy", "/page/spaces/dev/none"},
+		{"alice, sharing", "/folder/spaces/dev/hid", "/folder/spaces/dev/none"},
 	} {
 		w, never := do(c.user, "GET", c.there, nil), do(c.user, "GET", c.never, nil)
 		_, was, _ := strings.Cut(c.there[1:], "/")

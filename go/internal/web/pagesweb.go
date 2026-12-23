@@ -56,11 +56,21 @@ func (sv *Server) leadsOn(w http.ResponseWriter, r *http.Request, rq *shared.Req
 // before refuseNamed says so. One the store couldn't be asked of may be
 // there, so it stays with refuseNamed.
 func (sv *Server) leadsOnUnnamed(w http.ResponseWriter, r *http.Request, rq *shared.Req, door, slug string) bool {
-	switch sv.wk.Access.NameFor(rq.User, slug) {
-	case access.NameKept, access.NameUnjudged:
-		return false
-	}
-	return sv.leadsOn(w, r, rq, door, slug)
+	return !mayBeNamed(sv.wk.Access.NameFor(rq.User, slug)) && sv.leadsOn(w, r, rq, door, slug)
+}
+
+// mayBeNamed: the asker's name is one of a page or folder, or the store
+// couldn't be asked whether it is.
+func mayBeNamed(named access.Naming) bool {
+	return named == access.NameKept || named == access.NameUnjudged
+}
+
+// newLink: the page's address is of a link Zonewiki makes now, never an old
+// bookmark: a red link's, with the page it was on (?on=, wikilinker), or
+// one that says where it leads from (?from=).
+func newLink(r *http.Request) bool {
+	q := r.URL.Query()
+	return q.Has("on") || q.Has("from")
 }
 
 // redirectOld: 302 to the address of to on the door, the query kept.

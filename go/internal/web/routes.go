@@ -276,7 +276,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
-	if sv.leadsOnUnnamed(w, r, rq, "page", slug) || sv.refuseNamed(w, r, slug) {
+	if !newLink(r) && sv.leadsOnUnnamed(w, r, rq, "page", slug) || sv.refuseNamed(w, r, slug) {
 		return
 	}
 	path := sv.wk.Access.PagePathKey(slug) // the history's name for it, a file or not
@@ -303,8 +303,8 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 
 // pageNotThere answers the view of a page with no file: one deleted in
 // git history offers to come back; one whose address, from before the
-// wiki's format, leads to a page now goes there (leadsOn); any other opens
-// its editor, which makes it.
+// wiki's format, leads to a page now goes there (leadsOn), but not from a
+// link made now (newLink); any other opens its editor, which makes it.
 func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) {
 	if sha, parent, date, ok := sv.wk.Pages.LastDeletion(rq.User, slug); ok {
 		title := sv.wk.Pages.DeletedTitle(rq.User, parent, slug)
@@ -312,7 +312,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
-	if sv.leadsOn(w, r, rq, "page", slug) {
+	if !newLink(r) && sv.leadsOn(w, r, rq, "page", slug) {
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
