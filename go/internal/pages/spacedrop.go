@@ -56,6 +56,34 @@ func (pg *Pages) DropSpaceDrafts(ph shared.PagesHeld, key storage.StoreKey) erro
 	return errors.Join(errs...)
 }
 
+// DropUserDrafts: every draft user left (LeaveDraft) deleted with their
+// folder, of whatever space's pages: a removed user's, whose home is deleted
+// for good. That nobody living has the name is the caller's to know. None
+// there is none; a link in the folder's place or in it goes, never what it
+// leads to. An error, which names no page: some may be there still, after a
+// crash of the host too. Under the page lock (ph), as LeaveDraft is.
+func (pg *Pages) DropUserDrafts(ph shared.PagesHeld, user string) error {
+	if err := pg.CheckHeld(ph, "DropUserDrafts"); err != nil {
+		return err
+	}
+	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
+		return fmt.Errorf("%q has no folder of drafts: that is no user's name", user)
+	}
+	folder := filepath.Join(pg.LeftDraftsDir(), user)
+	err := os.RemoveAll(folder)
+	if err == nil {
+		err = atomicfile.SyncDirs(pg.Cfg.Data, folder)
+	}
+	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err // the path may name a page
+		}
+		return fmt.Errorf("the drafts %s left can't be deleted: %w", user, err)
+	}
+	return nil
+}
+
 // dropDraftsIn: the folder names names, one in the other, in a user's
 // folder of drafts deleted with all in it, and the folders around it that
 // are empty then. Nothing where it isn't there.

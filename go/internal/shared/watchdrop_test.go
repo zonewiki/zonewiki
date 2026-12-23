@@ -143,3 +143,47 @@ func TestDropSpaceWatchesBesideAWriter(t *testing.T) {
 		t.Errorf("%d watches: %v", len(w.Watch), err)
 	}
 }
+
+// A user's file goes whatever it holds, on the disk and in memory; a link
+// in its place goes, not what it leads to; none there is fine, and what
+// can't be deleted is an error and stays in effect.
+func TestDropWatchFileTakesOneUsersAlone(t *testing.T) {
+	sh := testShared(t, nil)
+	on := func(w *Watched) bool { *w = *watchDropWatched(sh.Now().Unix(), "main"); return true }
+	sh.ChangeWatches("alice", on)
+	sh.ChangeWatches("alicia", on)
+	for range 2 {
+		if err := sh.DropWatchFile("alice"); err != nil {
+			t.Fatal(err)
+		}
+		if got := watchDropText(t, sh, "alice"); got != "" || len(sh.WatchesOf("alice").Watch) > 0 {
+			t.Errorf("alice's stayed: %q, %v", got, sh.WatchesOf("alice"))
+		}
+	}
+	if watchDropText(t, sh, "alicia") == "" || len(sh.WatchesOf("alicia").Watch) == 0 {
+		t.Error("alicia's went too")
+	}
+	if err := os.WriteFile(sh.WatchPath("alice"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if sh.ChangeWatches("alice", on) {
+		t.Fatal("a damaged file was changed")
+	}
+	if err := sh.DropWatchFile("alice"); err != nil || !sh.ChangeWatches("alice", on) {
+		t.Errorf("a damaged file: %v", err)
+	}
+	if err := errors.Join(sh.DropWatchFile("alice"), os.Symlink(sh.WatchPath("alicia"), sh.WatchPath("alice")), sh.DropWatchFile("alice")); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(sh.WatchPath("alice")); err == nil || watchDropText(t, sh, "alicia") == "" {
+		t.Errorf("a link: %v, %q", err, watchDropText(t, sh, "alicia"))
+	}
+	if err := os.MkdirAll(sh.WatchPath("alice")+"/in", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"alice", "", "../watch/alicia", ".x"} {
+		if err := sh.DropWatchFile(user); err == nil {
+			t.Errorf("%q: no error", user)
+		}
+	}
+}

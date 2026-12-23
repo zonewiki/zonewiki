@@ -109,3 +109,99 @@ func TestForgetSpaceKeptForgetsPagesAndHistories(t *testing.T) {
 	}
 	pg.LastCommitsNow(nil)
 }
+
+// All of one user's drafts go, of every space's pages, one that doesn't
+// parse too; a link goes and not what it leads to, none there is fine, and
+// no name reaches another folder.
+func TestDropUserDraftsTakesOneUsersAlone(t *testing.T) {
+	pg := testPages(t, nil)
+	outside := filepath.Join(t.TempDir(), "kept.json")
+	if err := os.WriteFile(outside, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		leave := func(user, slug string) string {
+			if err := pg.LeaveDraft(ph, user, slug, "text", ""); err != nil {
+				t.Fatal(err)
+			}
+			p, _ := pg.leftDraftPath(user, slug)
+			return p
+		}
+		kept := []string{leave("alicia", "main/links"), leave("", "main/links"), outside}
+		leave("alice", "main/links")
+		if err := os.WriteFile(leave("alice", "~/alice/journal/day"), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		folder := filepath.Join(pg.LeftDraftsDir(), "alice")
+		if err := os.Symlink(filepath.Dir(outside), filepath.Join(folder, "dev")); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 3 {
+			if err := pg.DropUserDrafts(ph, "alice"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(folder); !os.IsNotExist(err) {
+				t.Errorf("run %d: her folder: %v", i, err)
+			}
+			if i == 1 { // the folder itself a link
+				if err := os.Symlink(filepath.Dir(outside), folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for _, user := range []string{"", ".", "..", "../drafts", "alicia/main"} {
+			if err := pg.DropUserDrafts(ph, user); err == nil {
+				t.Errorf("%q: no error", user)
+			}
+		}
+		for _, p := range kept {
+			if _, err := os.Stat(p); err != nil {
+				t.Errorf("gone too: %v", err)
+			}
+		}
+	})
+	testPages(t, nil).WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := pg.DropUserDrafts(ph, "alicia"); err == nil {
+			t.Error("dropped under another wiki's page lock")
+		}
+	})
+}
+
+// Drafts that can't be reached or deleted are an error, never read as none,
+// which names the user and no page.
+func TestDropUserDraftsSaysWhatStays(t *testing.T) {
+	pg := testPages(t, nil)
+	if err := os.WriteFile(pg.LeftDraftsDir(), []byte("no folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := pg.DropUserDrafts(ph, "alice"); err == nil || !strings.Contains(err.Error(), "alice") {
+			t.Errorf("a file in the place of the drafts: %v", err)
+		}
+	})
+	if err := os.Remove(pg.LeftDraftsDir()); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() == 0 {
+		return // root deletes in a folder that isn't writable
+	}
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := pg.LeaveDraft(ph, "alice", "main/markedpage", "text", ""); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := pg.leftDraftPath("alice", "main/markedpage")
+		if err := os.Chmod(filepath.Dir(p), 0o500); err != nil {
+			t.Fatal(err)
+		}
+		err := pg.DropUserDrafts(ph, "alice")
+		if err == nil || !strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "markedpage") {
+			t.Errorf("%v", err)
+		}
+		if err := os.Chmod(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := pg.DropUserDrafts(ph, "alice"); err != nil {
+			t.Errorf("mended: %v", err)
+		}
+	})
+}

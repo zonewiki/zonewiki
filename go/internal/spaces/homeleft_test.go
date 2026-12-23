@@ -1,0 +1,202 @@
+// A removed user's own files, which go with their home (DropSpacePlaces).
+
+package spaces
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
+)
+
+// homeLeftFile: the text of a settings file with the users names.
+func homeLeftFile(names ...string) string {
+	text := ""
+	for _, name := range names {
+		text += "[user " + name + "]\npassword = " + people.HashPassword("pw") + "\n"
+	}
+	return text
+}
+
+// homeLeftWiki: deleteWiki where alice, who has a home and the closed space
+// journal, is removed, in effect and in the settings file; she and bob left
+// drafts of a shared page and one of journal, watch a page, have a mail kind
+// on and saw a task.
+func homeLeftWiki(t *testing.T, sqlite bool) *spacesTestWiki {
+	t.Helper()
+	wk, _ := deleteWiki(t, sqlite, "~alice/journal")
+	page := "# Mine\n"
+	spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, user := range []string{"alice", "bob"} {
+			mustDo(t, wk.LeaveDraft(ph, user, "main/links", "unsaved", ""))
+			mustDo(t, wk.LeaveDraft(ph, user, "~/"+user+"/journal/day", "unsaved", ""))
+			if !wk.ChangeWatches(user, func(w *shared.Watched) bool { w.Watch["main/links"], w.Mail = 1, []string{"digest"}; return true }) {
+				t.Fatal("no watch")
+			}
+			wk.MarkSeen(user, &access.Task{ID: "t1"})
+		}
+	})
+	delete(wk.Settings().Users, "alice")
+	mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
+	return wk
+}
+
+// homeLeftOf: which of user's own files are there.
+func homeLeftOf(t *testing.T, wk *spacesTestWiki, user string) (left []string) {
+	t.Helper()
+	for name, has := range map[string]func(string) (bool, error){"drafts": wk.HasLeftDrafts, "seen": wk.HasSeenFile, "watch": wk.HasWatchFile} {
+		there, err := has(user)
+		mustDo(t, err)
+		if there {
+			left = append(left, name)
+		}
+	}
+	slices.Sort(left)
+	return left
+}
+
+var homeLeftAll = []string{"drafts", "seen", "watch"}
+
+// A removed user's home deleted for good takes their drafts, watches and
+// looks along, on the disk and in memory, at once and by the start that
+// finishes it; another private space of theirs takes none of them, and
+// their other spaces and the other users' files stay.
+func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, stopped := range []bool{false, true} {
+			wk := homeLeftWiki(t, sqlite)
+			if stopped {
+				wk.Steps = func(at store.Step, _ store.Landing) error {
+					if at == stepEraseGone {
+						return errDeleteStop
+					}
+					return nil
+				}
+			}
+			_, err := deleteYes(t, wk, "dana", "~alice", "alice")
+			if stopped {
+				if left := homeLeftOf(t, wk, "alice"); err == nil || !slices.Equal(left, homeLeftAll) {
+					t.Fatalf("stopped before: %v, %v", left, err)
+				}
+				wk.Steps = nil
+				if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+					t.Fatalf("the start: %q", said)
+				}
+			} else {
+				mustDo(t, err)
+			}
+			if left := homeLeftOf(t, wk, "alice"); len(left) > 0 {
+				t.Errorf("stopped %v: alice's %v are still there", stopped, left)
+			}
+			if w := wk.WatchesOf("alice"); !w.Empty() {
+				t.Errorf("stopped %v: in memory alice has %+v", stopped, w)
+			}
+			if left := homeLeftOf(t, wk, "bob"); !slices.Equal(left, homeLeftAll) || wk.WatchesOf("bob").Watch["main/links"] != 1 {
+				t.Errorf("stopped %v: of bob's only %v stayed", stopped, left)
+			}
+			if !deletePageThere(t, wk, sqlite, "~/alice/journal") {
+				t.Errorf("stopped %v: alice's journal is gone", stopped)
+			}
+		}
+		wk := homeLeftWiki(t, sqlite)
+		if _, err := deleteYes(t, wk, "dana", "~alice/journal", "journal"); err != nil {
+			t.Fatal(err)
+		}
+		if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, homeLeftAll) {
+			t.Errorf("her journal deleted: of alice's only %v stayed", left)
+		}
+	})
+}
+
+// A user of the name again, in effect or in the settings file alone, keeps
+// the files, and the deletion ends; where that can't be told they stay and
+// the deletion is kept open.
+func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) {
+	t.Parallel()
+	config := func(text string) func(t *testing.T, wk *spacesTestWiki) {
+		return func(t *testing.T, wk *spacesTestWiki) {
+			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(text), 0o600))
+		}
+	}
+	for name, c := range map[string]struct {
+		change func(t *testing.T, wk *spacesTestWiki)
+		fails  bool
+	}{
+		"in effect":    {func(_ *testing.T, wk *spacesTestWiki) { wk.Settings().Users["alice"] = &people.User{Name: "alice"} }, false},
+		"in the file":  {config(homeLeftFile("bob", "dana", "alice")), false},
+		"damaged file": {config(homeLeftFile("bob", "dana") + "[user"), true},
+		"no file":      {func(t *testing.T, wk *spacesTestWiki) { mustDo(t, os.Remove(wk.ConfigPath())) }, true},
+		"unreadable file": {func(t *testing.T, wk *spacesTestWiki) {
+			mustDo(t, errors.Join(os.Remove(wk.ConfigPath()), os.Mkdir(wk.ConfigPath(), 0o700)))
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := homeLeftWiki(t, false)
+			c.change(t, wk)
+			var err error
+			said := spacesStderrOf(t, func() { _, err = dropPlaces(wk, "~/alice/home", nil) })
+			if (err != nil) != c.fails || c.fails && !strings.Contains(err.Error(), "whether alice is a user again can't be told") {
+				t.Errorf("%v", err)
+			}
+			if !c.fails && !strings.Contains(said, "alice is a user again") {
+				t.Errorf("the log: %q", said)
+			}
+			if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, homeLeftAll) || wk.WatchesOf("alice").Watch["main/links"] != 1 {
+				t.Errorf("of alice's only %v stayed", left)
+			}
+		})
+	}
+}
+
+// Added again while the deletion waits, a user keeps the files at the start
+// that finishes it.
+func TestAUserAddedWhileTheirHomeGoesKeepsTheirFiles(t *testing.T) {
+	wk := homeLeftWiki(t, false)
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == stepEraseGone {
+			return errDeleteStop
+		}
+		return nil
+	}
+	if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err == nil {
+		t.Fatal("not stopped")
+	}
+	wk.Steps = nil
+	mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana", "alice")), 0o600))
+	said := deleteStart(t, wk)
+	if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, homeLeftAll) || !strings.Contains(said, "is finished") {
+		t.Errorf("only %v stayed: %q", left, said)
+	}
+}
+
+// A file of theirs that can't be removed keeps the deletion open at its
+// stage and stops none of the others; mended, the next start finishes it.
+// One that can't be read holds nothing up: it goes as it is.
+func TestAHomeWhoseUsersFileCantGoWaits(t *testing.T) {
+	wk := homeLeftWiki(t, false)
+	path := wk.WatchPath("alice")
+	mustDo(t, errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "in"), 0o700)))
+	mustDo(t, os.WriteFile(wk.SeenPath("alice"), []byte("{"), 0o600))
+	var err error
+	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+	if err != nil || !strings.Contains(said, `waits, at the stage "gone"`) || !strings.Contains(said, "the watch file of alice") {
+		t.Errorf("%v: %q", err, said)
+	}
+	if left := homeLeftOf(t, wk, "alice"); !slices.Equal(left, []string{"watch"}) {
+		t.Errorf("left: %v", left)
+	}
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageGone {
+		t.Errorf("open: %+v, %v", open, err)
+	}
+	mustDo(t, errors.Join(os.Remove(filepath.Join(path, "in")), os.Remove(path), os.WriteFile(path, []byte("{"), 0o600)))
+	if said := deleteStart(t, wk); !strings.Contains(said, "is finished") || len(homeLeftOf(t, wk, "alice")) > 0 {
+		t.Errorf("mended: %v, %q", homeLeftOf(t, wk, "alice"), said)
+	}
+}

@@ -11,10 +11,12 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // DropSpacePlaces: what every other place keeps of the space key taken out,
-// in all users' files: the step between the stages SpaceStageGone and
+// in all users' files, and with a removed user's home their own files
+// (dropRemovedUsersFiles): the step between the stages SpaceStageGone and
 // SpaceStageClean of its deletion. search is the search's own part
 // (Search.DropSpace), which is above the spaces and so handed in.
 //
@@ -31,8 +33,10 @@ import (
 // (page, ReloadMu, task files, settings, CommitMu): the tasks there are
 // asked for, and a look at the wiki may read the settings again. Taken
 // here, one after the other and none within another but the last changes'
-// two (ForgetSpaceKept): the watches', the pages' caches', the moves', the task mark's, the search's (its indexes',
-// the semantic sync's, the query log's) and the grants' with its file lock.
+// two (ForgetSpaceKept) and those of a removed user's files, within the
+// settings file's: the watches', the looks', the pages' caches', the moves',
+// the task mark's, the search's (its indexes', the semantic sync's, the
+// query log's) and the grants' with its file lock.
 func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, search func(key storage.StoreKey) error) error {
 	if err := sps.CheckHeld(ph, "DropSpacePlaces"); err != nil {
 		return err
@@ -46,6 +50,7 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		oplog.Logf("the space %s is deleted for good, but these folders in .zone/archive/adopted stay, as they may be another space's: %s. Delete them by hand if they were its own", key, strings.Join(left, ", "))
 	}
 	return errors.Join(
+		sps.dropRemovedUsersFiles(ph, key), // first: one of theirs that can't be read holds up nothing below
 		sps.DropSpaceWatches(key),
 		sps.DropSpaceDrafts(ph, key),
 		sps.DropArchiveDocs(key),
@@ -69,4 +74,65 @@ func (sps *Spaces) dropSpaceGrants(key storage.StoreKey) error {
 		return fmt.Errorf("the assistants' connections (grants) can't be read or written: %w", err)
 	}
 	return nil
+}
+
+// dropRemovedUsersFiles: where key is a user's home, what Zonewiki keeps of
+// them by their name alone deleted with it: the drafts they left, what they
+// watch with their mentions and mails, the tasks they have seen. The next
+// user of the name would have it all.
+//
+// Only a removed user's home is deleted, but from its intent on they may be
+// added again, by a command of the host's or the settings file edited too.
+// So it is asked here once more, under the settings file's lock, held until
+// the files are gone: nobody is added between the two. A user of the name,
+// in effect or in the file, keeps everything (said in the log). Where that
+// can't be told nothing goes, and the error keeps the intent.
+func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreKey) error {
+	user, ok := homeUser(sps.Layout(), key)
+	if !ok {
+		return nil
+	}
+	h, err := sps.LockSettings()
+	if err != nil {
+		return fmt.Errorf("whether %s is a user again can't be told: %w", user, err)
+	}
+	defer h.Unlock()
+	switch there, err := sps.userThere(h, user); {
+	case err != nil:
+		return fmt.Errorf("whether %s is a user again can't be told, so their drafts, watches and tasks seen stay: %w", user, err)
+	case there:
+		oplog.Logf("the home of %s is deleted for good, but %s is a user again: the drafts, watches and tasks seen under the name stay, and are theirs", user, user)
+		return nil
+	}
+	return errors.Join(sps.DropUserDrafts(ph, user), sps.DropWatchFile(user), sps.DropSeenFile(user))
+}
+
+// homeUser: whose home the space key is; false for any other space.
+func homeUser(l place.StoreLayout, key storage.StoreKey) (user string, ok bool) {
+	private, ok := strings.CutPrefix(string(key), place.UserMark+"/")
+	if !ok {
+		return "", false
+	}
+	user, _, _ = strings.Cut(private, "/")
+	home, ok := l.PrivateSpaceFolder(user, "")
+	return user, ok && home == string(key)
+}
+
+// userThere: there is a user of the name, by the settings in effect or by
+// the settings file as it is now, whose lock h is. No file is an error, not
+// a wiki without users: whose names it had isn't known.
+func (sps *Spaces) userThere(h *store.SettingsLock, user string) (bool, error) {
+	if sps.Settings().Users[user] != nil {
+		return true, nil
+	}
+	if _, there, err := h.Text(); err != nil {
+		return false, err
+	} else if !there {
+		return false, errors.New("the settings file isn't there")
+	}
+	s, err := store.SettingsIn(sps.Cfg.Data)
+	if err != nil {
+		return false, err
+	}
+	return s.Users[user] != nil, nil
 }

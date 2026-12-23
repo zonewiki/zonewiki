@@ -475,7 +475,7 @@ Where the wiki sends mail, users with a confirmed address can get a link themsel
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
-Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back.
+Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back, with the drafts they left and the pages they watched.
 An admin can [delete them for good](#deleting-a-space-for-good).
 Their open invite or reset link goes too.
 

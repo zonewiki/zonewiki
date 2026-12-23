@@ -58,6 +58,31 @@ func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
 	return err
 }
 
+// DropWatchFile: user's watch file deleted, whatever it holds, one that
+// can't be read too, and what is kept of it in memory with it: a removed
+// user's, whose home is deleted for good. That nobody living has the name
+// is the caller's to know. None there is none; a link in its place goes,
+// never what it leads to. An error: it may be there still, after a crash
+// of the host too.
+func (sh *Shared) DropWatchFile(user string) error {
+	path := sh.WatchPath(user)
+	if path == "" {
+		return fmt.Errorf("%q has no watch file: that is no user's name", user)
+	}
+	sh.WatchStore.Lock()
+	defer sh.WatchStore.Unlock()
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the watch file of %s can't be deleted: %w", user, err)
+	}
+	delete(sh.WatchStore.By, user)
+	delete(sh.WatchStore.unread, user)
+	sh.WatchStore.follows = nil
+	if err := atomicfile.SyncDirs(sh.Cfg.Data, path); err != nil {
+		return fmt.Errorf("the users' watch files can't be synced: %w", err)
+	}
+	return nil
+}
+
 // dropSpaceKeys: the change of a user's watches that takes out what is of
 // the space key; whether there was any.
 func dropSpaceKeys(key storage.StoreKey) func(w *Watched) bool {

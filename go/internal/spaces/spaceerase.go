@@ -8,7 +8,9 @@
 // pack waited for (ClaimSpacePack); ReloadMu, the task files', the
 // settings file's, CommitMu, the pack claimed. Under all of them the space
 // is judged once more, the intent written and the space taken away
-// (eraseHeld); the rest (eraseRest) under the page lock alone.
+// (eraseHeld); the rest (eraseRest) under the page lock alone, which takes
+// the settings file's again for a removed user's own files
+// (dropRemovedUsersFiles).
 //
 // Close and Reopen take the task lock under the settings lock, the other
 // way round. So who takes the task lock under the settings lock holds the

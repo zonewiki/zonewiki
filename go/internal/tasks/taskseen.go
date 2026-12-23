@@ -8,6 +8,9 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -195,6 +198,35 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 	if err != nil {
 		oplog.Logf("tasks: what %s has seen could not be written: %v", user, err)
 	}
+}
+
+// DropSeenFile: user's file of tasks seen deleted, and their looks in memory
+// with it: a removed user's, whose home is deleted for good. That nobody
+// living has the name is the caller's to know. None there is none; a link in
+// its place goes, never what it leads to. An error: it may be there still,
+// after a crash of the host too.
+func (tk *Tasks) DropSeenFile(user string) error {
+	path := tk.SeenPath(user)
+	if path == "" {
+		return fmt.Errorf("%q has no file of tasks seen: that is no user's name", user)
+	}
+	tk.seenWrite.Lock() // no look being written puts the file back
+	defer tk.seenWrite.Unlock()
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the file of tasks %s has seen can't be deleted: %w", user, err)
+	}
+	tk.seenStore.Lock()
+	tk.loadSeen()
+	for id := range tk.seenStore.by[user] {
+		delete(tk.seenStore.byTask[id], user)
+	}
+	delete(tk.seenStore.by, user)
+	tk.seenStore.version[user]++ // never one that counts were kept by
+	tk.seenStore.Unlock()
+	if err := atomicfile.SyncDirs(tk.Cfg.Data, path); err != nil {
+		return fmt.Errorf("the users' files of tasks seen can't be synced: %w", err)
+	}
+	return nil
 }
 
 // canHaveNews: the tasks that can still have news for user: the open ones
