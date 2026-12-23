@@ -435,7 +435,7 @@ func AttrHref(href string, srcset bool) (string, bool) {
 }
 
 // uploadHrefLeft: whether rebaseLinks leaves href, a markdown link's on
-// the page source to target (LinkTarget), as written: a relative link to
+// the page source to target, as written: a relative link to
 // an upload of source's place (ResolveUpload), which TakenText re-points
 // in the move's same pass, or one into an uploads' folder that resolves
 // to none, which stays as written (never rebased through the clamp).

@@ -305,44 +305,6 @@ func HasAnyPrefix(s string, prefixes ...string) bool {
 	return false
 }
 
-// ResolveMdLink: a relative link to a page's file (an href that ends in
-// .md) as a slug, ".." stopping at the top; "" when external or nothing
-// is left. The wiki's one store's answer (place.ResolveHref under
-// place.OneStore), as LinkTarget's.
-func ResolveMdLink(href, source string) string {
-	rel, _ := LinkTarget(href, source)
-	return rel
-}
-
-// ResolveBareLink: a bare relative link (no extension: an href that ends
-// in .md is ResolveMdLink's) as a slug, as ResolveMdLink.
-func ResolveBareLink(href, source string) string {
-	rel, _ := LinkTarget(href, source)
-	return rel
-}
-
-// LinkTarget: the slug a relative markdown link from source leads to ("" when
-// external, "/page/…" too), and whether it names the file (.md). The
-// wiki's one store's answer (place.ResolveHref under place.OneStore).
-func LinkTarget(href, source string) (string, bool) {
-	md := strings.HasSuffix(href, ".md")
-	f, _ := place.FromPage(place.OneStore, source)
-	if rel, form, ok := place.ResolveHref(f, href); ok && form != place.Abs {
-		return rel, md
-	}
-	return "", md
-}
-
-// RelHref: a relative link to target from the folder dir, as a .md link or
-// bare (place.HrefFor under place.OneStore, from a page in dir).
-func RelHref(target, dir string, md bool) string {
-	f, _ := place.FromPage(place.OneStore, dir+"/x")
-	if md {
-		return place.HrefFor(f, target, place.RelMd)
-	}
-	return place.HrefFor(f, target, place.RelBare)
-}
-
 // NotSpace: a character of a link's href in markdown, which ends at a
 // space, a ")" or where a fragment or a query starts.
 const NotSpace = `[^)#?\s\v\pZ\x{85}]`
@@ -354,7 +316,7 @@ var anyMdLinkRE = regexp.MustCompile(`\[(?:[^\]]*)\]\((` + NotSpace + `+)[^)]*\)
 // links to (wikilinks, markdown links), not in code or math, which show
 // them as text (mdtext.MaskCode). Free of which pages are there, so the
 // entry keeps with the page's own stamp (PageMetaEntry): a wikilink is
-// listed under each of its rels (place.TargetRels), a markdown link under
+// listed under each of its rels (place.LinkCandidates), a markdown link under
 // the one its href leads to (place.ResolveHref, "/page/rel" as written).
 // An embed of ks names no page and lists none (Kinds.IsEmbed). The
 // entries are kept in memory alone (MetaCache), none on disk: what this
@@ -364,7 +326,7 @@ func PageLinkTargets(content string, f place.From, ks *embeds.Kinds) map[string]
 	targets := map[string]bool{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(content, -1) {
 		if page, _, _ := mdtext.SplitWikilink(m[1]); page != "" && !ks.IsEmbed(m[0], false) {
-			for _, rel := range place.TargetRels(f, page) {
+			for _, rel := range place.LinkCandidates(f, page) {
 				targets[rel] = true
 			}
 		}

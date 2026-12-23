@@ -18,7 +18,7 @@ import (
 
 // ResolveUploadIn: the file of p's uploads that href, a link's target on the
 // page kept at pageRel (its path in the wiki as the layout l keeps it,
-// "spaces/dev/recipes/soup.md"; under SpaceStores a main page's is main/…)
+// "dev/recipes/soup.md", a main page's "main/…")
 // whose place is p, reaches: ok only where href, walked from the page's
 // folder, ends in p's own uploads' folder (UploadRel(p, name)) with name
 // one an upload can have (UploadNamed). The wiki's guide's links reach the
@@ -39,8 +39,7 @@ import (
 // empty part, a control character, a part that is "." or ".." only once
 // decoded ("%2E%2E"), an encoded "/"; a page not in p's folder, no one's
 // and a task's place. The file's name comes from the walk, never from a
-// string compared with pageRel, so a page's path in another case
-// ("Spaces/Dev/x.md", as PlaceOf folds it) resolves as its place's.
+// string compared with pageRel.
 func ResolveUploadIn(l place.StoreLayout, p place.Place, pageRel, href string) (name string, ok bool) {
 	inside, ok := pageInPlace(l, p, pageRel)
 	if !ok {
@@ -113,9 +112,8 @@ func UploadHref(l place.StoreLayout, p place.Place, pageRel, name string) (strin
 }
 
 // pageInPlace: the folders of the page kept at pageRel below the top of
-// p's folder under the layout l, the one its uploads' folder is in (the
-// wiki's top for everyone's and the guide's under OneStore, main under
-// SpaceStores); ok false where pageRel is no page's clean path, isn't in
+// p's folder under the layout l, the one its uploads' folder is in (main's
+// for everyone's and the guide's); ok false where pageRel is no page's clean path, isn't in
 // that folder, or p keeps no uploads a page may link to (no one's; a
 // task's, where no page is).
 func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, bool) {
@@ -131,26 +129,16 @@ func pageInPlace(l place.StoreLayout, p place.Place, pageRel string) ([]string, 
 	uploads, ok := l.Uploads(p)
 	top, isFolder := strings.CutSuffix("/"+uploads, "/_assets")
 	top = strings.TrimPrefix(top, "/")
-	switch {
-	case !ok || !isFolder:
+	if !ok || !isFolder {
 		return nil, false
-	case top == "":
-		// the main space at the wiki's top (OneStore): no page of its is
-		// in spaces/ (PlaceOf): a page below a first folder that, folded,
-		// makes a path in it a made space's
-		if len(dirs) > 0 && l.InSpaceFolder(place.FoldName(dirs[0])+"/x") {
-			return nil, false
-		}
-		return dirs, true
 	}
 	return belowTop(l, top, pageRel, dirs)
 }
 
 // belowTop: dirs, the folders of the page at pageRel, below the place's
-// folder top (not ""); false where the page is not below it or in no
+// folder top; false where the page is not below it or in no
 // store the layout reads (StoreOf: under SpaceStores a store's name only
-// as spelled, so MAIN/x or Dev/x is in none). The folders are compared
-// folded, as PlaceOf reads them under OneStore.
+// as spelled, so MAIN/x or Dev/x is in none).
 func belowTop(l place.StoreLayout, top, pageRel string, dirs []string) ([]string, bool) {
 	topParts := strings.Split(top, "/")
 	if _, _, ok := place.StoreOf(l, pageRel); !ok || len(dirs) < len(topParts) {

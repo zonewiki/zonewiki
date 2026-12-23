@@ -615,7 +615,7 @@ func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // less than its user sees (Narrowed) names only a folder it reaches: what
 // a user watches is theirs, one file for all their connections, so a watch
 // of a place it wasn't given would be a change to what it wasn't let into.
-// A folder no one's (spaces, spaces/~ under OneStore) is no folder to
+// A folder no one's (spaces, spaces/~) is no folder to
 // watch; one kept from before is still listed, and taken away by
 // news.UnwatchKey.
 func (sh *Shared) WatchesFolder(user access.Asker, folder string) bool {

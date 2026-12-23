@@ -24,24 +24,16 @@ func (linkTargetsEmbedsKind) ForReaders() bool                          { return
 func (linkTargetsEmbedsKind) Inline() bool                              { return false }
 
 // An embed of the kinds names no page, so a page's targets hold no rel of
-// it, under either layout. A link that only looks like one
+// it. A link that only looks like one
 // ([[task:abc]], [[ Tasks: …]], [[TASK: d]]) renders as a link, and is
 // listed.
 func TestPageLinkTargetsLeaveTaskEmbeds(t *testing.T) {
 	t.Parallel()
 	ks := embeds.Of(linkTargetsEmbedsKind{tasksyntax.TasksRE}, linkTargetsEmbedsKind{tasksyntax.TaskRefRE})
 	text := "[[tasks: list=todo]] [[task:abcd1234]] [[task:abc]] [[ Tasks: x |y]] [[TASK: d]] [[plan]]"
-	for _, c := range []struct {
-		layout place.StoreLayout
-		page   string
-		want   []string
-	}{
-		{place.OneStore, "notes/p", []string{"plan", "task-abc", "task-d", "tasks-x"}},
-		{place.SpaceStores, "dev/p", []string{"dev/TASK: d", "dev/Tasks: x", "dev/plan", "dev/task-abc", "dev/task-d", "dev/task:abc", "dev/tasks-x"}},
-	} {
-		f, _ := place.FromPage(c.layout, c.page)
-		if got := slices.Sorted(maps.Keys(PageLinkTargets(text, f, ks))); !slices.Equal(got, c.want) {
-			t.Errorf("from %s: %q; want %q", c.page, got, c.want)
-		}
+	want := []string{"dev/TASK: d", "dev/Tasks: x", "dev/plan", "dev/task-abc", "dev/task-d", "dev/task:abc", "dev/tasks-x"}
+	f, _ := place.FromPage(place.SpaceStores, "dev/p")
+	if got := slices.Sorted(maps.Keys(PageLinkTargets(text, f, ks))); !slices.Equal(got, want) {
+		t.Errorf("from dev/p: %q; want %q", got, want)
 	}
 }

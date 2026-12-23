@@ -727,7 +727,7 @@ const MaxSameName = 5
 // to slug. A link from the wiki's top ([[/idea]]) is to that page on
 // purpose, and stays (mdtext.TopLink). Links resolve from on and are written from it (LinksFrom,
 // RewritePageLinks); a link's words are kept where it names slug as a
-// page's target does (place.TargetRels). An embed names no page and stays
+// page's target does (place.LinkCandidates). An embed names no page and stays
 // (Kinds.IsEmbed).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
 	return pg.pointUnmaskedOp(ph, user, on, slug, target, maskedTop)

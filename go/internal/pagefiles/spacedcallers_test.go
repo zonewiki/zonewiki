@@ -9,8 +9,7 @@ import (
 	"zonewiki/internal/place"
 )
 
-// R7f: the uploads' rels and links read under SpaceStores, the OneStore
-// answers unchanged beside them.
+// R7f: the uploads' rels and links read under SpaceStores.
 
 func TestSpacedCallersUploadRel(t *testing.T) {
 	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
@@ -74,14 +73,6 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 		if href, ok := UploadHref(place.SpaceStores, c.p, c.pageRel, "x.png"); ok != c.ok || ok && href != "_assets/x.png" {
 			t.Errorf("SpaceStores: UploadHref(%v, %q) = %q, %v; want ok %v", c.p, c.pageRel, href, ok, c.ok)
 		}
-	}
-	// OneStore unchanged: the top is the main space's folder.
-	if name, ok := ResolveUploadIn(place.OneStore, place.Everyone(), "a", "_assets/x.png"); !ok || name != "x.png" {
-		t.Errorf("OneStore: a main page's upload: %q, %v", name, ok)
-	}
-	// OneStore folds a space's folder, as PlaceOf does.
-	if href, ok := UploadHref(place.OneStore, dev, "Spaces/DEV/a", "x.png"); !ok || href != "_assets/x.png" {
-		t.Errorf("OneStore: a folded space folder's upload href: %q, %v", href, ok)
 	}
 	if got := PageUploadURLIn(place.SpaceStores, dev, "dev/sub/a", "x.png"); got != "../_assets/x.png" {
 		t.Errorf("SpaceStores: PageUploadURLIn = %q", got)

@@ -461,8 +461,7 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // a commit lands in one store; on git's SpaceStores a store per space,
 // on SQLite the one store for every space, so one commit there may hold
 // drafts of several spaces, naming no rel, and the doors that show it
-// say each reader its part: pages' CommitSaid, as under format 1-3's
-// OneStore), as "Save <what>". Returns how many were; a
+// say each reader its part: pages' CommitSaid), as "Save <what>". Returns how many were; a
 // commit that fails stops the write, and so does a git that can't say
 // which are pending or who wrote them: the write's own commit would take
 // their text as its author's. Only the spaces paths lie in are asked
@@ -518,8 +517,8 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 
 // partsOf: the parts of the wiki the files at paths are kept in, whole:
 // each one's space's folder (PartOf), for what is asked of the files a
-// write writes and of no other space. Under OneStore the whole wiki; no
-// file, or none in a space, the zero Scope.
+// write writes and of no other space. No file, or none in a space, the
+// zero Scope.
 func (sh *Shared) partsOf(paths []string) storage.Scope {
 	parts := map[string]bool{}
 	for _, p := range paths {
@@ -527,15 +526,12 @@ func (sh *Shared) partsOf(paths []string) storage.Scope {
 			parts[part] = true
 		}
 	}
-	if parts[""] {
-		return storage.Whole()
-	}
 	return storage.Under(slices.Sorted(maps.Keys(parts))...)
 }
 
 // PartOf: the folder of the part of the wiki (access's EveryPart) the file
-// at path is kept in, its space's on every store; "" under OneStore, whose
-// wiki is one part; false outside the wiki, or for a file in no space.
+// at path is kept in, its space's on every store; false outside the wiki,
+// or for a file in no space.
 func (sh *Shared) PartOf(path string) (string, bool) {
 	rel, ok := sh.WikiRel(path)
 	if !ok {

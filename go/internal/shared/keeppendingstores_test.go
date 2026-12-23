@@ -15,7 +15,7 @@ import (
 )
 
 // 4g0: KeepPendingPages commits per store, one commit per author per
-// store; under OneStore as before.
+// store.
 
 // keepPendingStoresWiki: a wiki with git, its pages committed, split on
 // SpaceStores (main, dev) where split; skipped without git or where the

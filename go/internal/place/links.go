@@ -1,7 +1,7 @@
 // Links resolved and written under the layout of the time: a wikilink's
 // page, a markdown link's href, from the text they are written in
 // (design-6b). Under OneStore every answer is the one the wiki gave
-// before (pagefiles.LinkTarget and RelHref for an href); under
+// before; under
 // SpaceStores a link is its space's: a bare one in the text's own space,
 // a "/"-led one in the space it names first.
 
@@ -253,9 +253,8 @@ const (
 // it is written. It only resolves: which hrefs a caller leaves alone (a
 // folder, a file of another extension, Zonewiki's own _folders) stays the
 // caller's. False for an external href (a scheme, "//", "/" but
-// "/page/", an anchor) and where nothing is left. Under OneStore
-// pagefiles.LinkTarget's answer ("..": clamped at the top) or the rel
-// after "/page/" as written; under SpaceStores a relative href is in f's
+// "/page/", an anchor) and where nothing is left. Under OneStore ".."
+// is clamped at the top and the rel after "/page/" is taken as written; under SpaceStores a relative href is in f's
 // space, ".." above its top refused, and "/page/" must name a space.
 func ResolveHref(f From, href string) (rel string, form HrefForm, ok bool) {
 	if !f.set {
@@ -423,7 +422,7 @@ func LinkFor(f From, written, rel string) string {
 }
 
 // HrefFor: a markdown link's href to rel from f in the form asked: a
-// relative one from f's folder (pagefiles.RelHref's), or "/page/rel".
+// relative one from f's folder (relPath's), or "/page/rel".
 // Under SpaceStores a relative form only to a rel of f's own space, else
 // "/page/rel". "" where f or rel is no one's.
 func HrefFor(f From, rel string, form HrefForm) string {
@@ -521,7 +520,7 @@ func hasAnyPrefix(s string, prefixes ...string) bool {
 }
 
 // relPath: target relative to the folder start, as filepath.Rel spells it
-// on a system of "/" (pagefiles.RelPath, whose answers RelHref gave), or
+// on a system of "/" (pagefiles.RelPath), or
 // target where it can't be.
 func relPath(target, start string) string {
 	if start == "" {

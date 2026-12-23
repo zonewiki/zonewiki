@@ -185,15 +185,17 @@ func TestReformatTaskAssetsToUploadsTasks(t *testing.T) {
 }
 
 // A relative link to an upload stays as written, and opens the same file
-// from the page's new place as from its old one (ResolveUploadIn under
-// each layout): one that would leave its space resolves under neither.
+// from the page's new place (ResolveUploadIn) as it did from its old one:
+// one that would leave its space resolves from neither.
 func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
-	cases := [][2]string{
-		{"idea.md", "_assets/m.png"}, {"projects/plan.md", "../_assets/m.png"},
-		{"spaces/dev/idea.md", "_assets/d.png"}, {"spaces/dev/notes/a.md", "../_assets/My%20Deck.pdf"},
-		{"spaces/~/alice/todo.md", "_assets/a.png"}, {"spaces/~/alice/journal/day.md", "_assets/j.png"},
-		{"spaces/dev/idea.md", "../../_assets/m.png"}, {"spaces/~/alice/journal/day.md", "../_assets/a.png"},
+	// each: the page, the link, and the upload it opened from the page's old
+	// place ("" where it opened none)
+	cases := [][3]string{
+		{"idea.md", "_assets/m.png", "m.png"}, {"projects/plan.md", "../_assets/m.png", "m.png"},
+		{"spaces/dev/idea.md", "_assets/d.png", "d.png"}, {"spaces/dev/notes/a.md", "../_assets/My%20Deck.pdf", "My Deck.pdf"},
+		{"spaces/~/alice/todo.md", "_assets/a.png", "a.png"}, {"spaces/~/alice/journal/day.md", "_assets/j.png", "j.png"},
+		{"spaces/dev/idea.md", "../../_assets/m.png", ""}, {"spaces/~/alice/journal/day.md", "../_assets/a.png", ""},
 	}
 	for _, c := range cases {
 		text := "![x](" + c[1] + ") <img src=\"" + c[1] + "\">"
@@ -201,12 +203,10 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 			t.Errorf("%s: %q became %q %+v", c[0], text, got, rep)
 		}
 		sp, _ := pl.spaceOf(c[0])
-		oldPlace := sp.Place
-		oldName, oldOK := pagefiles.ResolveUploadIn(place.OneStore, oldPlace, c[0], c[1])
 		newRel, _ := pl.Moved(c[0])
-		newName, newOK := pagefiles.ResolveUploadIn(place.SpaceStores, pl.renamed(oldPlace), newRel, c[1])
-		if oldOK != newOK || oldName != newName {
-			t.Errorf("%s: %q opens %q (%v) before, %q (%v) after", c[0], c[1], oldName, oldOK, newName, newOK)
+		name, ok := pagefiles.ResolveUploadIn(place.SpaceStores, pl.renamed(sp.Place), newRel, c[1])
+		if ok != (c[2] != "") || name != c[2] {
+			t.Errorf("%s: %q opened %q before, %q (%v) after", c[0], c[1], c[2], name, ok)
 		}
 	}
 }

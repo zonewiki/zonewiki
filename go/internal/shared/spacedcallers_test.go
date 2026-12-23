@@ -14,7 +14,7 @@ import (
 )
 
 // R7f: the uploads and task files' folders as the wiki's layout keeps
-// them, the OneStore answers unchanged beside them.
+// them.
 
 // spacedCallersShared: a test wiki on SpaceStores (main, dev), with files
 // written at their rels below Data.
