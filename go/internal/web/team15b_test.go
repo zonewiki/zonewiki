@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestTeam15bVisitorGetsNoPeople(t *testing.T) {
 			t.Errorf("%q is told the names: %s", who, got)
 		}
 	}
-	if got := sv.tasksInitial(&shared.Req{User: asker.User("alice")}); !strings.Contains(got, `"bob"`) {
+	if got := sv.tasksInitial(sv.newReq(withUser(httptest.NewRequest("GET", "/tasks", nil), "alice"))); !strings.Contains(got, `"bob"`) {
 		t.Errorf("alice isn't told who can be assigned: %s", got)
 	}
 }

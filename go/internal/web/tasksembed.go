@@ -910,13 +910,16 @@ func (sv *Server) assignablePeople(r *http.Request) map[string]any {
 }
 
 // peopleToAssign: assignablePeople of a request in sharing mode or not,
-// by user.
+// by user: those a text on no page can name (MentionableOn), nobody
+// for who can't sign in (any more).
 func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any {
 	out := map[string]any{"users": []string{}, "me": user.Name}
 	if sharing {
 		return out
 	}
-	out["users"] = sv.wk.Store.Settings().AssignableUsers()
+	if names := sv.wk.News.MentionableOn(user, "", true); names != nil {
+		out["users"] = names
+	}
 	if writers := sv.wk.Access.WritersSaid(user); len(writers) > 0 {
 		out["writers"] = writers // only where some read alone
 	}

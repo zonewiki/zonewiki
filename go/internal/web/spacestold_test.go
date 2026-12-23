@@ -55,3 +55,15 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 		t.Errorf("bob is told of dev's list: %q, %q", c.SpaceTitle, c.Members)
 	}
 }
+
+// Who can't sign in any more gets no names a task can be given to.
+func TestAGoneUserIsGivenNoNamesToAssign(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice", "bob")
+	sv := web(wk)
+	for who, want := range map[string][]string{"alice": {"alice", "bob"}, "gone": {}} {
+		if got := sv.peopleToAssign(false, access.AsUser(who))["users"]; !slices.Equal(got.([]string), want) {
+			t.Errorf("%s is given %q, want %q", who, got, want)
+		}
+	}
+}

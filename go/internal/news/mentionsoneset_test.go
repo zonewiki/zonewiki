@@ -39,3 +39,30 @@ func TestWhoAPageCanNameIsOfOneSet(t *testing.T) {
 		t.Errorf("under the settings before, bob can tell %q, %+v", names, groups)
 	}
 }
+
+// Who can't sign in any more is told no names, on no page neither: a
+// request held across the end of their account doesn't say who came after.
+func TestAGoneUserIsToldNoNames(t *testing.T) {
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := newsConfig(t, user("alice", "")+user("bob", ""))
+	before, bob := wk.Settings(), access.AsUser("bob")
+	bob.Since = before
+	if names := wk.MentionableOn(bob, "", true); !slices.Equal(names, []string{"alice", "bob"}) {
+		t.Fatalf("before, bob is told %q", names)
+	}
+	for how, bobs := range map[string]string{"removed": "", "disabled": user("bob", "disabled = yes\n")} {
+		after, err := newsZoneSettings(t, user("alice", "")+user("frank", "")+bobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wk.Current.Store(after.WithSpaceBook(before.Spaces()))
+		if names := wk.MentionableOn(bob, "", true); len(names) != 0 {
+			t.Errorf("%s, bob is told %q", how, names)
+		}
+		if names := wk.MentionableOn(access.AsUser("alice"), "", false); !slices.Contains(names, "frank") {
+			t.Errorf("%s: alice is told %q, without frank", how, names)
+		}
+	}
+}

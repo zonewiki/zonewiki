@@ -371,12 +371,13 @@ func (nw *News) MentionChips(rq *shared.Req, slug string) func(name string) (chi
 // are told, as user may know them: who sees the page and can be told, on
 // no page ("") who a task can be given to. Nobody for a page user doesn't
 // see. With self, user's own name too (it is shown as a chip; naming
-// oneself tells nobody). Who sees the page and its people are of one set of
+// oneself tells nobody). Nobody for who can't sign in (any more:
+// AccountGone). Who sees the page and its people are of one set of
 // settings, that user is asked under (SettingsUnder).
 func (nw *News) MentionableOn(user access.Asker, slug string, self bool) []string {
 	s, p := nw.SettingsUnder(user), nw.PlaceOf(slug)
 	user.Under = s
-	if user.Name == "" || user.Name == store.Visitor {
+	if user.Name == "" || user.Name == store.Visitor || access.AccountGone(s, user.Name) {
 		return nil
 	}
 	var names []string
