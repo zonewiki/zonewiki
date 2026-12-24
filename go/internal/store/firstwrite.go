@@ -445,7 +445,9 @@ func (st *Store) newTemp(prefix string) (string, error) {
 // placeMade: the store m made in tmp put in place (putInPlace) and into the
 // table (keyMade) under one hold of the settings lock shared
 // (ShareSettings) and of scanMu, once asked under them whether it may be
-// made still (mayMake). A scan so sees the store wholly before, on no list,
+// made still (mayMake). One store at a time (placing, taken first): the
+// shared holds of several would overlap for a whole round, and a change of
+// the settings file, which wants the lock alone, wait for its end. A scan so sees the store wholly before, on no list,
 // or wholly after, in the table: it neither says that one is lost nor that
 // it found one, nor gives up as the table changed (scanTries). A deletion
 // for good holds the settings lock alone, so it comes wholly before, and
@@ -454,6 +456,8 @@ func (st *Store) newTemp(prefix string) (string, error) {
 // adopt was cut off with is on the list, which putInPlace refuses.
 func (st *Store) placeMade(m RepoMade, tmp string, l Landing) error {
 	key := storage.StoreKey(m.Key)
+	st.placing.Lock()
+	defer st.placing.Unlock()
 	unlock, err := st.ShareSettings()
 	if err == nil {
 		defer unlock()
@@ -588,9 +592,8 @@ func (st *Store) placeFree(m RepoMade) error {
 	return nil
 }
 
-// keyMade: the store key into the table (its keys A–Z), one that can be
-// opened whatever was said of it before, where the settings in effect list
-// it still (toMake, asked under the table's lock: a user removed before is
+// keyMade: the store key into the table (its keys A–Z), where the settings
+// in effect list it still (toMake, asked under the table's lock: a user removed before is
 // refused, their key left out). The caller holds scanMu (placeMade). The
 // pages opened before have it from their next call on, so the landing that
 // made the store lands in it (lander).
@@ -606,6 +609,5 @@ func (st *Store) keyMade(key storage.StoreKey) error {
 		slices.Sort(keys)
 	}
 	st.putKeysLocked(keys)
-	st.setUnopenableLocked(key, nil)
 	return nil
 }

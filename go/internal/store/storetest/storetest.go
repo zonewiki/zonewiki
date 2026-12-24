@@ -51,9 +51,9 @@ func StartUnmade(t testing.TB, st *store.Store, s *store.Settings) {
 // not made yet again, for a test that needs a listed space without a
 // repository: their folders gone, with a user's that is left empty, and
 // their lines on the list of the repositories, the stores read again. The
-// next change of the users or spaces makes them, as a server does. Fails
-// the test where one holds a page or isn't there; nothing where the wiki
-// is kept whole.
+// next change of the users or spaces makes them, as a server does, and so
+// does GitOn. Fails the test where one holds more than its .git and
+// .gitignore or isn't there; nothing where the wiki is kept whole.
 func Unmade(t testing.TB, st *store.Store, keys ...string) {
 	t.Helper()
 	if KeptWhole() {
@@ -71,11 +71,7 @@ func Unmade(t testing.TB, st *store.Store, keys ...string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		git, err := history.HasGitDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if own := map[bool]int{false: 1, true: 2}[git]; len(holds) > own { // its .gitignore, and git's folder
+		if slices.ContainsFunc(holds, func(e os.DirEntry) bool { return e.Name() != ".git" && e.Name() != ".gitignore" }) {
 			t.Fatalf("Unmade: %s holds more than a new repository: %v", key, holds)
 		}
 		if err := os.RemoveAll(dir); err != nil {

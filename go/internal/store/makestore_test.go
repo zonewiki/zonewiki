@@ -437,6 +437,82 @@ func TestAHomeThatFailsHoldsNoOtherBack(t *testing.T) {
 	firstWriteTmpEmpty(t, st)
 }
 
+// makerMany: a makerStore with n more spaces, in effect, none made.
+func makerMany(t *testing.T, n int) *Store {
+	t.Helper()
+	st := makerStore(t)
+	for i := range n {
+		makerFile(t, st, fmt.Sprintf("s%03d", i), "title = S\n")
+	}
+	makerTake(st)
+	return st
+}
+
+// A round in which nothing can be made ends after makeFailures (each of the
+// others side by side may fail once more), one line of the log saying how
+// many it left; the next one makes all once they can be. Failures with a
+// store made between them, more than makeFailures in all, end none.
+func TestARoundThatMakesNothingEnds(t *testing.T) {
+	st := makerMany(t, 30)
+	var tries atomic.Int64
+	fails := func(int64) bool { return true }
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore && fails(tries.Add(1)) {
+			return errors.New("no disk")
+		}
+		return nil
+	}
+	log := finishStderr(t, st.KeepStoresMade)
+	n, all := int(tries.Load()), len(makerAll)+30
+	if n < makeFailures || n >= makeFailures+makeSideBySide || strings.Count(log, "no disk") != n {
+		t.Errorf("tried %d, want %d or up to %d more; log %s", n, makeFailures, makeSideBySide-1, log)
+	}
+	if !strings.Contains(log, fmt.Sprintf("so %d more aren't tried now", all-n)) || strings.Count(log, "aren't tried now") != 1 {
+		t.Errorf("tried %d of %d, log %s", n, all, log)
+	}
+	tries.Store(0)
+	fails = func(try int64) bool { return try%2 == 0 }
+	log = finishStderr(t, st.MakeStores)
+	if n := strings.Count(log, "no disk"); int(tries.Load()) != all || n != all/2 || strings.Contains(log, "aren't tried now") {
+		t.Errorf("every other one fails: tried %d of %d, %d failed; log %s", tries.Load(), all, n, log)
+	}
+	st.Steps = nil
+	st.MakeStores()
+	if keys := makerMadeKeys(st); len(keys) != all {
+		t.Errorf("made %d of %d in the end", len(keys), all)
+	}
+}
+
+// A change of the settings file, which wants their lock alone, has its turn
+// while a round goes on: the holds of the stores placed don't overlap.
+func TestAChangeOfTheSettingsHasItsTurnInARound(t *testing.T) {
+	st := makerMany(t, 120)
+	placing := make(chan bool)
+	var once sync.Once
+	var placed atomic.Int64
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepListStore { // under the settings lock
+			once.Do(func() { close(placing) })
+			placed.Add(1)
+			time.Sleep(2 * time.Millisecond) // the other makers have theirs ready meanwhile
+		}
+		return nil
+	}
+	round := make(chan bool)
+	go func() { defer close(round); st.KeepStoresMade() }()
+	<-placing
+	h, err := st.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := placed.Load()
+	h.Unlock()
+	<-round
+	if all := int64(len(makerAll) + 120); at >= all || placed.Load() != all {
+		t.Errorf("the settings lock had after %d of %d stores placed", at, placed.Load())
+	}
+}
+
 // Nobody waits for the round of others: while one round is held, a second
 // change's makes the space it brings and returns, and who asks for one key
 // has that one.

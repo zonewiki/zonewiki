@@ -10,7 +10,8 @@
 // Locks: a caller may hold the page lock, never ReloadMu, the task files',
 // the settings file's or CommitMu. The maker holds none over a round; of
 // one store it holds, in this order, its making lock, the settings lock
-// shared, then scanMu from before the list's line to the table (placeMade).
+// shared, then scanMu from before the list's line to the table (placeMade);
+// placing is held around the last two.
 
 package store
 
@@ -19,7 +20,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -27,6 +27,12 @@ import (
 
 // makeSideBySide: how many stores a round makes at once (MakeStores).
 const makeSideBySide = 4
+
+// makeFailures: after how many failures in a row, no store made between
+// them, a round ends (MakeStores): a full disk or a git that hangs fails
+// for every store, and each change of the users or spaces would wait for
+// hundreds of tries.
+const makeFailures = 10
 
 // errNotToMake: why a store isn't made: the settings in effect list no
 // space of the key that has a folder (storeToMake).
@@ -57,30 +63,52 @@ func (st *Store) MakeStore(key storage.StoreKey) {
 // MakeStores: every store the settings list and the table lacks made
 // (takeRound), up to makeSideBySide at once, not those another round is
 // making already, so that nobody waits for the round of others. Each is
-// tried once, whatever became of the ones before: one that fails is said in
-// the log, and tried again at the next change that takes effect and at the
-// next start. A space that ended meanwhile is passed over. Nothing before
-// KeepStoresMade.
+// tried once: one that fails is said in the log, holds no other back, and is
+// tried again at the next change that takes effect and at the next start;
+// makeFailures in a row end the round, the log saying how many it left. A
+// space that ended meanwhile is passed over. Nothing before KeepStoresMade.
 func (st *Store) MakeStores() {
 	if !st.makes.Load() {
 		return
 	}
 	keys := st.takeRound()
 	defer st.endRound(keys)
-	var taken atomic.Int64
+	var mu sync.Mutex // over the two counts
+	tried, failed := 0, 0
+	next := func() (key storage.StoreKey, ok bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if tried == len(keys) || failed >= makeFailures {
+			return "", false
+		}
+		tried++
+		return keys[tried-1], true
+	}
 	var wg sync.WaitGroup
 	for range min(makeSideBySide, len(keys)) {
 		wg.Go(func() {
-			for n := taken.Add(1); n <= int64(len(keys)); n = taken.Add(1) {
-				key := keys[n-1]
+			for key, ok := next(); ok; key, ok = next() {
 				err := st.makeStore(key, Landing{})
-				if err != nil && !errors.Is(err, errNotToMake) && !errors.Is(err, storage.ErrSpaceErasing) { // those two: ended meanwhile
+				if errors.Is(err, errNotToMake) || errors.Is(err, storage.ErrSpaceErasing) {
+					continue // ended meanwhile
+				}
+				mu.Lock()
+				failed++
+				if err == nil {
+					failed = 0
+				}
+				mu.Unlock()
+				if err != nil {
 					oplog.Logf("the repository of %s isn't made; the next change of the users or spaces and the next start try again: %v", key, err)
 				}
 			}
 		})
 	}
 	wg.Wait()
+	if left := len(keys) - tried; left > 0 {
+		oplog.Logf("%d repositories in a row couldn't be made, so %d more aren't tried now; the next change of the users or spaces "+
+			"and the next start try them again", failed, left)
+	}
 }
 
 // takeRound: the stores a round makes, noted as being made until endRound:

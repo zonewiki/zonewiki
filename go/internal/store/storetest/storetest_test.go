@@ -133,9 +133,18 @@ func TestStoresAreMadeOrNotAsATestSays(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "~", "bob", "home", "a.md"), []byte("# A\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if said := storetestFails(t, func(tb testing.TB) { Unmade(tb, st, "~/bob/home") }); !strings.Contains(said, "more than a new repository") {
-		t.Errorf("Unmade of a home with a page: %q", said)
+	refused := func(what string) {
+		t.Helper()
+		if said := storetestFails(t, func(tb testing.TB) { Unmade(tb, st, "~/bob/home") }); !strings.Contains(said, "more than a new repository") {
+			t.Errorf("Unmade of a home with %s: %q", what, said)
+		}
 	}
+	refused("a page")
+	ignore := filepath.Join(st.Cfg.Data, "~", "bob", "home", ".gitignore")
+	if err := os.Rename(ignore, filepath.Join(t.TempDir(), "ignore")); err != nil {
+		t.Fatal(err)
+	}
+	refused("a page in its .gitignore's stead")
 	holds("a page there", "main", "~/alice/home", "~/bob/home", "~/carol/home")
 }
 

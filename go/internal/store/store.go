@@ -88,6 +88,10 @@ type Store struct {
 		keys map[storage.StoreKey]bool
 	}
 
+	// placing: one store put in place at a time (placeMade), taken before
+	// the settings lock.
+	placing sync.Mutex
+
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
 	// A store made goes on the list, in place and into the table under one
