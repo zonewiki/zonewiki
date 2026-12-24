@@ -29,7 +29,7 @@ func syncNamesFailing(t *testing.T, fails func(path string) bool) {
 // and a join no pack: a power cut could lose the new pack's name. Once it
 // can be, they go. With ZONE_SYNC off it isn't synced.
 func TestPacksUnsyncedRemoveNothing(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	st.Cfg.Sync = true
 	r := st.repoOf("dev")
 	write := func(text string) {
@@ -77,7 +77,7 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 // files (HEAD, config), which git doesn't sync, and every folder of it. One
 // that can't be synced is never put in place, and the next making makes it.
 func TestMakeStoreSyncsTheRepositoryBeforeItsRename(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	st.Cfg.Sync = true
 	place := filepath.Join(st.Cfg.Data, "plans")
 	broken := true
@@ -94,7 +94,7 @@ func TestMakeStoreSyncsTheRepositoryBeforeItsRename(t *testing.T) {
 	if _, err := os.Lstat(place); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("plans: %v, want nothing there", err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	broken, early = false, nil
 	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)

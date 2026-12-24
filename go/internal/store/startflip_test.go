@@ -20,7 +20,7 @@ import (
 // list (placeMade), so the scan reads once and gives up nothing: the
 // removed space's key goes, the made one comes.
 func TestAStoreMadeWaitsForAScan(t *testing.T) {
-	st := firstWriteStore(t, true, "main/.git", "dev/.git")
+	st := scannedStore(t, true, "main/.git", "dev/.git")
 	if !slices.Contains(takeFolderKeys(st), "dev") {
 		t.Fatal("dev no key before it ended")
 	}
@@ -64,7 +64,7 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 // the scan (gen): it reads again, and the found
 // repository is set up and said in the log once, not on each read.
 func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
-	st := firstWriteStore(t, true, "main/.git", "dev/.git")
+	st := scannedStore(t, true, "main/.git", "dev/.git")
 	qa := filepath.Join(st.Cfg.Data, "qa")
 	startFolderGitInit(t, qa)
 	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: "qa", How: RepoByFormat}); err != nil {
@@ -410,7 +410,7 @@ func startNewWikiCompletes(t *testing.T, st *Store) {
 	if kind, err := st.StartKind(); kind != NotNamed || err != nil {
 		t.Errorf("StartKind %v, %v; want NotNamed", kind, err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // A named wiki in format 4 without main/ lost it (it was named only once

@@ -181,7 +181,7 @@ func unnamedStopFinished(t *testing.T, at string, git, init, users bool) {
 		if m := reposListOf(t, next)["main"]; m.How != repoByStart || (m.Sha != "") != git || !slices.Contains(takeFolderKeys(next), "main") {
 			t.Errorf("%s: %s: main listed %+v, keys %v", what, start, m, takeFolderKeys(next))
 		}
-		firstWriteTmpEmpty(t, next)
+		tmpEmpty(t, next)
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 // reads and a write in it are refused, and the other stores answer; back
 // in its place it answers again, also where the stores were read meanwhile.
 func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	for _, key := range []string{"dev", "~/alice/journal"} {
 		if _, err := madeLand(t, st, key+"/p.md", "# kept\n"); err != nil {
 			t.Fatal(err)
@@ -44,7 +44,7 @@ func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 		storeWayRefused(t, what+", the whole's", err)
 		_, _, err = pages.Read(t.Context(), "dev/p")
 		storeWayRefused(t, what+", a read", err)
-		_, err = firstWriteLand(t, st, "dev/new.md", "# New\n")
+		_, err = landText(t, st, "dev/new.md", "# New\n")
 		storeWayRefused(t, what+", a write", err)
 		if n, err := list(storage.Under("~/alice/journal")); n != 1 || err != nil {
 			t.Errorf("%s: alice's journal has %d pages, %v", what, n, err)
@@ -76,7 +76,7 @@ func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 // list of those Zonewiki made, or behind a link, opens nothing.
 func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
 	for _, what := range []string{"off the list", "behind a link"} {
-		st := firstWriteStore(t, true)
+		st := scannedStore(t, true)
 		if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
 // A store's folder that lost its .git and can't be listed is said so: an
 // error, not a store without pages.
 func TestAStoreWhoseFolderCantBeLookedAt(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestAStoreWhoseFolderCantBeLookedAt(t *testing.T) {
 // repository is, isn't looked for by a scan at each call: the log says
 // nothing more.
 func TestAStoreBehindALinkIsntScannedForEachCall(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}

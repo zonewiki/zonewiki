@@ -27,7 +27,7 @@ func notMadeNothing(t *testing.T, st *Store, what, head string) {
 		}
 	}
 	if st.Cfg.Caps.History {
-		if got := firstWriteGit(t, st, "dev", "rev-parse", "HEAD"); got != head {
+		if got := storeGit(t, st, "dev", "rev-parse", "HEAD"); got != head {
 			t.Errorf("%s: dev has a new commit", what)
 		}
 	}
@@ -37,7 +37,7 @@ func notMadeNothing(t *testing.T, st *Store, what, head string) {
 	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil && !errors.Is(err, fs.ErrNotExist) || len(es) > 0 {
 		t.Errorf("%s: open sequences %v (%v)", what, es, err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // notMadeSaid: err is ErrNotMade, said as pagefiles.StoreAway says it, which
@@ -49,7 +49,7 @@ func notMadeSaid(err error) bool {
 // A store that comes into the table while a landing, or a move's check, looks
 // for it is never called none of the wiki's: it is there, or not made yet.
 func TestAStoreMadeBetweenTheLooksIsNoNone(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if err := st.makeStore("plans"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +89,13 @@ func TestAStoreMadeBetweenTheLooksIsNoNone(t *testing.T) {
 // is there neither, with git and without.
 func TestNoWriteMakesAStore(t *testing.T) {
 	for _, git := range []bool{true, false} {
-		st := firstWriteStore(t, git)
+		st := scannedStore(t, git)
 		if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 			t.Fatal(err)
 		}
 		head := ""
 		if git {
-			head = firstWriteGit(t, st, "dev", "rev-parse", "HEAD")
+			head = storeGit(t, st, "dev", "rev-parse", "HEAD")
 		}
 		for _, key := range []string{"plans", "~/alice/journal"} {
 			rel := key + "/q.md"
@@ -142,7 +142,7 @@ func TestNoWriteMakesAStore(t *testing.T) {
 func TestAStoreAwayAfterThePartBeforeIsNoRefusal(t *testing.T) {
 	for what, last := range map[string]storage.Write{"puts": routedText("plans/q.md", "# q\n"), "takes away": {Rel: "plans/old.md"}} {
 		for _, at := range []Step{StepIntent, StepPart} {
-			st := firstWriteStore(t, true)
+			st := scannedStore(t, true)
 			for _, rel := range []string{"dev/first.md", "plans/old.md"} { // both stores made
 				if _, err := madeLand(t, st, rel, "# p\n"); err != nil {
 					t.Fatal(err)

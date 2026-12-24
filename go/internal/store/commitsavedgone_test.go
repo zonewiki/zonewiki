@@ -11,7 +11,7 @@ import (
 // objects as they are: the cut took the branch's file alone.
 func (m *mendStart) commitSavedBranchOld(key, base string) {
 	m.t.Helper()
-	firstWriteGit(m.t, m.Store, key, "update-ref", "HEAD", base)
+	storeGit(m.t, m.Store, key, "update-ref", "HEAD", base)
 }
 
 // A lost deletion, by itself or of a page or a list moved to another space,

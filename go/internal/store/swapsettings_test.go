@@ -12,7 +12,7 @@ import (
 // returns: a user added has the home the wiki keeps of theirs. What else a
 // change does (SettingsTaken) is left to rest, run with ReloadMu let go.
 func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
 // taken back after another, is another set by its pointer, which what is
 // kept by the settings goes by (Access.UnderOneSet).
 func TestNoSettingsAreInEffectTwice(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	a, b := st.Settings(), st.Settings().WithUsers(nil)
 	seen := map[*Settings]bool{a: true}
 	for i, s := range []*Settings{b, a, a, b, st.Settings()} {
@@ -93,7 +93,7 @@ func TestAChangesAuthorIsItsOwn(t *testing.T) {
 		"onto one not in effect": {SettingsWrote{By: "alice", From: "locale = en\n", Text: "locale = de\n"}, false},
 		"a command's":            {SettingsWrote{From: "", Text: "locale = de\n"}, false},
 	} {
-		st := firstWriteStore(t, true)
+		st := scannedStore(t, true)
 		st.SettingsTaken = func(_, _ *Settings) {}
 		read := func(text string) *Settings {
 			f, err := people.ParseConfig(text)
@@ -116,7 +116,7 @@ func TestAChangesAuthorIsItsOwn(t *testing.T) {
 // A change's author is named once: the same change made by hand after it was
 // taken up, and taken back, is no one's.
 func TestAnAuthorIsNamedOnce(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	st.SettingsTaken = func(_, _ *Settings) {}
 	st.SettingsWrote.Store(&SettingsWrote{By: "alice", From: "", Text: "locale = de\n"})
 	log := finishStderr(t, func() {

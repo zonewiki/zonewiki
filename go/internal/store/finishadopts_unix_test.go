@@ -61,7 +61,7 @@ func TestFinishAdoptsOnlyWithItsLock(t *testing.T) {
 		}
 	}
 	next, _ := finishTempsNext(t, st)
-	firstWriteTmpEmpty(t, next)
+	tmpEmpty(t, next)
 	if keys := takeFolderKeys(next); slices.Contains(keys, "plans") || !slices.Contains(keys, "~/alice/journal") {
 		t.Errorf("keys %v, want ~/alice/journal and not plans", keys)
 	}
@@ -105,7 +105,7 @@ func TestFinishAdoptsReadsUnderTheLocks(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	for _, key := range []string{"plans", "~/alice/journal"} {
 		if !finishAdoptsThere(t, filepath.Join(keyDir(st.Cfg.Data, storage.StoreKey(key)), ".git")) {
 			t.Errorf("%s is listed and not in place", key)
@@ -157,7 +157,7 @@ func TestFinishAdoptsNeverStopsTheStart(t *testing.T) {
 		return nil
 	}
 	finishSays(t, "not renamed", finishLogged(t, st), "no rename", "run zonewiki space adopt again")
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	if m, listed := reposListOf(t, st)["plans"]; listed {
 		t.Errorf("listed %+v after the failed rename", m)
 	}
@@ -217,7 +217,7 @@ func TestAdoptTempIsPlacedOnce(t *testing.T) {
 	}
 	first, m := stage()
 	lostStoreMust(t, first.Place(nil, m))
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	second, other := stage()
 	other.Sha = strings.Repeat("ab", 20)
 	if err := second.Place(nil, other); err == nil {
@@ -225,7 +225,7 @@ func TestAdoptTempIsPlacedOnce(t *testing.T) {
 	}
 	third, _ := stage()
 	lostStoreMust(t, third.Remove())
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	if got := reposListOf(t, st)["dev"]; got != m || !finishAdoptsThere(t, filepath.Join(st.Cfg.Data, "dev", ".git")) {
 		t.Errorf("dev is listed as %+v, want %+v and its repository in place", got, m)
 	}

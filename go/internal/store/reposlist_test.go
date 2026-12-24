@@ -115,7 +115,7 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 	if slices.Contains(takeFolderKeys(st), "~/alice/home") {
 		t.Fatal("~/alice/home a key")
 	}
-	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n"); err == nil {
+	if _, err := landText(t, st, "~/alice/home/p.md", "x\n"); err == nil {
 		t.Error("a write landed in it")
 	}
 	err := st.makeStore("~/alice/home")
@@ -188,11 +188,11 @@ func TestReposChangeRefreshesKeys(t *testing.T) {
 // The maker puts the repository it makes on the list (write, its
 // first commit), and a new wiki's start puts main's there (start).
 func TestMakeStoreListsRepo(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
-	first := firstWriteGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD")
+	first := storeGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD")
 	if got := reposListOf(t, st)["plans"]; got != (RepoMade{Key: "plans", How: repoByWrite, Sha: first}) || first == "" {
 		t.Errorf("listed %+v, want plans by write at %s", got, first)
 	}
@@ -211,10 +211,10 @@ func TestMakeStoreListsRepo(t *testing.T) {
 // A store whose repository isn't put in place (a folder came
 // meanwhile) leaves no line on the list.
 func TestReposNotPlacedUnlisted(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
-			firstWriteFile(t, st, "plans/mine.md", "mine\n")
+			storeFile(t, st, "plans/mine.md", "mine\n")
 		}
 		return nil
 	}
@@ -302,7 +302,7 @@ func TestReposImportListsOnlyListed(t *testing.T) {
 // place: at the list step the list names it and nothing is at its place,
 // at the sync step (after the rename) both are there.
 func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	asked := 0
 	st.Steps = func(step Step, _ Landing) error {
 		if step != stepListStore && step != stepSyncStore {
@@ -324,7 +324,7 @@ func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 	if asked != 2 {
 		t.Errorf("%d of the two steps asked", asked)
 	}
-	if got, first := reposListOf(t, st)["plans"].Sha, firstWriteGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD"); got != first {
+	if got, first := reposListOf(t, st)["plans"].Sha, storeGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD"); got != first {
 		t.Errorf("listed at %q, its first commit %s", got, first)
 	}
 }
@@ -333,7 +333,7 @@ func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 // isn't put in place and leaves no temp folder; made again after, it
 // takes a write.
 func TestReposListingFailedPlacesNothing(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
 			finishTempsListAway(t, st)
@@ -347,7 +347,7 @@ func TestReposListingFailedPlacesNothing(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("plans in place and off the list: %v", err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	finishTempsListBack(t, st)
 	if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 		t.Fatalf("the next write: %v", err)
@@ -386,7 +386,7 @@ func TestReposFirstWriteLongKey(t *testing.T) {
 	if got := reposListOf(t, st)[key]; got.How != repoByWrite {
 		t.Errorf("%s listed %+v, want by write", key, got)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // RepoFirstCommit: the first commit the list names for a key ("" where

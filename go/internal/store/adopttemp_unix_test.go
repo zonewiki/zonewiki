@@ -16,7 +16,7 @@ import (
 // pages, on the disk, and its commits, the first first.
 func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 	t.Helper()
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	for _, p := range pages {
 		if _, err := madeLand(t, st, "dev/"+p+".md", p+"\n"); err != nil {
 			t.Fatal(err)

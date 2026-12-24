@@ -22,7 +22,7 @@ import (
 // link to a folder outside the wiki, which holds kept.txt.
 func spaceEraseWiki(t *testing.T) (st *Store, outside string) {
 	t.Helper()
-	st = firstWriteStore(t, true)
+	st = scannedStore(t, true)
 	for _, rel := range []string{"dev/p.md", "main/m.md"} {
 		if _, err := madeLand(t, st, rel, "# p\n"); err != nil {
 			t.Fatal(err)
@@ -211,7 +211,7 @@ func TestSpaceEraseNameStartsFresh(t *testing.T) {
 	if now := reposListOf(t, st)["dev"]; now.Sha == "" || now.How != repoByWrite {
 		t.Errorf("listed as %+v after %+v", now, was)
 	}
-	if log := firstWriteGit(t, st, "dev", "log", "--format=%s"); strings.Count(log, "Write dev/p.md") != 1 {
+	if log := storeGit(t, st, "dev", "log", "--format=%s"); strings.Count(log, "Write dev/p.md") != 1 {
 		t.Errorf("its history: %s", log)
 	}
 }
@@ -408,7 +408,7 @@ func TestSpaceEraseBytesAtTheirStageAlone(t *testing.T) {
 func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
 	for name, history := range map[string]bool{"history": true, "no history": false} {
 		t.Run(name, func(t *testing.T) {
-			st := firstWriteStore(t, history)
+			st := scannedStore(t, history)
 			must(madeLand(t, st, "dev/p.md", "# p\n"))
 			si := spaceEraseWritten(t, st, "plans")
 			mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")

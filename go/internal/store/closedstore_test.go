@@ -166,7 +166,7 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 				}
 			}
 			for _, rel := range []string{"plans/p.md", "plans/new.md"} {
-				if _, err := firstWriteLand(t, st, rel, "# Ours\n"); !errors.Is(err, storage.ErrStoreAway) || strings.Contains(err.Error(), "plans") {
+				if _, err := landText(t, st, rel, "# Ours\n"); !errors.Is(err, storage.ErrStoreAway) || strings.Contains(err.Error(), "plans") {
 					t.Errorf("a write to %s: %v, want it refused in plain words", rel, err)
 				}
 			}
@@ -212,7 +212,7 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 			if err := st.closedErr("plans"); err != nil || !slices.Contains(takeFolderKeys(st), "plans") {
 				t.Errorf("mended: closed %v, the stores %q", err, takeFolderKeys(st))
 			}
-			if _, err := firstWriteLand(t, st, "plans/p.md", "# Ours\n"); err != nil {
+			if _, err := landText(t, st, "plans/p.md", "# Ours\n"); err != nil {
 				t.Errorf("mended, a write: %v", err)
 			}
 		})

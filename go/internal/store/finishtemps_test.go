@@ -12,11 +12,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// finishTempsStore: firstWriteStore's wiki as a start wants it, main/ made
+// finishTempsStore: scannedStore's wiki as a start wants it, main/ made
 // and on the list, git on where git.
 func finishTempsStore(t *testing.T, git bool) *Store {
 	t.Helper()
-	st := firstWriteStore(t, git)
+	st := scannedStore(t, git)
 	main := filepath.Join(st.Cfg.Data, "main")
 	if git {
 		startFolderGitInit(t, main)
@@ -131,7 +131,7 @@ func TestFinishTempsEachStop(t *testing.T) {
 					}
 					closed := !git && c.step == stepListStore
 					next, _ := finishTempsNext(t, st)
-					firstWriteTmpEmpty(t, next)
+					tmpEmpty(t, next)
 					if m, listed := reposListOf(t, next)[key]; listed != c.there || (m.Sha != "") != (git && c.there) {
 						t.Errorf("listed %v %+v, want %v", listed, m, c.there)
 					}
@@ -158,7 +158,7 @@ func TestFinishTempsForeignAtThePlace(t *testing.T) {
 		finishTempsCut(t, st, key, stepListStore)
 		mark := reposForeignRepo(t, st, key)
 		next, log := finishTempsNext(t, st)
-		firstWriteTmpEmpty(t, next)
+		tmpEmpty(t, next)
 		if m, listed := reposListOf(t, next)[key]; listed {
 			t.Errorf("%s: a foreign repository's place stays listed: %+v", key, m)
 		}
@@ -166,7 +166,7 @@ func TestFinishTempsForeignAtThePlace(t *testing.T) {
 			t.Errorf("%s: keys %v, want it no key and how to adopt it said: %s", key, takeFolderKeys(next), log)
 		}
 		finishSays(t, key, log, "lacks the space's first commit", "couldn't be judged the space's own")
-		if _, err := firstWriteLand(t, next, key+"/p.md", "x\n"); err == nil {
+		if _, err := landText(t, next, key+"/p.md", "x\n"); err == nil {
 			t.Errorf("%s: a write landed in a foreign repository", key)
 		}
 		if _, err := os.Stat(mark); err == nil {
@@ -197,9 +197,9 @@ func TestFinishTempsFolderAtThePlace(t *testing.T) {
 		for _, git := range []bool{true, false} {
 			st := finishTempsStore(t, git)
 			finishTempsCut(t, st, key, stepListStore)
-			mine := firstWriteFile(t, st, key+"/mine.md", "mine\n")
+			mine := storeFile(t, st, key+"/mine.md", "mine\n")
 			next, _ := finishTempsNext(t, st)
-			firstWriteTmpEmpty(t, next)
+			tmpEmpty(t, next)
 			if _, listed := reposListOf(t, next)[key]; listed != !git {
 				t.Errorf("%s, git %v: listed %v", key, git, listed)
 			}
@@ -221,7 +221,7 @@ func TestFinishTempsMainCameMeanwhile(t *testing.T) {
 		st := initFolderStore(t)
 		st.Cfg.Init, st.Cfg.Caps.History = false, c.git
 		finishTempsKilled(t, st, stepListStore, func() error { return st.StartFolder(st.Settings()) })
-		mine := firstWriteFile(t, st, "main/mine.md", "mine\n")
+		mine := storeFile(t, st, "main/mine.md", "mine\n")
 		if c.foreign {
 			startFolderGitInit(t, filepath.Dir(mine))
 		}
@@ -235,7 +235,7 @@ func TestFinishTempsMainCameMeanwhile(t *testing.T) {
 		if b, err := os.ReadFile(mine); err != nil || string(b) != "mine\n" {
 			t.Errorf("git %v, foreign %v: the file there %q, %v", c.git, c.foreign, b, err)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 	}
 }
 
@@ -249,7 +249,7 @@ func TestFinishTempsOwnRepositoryKeepsItsLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, _ := finishTempsNext(t, st)
-	firstWriteTmpEmpty(t, next)
+	tmpEmpty(t, next)
 	if got := reposListOf(t, next)["plans"]; got != want || got.Sha == "" {
 		t.Errorf("listed %+v, want %+v kept", got, want)
 	}
@@ -273,7 +273,7 @@ func TestFinishTempsNeverFillsAnOlderSpace(t *testing.T) {
 			t.Fatal(err)
 		}
 		next, _ := finishTempsNext(t, st)
-		firstWriteTmpEmpty(t, next)
+		tmpEmpty(t, next)
 		if got := reposListOf(t, next)["plans"]; got != older {
 			t.Errorf("git %v: listed %+v, want the older space's line %+v", git, got, older)
 		}
@@ -288,7 +288,7 @@ func TestFinishTempsNeverFillsAnOlderSpace(t *testing.T) {
 func TestFinishTempsKeepsAnOlderSpacesLine(t *testing.T) {
 	st := finishTempsStore(t, false)
 	finishTempsCut(t, st, "plans", stepListStore)
-	firstWriteFile(t, st, "plans/old.md", "old\n")
+	storeFile(t, st, "plans/old.md", "old\n")
 	next, _ := finishTempsNext(t, st)
 	if _, listed := reposListOf(t, next)["plans"]; !listed || !slices.Contains(takeFolderKeys(next), "plans") {
 		t.Errorf("listed %v, keys %v; want the space kept", listed, takeFolderKeys(next))
@@ -316,7 +316,7 @@ func TestPutInPlaceRefusesAListedKey(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("plans put in place: %v", err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	for _, other := range []RepoMade{{"plans", RepoByAdopt, strings.Repeat("c", 40)}, {"plans", repoByWrite, first.Sha}, {Key: "plans"}} {
 		if err := unlistRepo(st.Cfg.Data, other); err != nil || reposListOf(t, st)["plans"] != first {
 			t.Errorf("%+v taken off: %v, listed %+v; want the other's line kept", other, err, reposListOf(t, st)["plans"])
@@ -373,7 +373,7 @@ func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
 		if m, listed := reposListOf(t, st)["plans"]; listed {
 			t.Errorf("%s: listed %+v after the failed rename", by, m)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 		if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 			t.Errorf("%s: the next write: %v", by, err)
 		}
@@ -421,7 +421,7 @@ func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
 		if err := st.finishTemps(); err != nil {
 			t.Fatal(err)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 		if there, err := history.HasGitDir(filepath.Join(st.Cfg.Data, key)); !there || err != nil {
 			t.Errorf("%s: not put in place once it can be: %v", key, err)
 		}
@@ -447,7 +447,7 @@ func TestFinishTempsKeepsOneItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, _ := finishTempsNext(t, st)
-	firstWriteTmpEmpty(t, next)
+	tmpEmpty(t, next)
 	if !slices.Contains(takeFolderKeys(next), "plans") {
 		t.Errorf("keys %v, want plans", takeFolderKeys(next))
 	}
@@ -479,7 +479,7 @@ func TestFinishTempsMainInPlaceItsLeftoverStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, _ = finishTempsNext(t, st)
-	firstWriteTmpEmpty(t, next)
+	tmpEmpty(t, next)
 }
 
 // main/'s temp folder still whole, a copy of it at main/, and it can't be
@@ -508,7 +508,7 @@ func TestFinishTempsMainsWholeLeftoverStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, _ := finishTempsNext(t, st)
-	firstWriteTmpEmpty(t, next)
+	tmpEmpty(t, next)
 }
 
 // A temp folder whose line is anything but one whole line of the list (an
@@ -527,7 +527,7 @@ func TestFinishTempsNoLineOfTheList(t *testing.T) {
 		if err := st.finishTemps(); err != nil {
 			t.Fatal(err)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%q: put in place: %v", text, err)
 		}

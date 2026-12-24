@@ -24,7 +24,7 @@ func spaceSwapNow(st *Store) error {
 // SwapSpacesNow puts the spaces' files as they are in effect, with the
 // rest of the settings in effect.
 func TestSwapSpacesNowTakesTheSpacesFiles(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	before := st.Settings()
 	if before.Spaces().Space("dev") == nil {
 		t.Fatal("dev has no file")
@@ -41,7 +41,7 @@ func TestSwapSpacesNowTakesTheSpacesFiles(t *testing.T) {
 // SwapSpacesNow returns the error of the stores' reading, where the list of
 // the repositories can't be read, and without settings.
 func TestSwapSpacesNowSaysAFailedScan(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if err := spaceSwapNow(st); err != nil {
 		t.Errorf("the list whole: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestSwapSpacesNowSaysAFailedScan(t *testing.T) {
 	if err := spaceSwapNow(st); err == nil {
 		t.Error("a list that can't be read passed over")
 	}
-	st = firstWriteStore(t, true)
+	st = scannedStore(t, true)
 	st.Current.Store(nil)
 	if err := spaceSwapNow(st); err == nil {
 		t.Error("no settings passed over")

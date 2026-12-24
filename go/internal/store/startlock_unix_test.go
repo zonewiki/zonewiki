@@ -110,7 +110,7 @@ func TestStartRefusesTempSymlink(t *testing.T) {
 // The maker refuses a .zone/tmp that is a symlink too (storeMadeIn asks storeTempsThere before it makes its
 // temp folder there): nothing made outside the wiki, nothing listed.
 func TestMakeStoreRefusesTempSymlink(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	out := tempSymlinkedOut(t, st)
 	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Errorf("a store made with a .zone/tmp that is a symlink: %v, want refused", err)

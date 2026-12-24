@@ -34,7 +34,7 @@ func TestSpaceUnderwayWhileOneIsErased(t *testing.T) {
 // an error, never "nothing underway".
 func TestSpaceUnderwayUnreadIsAnError(t *testing.T) {
 	for _, text := range []string{"{", `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`} {
-		st := firstWriteStore(t, false, "main", "dev")
+		st := scannedStore(t, false, "main", "dev")
 		spaceIntentFileAt(t, st, "00000000000000bb", text)
 		if _, err := st.SpaceUnderway(); !errors.Is(err, storage.ErrSequenceUnread) {
 			t.Errorf("%s: %v", text, err)

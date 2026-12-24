@@ -41,7 +41,7 @@ func storeLostRefused(t *testing.T, st *Store, what string) {
 	}
 	_, _, err := pages.Read(t.Context(), "dev/p")
 	storeWayRefused(t, what+", a read", err)
-	_, err = firstWriteLand(t, st, "dev/new.md", "# New\n")
+	_, err = landText(t, st, "dev/new.md", "# New\n")
 	storeWayRefused(t, what+", a write", err)
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "dev")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("%s: something was made at dev: %v", what, err)
@@ -58,7 +58,7 @@ func storeLostRefused(t *testing.T, st *Store, what string) {
 func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 	for name, history := range map[string]bool{"git": true, "no git": false} {
 		t.Run(name, func(t *testing.T) {
-			st := firstWriteStore(t, history)
+			st := scannedStore(t, history)
 			for _, key := range []string{"dev", "~/alice/journal"} {
 				if _, err := madeLand(t, st, key+"/p.md", "# kept\n"); err != nil {
 					t.Fatal(err)
@@ -90,7 +90,7 @@ func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 // names, its folder gone, makes nothing and a write there is refused; so
 // while that list can't be read. Nothing is made.
 func TestTheMakerAsksTheListOfTheRepositories(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	list := filepath.Join(st.Cfg.Data, people.StateDirName, ReposListName)
 	reposListedIn(t, st.Cfg.Data, "dev")
 	_, err := madeLand(t, st, "dev/p.md", "# p\n")
@@ -110,7 +110,7 @@ func TestTheMakerAsksTheListOfTheRepositories(t *testing.T) {
 // While the list of the repositories can't be read, a scan leaves the
 // table as it was: a store whose folder went isn't dropped from it.
 func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 	if !slices.Contains(takeFolderKeys(st), "dev") {
 		t.Errorf("dev left the table: %v", takeFolderKeys(st))
 	}
-	_, err = firstWriteLand(t, st, "dev/new.md", "# New\n")
+	_, err = landText(t, st, "dev/new.md", "# New\n")
 	storeWayRefused(t, "a write", err)
 }
 
@@ -131,7 +131,7 @@ func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 // list: the space is one never written in again, whose repository the
 // server's maker makes anew.
 func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
 	if _, err := madeLand(t, st, "dev/new.md", "# New\n"); err != nil {
 		t.Fatal(err)
 	}
-	if log := firstWriteGit(t, st, "dev", "log", "--format=%s"); !strings.Contains(log, "Write dev/new.md") || strings.Contains(log, "Write dev/p.md") {
+	if log := storeGit(t, st, "dev", "log", "--format=%s"); !strings.Contains(log, "Write dev/new.md") || strings.Contains(log, "Write dev/p.md") {
 		t.Errorf("its history: %s", log)
 	}
 }
@@ -212,7 +212,7 @@ func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 // gone (alice's spaces' files can't be listed), it stays in the table, and
 // a start is stopped as it is by any store it can't judge.
 func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 	if keys := takeFolderKeys(st); !slices.Contains(keys, spaceEraseJournal) || !strings.Contains(log, "can't be told") {
 		t.Errorf("keys %v, log %q; want the journal kept, and why", keys, log)
 	}
-	_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# New\n")
+	_, err := landText(t, st, "~/alice/journal/new.md", "# New\n")
 	storeWayRefused(t, "a write", err)
 	// A raw store: not started, it takes st's folder as the next start does.
 	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
@@ -242,7 +242,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 // A space ended, its folder gone and its line still on the list, is no
 // store: only what the settings list can be one.
 func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}

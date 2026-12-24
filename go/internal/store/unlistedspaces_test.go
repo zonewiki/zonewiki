@@ -17,7 +17,7 @@ import (
 // store's key) and a link to lone.
 func unlistedStore(t *testing.T) *Store {
 	t.Helper()
-	st := firstWriteStore(t, false, "main", "dev")
+	st := scannedStore(t, false, "main", "dev")
 	for _, key := range []string{"lone", "~/ghost/shed", "Loud"} {
 		dir := filepath.Join(st.Cfg.Data, key, "_tasks")
 		if err := os.MkdirAll(dir, 0o755); err != nil {

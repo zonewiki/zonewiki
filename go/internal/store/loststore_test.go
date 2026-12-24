@@ -17,7 +17,7 @@ import (
 // opened, dev's folder and a place outside the wiki to move it to.
 func lostStoreWiki(t *testing.T) (st *Store, pages Pages, dev, away string) {
 	t.Helper()
-	st = firstWriteStore(t, true)
+	st = scannedStore(t, true)
 	for _, rel := range []string{"dev/p.md", "~/alice/journal/p.md"} {
 		if _, err := madeLand(t, st, rel, "# kept\n"); err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ func lostStoreClosed(t *testing.T, st *Store, pages Pages, what string) error {
 	_, _, read := pages.Read(t.Context(), "dev/p")
 	storeWayRefused(t, what+", a read", read)
 	storeWayRefused(t, what+", the whole's listing", pages.Names(t.Context(), storage.Whole(), func(string) bool { return true }))
-	_, err := firstWriteLand(t, st, "dev/new.md", "# New\n")
+	_, err := landText(t, st, "dev/new.md", "# New\n")
 	storeWayRefused(t, what+", a write", err)
 	if _, _, err := pages.Read(t.Context(), "~/alice/journal/p"); err != nil {
 		t.Errorf("%s: alice's journal: %v", what, err)

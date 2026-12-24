@@ -213,11 +213,11 @@ func TestSpaceIntentHoldsItsKey(t *testing.T) {
 // lands nothing and the maker makes no store, at any stage; dev is made and
 // takes a write as before.
 func TestSpaceIntentMakesNoStore(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	si := spaceEraseWritten(t, st, "~/alice/journal")
 	for _, stage := range eraseStages {
 		must(0, st.StageSpaceIntent(si.ID, stage))
-		if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n"); !errors.Is(err, storage.ErrSpaceErasing) {
+		if _, err := landText(t, st, "~/alice/journal/p.md", "# p\n"); !errors.Is(err, storage.ErrSpaceErasing) {
 			t.Errorf("%q: answers %v, want refused", stage, err)
 		}
 		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
@@ -226,7 +226,7 @@ func TestSpaceIntentMakesNoStore(t *testing.T) {
 		if keys := takeFolderKeys(st); slices.Contains(keys, "~/alice/journal") {
 			t.Errorf("%q: keys %q", stage, keys)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 	}
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Errorf("a write to dev: %v", err)

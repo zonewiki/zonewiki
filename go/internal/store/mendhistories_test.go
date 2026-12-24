@@ -31,7 +31,7 @@ func newMendStart(t *testing.T) *mendStart {
 	if err != nil {
 		t.Skip("no git")
 	}
-	m := &mendStart{Store: firstWriteStore(t, true), t: t, bin: t.TempDir(), made: map[string][]string{}}
+	m := &mendStart{Store: scannedStore(t, true), t: t, bin: t.TempDir(), made: map[string][]string{}}
 	m.Cfg.Sync = true // or no saved note
 	for _, key := range []string{"dev", "plans"} {
 		for i := range 2 {
@@ -110,7 +110,7 @@ func (m *mendStart) whole() string {
 // cutText: the text of the store's last commit torn, its commit whole.
 func (m *mendStart) cutText(key string) {
 	m.t.Helper()
-	id := firstWriteGit(m.t, m.Store, key, "rev-parse", "HEAD:p.md")
+	id := storeGit(m.t, m.Store, key, "rev-parse", "HEAD:p.md")
 	m.write(m.path(key, "objects/"+id[:2]+"/"+id[2:]), "")
 }
 
@@ -173,7 +173,7 @@ func TestMendHistoriesOnceABoot(t *testing.T) {
 func TestMendHistoriesChecksACopyUnderTheSameInode(t *testing.T) {
 	m := newMendStart(t)
 	m.mend(time.Minute)
-	if _, err := firstWriteLand(t, m.Store, "dev/p.md", "# more\n"); err != nil {
+	if _, err := landText(t, m.Store, "dev/p.md", "# more\n"); err != nil {
 		t.Fatal(err)
 	}
 	if _, asked := m.mend(time.Minute); asked != "" {
@@ -281,7 +281,7 @@ func TestStartKindMendsABrokenHistory(t *testing.T) {
 	if log := start(); strings.Contains(log, "index") || strings.Contains(log, "a power cut broke the") || !strings.Contains(log, "plans isn't whole") {
 		t.Errorf("the next start: %s", log)
 	}
-	if d, err := firstWriteLand(t, m.Store, "dev/p.md", "# after\n"); err != nil || m.head("dev") != string(d.Version) {
+	if d, err := landText(t, m.Store, "dev/p.md", "# after\n"); err != nil || m.head("dev") != string(d.Version) {
 		t.Errorf("a save after it: %v, HEAD %s", err, m.head("dev"))
 	}
 }
@@ -395,8 +395,8 @@ func TestMendHistoriesRemovesOldLocks(t *testing.T) {
 // packed-refs is no such.
 func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	m := newMendStart(t)
-	firstWriteGit(t, m.Store, "plans", "pack-refs", "--all")
-	firstWriteGit(t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other")
+	storeGit(t, m.Store, "plans", "pack-refs", "--all")
+	storeGit(t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other")
 	log, _ := m.mend(time.Minute)
 	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "HEAD in "+filepath.Join(m.Cfg.Data, "dev")+" names a branch without a commit (refs/heads/other)") {
 		t.Errorf("log %q", log)

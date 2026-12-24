@@ -68,7 +68,7 @@ func TestFinishTempsThroughNoLink(t *testing.T) {
 		}
 		lostStoreMust(t, os.Remove(link))
 		finishLogged(t, st)
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 		if _, err := os.Lstat(filepath.Join(keyDir(st.Cfg.Data, mainStore), "..", filepath.FromSlash(c.key), ".git")); err != nil {
 			t.Errorf("%s: not put in place once the link is gone: %v", c.key, err)
 		}
@@ -96,7 +96,7 @@ func TestMakeStoreThroughNoLink(t *testing.T) {
 	if m, listed := reposListOf(t, st)["~/alice/journal"]; listed {
 		t.Errorf("listed %+v", m)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // The repository of the space itself that can't be judged (its HEAD
@@ -113,7 +113,7 @@ func TestFinishTempsUnjudgedSaysHowTheLineGoesBack(t *testing.T) {
 	if _, listed := reposListOf(t, st)["plans"]; listed {
 		t.Error("still listed")
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // What Zonewiki 0.9.0 left, stopped between its rename and its listing: the
@@ -138,7 +138,7 @@ func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 		if named := strings.Contains(log, "an older Zonewiki"); named != (text == "plans") {
 			t.Errorf("%q: the folder in place named %v: %s", text, named, log)
 		}
-		firstWriteTmpEmpty(t, st)
+		tmpEmpty(t, st)
 	}
 }
 
@@ -151,14 +151,14 @@ func TestFinishTempsLeavesOtherNames(t *testing.T) {
 	others := []string{"notes", "2026-notes", "2026-12-24", "", "write-" + digest, "write-" + digest + "-1a", "notes-" + digest + "-1", "write-2026-1"}
 	for _, prefix := range []string{storeTempPrefix, adoptTempPrefix} {
 		for _, rest := range others {
-			firstWriteFile(t, st, ".zone/tmp/"+prefix+rest+"/p.md", "mine\n")
+			storeFile(t, st, ".zone/tmp/"+prefix+rest+"/p.md", "mine\n")
 		}
-		firstWriteFile(t, st, ".zone/tmp/"+prefix+"4021/p.md", "half made\n")
+		storeFile(t, st, ".zone/tmp/"+prefix+"4021/p.md", "half made\n")
 	}
 	for _, how := range []string{"write", "start"} { // 0.9.0's; it had none of adopt's
-		firstWriteFile(t, st, ".zone/tmp/"+storeTempPrefix+how+"-"+digest+"-77/p.md", "half made\n")
+		storeFile(t, st, ".zone/tmp/"+storeTempPrefix+how+"-"+digest+"-77/p.md", "half made\n")
 	}
-	firstWriteFile(t, st, ".zone/tmp/"+adoptTempPrefix+"write-"+digest+"-77/p.md", "mine\n")
+	storeFile(t, st, ".zone/tmp/"+adoptTempPrefix+"write-"+digest+"-77/p.md", "mine\n")
 	log := finishLogged(t, st)
 	for _, prefix := range []string{storeTempPrefix, adoptTempPrefix} {
 		for _, rest := range others {
@@ -219,7 +219,7 @@ func TestFinishTempsUnreadableWithoutMainStops(t *testing.T) {
 	if _, err := startUnnamedNext(t, st, false, true); err != nil {
 		t.Errorf("once it can be read: %v", err)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // A write of the list that fails with the line on it already: the line is
@@ -241,7 +241,7 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 	if m, listed := reposListOf(t, st)["plans"]; listed {
 		t.Errorf("listed %+v, nothing in place", m)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 	if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 		t.Errorf("the next write: %v", err)
 	}

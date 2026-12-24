@@ -20,11 +20,11 @@ import (
 // makerAll: what the settings of a makerStore list beside main.
 var makerAll = []storage.StoreKey{"dev", "plans", "~/alice/home", "~/alice/journal", "~/carol/home"}
 
-// makerStore: firstWriteStore with main's repository there and dirs made,
+// makerStore: scannedStore with main's repository there and dirs made,
 // none of the others.
 func makerStore(t *testing.T, dirs ...string) *Store {
 	t.Helper()
-	return firstWriteStore(t, true, append([]string{"main/.git"}, dirs...)...)
+	return scannedStore(t, true, append([]string{"main/.git"}, dirs...)...)
 }
 
 // makerFile: the space name's file written with text, or removed ("").
@@ -61,7 +61,7 @@ func makerMade(t *testing.T, st *Store) []storage.StoreKey {
 			continue
 		}
 		made = append(made, key)
-		if first := firstWriteGit(t, st, string(key), "rev-list", "HEAD"); list[string(key)].Sha != first || first == "" {
+		if first := storeGit(t, st, string(key), "rev-list", "HEAD"); list[string(key)].Sha != first || first == "" {
 			t.Errorf("%s: its commits %q, on the list %+v", key, first, list[string(key)])
 		}
 	}
@@ -77,7 +77,7 @@ func makerNothing(t *testing.T, st *Store, there ...storage.StoreKey) {
 			t.Errorf("%s is there (%v)", key, err)
 		}
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // The server makes what the settings list and the table lacks, closed and
@@ -102,7 +102,7 @@ func TestAServerMakesEachSpacesRepository(t *testing.T) {
 	if made := makerMade(t, st); !slices.Contains(made, "ops") {
 		t.Errorf("a space come later: made %q", made)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // What tombstones, files that can't be read and open deletions name is
@@ -258,7 +258,7 @@ func TestNothingIsMadeOverWhatIsThere(t *testing.T) {
 			if _, listed := reposListOf(t, st)["plans"]; listed {
 				t.Error("plans is on the list of the repositories Zonewiki made")
 			}
-			firstWriteTmpEmpty(t, st)
+			tmpEmpty(t, st)
 		})
 	}
 }
@@ -434,7 +434,7 @@ func TestAHomeThatFailsHoldsNoOtherBack(t *testing.T) {
 	if made := makerMade(t, st); len(made) != 22 {
 		t.Errorf("made %q once the home can be", made)
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // makerMany: a makerStore with n more spaces, in effect, none made.
@@ -599,7 +599,7 @@ func makerGone(t *testing.T, st *Store) {
 	if _, listed := reposListOf(t, st)["plans"]; listed {
 		t.Error("plans is on the list")
 	}
-	firstWriteTmpEmpty(t, st)
+	tmpEmpty(t, st)
 }
 
 // A space deleted for good while its repository is being made, after the
@@ -689,7 +689,7 @@ func TestAMakingCutOffIsWholeAfterTheNextStart(t *testing.T) {
 			if made := makerMade(t, st); !slices.Equal(made, makerAll) {
 				t.Errorf("made %q", made)
 			}
-			firstWriteTmpEmpty(t, st)
+			tmpEmpty(t, st)
 		})
 	}
 }

@@ -18,7 +18,7 @@ import (
 // for an admin, who is told of both; one after the user is added again
 // takes nothing away either. No text is lost.
 func TestAUserRemovedInTheMiddleOfAMoveLeavesTheOldCopy(t *testing.T) {
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	const from, to, text = "~/alice/home/p.md", "dev/p.md", "# p\n"
 	for _, rel := range []string{from, "dev/first.md"} { // both stores made
 		if _, err := madeLand(t, st, rel, text); err != nil {

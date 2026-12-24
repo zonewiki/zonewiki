@@ -86,7 +86,7 @@ func startStore(t testing.TB, pages map[string]string, git bool) *Store {
 	return st
 }
 
-// madeLand: rel written with text by alice (firstWriteLand) in a store
+// madeLand: rel written with text by alice (landText) in a store
 // that is there: one the settings list and the table lacks is made first,
 // as the server makes it (makeStore; its error where it can't be made).
 func madeLand(t *testing.T, st *Store, rel, text string) (storage.Landed, error) {
@@ -96,7 +96,7 @@ func madeLand(t *testing.T, st *Store, rel, text string) (storage.Landed, error)
 			return storage.Landed{}, err
 		}
 	}
-	return firstWriteLand(t, st, rel, text)
+	return landText(t, st, rel, text)
 }
 
 // mainByHand: a raw store with git whose one store is main/, an empty

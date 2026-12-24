@@ -68,12 +68,12 @@ func TestLandWritesRefusesOtherStoresNameInTests(t *testing.T) {
 }
 
 // landReplacedSubject: the message of main's last commit after st lands
-// landHideStore: a wiki of several stores as production's (firstWriteStore:
+// landHideStore: a wiki of several stores as production's (scannedStore:
 // dev, plans and alice's journal listed, the users alice and carol), plans
 // made; dev and the journal listed, not made.
 func landHideStore(t *testing.T) *Store {
 	t.Helper()
-	st := firstWriteStore(t, true)
+	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "plans/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func landHideSubject(t *testing.T, st *Store, l Landing) (message, logged string
 	if err != nil {
 		t.Fatalf("%q: %v", l.Message, err)
 	}
-	return firstWriteGit(t, st, "plans", "log", "-1", "--format=%B"), logged
+	return storeGit(t, st, "plans", "log", "-1", "--format=%B"), logged
 }
 
 // On a wiki of several stores not split by a test (as production's will
@@ -130,7 +130,7 @@ func TestLandReplacesOtherStorePath(t *testing.T) {
 // whose trailer leaves the next one whole.
 func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
 	st := landHideStore(t)
-	disk := firstWriteFile(t, st, "plans/dev/disk.md", "# disk\n")
+	disk := storeFile(t, st, "plans/dev/disk.md", "# disk\n")
 	co := "\nCo-authored-by: Carl <carl@example.com>"
 	for _, c := range []struct {
 		l    Landing
@@ -147,7 +147,7 @@ func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
 		if _, err := st.Land(c.l); err != nil {
 			t.Fatalf("%q: %v", c.l.Message, err)
 		}
-		if got := firstWriteGit(t, st, "plans", "log", "-1", "--format=%B"); strings.TrimSpace(got) != c.want {
+		if got := storeGit(t, st, "plans", "log", "-1", "--format=%B"); strings.TrimSpace(got) != c.want {
 			t.Errorf("%q landed as %q, want %q", c.l.Message, got, c.want)
 		}
 	}
@@ -187,11 +187,11 @@ func TestLandKeepsWordsOfNoPlace(t *testing.T) {
 // LandWrites does.
 func TestLandPathsReplacesOtherStorePath(t *testing.T) {
 	st := landHideStore(t)
-	q := firstWriteFile(t, st, "plans/q.md", "# q\n")
+	q := storeFile(t, st, "plans/q.md", "# q\n")
 	if _, err := st.Land(Landing{User: "alice", Message: "Add q from ~/alice/journal/salary", Paths: []string{q}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := firstWriteGit(t, st, "plans", "log", "-1", "--format=%B"); got != "Add q from a private page" {
+	if got := storeGit(t, st, "plans", "log", "-1", "--format=%B"); got != "Add q from a private page" {
 		t.Errorf("landed as %q", got)
 	}
 }
@@ -213,13 +213,13 @@ func TestLandRefusesHidingWithoutSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := landHideStore(t)
-			head := firstWriteGit(t, st, "plans", "rev-parse", "HEAD")
+			head := storeGit(t, st, "plans", "rev-parse", "HEAD")
 			st.Current.Store(untold(t, st))
 			_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a from dev/x", Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
 			if err == nil || !strings.Contains(err.Error(), "can't be told") || strings.Contains(err.Error(), "dev/x") {
 				t.Errorf("err %v, want the places can't be told, not the message", err)
 			}
-			if got := firstWriteGit(t, st, "plans", "rev-parse", "HEAD"); got != head {
+			if got := storeGit(t, st, "plans", "rev-parse", "HEAD"); got != head {
 				t.Errorf("HEAD %q, want %q", got, head)
 			}
 			if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a", Writes: []storage.Write{routedText("plans/a.md", "a\n")}}); err != nil {

@@ -40,8 +40,8 @@ func (m *mendStart) commitSavedBackup(rel string) func() {
 // file and index leave it, the commit's objects there.
 func (m *mendStart) commitSavedOld(key string) {
 	m.t.Helper()
-	firstWriteGit(m.t, m.Store, key, "update-ref", "HEAD", "HEAD~1")
-	firstWriteGit(m.t, m.Store, key, "read-tree", "HEAD")
+	storeGit(m.t, m.Store, key, "update-ref", "HEAD", "HEAD~1")
+	storeGit(m.t, m.Store, key, "read-tree", "HEAD")
 }
 
 // Where the commit of a file's line is in the history a power cut took
@@ -63,11 +63,11 @@ func TestCommitSavedLeavesWhatNoCutTook(t *testing.T) {
 			back()
 		}, "?? p.md"},
 		"a page staged as taken out of git": {"dev", func(m *mendStart) {
-			firstWriteGit(m.t, m.Store, "dev", "rm", "-q", "--cached", "p.md")
+			storeGit(m.t, m.Store, "dev", "rm", "-q", "--cached", "p.md")
 		}, "D p.md ?? p.md"},
 		"a page taken out of git": {"dev", func(m *mendStart) {
-			firstWriteGit(m.t, m.Store, "dev", "rm", "-q", "--cached", "p.md")
-			firstWriteGit(m.t, m.Store, "dev", "-c", "user.name=h", "-c", "user.email=h@h", "commit", "-q", "-m", "By hand")
+			storeGit(m.t, m.Store, "dev", "rm", "-q", "--cached", "p.md")
+			storeGit(m.t, m.Store, "dev", "-c", "user.name=h", "-c", "user.email=h@h", "commit", "-q", "-m", "By hand")
 		}, "?? p.md"},
 		"a removal lost, saved again, then removed by hand": {"dev", func(m *mendStart) {
 			m.commitSavedLand(storage.Write{Rel: "dev/p.md"})
@@ -110,7 +110,7 @@ func TestCommitSavedTakesWhatACutTook(t *testing.T) {
 		"the last of three saves, its objects torn": func(m *mendStart) { m.commitSavedLose("dev", m.head("dev")+"~1") },
 		"its commit there, not reached":             func(m *mendStart) { m.commitSavedOld("dev") },
 		"its closing line cut short":                func(m *mendStart) { m.commitSavedOld("dev"); half(m, 20) },
-		"git reset":                                 func(m *mendStart) { firstWriteGit(m.t, m.Store, "dev", "reset", "-q", "HEAD~1") },
+		"git reset":                                 func(m *mendStart) { storeGit(m.t, m.Store, "dev", "reset", "-q", "HEAD~1") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMendStart(t)
@@ -129,16 +129,16 @@ func TestCommitSavedTakesWhatACutTook(t *testing.T) {
 // next start, which commits once HEAD is on the branch that has them.
 func TestCommitSavedBeginsNoHistory(t *testing.T) {
 	m := newMendStart(t)
-	was := firstWriteGit(t, m.Store, "dev", "symbolic-ref", "HEAD")
+	was := storeGit(t, m.Store, "dev", "symbolic-ref", "HEAD")
 	m.commitSavedOld("dev")
-	firstWriteGit(t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other")
+	storeGit(t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other")
 	for range 2 {
 		log := m.commitSavedStart()
 		if m.head("dev") != "" || !m.commitSavedNoted("dev") || m.whole() != "[plans]" || strings.Count(log, "\n") != 2 || !strings.Contains(log, "names a branch without a commit") {
 			t.Fatalf("dev at %q, the note there %v, the mark names %s; log %s", m.head("dev"), m.commitSavedNoted("dev"), m.whole(), log)
 		}
 	}
-	firstWriteGit(t, m.Store, "dev", "symbolic-ref", "HEAD", strings.TrimSpace(was))
+	storeGit(t, m.Store, "dev", "symbolic-ref", "HEAD", strings.TrimSpace(was))
 	log := m.commitSavedStart()
 	if entries, status := m.commitSavedEntries("dev", m.made["dev"][0]); entries != commitSavedSays+" M p.md" || status != "" || m.whole() != "[dev plans]" {
 		t.Errorf("switched back: committed %q, left %q, the mark names %s; log %s", entries, status, m.whole(), log)
@@ -425,7 +425,7 @@ func TestCommitSavedLeavesAHalfPlacedMoveItCantTell(t *testing.T) {
 	}
 	for name, do := range map[string]func(m *mendStart){
 		"a rewrite": func(m *mendStart) {
-			firstWriteGit(m.t, m.Store, "dev", "-c", "user.name=h", "-c", "user.email=h@h", "commit", "-q", "-a", "--amend", "-m", "By hand")
+			storeGit(m.t, m.Store, "dev", "-c", "user.name=h", "-c", "user.email=h@h", "commit", "-q", "-a", "--amend", "-m", "By hand")
 		},
 		"no note": note(os.Remove),
 		"a note not to be read": note(func(path string) error {
@@ -434,7 +434,7 @@ func TestCommitSavedLeavesAHalfPlacedMoveItCantTell(t *testing.T) {
 		"no such line": note(func(path string) error {
 			return os.WriteFile(path, []byte("{\"at\":1,\"files\":{\"p.md\":null}}\n{\"made\":\"\"}\n"), 0o600)
 		}),
-		"a branch without a commit": func(m *mendStart) { firstWriteGit(m.t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other") },
+		"a branch without a commit": func(m *mendStart) { storeGit(m.t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := commitSavedHalf(t, "dev", false)

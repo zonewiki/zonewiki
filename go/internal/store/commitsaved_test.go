@@ -29,7 +29,7 @@ func (m *mendStart) commitSavedStart() string {
 // leaves them.
 func (m *mendStart) commitSavedLose(key, base string) {
 	m.t.Helper()
-	for _, id := range strings.Fields(firstWriteGit(m.t, m.Store, key, "rev-list", base+"..HEAD")) {
+	for _, id := range strings.Fields(storeGit(m.t, m.Store, key, "rev-list", base+"..HEAD")) {
 		m.write(m.path(key, "objects/"+id[:2]+"/"+id[2:]), "")
 	}
 }
@@ -38,8 +38,8 @@ func (m *mendStart) commitSavedLose(key, base string) {
 // each its author, subject and files, and its status.
 func (m *mendStart) commitSavedEntries(key, base string) (entries, status string) {
 	m.t.Helper()
-	log := firstWriteGit(m.t, m.Store, key, "log", "--reverse", "--no-renames", "--name-status", "--format=[%an: %s]", base+"..HEAD")
-	return strings.Join(strings.Fields(log), " "), strings.Join(strings.Fields(firstWriteGit(m.t, m.Store, key, "status", "--porcelain", "-uall")), " ")
+	log := storeGit(m.t, m.Store, key, "log", "--reverse", "--no-renames", "--name-status", "--format=[%an: %s]", base+"..HEAD")
+	return strings.Join(strings.Fields(log), " "), strings.Join(strings.Fields(storeGit(m.t, m.Store, key, "status", "--porcelain", "-uall")), " ")
 }
 
 func (m *mendStart) commitSavedLand(writes ...storage.Write) {
@@ -114,7 +114,7 @@ func TestCommitSavedCommitsWhatTheNoteNames(t *testing.T) {
 		}, "M p.md", "?? a.md"},
 		"a person's file, staged": {func(m *mendStart) {
 			hand(m, "h.md", "by hand\n")
-			firstWriteGit(m.t, m.Store, "dev", "add", "h.md")
+			storeGit(m.t, m.Store, "dev", "add", "h.md")
 		}, "M p.md", "?? h.md"},
 		"a saved page changed by hand": {func(m *mendStart) {
 			m.commitSavedLand(routedText("dev/a.md", "1\n"))
@@ -176,8 +176,8 @@ func TestCommitSavedInAnOldHistory(t *testing.T) {
 	m.commitSavedStart()
 	base := m.head("dev")
 	m.commitSavedLand(routedText("dev/a.md", "1\n"))
-	firstWriteGit(t, m.Store, "dev", "update-ref", "HEAD", base)
-	firstWriteGit(t, m.Store, "dev", "read-tree", "HEAD")
+	storeGit(t, m.Store, "dev", "update-ref", "HEAD", base)
+	storeGit(t, m.Store, "dev", "read-tree", "HEAD")
 	if log := m.commitSavedStart(); log != "" || m.head("dev") != base || !m.commitSavedNoted("dev") {
 		t.Errorf("an ordinary start: dev at %s, log %s", m.head("dev"), log)
 	}
@@ -427,7 +427,7 @@ func TestCommitSavedOnlyInTheStoresChecked(t *testing.T) {
 	if _, err := madeLand(t, m.Store, late+"/p.md", "1\n"); err != nil {
 		t.Fatal(err)
 	}
-	firstWriteGit(t, m.Store, late, "update-ref", "HEAD", "HEAD~1")
+	storeGit(t, m.Store, late, "update-ref", "HEAD", "HEAD~1")
 	at := m.head(late)
 	m.scanMu.Lock()
 	m.checkAtNextStart("plans")
