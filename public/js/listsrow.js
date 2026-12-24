@@ -12,6 +12,9 @@
 // tasks to a list, js/taskselect.js) is in the row and the sidebar at once:
 // they are asked for again and wired again (initRow).
 
+import { sendWrite, whyNot } from './pagewrite.js';
+import { showToast } from './util.js';
+
 const KEY = 'zone_lists_seen';
 const readSeen = () => {
   try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? new Set(v) : null; } catch (_) { return null; }
@@ -67,7 +70,8 @@ function orderPins(refs) {
 
 // Saves the pins' order refs, was being the one before. One save at a time,
 // as two on the way could arrive the other way round: an order dropped
-// meanwhile waits, the newest alone. A refused one goes back to the last saved.
+// meanwhile waits, the newest alone. A refused one goes back to the last
+// saved, and says why.
 let saving = false, waiting = null;
 async function savePinOrder(refs, was) {
   waiting = refs;
@@ -79,11 +83,13 @@ async function savePinOrder(refs, was) {
     waiting = null;
     const body = new URLSearchParams();
     for (const ref of sent) body.append('list', ref);
+    let why = '';
     try {
-      const res = await fetch('/tasks/pin-order', { method: 'POST', body });
-      if (!res.ok) throw new Error(String(res.status));
-      saved = sent;
-    } catch (_) { if (!waiting) orderPins(saved); }
+      const res = await sendWrite('/tasks/pin-order', { body });
+      if (!res.ok) why = await whyNot(res, 'Order not saved');
+    } catch (_) { why = 'Order not saved: no answer from Zonewiki'; }
+    if (!why) saved = sent;
+    else if (!waiting) { orderPins(saved); showToast(why); }
   }
   saving = false;
 }

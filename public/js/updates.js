@@ -10,6 +10,8 @@
 // the bell's number says the rows changed (js/chrome.js: 'zone:counts'),
 // they are asked for again.
 import { refreshDueBadge } from './chrome.js';
+import { sendWrite, whyNot } from './pagewrite.js';
+import { showToast } from './util.js';
 
 // With fewer cards than this, the tasks have no filter field.
 const FILTER_FROM = 8;
@@ -71,14 +73,18 @@ if (page && button && rowsEl) {
     button.title = unread ? 'Mark every update as read' : 'Mark as unread again what Mark all read just read';
   }
 
-  // POST /updates/read or /updates/unread for the rows named, by kind.
+  // POST /updates/read or /updates/unread for the rows named, by kind; false,
+  // and said why, where it didn't go through.
   async function send(path, named) {
     const body = new URLSearchParams();
     KINDS.forEach(kind => (named[kind] || []).forEach(slug => body.append(kind, slug)));
     if (![...body.keys()].length) return true;
     try {
-      return (await fetch(path, { method: 'POST', body })).ok;
+      const res = await sendWrite(path, { body });
+      if (!res.ok) showToast(await whyNot(res, 'Not saved'));
+      return res.ok;
     } catch (e) {
+      showToast('Not saved: no answer from Zonewiki');
       return false;
     }
   }

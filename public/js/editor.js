@@ -13,6 +13,7 @@ import { editSync, POLL_EVERY } from './editsync.js';
 import { pageCopies } from './editcopy.js';
 import { editorCalls, notAllowed } from './editorcalls.js';
 import { html, putHtml, trusted } from './html.js';
+import { sendWrite } from './pagewrite.js';
 import { ICONS } from './icons.js';
 import { scrollHint } from './scrollhint.js';
 
@@ -52,7 +53,6 @@ if (editorTextarea && previewPane) {
     formats: { maketask: makeTasks },
     taskListDialog: true,
     page: pageSlug,
-    names: () => calls.names,
     onEnter: e => {
       const wlText = surface.wikilinkAtCaret();
       if (wlText === null) return;
@@ -98,7 +98,7 @@ if (editorTextarea && previewPane) {
   // Live changes (docs/spec/editor.md): what the editor asks every POLL_EVERY
   // while the tab is in front and used (js/editsync.js's poll).
   const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
-  const calls = editorCalls(document.getElementById('editor-user')?.value ?? null, pageHashUrl);
+  const calls = editorCalls(pageHashUrl);
 
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
@@ -145,7 +145,7 @@ if (editorTextarea && previewPane) {
       // batch mode, its fields (tags, dates, …) for all of them.
       openTasksEdit(null, {
         ...(todo.length === 1 ? { title: todo[0].text } : { titles: todo.map(it => it.text) }),
-        description, start_date: null, names: calls.names,
+        description, start_date: null,
         onCreated: made => {
           const tasks = Array.isArray(made) ? made : [made];
           if (tasks.some(t => !t) || !sync.holds(at)) {
@@ -239,6 +239,7 @@ if (editorTextarea && previewPane) {
     surface: () => surface,
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
     transport: {
+      // eslint-disable-next-line no-restricted-syntax -- the form names its user (editor_user)
       save: (pairs, { keepalive, signal }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive, signal }),
       hash: calls.hash,
       leaving: calls.leaving,
@@ -246,6 +247,7 @@ if (editorTextarea && previewPane) {
       post: (text, { signal }) => {
         const body = new FormData(editorForm);
         body.set('content', text);
+        // eslint-disable-next-line no-restricted-syntax -- the form names its user (editor_user)
         return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow', signal });
       },
     },
@@ -584,7 +586,7 @@ if (editorTextarea && previewPane) {
         follow: followWikilink,
       };
       visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', lang: document.body.dataset.locale || '',
-        page: pageSlug, folder: editorTextarea.dataset.folder, names: calls.names, actions });
+        page: pageSlug, folder: editorTextarea.dataset.folder, actions });
       wire(visual);
       visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
       visualTools.hidden = true;
@@ -730,8 +732,8 @@ if (editorTextarea && previewPane) {
   // 403 or a 500 is not): else the swap holds for this page alone.
   async function rememberChoice(editor) {
     if (!('editorRemember' in editorTextarea.dataset)) return;
-    const res = await fetch('/api/editor-choice', {
-      method: 'POST', headers: calls.names, body: new URLSearchParams({ editor }), redirect: 'manual',
+    const res = await sendWrite('/api/editor-choice', {
+      body: new URLSearchParams({ editor }), redirect: 'manual',
     }).catch(() => null);
     if (res?.status !== 204) note('Your choice of editor wasn’t remembered: it holds for this page only.');
   }
@@ -871,11 +873,11 @@ async function fetchPreview() {
     // The page, so the preview knows where its links are (a private page's).
     const page = (document.getElementById('editor-form')?.getAttribute('action') || '').replace(/^\/edit\//, '');
     const text = editorSurface.getText();
-    const res = await fetch(page ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(page))}` : '/api/preview', {
-      method: 'POST',
+    const res = await sendWrite(page ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(page))}` : '/api/preview', {
       headers: { 'Content-Type': 'text/plain' },
       body: text,
     });
+    if (!res.ok) return;   // a refusal is no rendered page: the preview stays as it was
     // The page rendered by the server: renderMd, then defuseHTML (go/internal/render).
     putHtml(previewPane, trusted(await res.text()));
     // Where its boxes are in the text it shows (js/page.js ticks there).

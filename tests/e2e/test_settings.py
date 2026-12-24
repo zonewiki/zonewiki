@@ -404,7 +404,7 @@ def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
     break_the_boxes(page, how)
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator('.notify-form [role="alert"]')).to_contain_text(
-        "signed out" if how == "signed out" else "Not saved.")
+        "Not saved: you’re no longer signed in as" if how == "signed out" else "Not saved.")
     expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Save and send the link").click()
     expect(page.locator('form[action="/email"] [role="alert"]')).to_contain_text("Nothing was changed or sent")

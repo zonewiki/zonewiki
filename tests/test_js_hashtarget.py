@@ -24,13 +24,15 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not i
 
 @functools.cache
 def _util_mjs() -> Path:
-    # util.js and tasks-core.js as .mjs files: an older Node only loads a
+    # util.js, pagewrite.js and tasks-core.js as .mjs files: an older Node only loads a
     # file as an ES module by that extension.
     root = Path(tempfile.mkdtemp(prefix="hashtarget_"))
     (root / "js").mkdir()
     (root / "tasks-core.mjs").write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     util = (PUBLIC / "js" / "util.js").read_text(encoding="utf-8")
-    (root / "js" / "util.mjs").write_text(util.replace("'../tasks-core.js'", "'../tasks-core.mjs'"), encoding="utf-8")
+    (root / "js" / "util.mjs").write_text(util.replace("'../tasks-core.js'", "'../tasks-core.mjs'")
+                                           .replace("'./pagewrite.js'", "'./pagewrite.mjs'"), encoding="utf-8")
+    (root / "js" / "pagewrite.mjs").write_text((PUBLIC / "js" / "pagewrite.js").read_text(encoding="utf-8"), encoding="utf-8")
     return root / "js" / "util.mjs"
 
 

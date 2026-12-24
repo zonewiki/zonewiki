@@ -7,6 +7,8 @@
 // and asks before it drops an address typed and not sent. Without JavaScript
 // both are plain forms.
 
+import { sendWrite, whyNot } from './pagewrite.js';
+
 const page = document.querySelector('.email-page');
 if (page) {
   const form = page.querySelector('.notify-form');   // null: no mail to choose
@@ -22,10 +24,12 @@ if (page) {
     const body = new URLSearchParams(kinds('checked').map(kind => ['mail', kind]));
     saved = null;
     try {
-      const res = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(20000) });
+      const res = await sendWrite(form.action, { body, signal: AbortSignal.timeout(20000) });
+      const why = res.ok ? '' : await whyNot(res.clone(), '');
       const text = await res.text();   // left unread, the page that comes back keeps its connection
       const at = new URL(res.url);
       if (at.pathname === '/login') return 'You are signed out. Sign in in another tab, then try again here.';
+      if (why) return why;
       if (!res.ok || at.searchParams.get('done') !== 'saved') {
         // Why, where the page that came back says it; its last error, after the address it may ask for.
         const errors = new DOMParser().parseFromString(text, 'text/html').querySelectorAll('.email-page > .users-error');
@@ -55,7 +59,7 @@ if (page) {
     e.preventDefault();
     const wrong = await save();
     // Not "Saved." where a box was ticked meanwhile.
-    if (wrong || ticked() === saved) say(form, wrong ? 'Not saved. ' + wrong : 'Saved.', !!wrong);
+    if (wrong || ticked() === saved) say(form, !wrong ? 'Saved.' : wrong.startsWith('Not saved') ? wrong : 'Not saved. ' + wrong, !!wrong);
   });
   form?.addEventListener('change', () => said?.remove());
 

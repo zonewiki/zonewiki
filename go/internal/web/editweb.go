@@ -726,8 +726,7 @@ func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 
 // apiPageHash: POST /api/page-hash/{slug}: the page's hash now, for an open
 // editor asking whether someone changed it since (Live changes in
-// docs/spec/editor.md), to whoever may open its editor, and not from an
-// editor opened for another user (otherUsersCall). With hash, the one
+// docs/spec/editor.md), to whoever may open its editor. With hash, the one
 // the editor holds, and the page changed since: also its text (the
 // section whose heading line is h, and its range) and who changed it; kept
 // as a given base for the editor's next save to merge from where no list

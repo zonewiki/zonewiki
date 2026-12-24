@@ -683,9 +683,12 @@ async function completeMany(ids) {
     unstay();
     const keptIds = new Set(kept.map(([id]) => id));
     const others = ids.filter(id => !keptIds.has(id));
-    if (kept.length) await Promise.all(kept.map(([id, before]) => putTask(id, before)));
-    if (others.length) await app.completeTasks(others, !completing);
-    else await app.afterBatchWrite();
+    const answers = await Promise.all(kept.map(([id, before]) => putTask(id, before).catch(() => null)));
+    if (others.length && !await app.completeTasks(others, !completing)) { await app.afterBatchWrite(); return; }
+    const refused = answers.findIndex(res => !res?.ok);
+    if (refused !== -1 && answers[refused]) await noticeFromResponse(answers[refused], 'Undo failed');
+    else if (refused !== -1) showNotice('Undo failed: no answer from Zonewiki');
+    if (!others.length) await app.afterBatchWrite();
   });
 }
 

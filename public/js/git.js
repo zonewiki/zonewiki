@@ -1,3 +1,4 @@
+import { sendWrite, whyNot } from './pagewrite.js';
 import { sendJson, whileUsed } from './util.js';
 
 // ── Uncommitted changes badge ────────────────────────────────────────────────
@@ -57,7 +58,7 @@ document.addEventListener('submit', async (e) => {
       if (then === 'reload') window.location.reload();
       else window.location.href = then;
     } else {
-      alert('Error committing file');
+      alert(await whyNot(res, 'Error committing file'));
       btn.disabled = false;
       btn.textContent = label;
     }
@@ -79,11 +80,11 @@ document.getElementById('commit-all-btn')?.addEventListener('click', async () =>
   btn.disabled = true;
   btn.textContent = 'Committing…';
   try {
-    const res = await fetch('/api/commit-all', { method: 'POST' });
+    const res = await sendWrite('/api/commit-all');
     if (res.ok) {
       window.location.reload();
     } else {
-      alert('Error committing files');
+      alert(await whyNot(res, 'Error committing files'));
       btn.disabled = false;
       btn.textContent = 'Commit All';
     }

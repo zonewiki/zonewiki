@@ -884,16 +884,15 @@ def test_a_tab_refused_for_another_reason_keeps_what_was_typed(page, wiki):
 
 
 def test_a_tab_saved_while_signed_out_keeps_what_was_typed(page, wiki):
-    """The session gone, the save is sent to the sign-in page: that is no
-    save. The dialog says so and keeps the name; signed in again, Save
-    writes it."""
+    """The session gone, the save is refused. The dialog says so and keeps
+    the name; signed in again, Save writes it."""
     tabs_edit_mine(page)
     signed_in = page.context.cookies()
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
     page.context.clear_cookies()
     tabs_edit_save(page, name="Now")
     dialog = page.locator("#task-tab-modal")
-    expect(dialog).to_contain_text("You are signed out.")
+    expect(dialog).to_contain_text("Not saved: you’re no longer signed in")
     expect(dialog.locator("[name=name]")).to_have_value("Now")
     page.context.add_cookies(signed_in)
     tabs_edit_save(page, name="Now")
@@ -907,10 +906,14 @@ def test_settings_saved_while_signed_out_keep_what_was_chosen(page, wiki):
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
     dialog.locator("[name=view]").select_option("open")
+    signed_in = page.context.cookies()
     page.context.clear_cookies()
     dialog.get_by_role("button", name="Save").click()
-    expect(dialog).to_contain_text("You are signed out.")
+    expect(dialog).to_contain_text("Not saved: you’re no longer signed in")
     expect(dialog.locator("[name=view]")).to_have_value("open")
+    page.context.add_cookies(signed_in)
+    dialog.get_by_role("button", name="Save").click()
+    expect(dialog).to_be_hidden()
 
 
 def test_the_owner_saves_a_tab_for_everyone(page, wiki):
@@ -6139,7 +6142,7 @@ def test_a_comment_delete_with_no_answer_says_not_deleted(page, wiki):
 @pytest.mark.parametrize("what", ["Add", "Delete"])
 @pytest.mark.task_dialog
 def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
-    """The session gone, a comment's write is sent to the sign-in page:
+    """The session gone, a comment's write is refused:
     the notice says to sign in, the text stays in its enabled field (a
     deleted comment in the list); signed in again, the same click saves."""
     task = page.request.post("/api/tasks", data={"title": "Call Bob"}).json()
@@ -6160,7 +6163,7 @@ def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
             items.first.hover()
             items.first.get_by_role("button", name="Delete comment").click()
     click()
-    expect(page.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
+    expect(page.get_by_text("Not saved: you’re no longer signed in as")).to_be_visible()
     expect(items.locator(".task-comment-text")).to_have_text(["left a voicemail"])
     if what == "Add":
         expect(field.locator).to_be_enabled()

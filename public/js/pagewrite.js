@@ -1,0 +1,35 @@
+// ── Writes that name the page's user ─────────────────────────────────────────
+// A page stays open when its user's session ends, and someone else may sign
+// in in the same browser meanwhile. So each write a script makes says whom
+// its page was opened for, and the server does none under another user's
+// session, nor under none (Whom a page was opened for in
+// docs/spec/security.md). Every write goes through sendWrite but a save of
+// the editor's text, whose form names its user itself (editor_user), and the
+// import's, which needs an XMLHttpRequest: ESLint refuses a bare one
+// (tests/eslint/). Import-free, so a test runs it in Node
+// (tests/test_page_user.py).
+
+// The user this page was served for, '' a visitor. Read as a write is made.
+export const pageUser = () => document.body.dataset.user || '';
+/** @returns {Record<string, string>} */
+export const pageUserHeader = () => ({ 'Zone-Page-User': pageUser() });
+
+// A write (a POST, or the method said), with fetch's options and answer.
+/** @param {string} path @param {RequestInit & {headers?: Record<string, string>}} [opts] */
+export const sendWrite = (path, { method = 'POST', headers = {}, ...opts } = {}) =>
+  fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
+
+// Why a write was refused, in the server's words ({"error": …}, or a short
+// plain text), else fallback: a page of HTML says nothing here, nor does an
+// error of the server's in plain text ("Internal Server Error"), but that the
+// wiki is full (507).
+/** @param {Response} res @param {string} fallback */
+export async function whyNot(res, fallback) {
+  const said = (await res.text().catch(() => '')).trim();
+  try {
+    const { error } = JSON.parse(said);
+    if (error && typeof error === 'string') return error;
+  } catch (_) { /* not JSON */ }
+  const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain') && (res.status < 500 || res.status === 507);
+  return plain && said && said.length < 300 ? said : fallback;
+}

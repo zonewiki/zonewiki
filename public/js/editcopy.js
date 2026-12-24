@@ -266,6 +266,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const post = (slug, pairs, signal) => {
     const body = new FormData();
     for (const [name, value] of pairs) body.append(name, value);
+    // eslint-disable-next-line no-restricted-syntax -- a copy names its own user (editor_user)
     return fetch(`/api/save/${slug}`, { method: 'POST', body, signal });
   };
   // Whether something here isn't saved, so that the browser would ask before

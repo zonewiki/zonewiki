@@ -14,6 +14,8 @@
 // and folder chosen kept. Without JavaScript the form posts as it is, and
 // is answered with a 303 to the report or the form again.
 
+import { pageUserHeader } from './pagewrite.js';
+
 const field = document.querySelector('#import-file[data-max-bytes]');
 if (field) {
   const form = field.form;
@@ -98,6 +100,7 @@ function upload(form) {
   xhr.addEventListener('abort', () => done(''));
   xhr.open('POST', form.action);
   xhr.setRequestHeader('Accept', 'application/json'); // the answer as JSON (importsweb.go: uploadAsks)
+  for (const [name, user] of Object.entries(pageUserHeader())) xhr.setRequestHeader(name, user);
   failed.hidden = true;
   submit.disabled = true;
   box.hidden = cancel.hidden = false; // shown first, so the phase is read out

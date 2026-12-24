@@ -2,6 +2,7 @@ import { initTaskApps, openTaskIn, openTasksEdit } from '../tasks.js';
 import { closeOnBackdropClick, localDate, setPreference, showToast } from './util.js';
 import { openSearchModal } from './search.js';
 import { htmlNodes, trusted } from './html.js';
+import { sendWrite, whyNot } from './pagewrite.js';
 
 // ── Quick-task modal ──────────────────────────────────────────────────────────
 
@@ -99,12 +100,11 @@ newNoteForm?.addEventListener('submit', async e => {
   const data = new FormData();
   data.append('title', title);
   try {
-    const res = await fetch('/api/notes', { method: 'POST', body: data });
-    // The wiki full (507) says why; a write or commit that failed is said too.
-    if (!res.ok) { alert(res.status === 507 ? await res.text() : 'Not saved: Zonewiki couldn\u2019t write the note (its log says why).'); return; }
+    const res = await sendWrite('/api/notes', { body: data });
+    if (!res.ok) { alert(await whyNot(res, 'Not saved: Zonewiki couldn\u2019t write the note (its log says why).')); return; }
     const { slug } = await res.json();
     window.location.href = `/edit/${slug}`;
-  } catch (_) {}
+  } catch (_) { alert('Not saved: no answer from Zonewiki.'); }
 });
 
 // ── Action bar ───────────────────────────────────────────────────────────────

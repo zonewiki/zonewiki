@@ -58,7 +58,7 @@ def test_a_chip_ticked_while_signed_out_goes_back_and_says_so(page, wiki):
     page.goto("/page/main/notes")
     page.context.clear_cookies()
     page.locator(".task-ref-check").click()
-    expect(page.locator(".task-undo-toast")).to_contain_text("You are signed out.")
+    expect(page.locator(".task-undo-toast")).to_contain_text("Not saved: you’re no longer signed in")
     expect(page.locator(".task-ref-check")).not_to_be_checked()
     assert not _tasks_task(wiki, t["id"])["closed_at"]
 
@@ -72,7 +72,7 @@ def test_a_chips_undo_while_signed_out_says_so(page, wiki):
     expect(toast).to_contain_text("Done “Call the plumber”")
     page.context.clear_cookies()
     toast.get_by_role("button", name="Undo").click()
-    expect(toast).to_contain_text("You are signed out.")
+    expect(toast).to_contain_text("Not saved: you’re no longer signed in")
     expect(page.locator(".task-ref-check")).to_be_checked()
 
 

@@ -1,3 +1,4 @@
+import { sendWrite } from './pagewrite.js';
 import { closeOnBackdropClick } from './util.js';
 
 // ── Report a problem ──────────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ function wireReport() {
     // its listener (editcopy.js) has to be the page's first.
     window.addEventListener('beforeunload', askToLeave);
     try {
-      const resp = await fetch('/api/report', { method: 'POST', body });
+      const resp = await sendWrite('/api/report', { body });
       // A session that ended answers with the login page: that is not sent.
       if (resp.redirected) say('You are signed out: the report wasn’t sent. Sign in in another tab, then send it again.');
       else if (!resp.ok) say((await resp.text()).trim() || 'The report wasn’t sent. Try again later.');

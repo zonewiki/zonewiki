@@ -11,7 +11,8 @@
 // Only what was changed is sent, so the other settings stay as written.
 // The menu's other items: the list's tasks as a file, Export (for whoever
 // sees them) and Import… (for who may write them: data-writes).
-import { SIGNED_OUT_WORDS, atSignIn, closeOnBackdropClick, sendJson } from './util.js';
+import { whyNot } from './pagewrite.js';
+import { closeOnBackdropClick, sendJson } from './util.js';
 import { cleanList as listName } from './mdtext.js';
 import { showNotice } from './taskutil.js';
 import { refreshDueBadge } from './chrome.js';
@@ -296,9 +297,7 @@ export function initTaskSettings(app) {
   // went through.
   async function post(body) {
     const res = await sendJson('/api/tasks/settings', body);
-    if (atSignIn(res)) return SIGNED_OUT_WORDS;
-    if (res.ok) return '';
-    return (await res.json().catch(() => ({}))).error || 'The settings couldn’t be saved.';
+    return res.ok ? '' : whyNot(res, 'The settings couldn’t be saved.');
   }
 
   async function save() {
@@ -408,8 +407,8 @@ export function initTaskSettings(app) {
     try {
       const res = await sendJson('/api/tasks/import',
         { file: picked, list: scope.list, tag: scope.tag, new: appEl.dataset.newTags || '', also: importTag.value });
-      const out = await res.json();
       if (res.ok) {
+        const out = await res.json();
         importDialog.close();
         // Private tasks are left out for one with no private folder to keep them in.
         const kept = out.private
@@ -430,11 +429,11 @@ export function initTaskSettings(app) {
           ? `; ${out.unassigned === 1 ? '1 was' : `${out.unassigned} were`} assigned to people who can't be given tasks here` : '';
         app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}.`, async () => {
           const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids });
-          if (gone.ok) reload(); else showNotice('The import couldn\u2019t be undone.');
+          if (gone.ok) reload(); else showNotice(await whyNot(gone, 'The import couldn\u2019t be undone.'));
         });
         return;
       }
-      message = out.error || message;
+      message = await whyNot(res, message);
     } catch (_) {}
     importError.textContent = message;
     importError.hidden = false;

@@ -239,7 +239,7 @@ def test_every_preview_names_the_page_it_renders_for():
     # sends ?page= whenever it renders for a page, and a task's notes the
     # list the task is going to (note_lists), whose space links resolve from.
     js = REPO / "public" / "js"
-    calls = [(p.name, line) for p in js.rglob("*.js") for line in p.read_text(encoding="utf-8").splitlines() if "fetch(" in line and "/api/preview" in line]
+    calls = [(p.name, line) for p in js.rglob("*.js") for line in p.read_text(encoding="utf-8").splitlines() if "sendWrite(" in line and "/api/preview" in line]
     assert calls
     for name, line in calls:
         assert "/api/preview?page=" in line, f"{name}: {line.strip()}"

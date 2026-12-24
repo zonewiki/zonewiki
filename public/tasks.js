@@ -16,6 +16,7 @@
 import TasksCore from './tasks-core.js';
 import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
+import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
 import { HIDDEN_LIST, listHidden as hiddenAmong, people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
@@ -324,7 +325,12 @@ let noteCheckQueue = Promise.resolve();
 function toggleNoteCheck(id, idx) {
   noteCheckQueue = noteCheckQueue.then(async () => {
     const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { idx }).catch(() => null);
-    if (!res?.ok) { showNotice('Could not save the checkbox'); render(); return; }
+    if (!res?.ok) {
+      const failed = 'Could not save the checkbox';
+      showNotice(res ? await whyNot(res, failed) : failed);
+      render();
+      return;
+    }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
     const i = st.tasks.findIndex(t => t.id === id);

@@ -2,10 +2,11 @@
 // card's ⋯ menu (every card action in one place, by tap too), a Plan
 // header's menu of its due tasks, and the subtasks and deadline dialogs.
 // What it uses of the app comes in app (its state in app.st).
+import { sendWrite } from './pagewrite.js';
 import { copyText, openMenu, sendJson } from './util.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml } from './html.js';
-import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
+import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, signedOut, subtaskCounts, todayStr } from './taskutil.js';
 
 export function initTaskMenu(app) {
 const { st } = app;
@@ -192,8 +193,8 @@ function runTaskAction(task, action, anchor) {
     case 'delete':
       // No undo: it asks first. The task leaves its file; git keeps what it was.
       if (!confirm(`Delete “${plainTitle(task.title)}” for good? It can't be brought back here.`)) break;
-      fetch(`/api/tasks/${id}`, { method: 'DELETE' }).then(async res => {
-        if (!res.ok) return showNotice(await noticeFromResponse(res));
+      sendWrite(`/api/tasks/${id}`, { method: 'DELETE' }).then(async res => {
+        if (!res.ok) return noticeFromResponse(res, 'Could not delete the task');
         showNotice('Task deleted');
         app.afterBatchWrite();
       }).catch(() => showNotice('Could not delete the task'));
@@ -219,11 +220,15 @@ async function postReorder(body) {
   // The moves, which the server places in the order it has now: a list's
   // order is everyone's, and My tasks' the user's own on every device, so a
   // view that is stale here never puts its old order back. My tasks' is
-  // kept as theirs (mine): no task is written.
+  // kept as theirs (mine): no task is written. The new order shows at once;
+  // one not saved goes back to the server's.
   if (app.ownsOrder) app.setOwnOrder(body.order || []);
   body = { moves: body.moves || [], ...(app.ownsOrder ? { mine: true } : {}) };
-  await sendJson('/api/tasks/reorder', body);
-  app.refreshOtherInstances(app.instanceId);
+  const res = await sendJson('/api/tasks/reorder', body).catch(() => null);
+  if (!res) showNotice('Order not saved: no answer from Zonewiki');
+  else if (!res.ok) await noticeFromResponse(res, 'Order not saved');
+  else if (!signedOut(res)) { app.refreshOtherInstances(app.instanceId); return; }
+  await app.refresh();
 }
 
 // A start date after the task's deadline: the task would start after it is

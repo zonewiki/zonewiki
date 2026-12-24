@@ -199,7 +199,7 @@ const batch = () => batchTitles;
 // closed but still the batch's then; another opened meanwhile (the next
 // Make task) has its own List. data's id is the first task's: only where
 // that one wasn't made does the dialog come back, to be saved again.
-async function saveBatch(titles, data, names) {
+async function saveBatch(titles, data) {
   const today = todayStr(), made = [], who = quickPeople();
   for (const title of titles) {
     const q = parseQuickAdd(title, today, who);
@@ -209,7 +209,7 @@ async function saveBatch(titles, data, names) {
       importance: q.importance || data.importance,
       tags: [...new Set([...data.tags, ...q.tags])],
       ...(q.assignee ? { assignee: q.assignee } : {}),
-    }, names);
+    });
     made.push(task);
     if (!task) break;
   }

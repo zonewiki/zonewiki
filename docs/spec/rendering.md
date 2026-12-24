@@ -994,7 +994,8 @@ They share code by `import`, not through `window`:
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields); `completionListbox`: the list under the caret, the visual editor's too |
 | `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, a page's right column, the Tasks links' counts (`refreshDueBadge`), the user menu |
 | `js/editcopy.js` | The copy of an editor's unsaved text kept in the browser (`copyStore`, A copy kept in the browser in `editor.md`): another user's removed at every page, all at Sign out, none written after it |
-| `js/editorcalls.js` | The page editor's calls that post no form (Make task's tasks, Live changes' question), naming the user it was opened for (Whom a save is for in `editor.md`) |
+| `js/editorcalls.js` | The page editor's calls that post no form (Make task's tasks, Live changes' question), through `sendWrite` |
+| `js/pagewrite.js` | `sendWrite`: every write of a page, naming the user it was opened for (Whom a page was opened for in `security.md`); `whyNot`: why one was refused, in the server's words |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
 | `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none; `openNewTask` and `openTaskHere`, a task's dialog on a page), action bar, sharing mode |

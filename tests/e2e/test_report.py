@@ -184,10 +184,10 @@ def test_a_report_that_was_not_sent_stays_typed(reports, new_page, wiki):
     dialog.get_by_role("button", name="Send").click()
     expect(error).to_have_text("The picture has to be a PNG, JPEG or WebP file")
     dialog.get_by_label("Screenshot").set_input_files([])
-    # The session ended: the answer is the login page, which is no "sent".
+    # The session ended.
     page.context.clear_cookies()
     dialog.get_by_role("button", name="Send").click()
-    expect(error).to_contain_text("signed out")
+    expect(error).to_contain_text("no longer signed in as")
     # No answer at all.
     page.route("**/api/report", lambda r: r.abort())
     dialog.get_by_role("button", name="Send").click()

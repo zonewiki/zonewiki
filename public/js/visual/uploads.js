@@ -94,7 +94,7 @@ async function uploadOne(editor, file, id, page, unique) {
   const { schema } = editor.state;
   const gone = () => chipAt(editor.state.doc, id) < 0;
   const drop = () => { const at = chipAt(editor.state.doc, id); if (at >= 0) editor.view.dispatch(editor.state.tr.delete(at, at + 1)); };
-  const up = await uploadFile(file, { page: page(), unique, names: editor.storage.zvUploads.names, clash: () => !gone(), retry: () => !gone() });
+  const up = await uploadFile(file, { page: page(), unique, clash: () => !gone(), retry: () => !gone() });
   const at = chipAt(editor.state.doc, id);
   if (at < 0) return;
   if (!up) { drop(); return; }
@@ -119,12 +119,10 @@ function dropDead(state, ids) {
 const filesOf = data => Array.from(data?.files || []);
 
 // The chip node and the paste and drop of files. page(): the page the files
-// go in; names: the header every upload of the editor names its user in
-// (js/editorcalls.js).
-export function visualUploads(page, names) {
+// go in.
+export function visualUploads(page) {
   return [UploadChip, Extension.create({
     name: 'zvUploads',
-    addStorage: () => ({ names }),
     addProseMirrorPlugins() {
       const editor = this.editor;
       return [new Plugin({

@@ -1,8 +1,9 @@
-import { SIGNED_OUT_WORDS, atSignIn, copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
+import { copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
 import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
 import { putHtml } from './html.js';
+import { sendWrite, whyNot } from './pagewrite.js';
 import { ICONS } from './icons.js';
 
 // ── Syntax highlighting, math and diagrams ────────────────────────────────────
@@ -166,13 +167,13 @@ document.addEventListener('change', e => {
     // Page view: persist the toggle, with an undo toast — a mis-tap on a
     // phone otherwise edits the file silently. Undo is a second toggle.
     const cb = e.target;
-    const post = () => toggleCheckboxOnServer(idx).then(status => {
-      if (status === 'ok') return;
+    const post = () => toggleCheckboxOnServer(idx).then(failed => {
+      if (!failed) return;
       cb.checked = !cb.checked;
-      if (status === 'changed') {
+      if (failed === 'changed') {
         showToast('The page changed: reload to tick this', () => window.location.reload(), 'Reload');
       } else {
-        showToast(status === 'signedOut' ? SIGNED_OUT_WORDS : 'Could not save the checkbox');
+        showToast(failed);
       }
     });
     post();
@@ -189,7 +190,8 @@ document.addEventListener('change', e => {
 // (the server flips whatever state the file has when the request arrives).
 // Each sends its line's key, as this view has it: on a page changed
 // since, the server finds the item by its line ('changed': not there once;
-// a 409 for another reason is 'failed', as reloading wouldn't help).
+// a 409 for another reason says its own, as reloading wouldn't help).
+// Answers why it wasn't saved, '' where it was.
 let checkboxQueue = Promise.resolve();
 function toggleCheckboxOnServer(idx) {
   const slug = window.location.pathname.replace(/^\/page\//, '');
@@ -198,12 +200,12 @@ function toggleCheckboxOnServer(idx) {
   data.append('idx', idx);
   if (keys?.[idx]) data.append('key', keys[idx]);
   checkboxQueue = checkboxQueue
-    .then(() => fetch(`/api/toggle-checkbox/${slug}`, { method: 'POST', body: data }))
+    .then(() => sendWrite(`/api/toggle-checkbox/${slug}`, { body: data }))
     .then(async r => {
-      if (atSignIn(r)) return 'signedOut';
-      if (r.status === 409 && (await r.json().catch(() => null))?.error === 'page_changed') return 'changed';
-      return r.ok ? 'ok' : 'failed';
-    }).catch(() => 'failed');
+      if (r.status === 409 && (await r.clone().json().catch(() => null))?.error === 'page_changed') return 'changed';
+      return r.ok ? '' : whyNot(r, 'Could not save the checkbox');
+    })
+    .catch(() => 'Could not save the checkbox');
   return checkboxQueue;
 }
 
@@ -218,8 +220,8 @@ async function rerenderTaskRef(chip, id) {
   try {
     // From the page the chip is on (its view, or the editor's), as every preview.
     const on = (document.getElementById('editor-form')?.getAttribute('action') || location.pathname).match(/^\/(?:edit|page)\/(.+)$/)?.[1];
-    const res = await fetch(on ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(on))}` : '/api/preview', {
-      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: `[[task:${id}]]`,
+    const res = await sendWrite(on ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(on))}` : '/api/preview', {
+      headers: { 'Content-Type': 'text/plain' }, body: `[[task:${id}]]`,
     });
     const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('.task-ref');
     if (fresh) { localizeDates(fresh); chip.replaceWith(fresh); return fresh; }
@@ -241,10 +243,10 @@ document.addEventListener('change', async e => {
     try { before = (await (await fetch('/api/tasks')).json()).find(t => t.id === id) || null; } catch (_) { /* no undo data */ }
   }
   const res = await putTask(id, { completed: done }).catch(() => null);
-  const out = !!res && atSignIn(res);
-  if (!res?.ok || out) {
+  if (!res?.ok) {
     cb.checked = !done;
-    showToast(out ? SIGNED_OUT_WORDS : 'Could not update the task');
+    const failed = 'Could not update the task';
+    showToast(res ? await whyNot(res, failed) : failed);
     return;
   }
   const title = chip.querySelector('.task-ref-title')?.textContent || '';
@@ -256,9 +258,8 @@ document.addEventListener('change', async e => {
           history: before.history }
       : { completed: !done, ...(before ? { history: before.history } : {}) };
     const r = await putTask(id, undo).catch(() => null);
-    if (r && atSignIn(r)) showToast(SIGNED_OUT_WORDS);
-    else if (r?.ok) chip = await rerenderTaskRef(chip, id);
-    else showToast('Could not undo');
+    if (r?.ok) chip = await rerenderTaskRef(chip, id);
+    else showToast(r ? await whyNot(r, 'Could not undo') : 'Could not undo');
   });
 });
 

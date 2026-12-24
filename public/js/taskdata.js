@@ -398,12 +398,11 @@ const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => t.id === id) || null).catch(() => null);
-// names: the header the page editor's Make task names its user in.
-/** @param {Record<string, unknown>} data @param {Record<string, string>} [names] @returns {Promise<Task|null>} */
-async function createTask(data, names = {}) {
+/** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
+async function createTask(data) {
   let res;
   try {
-    res = await sendJson('/api/tasks', data, { headers: names });
+    res = await sendJson('/api/tasks', data);
   } catch (_) {
     if (data.id) unanswered.add(data.id);
     showNotice(NO_ANSWER);
@@ -454,7 +453,7 @@ function markSeen(id) {
 // The tasks with news for the user among those this list holds, and all of
 // them seen at once (Updates' Mark all read): each as the server answers
 // it, in the place of the one held, so its card stays, read. Answers the
-// ids of the tasks read. markUnseen takes such looks back (Mark unread on
+// ids of the tasks read; a refusal is said once for them all. markUnseen takes such looks back (Mark unread on
 // a card, Undo after Mark all read): the tasks have their news again.
 const updatesNow = () => st.tasks.filter(t => t.news);
 const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
@@ -466,8 +465,10 @@ function markUnseen(ids) {
 /** @param {string[]} ids @param {boolean} on */
 async function setSeen(ids, on) {
   if (!ids.length) return [];
-  const seen = await Promise.all(ids.map(id => putTask(id, { seen: on })
-    .then(res => res.ok ? res.json() : null).catch(() => null)));
+  const answers = await Promise.all(ids.map(id => putTask(id, { seen: on }).catch(() => null)));
+  const refused = answers.find(res => res && !res.ok);
+  if (refused) await noticeFromResponse(refused, on ? 'Could not mark as read' : 'Could not mark as unread');
+  const seen = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
   for (const t of seen) {
     const i = t ? st.tasks.findIndex(o => o.id === t.id) : -1;
     if (i !== -1) st.tasks[i] = app.own(t);
@@ -736,18 +737,19 @@ function keepSnapshot(t) {
            last_done: t.last_done || null, history: t.history || [] };
 }
 
-// Complete the tasks `ids` (wontDo: close them undone instead), or reopen them.
+// Complete the tasks `ids` (wontDo: close them undone instead), or reopen
+// them. False, and said why, where that didn't happen.
 async function completeTasks(ids, completed, wontDo = false) {
-  const res = await sendJson('/api/tasks/batch-complete', wontDo ? { ids, completed, wont_do: true } : { ids, completed });
-  if (res.ok) {
-    // Re-fetch to capture any spawned recurring tasks
-    await fetchTasks();
-    refreshDueBadge(); refreshClosedCount();
-    app.refreshOtherInstances(app.instanceId);
-  }
-  return res.ok;
+  let res;
+  try {
+    res = await sendJson('/api/tasks/batch-complete', wontDo ? { ids, completed, wont_do: true } : { ids, completed });
+  } catch (_) { showNotice(NO_ANSWER); return false; }
+  if (signedOut(res)) return false;
+  if (!res.ok) { await noticeFromResponse(res, `Could not ${completed ? 'complete' : 'reopen'} the tasks`); return false; }
+  // Re-fetch to capture any spawned recurring tasks
+  await afterBatchWrite();
+  return true;
 }
-
 
 async function afterBatchWrite() {
   await fetchTasks();
@@ -802,7 +804,7 @@ async function wontDoMany(ids) {
   if (open.length === 1) return markWontDo(open[0]);
   if (!open.length) return;
   dismissUndo();
-  await completeTasks(open, true, true);
+  if (!await completeTasks(open, true, true)) return;
   showUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, false));
 }
 

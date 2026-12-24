@@ -3095,30 +3095,31 @@ def test_every_save_names_the_user_the_editor_was_opened_for():
 def test_the_calls_that_post_no_form_name_the_user_too():
     """Make task's tasks, their delete, the question whether the page
     changed and the last word on leaving name whom the page was opened for
-    in a header (js/editorcalls.js; a visitor empty, no one where the page
-    doesn't say), and js/editor.js makes them there only. A refusal's
-    words are told, any other answer's or none's not."""
+    in a header (js/pagewrite.js; a visitor empty), and js/editor.js makes
+    them there only. A refusal's words are told, any other answer's or
+    none's not."""
     calls = SYNC_MJS.parent / "editorcalls.mjs"
-    calls.write_text((SYNC.parent / "editorcalls.js").read_text(encoding="utf-8"), encoding="utf-8")
+    calls.write_text((SYNC.parent / "editorcalls.js").read_text(encoding="utf-8").replace("./pagewrite.js", "./pagewrite.mjs"), encoding="utf-8")
+    (SYNC_MJS.parent / "pagewrite.mjs").write_text((SYNC.parent / "pagewrite.js").read_text(encoding="utf-8"), encoding="utf-8")
     got = editsync_run(f"""
       const {{ editorCalls, notAllowed }} = await import({json.dumps(calls.as_uri())});
       const sent = [];
-      globalThis.fetch = async (url, opts) => {{ sent.push([opts.method, url, opts.headers['Zone-Editor-User'] ?? null, opts.body ?? null]); }};
-      for (const user of ['alice', '', null]) {{
-        const c = editorCalls(user, '/api/page-hash/main/p');
+      globalThis.fetch = async (url, opts) => {{ sent.push([opts.method, url, opts.headers['Zone-Page-User'] ?? null, opts.body ?? null]); }};
+      const c = editorCalls('/api/page-hash/main/p');
+      for (const user of ['alice', '']) {{
+        globalThis.document = {{ body: {{ dataset: user ? {{ user }} : {{}} }} }};
         await c.makeTask({{ title: 'T' }}); await c.deleteTasks(['a']);
         await c.hash({{ hash: 'h1' }}, {{}}); await c.leaving();
       }}
       const said = [];
-      for (const res of [answer(403, {{ error: 'Not yours' }}), answer(403, null), answer(404, {{ error: 'gone' }}), answer(204, ''), null]) said.push(await notAllowed(res));
+      for (const res of [answer(403, {{ error: 'Not yours' }}), answer(403, null), answer(401, 'Signed out', 'text/plain'), answer(404, {{ error: 'gone' }}), answer(204, ''), null]) said.push(await notAllowed(res));
       return {{ sent, said }};
     """)
-    assert got["sent"] == [["POST", url, user, body] for user in ("alice", "", None) for url, body in (
+    assert got["sent"] == [["POST", url, user, body] for user in ("alice", "") for url, body in (
         ("/api/tasks", '{"title":"T"}'), ("/api/tasks/batch-delete", '{"ids":["a"]}'),
         ("/api/page-hash/main/p?hash=h1", None), ("/api/page-hash/main/p?leaving=1", None))]
-    assert got["said"] == ["Not yours", "Not allowed", "", "", ""]
+    assert got["said"] == ["Not yours", "Not allowed", "Signed out", "", "", ""]
     editor = (SYNC.parent / "editor.js").read_text(encoding="utf-8")
-    assert "editorCalls(document.getElementById('editor-user')?.value ?? null, pageHashUrl)" in editor
     assert "'/api/tasks" not in editor and "fetch(`${pageHashUrl}" not in editor
 
 

@@ -1,4 +1,5 @@
 import TasksCore from '../tasks-core.js';
+import { sendWrite } from './pagewrite.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -338,21 +339,14 @@ export function buttonMenu(menu, backdrop, { left = false } = {}) {
   return { open, close, toggle: btn => { if (close(false) !== btn) open(btn); } };
 }
 
-// sendJson: body sent as JSON to path (a POST, or the method said), and the
+// sendJson: a write (sendWrite) of body as JSON to path (a POST, or the method said), and the
 // answer as fetch gives it: what an error means is the caller's to say.
 // headers go along with the content type; keepalive and signal are fetch's.
 /** @param {string} path @param {unknown} body
  *  @param {{method?: string, headers?: Record<string, string>, keepalive?: boolean, signal?: AbortSignal}} [opts] */
 export function sendJson(path, body, { method = 'POST', headers = {}, ...opts } = {}) {
-  return fetch(path, { ...opts, method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return sendWrite(path, { ...opts, method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
-
-// The session ended: the server sends a write on to the sign-in page, which
-// the browser follows (an OK page, not the answer asked for): no save.
-// Whether res is that page, and what is said then.
-/** @param {Response} res */
-export const atSignIn = res => new URL(res.url, location.href).pathname === '/login';
-export const SIGNED_OUT_WORDS = 'You are signed out. Sign in in another tab, then try again here.';
 
 // PUT fields of a task.
 /** @param {string} id @param {Record<string, unknown>} body */

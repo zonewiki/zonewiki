@@ -287,18 +287,18 @@ def test_page_checkbox_click_persists_matching_line(page, wiki):
 
 @pytest.mark.parametrize("what", ["signed out", "refused", "changed"])
 def test_a_page_checkbox_not_saved_goes_back_and_says_why(page, wiki, what):
-    """Signed out, the tick is sent to the sign-in page, whose OK is no
-    save. Only the route's own page_changed offers to reload."""
+    """Signed out, or refused for another reason, in the server's words.
+    Only the route's own page_changed offers to reload."""
     wiki.write("main/tasks", TRICKY_TASKS)
     page.goto("/page/main/tasks")
     if what == "signed out":
         page.context.clear_cookies()
     else:
         page.route("**/api/toggle-checkbox/**", lambda route: route.fulfill(status=409, **(
-            {"json": {"error": "page_changed"}} if what == "changed" else {"body": "Nothing was written."})))
+            {"json": {"error": "page_changed"}} if what == "changed" else {"body": "Nothing was written.", "content_type": "text/plain; charset=utf-8"})))
     box = page.locator("article .task-list-item-checkbox").nth(0)
     box.click()
-    expect(page.get_by_text({"signed out": "You are signed out.", "refused": "Could not save the checkbox",
+    expect(page.get_by_text({"signed out": "Not saved: you’re no longer signed in", "refused": "Nothing was written.",
                              "changed": "The page changed: reload to tick this"}[what])).to_be_visible()
     expect(box).not_to_be_checked()
     assert wiki.read("main/tasks") == TRICKY_TASKS

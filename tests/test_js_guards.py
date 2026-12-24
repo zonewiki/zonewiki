@@ -57,15 +57,37 @@ def _eslint() -> str | None:
     return shutil.which("eslint")
 
 
-def test_the_browsers_code_passes_eslint():
+def _lint(*args, text=None) -> subprocess.CompletedProcess:
     eslint = _eslint()
     if eslint is None:
         pytest.skip("ESLint not installed (the tools image has it: ./run.sh test)")
-    out = subprocess.run(
-        [eslint, "--no-config-lookup", "-c", "tests/eslint/eslint.config.mjs", "--max-warnings", "0",
-         *[str(p.relative_to(REPO)) for p in SOURCES]],
-        cwd=REPO, capture_output=True, text=True)
+    return subprocess.run([eslint, "--no-config-lookup", "-c", "tests/eslint/eslint.config.mjs", "--max-warnings", "0", *args],
+                          cwd=REPO, input=text, capture_output=True, text=True)
+
+
+def test_the_browsers_code_passes_eslint():
+    out = _lint(*[str(p.relative_to(REPO)) for p in SOURCES])
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+# A write past js/pagewrite.js names no user of its page, and one that takes
+# options the rule can't read may be one.
+@pytest.mark.parametrize("line, name, refused", [
+    ("fetch('/x', { method: 'POST' });", "git.js", True), ("fetch('/x', { 'method': 'PUT' });", "git.js", True),
+    ("window.fetch('/x', { method: 'POST' });", "git.js", True), ("globalThis.fetch('/x', { body, method });", "git.js", True),
+    ("fetch('/x', opts);", "git.js", True), ("fetch('/x', { ...opts });", "git.js", True), ("fetch(...opts);", "git.js", True),
+    ("fetch('/x', { [method]: body });", "git.js", True),
+    ("fetch(new Request('/x', { method: 'POST' }));", "git.js", True), ("fetch(new window.Request('/x', opts));", "importform.js", True),
+    ("new window.XMLHttpRequest();", "git.js", True), ("navigator.sendBeacon('/x', body);", "git.js", True),
+    ("fetch('/x', { method: 'POST' });", "importform.js", True), ("new window.XMLHttpRequest();", "importform.js", False),
+    ("fetch('/x', { method, ...opts });", "pagewrite.js", False),
+    ("fetch('/x');", "git.js", False), ("fetch('/x', { headers: opts });", "git.js", False),
+    ("fetch('/x', { cache: 'no-store', signal: opts });", "git.js", False)])
+def test_eslint_refuses_a_write_that_names_no_user(line, name, refused):
+    planted = "const [body, method, opts] = [1, 'POST', {}];\nexport const used = [body, method, opts];\n" + line + "\n"
+    out = _lint("--stdin", "--stdin-filename", f"public/js/{name}", text=planted)
+    assert (out.returncode != 0) is refused, out.stdout + out.stderr
+    assert not refused or "sendWrite" in out.stdout and "no-restricted-syntax" in out.stdout, out.stdout
 
 
 # TypeScript's check, beside ESLint in the tools image; ZONE_TSC names another.

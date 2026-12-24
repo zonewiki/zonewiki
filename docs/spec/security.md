@@ -212,6 +212,26 @@ How it works:
 The user's other sessions, on other devices, go on; a new password ends them all.
 Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`.
 
+#### Whom a page was opened for
+
+A page stays open when its user's session ends, and another user may sign in in the same browser meanwhile.
+What is then done in the old tab is not done as the new user: every write a page's script makes names the user the page was served for (the body's `data-user`, empty for a visitor's) in the header `Zone-Page-User` (`sendWrite` in `js/pagewrite.js`), and the checks ask it of every route a session opens (`otherUsersPage` in `go/internal/web/pageuser.go`), before the write is read, the session renewed or its user counted as active.
+
+| Who asks now | A write that names another user, or a visitor's page under a session | One that names who asks, or no header |
+|---|---|---|
+| A signed-in user, or a public wiki's visitor | 403 | goes on |
+| No one (a closed wiki, the session over) | 401, whoever it names | without the header: sent to `/login` |
+
+- The refusal is plain text that fits any page: "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice again, or reload the page to go on as whoever is signed in now.", or, of a visitor's page, "Not saved: this page was opened without signing in, and nothing can be saved from it any more. Reload the page to go on." It never says who is signed in now, and repeats the name sent only where it is one a user can have.
+- The page shows it where it shows any refusal (`whyNot`), puts back what it had drawn as done, and keeps what was typed.
+- 401 and not the sign-in page: a script would follow the redirect and read its 200 as "saved".
+- A save of the editor's text names its user in its form instead (`editor_user`, below), as a copy posted again names its own user, not the page's.
+- A write without the header goes on: a form the browser posts itself (nothing in it says whom the page was opened for), a script from before a deploy, a program with a session. An assistant's token is asked nothing: it comes from no page.
+- Reads name no one: an old tab that asks for its tasks again gets those of who is signed in now.
+
+ESLint refuses a `fetch` with a method, or with options it can't read, a `new Request`, outside `js/pagewrite.js`, and an `XMLHttpRequest` but the import's, which sends the header itself (`test_eslint_refuses_a_write_that_names_no_user`).
+Tests: `go/internal/web/pageuser_test.go` (`TestNoWriteRouteTakesAnotherUsersPage` asks every write route there is), `tests/test_page_user.py` and `tests/e2e/test_page_user.py`.
+
 #### What the browser keeps of a user's text
 
 The editor keeps a copy of its text whose save isn't confirmed yet in the browser's `localStorage` (A copy kept in the browser in `docs/spec/editor.md`), so it outlives the tab: under `zone-copy|<user>|<slug>|<id>`, the user the page's `data-user`.
@@ -228,7 +248,7 @@ Anyone with the browser profile can read it, as they can the browser's cache; wh
 - A copy goes after 30 days, or dated more than a day ahead, at any editor's opening.
 - An editor posting a copy again reads it from storage before each try: removed since (Sign out, another tab), or its user signed out from this browser (the mark), it is not posted, so a stale or restored tab sends no text of its user's under the next user's session.
 - Every save from the editor names the user the page was opened for (`editor_user`: the editor form's input, empty on a visitor's page; a copy posted again its key's user, as the body's `data-user` has it), and the save door refuses one that names another than the signed-in user with 403, before reading, writing, merging or noting anything (`refuseOtherUsersSave`; Whom a save is for in `docs/spec/editor.md`). The Origin check doesn't stop this case: alice's session ended without Sign out and bob signed in in the same browser, so her still-open editor's auto-save, save on leaving, Done or replay comes from the wiki's own origin with bob's cookie; it never saves her text under his session, and her copy stays for her. A visitor's empty name is refused under a session too. A save naming no one is let through (an editor still running the script from before a deploy) unless it is a replay, which always names its copy's user (`TestASaveFromAnotherUsersEditorIsRefused`, `TestAReplayOfAnotherUsersCopyIsRefused`, `TestAVisitorsEditorNamesNoOne`, `test_every_save_names_the_user_the_editor_was_opened_for`, `test_a_copy_names_its_user_as_signed_in_whatever_the_key_encodes`, `test_signing_out_posts_the_copies_first_then_removes_them_all`, `test_an_editor_left_open_never_saves_as_the_next_user_signed_in`).
-- The editor's calls that post no form (Make task's tasks and their delete, an upload, the switch between the editors, the question whether the page changed) name that user in the header `Zone-Editor-User` and are refused by the same rule (`otherUsersCall`): bob's session makes no task and keeps no file from alice's tab, isn't noted as editing, and gives it no text of the page as bob may read it (`TestAnotherUsersEditorMakesAndDeletesNoTask`, `TestAnotherUsersEditorAsksNothingOfThePage`, `TestAnotherUsersEditorUploadsNothing`). The new page's banners send `editor_user`, as a save. The task app's own stale tab names no one: a change there is made as the user signed in now, checked for what they may do.
+- What the editor sends that is no save (Make task's tasks, an upload, the switch between the editors, the question whether the page changed) names its user as every write of a page does (Whom a page was opened for). The new page's banners send `editor_user`, as a save.
 - A copy is read only by an editor of its page, which a user gets only with write on it (`refuseWrite` on `/edit` and `/api/save`): a user who lost access is never sent their copy's page, so nothing of it is read, sent or shown; it goes by age. It is posted back only through the save door, never put into a field.
 
 Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_editsync.py`, `test_signing_out_removes_every_copy_and_keeps_any_from_being_written`, `test_signing_out_sets_the_mark_before_it_removes_the_copies`, `test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restored` and `test_expiry_leaves_copies_it_cant_read_of_others_and_ages_those_dated_ahead` there; `test_signing_out_posts_the_copies_first_then_removes_them_all`, `test_a_copy_gone_from_storage_or_signed_out_from_is_not_posted_again` and `test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage` there; `test_signing_out_removes_the_copies`, `test_signing_out_from_the_editor_leaves_no_copy`, `test_signing_in_again_keeps_copies_again`, `test_signing_out_posts_the_copies_first`, `test_another_user_after_sign_out_finds_no_copy`, `test_another_user_after_an_ended_session_finds_no_copy`, `test_a_user_without_access_any_more_is_shown_nothing` and `test_a_visitor_keeps_no_copy` in `tests/e2e/test_merge.py`.

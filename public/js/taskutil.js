@@ -10,7 +10,8 @@ import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sharingOn } from './actions.js';
-import { SIGNED_OUT_WORDS, atSignIn, sendJson, toast } from './util.js';
+import { whyNot } from './pagewrite.js';
+import { sendJson, toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -74,22 +75,20 @@ export async function askedWrite(send, ask) {
   return res;
 }
 
-// The session ended (atSignIn): said in a notice, and true; the page is
-// read to its end, so the request ends too.
+// The request was sent on to a sign-in page, which the browser follows (an OK
+// page, not the answer asked for): a read by Zonewiki, the session over; a
+// write, which Zonewiki refuses (js/pagewrite.js), by a proxy. Said so, and
+// true; the page is read to its end, so the request ends too.
 export function signedOut(res) {
-  if (!atSignIn(res)) return false;
+  if (new URL(res.url, location.href).pathname !== '/login') return false;
   res.text().catch(() => {});
-  showNotice(SIGNED_OUT_WORDS);
+  showNotice('You are signed out. Sign in in another tab, then try again here.');
   return true;
 }
 
+// Why the server refused, as a notice; fallback where it doesn't say.
 export async function noticeFromResponse(res, fallback) {
-  try {
-    const body = await res.json();
-    showNotice(body.error || fallback);
-  } catch (_) {
-    showNotice(fallback);
-  }
+  showNotice(await whyNot(res, fallback));
 }
 
 export function todayStr() {
@@ -467,12 +466,12 @@ export async function makeList(nameInput, forField, error) {
   let why = 'The list couldn’t be made';
   try {
     const res = await sendJson('/api/tasks/lists', { name: nameInput.value, for: forField?.value() || '' });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.ref) {
+    const data = res.ok ? await res.json().catch(() => ({})) : {};
+    if (data.ref) {
       document.dispatchEvent(new CustomEvent('zone:list-made', { detail: data }));
       return data;
     }
-    if (data.error) why = data.error;
+    if (!res.ok) why = await whyNot(res, why);
   } catch (_) { why = 'The list couldn’t be made: no answer from Zonewiki'; }
   error.textContent = why;
   error.hidden = false;

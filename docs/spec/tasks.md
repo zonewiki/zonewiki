@@ -467,7 +467,7 @@ A change sends the whole set (`TasksCore.tabsAfter` makes it; one save at a time
 The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete), or with that one closed meanwhile, it is a notice.
 After a save the page loads again on the tab saved (`?view=<name>`; after Delete as the view opens), and what the browser tab remembered is forgotten.
 When the set was changed elsewhere meanwhile (409 with `tabs_changed`) a notice says "The tabs were changed elsewhere meanwhile: here they are as they are now." and the page loads again; another refusal is said in the dialog, or for a move or a delete as a notice.
-Signed out meanwhile (the save sent on to `/login`), the tabs aren't saved: "You are signed out. Sign in in another tab, then try again here." stands there like a refusal's reason.
+Signed out meanwhile, the tabs aren't saved: that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`) stands there like any refusal's reason, and Save after signing in writes them.
 The settings dialog says it the same way and keeps what was chosen; of a list's settings on a page, saved in two parts, the list's own may be saved already, and Save again writes both.
 
 ### Open as one list
@@ -1245,7 +1245,7 @@ A new task's create comes back the same way when it is refused or gets no answer
 
 Rejected writes show the server's error as a toast (`showNotice`).
 A task's write that gets no answer (the network gone, the server down), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused (`createTask`, `updateTask` in `js/taskdata.js`).
-One the server sends to the sign-in page (the session ended; the browser follows the redirect and gets a page, not the task) says "You are signed out. Sign in in another tab, then try again here." and counts as refused too (`signedOut`): the dialog comes back with what was typed, and Save after signing in writes it.
+One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one a proxy sends to a sign-in page (`signedOut`: "You are signed out. Sign in in another tab, then try again here."): the dialog comes back with what was typed, and Save after signing in writes it.
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,
@@ -1687,7 +1687,7 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 ✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal; beside the list as above); × deletes it with an undo toast; a delete refused or with no answer leaves the comment in the list, with a notice ("Comment not deleted…").
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
 A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
-Signed out meanwhile (the write sent on to `/login`), a comment's save or delete is not done either: the notice says "You are signed out. Sign in in another tab, then try again here.", as Notifications' does, and the field keeps its text (the list its comment) for another try once signed in.
+Signed out meanwhile, a comment's save or delete is not done either: the notice says so (Whom a page was opened for in `docs/spec/security.md`), and the field keeps its text (the list its comment) for another try once signed in.
 A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskedit.js`); a comment refused then is told by the notice only.
 Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).

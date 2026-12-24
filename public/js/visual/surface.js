@@ -312,12 +312,12 @@ function markFresh(editor, ids) {
 
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled, in the
 // text's language, spell-checked and its sentences capitalized.
-function makeEditor(host, { embedKinds, label, lang, page, folder, names, actions }) {
+function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
   const editor = new Editor({
     element: host,
     extensions: [...zoneExtensions({ embedKinds, page }), Markdown, frontFirst, boxKeepsText,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
-      ...visualUploads(() => page || '', names), TickStamp, freshMarks, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
+      ...visualUploads(() => page || ''), TickStamp, freshMarks, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
       autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) },
@@ -342,8 +342,8 @@ function docOf(editor, blocks) {
 
 // visualSurface: the surface on host (a div.zv-host.page-content), empty
 // until setText.
-export function visualSurface(host, { embedKinds = [], label = 'Page text', lang = '', page = null, folder, names = {}, actions = {} } = {}) {
-  const editor = makeEditor(host, { embedKinds, label, lang, page, folder, names, actions });
+export function visualSurface(host, { embedKinds = [], label = 'Page text', lang = '', page = null, folder, actions = {} } = {}) {
+  const editor = makeEditor(host, { embedKinds, label, lang, page, folder, actions });
   host.before(visualToolbar(editor, { actions }).element);
   escapeThenTab(host);
   const map = blockMap(editor, embedPatterns(embedKinds));

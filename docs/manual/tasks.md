@@ -202,6 +202,7 @@ Where it is shown as the finished text, click into it to edit it there.
 **Save** (or `Ctrl+Enter`) saves; if two people edit the same task, only the fields you changed are saved.
 If a save fails, what you typed is still there, so you can try again.
 If you were signed out meanwhile, a notice says so: sign in in another tab, then click **Save** again.
+If someone else signed in in the same browser meanwhile, nothing you do in the old tab is saved as theirs.
 
 ### Completing
 
