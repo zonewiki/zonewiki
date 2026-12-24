@@ -69,6 +69,7 @@ type historyMend struct {
 	landings []SavedLanding          // the oldest first
 	stop     func(step string) error // a test's stop after a step
 	children map[string][]string     // the whole loose commits that name an id as a parent
+	commits  map[string]int64        // the whole loose commits, and their committers' times
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -235,7 +236,7 @@ func (m *historyMend) loose(id string) string { return m.path("objects", id[:2],
 // (children). An error, and none moved, where a folder or file can't be
 // read.
 func (m *historyMend) tornAside() (torn []string, err error) {
-	m.children = map[string][]string{}
+	m.children, m.commits = map[string][]string{}, map[string]int64{}
 	err = filepath.WalkDir(m.path("objects"), func(file string, f fs.DirEntry, err error) error {
 		if err = cmp.Or(err, m.ctx.Err()); err != nil {
 			return err
@@ -248,9 +249,11 @@ func (m *historyMend) tornAside() (torn []string, err error) {
 		if err != nil {
 			return err
 		}
-		parents, whole := readObject(id, b)
+		parents, at, whole := readObject(id, b)
 		if !whole {
 			torn = append(torn, id)
+		} else if at != 0 {
+			m.commits[id] = at
 		}
 		for _, p := range parents {
 			m.children[p] = append(m.children[p], id)
@@ -274,11 +277,12 @@ func (m *historyMend) tornAside() (torn []string, err error) {
 	return torn, m.stop("aside")
 }
 
-// readObject: whether b is the loose object id, and a commit's parents.
-func readObject(id string, b []byte) (parents []string, whole bool) {
+// readObject: whether b is the loose object id, and a commit's parents and
+// time (commitHeader).
+func readObject(id string, b []byte) (parents []string, at int64, whole bool) {
 	z, err := zlib.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return nil, false
+		return nil, 0, false
 	}
 	h := hash.Hash(sha1.New())
 	if len(id) == 2*sha256.Size {
@@ -293,10 +297,10 @@ func readObject(id string, b []byte) (parents []string, whole bool) {
 		_, err = io.Copy(io.Discard, text)
 	}
 	if err != nil || hex.EncodeToString(h.Sum(nil)) != id {
-		return nil, false
+		return nil, 0, false
 	}
-	parents, _ = commitHeader(string(commit))
-	return parents, true
+	parents, at = commitHeader(string(commit))
+	return parents, at, true
 }
 
 var committerRe = regexp.MustCompile(`^committer .* (\d+) [+-]\d+$`)
@@ -558,13 +562,14 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	return to, m.othersWork(last)
 }
 
-// logLineRe: a whole line of a branch's log, and the id it was set to.
-var logLineRe = regexp.MustCompile(`(?m)^[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
+// logLineRe: a whole line of a branch's log, and the id it was set to; also
+// behind the zeros an earlier cut left.
+var logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
 
 // othersWork: an error where something shows a commit beside or after the
-// landing last's own: a whole loose one on its Head or on its own, or the
-// branch's log. Its own is Made, or where how it ended isn't known the one
-// on Head. A log that only ends earlier lost its end in the cut.
+// landing last's own: a whole loose one on its Head or on its own, or
+// anywhere else but no older than last (on a lost one, say), or the branch's
+// log. Its own is Made, or where how it ended isn't known the one on Head.
 func (m *historyMend) othersWork(last SavedLanding) error {
 	own := last.Made
 	if on := m.children[last.Head]; !last.Closed && len(on) == 1 {
@@ -575,6 +580,17 @@ func (m *historyMend) othersWork(last SavedLanding) error {
 			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
 		}
 	}
+	for id, at := range m.commits {
+		if at >= last.At && id != own && !slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == id }) {
+			return fmt.Errorf("someone else's commit %s is newer than the last save", id)
+		}
+	}
+	return m.othersInLog(last)
+}
+
+// othersInLog: othersWork by the branch's log. One that only ends earlier
+// lost its end in the cut.
+func (m *historyMend) othersInLog(last SavedLanding) error {
 	log, err := os.ReadFile(m.path("logs", m.ref))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

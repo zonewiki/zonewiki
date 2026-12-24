@@ -647,6 +647,31 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 	}{
 		{"a commit, no log", func(h *mendHist) { own(h); noLog(h); tear(h) }, ""},
 		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, ""},
+		{"a commit lost, one on it whole, no log", func(h *mendHist) {
+			own(h)
+			own(h)
+			h.remove(h.object("HEAD~1"))
+			noLog(h)
+			tear(h)
+		}, ""},
+		{"a commit on an earlier landing's, no log", func(h *mendHist) {
+			h.person("reset", "-q", "--soft", made(3))
+			own(h)
+			noLog(h)
+			tear(h)
+		}, ""},
+		{"a commit on another branch, from before", func(h *mendHist) {
+			h.now--
+			h.git("branch", "side", h.git("commit-tree", "HEAD~3^{tree}", "-p", made(3), "-m", "side"))
+			h.now++
+			tear(h)
+		}, made(6)},
+		{"a commit lost, in the log behind an earlier cut's zeros", func(h *mendHist) {
+			mendIndexWrite(h.t, h.log(), append(mendIndexRead(h.t, h.log()), make([]byte, 99)...))
+			own(h)
+			h.remove(h.object("HEAD"))
+			tear(h)
+		}, ""},
 		{"a pull, packed", func(h *mendHist) { own(h); h.pack(); tear(h) }, ""},
 		{"a reset to a landing's", func(h *mendHist) { h.person("reset", "-q", "--soft", made(4)); tear(h) }, ""},
 		{"an amended one, not in the log", func(h *mendHist) {
@@ -957,6 +982,13 @@ func TestMendHistoryAndTheClock(t *testing.T) {
 		both.emptySince(2)
 		both.cantTell("10 minutes")
 	}
+	// The landings before a clock set back aren't someone else's newer commits.
+	back := mendHistRepo(t, 1, 1) // the first commit, a person's, packed
+	back.now -= 3600
+	back.headAt(back.now)
+	back.save(8)
+	back.tear(back.now)
+	back.back(back.last().Made)
 	// Given up unseen, by the branch's file alone, a landing's commit counts too.
 	h := mendHistRepo(t, 0, 1)
 	h.now += 3600
