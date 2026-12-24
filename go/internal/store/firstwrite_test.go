@@ -458,38 +458,32 @@ func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
 	}
 }
 
-// A first write of a key an adopt's journal names in its switch is
-// refused, and one beside a journal that can't be read too (design-8
-// F2: its folder may lie in the archive): nothing is made. A journal of
-// another key, or in its stage, makes no difference.
-func TestFirstWriteAdoptSwitchKeyRefused(t *testing.T) {
-	for _, c := range []struct{ journal, want string }{
-		{`{"key":"~/alice/journal","step":"switch"}`, "cut off in its switch"},
-		{"{", "can't be read"},
-		{`{"key":"plans","step":"switch"}`, ""},
-		{`{"key":"~/alice/journal","step":"stage"}`, ""},
+// A first write of a key an adopt was cut off with (on the list by adopt,
+// nothing at its place yet), a private space's or a home's, is refused, and
+// one beside a list that can't be read too: nothing is made there, no line
+// of the list changes, and the adopt can still be finished.
+func TestFirstWriteOfACutOffAdoptRefused(t *testing.T) {
+	line := "adopt\t0123456789abcdef0123456789abcdef01234567\n"
+	for _, c := range []struct{ key, list string }{
+		{"~/alice/journal", "~/alice/journal\t" + line}, {"~/alice/home", "~/alice/home\t" + line}, {"~/alice/home", "~/alice/home\n"},
 	} {
 		st := firstWriteStore(t, true)
-		firstWriteFile(t, st, ".zone/"+AdoptJournalName, c.journal)
-		_, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n")
-		if c.want == "" {
-			if err != nil {
-				t.Errorf("beside %s: %v, want landed", c.journal, err)
-			}
-			continue
+		firstWriteFile(t, st, ".zone/repos", c.list)
+		if _, err := firstWriteLand(t, st, c.key+"/p.md", "# p\n"); err == nil {
+			t.Errorf("%s beside %q: landed, want refused", c.key, c.list)
 		}
-		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("beside %s: %v, want refused as %q", c.journal, err, c.want)
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, c.key)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s beside %q: the folder is there: %v", c.key, c.list, err)
 		}
-		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("beside %s: the folder is there: %v", c.journal, err)
+		if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, ".zone/repos")); string(b) != c.list {
+			t.Errorf("the list is %q (%v), want %q", b, err, c.list)
 		}
 		firstWriteTmpEmpty(t, st)
 	}
 }
 
 // A first write waits with its check and rename while the settings lock
-// is held exclusively (adopt from A7 to A13, design-8 S6): a folder put
+// is held exclusively (adopt from its last check to the space's file, design-8 S6): a folder put
 // at the key's place meanwhile, as adopt's switch puts its repository,
 // is never renamed over and refuses the write once the lock is let go.
 func TestFirstWriteAdoptWaitsForSettingsLock(t *testing.T) {

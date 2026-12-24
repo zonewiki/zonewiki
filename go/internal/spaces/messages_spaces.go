@@ -80,7 +80,7 @@ const (
 
 	// zonewiki space add --existing-folder (MakeSpaceOnHost).
 	msgSpaceNoFolderToTake message = "There is no folder %s to make the space on."
-	msgSpaceFolderHoldsGit message = "%s holds a git repository Zonewiki didn't make: zonewiki space adopt %s makes it the space, its history kept."
+	msgSpaceFolderHoldsGit message = "%s holds a git repository Zonewiki didn't make: move it out of the wiki's folder, then zonewiki space adopt THAT-FOLDER %s makes it the space, its history kept."
 )
 
 // Leaving a space (LeaveSpaceOp).

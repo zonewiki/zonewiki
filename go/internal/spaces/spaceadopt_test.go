@@ -19,7 +19,8 @@ import (
 // adoptWords: the words of what AdoptSpaceChecks refuses for key, sorted.
 func adoptWords(wk *spacesTestWiki, key, title string, given []people.SpaceEntry) []string {
 	var words []string
-	for _, r := range wk.AdoptSpaceChecks(key, title, given, AdoptFirst) {
+	_, refused := wk.AdoptSpaceChecks(key, title, given)
+	for _, r := range refused {
 		words = append(words, r.Word)
 	}
 	slices.Sort(words)
@@ -103,6 +104,25 @@ func TestAdoptSpaceChecks(t *testing.T) {
 		{name: "personal, free", key: "~/alice/home"},
 		{name: "personal, no such user", key: "~/zed/home", want: "name"},
 		{name: "personal, listed", key: "~/alice/home", want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) { adoptList(t, wk, "~/alice/home") }},
+		{name: "made, a folder there", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "barn/.git/HEAD", "ref: refs/heads/main\n")
+		}},
+		{name: "made, a file there in another case", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "Barn", "x")
+		}},
+		{name: "personal, a folder there", key: "~/alice/home", want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "~/alice/home/x.md", "x")
+		}},
+		{name: "made, by adopt in place, its file there", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "barn/x.md", "x")
+			adoptList(t, wk, "barn")
+			adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
+		}},
+		{name: "private, by adopt in place, its file there", key: "~/alice/journal", want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "~/alice/journal/x.md", "x")
+			adoptList(t, wk, "~/alice/journal")
+			adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Days\n")
+		}},
 		{name: "main", key: "main", want: "name"},
 		{name: "no key", key: "a/../b", want: "name"},
 	}
@@ -118,73 +138,69 @@ func TestAdoptSpaceChecks(t *testing.T) {
 			}
 			got := strings.Join(adoptWords(wk, c.key, c.title, given), ",")
 			if got != c.want {
-				t.Errorf("refused %q, want %q: %v", got, c.want, wk.AdoptSpaceChecks(c.key, c.title, given, AdoptFirst))
+				t.Errorf("refused %q, want %q", got, c.want)
 			}
 		})
 	}
 }
 
-// F4: a made space's key whose folder holds a repository Zonewiki didn't
-// make has no store, so whether its folder is free is read from the disk
-// (the space's file, watches, connections), never from the page store:
-// the folder there takes the name for every maker, and is free for adopt.
-func TestAdoptFolderFreeUnlistedReadsDisk(t *testing.T) {
+// A key on the list of the repositories Zonewiki made, one an adopt was cut
+// off with before or after its rename, is taken for every maker of a space:
+// the browser's, the host's, a private space's; a list that can't be read
+// takes every name. AdoptSpaceChecks gives its line back as cut where its
+// folder is there and nothing else refuses, for made, private and personal.
+func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, "barn/.git/HEAD", "ref: refs/heads/main\n")
-	adoptPut(t, wk, "barn/plan.md", "# Plan\n")
-	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), AdoptFirst); len(r) > 0 {
-		t.Errorf("an unlisted folder refused for adopt: %v", r)
-	}
-	if !wk.SpaceNameTaken("barn") {
-		t.Error("a folder on disk at the key: the name isn't taken for a new space")
-	}
-	if wk.SpaceNameTaken("loft") {
-		t.Error("loft taken")
+	for _, placed := range []bool{false, true} {
+		wk := adoptSpacedWiki(t)
+		for _, key := range []string{"barn", "~/alice/journal", "~/alice/home"} {
+			adoptList(t, wk, key)
+			if placed {
+				adoptPut(t, wk, key+"/x.md", "x")
+			}
+			var given []people.SpaceEntry
+			if key == "barn" {
+				given = entries(t, wk, "alice:owns")
+			}
+			cut, refused := wk.AdoptSpaceChecks(key, "", given)
+			if placed && (len(refused) > 0 || cut.Key != key) || !placed && (len(refused) != 1 || cut.Key != "") {
+				t.Errorf("%s, in place %v: cut %+v, refused %v", key, placed, cut, refused)
+			}
+		}
+		if !wk.SpaceNameTaken("barn") || wk.SpaceNameTaken("loft") {
+			t.Errorf("in place %v: barn taken %v, loft taken %v", placed, wk.SpaceNameTaken("barn"), wk.SpaceNameTaken("loft"))
+		}
+		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("the host made it: %v", err)
+		}
+		if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("the browser made it: %v", err)
+		}
+		if _, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), access.AsUser("alice"), "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("alice made her private space: %v", err)
+		}
+		adoptPut(t, wk, ".zone/repos", "barn\n")
+		if !wk.SpaceNameTaken("loft") {
+			t.Error("a list that can't be read: loft isn't taken")
+		}
 	}
 }
 
-// F2: while an adopt's journal says it is in its switch, its key's folder
-// may be in the archive and its repository not yet in place: every maker
-// of a space (the browser's, the host's) counts the key as taken, but
-// the rerun that finishes that adopt. A journal in its stage takes
-// nothing; one that can't be read takes every name, that rerun's too.
-func TestAdoptSpaceTakenWhileSwitchJournal(t *testing.T) {
+// A deletion for good left open that names the key refuses its adopt, a
+// home's too: the next start would find a folder at the key, and the
+// deletion wait for good.
+func TestAdoptRefusedWhileADeletionNamesTheKey(t *testing.T) {
 	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"stage"}`)
-	if wk.SpaceNameTaken("barn") {
-		t.Fatal("a stage takes the name")
-	}
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch"}`)
-	if !wk.SpaceNameTaken("barn") || wk.SpaceNameTaken("loft") {
-		t.Errorf("barn taken %v, loft taken %v", wk.SpaceNameTaken("barn"), wk.SpaceNameTaken("loft"))
-	}
-	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("the host made it: %v", err)
-	}
-	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("the browser made it: %v", err)
-	}
-	if r := adoptWords(wk, "barn", "", entries(t, wk, "alice:owns")); !slices.Contains(r, "taken") {
-		t.Errorf("adopt of another folder at barn: %v", r)
-	}
-	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), AdoptInSwitch); len(r) > 0 {
-		t.Errorf("the rerun finishing barn's adopt: %v", r)
-	}
-	if r := wk.AdoptSpaceChecks("loft", "", entries(t, wk, "alice:owns"), AdoptInSwitch); len(r) > 0 {
-		t.Errorf("loft beside barn's switch: %v", r)
-	}
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/alice/journal","step":"switch"}`)
-	if _, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), access.AsUser("alice"), "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("alice made her private space: %v", err)
-	}
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":`)
-	if !wk.SpaceNameTaken("loft") {
-		t.Error("a journal that can't be read: loft isn't taken")
-	}
-	if r := wk.AdoptSpaceChecks("barn", "", entries(t, wk, "alice:owns"), AdoptInSwitch); len(r) == 0 {
-		t.Error("a journal that can't be read: a rerun finishing barn's adopt isn't refused")
+	for _, key := range []string{"barn", "~/alice/journal", "~/alice/home"} {
+		wk := adoptSpacedWiki(t)
+		adoptPut(t, wk, ".zone/sequences/x/intent.json", "{") // one that can't be read names every key
+		var given []people.SpaceEntry
+		if key == "barn" {
+			given = entries(t, wk, "alice:owns")
+		}
+		if r := adoptWords(wk, key, "", given); !slices.Equal(r, []string{"taken"}) {
+			t.Errorf("%s: %v, want taken", key, r)
+		}
 	}
 }
 
@@ -234,13 +250,12 @@ func TestAdoptHeldWritesNoDeadlock(t *testing.T) {
 }
 
 // adoptRaceSwitch: maker run while the settings lock is held, as adopt
-// holds it from A7: once maker has passed its unlocked checks and waits
-// on the lock (adoptRaceWaiting), an adopt's journal of key turns to its
-// switch (adopt killed after A10), then the lock is let go. maker's
+// holds it: once maker has passed its unlocked checks and waits
+// on the lock (adoptRaceWaiting), key is listed by adopt (one killed
+// before its rename), then the lock is let go. maker's
 // error.
 func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() error) error {
 	t.Helper()
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"stage"}`)
 	h, err := wk.LockSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +266,7 @@ func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() 
 		h.Unlock()
 		t.Fatalf("the maker of %s never waited on the settings lock", key)
 	}
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"switch"}`)
+	adoptList(t, wk, key)
 	h.Unlock()
 	return <-done
 }
@@ -282,8 +297,8 @@ func adoptRaceWaiting(done chan error) bool {
 }
 
 // Each maker of a made space asks again under the space file's lock
-// whether an adopt's switch names the name (design-8 S6): one that
-// checked while the journal said stage, then waited on adopt's lock, is
+// whether the name is listed (design-8 S6): one that checked before an
+// adopt listed it, then waited on adopt's lock, is
 // refused as taken, and no file is written: the browser's maker, the
 // host's space add, and Make shared.
 func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
@@ -360,116 +375,10 @@ func TestAdoptPrivateMakerListedFolder(t *testing.T) {
 	}
 }
 
-// A rerun of an adopt cut off once A13 began (AdoptListing) passes the
-// rows its own writes refuse, the key listed and the space's file there,
-// a made space's and a private one's; a rerun cut off before A13
-// (AdoptInSwitch) is refused by them, and so is a first run.
-func TestAdoptChecksPassOwnListing(t *testing.T) {
-	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch"}`)
-	adoptList(t, wk, "barn")
-	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
-	adoptList(t, wk, "~/alice/journal")
-	adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Days\n")
-	for key, given := range map[string][]people.SpaceEntry{"barn": entries(t, wk, "alice:owns"), "~/alice/journal": nil} {
-		if r := wk.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) > 0 {
-			t.Errorf("%s, its own listing passed: %v", key, r)
-		}
-		for _, at := range []AdoptResume{AdoptFirst, AdoptInSwitch} {
-			if r := wk.AdoptSpaceChecks(key, "", given, at); len(r) == 0 {
-				t.Errorf("%s at %d: nothing refused", key, at)
-			}
-		}
-	}
-}
-
-// A rerun at AdoptListing with the key's file there asks nothing of the
-// journal's entries or the user (M1): the file names the members, and a
-// user or entry removed since can't keep the adopt cut off for ever. Nor
-// does a grant or watch naming the live space refuse it (L1). Without
-// the file, still to be written with them, the entries and the user are
-// asked, and a grant or watch naming the key refuses.
-func TestAdoptChecksListingFileThere(t *testing.T) {
-	t.Parallel()
-	gone := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carol", Role: people.SpaceWrites}}
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
-	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
-	adoptPut(t, wk, ".zone/spaces/~zed/journal", "title = Days\n")
-	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+place.SpaceFolder("barn")+`/plan":1}}`)
-	for key, given := range map[string][]people.SpaceEntry{"barn": gone, "~/zed/journal": nil} {
-		if r := wk.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) > 0 {
-			t.Errorf("%s, its file there: %v", key, r)
-		}
-	}
-	bare := adoptSpacedWiki(t)
-	adoptPut(t, bare, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
-	for key, given := range map[string][]people.SpaceEntry{"barn": gone, "~/zed/journal": nil} {
-		if r := bare.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) == 0 {
-			t.Errorf("%s, no file: its entries or user passed", key)
-		}
-	}
-	if r := bare.AdoptSpaceChecks("barn", "", nil, AdoptListing); len(r) == 0 {
-		t.Error("barn, no file: a list of entries without an owner passed")
-	}
-	nameTakenWrite(t, bare.WatchPath("bob"), `{"watch":{"`+place.SpaceFolder("barn")+`/plan":1}}`)
-	if r := bare.AdoptSpaceChecks("barn", "", entries(t, bare, "alice:owns"), AdoptListing); len(r) == 0 {
-		t.Error("barn, no file: a watch naming it passed")
-	}
-}
-
-// A personal space has no file: at AdoptListing its user row is
-// skipped once the key is on .zone/repos (a removed user's listed home
-// is any removed user's), and asked while it isn't.
-func TestAdoptChecksListingPersonalListed(t *testing.T) {
-	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/zed/home","step":"switch","listed":true}`)
-	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) == 0 {
-		t.Error("~/zed/home, not listed: its user no one's, passed")
-	}
-	adoptList(t, wk, "~/zed/home")
-	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) > 0 {
-		t.Errorf("~/zed/home, listed: %v", r)
-	}
-}
-
-// At AdoptListing a .zone/repos that can't be read is no listing: a
-// personal key's user row still runs and refuses (L1, fail-closed).
-func TestAdoptChecksListingUnreadableListRefuses(t *testing.T) {
-	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/zed/home","step":"switch","listed":true}`)
-	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
-	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) == 0 {
-		t.Error("~/zed/home beside a list that can't be read: its user no one's, passed")
-	}
-}
-
-// At AdoptListing a space's file that can't be looked at (its folder
-// shut) is not there: a made space's rows still run and refuse (L1,
-// fail-closed).
-func TestAdoptChecksListingFileUnseenRefuses(t *testing.T) {
-	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
-	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
-	shut := filepath.Join(wk.Cfg.Data, ".zone", "spaces")
-	nameTakenLock(t, shut)
-	if _, err := os.Lstat(filepath.Join(shut, "barn")); err == nil {
-		t.Skip("this user looks into every folder (root)")
-	}
-	gone := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carol", Role: people.SpaceWrites}}
-	if r := wk.AdoptSpaceChecks("barn", "", gone, AdoptListing); len(r) == 0 {
-		t.Error("barn, its file not lookable: its entries passed")
-	}
-}
-
-// A13's door writes what is missing and leaves a file there as it is
-// (left, no log line): a made space's and a private space's; a personal
-// space has none, and nothing is written.
-func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
+// Adopt's last write is refused where the space's file is there, which stays
+// as it is: a made space's and a private space's; a personal space has none,
+// and nothing is written.
+func TestAdoptSpaceFileNeverWrittenOver(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
 	adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Mine\n")
@@ -477,22 +386,22 @@ func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	leftMade, errMade := wk.AdoptSpaceFileOnHost(h, "garden", "", entries(t, wk, "alice:owns"))
-	leftPrivate, errPrivate := wk.AdoptSpaceFileOnHost(h, "~/alice/journal", "Journal", nil)
-	leftHome, errHome := wk.AdoptSpaceFileOnHost(h, "~/alice/home", "", nil)
-	leftBarn, errBarn := wk.AdoptSpaceFileOnHost(h, "barn", "The barn", entries(t, wk, "alice:owns"))
-	if _, err := wk.AdoptSpaceFileOnHost(h, "main", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
+	errMade := wk.AdoptSpaceFileOnHost(h, "garden", "", entries(t, wk, "alice:owns"))
+	errPrivate := wk.AdoptSpaceFileOnHost(h, "~/alice/journal", "Journal", nil)
+	errHome := wk.AdoptSpaceFileOnHost(h, "~/alice/home", "", nil)
+	errBarn := wk.AdoptSpaceFileOnHost(h, "barn", "The barn", entries(t, wk, "alice:owns"))
+	if err := wk.AdoptSpaceFileOnHost(h, "main", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
 		t.Errorf("the main space's file written by adopt: %v", err)
 	}
-	if _, err := wk.AdoptSpaceFileOnHost(h, "a/../b", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
+	if err := wk.AdoptSpaceFileOnHost(h, "a/../b", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
 		t.Errorf("a key that is no store's: written: %v", err)
 	}
 	h.Unlock()
-	if !strings.Contains(leftMade, "differ") || errMade != nil || !strings.Contains(leftPrivate, "the adopt's") || errPrivate != nil {
-		t.Errorf("made %q %v, private %q %v; want both left, garden's members said to differ", leftMade, errMade, leftPrivate, errPrivate)
+	if !spacesRefusedWith(errMade, refusal.RefusedExists) || !spacesRefusedWith(errPrivate, refusal.RefusedExists) {
+		t.Errorf("made %v, private %v; want both refused", errMade, errPrivate)
 	}
-	if leftHome != "" || errHome != nil || leftBarn != "" || errBarn != nil {
-		t.Errorf("home %v %v, barn %v %v; want both written", leftHome, errHome, leftBarn, errBarn)
+	if errHome != nil || errBarn != nil {
+		t.Errorf("home %v, barn %v", errHome, errBarn)
 	}
 	for rel, want := range map[string]string{".zone/spaces/garden": "title = The garden\nmembers = alice:owns, bob:writes\n", ".zone/spaces/~alice/journal": "title = Mine\n"} {
 		if b, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil || string(b) != want {
@@ -504,24 +413,5 @@ func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/home")); !os.IsNotExist(err) {
 		t.Errorf("a personal space's file: %v", err)
-	}
-}
-
-// A13's door says why a file it leaves is no worry or is (L3): one with
-// the adopt's members, one whose members differ, one that can't be read.
-func TestAdoptSpaceFileSaysTheFileLeft(t *testing.T) {
-	t.Parallel()
-	wk := adoptSpacedWiki(t)
-	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
-	adoptPut(t, wk, ".zone/spaces/loft", "members = alice:owns\nbogus = 1\n")
-	h, err := wk.LockSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Unlock()
-	for key, want := range map[string]string{"barn": "are the adopt's", "loft": "can't be read", "garden": "alice:owns, bob:writes differ from the adopt's entries alice:owns"} {
-		if left, err := wk.AdoptSpaceFileOnHost(h, key, "", entries(t, wk, "alice:owns")); err != nil || !strings.Contains(left, want) {
-			t.Errorf("%s: %q %v, want %q", key, left, err, want)
-		}
 	}
 }

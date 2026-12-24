@@ -280,7 +280,7 @@ var storageReadsIn = map[string]string{
 	// Package main's commands, by file: none is a door of the wiki served.
 	"format.go": readByFormat, "formatreaders.go": readByFormat, "formatstage.go": readByFormat,
 	"formatstill.go": readByFormat, "formatswitch.go": readByFormat, "renamepairs.go": readByFormat,
-	"adopt.go": readByAdopt, "adoptreport.go": readByAdopt, "adoptstage.go": readByAdopt, "adoptswitch.go": readByAdopt,
+	"adopt.go": readByAdopt, "adoptreport.go": readByAdopt, "adoptstage.go": readByAdopt, "adoptplace.go": readByAdopt,
 	"transfer.go": zoneTransfer, "transfercut.go": zoneTransfer, "transfermove.go": zoneTransfer, "transferstate.go": zoneTransfer,
 	"commands.go":                 "the user, space and config commands: the settings file, the folder taken and refused as the start does",
 	"eval.go":                     "the eval command: its questions, floors and query log, and the sample wiki it copies for itself",
@@ -359,7 +359,7 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/signup.go MailSignup":             mailSent,
 	"internal/spaces/signup.go NoteRemoved":            "the removed users' names in .zone, under their lock",
 	"internal/spaces/signup.go removedUsers":           "the removed users' names in .zone",
-	"internal/spaces/spaceadopt.go":                    "adopt's journal, .zone's lists, and a .git in a folder --existing-folder is to take, no store's yet",
+	"internal/spaces/spaceadopt.go":                    "0.9.0's journal of an adopt, .zone's lists, and a .git in a folder --existing-folder is to take, no store's yet",
 	"internal/spaces/spaceask.go":                      mailSent,
 	"internal/spaces/spaceclosing.go":                  zoneOwnFile,
 	"internal/spaces/spacedrop.go":                     zoneOwnFile,
@@ -412,7 +412,7 @@ var storageReadsIn = map[string]string{
 // Why a file is on storageReadsIn, beside zonefiles_guard_test.go's.
 const (
 	readByFormat       = "zonewiki format, on a stopped wiki: no Store is open"
-	readByAdopt        = "zonewiki space adopt: a folder that is no store's yet, its stage and journal in .zone"
+	readByAdopt        = "zonewiki space adopt: a source outside the wiki, its stage in .zone/tmp and a place no store's yet"
 	spacesNoStoreLists = "the spaces' folders and lists no store lists, which the stores' \"nothing there\" would call free or show"
 	zoneSequences      = "the open changes across spaces (.zone/sequences, the store's)"
 	landsThroughStore  = "a landing: the store writes it"

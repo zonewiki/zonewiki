@@ -28,7 +28,8 @@ func TestTheHostMakesNoSpaceWhileTheSpacesFilesAreAway(t *testing.T) {
 		}
 	}
 	refused := func(key string, e []people.SpaceEntry) bool {
-		return slices.ContainsFunc(wk.AdoptSpaceChecks(key, "", e, AdoptFirst), func(r AdoptRefusal) bool { return r.Text == want })
+		_, refusals := wk.AdoptSpaceChecks(key, "", e)
+		return slices.ContainsFunc(refusals, func(r AdoptRefusal) bool { return r.Text == want })
 	}
 	if !refused("garden", owns) || !refused("~/alice/journal", nil) {
 		t.Error("adopt takes a space in while the spaces' files are away")

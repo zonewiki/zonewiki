@@ -79,8 +79,8 @@ func rootRepoNoWiki(dir string, names []string) error {
 	}
 	return fmt.Errorf("%s has a git repository at its root and isn't a wiki yet (no %s)%s. A wiki keeps each space's "+
 		"pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository "+
-		"a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, "+
-		"move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an "+
+		"a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user, then run "+
+		"zonewiki space adopt THIS-FOLDER dev +NAME:owns for that one (ZONE_DATA); if it is a wiki of an "+
 		"older Zonewiki, from before %s: %s (a clone has no %s/, where its users are: put that back from a backup first); "+
 		"else set ZONE_DATA to an empty folder or to your wiki", dir, FormatFileName, holds, OldFormatFileName, runsOn08, people.StateDirName)
 }
@@ -430,12 +430,22 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	switch {
 	case err == nil:
 		oplog.Logf("took away %s, left by a stop as %s was made: %s", tmp, of, did)
+		sayAdoptCutOff(list, m)
 	case m.Key == string(mainStore):
 		return fmt.Errorf("%s, of the main space's folder a stop cut off as it was made, can't be finished (%v): mend that and start again", tmp, err)
 	default:
 		oplog.Logf("left %s, of %s a stop cut off as it was made: %v. Mend that and start again", tmp, of, err)
 	}
 	return nil
+}
+
+// sayAdoptCutOff: logged of a temp folder finished or cleared, where its
+// line m was on list by an adopt: only the same command, run again, writes
+// the space's file, without which nobody reads the space.
+func sayAdoptCutOff(list map[string]RepoMade, m RepoMade) {
+	if m.How == RepoByAdopt && list[m.Key] == m {
+		oplog.Logf("an adopt of %s was cut off: run the same command again, which finishes it or says that the space is there", m.Key)
+	}
 }
 
 // mayBeMains: whether the temp folder tmp, which can't be read, may be

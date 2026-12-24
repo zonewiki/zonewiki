@@ -28,7 +28,7 @@ func TestFormatAndAdoptAreTheGitStoresOnSQLiteToo(t *testing.T) {
 			code := formatMain(wiki.NewWiki(), []string{"--dry-run"}, getenv, &out, &errs)
 			return code, errs.String()
 		}
-		code, _, said := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+		code, _, said := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 		return code, said
 	}
 	t.Cleanup(func() { store.UseStore(nil) })

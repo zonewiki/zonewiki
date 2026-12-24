@@ -223,7 +223,7 @@ func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: not refused", what)
 		}
-		for _, want := range []string{"has a git repository at its root and isn't a wiki yet", "zonewiki space adopt dev", runsOn08} {
+		for _, want := range []string{"has a git repository at its root and isn't a wiki yet", "zonewiki space adopt THIS-FOLDER dev", runsOn08} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %v, want %q", what, err, want)
 			}

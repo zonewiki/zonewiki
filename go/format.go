@@ -228,7 +228,7 @@ func (r *formatRun) adoptExcluded() (unlock func()) {
 	unlock, err := store.LockFileNow(path)
 	switch {
 	case errors.Is(err, store.ErrLockTaken):
-		r.refuse("running", "an adopt runs (it holds %s): let it end, or zonewiki space adopt --abort a cut-off one, then format", path)
+		r.refuse("running", "an adopt runs (it holds %s): let it end, then format", path)
 	case err != nil:
 		r.refuse("running", "adopt's lock %s can't be had (%v): a format never runs beside an adopt", path, err)
 	}

@@ -73,35 +73,33 @@ func TestNamedAccessNamingRefusedInFormat4(t *testing.T) {
 // No repository is adopted into a wiki not named yet, one with its first
 // user in the settings and not started since too: a user's commit in it
 // would refuse the naming for good. A format file that can't be read
-// refuses; a run that finishes a switch isn't asked.
+// refuses.
 func TestNamedAccessNoAdoptBeforeTheNaming(t *testing.T) {
 	t.Parallel()
 	for _, users := range []bool{true, false} {
 		wk := spacesNamingWiki(t, store.ReposFormat, users)
-		format := func(at AdoptResume) string {
-			for _, r := range wk.AdoptSpaceChecks("barn", "", people.MainFirstList(), at) {
+		format := func() string {
+			_, refused := wk.AdoptSpaceChecks("barn", "", people.MainFirstList())
+			for _, r := range refused {
 				if r.Word == "format" {
 					return r.Text
 				}
 			}
 			return ""
 		}
-		if got := format(AdoptFirst); got != "" {
+		if got := format(); got != "" {
 			t.Errorf("users %v, named: %s", users, got)
 		}
 		if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil {
 			t.Fatal(err)
 		}
-		if got := format(AdoptFirst); !strings.Contains(got, "add the first user first (zonewiki user add NAME), start Zonewiki once") {
+		if got := format(); !strings.Contains(got, "add the first user first (zonewiki user add NAME), start Zonewiki once") {
 			t.Errorf("users %v, not named: %q", users, got)
-		}
-		if got := format(AdoptInSwitch); got != "" {
-			t.Errorf("users %v, a switch to finish: %s", users, got)
 		}
 		if err := os.WriteFile(wk.FormatPath(), []byte("4 un\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := format(AdoptFirst); !strings.Contains(got, "can't be read") {
+		if got := format(); !strings.Contains(got, "can't be read") {
 			t.Errorf("users %v, the format file cut off: %q", users, got)
 		}
 	}

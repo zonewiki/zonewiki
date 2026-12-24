@@ -46,7 +46,7 @@ var storeForDoors = []string{
 	"ClonePackRefused", "CloneRefused", "ErrCloneNotServed", "ErrCloneNotThere", "ErrCloneRefused",
 	"MsgCloneNotNow", "MsgCloneNotServed",
 	// Adopt's stage (design-8 A2-A6): git asked of the staged repository
-	// under .zone/adopt/<n> (no Store, no wiki's file: never the folder
+	// in .zone/tmp (no Store, no wiki's file: never the folder
 	// adopted), the entries of its head, and its history's authors.
 	"StagedRepo", "StagedHistory", "TreeEntry", "ZoneAuthorsIn",
 	// A space's repository made in a folder in place, which the format's
@@ -57,13 +57,13 @@ var storeForDoors = []string{
 	// adopt call under the settings lock they hold; a line and its words.
 	"ListRepos", "RepoMade", "ReposListName", "ReposListError", "RepoByFormat", "RepoByAdopt", "RepoByImport",
 	"ListImported", // the import lists what it brought (the settings judge)
-	// Adopt's journal's name and steps, which adopt writes and the store
-	// reads where a maker of a space asks for a key cut off in its switch
-	// (Store.AdoptSwitchKey): words, no Store.
-	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
+	// The temp folder an adopt stages a repository in (Store.NewAdoptTemp).
+	"AdoptTemp",
 	// Whether 0.9.0 was cut off in an adopt, which the commands on a stopped
 	// wiki's folder ask as the start does (AdoptCutOffIn): words, no Store.
 	"AdoptCutOffIn",
+	// 0.9.0's journal of an adopt, which internal/adopt/journal.go still names.
+	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
 	// Where the lock is that an adopt, a format and the start take (LockFileNow).
 	"AdoptLockPath",
 }
@@ -166,7 +166,7 @@ var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn
 // ReposFormat), and the old history (LogAtRoot).
 // eval --sample asks a folder that is no wiki yet whether it holds a .zone
 // (HasStateDir).
-// Not SettingsLock: adopt's switch builds the space's file's write on
+// Not SettingsLock: adopt builds the space's file's write on
 // the lock it took (wk.Store.LockSettings) where it took it, so main
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
@@ -187,8 +187,8 @@ var storeForReformatTests = []string{"SettingsIn"}
 
 // storeForMainTests: what main's tests may name of store beside
 // storeForMain: the database's name, which the format's test plants to be
-// refused.
-var storeForMainTests = []string{"DBName"}
+// refused, and a landing's steps, at which adopt's tests stop it.
+var storeForMainTests = []string{"DBName", "Landing", "Step"}
 
 // storeForSQLiteTests: what a door's test built only with the tag
 // sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name

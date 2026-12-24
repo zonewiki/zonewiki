@@ -16,8 +16,8 @@ import (
 // git fetches the folder dir's branch from: HEAD written anew on branch,
 // the branch's ref written anew as head (the commit Check read from the
 // folder's ref or packed-refs line), and every file of dir's
-// .git/objects but objects/info hard-linked, copied where a link is
-// refused (another file system, a system without links). Nothing else of
+// .git/objects but objects/info copied: a hard link would change the
+// source's files, whose link counts it raises. Nothing else of
 // the folder's .git is read: no config, hooks, info, index or logs. A
 // folder or file that can't be read, or an entry that is neither, is an
 // error (F3): never a skeleton with less in it.
@@ -36,13 +36,13 @@ func MakeSkeleton(dir, skel, branch, head string) error {
 			return err
 		}
 	}
-	return linkObjects(filepath.Join(dir, ".git", "objects"), filepath.Join(skel, "objects"), true)
+	return copyObjects(filepath.Join(dir, ".git", "objects"), filepath.Join(skel, "objects"), true)
 }
 
-// linkObjects: the folder from, its files hard-linked (or copied) into
+// copyObjects: the folder from, its files copied into
 // the folder to, made here, and its folders so in turn; objects/info
 // left out where top.
-func linkObjects(from, to string, top bool) error {
+func copyObjects(from, to string, top bool) error {
 	if err := os.Mkdir(to, 0o700); err != nil {
 		return err
 	}
@@ -60,9 +60,9 @@ func linkObjects(from, to string, top bool) error {
 		switch {
 		case top && e.Name() == "info" && e.IsDir():
 		case e.IsDir():
-			err = linkObjects(src, dst, false)
+			err = copyObjects(src, dst, false)
 		case e.Type().IsRegular():
-			err = linkObject(src, dst)
+			err = copyObject(src, dst)
 		default:
 			err = fmt.Errorf("%s is a symlink or special file, no object git makes", src)
 		}
@@ -73,13 +73,10 @@ func linkObjects(from, to string, top bool) error {
 	return nil
 }
 
-// linkObject: the file src hard-linked at dst, else copied (opened as
-// openPlain opens it: never a pipe waited on), read-only as git keeps
-// its objects.
-func linkObject(src, dst string) error {
-	if os.Link(src, dst) == nil {
-		return nil
-	}
+// copyObject: the file src copied to dst (opened as openPlain opens it:
+// never a pipe waited on, nor a link followed), read-only as git keeps its
+// objects.
+func copyObject(src, dst string) error {
 	in, err := openPlain(src)
 	if err != nil {
 		return err

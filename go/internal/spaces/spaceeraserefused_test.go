@@ -107,15 +107,6 @@ func TestWhoDeletesASpaceIsAskedOfItsFile(t *testing.T) {
 	}
 }
 
-// A space an adopt was cut off in its switch of isn't deleted: its folder
-// may lie in the archive.
-func TestASpaceOfACutOffAdoptIsntDeleted(t *testing.T) {
-	wk, folder := deleteWiki(t, false, "shed")
-	adoptPut(t, wk, ".zone/adopt.json", `{"key":"shed","step":"switch"}`)
-	_, err := deleteYes(t, wk, "alice", "shed", "shed")
-	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
-}
-
 // The yes to deleting a user's closed private space is none once the user
 // is removed: another question is asked then.
 func TestAYesIsNoneOnceItsUserIsRemoved(t *testing.T) {

@@ -2580,8 +2580,11 @@ var layerMembersToday = map[string][]string{
 		// The settings lock, the format's cut-off writes, and the repositories'
 		// folders, which export clones.
 		"Store.DropFormatTemps", "Store.LockSettings", "Store.LockSettingsForFormat", "Store.Repositories", "Store.ShareSettings",
-		// The export's tests alone.
-		"Store.FinishSequences", "Store.GitSetup",
+		// An adopt's temp folder, what one a stop cut off left, the list it
+		// goes on, and the commit it lies on: a repository no one reads yet.
+		"Store.AdoptedHead", "Store.FinishAdopts", "Store.NewAdoptTemp", "Store.RepoListed",
+		// The export's tests alone, and (Steps) the adopt's.
+		"Store.FinishSequences", "Store.GitSetup", "Store.Steps",
 	},
 	"internal/mcp": {
 		// The settings, the clock and the usage.

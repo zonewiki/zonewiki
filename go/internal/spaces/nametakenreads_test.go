@@ -37,6 +37,18 @@ func nameTakenFolder(t *testing.T, wk *spacesTestWiki, name string) error {
 	return err
 }
 
+// nameTakenGarden: the folder garden with a page and no space's file: in
+// the store where it keeps the wiki whole, else on the disk alone, as a
+// repository on .zone/repos takes the name (keyHeld).
+func nameTakenGarden(t *testing.T, wk *spacesTestWiki) {
+	t.Helper()
+	if storetest.KeptWhole() {
+		spacesPutFile(t, wk, layouttest.Space("garden", "plan.md"), []byte("# Plan\n"))
+		return
+	}
+	adoptPut(t, wk, "garden/plan.md", "# Plan\n")
+}
+
 // What SpaceNameTaken can't read takes the name, so a new space never
 // gets an old one's connection limits or watches past a read that failed
 // (grantsName, watchesName): a grants file that can't be read, a watch
@@ -62,7 +74,7 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 	for what, plant := range plant {
 		t.Run(what, func(t *testing.T) {
 			wk := testSpaces(t, nil)
-			spacesPutFile(t, wk, layouttest.Space("garden", "plan.md"), []byte("# Plan\n"))
+			nameTakenGarden(t, wk)
 			if err := nameTakenFolder(t, wk, "garden"); err != nil || wk.SpaceNameTaken("loft") {
 				t.Fatal("taken before anything names it")
 			}
@@ -85,7 +97,7 @@ func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := testSpaces(t, nil)
-	spacesPutFile(t, wk, layouttest.Space("garden", "plan.md"), []byte("# Plan\n"))
+	nameTakenGarden(t, wk)
 	if err := nameTakenFolder(t, wk, "garden"); err != nil || wk.SpaceNameTaken("loft") {
 		t.Fatal("taken before anything names it")
 	}

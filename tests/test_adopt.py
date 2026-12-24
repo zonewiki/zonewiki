@@ -1,6 +1,6 @@
-"""zonewiki space adopt --dry-run through the binary (design-8): on a
-wiki in format 4 of its own (a temporary folder, no server), a folder
-holding a git repository Zonewiki didn't make is checked, staged and
+"""zonewiki space adopt through the binary (design-8): on a wiki in
+format 4 of its own (a temporary folder), a folder beside it holding a
+git repository Zonewiki didn't make is checked, staged and
 reported, and left as it was; a real run makes it that space, which
 the wiki then serves to its members alone. Nothing the folder's repository names
 (its hooks, its config's commands) ever runs, and --json says the
@@ -31,7 +31,7 @@ def adopt_git(folder, *args):
 def adopt_wiki(tmp_path, files):
     """A wiki in format 4 at tmp_path/wiki, made and named by a first
     start with its users ADOPT_USERS (adopt takes nothing into one not
-    named yet) and stopped, whose folder dev is a repository git
+    named yet) and stopped, and beside it the folder dev, a repository git
     made, on main, with files (rel: text) in one commit: the wiki's
     folder and dev's."""
     wiki = tmp_path / "wiki"
@@ -40,10 +40,10 @@ def adopt_wiki(tmp_path, files):
     (wiki / ".zone" / "config").chmod(0o600)
     proc = adopt_serve(wiki)
     adopt_stop(proc)
+    dev = tmp_path / "dev"
     for rel, text in files.items():
-        (wiki / "dev" / rel).parent.mkdir(parents=True, exist_ok=True)
-        (wiki / "dev" / rel).write_text(text)
-    dev = wiki / "dev"
+        (dev / rel).parent.mkdir(parents=True, exist_ok=True)
+        (dev / rel).write_text(text)
     adopt_git(dev, "init", "-q", "-b", "main")
     adopt_git(dev, "add", "-A")
     adopt_git(dev, "commit", "-q", "-m", "one")
@@ -81,7 +81,7 @@ def adopt_cmd(wiki, *args):
     """zonewiki space adopt with args on the wiki at wiki: its exit,
     stdout and stderr."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
-    r = subprocess.run([str(binary()), "space", "adopt", *args], env={**base, "ZONE_DATA": str(wiki)},
+    r = subprocess.run([str(binary()), "space", "adopt", *map(str, args)], env={**base, "ZONE_DATA": str(wiki)},
                        capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout, r.stderr
 
@@ -104,7 +104,7 @@ def test_dry_run_runs_no_folder_config(tmp_path):
     for hook in ("pre-commit", "post-commit", "post-checkout", "reference-transaction", "pre-auto-gc", "post-index-change"):
         (hooks / hook).write_text(adopt_marker_script(marks, hook))
         (hooks / hook).chmod(0o755)
-    code, out, err = adopt_cmd(wiki, "dev", "+alice:owns", "--dry-run")
+    code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns", "--dry-run")
     assert code == 0, (out, err)
     assert not list(marks.iterdir())
 
@@ -117,10 +117,10 @@ def test_dry_run_runs_no_folder_config(tmp_path):
         config.write(f"[extensions]\n\tzonewikiNever = true\n[core]\n\trepositoryformatversion = 1\n\tfsmonitor = {script}\n\thooksPath = {hooks}\n[filter \"x\"]\n\tclean = {script}\n\tsmudge = {script}\n"
                      f"[include]\n\tpath = {include}\n")
     (dev / ".gitattributes").write_text("*.md filter=x\n")
-    code, out, err = adopt_cmd(wiki, "dev", "+alice:owns", "--dry-run")
+    code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns", "--dry-run")
     assert code == 0, (out, err)
     assert not list(marks.iterdir())
-    assert not (wiki / ".zone" / "adopt.json").exists()
+    assert not list((wiki / ".zone" / "tmp").iterdir())
 
 
 def test_dry_run_json(tmp_path):
@@ -132,7 +132,7 @@ def test_dry_run_json(tmp_path):
     adopt_git(dev, "rm", "-q", "old.md")
     adopt_git(dev, "-c", "user.name=Anna", "-c", "user.email=anna@x", "commit", "-q", "-m", "two")
     before = {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in dev.rglob("*")}
-    code, out, err = adopt_cmd(wiki, "dev", "+alice:owns", "--dry-run", "--json")
+    code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns", "--dry-run", "--json")
     assert code == 0, (out, err)
     assert out.count("\n") == 1
     s = json.loads(out)
@@ -141,16 +141,14 @@ def test_dry_run_json(tmp_path):
         "result": "dry-run", "key": "dev", "branch": "main", "commits": 2, "people": 2, "files": 2, "pages": 1, "gone": 1,
         "unshown": 1, "unshown_paths": [".github/w.yml"], "links_absolute": 2, "link_pages": 1, "link_pages_named": ["page"]}
     assert before == {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in dev.rglob("*")}
-    assert not (wiki / ".zone" / "adopt").exists()
+    assert not list((wiki / ".zone" / "tmp").iterdir())
 
 
 def adopt_real_wiki(tmp_path):
-    """adopt_wiki with dev's page and a second commit, its files older than the fingerprint's racy window (two
-    seconds), so a real run may take them."""
+    """adopt_wiki with dev's page and a second commit."""
     wiki, dev = adopt_wiki(tmp_path, {"page.md": "# A page\n"})
     (dev / "page.md").write_text("# A page\n\nSecond draft.\n")
     adopt_git(dev, "commit", "-q", "-a", "-m", "Second draft of the page")
-    time.sleep(2.1)
     return wiki, dev
 
 
@@ -185,8 +183,8 @@ def test_adopt_then_serve(tmp_path):
     space: its owner reads the page and its history, the adopted commits
     in it; to bob, no member, the page and its history are answered as a
     page dev doesn't have, the store's refusal of a space he isn't in."""
-    wiki, _ = adopt_real_wiki(tmp_path)
-    code, out, err = adopt_cmd(wiki, "dev", "+alice:owns")
+    wiki, dev = adopt_real_wiki(tmp_path)
+    code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns")
     assert code == 0, (out, err)
     proc = adopt_serve(wiki)
     try:
@@ -215,26 +213,62 @@ def adopt_faultpoints(tmp_path_factory):
 
 def test_exit_codes(tmp_path, adopt_faultpoints):
     """A real run's exit codes: 0 adopted; 3 for a second adopt of the
-    key, refused as taken; 5 for a run that fails at a point of its switch
-    (each earlier point's failure, 4, leaves the folder as it was), then
+    key, refused as taken; 5 for a run that fails once the space is in place
+    (each earlier point's failure, 4, leaves the wiki as it was), then
     0 for the rerun that finishes it."""
-    first, _ = adopt_real_wiki(tmp_path / "first")
-    code, out, err = adopt_cmd(first, "dev", "+alice:owns")
+    first, dev = adopt_real_wiki(tmp_path / "first")
+    code, out, err = adopt_cmd(first, dev, "dev", "+alice:owns")
     assert code == 0, (out, err)
-    code, out, err = adopt_cmd(first, "dev", "+alice:owns")
+    code, out, err = adopt_cmd(first, dev, "dev", "+alice:owns")
     assert code == 3 and "refused: taken:" in err, (out, err)
 
-    wiki, _ = adopt_real_wiki(tmp_path / "second")
+    wiki, dev = adopt_real_wiki(tmp_path / "second")
     base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
     for n in range(1, 100):
-        r = subprocess.run([str(adopt_faultpoints), "space", "adopt", "dev", "+alice:owns"], capture_output=True, text=True,
+        r = subprocess.run([str(adopt_faultpoints), "space", "adopt", str(dev), "dev", "+alice:owns"], capture_output=True, text=True,
                            env={**base, "ZONE_DATA": str(wiki), "ZONE_FAULT": f"adopt:{n}:fail"}, timeout=120)
         assert r.returncode in (4, 5), (n, r.returncode, r.stdout, r.stderr)
         if r.returncode == 5:
             break
     else:
-        raise AssertionError("no point of 100 is in the switch")
-    assert "run zonewiki space adopt dev again" in r.stderr, r.stderr
-    code, out, err = adopt_cmd(wiki, "dev")
+        raise AssertionError("no point of 100 is past the list")
+    assert "run the same command again" in r.stderr, r.stderr
+    code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns")
     assert code == 0, (out, err)
     assert "members = alice:owns" in (wiki / ".zone" / "spaces" / "dev").read_text()
+
+
+def test_killed_as_it_is_put_in_place(tmp_path, adopt_faultpoints):
+    """Killed between the line on .zone/repos and the rename, or right after
+    the rename, the space has no file, and a run of the same command
+    finishes it."""
+    for step in ("list-store", "sync-store"):
+        wiki, dev = adopt_real_wiki(tmp_path / step)
+        base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
+        r = subprocess.run([str(adopt_faultpoints), "space", "adopt", str(dev), "dev", "+alice:owns"], capture_output=True, text=True,
+                           env={**base, "ZONE_DATA": str(wiki), "ZONE_FAULT": f"{step}:1:kill"}, timeout=120)
+        assert r.returncode == -9, (step, r.returncode, r.stderr)
+        assert "dev\tadopt\t" in (wiki / ".zone" / "repos").read_text()
+        assert (wiki / "dev").exists() == (step == "sync-store") and not (wiki / ".zone" / "spaces" / "dev").exists()
+        code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns")
+        assert code == 0, (step, out, err)
+        assert "members = alice:owns" in (wiki / ".zone" / "spaces" / "dev").read_text()
+
+
+def test_adopt_beside_a_server(tmp_path):
+    """A server that runs while the space is adopted serves it afterwards,
+    without a restart, to its owner alone."""
+    wiki, dev = adopt_real_wiki(tmp_path)
+    proc = adopt_serve(wiki)
+    try:
+        alice, bob = adopt_sign_in(proc.port, "alice"), adopt_sign_in(proc.port, "bob")
+        assert adopt_get(proc.port, "/page/dev/page", alice)[0] == 404
+        code, out, err = adopt_cmd(wiki, dev, "dev", "+alice:owns")
+        assert code == 0, (out, err)
+        until = time.time() + 30
+        while (got := adopt_get(proc.port, "/page/dev/page", alice))[0] != 200 and time.time() < until:
+            time.sleep(0.2)
+        assert got[0] == 200 and "Second draft." in got[1], (got[0], got[1][:400])
+        assert adopt_get(proc.port, "/page/dev/page", bob)[0] == 404
+    finally:
+        adopt_stop(proc)

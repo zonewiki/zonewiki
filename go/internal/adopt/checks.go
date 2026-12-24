@@ -1,6 +1,5 @@
-// The checks of design-8 4.1 that read the folder's files, before the
-// stage (A1) and again under the settings lock (A8): the folder, its .git
-// and the branch HEAD names, without git. .git/config isn't read: nothing
+// The checks of an adopt's source, before the stage: the folder and where
+// it lies, its .git and the branch HEAD names, without git. .git/config isn't read: nothing
 // of it reaches a git Zonewiki runs (MakeSkeleton).
 
 package adopt
@@ -37,37 +36,37 @@ const unsupported = "adopt is not supported on this system"
 // (formatShownMax in go/format.go).
 const shownMax = 20
 
-// Found: what Check read of the folder: the branch its HEAD names and
-// that branch's commit, and the bytes of the regular files in its .git
-// and in its tree (the disk row's sum, which the stage needs about once
-// more).
+// Found: what Check read of the source: the branch its HEAD names and
+// that branch's commit, and the bytes of the files in its .git/objects.
 type Found struct {
-	Branch, Head        string
-	GitBytes, TreeBytes int64
+	Branch, Head string
+	ObjectBytes  int64
 }
 
-// Check: every check of design-8 4.1 that reads files (the store and
-// format rows are the command's), of the folder dir (absolute) of the
-// wiki whose folder is root, each refusal with its row's word: folder,
-// owner, gitdir, head, busy, alternates, replace, grafts,
-// nested, submodules, special, tree, disk. All are collected; none passes on a
-// read that failed. Only a dir that isn't a folder stops the rest.
-func Check(root, dir string) (Found, reformat.Refused) {
+// Check: every check that reads files, of the source folder dir (absolute)
+// to be put at the folder place (from the wiki's, in slash form) of the wiki
+// whose folder is root, each refusal with its row's word: folder, gitdir,
+// head, alternates, replace, grafts, disk. All are collected; none passes
+// on a read that failed. Only a dir that isn't a folder stops the rest. Of
+// the source only its .git is looked at: the files beside it aren't taken.
+func Check(root, place, dir string) (Found, reformat.Refused) {
 	c := &checker{dir: dir, git: filepath.Join(dir, ".git")}
+	c.mount(root, place)
 	if !c.folder(root) {
 		return Found{}, c.refused
 	}
 	gitOK := c.gitDir()
-	gitBytes, treeBytes := c.walk()
+	var objects int64
 	if gitOK {
+		objects = c.walkGit()
 		c.head()
 		c.gitFiles()
 	}
-	c.disk(root, gitBytes+treeBytes)
+	c.disk(root, objects)
 	if len(c.refused) > 0 {
 		return Found{}, c.refused
 	}
-	return Found{Branch: c.branch, Head: c.headID, GitBytes: gitBytes, TreeBytes: treeBytes}, nil
+	return Found{Branch: c.branch, Head: c.headID, ObjectBytes: objects}, nil
 }
 
 // HeadStill: nil where the folder dir's HEAD still names branch and the
@@ -144,12 +143,75 @@ func (c *checker) folder(root string) bool {
 		c.refuse("folder", "%s is not a folder", c.dir)
 		return false
 	}
-	same, err := sameMount(c.dir, root)
-	if !c.systemSays("folder", "whether "+c.dir+" lies on the wiki's mount", err) && !same {
-		c.refuse("folder", "%s lies on another mount than the wiki's folder: the switch renames it, which can't cross mounts", c.dir)
-	}
-	c.systemSays("folder", "whether Zonewiki's user can write in "+c.dir, canWrite(c.dir))
+	c.outside(root)
 	return true
+}
+
+// outside: the folder row of where the source lies: not in the wiki's
+// folder, which an adopt would copy into itself and leave a repository no
+// space is of, nor around it, as its history may hold the wiki's own files.
+func (c *checker) outside(root string) {
+	in, err := within(c.dir, root)
+	around := false
+	if err == nil {
+		around, err = within(root, c.dir)
+	}
+	switch {
+	case err != nil:
+		c.refuse("folder", "whether %s lies in the wiki's folder can't be told: %v", c.dir, err)
+	case in:
+		c.refuse("folder", "%s lies in the wiki's folder: move it out first, then adopt it from there", c.dir)
+	case around:
+		c.refuse("folder", "the wiki's folder lies in %s, whose history may hold the wiki's own files: adopt a clone of it elsewhere", c.dir)
+	}
+}
+
+// within: whether the folder p is the folder of, or lies below it, links on
+// the way to either followed, each folder up from p held against of as the
+// system knows it (os.SameFile), so in any spelling.
+func within(p, of string) (bool, error) {
+	top, err := os.Stat(of)
+	if err != nil {
+		return false, err
+	}
+	if p, err = filepath.EvalSymlinks(p); err != nil {
+		return false, err
+	}
+	for {
+		fi, err := os.Stat(p)
+		if err != nil {
+			return false, err
+		}
+		if os.SameFile(fi, top) {
+			return true, nil
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return false, nil
+		}
+		p = up
+	}
+}
+
+// mount: the folder row of the wiki's side: its temp folders (.zone/tmp,
+// or .zone) and the nearest folder there is on the way to place on one
+// mount, as the repository made in the one is renamed to the other.
+func (c *checker) mount(root, place string) {
+	nearest := func(p string) string {
+		for p != root {
+			if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			p = filepath.Dir(p)
+		}
+		return p
+	}
+	tmp := nearest(filepath.Join(store.StateDirIn(root), "tmp"))
+	at := nearest(filepath.Dir(filepath.Join(root, filepath.FromSlash(place))))
+	same, err := sameMount(tmp, at)
+	if !c.systemSays("folder", "whether "+tmp+" and "+at+" lie on one mount", err) && !same {
+		c.refuse("folder", "%s and %s lie on different mounts: adopt makes the space's repository in the one and renames it to the other", tmp, at)
+	}
 }
 
 // gitDir: the gitdir row: .git a folder of its own, not a linked
@@ -196,14 +258,9 @@ func (c *checker) head() {
 	c.branch, c.headID = branch, id
 }
 
-// gitFiles: the busy, alternates, replace and grafts rows, each a file
+// gitFiles: the alternates, replace and grafts rows, each a file
 // or folder of .git that must not be there or must be empty.
 func (c *checker) gitFiles() {
-	for _, rel := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "index.lock"} {
-		if c.there("busy", rel) {
-			c.refuse("busy", ".git/%s is there: a merge, rebase, cherry-pick, revert or bisect isn't finished, or git runs there: finish it first", rel)
-		}
-	}
 	for _, rel := range []string{"objects/info/alternates", "objects/info/http-alternates"} {
 		if b := c.read("alternates", rel); len(bytes.TrimSpace(b)) > 0 {
 			c.refuse("alternates", ".git/%s isn't empty: the repository borrows objects from another (git repack -a, then remove it)", rel)
@@ -230,14 +287,15 @@ func (c *checker) gitFiles() {
 	}
 }
 
-// disk: the disk row: the room free in root for the stage, which holds
-// the history and the tree once more, and a tenth besides.
-func (c *checker) disk(root string, size int64) {
+// disk: the disk row: the room free in root for the stage: the source's
+// objects copied, the history fetched from the copy, and its head's files,
+// each taken for as big as the objects.
+func (c *checker) disk(root string, objects int64) {
 	free, err := freeBytes(root)
 	if c.systemSays("disk", "the free room of "+root, err) {
 		return
 	}
-	if need := size + size/10; free < uint64(need) {
+	if need := 3 * objects; free < uint64(need) {
 		c.refuse("disk", "%d bytes are free in %s; the stage needs about %d", free, root, need)
 	}
 }

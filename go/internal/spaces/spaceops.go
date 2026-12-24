@@ -109,7 +109,7 @@ func newSpaceNameOf(text string) (string, error) {
 // SpaceNameTaken: no new space may have the name, for good: a space has it
 // or had it (its file, which an end keeps), a folder lies under it
 // (FolderLies: in a store per space anything at its place on the disk), the history holds anything under <name>/, a connection's
-// limit or a watch names it, or an open intent or an adopt cut off holds
+// limit or a watch names it, or an open intent or a line on .zone/repos holds
 // it (keyHeld). What the history holds there is read by who is in the
 // space of that name (HistoryPlaceOf), so a new space on such a name would
 // be shown a stranger's past. Folders are judged in any case, as PlaceOf
@@ -298,7 +298,7 @@ func (sps *Spaces) spaceFilesUnread() bool {
 // writeNewSpace writes the file of the new space name, by by: its title
 // (unless it is the name) and its entries. Refused as taken when, under
 // the file's lock, a file is found there after all (made meanwhile, or
-// one that can't be read), or an adopt cut off in its switch or a
+// one that can't be read), or a line on .zone/repos (an adopt's) or a
 // space's deletion left open names the name (keyHeld): adopt holds the
 // settings lock from its last check to its file, so a maker that checked
 // before it sees one of the two here (design-8 S6). may (nil for the
@@ -877,12 +877,21 @@ func (sps *Spaces) FolderFreeToTake(name string) bool {
 
 // nameFreeButFolder: why something besides its folder and the folder's
 // history takes the space name (SpaceNameTaken), nil where nothing does:
-// a space's file (an ended one's too), a connection's limit or watch
-// that names it, a space's deletion left open or an adopt cut off in its
-// switch (keyHeld). Each is read from the
-// spaces' files and the wiki's state files, none from the stores, so it
-// holds for a key that has no store (check F4: AdoptSpaceChecks).
+// what is under the name already (nameUnused), a space's deletion left open
+// or a line on .zone/repos (keyHeld).
 func (sps *Spaces) nameFreeButFolder(name string) error {
+	if err := sps.nameUnused(name); err != nil {
+		return err
+	}
+	return sps.keyHeld(name)
+}
+
+// nameUnused: why the space name is in use: a space's file (an ended one's
+// too), a connection's limit or a watch that names it; nil where none does.
+// Each is read from the spaces' files and the wiki's state files, none from
+// the stores, so it holds for a key that has no store (check F4:
+// AdoptSpaceChecks).
+func (sps *Spaces) nameUnused(name string) error {
 	if _, ok := sps.Space(name); ok {
 		return fmt.Errorf("the space %s is there (or was, ended): its file names its members", name)
 	}
@@ -895,7 +904,7 @@ func (sps *Spaces) nameFreeButFolder(name string) error {
 	if sps.watchesName(name) {
 		return fmt.Errorf("a watch names a page of %s, or a watch can't be read: it would tell the space's news to its user", name)
 	}
-	return sps.keyHeld(name)
+	return nil
 }
 
 // SpaceMembersOnHost changes the member list of the space name (main: the

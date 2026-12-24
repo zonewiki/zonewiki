@@ -39,7 +39,7 @@ func TestForeignMainWordsWithoutFormat(t *testing.T) {
 		!strings.Contains(got, "from a backup") {
 		t.Errorf("main off the list, the format file there: %s", got)
 	}
-	if got := foreignRepoErr("dev", "/w/dev").Error(); !strings.Contains(got, "zonewiki space adopt dev") {
+	if got := foreignRepoErr("dev", "/w/dev").Error(); !strings.Contains(got, "zonewiki space adopt THAT-FOLDER dev") {
 		t.Errorf("dev off the list: %s", got)
 	}
 }

@@ -306,7 +306,7 @@ func (st *Store) initMainState() (state mainState, unnamed bool, err error) {
 func initForeignMain(main string) error {
 	return fmt.Errorf("%s has a history (.git) that isn't on .zone/%s, the list of the repositories Zonewiki made, "+
 		"so --init doesn't take it on: move %s/.git out of the wiki's folder (the files stay, and --init makes them "+
-		"main's first commit), or move %s out of the folder and adopt it after as a made space (zonewiki space adopt), "+
+		"main's first commit), or move %s out of the folder and adopt it after as a made space (zonewiki space adopt THAT-FOLDER dev), "+
 		"then start again with --init", main, ReposListName, main, main)
 }
 

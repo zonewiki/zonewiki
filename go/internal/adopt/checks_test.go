@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/store"
 )
 
 // adoptCommit: the commit id the test folders' branch says.
@@ -21,8 +22,11 @@ type adoptFolder struct{ root, dir string }
 
 func newAdoptFolder(t *testing.T) adoptFolder {
 	t.Helper()
-	root := t.TempDir()
-	f := adoptFolder{root: root, dir: filepath.Join(root, "dev")}
+	base := t.TempDir()
+	f := adoptFolder{root: filepath.Join(base, "wiki"), dir: filepath.Join(base, "dev")}
+	if err := os.MkdirAll(filepath.Join(f.root, ".zone", "tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	f.write(t, ".git/HEAD", "ref: refs/heads/main\n")
 	f.write(t, ".git/refs/heads/main", adoptCommit+"\n")
 	f.write(t, ".git/objects/pack/pack-1.pack", "pack")
@@ -103,7 +107,7 @@ func adoptPermsHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(dir, 0o700) }()
-	if err == nil || canWrite(dir) == nil {
+	if err == nil || store.CanWrite(dir) == nil {
 		t.Skip("a file's mode doesn't hold for who runs the test (root with CAP_DAC_OVERRIDE)")
 	}
 }
@@ -126,7 +130,6 @@ func TestAdoptFolderRefusals(t *testing.T) {
 	put := func(rel, text string) step { return func(t *testing.T, f adoptFolder) { f.write(t, rel, text) } }
 	dir := func(rel string) step { return func(t *testing.T, f adoptFolder) { f.mkdir(t, rel) } }
 	del := func(rel string) step { return func(t *testing.T, f adoptFolder) { f.remove(t, rel) } }
-	link := func(rel string) step { return func(t *testing.T, f adoptFolder) { f.symlink(t, "page.md", rel) } }
 	moved := func(from, to string) (step, step) {
 		return func(t *testing.T, f adoptFolder) { f.rename(t, from, to) }, func(t *testing.T, f adoptFolder) { f.rename(t, to, from) }
 	}
@@ -169,13 +172,6 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"another mount", "folder", seam(func(t *testing.T) {
 			adoptSeam(t, &sameMount, func(string, string) (bool, error) { return false, nil })
 		}), seam(func(t *testing.T) { adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, nil }) })},
-		{"not writable", "folder", func(t *testing.T, f adoptFolder) {
-			adoptPermsHold(t)
-			f.chmod(t, ".", 0o500)
-		},
-			func(t *testing.T, f adoptFolder) { f.chmod(t, ".", 0o700) }},
-		{"another user's", "owner", seam(func(t *testing.T) { adoptSeam(t, &euid, func() int { return os.Geteuid() + 1 }) }),
-			seam(func(t *testing.T) { adoptSeam(t, &euid, os.Geteuid) })},
 		{"no .git", "gitdir", noGitBrk, noGitMend},
 		{".git a file", "gitdir", func(t *testing.T, f adoptFolder) {
 			f.rename(t, ".git", "real.git")
@@ -201,13 +197,6 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"another namespace", "head", put(".git/HEAD", "ref: refs/remotes/origin/main\n"), put(".git/HEAD", "ref: refs/heads/main\n")},
 		{"branch no commit", "head", del(".git/refs/heads/main"), put(".git/refs/heads/main", adoptCommit+"\n")},
 		{"symbolic branch", "head", put(".git/refs/heads/main", "ref: refs/heads/other\n"), put(".git/refs/heads/main", adoptCommit+"\n")},
-		{"merge", "busy", put(".git/MERGE_HEAD", adoptCommit), del(".git/MERGE_HEAD")},
-		{"cherry-pick", "busy", put(".git/CHERRY_PICK_HEAD", adoptCommit), del(".git/CHERRY_PICK_HEAD")},
-		{"revert", "busy", put(".git/REVERT_HEAD", adoptCommit), del(".git/REVERT_HEAD")},
-		{"bisect", "busy", put(".git/BISECT_LOG", "x"), del(".git/BISECT_LOG")},
-		{"rebase-merge", "busy", dir(".git/rebase-merge"), del(".git/rebase-merge")},
-		{"rebase-apply", "busy", dir(".git/rebase-apply"), del(".git/rebase-apply")},
-		{"index.lock", "busy", put(".git/index.lock", ""), del(".git/index.lock")},
 		{"alternates", "alternates", put(".git/objects/info/alternates", "/elsewhere/objects\n"), put(".git/objects/info/alternates", "\n")},
 		{"http-alternates", "alternates", put(".git/objects/info/http-alternates", "https://x/\n"), del(".git/objects/info/http-alternates")},
 		{"replace ref", "replace", put(".git/refs/replace/"+adoptCommit, adoptCommit), del(".git/refs/replace/" + adoptCommit)},
@@ -215,11 +204,6 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"grafts", "grafts", put(".git/info/grafts", adoptCommit), del(".git/info/grafts")},
 		{"shallow", "grafts", put(".git/shallow", adoptCommit), del(".git/shallow")},
 		{"promisor", "grafts", put(".git/objects/pack/pack-1.promisor", ""), del(".git/objects/pack/pack-1.promisor")},
-		{"nested folder", "nested", put("notes/sub/.git/HEAD", "ref: refs/heads/main\n"), del("notes/sub/.git")},
-		{"nested file", "nested", put("notes/.git", "gitdir: ../x\n"), del("notes/.git")},
-		{"nested any case", "nested", dir("notes/.GIT"), del("notes/.GIT")},
-		{"gitmodules", "submodules", put(".gitmodules", "[submodule \"x\"]\n"), del(".gitmodules")},
-		{"symlink", "special", link("notes/link.md"), del("notes/link.md")},
 		{"objects a symlink", "alternates gitdir", func(t *testing.T, f adoptFolder) {
 			f.rename(t, ".git/objects", "elsewhere-objects")
 			f.symlink(t, "../elsewhere-objects", ".git/objects")
@@ -241,51 +225,122 @@ func TestAdoptFolderRefusals(t *testing.T) {
 			f.remove(t, ".git/HEAD")
 			f.rename(t, "elsewhere-HEAD", ".git/HEAD")
 		}},
-		{"tasks", "tree", dir("_tasks"), del("_tasks")},
-		{"tasks any case", "tree", dir("_TASKS"), del("_TASKS")},
-		{"zone", "tree", dir(".zone"), del(".zone")},
-		{"zone any case", "tree", dir(".Zone"), del(".Zone")},
-		{"format file", "tree", put(".zone-format", "4\n"), del(".zone-format")},
-		{"format file any case", "tree", put(".Zone-Format", "4\n"), del(".Zone-Format")},
 		{"no room", "disk", seam(func(t *testing.T) { adoptSeam(t, &freeBytes, func(string) (uint64, error) { return 10, nil }) }),
 			seam(func(t *testing.T) { adoptSeam(t, &freeBytes, func(string) (uint64, error) { return 1 << 40, nil }) })},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAdoptFolder(t)
-			if _, refused := Check(f.root, f.dir); refused != nil {
+			if _, refused := Check(f.root, "dev", f.dir); refused != nil {
 				t.Fatalf("the folder as made is refused: %v", refused)
 			}
 			tc.brk(t, f)
-			_, refused := Check(f.root, f.dir)
+			_, refused := Check(f.root, "dev", f.dir)
 			if words := adoptWords(refused); !slices.Equal(words, strings.Fields(tc.word)) {
 				t.Fatalf("refused %v, want %s alone:\n%v", words, tc.word, refused)
 			}
 			tc.mend(t, f)
-			found, refused := Check(f.root, f.dir)
+			found, refused := Check(f.root, "dev", f.dir)
 			if refused != nil {
 				t.Fatalf("still refused once mended: %v", refused)
 			}
-			if found.Branch != "main" || found.Head != adoptCommit || found.GitBytes == 0 || found.TreeBytes == 0 {
+			if found.Branch != "main" || found.Head != adoptCommit || found.ObjectBytes == 0 {
 				t.Errorf("found %+v", found)
 			}
 		})
 	}
 }
 
-// TestAdoptUnreadableRefuses: a path Check can't read refuses (F3), never
-// reads as "nothing there": a .git subfolder, a file the walk can't
-// stat, a packed-refs the branch's commit is in.
-// TestAdoptCheckSizes: Check sums the bytes of .git's regular files and
-// of the tree's apart, for the disk row and the stage's size: the
-// folder's one walk is the one way adopt sizes a folder.
+// TestAdoptCheckSizes: Check sums the bytes of the source's objects, and
+// the stage is asked three times that: the copy, the fetched history and
+// the head's files.
 func TestAdoptCheckSizes(t *testing.T) {
 	f := newAdoptFolder(t)
-	found, refused := Check(f.root, f.dir)
-	wantGit := int64(len("ref: refs/heads/main\n") + len(adoptCommit+"\n") + len("pack") + len("[core]\n\tbare = false\n"))
-	wantTree := int64(len("# A page\n") + len("more\n"))
-	if refused != nil || found.GitBytes != wantGit || found.TreeBytes != wantTree {
-		t.Errorf("Check = %+v, %v; want GitBytes %d, TreeBytes %d", found, refused, wantGit, wantTree)
+	want := int64(len("pack"))
+	for free, refuses := range map[uint64]bool{uint64(3*want) - 1: true, uint64(3 * want): false} {
+		adoptSeam(t, &freeBytes, func(string) (uint64, error) { return free, nil })
+		found, refused := Check(f.root, "dev", f.dir)
+		if (refused != nil) != refuses || !refuses && found.ObjectBytes != want {
+			t.Errorf("%d bytes free: %+v, %v; want ObjectBytes %d, refused %v", free, found, refused, want, refuses)
+		}
+	}
+}
+
+// TestAdoptSourceTakenAsItLies: what is no matter of the branch's commits
+// refuses nothing: a merge or rebase going on, a git running there, files,
+// links, repositories and Zonewiki's own names beside .git, a folder that
+// can't be written in.
+func TestAdoptSourceTakenAsItLies(t *testing.T) {
+	f := newAdoptFolder(t)
+	for _, rel := range []string{".git/MERGE_HEAD", ".git/rebase-merge/x", ".git/index.lock", "notes/sub/.git/HEAD", ".gitmodules", "_tasks/x", ".zone/x"} {
+		f.write(t, rel, "x")
+	}
+	f.symlink(t, "nowhere", "link.md")
+	f.chmod(t, ".", 0o500)
+	if _, refused := Check(f.root, "dev", f.dir); refused != nil {
+		t.Errorf("refused: %v", refused)
+	}
+}
+
+// TestAdoptSourceOutsideTheWiki: a source in the wiki's folder, at the
+// space's place or below .zone, reached by a link on the way, or around the
+// wiki is refused as folder; one beside it, also by a like name, isn't.
+func TestAdoptSourceOutsideTheWiki(t *testing.T) {
+	for name, c := range map[string]struct {
+		at   string // from the wiki's parent folder
+		by   string // the path given, where another
+		want string
+	}{
+		"its place":     {at: "wiki/dev", want: "lies in the wiki's folder: move it out first"},
+		"below .zone":   {at: "wiki/.zone/tmp/x", want: "lies in the wiki's folder: move it out first"},
+		"by a link":     {at: "wiki/dev", by: "way/dev", want: "lies in the wiki's folder: move it out first"},
+		"beside it":     {at: "wiki-old"},
+		"a link beside": {at: "other/dev", by: "elsewhere/dev"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAdoptFolder(t)
+			base := filepath.Dir(f.root)
+			to := filepath.Join(base, filepath.FromSlash(c.at))
+			err := errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), os.Rename(f.dir, to), os.Symlink("wiki", filepath.Join(base, "way")),
+				os.Symlink("other", filepath.Join(base, "elsewhere")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			given := to
+			if c.by != "" {
+				given = filepath.Join(base, filepath.FromSlash(c.by))
+			}
+			_, refused := Check(f.root, "ops", given)
+			if c.want == "" && refused != nil || c.want != "" && (len(refused) != 1 || refused[0].Word != "folder" || !strings.Contains(refused[0].Text, c.want)) {
+				t.Errorf("refused %v, want %q", refused, c.want)
+			}
+		})
+	}
+	f := newAdoptFolder(t)
+	in := filepath.Join(f.dir, "wiki")
+	if err := os.Rename(f.root, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, refused := Check(in, "ops", f.dir); len(refused) != 1 || !strings.Contains(refused.Error(), "the wiki's folder lies in") {
+		t.Errorf("a source around the wiki: %v", refused)
+	}
+}
+
+// TestAdoptMountAskedOfTheRename: the mount row holds the wiki's temp
+// folder against the nearest folder there is on the way to the space's
+// place, whose rename needs one mount; the source may lie on another.
+func TestAdoptMountAskedOfTheRename(t *testing.T) {
+	f := newAdoptFolder(t)
+	if err := os.MkdirAll(filepath.Join(f.root, "~", "alice"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for place, want := range map[string]string{"dev": "", "~/alice/journal": "~/alice", "~/bob/home": "~"} {
+		var asked []string
+		adoptSeam(t, &sameMount, func(a, b string) (bool, error) { asked = append(asked, a, b); return true, nil })
+		_, refused := Check(f.root, place, f.dir)
+		if refused != nil || !slices.Equal(asked, []string{filepath.Join(f.root, ".zone", "tmp"), filepath.Join(f.root, want)}) {
+			t.Errorf("%s: asked %v, refused %v", place, asked, refused)
+		}
 	}
 }
 
@@ -296,9 +351,9 @@ func TestAdoptUnreadableRefuses(t *testing.T) {
 		words []string
 		brk   func(t *testing.T, f adoptFolder)
 	}{
-		{".git subfolder", []string{"grafts", "owner"}, func(t *testing.T, f adoptFolder) { f.chmod(t, ".git/objects/pack", 0) }},
-		{"refs folder", []string{"head", "owner", "replace"}, func(t *testing.T, f adoptFolder) { f.chmod(t, ".git/refs", 0) }},
-		{"file not stat'ed", []string{"owner"}, func(t *testing.T, f adoptFolder) { f.chmod(t, "notes", 0o400) }},
+		{".git subfolder", []string{"gitdir", "grafts"}, func(t *testing.T, f adoptFolder) { f.chmod(t, ".git/objects/pack", 0) }},
+		{"refs folder", []string{"gitdir", "head", "replace"}, func(t *testing.T, f adoptFolder) { f.chmod(t, ".git/refs", 0) }},
+		{"file not stat'ed", []string{"gitdir"}, func(t *testing.T, f adoptFolder) { f.write(t, ".git/logs/HEAD", "x"); f.chmod(t, ".git/logs", 0o400) }},
 		{"packed-refs", []string{"head", "replace"}, func(t *testing.T, f adoptFolder) {
 			f.remove(t, ".git/refs/heads/main")
 			f.write(t, ".git/packed-refs", adoptCommit+" refs/heads/main\n")
@@ -314,7 +369,7 @@ func TestAdoptUnreadableRefuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAdoptFolder(t)
 			tc.brk(t, f)
-			found, refused := Check(f.root, f.dir)
+			found, refused := Check(f.root, "dev", f.dir)
 			if words := adoptWords(refused); !slices.Equal(words, tc.words) {
 				t.Fatalf("refused %v, want %v:\n%v", words, tc.words, refused)
 			}
@@ -333,7 +388,7 @@ func TestAdoptHeadStillReadsPackedRefs(t *testing.T) {
 	f.remove(t, ".git/refs/heads/main")
 	f.write(t, ".git/packed-refs", "# pack-refs with: peeled fully-peeled sorted\n"+
 		strings.Repeat("1", 40)+" refs/heads/mainline\n"+adoptCommit+" refs/heads/main\n^"+strings.Repeat("2", 40)+"\n")
-	found, refused := Check(f.root, f.dir)
+	found, refused := Check(f.root, "dev", f.dir)
 	if refused != nil || found.Head != adoptCommit || found.Branch != "main" {
 		t.Fatalf("found %+v, refused %v", found, refused)
 	}
@@ -360,36 +415,34 @@ func TestAdoptHeadStillReadsPackedRefs(t *testing.T) {
 	}
 }
 
-// TestAdoptReasonsCollected: every reason a folder is refused is said
+// TestAdoptReasonsCollected: every reason a source is refused is said
 // together, a line each, and a row names at most shownMax paths.
 func TestAdoptReasonsCollected(t *testing.T) {
 	f := newAdoptFolder(t)
-	f.write(t, ".gitmodules", "")
-	f.write(t, ".git/MERGE_HEAD", adoptCommit)
-	f.mkdir(t, "_tasks")
+	f.write(t, ".git/shallow", adoptCommit)
+	f.write(t, ".git/HEAD", adoptCommit+"\n")
 	for i := range shownMax + 5 {
-		f.symlink(t, "page.md", "link"+string(rune('a'+i))+".md")
+		f.symlink(t, "HEAD", ".git/link"+string(rune('a'+i)))
 	}
-	_, refused := Check(f.root, f.dir)
-	if words := adoptWords(refused); !slices.Equal(words, []string{"busy", "special", "submodules", "tree"}) {
+	_, refused := Check(f.root, "dev", f.dir)
+	if words := adoptWords(refused); !slices.Equal(words, []string{"gitdir", "grafts", "head"}) {
 		t.Fatalf("refused %v:\n%v", words, refused)
 	}
-	if lines := strings.Count(refused.Error(), "\n") + 1; lines != len(refused) || len(refused) != 4 {
+	if lines := strings.Count(refused.Error(), "\n") + 1; lines != len(refused) || len(refused) != 3 {
 		t.Errorf("%d lines for %d reasons:\n%v", lines, len(refused), refused)
 	}
 	if !strings.Contains(refused.Error(), "and 5 more") {
-		t.Errorf("the symlinks aren't cut at %d:\n%v", shownMax, refused)
+		t.Errorf("the links aren't cut at %d:\n%v", shownMax, refused)
 	}
 }
 
 // TestAdoptUnsupportedSystemRefuses: where the system can't say the free
-// room, the mount or whether Zonewiki may write (ErrUnsupported), the
-// row refuses (F3).
+// room or the mount (ErrUnsupported), the row refuses (F3).
 func TestAdoptUnsupportedSystemRefuses(t *testing.T) {
 	unsupportedErr := func(t *testing.T, word string, set func()) {
 		set()
 		f := newAdoptFolder(t)
-		_, refused := Check(f.root, f.dir)
+		_, refused := Check(f.root, "dev", f.dir)
 		if len(refused) != 1 || refused[0] != (reformat.Refusal{Word: word, Text: unsupported}) {
 			t.Errorf("refused %v, want %s: %s alone", refused, word, unsupported)
 		}
@@ -403,9 +456,6 @@ func TestAdoptUnsupportedSystemRefuses(t *testing.T) {
 		unsupportedErr(t, "folder", func() {
 			adoptSeam(t, &sameMount, func(string, string) (bool, error) { return false, errors.ErrUnsupported })
 		})
-	})
-	t.Run("writable", func(t *testing.T) {
-		unsupportedErr(t, "folder", func() { adoptSeam(t, &canWrite, func(string) error { return errors.ErrUnsupported }) })
 	})
 }
 
@@ -456,13 +506,12 @@ func TestAdoptHeadStillReadsNoLink(t *testing.T) {
 func TestAdoptSystemErrorsRefuse(t *testing.T) {
 	boom := errors.New("boom")
 	for name, set := range map[string]func(t *testing.T){
-		"mount":    func(t *testing.T) { adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, boom }) },
-		"writable": func(t *testing.T) { adoptSeam(t, &canWrite, func(string) error { return boom }) },
+		"mount": func(t *testing.T) { adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, boom }) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			set(t)
 			f := newAdoptFolder(t)
-			_, refused := Check(f.root, f.dir)
+			_, refused := Check(f.root, "dev", f.dir)
 			if words := adoptWords(refused); !slices.Equal(words, []string{"folder"}) || !strings.Contains(refused.Error(), "can't read") {
 				t.Errorf("refused %v", refused)
 			}
@@ -472,7 +521,7 @@ func TestAdoptSystemErrorsRefuse(t *testing.T) {
 		adoptPermsHold(t)
 		f := newAdoptFolder(t)
 		f.chmod(t, "..", 0)
-		_, refused := Check(f.root, f.dir)
+		_, refused := Check(f.root, "dev", f.dir)
 		if words := adoptWords(refused); !slices.Equal(words, []string{"folder"}) || !strings.Contains(refused.Error(), "can't read") {
 			t.Errorf("refused %v", refused)
 		}
@@ -481,7 +530,7 @@ func TestAdoptSystemErrorsRefuse(t *testing.T) {
 		adoptPermsHold(t)
 		f := newAdoptFolder(t)
 		f.chmod(t, ".", 0o600)
-		_, refused := Check(f.root, f.dir)
+		_, refused := Check(f.root, "dev", f.dir)
 		if !slices.Contains(adoptWords(refused), "gitdir") || !strings.Contains(refused.Error(), "can't read .git") {
 			t.Errorf("refused %v", refused)
 		}

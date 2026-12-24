@@ -338,15 +338,12 @@ func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (stor
 }
 
 // eraseIntentWritten: the intent of the deletion of the space c. An error,
-// nothing written, where an adopt of the space was cut off, a made space's
+// nothing written, where a made space's
 // lists can't be read (their names are kept in the intent, for its
 // tombstone), a removed user is in the settings file again or that can't be
 // told (userThere), or the store can't delete the space.
 func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
 	key := c.key()
-	if err := sps.adoptCutOffAt(key); err != nil {
-		return store.SpaceIntent{}, err
-	}
 	e := store.SpaceErased{Owner: c.user, Lists: []string{}, Archives: []string{}}
 	switch {
 	case c.user == "":

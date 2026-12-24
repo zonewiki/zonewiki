@@ -92,3 +92,22 @@ func TestAdoptMakeSkeletonRefusesPipe(t *testing.T) {
 		t.Fatal("MakeSkeleton waits on a pipe")
 	}
 }
+
+// TestAdoptMakeSkeletonFollowsNoLink: a link among the source's objects, or
+// one swapped in for an object once it was listed (copyObject), is an
+// error, its target's bytes not taken.
+func TestAdoptMakeSkeletonFollowsNoLink(t *testing.T) {
+	f := newAdoptFolder(t)
+	f.write(t, "secret", "another's bytes")
+	f.symlink(t, "../../../secret", ".git/objects/pack/p.pack")
+	skel := t.TempDir() + "/s"
+	if err := MakeSkeleton(f.dir, skel, "main", strings.Repeat("ab", 20)); err == nil {
+		t.Error("a link among the objects: no error")
+	}
+	if err := copyObject(f.path(".git/objects/pack/p.pack"), filepath.Join(t.TempDir(), "o")); err == nil {
+		t.Error("a link swapped in for an object: no error")
+	}
+	if _, err := os.Lstat(filepath.Join(skel, "objects/pack/p.pack")); err == nil {
+		t.Error("the skeleton holds what the link names")
+	}
+}

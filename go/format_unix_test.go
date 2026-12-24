@@ -814,7 +814,7 @@ func TestFormatOfAnOlderWikiNamesNoWayThatIsNotThere(t *testing.T) {
 			}
 		}
 		if c.journal == "" {
-			code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+			code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 			if code != 3 || !strings.Contains(errs, c.want) || strings.Contains(errs, "zonewiki format") {
 				t.Errorf("%s, adopt: exit %d: %s", c.name, code, errs)
 			}

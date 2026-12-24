@@ -70,7 +70,7 @@ func TestAdoptPipeInGitHangsNothing(t *testing.T) {
 func adoptPipeChecked(t *testing.T, f adoptFolder) {
 	t.Helper()
 	var refused int
-	adoptWithin(t, "Check", func() error { _, r := Check(f.root, f.dir); refused = len(r); return nil })
+	adoptWithin(t, "Check", func() error { _, r := Check(f.root, "dev", f.dir); refused = len(r); return nil })
 	if refused == 0 {
 		t.Error("Check refused nothing of a pipe in .git")
 	}

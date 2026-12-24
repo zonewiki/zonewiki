@@ -1,11 +1,11 @@
-// The stage of zonewiki space adopt (design-8 A2-A6): the folder's
-// branch laid out as a skeleton with none of its .git's config, fetched
-// from there into a repository Zonewiki makes itself under
-// .zone/adopt/<n>/, checked there (4.2), checked out and given
-// Zonewiki's commit. No git ever runs in or on the folder: git's runs
-// are the store's (store.StagedRepo), the skeleton's files adopt's. A
-// stop before the switch leaves the folder as it was; the stage and
-// the journal go, by a signal's cleanup or by the next run.
+// The stage of zonewiki space adopt: the source's branch laid out as a
+// skeleton with none of its .git's config, fetched from there into a
+// repository Zonewiki makes itself in a temp folder of the wiki's
+// (store.AdoptTemp), checked there, checked out and given Zonewiki's
+// commit. No git ever runs in or on the source, and nothing is written
+// there: git's runs are the store's (store.StagedRepo), the skeleton's
+// files adopt's copies. A stop here leaves the wiki as it was; the temp
+// folder goes, by a signal's cleanup, or by the next start or run.
 
 package main
 
@@ -15,106 +15,110 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	"zonewiki/internal/adopt"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
 // adoptStopped: why a stage stopped that is no refusal (a fault point,
-// a signal, a file that can't be written): said after the stage is
-// removed, exit 4.
+// a file that can't be written): said after the temp folder is removed,
+// exit 4.
 type adoptStopped struct{ error }
 
-// stageMain: A2 to A6, the journal written (only by the holder of
-// adopt's lock, which main holds), the stage's report said first
-// (adoptreport.go; the head's paths judged by the space's store's
-// rules); then the switch (switchMain, its summary carrying the
-// report for --json, design-8 4.4), or for a dry run the stage
-// removed again and what it made said: exit 0, 3 for a refusal of 4.2
-// (the stage removed), 4 for a stop.
+// stageMain: the stage, then its report said (adoptreport.go: who will
+// read what, before anyone can), then for a dry run the temp folder
+// removed, else the space put in place (placeMain). Exit 0, 3 for a
+// refusal, 4 for a stop, 5 for one as it was put in place.
 func (r *adoptRun) stageMain(wk *wiki.Wiki) int {
-	done := r.onSignal()
-	defer done()
-	sha, rep, err := r.stage(wk.Access.SpaceStoreRules(r.key))
+	r.onSignal()
+	defer r.unwatch()
+	rep, err := r.stage(wk)
 	if err != nil {
 		return r.stageStopped(err)
 	}
 	if !r.json {
-		for _, line := range rep.facts() {
+		for _, line := range append(rep.facts(), r.takenLine()) {
 			fmt.Fprintf(r.stdout, "adopt: %s\n", line)
 		}
 	}
 	if !r.dryRun {
-		return r.switchMain(wk, sha, &rep)
+		return r.placeMain(wk, &rep)
 	}
-	if removed, ok := r.unstageHeld(); !ok {
-		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
+	if said, removed := r.dropTemp(); !removed {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", said)
 	}
-	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha, AdoptReport: &rep},
-		"nothing refuses adopting %s: its branch %s at %s, staged with Zonewiki's commit %s; a run without --dry-run adopts it", r.key, r.found.Branch, r.found.Head, sha)
+	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Source: r.source, Branch: r.found.Branch, Head: r.found.Head, AdoptReport: &rep},
+		"nothing refuses adopting %s as %s; a run without --dry-run adopts it", r.source, r.key)
 	return 0
 }
 
-// stage: A2-A6 (design-8 section 3), each step a fault point: the sha
-// of Zonewiki's commit and the report of the checked-out head (its
-// paths judged by rules), or a refusal (reformat.Refused) or a stop.
-func (r *adoptRun) stage(rules storage.NameRules) (string, AdoptReport, error) {
+// takenLine: the report's line of what of the source is taken: Zonewiki
+// didn't look for the rest, as telling it takes a git on the source.
+func (r *adoptRun) takenLine() string {
+	return fmt.Sprintf("taken: the branch %s at %s. Not taken: files not committed there or changed by a filter, ident or a sparse checkout alone, other branches, tags. Zonewiki didn't look whether there are any",
+		r.found.Branch, r.found.Head)
+}
+
+// staged: the repository in the temp folder, its git ended by a signal.
+func (r *adoptRun) staged() store.StagedRepo {
+	return store.StagedRepo{Dir: r.temp.Repo(), Ctx: r.stop.ctx, Sync: r.sync}
+}
+
+// stage: the temp folder made and the source's branch staged in it, each
+// step a fault point: the report of the checked-out head (its paths judged
+// by the space's store's rules), or a refusal (reformat.Refused) or a stop.
+func (r *adoptRun) stage(wk *wiki.Wiki) (rep AdoptReport, err error) {
 	var head []store.TreeEntry
-	var rep AdoptReport
-	if err := r.step("journal", func() error { return adopt.WriteJournal(r.data, r.journal) }); err != nil {
-		return "", rep, err
-	}
-	stage := adopt.StageDir(r.data, r.journal.N)
-	skel, dir := filepath.Join(stage, "skeleton"), filepath.Join(stage, "repo")
-	repo := store.StagedRepo{Dir: dir, Ctx: r.stop.ctx, Sync: r.sync}
-	folder := r.folderPath()
 	steps := []struct {
 		name string
 		run  func() error
 	}{
-		{"stage", func() error { return os.MkdirAll(stage, 0o700) }},
-		{"skeleton", func() error { return adopt.MakeSkeleton(folder, skel, r.found.Branch, r.found.Head) }},
+		{"stage", func() (err error) { r.temp, err = wk.Store.NewAdoptTemp(); return err }},
+		{"skeleton", func() error {
+			return adopt.MakeSkeleton(r.source, r.temp.Skeleton(), r.found.Branch, r.found.Head)
+		}},
 		{"init", func() error {
-			if err := os.Mkdir(dir, 0o700); err != nil {
+			if err := os.Mkdir(r.temp.Repo(), 0o700); err != nil {
 				return err
 			}
-			return repo.Init()
+			return r.staged().Init()
 		}},
-		{"fetch", func() error { return adoptGitRefused(repo.FetchSkeleton(skel, r.found.Branch)) }},
-		{"checks", func() (err error) { head, err = r.checkStaged(repo); return err }},
-		{"checkout", repo.CheckOut},
-		{"report", func() (err error) { rep, err = adoptReportOf(repo, head, rules, r.adoptReaders()); return err }},
+		{"fetch", func() error { return adoptGitRefused(r.staged().FetchSkeleton(r.temp.Skeleton(), r.found.Branch)) }},
+		{"checks", func() (err error) { head, err = r.checkStaged(r.staged()); return err }},
+		{"checkout", func() error { return r.staged().CheckOut() }},
+		{"report", func() (err error) {
+			rep, err = adoptReportOf(r.staged(), head, wk.Access.SpaceStoreRules(r.key), r.adoptReaders())
+			return err
+		}},
 	}
 	for _, s := range steps {
 		if err := r.step(s.name, s.run); err != nil {
-			return "", rep, err
+			return rep, err
 		}
 	}
-	var sha string
-	err := r.step("commit", func() (err error) {
-		sha, err = r.commitAdopted(repo)
-		return errors.Join(err, os.RemoveAll(skel))
+	return rep, nil
+}
+
+// commit: Zonewiki's commit made on the staged head, the skeleton removed,
+// and the repository's line of the list written beside it once it is synced
+// (store.AdoptTemp's Ready): the line.
+func (r *adoptRun) commit() (made store.RepoMade, err error) {
+	err = r.step("commit", func() error {
+		sha, err := r.commitAdopted(r.staged())
+		made = store.RepoMade{Key: r.key, How: store.RepoByAdopt, Sha: sha}
+		return errors.Join(err, os.RemoveAll(r.temp.Skeleton()))
 	})
-	if err != nil {
-		return "", rep, err
+	if err == nil {
+		err = r.step("staged", func() error { return r.temp.Ready(made) })
 	}
-	r.journal.Head, r.journal.Adopted = r.found.Head, sha
-	return sha, rep, r.step("staged", func() error {
-		if r.sync { // the switch renames it into place whole, and git init's HEAD and config are never synced
-			if err := atomicfile.SyncTree(dir); err != nil {
-				return err
-			}
-		}
-		return adopt.WriteJournal(r.data, r.journal)
-	})
+	return made, err
 }
 
 // step: the stage's step name, after its fault point (atomicfile.Fault
@@ -122,19 +126,14 @@ func (r *adoptRun) stage(rules storage.NameRules) (string, AdoptReport, error) {
 // signal's cleanup never runs beside it; once a signal has come, it
 // waits for the cleanup's exit rather than go on.
 func (r *adoptRun) step(name string, run func() error) error {
-	if err := atomicfile.Fault("adopt", name); err != nil {
-		return adoptStopped{fmt.Errorf("at %s: %w", name, err)}
-	}
-	if r.atStep != nil {
-		if err := r.atStep(name); err != nil {
-			return adoptStopped{err}
-		}
+	if err := r.point(name); err != nil {
+		return adoptStopped{err}
 	}
 	r.stop.running.Lock()
 	err := run()
 	r.stop.running.Unlock()
-	if r.stop.ctx.Err() != nil {
-		select {} // the signal's cleanup removes the stage and exits
+	if r.stop.ctx.Err() != nil && !r.placing {
+		select {} // the signal's cleanup removes the temp folder and exits
 	}
 	var refused reformat.Refused
 	if err != nil && !errors.As(err, &refused) {
@@ -144,16 +143,16 @@ func (r *adoptRun) step(name string, run func() error) error {
 }
 
 // adoptGitRefused: a git error of the stage as the git row's refusal
-// (design-8 4.2: a damaged object, a ref name git refuses, SHA-256
+// (a damaged object, one gone since, a ref name git refuses, SHA-256
 // objects), nil for nil.
 func adoptGitRefused(err error) error {
 	if err == nil {
 		return nil
 	}
-	return reformat.Refused{{Word: "git", Text: fmt.Sprintf("the history can't be fetched from its copy without the folder's config: %v", err)}}
+	return reformat.Refused{{Word: "git", Text: fmt.Sprintf("the history can't be fetched from its copy without the source's config: %v. If git worked in the source meanwhile, run it again", err)}}
 }
 
-// checkStaged: A5, 4.2's rows asked of the staged repository: the head's
+// checkStaged: the rows asked of the staged repository: the head's
 // listing (submodules, special, tree, collision), its .gitattributes
 // (filters) and its authors; every reason collected. A git that fails
 // refuses, never reads as nothing found (F3). The head's listing too,
@@ -183,9 +182,9 @@ func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error)
 	return entries, nil
 }
 
-// commitAdopted: A6's commit in the checked-out stage: a .gitignore
+// commitAdopted: the commit in the checked-out stage: a .gitignore
 // where its top has none (the store keeps one: place.StoreKeeps), then
-// Zonewiki's commit, its key in the trailer, at the journal's date.
+// Zonewiki's commit, its key in the trailer.
 func (r *adoptRun) commitAdopted(repo store.StagedRepo) (string, error) {
 	var add []string
 	gitignore := filepath.Join(repo.Dir, place.StoreIgnoreFile)
@@ -194,69 +193,48 @@ func (r *adoptRun) commitAdopted(repo store.StagedRepo) (string, error) {
 		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
 			return "", err
 		}
-		add, r.gitignoreAdded = append(add, place.StoreIgnoreFile), true
+		add = append(add, place.StoreIgnoreFile)
 	case err != nil:
 		return "", err
 	}
 	msg := commitwords.SpaceAdopted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + r.key
-	return repo.CommitAdopted(msg, r.journal.At, add...)
+	return repo.CommitAdopted(msg, time.Now().Unix(), add...)
 }
 
-// newJournal: the journal of this run's stage (A2): a stage cut off
-// before for the same key (stale, staged) gives its date, so that a
-// second stage of the same head makes the same sha; else now. The
-// stage's number is one not there, and past the stale one's, so a git
-// the cut-off run left running never writes into this stage.
-func (r *adoptRun) newJournal(stale *adopt.Journal) error {
-	n, err := adopt.NextStage(r.data)
-	if err != nil {
-		return err
+// dropTemp: the run's temp folder removed, never beside a signal's
+// cleanup, which does it too (stop.running, but once the space is put in
+// place, when no cleanup runs); what it did, as a stop says it, and
+// whether the folder went.
+func (r *adoptRun) dropTemp() (said string, removed bool) {
+	if !r.placing {
+		r.stop.running.Lock()
+		defer r.stop.running.Unlock()
 	}
-	at := time.Now().Unix()
-	if stale != nil {
-		at, n = stale.At, max(n, stale.N+1)
-	}
-	entries := make([]string, len(r.entries))
-	for i, e := range r.entries {
-		entries[i] = e.String()
-	}
-	r.journal = adopt.Journal{Key: r.key, Folder: r.key, N: n, Step: adopt.JournalStage, At: at, Branch: r.found.Branch, Entries: entries, Title: r.title}
-	return nil
+	return r.removeTemp()
 }
 
-// unstageHeld: unstage with stop.running held, so never beside a
-// signal's cleanup (which unstages too).
-func (r *adoptRun) unstageHeld() (said string, removed bool) {
-	r.stop.running.Lock()
-	defer r.stop.running.Unlock()
-	return r.unstage()
+// removeTemp: dropTemp, stop.running held or no cleanup to come.
+func (r *adoptRun) removeTemp() (said string, removed bool) {
+	if r.temp == nil {
+		return "nothing was staged", true
+	}
+	if err := r.temp.Remove(); err != nil {
+		return fmt.Sprintf("the temp folder of the adopt is left (%v): the next start or adopt removes it", err), false
+	}
+	return "the temp folder of the adopt is removed", true
 }
 
-// unstage: the stage and the journal of r.journal removed, so the wiki
-// is as it was; what it did as a stop says it, and whether both went.
-func (r *adoptRun) unstage() (said string, removed bool) {
-	stage := adopt.StageDir(r.data, r.journal.N)
-	if err := os.RemoveAll(stage); err != nil {
-		return fmt.Sprintf("the stage %s is left (%v): remove it by hand", stage, err), false
-	}
-	_ = os.Remove(filepath.Dir(stage)) // .zone/adopt where no other stage is left in it; one left keeps it, and an empty one left is no state
-	if err := os.Remove(adopt.JournalPath(r.data)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Sprintf("the journal %s is left (%v): remove it by hand", adopt.JournalPath(r.data), err), false
-	}
-	return "the stage is removed", true
-}
-
-// onSignal: SIGINT and SIGTERM taken for the run (onInterruptExit;
-// r.stop its stop): before the switch they end the git that runs,
-// remove the stage and the journal and exit 4, the folder as it was;
-// in the switch, or waiting to resume one, signalInSwitch's. What it
-// returns ends the watch.
-func (r *adoptRun) onSignal() func() {
+// onSignal: SIGINT and SIGTERM taken for the run (onInterruptExit; r.stop
+// its stop) until r.unwatch: they end the git that runs, remove the temp
+// folder and exit 4, the wiki and the source as they were. One that comes
+// as the watch ends (endWatch) does nothing: the run goes on to its end.
+func (r *adoptRun) onSignal() {
 	stop, done := onInterruptExit(formatExitStaged, nil, func() {
-		r.signalInSwitch()
-		said, _ := r.unstage()
-		fmt.Fprintf(r.stderr, "stopped: signal: the adopt was stopped before its switch: %s, the folder as it was\n", said)
+		if r.placing {
+			select {} // the run ends the process
+		}
+		said, _ := r.removeTemp()
+		fmt.Fprintf(r.stderr, "stopped: signal: %s; nothing in the wiki changed, and %s is as it was\n", said, r.source)
 	}, os.Interrupt, syscall.SIGTERM)
-	r.stop = stop
-	return done
+	r.stop, r.unwatch = stop, sync.OnceFunc(done)
 }

@@ -402,14 +402,7 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 // it (markStoreTemp), then the test's stop asked (stepMakeStore). Where
 // it fails, tmp is removed.
 func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp string, m RepoMade, err error) {
-	root := st.StatePath("tmp")
-	if _, err := storeTempsThere(root); err != nil {
-		return "", m, err
-	}
-	if err := os.MkdirAll(root, 0o777); err != nil {
-		return "", m, err
-	}
-	if tmp, err = os.MkdirTemp(root, storeTempPrefix+"*"); err != nil {
+	if tmp, err = st.newTemp(storeTempPrefix); err != nil {
 		return "", m, err
 	}
 	made := filepath.Join(tmp, storeTempRepo)
@@ -433,23 +426,29 @@ func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp s
 	return tmp, m, err
 }
 
+// newTemp: a new folder of prefix in .zone/tmp, named as the start knows
+// Zonewiki's own (tempName); refused where .zone/tmp is no folder.
+func (st *Store) newTemp(prefix string) (string, error) {
+	root := st.StatePath("tmp")
+	if _, err := storeTempsThere(root); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(root, 0o777); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, prefix+"*")
+}
+
 // placeMade: the store m made in tmp put in place (putInPlace) under the
 // settings lock shared (ShareSettings: a settings command, a format or an
 // adopt holds it exclusively meanwhile), once asked under it whether the
-// settings list the key still (storeUnlisted) and no adopt's switch holds
-// it (AdoptSwitchKey: its folder may lie in the archive, its repository
-// not yet in place), as every maker of a space asks (design-8 S6, F2).
+// settings list the key still (storeUnlisted). A key an adopt was cut off
+// with is on the list, which putInPlace refuses.
 func (st *Store) placeMade(m RepoMade, tmp string, l Landing) error {
 	unlock, err := st.ShareSettings()
 	if err == nil {
 		defer unlock()
 		err = st.storeUnlisted(storage.StoreKey(m.Key))
-	}
-	if err == nil {
-		var cut string
-		if cut, err = st.AdoptSwitchKey(); err == nil && cut == m.Key {
-			err = fmt.Errorf("the store %q can't be made: an adopt of it was cut off in its switch (zonewiki space adopt %s finishes it)", m.Key, m.Key)
-		}
 	}
 	if err != nil {
 		_ = dropStoreTemp(tmp) // on no list: the next start clears what is left

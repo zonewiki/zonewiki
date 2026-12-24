@@ -24,7 +24,7 @@ import (
 // refusedDoors: the ways into a wiki's folder, each as its command line
 // ("": the start; FILE: a file beside the folder, which is no archive).
 var refusedDoors = []string{"", "--init", "config check", "config set notice X", "user list", "user add alice", "group list",
-	"space list", "space add dev +alice:owns", "space adopt dev +alice:owns", "export", "import FILE", "eval FILE",
+	"space list", "space add dev +alice:owns", "space adopt /nowhere/notes dev +alice:owns", "export", "import FILE", "eval FILE",
 	"format --status", "format --dry-run"}
 
 // Every way into a wiki's folder this Zonewiki doesn't open, or that

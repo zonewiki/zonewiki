@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,7 +26,7 @@ func adoptReportCommit(t *testing.T, dev, who string) {
 // summary; the test fails where it doesn't pass.
 func adoptReportDry(t *testing.T, getenv func(string) string, args ...string) adoptSummary {
 	t.Helper()
-	code, out, errs := adoptFrameRun(getenv, append([]string{"dev", "+alice:owns", "--dry-run", "--json"}, args...)...)
+	code, out, errs := adoptFrameRun(getenv, append([]string{"SRC", "dev", "+alice:owns", "--dry-run", "--json"}, args...)...)
 	if code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
@@ -48,13 +47,13 @@ func adoptReportDry(t *testing.T, getenv func(string) string, args ...string) ad
 // today's and the gone ones together.
 func TestAdoptReportCounts(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t) // one commit by T <t@x>: page.md
-	dev := filepath.Join(dir, "dev")
-	formatFrameWrite(t, dir, "dev/old.md", "o\n")
-	formatFrameWrite(t, dir, "dev/notes/a.md", "a\n")
+	dev := adoptFrameSource(dir)
+	formatFrameWrite(t, dir, "../dev/old.md", "o\n")
+	formatFrameWrite(t, dir, "../dev/notes/a.md", "a\n")
 	adoptReportCommit(t, dev, "Anna anna@a.org")
 	formatFrameGit(t, dev, "rm", "-q", "old.md")
 	formatFrameGit(t, dev, "mv", "notes/a.md", "notes/b.md")
-	formatFrameWrite(t, dir, "dev/notes/x.pdf", "%PDF\n")
+	formatFrameWrite(t, dir, "../dev/notes/x.pdf", "%PDF\n")
 	formatFrameGit(t, dev, "add", "-A")
 	formatFrameGit(t, dev, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "-q", "--author=Anna <anna@b.org>", "-m", "x")
 	s := adoptReportDry(t, getenv)
@@ -64,13 +63,13 @@ func TestAdoptReportCounts(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("report %+v, want %+v", got, want)
 	}
-	code, out, errs := adoptFrameRun(getenv, "dev", "--dry-run", "+alice:owns", "+bob")
+	code, out, errs := adoptFrameRun(getenv, "SRC", "dev", "--dry-run", "+alice:owns", "+bob")
 	if code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) < 2 || !strings.HasPrefix(lines[0], "adopt: every version becomes the members': everyone the space's entries take in (alice:owns, bob:writes) will read the branch's whole history, 3 commits by 4 people (authors and committers, each one's name and e-mail address)") ||
-		!strings.Contains(lines[0], "every version of 5 files (the 3 in its head and 2 once there and now gone)") || !strings.HasPrefix(lines[len(lines)-1], "adopt: nothing refuses adopting dev") {
+		!strings.Contains(lines[0], "every version of 5 files (the 3 in its head and 2 once there and now gone)") || !strings.HasPrefix(lines[len(lines)-1], "adopt: nothing refuses adopting ") {
 		t.Errorf("summary:\n%s", out)
 	}
 }
@@ -99,15 +98,15 @@ func TestAdoptReportUnshownUsesNameRules(t *testing.T) {
 		unshown = append(unshown, fmt.Sprintf(".obsidian/f%02d.json", i))
 	}
 	for _, rel := range append([]string{"_assets/x.png", "notes/x.pdf", "notes/a.md"}, unshown...) {
-		formatFrameWrite(t, dir, "dev/"+rel, "x\n")
+		formatFrameWrite(t, dir, "../dev/"+rel, "x\n")
 	}
-	adoptReportCommit(t, filepath.Join(dir, "dev"), "T t@x")
+	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
 	s := adoptReportDry(t, getenv)
 	slices.Sort(unshown)
 	if s.Unshown != len(unshown) || !slices.Equal(s.UnshownPaths, unshown[:20]) || s.Files != 4+len(unshown) || s.Pages != 2 {
 		t.Errorf("unshown %d %v of %d files, %d pages; want %d %v", s.Unshown, s.UnshownPaths, s.Files, s.Pages, len(unshown), unshown[:20])
 	}
-	_, out, _ := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+	_, out, _ := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 	if !strings.Contains(out, "adopt: files kept in the space's folder and history but shown by Zonewiki nowhere: 23: .github/w.yml, .obsidian/f00.json") ||
 		!strings.Contains(out, ".obsidian/f18.json and 3 more\n") {
 		t.Errorf("summary:\n%s", out)
@@ -121,11 +120,11 @@ func TestAdoptReportUnshownUsesNameRules(t *testing.T) {
 func TestAdoptReportAbsoluteLinks(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	for i := range 22 {
-		formatFrameWrite(t, dir, fmt.Sprintf("dev/p%02d.md", i), "[[/notes/a]] and [b](/notes/b) and [[c]]\n")
+		formatFrameWrite(t, dir, fmt.Sprintf("../dev/p%02d.md", i), "[[/notes/a]] and [b](/notes/b) and [[c]]\n")
 	}
-	formatFrameWrite(t, dir, "dev/code.md", "`[[/notes/a]]`\n")
-	formatFrameWrite(t, dir, "dev/.hidden/h.md", "[[/notes/a]]\n")
-	adoptReportCommit(t, filepath.Join(dir, "dev"), "T t@x")
+	formatFrameWrite(t, dir, "../dev/code.md", "`[[/notes/a]]`\n")
+	formatFrameWrite(t, dir, "../dev/.hidden/h.md", "[[/notes/a]]\n")
+	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
 	s := adoptReportDry(t, getenv)
 	var want []string
 	for i := range 20 {
@@ -134,7 +133,7 @@ func TestAdoptReportAbsoluteLinks(t *testing.T) {
 	if s.LinksAbsolute != 44 || s.LinkPages != 22 || !slices.Equal(s.LinkPagesSaid, want) {
 		t.Errorf("links %d in %d pages %v", s.LinksAbsolute, s.LinkPages, s.LinkPagesSaid)
 	}
-	_, out, _ := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+	_, out, _ := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 	if !strings.Contains(out, "adopt: links led by / (which names a space first, no longer this folder's top): 44 in 22 pages: p00, p01,") || !strings.Contains(out, "p19 and 2 more\n") {
 		t.Errorf("summary:\n%s", out)
 	}
@@ -150,7 +149,7 @@ func TestAdoptReportCountFailsClosed(t *testing.T) {
 		t.Error("no history: no error")
 	}
 	head := []store.TreeEntry{{Mode: "100644", Type: "blob", Path: "missing.md"}}
-	if _, err := adoptReportOf(store.StagedRepo{Dir: filepath.Join(dir, "dev"), Ctx: context.Background()}, head, rules, ""); err == nil {
+	if _, err := adoptReportOf(store.StagedRepo{Dir: adoptFrameSource(dir), Ctx: context.Background()}, head, rules, ""); err == nil {
 		t.Error("a page not there: no error")
 	}
 }
@@ -174,16 +173,15 @@ func adoptReportSnapshot(t *testing.T, dir string) map[string]string {
 // nothing under .zone but adopt's lock file (which every run shares).
 func TestAdoptDryRunTouchesNothing(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	formatFrameWrite(t, dir, "dev/.obsidian/app.json", "{}\n")
-	formatFrameWrite(t, dir, "dev/l.md", "[[/x]]\n")
-	adoptReportCommit(t, filepath.Join(dir, "dev"), "T t@x")
-	before := adoptReportSnapshot(t, dir)
+	formatFrameWrite(t, dir, "../dev/.obsidian/app.json", "{}\n")
+	formatFrameWrite(t, dir, "../dev/l.md", "[[/x]]\n")
+	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
+	before, src := adoptReportSnapshot(t, dir), adoptStageSnapshot(t, adoptFrameSource(dir))
 	adoptReportDry(t, getenv)
+	formatFrameSame(t, src, adoptStageSnapshot(t, adoptFrameSource(dir)))
 	after := adoptReportSnapshot(t, dir)
-	lock := store.AdoptLockPath(dir)
-	if _, err := os.Lstat(lock); err == nil {
-		delete(after, lock)
-	}
+	delete(after, store.AdoptLockPath(dir))
+	delete(after, filepath.Join(dir, ".zone", "tmp"))
 	if !mapsEqual(before, after) {
 		for p, v := range after {
 			if before[p] != v {

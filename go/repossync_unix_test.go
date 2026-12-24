@@ -9,36 +9,34 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/adopt"
 )
 
 // A repository adopted is synced whole in its stage, git init's HEAD and
-// config too, before the journal says it is staged; where one can't be,
-// the space's folder stays as it was.
+// config too, before it is listed; where one can't be, nothing is listed or
+// put in place.
 func TestAdoptSyncsTheStagedRepository(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	stage := filepath.Join(adopt.StageDir(dir, 1), "repo")
 	var synced []string
 	broken := true
 	transferSyncSeen(t, func(path string) error {
 		synced = append(synced, path)
-		if broken && path == filepath.Join(stage, ".git", "HEAD") {
+		if broken && strings.HasSuffix(path, "/store/.git/HEAD") {
 			return errors.New("the disk refuses")
 		}
 		return nil
 	})
-	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
-	if code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code == 0 {
-		t.Errorf("adopted unsynced: %s %s", out, errs)
+	if code, out, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns"); code != formatExitStaged {
+		t.Errorf("adopted unsynced: %d %s %s", code, out, errs)
 	}
-	if !mapsEqual(before, adoptStageSnapshot(t, filepath.Join(dir, "dev"))) {
-		t.Error("the folder changed")
+	if list := adoptKindsRead(t, dir, ".zone/repos"); list != "" {
+		t.Errorf("listed unsynced: %q", list)
 	}
+	adoptStageLeftNothing(t, dir)
 	broken, synced = false, nil
-	if code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 0 {
+	if code, out, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns"); code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
-	for _, rel := range []string{"/repo/.git/HEAD", "/repo/.git/config", "/repo/.git/objects", "/repo/.git/refs/heads", "/repo/page.md", "/repo"} {
+	for _, rel := range []string{"/store/.git/HEAD", "/store/.git/config", "/store/.git/objects", "/store/.git/refs/heads", "/store/page.md", "/store"} {
 		if !slices.ContainsFunc(synced, func(p string) bool {
 			return strings.HasPrefix(p, filepath.Join(dir, ".zone")) && strings.HasSuffix(p, rel)
 		}) {

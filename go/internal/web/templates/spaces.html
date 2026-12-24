@@ -238,7 +238,7 @@
 </ul>
 {{- end}}
 {{- with .NoSpace}}
-<p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. {{if $.TakesFolders}}Give one a file on the host (<code>zonewiki space add NAME --existing-folder +ENTRY…</code>: its pages and history become the members'), or move the folder.{{else}}On the host, move the folder out of the wiki's, or, where it holds a git repository of your own, make it a space (<code>zonewiki space adopt NAME +ENTRY…</code>: its pages and history become the members').{{end}}</p>
+<p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. {{if $.TakesFolders}}Give one a file on the host (<code>zonewiki space add NAME --existing-folder +ENTRY…</code>: its pages and history become the members'), or move the folder.{{else}}On the host, move the folder out of the wiki's; where it holds a git repository of your own, make it a space from there (<code>zonewiki space adopt THAT-FOLDER NAME +ENTRY…</code>: its pages and history become the members').{{end}}</p>
 {{- end}}
 {{- end}}
 {{- if or .Ended .EndedOwn .EndedOthers .Removed}}

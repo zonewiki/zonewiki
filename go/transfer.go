@@ -380,8 +380,8 @@ func takeStores(wk *wiki.Wiki) error {
 		}
 		return fmt.Errorf("%s in %s: a git repository of no space or user listed in the wiki's settings, or one Zonewiki "+
 			"didn't make (not in %s/%s), which the archive would leave out. Put back the settings or space files that "+
-			"list it, take a space's history in with zonewiki space adopt KEY, or move it out of the wiki's folder, "+
-			"then export again (the log names which)%s", strings.Join(noOnes, ", "), wk.Store.Cfg.Data, people.StateDirName,
+			"list it, or move it out of the wiki's folder (zonewiki space adopt THAT-FOLDER dev then takes its history in; "+
+			"where an adopt of it was cut off, leave it and run the same command again), then export again (the log names which)%s", strings.Join(noOnes, ", "), wk.Store.Cfg.Data, people.StateDirName,
 			store.ReposListName, removed)
 	}
 	return nil

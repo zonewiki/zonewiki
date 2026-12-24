@@ -112,7 +112,7 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, "there is no upgrade"},
 		{"repositories, no format file", map[string]string{"main/.git": "", "dev/.git": "",
 			".zone/" + store.ReposListName: "main\tstart\t\ndev\twrite\t\n"}, "has no " + store.FormatFileName},
-		{"another's repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "zonewiki space adopt dev"},
+		{"another's repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "zonewiki space adopt THAT-FOLDER dev"},
 		{"root repository in format 4", map[string]string{store.FormatFileName: "4\n", ".git": "", "main/.git": "",
 			".zone/tmp/store-1/store/x.md": "x"}, "no repository holds another"},
 		{"a bare repository in main/", map[string]string{store.FormatFileName: "4\n", store.OldFormatFileName: "4\n",

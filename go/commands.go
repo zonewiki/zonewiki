@@ -955,8 +955,8 @@ const spaceUsage = `Usage: zonewiki space COMMAND
   members NAME [+ENTRY] [-WHO]   change its member list: +bob:reads adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)
-  adopt FOLDER [+ENTRY…]         make a folder, a git repository Zonewiki didn't make, a space,
-                                 its history kept: zonewiki space adopt --help
+  adopt SOURCE NAME [+ENTRY…]    make the history of a git repository outside the wiki's folder a
+                                 space: zonewiki space adopt --help
 An entry is a user, @group, everyone or admins, with :reads, :writes (the default) or :owns;
 everyone never owns, and a space keeps an entry that owns.`
 

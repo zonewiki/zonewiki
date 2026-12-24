@@ -60,7 +60,7 @@ func TestAdoptAttributesRefuse(t *testing.T) {
 }
 
 // TestAdoptMakeSkeleton: the skeleton holds HEAD on the branch, the
-// branch's ref at the head, the folder's objects linked (packs too, the
+// branch's ref at the head, the folder's objects copied, never linked (packs too, the
 // top info/ left out) and nothing else of its .git: no config, hooks or
 // info; a bad branch or head is an error (a pipe among
 // the objects: TestAdoptMakeSkeletonRefusesPipe).
@@ -82,6 +82,11 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(skel, rel)); err != nil || string(b) != want {
 			t.Errorf("%s: %q %v, want %q", rel, b, err, want)
 		}
+	}
+	from, ferr := os.Stat(f.path(".git/objects/pack/p.pack"))
+	to, terr := os.Stat(filepath.Join(skel, "objects/pack/p.pack"))
+	if ferr != nil || terr != nil || os.SameFile(from, to) {
+		t.Errorf("the pack is linked (%v, %v), want copied: a link changes the source's file", ferr, terr)
 	}
 	var top []string
 	es, err := os.ReadDir(skel)

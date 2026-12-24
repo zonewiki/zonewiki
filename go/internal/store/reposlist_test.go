@@ -97,7 +97,7 @@ func TestReposListOpensOnlyListed(t *testing.T) {
 	if !slices.Contains(noOnes, "plans") {
 		t.Errorf("no one's %q, want plans among them", noOnes)
 	}
-	if !strings.Contains(log, "zonewiki space adopt plans") {
+	if !strings.Contains(log, "zonewiki space adopt THAT-FOLDER plans") {
 		t.Errorf("log %q, want plans's adopt command", log)
 	}
 }
@@ -116,7 +116,7 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 		t.Fatal("~/alice/home a key")
 	}
 	_, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n")
-	if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt ~/alice/home") {
+	if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt THAT-FOLDER ~/alice/home") {
 		t.Errorf("err %v, want refused by the adopt command", err)
 	}
 	if _, err := os.Stat(mark); err == nil {

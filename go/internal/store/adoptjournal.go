@@ -1,13 +1,10 @@
-// What the rest of Zonewiki reads of zonewiki space adopt's journal
-// (.zone/adopt.json, written and read whole by internal/adopt): the key
-// of an adopt cut off in its switch, which no maker of a space may take
-// (check F2), as the format's cut-off switch is read here too
-// (FormatCutOffIn).
+// What the store knows of zonewiki space adopt beside its temp folder
+// (adopttemp.go): its lock, the journal 0.9.0 left of one cut off
+// (AdoptCutOffIn), and what is listed and lies at a key's place.
 
 package store
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,7 +19,7 @@ const AdoptJournalName = "adopt.json"
 
 // AdoptLockPath: adopt's lock of the wiki whose folder is data, which the
 // command holds (LockFileNow) from its first check to its end, so that one
-// adopt runs at a time and only it writes the journal; the start takes it
+// adopt runs at a time and no one takes its temp folder away; the start takes it
 // to finish a cut-off one (finishTemps), a format to run beside none.
 func AdoptLockPath(data string) string { return filepath.Join(StateDirIn(data), "adopt.lock") }
 
@@ -52,46 +49,16 @@ func AdoptCutOffIn(dir string) error {
 		"By hand: An adopt 0.9.0 left, in docs/spec/deployment.md", path)
 }
 
-// AdoptSwitchKey: the store key of the adopt whose journal in the wiki's
-// folder says it is in its switch: until a rerun finishes it, the
-// key's folder may lie in the archive with Zonewiki's repository not yet
-// in its place, so every maker of a space counts that key as taken. ""
-// where there is no journal or it is in its stage; an error where it
-// can't be read or says no key or a step of no adopt's, never "" then.
-func (st *Store) AdoptSwitchKey() (string, error) { return adoptSwitchKeyIn(st.dataDir()) }
-
-// adoptSwitchKeyIn: AdoptSwitchKey of the wiki whose folder is data.
-func adoptSwitchKeyIn(data string) (string, error) {
-	path := filepath.Join(StateDirIn(data), AdoptJournalName)
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	var j struct{ Key, Step string }
-	if err == nil {
-		err = json.Unmarshal(b, &j)
-	}
-	switch {
-	case err != nil:
-		return "", fmt.Errorf("adopt's journal %s can't be read (%v), so whose folder an adopt may have moved away can't be told", path, err)
-	case j.Key != "" && j.Step == AdoptStepStage:
-		return "", nil
-	case j.Key != "" && j.Step == AdoptStepSwitch:
-		return j.Key, nil
-	}
-	return "", fmt.Errorf("adopt's journal %s names no key and step of an adopt, so whose folder an adopt may have moved away can't be told", path)
-}
-
-// RepoListed: the store key is on the list of the repositories Zonewiki
-// made in the wiki's folder (ListRepos); an error where the list can't
-// be read, never "not listed" then.
-func (st *Store) RepoListed(key string) (bool, error) {
+// RepoListed: the store key's line on the list of the repositories Zonewiki
+// made in the wiki's folder (ListRepos), and whether it has one; an error
+// where the list can't be read, never "not listed" then.
+func (st *Store) RepoListed(key string) (m RepoMade, listed bool, err error) {
 	list, err := readReposList(st.dataDir())
 	if err != nil {
-		return false, err
+		return RepoMade{}, false, err
 	}
-	_, listed := list[key]
-	return listed, nil
+	m, listed = list[key]
+	return m, listed, nil
 }
 
 // StoreRepoThere: the store key's folder in the wiki's folder holds a
