@@ -3,8 +3,10 @@ package mcp
 import (
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
@@ -139,5 +141,39 @@ func TestUploadFileToATaskGoneMeanwhileSaysNoTask(t *testing.T) {
 	}
 	if got := uploadToolErr(other); other == nil || got != other {
 		t.Errorf("a bad name: %v, answered %v", other, got)
+	}
+}
+
+// The same through upload_file itself, sent while the task's delete is
+// under way: it saw the task, waits for the delete, and then finds none.
+func TestUploadFileWaitingForItsTasksDeleteSaysNoTask(t *testing.T) {
+	t.Parallel()
+	tl := uploadHrefsWiki(t)
+	alice := access.AsUser("alice")
+	var id string
+	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		id = wikitest.NewTask(ph, t, tl.wk, "alice", "Plan", false).ID
+	})
+	var got string
+	var refused error
+	done := make(chan struct{})
+	tl.wk.Tasks.TaskFiles.Lock()
+	go func() {
+		defer close(done)
+		got, refused = writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "late.txt", "text", "x", "page", id), "", alice)
+	}()
+	select {
+	case <-done:
+		t.Error("the upload didn't wait for the delete")
+	case <-time.After(200 * time.Millisecond):
+	}
+	err := tl.wk.Tasks.DeleteTasksLocked(alice, map[string]bool{id: true}, commitwords.TaskDeleted.Say())
+	tl.wk.Tasks.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if refused == nil || refused.Error() != noTaskWithID {
+		t.Errorf("a file for a task deleted meanwhile: %q, %v", got, refused)
 	}
 }
