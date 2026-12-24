@@ -1212,7 +1212,7 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 		switch {
 		case tasklogic.SameTask(cur, u.To):
 			continue // as it was already
-		case !tasklogic.SameTask(cur, u.Left):
+		case !tasklogic.SameTask(cur, u.Left) || undoMeetsAnother(u, cur, active, closed):
 			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.Title())
 		}
 		if err := tk.MayUndoTask(user, u, cur, lists); err != nil {
@@ -1242,6 +1242,16 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 		}
 	}
 	return tw, nil
+}
+
+// undoMeetsAnother: the undo u would take cur back to an owner who has
+// another task of its id by now (among active and closed; one in an archive
+// not read is found by the write: taskfiles.ErrIDTaken): that owner's files
+// keep one task of an id, so the next write would drop one of the two.
+func undoMeetsAnother(u *tasklogic.TaskUndo, cur *access.Task, active, closed []*access.Task) bool {
+	return u.To != nil && slices.ContainsFunc(slices.Concat(active, closed), func(t *access.Task) bool {
+		return t != cur && t.ID == u.ID && t.Owner == u.To.Owner
+	})
 }
 
 // MayUndoTask: user may put the task u back where it was, as it was

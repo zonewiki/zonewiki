@@ -1,5 +1,5 @@
 // Messages of the task files: a task moved back while its earlier move
-// across stores isn't finished, a list's delete made in part: a part of the
+// across stores isn't finished, or to where another has its id, a list's delete made in part: a part of the
 // catalog
 // (go/messages_guard_test.go).
 
@@ -11,6 +11,11 @@ import "zonewiki/internal/said"
 // took it from, whose old copy the next start takes away
 // (ErrMoveUnfinished): nothing was written.
 const msgMoveUnfinished said.Message = "Nothing was written: this task's earlier move out of that space isn't finished yet. Zonewiki finishes it when it next starts; move the task there after that."
+
+// msgIDTaken: a task moved, alone, with others or with its list, to an owner
+// who has another task of its id (ErrIDTaken): said to who writes there, so
+// sees that owner's tasks; nothing was written.
+const msgIDTaken said.Message = "Nothing was written: there is another task with the same id where this one would go, and only one of the two could be kept there. Delete one of them, or leave them apart."
 
 // msgListStays: a list deleted into another store whose tasks are there
 // while its registry's part failed (ErrListStays): deleted again, it would

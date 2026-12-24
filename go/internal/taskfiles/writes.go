@@ -228,6 +228,9 @@ func (s *Store) writeLocked(user asker.Asker, of []Owner, active, closed []*Task
 	if err != nil {
 		return nil, err
 	}
+	if err := s.oneOfEachID(files); err != nil {
+		return nil, err
+	}
 	// A file left as it lies, for an old copy in it, is caught up neither.
 	if files, err = s.keepOldCopies(files); err != nil {
 		return nil, err
