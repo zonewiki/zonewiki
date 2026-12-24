@@ -480,6 +480,35 @@ func TestFinishTempsKeepsOneItCantRead(t *testing.T) {
 	}
 }
 
+// A new wiki's first start stopped once main/ was in place, its temp folder
+// one that can't be removed: left, said in the log, and the start goes on.
+func TestFinishTempsMainInPlaceItsLeftoverStays(t *testing.T) {
+	st := initFolderStore(t)
+	st.Cfg.Init = false
+	finishTempsKilled(t, st, stepSyncStore, func() error { return st.StartFolder(st.Settings()) })
+	es, err := os.ReadDir(st.StatePath("tmp"))
+	if err != nil || len(es) != 1 {
+		t.Fatalf(".zone/tmp holds %v (%v), want one temp folder", es, err)
+	}
+	tmp := filepath.Join(st.StatePath("tmp"), es[0].Name())
+	if err := os.Chmod(tmp, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
+	next, log := finishTempsNext(t, st)
+	if !strings.Contains(log, "left "+tmp) || !strings.Contains(log, "can't be removed") {
+		t.Errorf("not said in the log: %s", log)
+	}
+	if !slices.Contains(takeFolderKeys(next), "main") {
+		t.Errorf("keys %v, want main", takeFolderKeys(next))
+	}
+	if err := os.Chmod(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	next, _ = finishTempsNext(t, st)
+	firstWriteTmpEmpty(t, next)
+}
+
 // A temp folder whose line is anything but one whole line of the list (an
 // older Zonewiki's bare key, an empty file, two lines) was never listed:
 // taken away, though the list names the key.

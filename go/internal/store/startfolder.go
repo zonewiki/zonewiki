@@ -399,8 +399,9 @@ func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
 // where its line is on list, the first commit included, and its repository
 // not yet renamed out (finishListed), then tmp removed. One that can't be read,
 // finished or removed is left and logged; only main/'s stops the start,
-// which would else call main/ lost: one that says so, or one that can't be
-// read and may be (mayBeMains).
+// which would else call main/ lost: one that says so and can't be finished,
+// or one that can't be read and may be (mayBeMains). Where only the removal
+// failed, main/'s goes on too: nothing in tmp is needed.
 func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	m, whole, err := readStoreTemp(tmp)
 	if err != nil && m.Key == "" && st.mayBeMains(tmp) {
@@ -422,7 +423,11 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 		did = "its folder is in place already"
 	}
 	if err == nil {
-		err = dropStoreTemp(tmp)
+		if left := dropStoreTemp(tmp); left != nil {
+			oplog.Logf("left %s, of %s a stop cut off as it was made (%s): it can't be removed (%v). Nothing in it is needed: "+
+				"remove it, or mend that and start again", tmp, of, did, left)
+			return nil
+		}
 	}
 	if err != nil && did != "" {
 		err = fmt.Errorf("%w; before that: %s", err, did)
