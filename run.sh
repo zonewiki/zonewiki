@@ -129,12 +129,31 @@ else
   exit 1
 fi
 compose() {
-  if ! $ENGINE compose version >/dev/null 2>&1; then
+  local provider status=0
+  if ! provider=$($ENGINE compose version 2>/dev/null); then
     echo "Error: '$ENGINE compose' doesn't work: install a compose provider" \
          "(podman-compose or docker-compose)." >&2
     exit 1
   fi
-  $ENGINE compose "${COMPOSE_FILES[@]}" "$@"
+  $ENGINE compose "${COMPOSE_FILES[@]}" "$@" || status=$?
+  if [[ $status -ne 0 && $provider != *podman-compose* ]] && podman_socket_down; then
+    local user=" --user"
+    [[ "$(id -u)" -ne 0 ]] || user=""
+    echo "Podman's socket doesn't answer, and Compose needs it: start it (systemctl$user start podman.socket) or install podman-compose, which needs none." >&2
+  fi
+  return "$status"
+}
+
+# Podman's own socket doesn't answer: docker-compose, run by podman compose,
+# talks to it (podman-compose runs podman itself). Asked only once Compose has
+# failed, as it takes two calls of podman. Asked by a call: a socket's file
+# stays behind when its service ends. Not where DOCKER_HOST names another, nor
+# where Podman runs in a machine (macOS), whose socket isn't systemd's here.
+podman_socket_down() {
+  local socket
+  [[ $ENGINE == podman && -z "${DOCKER_HOST:-}" ]] || return 1
+  socket=$($ENGINE info --format '{{if not .Host.ServiceIsRemote}}{{.Host.RemoteSocket.Path}}{{end}}' 2>/dev/null) || return 1
+  [[ -n "$socket" ]] && ! $ENGINE --url "unix://${socket#unix://}" version >/dev/null 2>&1
 }
 
 # The wiki folder from .env, default ~/zonewiki, with ~ expanded (compose

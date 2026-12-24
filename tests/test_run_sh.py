@@ -1596,6 +1596,50 @@ def test_up_says_running_only_once_zonewiki_listens(beside_compose):
     assert "Zonewiki running at http://localhost:5080" in r.stdout
 
 
+# A podman whose compose fails as docker-compose does without Podman's
+# socket (FAKE_PROVIDER: what `compose version` names), and whose socket
+# answers only where FAKE_SOCKET is up.
+SOCKET_ENGINE = """#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+  "compose version") echo "$FAKE_PROVIDER" ;;
+  compose*) echo "failed to connect to the docker API" >&2; exit 17 ;;
+  info*) echo "$FAKE_SOCKET_PATH" ;;
+  "--url unix:///run/fake.sock version") [ "$FAKE_SOCKET" = up ] || exit 125 ;;
+esac
+"""
+
+
+@pytest.mark.parametrize("provider, path, socket, more_env, said", [
+    ("Docker Compose version 5.8.1", "/run/fake.sock", "down", {}, True),
+    ("Docker Compose version 5.8.1", "unix:///run/fake.sock", "down", {}, True),
+    ("Docker Compose version 5.8.1", "/run/fake.sock", "up", {}, False),    # compose failed for another reason
+    ("Docker Compose version 5.8.1", "", "down", {}, False),                # podman names no socket here (a Mac's)
+    ("Docker Compose version 5.8.1", "/run/fake.sock", "down", {"DOCKER_HOST": "tcp://box:2375"}, False),
+    ("podman-compose version 1.5.0", "/run/fake.sock", "down", {}, False),  # needs none
+])
+def test_a_compose_without_podmans_socket_says_the_way_out(beside_compose, tmp_path, provider, path, socket, more_env, said):
+    folder, env, log = beside_compose
+    (tmp_path / "bin" / "podman").write_text(SOCKET_ENGINE)
+    env.pop("DOCKER_HOST", None)
+    env.update(FAKE_PROVIDER=provider, FAKE_SOCKET_PATH=path, FAKE_SOCKET=socket, **more_env)
+    for args in (["up"], ["down"], ["user", "list"]):
+        r = subprocess.run(["./run.sh", *args], cwd=folder, env=env, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL)
+        assert r.returncode == 17, (args, r.stderr)     # compose's own
+        assert "failed to connect to the docker API" in r.stderr, (args, r.stderr)
+        hint = [l for l in r.stderr.splitlines() if "podman.socket" in l]
+        assert len(hint) == said, (args, r.stderr)
+        assert all("start podman.socket" in l and "install podman-compose" in l for l in hint), hint
+
+
+def test_a_compose_that_works_asks_nothing_of_podmans_socket(beside_compose):
+    folder, env, log = beside_compose
+    r = subprocess.run(["./run.sh", "up"], cwd=folder, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert not _engine_calls(log, "info") and "--url" not in log.read_text()
+
+
 def test_run_sh_alone_says_what_it_needs(tmp_path, sandbox):
     _, env, _ = sandbox
     shutil.copy(REPO / "run.sh", tmp_path / "run.sh")

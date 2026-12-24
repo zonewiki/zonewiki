@@ -109,6 +109,7 @@ echo 'ZONE_DATA=~/zonewiki' > .env
 Open <http://localhost:5080>; Zonewiki answers only on this computer.
 The first start downloads the image.
 `./run.sh up` says **Zonewiki running at** once Zonewiki answers; if it doesn't start, it shows the end of the log, which says why.
+If Podman's Compose can't connect to `podman.sock`, start Podman's socket with `systemctl --user start podman.socket`, or install `podman-compose`, which needs none.
 If another program has port 5080, add `ZONE_PORT=5081` to `.env`, run `./run.sh up` again, and open <http://localhost:5081>.
 `./run.sh --help` lists the commands.
 

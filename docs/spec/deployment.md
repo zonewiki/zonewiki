@@ -117,6 +117,7 @@ Where it is decides which Zonewiki it runs:
 | `compose.yaml` alone (downloaded with it) | `compose.yaml` | Starts the prebuilt image, pulled if it isn't there yet (`compose up -d`) |
 
 Neither, it says it needs `compose.yaml` beside it.
+When compose fails with Podman and a provider other than podman-compose, and Podman's socket doesn't answer, `run.sh` adds the way out below compose's own message (start `podman.socket`, or install podman-compose) and ends with compose's exit code; it looks only after a failure, and not where `DOCKER_HOST` is set or Podman runs in a machine (macOS).
 Without a checkout, the commands for working on Zonewiki (`build`, `test`, `e2e`, `bench`, `retrieval`, `binaries`, `leaks`, `screenshots`, `eval`) say they need one, and do nothing.
 
 It works out and exports what compose interpolates:
