@@ -572,9 +572,24 @@ def test_task_counts_follow_tasks_changes(page, wiki):
     page.goto("/tasks?view=open&group=none")
     tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-focus")).to_be_hidden()
+    expect(tasks).to_have_attribute("title", "Tasks")
     page.locator(".task-item").first.click()
     page.keyboard.press("f")   # start today
     expect(tasks.locator(".module-focus")).to_have_text("1")
+    expect(tasks).to_have_attribute("title", "Tasks: 1 for today")
+
+
+def test_task_counts_stay_when_the_refresh_fails(page, wiki):
+    """An error's answer to the counts is not "nothing due": the numbers and
+    the tooltip stay as they are."""
+    page.request.post("/api/tasks", data={"title": "Pay rent", "due_date": date.today().isoformat()})
+    page.goto("/page/main/index")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
+    page.route("**/api/tasks/due-count*", lambda route: route.fulfill(status=500, json={"error": "Something went wrong"}))
+    with page.expect_response(lambda r: "/api/tasks/due-count" in r.url):
+        page.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
+    expect(tasks.locator(".module-due")).to_have_text("1")
+    expect(tasks).to_have_attribute("title", "Tasks: 1 for today · 1 due today")
 
 
 def test_my_tasks_is_the_tasks_module(page, wiki):

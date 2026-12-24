@@ -373,6 +373,7 @@ export async function refreshDueBadge(poll = false) {
     const held = pageScopes();
     const query = [places.length ? 'places=1' : '', held ? 'held=' + encodeURIComponent(held) : ''].filter(Boolean).join('&');
     const res = await fetch('/api/tasks/due-count' + (query ? '?' + query : ''));
+    if (!res.ok) return;   // an error says nothing of the counts: they stay
     const c = await res.json();
     const word = res.headers.get('Zone-Tasks');
     const had = document.body.dataset.tasksWord;
@@ -385,7 +386,7 @@ export async function refreshDueBadge(poll = false) {
       if (!a) return;
       showCount(a.querySelector('.module-due'), c.count);
       showCount(a.querySelector('.module-focus'), c.focus);
-      if (a !== tasksLine) a.title = c.title || 'Tasks';
+      if (a !== tasksLine) a.title = c.title;
     });
     // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));
