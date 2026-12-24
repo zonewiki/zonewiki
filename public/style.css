@@ -899,6 +899,13 @@ main {
   gap: 1rem;
   margin-bottom: 1.625rem;
 }
+/* A word longer than the row breaks, and pushes no button off the screen. */
+.page-header > h1 { overflow-wrap: anywhere; }
+/* On a phone, buttons that don't fit beside the heading come under it; a
+   lone ⋯ (the task app's) always fits. */
+@media screen and (max-width: 640px) {
+  .page-header:has(> .page-header-actions):not(:has(> .page-header-actions > .page-menu-btn)) { flex-wrap: wrap; }
+}
 
 /* The page frame's header (page_frame). A page's Edit and ⋯ come first in
    .page-top, before the file row and the header: from 641px they lie in the
@@ -907,8 +914,7 @@ main {
    them (--head-actions-w). The editor's Done and ⋯ take the same room there,
    so a title breaks at the same word in both, and the
    editor's own title (its first H1, Editor layout) keeps the same end. A
-   page from the uncommitted list (Commit, ← Uncommitted) has its row, on a
-   phone in a line under the title where they don't fit beside it. */
+   page from the uncommitted list (Commit, ← Uncommitted) has its row. */
 .page-col { --head-actions-w: 0px; }
 @media screen and (max-width: 640px) {
   .page-col { --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem); }
@@ -931,7 +937,6 @@ main {
 :is(.page-top, .edit-bar) .btn-head { width: var(--head-main-w); padding-inline: 0; text-align: center; line-height: 1.6; }
 :is(.page-top, .edit-bar) .page-menu-btn { width: var(--head-menu-w); padding-inline: 0; }
 .frame-header:has(> .page-header-actions) { display: flex; }
-@media screen and (max-width: 640px) { .frame-header:has(> .page-header-actions) { flex-wrap: wrap; } }
 .frame-header:has(> .page-header-actions) > h1 { padding-inline-end: 0; }
 /* A grid, so the file row's negative margin moves the row alone, not the
    box the buttons are placed by. Its margin is the header's: what follows
@@ -3038,8 +3043,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   }
 }
 @media (min-width: 641px) { .btn-head > svg { display: none; } }
-/* A long title breaks, never pushes Done off a phone's screen. */
-.page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
    it): no h1, and so no header: the buttons are in the bar. In visual the
    editor's first H1 is the title, its end as free as the view's. In markdown the title is the
@@ -3509,11 +3512,11 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   .hist-table .hist-msg { overflow-wrap: anywhere; min-width: 5rem; }
 }
 .hist-acts { white-space: nowrap; }
+/* Ends where the list does, under the heading too. */
+.page-header-actions:has(> #commit-all-btn) { margin-left: auto; }
 /* The smallest phones (360px, more with larger text): View under Diff leaves
-   the title its room, and Commit All stands under the heading. */
+   the title its room. */
 @media (max-width: 22.5em) {
-  .page-header:has(> .page-header-actions > #commit-all-btn) { flex-wrap: wrap; }
-  .page-header-actions:has(> #commit-all-btn) { margin-left: auto; }
   .hist-acts { white-space: normal; }
   .hist-acts .btn + .btn { margin-top: .3rem; }
 }

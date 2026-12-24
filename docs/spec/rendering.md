@@ -31,6 +31,7 @@ They are in the markup once, first in `.page-top`, before the file row and the h
 The top row (`.top-bar`) keeps their room free, each button's width and the gap before it, by `:has()` for the buttons that are there, so neither the path, the uncommitted count nor the Sharing chip comes under them; one more button adds its own width.
 They scroll away with the row. Over a wider sheet (`.sheet-wide`) the row starts where it does on every view and ends on the sheet's edge.
 A page opened from Uncommitted Changes has **Commit** and **← Uncommitted** in the header, beside the title, on a phone in a line under it where they don't fit; the Tasks page has its ⋯ there too.
+So have the other views with buttons beside their heading (Uncommitted Changes and a page's change in it, a version, a folder), and a word longer than the row breaks.
 
 No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px; 6px under a title of two lines or more), 26px from there to the text.
 

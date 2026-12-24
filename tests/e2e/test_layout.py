@@ -1083,6 +1083,39 @@ def test_a_page_from_the_uncommitted_list_keeps_its_row(new_page, wiki):
     assert abs(_right(box_of(badge)) - _right(box_of(page.locator(".top-bar")))) < 1
 
 
+UNBROKEN = "Donaudampfschifffahrtsgesellschaftskapitän"
+
+
+@pytest.mark.parametrize("width", [320, 360])
+@pytest.mark.parametrize("title", ["Plan", UNBROKEN])
+def test_a_heading_and_its_buttons_fit_a_phone(new_page, wiki, title, width):
+    """The headers with buttons beside the heading: a page's change not
+    committed, a page from that list, the list, a page's change and
+    version, a folder. Buttons that don't fit beside it are under it, and a
+    word wider than the screen breaks."""
+    wiki.write("main/beds/plan", f"# {title}\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Plan")
+    save = wiki.git("rev-parse", "HEAD").strip()
+    wiki.write("main/beds/plan", f"# {title}\n\nMore.\n")
+    phone = new_page(**TOUCH_PHONE | {"viewport": {"width": width, "height": 700}})
+    for path, buttons in (("/diff-uncommitted/main/beds/plan", ["Commit", "← Uncommitted"]),
+                          ("/page/main/beds/plan?from=uncommitted", ["Commit", "← Uncommitted"]),
+                          ("/uncommitted", ["Commit All"]),
+                          (f"/diff/main/beds/plan/{save}", ["← History"]),
+                          (f"/revision/main/beds/plan/{save}", ["← History"]),
+                          ("/folder/main/beds", ["New page here", "Move folder…"])):
+        phone.goto(path)
+        shown = phone.locator(".page-header > .page-header-actions .btn:visible")
+        expect(shown).to_have_text(buttons)
+        for part in [phone.locator(".page-header h1"), *shown.all()]:
+            box = box_of(part)
+            assert box["x"] >= 0 and _right(box) <= width, (path, box)
+        words = phone.locator(".page-header h1").evaluate("""h => { const r = document.createRange();
+            r.selectNodeContents(document.createTreeWalker(h, NodeFilter.SHOW_TEXT).nextNode()); return r.getBoundingClientRect().right; }""")
+        assert words <= width, path
+
+
 def test_page_menu(page, wiki):
     # The header's ⋯: keyboard (↓/↑ wrap, Esc back to the ⋯), History,
     # Rename… in a dialog, Delete… in its confirmation dialog; Watch and
