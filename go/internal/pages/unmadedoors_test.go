@@ -2,8 +2,8 @@ package pages
 
 // The doors of a page or a file in a listed place whose store isn't made
 // yet (design 6e-unmade, part 2), on the probe's places read from the
-// wiki's folders (nameRefusalPagesOn): the first write makes the store,
-// what is on disk at the place is never written over.
+// wiki's folders (nameRefusalPagesOn): a write is refused and makes
+// nothing, what is on disk at the place is never written over.
 
 import (
 	"bytes"
@@ -66,7 +66,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 		text := "# P\n"
 		if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true,
 			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-			t.Fatalf("the first write of %s: %v", rel, err)
+			t.Fatalf("the page %s: %v", rel, err)
 		}
 	}
 	pr := probetest.New(t)
@@ -93,35 +93,35 @@ func unmadeDoorsUpload(ph shared.PagesHeld, pg *Pages, f, name, text string, see
 		bytes.NewReader([]byte(text)), "", seen)
 }
 
-// An upload into a listed space not made yet by bob, no member, is
-// refused and makes nothing; alice's, a member's, makes its store and
-// lands (check F8).
-func TestUnmadeDoorsUploadMakesTheStore(t *testing.T) {
+// An upload into a listed space not made yet is refused to alice, its
+// member, and makes nothing; bob, no member, is told what he is for a space
+// that isn't there (check F8).
+func TestUnmadeDoorsUploadIsRefused(t *testing.T) {
 	pg, _ := unmadeDoorsPages(t)
 	f := probetest.Spaces.Unmade
 	seen, there, err := pg.SeeUpload(access.SpacePlace(f), "a.txt")
 	if err != nil || there {
 		t.Fatalf("SeeUpload into %s: %v, there %v", f, err, there)
 	}
-	var bobs error
-	pg.WithPagesLocked(func(ph shared.PagesHeld) {
-		bobs = pg.StoreUpload(ph, probetest.Bob, access.SpacePlace(f), "a.txt", bytes.NewReader([]byte("bob\n")), "", seen)
-	})
-	if bobs == nil {
-		t.Errorf("bob's upload into %s landed", f)
+	ph := sharedtest.HoldPages(t, pg)
+	if err := unmadeDoorsUpload(ph, pg, f, "a.txt", "hello\n", seen); err == nil || !strings.Contains(err.Error(), "isn't made yet") {
+		t.Errorf("alice's upload into %s: %v, want why it isn't made", f, err)
 	}
-	if _, err := os.Lstat(filepath.Join(pg.Cfg.Data, filepath.FromSlash(f))); err == nil {
-		t.Errorf("%s appeared at bob's upload", f)
+	var said []string
+	for _, at := range []string{f, probetest.Spaces.Absent} {
+		err := pg.StoreUpload(ph, probetest.Bob, access.SpacePlace(at), "a.txt", bytes.NewReader([]byte("bob\n")), "", seen)
+		if err == nil || strings.Contains(err.Error(), "made yet") {
+			t.Fatalf("bob's upload into %s: %v", at, err)
+		}
+		said = append(said, probetest.Swap(err.Error()))
 	}
-	if err := unmadeDoorsUpload(sharedtest.HoldPages(t, pg), pg, f, "a.txt", "hello\n", seen); err != nil {
-		t.Fatalf("upload into %s: %v", f, err)
+	if said[0] != said[1] {
+		t.Errorf("bob is told %q of a space not made and %q of none", said[0], said[1])
 	}
-	if !unmadeDoorsMade(t, pg, f) {
-		t.Errorf("%s: no repository after the upload", f)
-	}
-	rel, _ := pg.UploadPath(access.SpacePlace(f), "a.txt")
-	if b, err := os.ReadFile(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil || string(b) != "hello\n" {
-		t.Errorf("the upload: %q, %v", b, err)
+	for _, at := range []string{f, probetest.Spaces.Absent} {
+		if _, err := os.Lstat(filepath.Join(pg.Cfg.Data, filepath.FromSlash(at))); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s appeared at an upload (%v)", at, err)
+		}
 	}
 }
 

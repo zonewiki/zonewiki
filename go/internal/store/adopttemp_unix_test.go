@@ -174,7 +174,7 @@ func adoptedHeadSix(at string) error {
 
 // TestFinishTempsSaysAnAdoptWasCutOff: a start that finishes the temp
 // folder of an adopt cut off after its line logs that the same command goes
-// on; one of a first write says nothing of an adopt, nor one of an adopt
+// on; one of the maker says nothing of an adopt, nor one of an adopt
 // that wasn't listed.
 func TestFinishTempsSaysAnAdoptWasCutOff(t *testing.T) {
 	for _, listed := range []bool{true, false} {
@@ -189,6 +189,6 @@ func TestFinishTempsSaysAnAdoptWasCutOff(t *testing.T) {
 	st := finishTempsStore(t, true)
 	finishTempsCut(t, st, "plans", stepListStore)
 	if next, log := finishTempsNext(t, st); strings.Contains(log, "an adopt of") || !slices.Contains(takeFolderKeys(next), "plans") {
-		t.Errorf("a first write's: %s", log)
+		t.Errorf("the maker's: %s", log)
 	}
 }

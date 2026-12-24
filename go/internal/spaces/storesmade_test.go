@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 )
 
 // storesMadeWiki: a wiki on git of the admin dana and alice, that keeps its
@@ -213,5 +215,76 @@ func TestADeletionMakesWhatItTookUp(t *testing.T) {
 				t.Error("shed is a store")
 			}
 		})
+	}
+}
+
+// storesMadeTabs: My tasks of user has its tabs, in their home on disk.
+func storesMadeTabs(t *testing.T, wk *spacesTestWiki, user string) bool {
+	t.Helper()
+	b, err := os.ReadFile(wk.TaskFiles.ListsPath(taskmodel.UserOwner(user)))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Error(err)
+	}
+	return strings.Contains(string(b), `"mine_tabs"`)
+}
+
+// storesMadeAdd: the editor name added on the Users tab.
+func storesMadeAdd(wk *spacesTestWiki, name string) error {
+	return wk.ChangeSettings("dana", func(f *settingsfile.File) error {
+		storesMadeUser(f, name, "role", "editor")
+		return nil
+	})
+}
+
+// A user added while the server runs has My tasks' tabs, written in their
+// home, once the change is answered: the homes are made before what else a
+// change does (PutInEffect), as no write makes one.
+func TestAUserAddedHasTheirTabs(t *testing.T) {
+	wk := storesMadeWiki(t)
+	if err := storesMadeAdd(wk, "vera"); err != nil {
+		t.Fatal(err)
+	}
+	if !storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has no tabs")
+	}
+}
+
+// So too where a second change comes while the first one's round still makes
+// a home: the second doesn't wait for it, gives its own user their tabs and
+// leaves nothing at the place of the home still being made; that user has
+// theirs once the first is answered.
+func TestAUserAddedBesideAnothersRoundHasTheirTabs(t *testing.T) {
+	wk := storesMadeWiki(t)
+	held, free := make(chan bool), make(chan bool)
+	var first atomic.Bool
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == "make-store" && first.CompareAndSwap(false, true) {
+			held <- true
+			<-free
+		}
+		return nil
+	}
+	defer func() { wk.Steps = nil }()
+	done := make(chan error, 1)
+	go func() { done <- storesMadeAdd(wk, "vera") }()
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("vera's home isn't made by her change (%v)", err)
+	}
+	err := storesMadeAdd(wk, "otto")
+	if err != nil || !storesMadeTabs(t, wk, "otto") {
+		t.Errorf("otto, added while vera's home is made: %v, tabs %v", err, storesMadeTabs(t, wk, "otto"))
+	}
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, "~", "vera")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("vera's folder is there before her home is (%v)", err)
+	}
+	close(free)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	storesMadeThere(t, wk, "~/vera/home", "~/otto/home")
+	if !storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has no tabs")
 	}
 }

@@ -92,7 +92,7 @@ func startStore(t testing.TB, pages map[string]string, git bool) *Store {
 func madeLand(t *testing.T, st *Store, rel, text string) (storage.Landed, error) {
 	t.Helper()
 	if key, _, ok := st.StoreOf(rel); ok && !slices.Contains(takeFolderKeys(st), key) {
-		if err := st.makeStore(key, Landing{}); err != nil {
+		if err := st.makeStore(key); err != nil {
 			return storage.Landed{}, err
 		}
 	}

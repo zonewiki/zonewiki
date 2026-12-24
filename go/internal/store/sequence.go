@@ -150,12 +150,12 @@ func appendNew(to, rels []string) []string {
 // the first part, noted after each, removed after the last). How a
 // part's failure is answered: landParts. While it lands, its id is
 // noted live, so OpenSequences doesn't list its intent. FinishSequences,
-// the start's, is never called here. A store its rels lie in that the
-// table lacks is made first where it is listed (firstWriteStores);
-// before that, one held back by an open space's deletion is refused
-// (spaceWaits: across stores, naming its key at any stage).
+// the start's, is never called here. One held back by an open space's
+// deletion is refused before all that (spaceWaits: across stores, naming
+// its key at any stage), and one with a file in a store that isn't there,
+// closed or not made yet, when it is cut (storeFor), no part landed.
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
-	if err := st.sequenceStores(l); err != nil {
+	if err := st.spaceWaits(l); err != nil {
 		return SequenceLanded{}, err
 	}
 	if !st.acrossStores(l) {
@@ -533,16 +533,6 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 		p.l.Also = append(p.l.Also, path)
 	}
 	return parts, nil
-}
-
-// sequenceStores: l refused where an open space's deletion holds back a
-// store it lies in (spaceWaits), else the stores it lies in that the
-// table lacks made (firstWriteStores).
-func (st *Store) sequenceStores(l Landing) error {
-	if err := st.spaceWaits(l); err != nil {
-		return err
-	}
-	return st.firstWriteStores(l, false)
 }
 
 // keyOf: the store rel lies in (storeFor of rel alone).

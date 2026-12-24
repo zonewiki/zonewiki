@@ -6,7 +6,7 @@
 // it erases and the stage reached. While it is open the store refuses
 // whatever would write in the space, to its end: a landing there, a store
 // made there, a sequence across stores naming it (spaceWaits,
-// storesMadeFor); and where an intent in the folder can't be read and may
+// mayMake); and where an intent in the folder can't be read and may
 // be of the kind (it names no part sequence's: {}, null, a kind not known;
 // a direction or a format not known, as the "share" and "private" of an
 // older version that moved a space to another key, or its "erase", which
@@ -538,4 +538,20 @@ func (st *Store) OpenSpaceIntents() ([]SpaceIntent, error) {
 		out = append(out, f.intent())
 	}
 	return out, err
+}
+
+// landingRels: the rels of sl that say its store, as router.For reads
+// them: each write's and where it moves from, each Expect's, Also.
+func landingRels(sl storage.Landing) []string {
+	var rels []string
+	for _, w := range sl.Writes {
+		rels = append(rels, w.Rel)
+		if w.From != "" {
+			rels = append(rels, w.From)
+		}
+	}
+	for _, e := range sl.Expect {
+		rels = append(rels, e.Rel)
+	}
+	return append(rels, sl.Also...)
 }

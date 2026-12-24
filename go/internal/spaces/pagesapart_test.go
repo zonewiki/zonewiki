@@ -18,7 +18,7 @@ func pagesApartWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); err != nil { // its store is made by the first write
+	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{"main/index.md", "main/notes/a.md", "garden/a.md"} {

@@ -75,8 +75,8 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 
 // A new space's repository is whole on disk before its rename: git init's
 // files (HEAD, config), which git doesn't sync, and every folder of it. One
-// that can't be synced is never put in place, and the next write makes it.
-func TestFirstWriteSyncsTheRepositoryBeforeItsRename(t *testing.T) {
+// that can't be synced is never put in place, and the next making makes it.
+func TestMakeStoreSyncsTheRepositoryBeforeItsRename(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Cfg.Sync = true
 	place := filepath.Join(st.Cfg.Data, "plans")
@@ -88,7 +88,7 @@ func TestFirstWriteSyncsTheRepositoryBeforeItsRename(t *testing.T) {
 		}
 		return broken && strings.HasSuffix(path, "/.git/HEAD")
 	})
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+	if err := st.makeStore("plans"); err == nil {
 		t.Error("a repository not on disk was put in place")
 	}
 	if _, err := os.Lstat(place); !errors.Is(err, os.ErrNotExist) {

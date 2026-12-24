@@ -118,7 +118,7 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n"); err == nil {
 		t.Error("a write landed in it")
 	}
-	err := st.makeStore("~/alice/home", Landing{})
+	err := st.makeStore("~/alice/home")
 	if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt THAT-FOLDER ~/alice/home") {
 		t.Errorf("err %v, want refused by the adopt command", err)
 	}
@@ -185,9 +185,9 @@ func TestReposChangeRefreshesKeys(t *testing.T) {
 	}
 }
 
-// A first write puts the repository it makes on the list (write, its
+// The maker puts the repository it makes on the list (write, its
 // first commit), and a new wiki's start puts main's there (start).
-func TestFirstWriteListsRepo(t *testing.T) {
+func TestMakeStoreListsRepo(t *testing.T) {
 	st := firstWriteStore(t, true)
 	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestReposNotPlacedUnlisted(t *testing.T) {
 		}
 		return nil
 	}
-	if err := st.makeStore("plans", Landing{}); err == nil {
+	if err := st.makeStore("plans"); err == nil {
 		t.Fatal("made over a folder come meanwhile")
 	}
 	if _, listed := reposListOf(t, st)["plans"]; listed {
@@ -340,7 +340,7 @@ func TestReposListingFailedPlacesNothing(t *testing.T) {
 		}
 		return nil
 	}
-	if err := st.makeStore("plans", Landing{}); err == nil {
+	if err := st.makeStore("plans"); err == nil {
 		t.Fatal("made with its listing failed")
 	}
 	st.Steps = nil

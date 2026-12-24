@@ -28,11 +28,75 @@ import (
 // alone while git is off: GitOn makes it a repository). Not for a test in
 // which a change takes effect under the settings lock (an adopt in this
 // process): the maker would wait for that lock for ever. The test fails on
-// any error of the start; the log has why a store isn't made.
+// any error of the start, and where a store isn't made (allMade).
 func StartStores(t testing.TB, st *store.Store, s *store.Settings) {
 	t.Helper()
 	StartUnmade(t, st, s)
 	st.KeepStoresMade()
+	allMade(t, st)
+	if _, on := makes.Swap(st, true); !on {
+		t.Cleanup(func() { makes.Delete(st) })
+	}
+}
+
+// makes: the stores StartStores keeps made, until their test ends.
+var makes sync.Map
+
+// allMade: the test fails where st's settings list a space or home the
+// maker should have made and didn't (toBeMade): no write makes it later. The
+// log has why. A test that puts something else at its place passes (the
+// store is closed then, not unmade), and so does one that says itself which
+// stores there are (SplitStores); one that wants a space unmade starts by
+// StartUnmade, or takes it away again (Unmade).
+func allMade(t testing.TB, st *store.Store) {
+	t.Helper()
+	repos, err := st.Repositories()
+	if KeptWhole() || err != nil {
+		return
+	}
+	made := map[string]bool{}
+	for _, r := range repos {
+		made[string(r.Key)] = true
+	}
+	if !made[place.MainSpaceName] {
+		return // its folder isn't taken as a store per space: nothing is made there
+	}
+	for _, key := range toBeMade(st.Settings()) {
+		if made[key] {
+			continue
+		}
+		if err := st.SequenceHistoryRefused(storage.StoreKey(key)); err != nil && strings.Contains(err.Error(), "isn't made yet") {
+			t.Errorf("the space %s has no repository: %v", key, err)
+		}
+	}
+}
+
+// toBeMade: the folders of the spaces and homes s lists that the maker makes:
+// none of a file that can't be read, of a space deleted for good or being so,
+// or moved to a private one.
+func toBeMade(s *store.Settings) []string {
+	if s == nil || s.Spaces() == nil {
+		return nil
+	}
+	var keys []string
+	for _, name := range s.Spaces().Names() {
+		if sp := s.Spaces().Space(name); sp.Broken == "" && !sp.Erased && !sp.EndedPrivate {
+			keys = append(keys, name)
+		}
+	}
+	for user := range s.Users {
+		keys = append(keys, place.UserFolder(user))
+		for _, name := range s.Spaces().PrivateKeptNames(user) {
+			if key, ok := place.PrivateSpaceFolder(user, name); ok && s.Spaces().PrivateKept(user, name).Broken == "" {
+				keys = append(keys, key)
+			}
+		}
+	}
+	return slices.DeleteFunc(keys, func(key string) bool {
+		p, _ := place.SpaceAt(key)
+		_, going := s.Spaces().Going()[p]
+		return going
+	})
 }
 
 // StartUnmade: s put in effect and st's stores read by it
@@ -117,9 +181,9 @@ func MadeAlone(t testing.TB, st *store.Store, keys ...string) {
 // listed as made by the format (store.ListRepos, RepoByFormat), the
 // stores read again (StartStores), then History on, GitSetup, and where st
 // makes the stores its settings list (StartStores here), those missing
-// made. A store with a repository is left as it is. Every one is listed as the
-// format's, where a start lists main by "start" and a space's first
-// write by "write": a test reading .zone/repos sees that difference. A
+// made (allMade). A store with a repository is left as it is. Every one is listed as the
+// format's, where a start lists main by "start" and the maker a
+// space's by "write": a test reading .zone/repos sees that difference. A
 // key of also only gets its repository: whether it is a store is the
 // settings'. A key of also that names no store's folder (place.
 // IsStoreKey) fails the test before anything is made, whichever store
@@ -156,6 +220,9 @@ func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 		t.Fatal(err)
 	}
 	st.MakeStores()
+	if _, on := makes.Load(st); on {
+		allMade(t, st)
+	}
 }
 
 // gitOnMakeRepos: each folder of dirs, by its store's key, that is no

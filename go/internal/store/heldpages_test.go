@@ -55,10 +55,10 @@ func heldScan(t *testing.T, st *Store) {
 	}
 }
 
-// A store made on its first write while a walk runs on pages opened
+// A store made while a walk runs on pages opened
 // before: the walk ends without an error, and the same pages have the
 // new store's page in their next call.
-func TestHeldPagesAcrossAFirstWrite(t *testing.T) {
+func TestHeldPagesWhileAStoreIsMade(t *testing.T) {
 	st, held := heldWiki(t)
 	made := false
 	err := held.EachHistory(storage.LogAsk{In: storage.Whole()}, func(router.Key, storage.History) error {
@@ -66,7 +66,7 @@ func TestHeldPagesAcrossAFirstWrite(t *testing.T) {
 			return nil
 		}
 		made = true
-		_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# new\n")
+		_, err := madeLand(t, st, "~/alice/journal/new.md", "# new\n")
 		return err
 	})
 	if !made || err != nil {
@@ -78,8 +78,8 @@ func TestHeldPagesAcrossAFirstWrite(t *testing.T) {
 }
 
 // A sequence whose upload is read through Files taken before lands,
-// though its first write makes the store it goes into.
-func TestSequenceUploadIntoAStoreNotMade(t *testing.T) {
+// though the store it goes into was made since.
+func TestSequenceUploadIntoAStoreMadeSince(t *testing.T) {
 	st, held := heldWiki(t)
 	up := sequenceUpload("dev/_uploads/a.png")
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Up", AsksNoRoom: true, Writes: []storage.Write{up}}); err != nil {
@@ -95,8 +95,11 @@ func TestSequenceUploadIntoAStoreNotMade(t *testing.T) {
 		_, err = io.Copy(w, f)
 		return err
 	}}
+	if err := st.makeStore("~/alice/journal"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.LandSequence(t.Context(), Landing{User: "alice", AsksNoRoom: true, Writes: []storage.Write{{Rel: up.Rel}, to}}, sequenceSays(SequenceMove)); err != nil {
-		t.Fatalf("the sequence into a store not made: %v", err)
+		t.Fatalf("the sequence into a store made since: %v", err)
 	}
 	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "~", "alice", "journal", "_uploads", "a.png")); err != nil || string(b) != "png" {
 		t.Errorf("the upload in the journal: %q, %v", b, err)

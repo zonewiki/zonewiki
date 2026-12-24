@@ -1,6 +1,6 @@
 // The start's stores (design-6e section 2, S4's root and S5–S7): a .git
 // at the root of a wiki kept in a repository per space refused
-// (RootRepoError), the first writes and adopts a stop cut off finished or
+// (RootRepoError), the makings of stores and adopts a stop cut off finished or
 // cleared (finishTemps), a new wiki's format file written and its main store made
 // (mainstate.go says from what), and each root entry no store's said in the log (StartFolder).
 
@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -24,18 +23,18 @@ import (
 )
 
 // storeTempPrefix: the start of the name of the temp folder in .zone/tmp
-// a store is made in on its first write (storeMadeIn), finished or
+// a store is made in (storeMadeIn), finished or
 // cleared at a start (finishTemps).
 const storeTempPrefix = "store-"
 
 // adoptTempPrefix: the same of the temp folders zonewiki space adopt
-// stages in, laid out as a first write's (storeTempRepo, storeTempLine).
+// stages in, laid out as the maker's (storeTempRepo, storeTempLine).
 // Only the holder of adopt's lock (AdoptLockPath) touches one: an adopt
 // runs beside a server, so a start may find one in use.
 const adoptTempPrefix = "adopt-"
 
 // tempName: the names Zonewiki gave a temp folder: the prefix and the digits
-// os.MkdirTemp adds; before them, in 0.9.0's first writes, how the store
+// os.MkdirTemp adds; before them, in 0.9.0's, how the store
 // came and its key's digest.
 var tempName = regexp.MustCompile(`^(?:` + storeTempPrefix + `(?:(?:` + repoByStart + `|` + repoByWrite + `)-[0-9a-f]{32}-)?|` + adoptTempPrefix + `)[0-9]+$`)
 
@@ -87,7 +86,7 @@ func rootRepoNoWiki(dir string, names []string) error {
 
 // StartFolder: the start's stores, after the folder's lock and its
 // checks (the format's, StartFolderError): the stores a stop cut off on
-// their first write put in place or cleared (finishTemps); for a new
+// their making put in place or cleared (finishTemps); for a new
 // wiki (no format file: the format's check let it through as new), or
 // one not named yet, its format file written and main's repository made
 // where they aren't yet (startNotNamed); a named one without main/
@@ -189,16 +188,15 @@ func (st *Store) storeNewWikiError() error {
 }
 
 // newWikiMain: a new wiki's main/ made the main space's repository in
-// .zone/tmp, as a first write makes a store (storeMadeIn), listed and
+// .zone/tmp, as any store is made (storeMadeIn), listed and
 // renamed into place (putInPlace) under the settings lock shared.
 func (st *Store) newWikiMain() error {
-	l := Landing{Message: commitwords.SpaceHistoryStarted.Say()} // as MakeSpaceRepo's commit says
-	tmp, m, err := st.storeMadeIn(mainStore, repoByStart, l)
+	tmp, m, err := st.storeMadeIn(mainStore, repoByStart)
 	if err == nil {
 		var unlock func()
 		if unlock, err = st.ShareSettings(); err == nil {
 			defer unlock()
-			err = st.putInPlace(m, tmp, l)
+			err = st.putInPlace(m, tmp)
 		}
 	}
 	if err != nil {
@@ -310,7 +308,7 @@ func storeTempsThere(tmp string) (bool, error) {
 	return true, nil
 }
 
-// finishTemps: each first write a stop cut off (storeTempPrefix) finished
+// finishTemps: each making of a store a stop cut off (storeTempPrefix) finished
 // or cleared (finishTempsOf), at the start, under the folder's lock,
 // before anything judges a store as lost; then each adopt a stop cut off
 // (FinishAdopts), where there is one and adopt's lock is free. Where
@@ -339,7 +337,7 @@ func (st *Store) finishTemps() error {
 }
 
 // FinishAdopts: each adopt a stop cut off (adoptTempPrefix) finished or
-// cleared (finishTempsOf), never a first write's temp folder, which a
+// cleared (finishTempsOf), never the maker's temp folder, which a
 // running server may be using. The caller holds adopt's lock
 // (AdoptLockPath), not the settings lock, and knows the folder for a wiki
 // this Zonewiki serves (the start, or the command once it checked that).
@@ -398,7 +396,7 @@ func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
 	return tmps, nil
 }
 
-// finishTemp: the first write or adopt whose temp folder is tmp finished
+// finishTemp: the making or adopt whose temp folder is tmp finished
 // where its line is on list, the first commit included, and its repository
 // not yet renamed out (finishListed), then tmp removed. One that can't be read,
 // finished or removed is left and logged; only main/'s stops the start,
@@ -563,7 +561,7 @@ func (st *Store) finishListed(m RepoMade, tmp string) (did string, err error) {
 
 // finishMove: finishListed's moveListed of m to its place dir, free now.
 func (st *Store) finishMove(m RepoMade, tmp, dir string) (did string, err error) {
-	placed, settled, err := st.moveListed(m, tmp, Landing{})
+	placed, settled, err := st.moveListed(m, tmp)
 	switch {
 	case !settled:
 		return "", err

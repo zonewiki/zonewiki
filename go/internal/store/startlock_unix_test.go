@@ -107,14 +107,13 @@ func TestStartRefusesTempSymlink(t *testing.T) {
 	}
 }
 
-// A first write that makes a store's repository refuses a .zone/tmp that
-// is a symlink too (storeMadeIn asks storeTempsThere before it makes its
+// The maker refuses a .zone/tmp that is a symlink too (storeMadeIn asks storeTempsThere before it makes its
 // temp folder there): nothing made outside the wiki, nothing listed.
-func TestFirstWriteRefusesTempSymlink(t *testing.T) {
+func TestMakeStoreRefusesTempSymlink(t *testing.T) {
 	st := firstWriteStore(t, true)
 	out := tempSymlinkedOut(t, st)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "symlink") {
-		t.Errorf("a first write with a .zone/tmp that is a symlink: %v, want refused", err)
+	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("a store made with a .zone/tmp that is a symlink: %v, want refused", err)
 	}
 	if es, err := os.ReadDir(out); err != nil || len(es) != 0 {
 		t.Errorf("outside the wiki %v (%v), want nothing made", es, err)
@@ -143,7 +142,7 @@ func TestStartRefusesTempFile(t *testing.T) {
 }
 
 // The start holds the settings lock, shared, while it finishes a cut-off
-// first write and while it lists and places a new wiki's main/, so that no
+// making and while it lists and places a new wiki's main/, so that no
 // settings command, format or adopt runs beside it.
 func TestStartPlacesUnderTheSettingsLock(t *testing.T) {
 	newWiki := func(t *testing.T) (*Store, func() error) {

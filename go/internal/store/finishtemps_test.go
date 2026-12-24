@@ -52,7 +52,7 @@ func finishTempsKilled(t *testing.T, st *Store, step Step, f func() error) {
 // folder it left.
 func finishTempsCut(t *testing.T, st *Store, key string, step Step) string {
 	t.Helper()
-	finishTempsKilled(t, st, step, func() error { return st.makeStore(storage.StoreKey(key), Landing{}) })
+	finishTempsKilled(t, st, step, func() error { return st.makeStore(storage.StoreKey(key)) })
 	es, err := os.ReadDir(st.StatePath("tmp"))
 	if err != nil || len(es) != 1 {
 		t.Fatalf(".zone/tmp holds %v (%v), want one temp folder", es, err)
@@ -99,7 +99,7 @@ func finishTempsNext(t *testing.T, st *Store) (*Store, string) {
 	return next, log
 }
 
-// A first write killed after each of its steps, for a made space and a
+// A making killed after each of its steps, for a made space and a
 // private one, with git and without: the next start leaves no temp folder,
 // and the store in place and listed or neither, so that the next write
 // lands. Without git, one listed and not in place stays closed, its line
@@ -307,7 +307,7 @@ func TestPutInPlaceRefusesAListedKey(t *testing.T) {
 		}
 		return nil
 	}
-	if err := st.makeStore("plans", Landing{}); err == nil || !strings.Contains(err.Error(), "is on .zone/repos already") {
+	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "is on .zone/repos already") {
 		t.Errorf("%v, want refused as listed already", err)
 	}
 	if got := reposListOf(t, st)["plans"]; got != first {
@@ -340,7 +340,7 @@ func TestPutInPlaceListsNothingBesideAFolder(t *testing.T) {
 		}
 		return nil
 	}
-	if err := st.makeStore("plans", Landing{}); err == nil {
+	if err := st.makeStore("plans"); err == nil {
 		t.Error("made beside a foreign repository")
 	}
 }
@@ -359,7 +359,7 @@ func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
 		st := finishTempsStore(t, true)
 		if by == "making" {
 			st.Steps = fails
-			if err := st.makeStore("plans", Landing{}); err == nil {
+			if err := st.makeStore("plans"); err == nil {
 				t.Fatal("made with its rename failed")
 			}
 		} else {
@@ -390,7 +390,7 @@ func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
 		cut := func() error { return st.StartFolder(st.Settings()) }
 		if key != "main" {
 			st = finishTempsStore(t, true)
-			cut = func() error { return st.makeStore("plans", Landing{}) }
+			cut = func() error { return st.makeStore("plans") }
 		}
 		stuck := func(step Step, _ Landing) error {
 			if step == stepListStore {
@@ -534,7 +534,7 @@ func TestFinishTempsNoLineOfTheList(t *testing.T) {
 	}
 }
 
-// With no first write's temp folder there, the start's finish reads no
+// With no temp folder of the maker's there, the start's finish reads no
 // list (one that can't be read stops nothing there) and touches nothing
 // else in .zone/tmp; with one, a list that can't be read is an error and
 // the folder kept.

@@ -210,8 +210,8 @@ func TestSpaceIntentHoldsItsKey(t *testing.T) {
 }
 
 // While the deletion of a space never written in is open a write in it
-// makes no store and lands nothing, at any stage; a write to dev makes its
-// store as before.
+// lands nothing and the maker makes no store, at any stage; dev is made and
+// takes a write as before.
 func TestSpaceIntentMakesNoStore(t *testing.T) {
 	st := firstWriteStore(t, true)
 	si := spaceEraseWritten(t, st, "~/alice/journal")

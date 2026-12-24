@@ -63,8 +63,7 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 // writes nothing there.
 //
 // So too where the wiki's stores are read from its folders (unmadeDoorsPages),
-// its listed places stores a first write makes, whose pages have names
-// before any write (6e-unmade, check F1).
+// its listed places stores not made yet (6e-unmade, check F1).
 func TestAWriteToAnUnseenPlaceIsRefusedAlike(t *testing.T) {
 	for what, pages := range map[string]func(*testing.T) (*Pages, *probetest.Probe){"split": nameRefusalPages, "taken": unmadeDoorsPages} {
 		t.Run(what, func(t *testing.T) { nameRefusalAlike(t, pages) })

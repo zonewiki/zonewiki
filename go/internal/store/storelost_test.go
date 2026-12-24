@@ -86,19 +86,19 @@ func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 	}
 }
 
-// A first write in a store the table lacks, but the list of the
-// repositories names, its folder gone, is refused before any scan; so is
-// one while that list can't be read. Nothing is made.
-func TestAFirstWriteAsksTheListOfTheRepositories(t *testing.T) {
+// The maker of a store the table lacks, but the list of the repositories
+// names, its folder gone, makes nothing and a write there is refused; so
+// while that list can't be read. Nothing is made.
+func TestTheMakerAsksTheListOfTheRepositories(t *testing.T) {
 	st := firstWriteStore(t, true)
 	list := filepath.Join(st.Cfg.Data, people.StateDirName, ReposListName)
 	reposListedIn(t, st.Cfg.Data, "dev")
-	_, err := firstWriteLand(t, st, "dev/p.md", "# p\n")
+	_, err := madeLand(t, st, "dev/p.md", "# p\n")
 	storeWayRefused(t, "listed, its folder gone", err)
 	if err := os.WriteFile(list, []byte("not a line of its own\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = firstWriteLand(t, st, "plans/p.md", "# p\n")
+	_, err = madeLand(t, st, "plans/p.md", "# p\n")
 	storeWayRefused(t, "the list unreadable", err)
 	for _, key := range []string{"dev", "plans"} {
 		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, key)); !errors.Is(err, fs.ErrNotExist) {

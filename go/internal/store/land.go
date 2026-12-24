@@ -113,9 +113,8 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // (CheckRoom) is refused before the store is asked, unless it AsksNoRoom;
 // one whose files lie in two of the wiki's stores before that
 // (storeFor: storage.ErrAcrossStores, nothing written, no draft noted,
-// no hook told). A store its rels lie in that the table lacks is made
-// first where the registry lists it (firstWriteStores, after landWaits);
-// else refused, as is one whose Paths lie in such a store.
+// no hook told), and so one in a store that isn't there: closed, not
+// made yet (absentErr), or none of the wiki's. No landing makes a store.
 // l.Placing is called by the store, as storage.Landing's: at most once in
 // all (an ErrBusy try never called it), its func once after it. A
 // version names the co-writers of the drafts it takes in (coWriterLines);
@@ -135,10 +134,6 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, err
 			oplog.Logf("commit %q: %v", l.Message, err)
 			return storage.Landed{}, err
 		}
-	}
-	if err := st.firstWriteStores(l, true); err != nil {
-		oplog.Logf("commit %q: %v", l.Message, err)
-		return storage.Landed{}, err
 	}
 	return st.landWrites(ctx, l)
 }

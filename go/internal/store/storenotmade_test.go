@@ -1,0 +1,92 @@
+package store
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"zonewiki/internal/router"
+	"zonewiki/internal/storage"
+)
+
+// notMadeNothing: st holds dev alone, at the commit head, no intent of a
+// sequence is open, and nothing is at the places of the other stores nor in
+// .zone/tmp.
+func notMadeNothing(t *testing.T, st *Store, what, head string) {
+	t.Helper()
+	if keys := takeFolderKeys(st); !slices.Equal(keys, []storage.StoreKey{"dev"}) {
+		t.Errorf("%s: keys %q, want dev alone", what, keys)
+	}
+	for _, rel := range []string{"plans", "~"} {
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, rel)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %s is there (%v)", what, rel, err)
+		}
+	}
+	if st.Cfg.Caps.History {
+		if got := firstWriteGit(t, st, "dev", "rev-parse", "HEAD"); got != head {
+			t.Errorf("%s: dev has a new commit", what)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "dev", "p.md")); err != nil || string(b) != "# p\n" {
+		t.Errorf("%s: dev/p.md %q, %v", what, b, err)
+	}
+	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil && !errors.Is(err, fs.ErrNotExist) || len(es) > 0 {
+		t.Errorf("%s: open sequences %v (%v)", what, es, err)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// No landing and no sequence makes a store: into a listed one that isn't
+// made yet, a made space's or a private one's, each is refused with why, of
+// writes, of files on disk, of both, a draft or one that only expects, and a
+// sequence whichever part goes there. Nothing is written, in the store that
+// is there neither, with git and without.
+func TestNoWriteMakesAStore(t *testing.T) {
+	for _, git := range []bool{true, false} {
+		st := firstWriteStore(t, git)
+		if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
+			t.Fatal(err)
+		}
+		head := ""
+		if git {
+			head = firstWriteGit(t, st, "dev", "rev-parse", "HEAD")
+		}
+		for _, key := range []string{"plans", "~/alice/journal"} {
+			rel := key + "/q.md"
+			onDisk := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)) // removed: not there
+			put := routedText(rel, "# q\n")
+			for what, l := range map[string]Landing{
+				"a write":           {Writes: []storage.Write{put}},
+				"a draft":           {Writes: []storage.Write{put}, Draft: true},
+				"files on disk":     {Paths: []string{onDisk}},
+				"writes and files":  {Writes: []storage.Write{put}, Paths: []string{onDisk}},
+				"writes and also":   {Writes: []storage.Write{put}, Also: []string{onDisk}},
+				"a write, expected": {Writes: []storage.Write{put}, Expect: []storage.Expect{{Rel: rel, At: storage.Stamp{}}}},
+			} {
+				l.User, l.Message, l.AsksNoRoom = "alice", "Write", true
+				what += " in " + key
+				if _, err := st.LandWrites(t.Context(), l); !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrBadName) {
+					t.Errorf("%s: %v, want ErrNotMade", what, err)
+				}
+				notMadeNothing(t, st, what, head)
+			}
+			for what, ws := range map[string][]storage.Write{
+				"a move into":       {{Rel: "dev/p.md"}, put},
+				"a gain beside":     {routedText("dev/new.md", "# new\n"), put},
+				"a gain, the other": {put, routedText("dev/new.md", "# new\n")},
+				"a move out of":     {routedText("dev/new.md", "# new\n"), {Rel: rel}},
+				"in one store":      {put},
+			} {
+				for _, kind := range []string{SequenceMove, SequenceTasks} {
+					_, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Both", AsksNoRoom: true, Writes: ws}, sequenceSays(kind))
+					if !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrBadName) {
+						t.Errorf("a sequence, %s %s: %v, want ErrNotMade", what, key, err)
+					}
+					notMadeNothing(t, st, "a sequence, "+what+" "+key, head)
+				}
+			}
+		}
+	}
+}

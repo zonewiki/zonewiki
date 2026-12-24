@@ -275,7 +275,7 @@ func initGitIn(data, name string) (string, error) {
 }
 
 // initMainState: what main/ is for InitFolder (mainStateNow, after a
-// first write a stop cut off is finished: finishTemps), and whether
+// making a stop cut off is finished: finishTemps), and whether
 // the format file says the wiki is not named yet; refused: one whose
 // history isn't on .zone/repos (initForeignMain: --init lists only what
 // it made, so it is no run's of its own, whatever its commits say), and

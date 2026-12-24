@@ -116,7 +116,7 @@ var landOnlyToday = map[string]int{
 	"internal/gitstore/commit.go commitChanged":             2,
 	"internal/gitstore/commit.go commitRels":                1,
 	"internal/gitstore/historylog.go Store.resolve":         1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
-	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (a start's, a first write's)
+	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (a start's, the server's maker's)
 	"internal/store/stagedrepo.go StagedRepo.CommitAdopted": 1, // adopt's A6: Zonewiki's commit in the staged repository (no Store), as MakeSpaceRepo's
 }
 

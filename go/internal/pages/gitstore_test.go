@@ -195,7 +195,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"main/gone: gone"}) {
 		t.Fatalf("first: %q", got)
 	}
-	storeLand(t, cn, "alice", "Her first page", map[string]string{layouttest.Own("alice", "first.md"): "# First\n"}) // her store made by its first write
+	storeLand(t, cn, "alice", "Her first page", map[string]string{layouttest.Own("alice", "first.md"): "# First\n"})
 	g.move(cn, "main/plans.md", layouttest.Own("alice", "plans.md"))
 	g.move(cn, "main/notes/a.md", "main/papers/a.md")
 	g.write(cn, "main/gone.md", "# gone again\n")

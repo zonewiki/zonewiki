@@ -7,19 +7,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zonewiki/internal/refusal"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
-// A move into a listed store the table lacks (a space made, nothing in
-// it yet) isn't refused by its checks as none of the wiki's stores: its
-// first write makes it (firstWriteStores), with history where the wiki
-// keeps it; asking makes nothing. A store not listed keeps its refusal,
-// and without history the listed one is refused as keeping none.
+// A move into a listed store not made yet is refused by its checks with
+// why, with history and without, not as none of the wiki's stores; asking
+// makes nothing. A store not listed keeps its refusal.
 func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if err := st.SequenceHistoryRefused("~/alice/journal"); err != nil {
-		t.Errorf("~/alice/journal, listed, not made: %v, want nil", err)
+	if err := st.SequenceHistoryRefused("~/alice/journal"); !errors.Is(err, router.ErrNotMade) {
+		t.Errorf("~/alice/journal, listed, not made: %v, want ErrNotMade", err)
 	}
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("asking made its folder: %v", err)
@@ -30,35 +28,23 @@ func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 		}
 	}
 	st = firstWriteStore(t, false)
-	if re, ok := refusal.RefusalOf(st.SequenceHistoryRefused("~/alice/journal")); !ok || re.Kind != refusal.RefusedConflict {
-		t.Errorf("without history: %v, want refused as keeping none", re)
+	if err := st.SequenceHistoryRefused("~/alice/journal"); !errors.Is(err, router.ErrNotMade) {
+		t.Errorf("without history: %v, want ErrNotMade", err)
 	}
 }
 
-// madeOnFirstWrite fails closed: where the registry can't be read it
-// answers the error (the move refused with why), and so where the table is
-// refused; without a table the wiki's folders give (a test's) a store the
-// table lacks is none a first write makes.
-func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
+// The move's check fails closed: where the registry can't be read, or the
+// table is refused, it answers that error.
+func TestSequenceHistoryRefusedFailsClosed(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Current.Store(st.Settings().WithSpaceBook(nil))
-	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err == nil {
-		t.Errorf("the registry unread: %v, %v; want false and its error", made, err)
-	}
-	if err := st.SequenceHistoryRefused("~/alice/journal"); err == nil {
-		t.Error("the registry unread: the move's check answers nil")
+	if err := st.SequenceHistoryRefused("~/alice/journal"); err == nil || err.Error() == MsgSequenceNoStore.With().String() {
+		t.Errorf("the registry unread: %v, want its error", err)
 	}
 	st = firstWriteStore(t, true)
-	st.repos.Lock()
-	st.repos.refused = errors.New("refused")
-	st.repos.Unlock()
-	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err == nil {
-		t.Errorf("a table refused: %v, %v; want false and its error", made, err)
-	}
-	st.repos.Lock()
-	st.repos.refused, st.repos.found = nil, false
-	st.repos.Unlock()
-	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err != nil {
-		t.Errorf("a table not found: %v, %v; want false, nil", made, err)
+	refused := errors.New("refused")
+	set(t, &st.repos.refused, refused)
+	if err := st.SequenceHistoryRefused("~/alice/journal"); !errors.Is(err, refused) {
+		t.Errorf("a table refused: %v, want why", err)
 	}
 }

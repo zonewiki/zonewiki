@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/atomicfile"
 )
 
-// finishLogged: what st's finish of the cut-off first writes logs.
+// finishLogged: what st's finish of the cut-off makings logs.
 func finishLogged(t *testing.T, st *Store) string {
 	t.Helper()
 	return finishStderr(t, func() {
@@ -75,9 +75,9 @@ func TestFinishTempsThroughNoLink(t *testing.T) {
 	}
 }
 
-// A link that comes on the way while a first write makes the store: the
-// write is refused, nothing put outside the wiki, and nothing stays listed.
-func TestFirstWriteThroughNoLink(t *testing.T) {
+// A link that comes on the way while a store is made: it isn't,
+// nothing put outside the wiki, and nothing stays listed.
+func TestMakeStoreThroughNoLink(t *testing.T) {
 	st := finishTempsStore(t, true)
 	out := t.TempDir()
 	alice := filepath.Join(st.Cfg.Data, "~", "alice")
@@ -87,7 +87,7 @@ func TestFirstWriteThroughNoLink(t *testing.T) {
 		}
 		return errors.Join(os.RemoveAll(alice), os.MkdirAll(filepath.Dir(alice), 0o777), os.Symlink(out, alice))
 	}
-	if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "is a link") {
+	if err := st.makeStore("~/alice/journal"); err == nil || !strings.Contains(err.Error(), "is a link") {
 		t.Errorf("%v, want refused for the link", err)
 	}
 	if es, err := os.ReadDir(out); err != nil || len(es) != 0 {
@@ -144,7 +144,7 @@ func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 
 // A folder in .zone/tmp that only begins like a temp folder of a first
 // write or an adopt (someone's own) is left with what it holds; one named
-// as Zonewiki names them goes, or as 0.9.0 named a first write's.
+// as Zonewiki names them goes, or as 0.9.0 named a store's.
 func TestFinishTempsLeavesOtherNames(t *testing.T) {
 	st := finishTempsStore(t, true)
 	digest := strings.Repeat("ab", 16)
@@ -235,7 +235,7 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 		}
 		return err
 	})
-	if err := st.makeStore("plans", Landing{}); err == nil || !strings.Contains(err.Error(), "no list") {
+	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "no list") {
 		t.Errorf("%v, want the list's error", err)
 	}
 	if m, listed := reposListOf(t, st)["plans"]; listed {
@@ -247,10 +247,10 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 	}
 }
 
-// A key listed since the last scan, its folder away: a first write is
-// refused in the words of a space whose disk is gone, before it makes a
-// repository.
-func TestFirstWriteOfAListedKeySaysItsFolderIsGone(t *testing.T) {
+// A key listed since the last scan, its folder away: the maker takes
+// it as a space whose disk is gone and makes no repository, and a write is
+// refused in those words.
+func TestMakeStoreOfAListedKeySaysItsFolderIsGone(t *testing.T) {
 	st := finishTempsStore(t, true)
 	lostStoreMust(t, ListRepos(st.Cfg.Data, false, RepoMade{Key: "plans", How: repoByWrite, Sha: strings.Repeat("a", 40)}))
 	st.Steps = func(step Step, _ Landing) error {
@@ -259,7 +259,7 @@ func TestFirstWriteOfAListedKeySaysItsFolderIsGone(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "mount it again") {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "mount it again") {
 		t.Errorf("%v, want the lost space's words", err)
 	}
 }

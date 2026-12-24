@@ -90,7 +90,7 @@ func (sps *Spaces) adoptPlace(key string, dryRun bool, refuse func(string, error
 			why += "if an adopt of it was cut off, a run without --dry-run finishes it; "
 		}
 		refuse("taken", fmt.Errorf("%s is on %s and its folder isn't there: %sonly if you moved the folder away on purpose, stop Zonewiki, take its line out of %s, then adopt again", key, list, why, list))
-	case listed && m.How == store.RepoByAdopt: // Store.AdoptedHead refuses another's line too: a first write's commit has no parent
+	case listed && m.How == store.RepoByAdopt: // Store.AdoptedHead refuses another's line too: the maker's commit has no parent
 		return m
 	case listed && isHome:
 		refuse("taken", fmt.Errorf("%s is there already, as a start makes it: to adopt one in its place, stop Zonewiki, move that folder, which holds %s's pages, out of the wiki's folder, take its line out of %s, then adopt again", key, user, list))

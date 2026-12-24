@@ -13,7 +13,6 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -59,12 +58,12 @@ func firstWriteTmpEmpty(t *testing.T, st *Store) {
 	}
 }
 
-// A write to a listed store the table lacks makes its repository (the
-// space's first commit, its key in the trailer), puts the key in the
-// table and lands in it, the user's folder made on the way.
-func TestFirstWriteMakesRepoAndLands(t *testing.T) {
+// A listed store the table lacks is made with its repository (the space's
+// first commit, its key in the trailer), the user's folder made on the way,
+// its key put in the table: a write lands in it.
+func TestMakeStoreMakesRepoAndLands(t *testing.T) {
 	st := firstWriteStore(t, true)
-	d, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n")
+	d, err := madeLand(t, st, "~/alice/journal/p.md", "# p\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +88,7 @@ func TestFirstWriteMakesRepoAndLands(t *testing.T) {
 // A write to a store the registry doesn't list is refused as before
 // (no repository keeps its rel), and nothing is made: no folder, no temp
 // folder, no key.
-func TestFirstWriteUnlistedRefusedNothingMade(t *testing.T) {
+func TestAWriteToAnUnlistedStoreMakesNothing(t *testing.T) {
 	st := firstWriteStore(t, true)
 	for _, rel := range []string{"ops/p.md", "~/bob/home/p.md", "~/alice/notes/p.md"} {
 		_, err := firstWriteLand(t, st, rel, "x\n")
@@ -109,9 +108,9 @@ func TestFirstWriteUnlistedRefusedNothingMade(t *testing.T) {
 	}
 }
 
-// A write stopped before the made repository is renamed into place
-// leaves no folder there and no key; the next write makes it.
-func TestFirstWriteStopBeforeRenameLeavesNoFolder(t *testing.T) {
+// A making stopped before the made repository is renamed into place
+// leaves no folder there and no key; the next making makes it.
+func TestMakeStoreStopBeforeRenameLeavesNoFolder(t *testing.T) {
 	st := firstWriteStore(t, true)
 	stop := errors.New("stopped")
 	st.Steps = func(step Step, _ Landing) error {
@@ -120,7 +119,7 @@ func TestFirstWriteStopBeforeRenameLeavesNoFolder(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); !errors.Is(err, stop) {
+	if err := st.makeStore("plans"); !errors.Is(err, stop) {
 		t.Fatalf("err %v, want the stop", err)
 	}
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
@@ -131,20 +130,20 @@ func TestFirstWriteStopBeforeRenameLeavesNoFolder(t *testing.T) {
 	}
 	firstWriteTmpEmpty(t, st)
 	st.Steps = nil
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
-		t.Fatalf("the next write: %v", err)
+	if err := st.makeStore("plans"); err != nil {
+		t.Fatalf("the next making: %v", err)
 	}
 }
 
-// Two writes at once to one store the table lacks make one repository:
-// both land in it, one after its first commit.
-func TestFirstWriteTwiceMakesOne(t *testing.T) {
+// Two at once that make one store the table lacks, then write in it, make
+// one repository: both land in it, after its first commit.
+func TestMakeStoreTwiceMakesOne(t *testing.T) {
 	st := firstWriteStore(t, true)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	for i := range errs {
 		wg.Go(func() {
-			_, errs[i] = firstWriteLand(t, st, "dev/p"+string(rune('a'+i))+".md", "x\n")
+			_, errs[i] = madeLand(t, st, "dev/p"+string(rune('a'+i))+".md", "x\n")
 		})
 	}
 	wg.Wait()
@@ -162,34 +161,11 @@ func TestFirstWriteTwiceMakesOne(t *testing.T) {
 	firstWriteTmpEmpty(t, st)
 }
 
-// A sequence across stores whose part lies in a listed store the table
-// lacks makes it before it is cut, and lands each part.
-func TestFirstWriteSequencePart(t *testing.T) {
-	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
-		t.Fatal(err)
-	}
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", AsksNoRoom: true,
-		Writes: []storage.Write{{Rel: "dev/p.md"}, routedText("~/alice/journal/p.md", "# p\n")}}, sequenceSays(SequenceMove))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Parts) != 2 {
-		t.Errorf("%d parts, want 2", len(s.Parts))
-	}
-	if got := firstWriteGit(t, st, "~/alice/journal", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md" {
-		t.Errorf("journal holds %q", got)
-	}
-	if !slices.Contains(takeFolderKeys(st), "~/alice/journal") {
-		t.Errorf("keys %q", takeFolderKeys(st))
-	}
-}
-
-// Without git the first write makes the store's folder alone (its
-// .gitignore, no repository) and lands in it.
-func TestFirstWriteWithoutGitMakesFolder(t *testing.T) {
+// Without git a store is made as its folder alone (its .gitignore, no
+// repository), and a write lands in it.
+func TestMakeStoreWithoutGitMakesFolder(t *testing.T) {
 	st := firstWriteStore(t, false)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(st.Cfg.Data, "plans", "p.md")); err != nil || string(b) != "x\n" {
@@ -206,9 +182,9 @@ func TestFirstWriteWithoutGitMakesFolder(t *testing.T) {
 
 // A folder at a listed store's place that came after the scan is never
 // renamed over: judged as the scan judges it, a folder without a
-// repository is a store that can't be opened, the write refused with
+// repository is a store that can't be opened, a write refused with
 // why and the folder left as it was.
-func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
+func TestMakeStoreFolderThereNotRenamedOver(t *testing.T) {
 	st := firstWriteStore(t, true)
 	mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
 	if err := os.MkdirAll(filepath.Dir(mine), 0o777); err != nil {
@@ -217,7 +193,7 @@ func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
 	if err := os.WriteFile(mine, []byte("mine\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "has no repository in its folder") {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "has no repository in its folder") {
 		t.Errorf("err %v, want why plans can't be opened", err)
 	}
 	es, err := os.ReadDir(filepath.Dir(mine))
@@ -228,26 +204,6 @@ func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
 		t.Errorf("plans holds %v, want mine.md alone", es)
 	}
 	firstWriteTmpEmpty(t, st)
-}
-
-// A landing across stores refused as one of them keeps no history
-// (acrossKeepsHistory) makes no store for the listed space it reaches
-// first: no folder, no key.
-func TestFirstWriteAcrossWithoutHistoryMakesNothing(t *testing.T) {
-	st := firstWriteStore(t, false, "main")
-	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Both", AsksNoRoom: true,
-		Writes: []storage.Write{routedText("main/p.md", "# p\n"), routedText("~/alice/journal/p.md", "# p\n")}}, sequenceIntentMoveSays())
-	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict {
-		t.Fatalf("%v, want refused as keeping no history", err)
-	}
-	if slices.Contains(takeFolderKeys(st), "~/alice/journal") {
-		t.Error("the refused landing's store is in the table")
-	}
-	for _, rel := range []string{"~/alice/journal", "main/p.md"} {
-		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s: %v, want nothing there", rel, err)
-		}
-	}
 }
 
 // firstWriteFile: text written at rel in st's folder (its folders made),
@@ -264,39 +220,11 @@ func firstWriteFile(t *testing.T, st *Store, rel, text string) string {
 	return p
 }
 
-// A landing whose files on disk (Paths) lie in a listed space not made
-// yet is refused before anything is made, with or without writes beside
-// them: the space's first write is a page's. Nothing at its place, no
-// key, nothing in .zone/tmp.
-func TestFirstWriteWithPathsRefused(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		writes []storage.Write
-	}{{"writes and paths", []storage.Write{routedText("~/alice/journal/p.md", "# p\n")}}, {"paths alone", nil}} {
-		t.Run(c.name, func(t *testing.T) {
-			st := firstWriteStore(t, true)
-			q := filepath.Join(st.Cfg.Data, "~", "alice", "journal", "q.md") // removed: not on disk
-			_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p, remove q", AsksNoRoom: true,
-				Writes: c.writes, Paths: []string{q}})
-			if err == nil || !strings.Contains(err.Error(), "isn't made yet") || !strings.Contains(err.Error(), "write a page there first") {
-				t.Errorf("err %v, want the space's repository isn't made yet", err)
-			}
-			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("the journal's folder is there: %v", err)
-			}
-			if slices.Contains(takeFolderKeys(st), "~/alice/journal") {
-				t.Error("~/alice/journal is a key")
-			}
-			firstWriteTmpEmpty(t, st)
-		})
-	}
-}
-
 // A landing with files on disk (Paths) in a store made already lands
 // them beside its writes.
-func TestFirstWriteWithPathsInAMadeStoreLands(t *testing.T) {
+func TestMakeStoreWithPathsInAMadeStoreLands(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	q := firstWriteFile(t, st, "plans/q.md", "# q\n")
@@ -309,9 +237,9 @@ func TestFirstWriteWithPathsInAMadeStoreLands(t *testing.T) {
 	}
 }
 
-// A space removed while its first write makes its repository (the make
-// held at stepMakeStore) is refused: no key, no folder at its place.
-func TestFirstWriteSpaceRemovedMeanwhile(t *testing.T) {
+// A space removed while its repository is made (the make held at
+// stepMakeStore) gets none: no key, no folder at its place.
+func TestMakeStoreSpaceRemovedMeanwhile(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -322,8 +250,8 @@ func TestFirstWriteSpaceRemovedMeanwhile(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-		t.Error("landed in a space removed meanwhile")
+	if err := st.makeStore("plans"); err == nil {
+		t.Error("made for a space removed meanwhile")
 	}
 	if slices.Contains(takeFolderKeys(st), "plans") {
 		t.Error("plans is a key")
@@ -336,7 +264,7 @@ func TestFirstWriteSpaceRemovedMeanwhile(t *testing.T) {
 
 // A space removed after its repository is in place and before its key
 // goes into the table (the sync step held) leaves no key.
-func TestFirstWriteSpaceRemovedBeforeTheKey(t *testing.T) {
+func TestMakeStoreSpaceRemovedBeforeTheKey(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepSyncStore {
@@ -347,19 +275,19 @@ func TestFirstWriteSpaceRemovedBeforeTheKey(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-		t.Error("landed in a space removed meanwhile")
+	if err := st.makeStore("plans"); err == nil {
+		t.Error("made for a space removed meanwhile")
 	}
 	if slices.Contains(takeFolderKeys(st), "plans") {
 		t.Error("plans is a key")
 	}
 }
 
-// The store made on a first write has the mode every store folder has
+// A store made has the mode every store folder has
 // (0777 under the process's umask), not a temp folder's 0700.
-func TestFirstWriteFolderMode(t *testing.T) {
+func TestMakeStoreFolderMode(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if err := st.makeStore("plans"); err != nil {
 		t.Fatal(err)
 	}
 	mine := filepath.Join(st.Cfg.Data, "mine")
@@ -381,15 +309,15 @@ func TestFirstWriteFolderMode(t *testing.T) {
 
 // A folder with a repository at a listed place that came after the scan,
 // on the list of those Zonewiki made, is taken as the scan takes it: a
-// key, the write lands in it.
-func TestFirstWriteRepoThereTaken(t *testing.T) {
+// key, a write lands in it.
+func TestMakeStoreRepoThereTaken(t *testing.T) {
 	st := firstWriteStore(t, true)
 	dir := filepath.Join(st.Cfg.Data, "plans")
 	if _, err := MakeSpaceRepo(dir, "plans", time.Now().Unix(), makeRepoRun(dir)); err != nil {
 		t.Fatal(err)
 	}
 	reposListedIn(t, st.Cfg.Data, "plans")
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	if got := firstWriteGit(t, st, "plans", "rev-list", "--count", "HEAD"); got != "2" {
@@ -397,12 +325,12 @@ func TestFirstWriteRepoThereTaken(t *testing.T) {
 	}
 }
 
-// A file at a listed store's place is no store: the write refused, the
+// A file at a listed store's place is no store: none is made, the
 // file left as it was.
-func TestFirstWriteFileThereRefused(t *testing.T) {
+func TestMakeStoreFileThereRefused(t *testing.T) {
 	st := firstWriteStore(t, true)
 	p := firstWriteFile(t, st, "plans", "mine\n")
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "is no folder") {
+	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "is no folder") {
 		t.Errorf("err %v, want plans is no folder", err)
 	}
 	if b, err := os.ReadFile(p); err != nil || string(b) != "mine\n" {
@@ -413,7 +341,7 @@ func TestFirstWriteFileThereRefused(t *testing.T) {
 
 // A folder that comes at the place while the repository is made (at
 // stepMakeStore) is never renamed over: refused, the folder as it was.
-func TestFirstWriteFolderCameMeanwhile(t *testing.T) {
+func TestMakeStoreFolderCameMeanwhile(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -421,7 +349,7 @@ func TestFirstWriteFolderCameMeanwhile(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "came while it was made") {
+	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "came while it was made") {
 		t.Errorf("err %v, want refused as come meanwhile", err)
 	}
 	if es, err := os.ReadDir(filepath.Join(st.Cfg.Data, "plans")); err != nil || len(es) != 1 {
@@ -430,10 +358,10 @@ func TestFirstWriteFolderCameMeanwhile(t *testing.T) {
 	firstWriteTmpEmpty(t, st)
 }
 
-// A sync that fails after the rename (stepSyncStore) refuses the write
+// A sync that fails after the rename (stepSyncStore) fails the making
 // and leaves the repository at its place, its key not in the table; the
-// next write takes it as the scan would and lands.
-func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
+// next making takes it as the scan would.
+func TestMakeStoreSyncFailsAfterRename(t *testing.T) {
 	st := firstWriteStore(t, true)
 	stop := errors.New("sync fails")
 	st.Steps = func(step Step, _ Landing) error {
@@ -442,7 +370,7 @@ func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); !errors.Is(err, stop) {
+	if err := st.makeStore("plans"); !errors.Is(err, stop) {
 		t.Fatalf("err %v, want the sync's", err)
 	}
 	if slices.Contains(takeFolderKeys(st), "plans") {
@@ -453,23 +381,23 @@ func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
 	}
 	firstWriteTmpEmpty(t, st)
 	st.Steps = nil
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
-		t.Fatalf("the next write: %v", err)
+	if err := st.makeStore("plans"); err != nil {
+		t.Fatalf("the next making: %v", err)
 	}
 }
 
-// A first write of a key an adopt was cut off with (on the list by adopt,
+// The making of a key an adopt was cut off with (on the list by adopt,
 // nothing at its place yet), a private space's or a home's, is refused, and
 // one beside a list that can't be read too: nothing is made there, no line
 // of the list changes, and the adopt can still be finished.
-func TestFirstWriteOfACutOffAdoptRefused(t *testing.T) {
+func TestMakeStoreOfACutOffAdoptRefused(t *testing.T) {
 	line := "adopt\t0123456789abcdef0123456789abcdef01234567\n"
 	for _, c := range []struct{ key, list string }{
 		{"~/alice/journal", "~/alice/journal\t" + line}, {"~/alice/home", "~/alice/home\t" + line}, {"~/alice/home", "~/alice/home\n"},
 	} {
 		st := firstWriteStore(t, true)
 		firstWriteFile(t, st, ".zone/repos", c.list)
-		if _, err := firstWriteLand(t, st, c.key+"/p.md", "# p\n"); err == nil {
+		if _, err := madeLand(t, st, c.key+"/p.md", "# p\n"); err == nil {
 			t.Errorf("%s beside %q: landed, want refused", c.key, c.list)
 		}
 		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, c.key)); !errors.Is(err, fs.ErrNotExist) {
@@ -482,11 +410,11 @@ func TestFirstWriteOfACutOffAdoptRefused(t *testing.T) {
 	}
 }
 
-// A first write waits with its check and rename while the settings lock
+// The maker waits with its check and rename while the settings lock
 // is held exclusively (adopt from its last check to the space's file, design-8 S6): a folder put
 // at the key's place meanwhile, as adopt's switch puts its repository,
-// is never renamed over and refuses the write once the lock is let go.
-func TestFirstWriteAdoptWaitsForSettingsLock(t *testing.T) {
+// is never renamed over and no store is made once the lock is let go.
+func TestMakeStoreAdoptWaitsForSettingsLock(t *testing.T) {
 	st := firstWriteStore(t, true)
 	h, err := st.LockSettings()
 	if err != nil {
@@ -500,11 +428,13 @@ func TestFirstWriteAdoptWaitsForSettingsLock(t *testing.T) {
 		return nil
 	}
 	done := make(chan error, 1)
-	go func() {
-		_, err := firstWriteLand(t, st, "plans/p.md", "x\n")
-		done <- err
-	}()
-	<-made
+	go func() { done <- st.makeStore("plans") }()
+	select {
+	case <-made:
+	case err := <-done:
+		h.Unlock()
+		t.Fatalf("nothing made: %v", err)
+	}
 	time.Sleep(200 * time.Millisecond)
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
 		h.Unlock()

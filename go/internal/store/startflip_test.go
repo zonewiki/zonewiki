@@ -35,7 +35,7 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 		case stepScanRead:
 			if reads++; reads == 1 {
 				go func() {
-					landed <- st.makeStore("plans", Landing{})
+					landed <- st.makeStore("plans")
 				}()
 				<-made
 				time.Sleep(100 * time.Millisecond) // one that didn't wait would be on the list now

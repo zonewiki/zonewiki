@@ -15,7 +15,7 @@ import (
 )
 
 // AdoptTemp: the temp folder of a running adopt in .zone/tmp, laid out as
-// a first write's (markStoreTemp). Who makes one holds adopt's lock
+// the maker's (markStoreTemp). Who makes one holds adopt's lock
 // (AdoptLockPath) until it is placed or removed: whoever else gets the
 // lock takes it for one a stop left (FinishAdopts).
 type AdoptTemp struct {
@@ -48,7 +48,7 @@ func (t *AdoptTemp) Ready(m RepoMade) error { return t.st.markStoreTemp(t.dir, m
 // settings lock exclusively and has checked m's space under it. Where
 // it fails and the key is on the list, the next start or adopt goes on.
 func (t *AdoptTemp) Place(_ *SettingsLock, m RepoMade) error {
-	return t.st.putInPlace(m, t.dir, Landing{})
+	return t.st.putInPlace(m, t.dir)
 }
 
 // Remove: the temp folder removed, unplaced, or what Place left of it.

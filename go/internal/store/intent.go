@@ -246,9 +246,8 @@ func asRead(files []partFile) []partFile {
 // written) where the store key keeps no history: the wiki keeps none,
 // or the start set up no repository for it (GitSetup never ran), as the store holds it, no disk read; one
 // (RefusedInvalid) in its own words where key is none of the wiki's
-// stores (storeKeys), for which no repository is made, unless the
-// registry lists it (madeOnFirstWrite): its first write makes it, with
-// history where the wiki keeps it, so it is judged so, nothing made.
+// stores (storeKeys), and its error where it is closed or not made yet
+// (absentErr).
 // A sequence needs it: its start tells what landed by the commits after
 // each store's head. Nil where it keeps one. Asked again by the checks of a
 // move across stores (pages' historyAcrossRefused), so its dialog says it.
@@ -257,19 +256,14 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	if err != nil {
 		return err
 	}
-	set := false
-	if slices.Contains(keys, key) {
-		r := st.repoOf(key)
-		set = r.isSetUp(r.dir())
-	} else if made, err := st.madeOnFirstWrite(key); err != nil {
-		return err
-	} else if !made {
+	if !slices.Contains(keys, key) {
+		if err := st.absentErr(key); err != nil {
+			return err
+		}
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
 		return refusal.Refuse(MsgSequenceNoStore)
-	} else {
-		set = true // made by its first write (makeStore), set up then
 	}
-	if st.Cfg.Caps.History && set {
+	if r := st.repoOf(key); st.Cfg.Caps.History && r.isSetUp(r.dir()) {
 		return nil
 	}
 	oplog.Logf("a sequence refused: the store %q keeps no history", key)

@@ -140,7 +140,7 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil); err == nil {
 		t.Error("undone through a link")
 	}
-	if got, _ := os.ReadFile(filepath.Join(elsewhere, "x.bin")); string(got) != "two" { // bob's home has no store yet: read on disk
+	if got, _ := os.ReadFile(filepath.Join(elsewhere, "x.bin")); string(got) != "two" { // read on disk
 		t.Errorf("the file the link leads to: %q", got)
 	}
 }

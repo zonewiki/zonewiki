@@ -19,7 +19,7 @@ import (
 // too where listed.
 func finishAdoptsStage(t *testing.T, st *Store, key string, listed bool) (tmp string, m RepoMade) {
 	t.Helper()
-	made, m, err := st.storeMadeIn(storage.StoreKey(key), RepoByAdopt, Landing{})
+	made, m, err := st.storeMadeIn(storage.StoreKey(key), RepoByAdopt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,17 +164,17 @@ func TestFinishAdoptsNeverStopsTheStart(t *testing.T) {
 }
 
 // FinishAdopts, which the command calls beside a running server, leaves
-// the server's first writes, listed or not.
+// the server's maker, listed or not.
 func TestFinishAdoptsLeavesFirstWrites(t *testing.T) {
 	st := finishTempsStore(t, true)
 	write := finishTempsCut(t, st, "plans", stepListStore)
 	finishAdoptsStage(t, st, "~/alice/journal", true)
 	lostStoreMust(t, st.FinishAdopts())
 	if !finishAdoptsThere(t, filepath.Join(write, storeTempRepo)) || finishAdoptsThere(t, filepath.Join(st.Cfg.Data, "plans")) {
-		t.Error("FinishAdopts touched a first write's temp folder")
+		t.Error("FinishAdopts touched the maker's temp folder")
 	}
 	if es, err := os.ReadDir(st.StatePath("tmp")); err != nil || len(es) != 1 {
-		t.Errorf(".zone/tmp holds %v (%v), want the first write's folder alone", es, err)
+		t.Errorf(".zone/tmp holds %v (%v), want the maker's folder alone", es, err)
 	}
 	if !finishAdoptsThere(t, filepath.Join(st.Cfg.Data, "~", "alice", "journal", ".git")) {
 		t.Error("the listed adopt isn't in place")
@@ -208,7 +208,7 @@ func TestAdoptTempIsPlacedOnce(t *testing.T) {
 		if filepath.Dir(tmp.Repo()) != filepath.Dir(tmp.Skeleton()) || tmp.Repo() == tmp.Skeleton() {
 			t.Fatalf("the repository at %s, the skeleton at %s: want two in one folder", tmp.Repo(), tmp.Skeleton())
 		}
-		made, m, err := st.storeMadeIn("dev", RepoByAdopt, Landing{})
+		made, m, err := st.storeMadeIn("dev", RepoByAdopt)
 		lostStoreMust(t, err)
 		lostStoreMust(t, os.Rename(filepath.Join(made, storeTempRepo), tmp.Repo()))
 		lostStoreMust(t, dropStoreTemp(made))
