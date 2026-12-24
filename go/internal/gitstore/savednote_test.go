@@ -880,6 +880,14 @@ func TestLookForMade(t *testing.T) {
 			t.Errorf("%s: there %v %v %v, %v", c.name, lines[0].There, lines[1].There, lines[2].There, err)
 		}
 	}
+	syncNamesGit(t, st, "commit-graph", "write", "--reachable")
+	lost := lines[0].Made
+	if err := os.Remove(filepath.Join(st.root, ".git", "objects", lost[:2], lost[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if err := LookForMade(git, lines); err == nil {
+		t.Error("a lost commit a commit graph still names: no error")
+	}
 	syncNamesGit(t, st, "symbolic-ref", "HEAD", "refs/heads/none")
 	if err := LookForMade(git, lines); err == nil {
 		t.Error("HEAD without a commit: no error")
