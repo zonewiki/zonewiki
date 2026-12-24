@@ -93,7 +93,7 @@ func editorChoiceUnwritable(t *testing.T, wk *wiki.Wiki, user string) {
 func TestEditorChoiceOfAnotherUsersEditorIsRefused(t *testing.T) {
 	wk, h, _ := editorChoiceWiki(t, "")
 	bob := editorChoiceFile(t, wk, "bob", editorChoiceWatches)
-	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, http.Header{editorUserHeader: {"alice"}})
+	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, http.Header{pageUserHeader: {"alice"}})
 	if w.Code != http.StatusForbidden {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}

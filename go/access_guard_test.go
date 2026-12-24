@@ -2588,9 +2588,10 @@ var layerMembersToday = map[string][]string{
 		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendLetter", "Store.SendMail",
 		"Store.Settings", "Store.SettingsError", "Store.StatePath", "Store.UsageActive", "Store.UsageFirstDay", "Store.UsageStats",
 		"Store.WarnRequireEmailIdle", "Store.WikiRel", "Store.Zone",
-		// Its tests alone: how often the stores were asked, a number, and the
-		// folder taken anew, so that no part of the wiki can be told.
-		"Store.StoreAsks", "Store.TakeFolder",
+		// Its tests alone: the usage counted as a serving process does, how often
+		// the stores were asked, a number, and the folder taken anew, so that no
+		// part of the wiki can be told.
+		"Store.StartUsage", "Store.StoreAsks", "Store.TakeFolder",
 	},
 	"internal/store/storetest": {
 		// A test's wiki turned to what a start makes of it (GitOn, StartStores;

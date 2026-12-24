@@ -272,13 +272,8 @@ func (sv *Server) editorChoiceOf(rq *shared.Req) (editor string, remember bool, 
 // their watch file: their own, no commit, nothing of the wiki. Whose file
 // is the session's alone, never a name the form gives; who may not watch
 // (no one, a visitor) gets a 404, a viewer the viewer gate's 403. 204 when
-// kept; 500 when their file can't be read, which is left as it is; 403 from
-// an editor opened for another user (otherUsersCall).
+// kept; 500 when their file can't be read, which is left as it is.
 func (sv *Server) editorChoiceRoute(w http.ResponseWriter, r *http.Request) {
-	if why := otherUsersCall(r); why != "" {
-		http.Error(w, why, http.StatusForbidden)
-		return
-	}
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
 		http.NotFound(w, r)
@@ -581,37 +576,11 @@ func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
 	if !ok && !replay {
 		return false
 	}
-	if ok && editorIsOf(r, named[0]) {
+	if ok && pageIsOf(named[0], userOf(r).Name) {
 		return false
 	}
 	http.Error(w, otherUserSaveRefused(r.PostFormValue("editor_user")), http.StatusForbidden)
 	return true
-}
-
-// editorIsOf: whether an editor opened for named ("" a visitor's) is the
-// signed-in user's.
-func editorIsOf(r *http.Request, named string) bool {
-	user := userOf(r).Name
-	if user == store.Visitor {
-		user = "" // a visitor's page names no one (the shell's data-user)
-	}
-	return named == user
-}
-
-// editorUserHeader names the user the editor was opened for on its calls
-// that post no form (js/editorcalls.js), as editor_user does on a save.
-const editorUserHeader = "Zone-Editor-User"
-
-// otherUsersCall: why a call of an editor opened for another user than the
-// signed-in one is refused (refuseOtherUsersSave's rule and words, the name
-// from editorUserHeader), "" where it goes on: the user's own editor's, or
-// one naming no user (the task app's, a script's from before a deploy).
-func otherUsersCall(r *http.Request) string {
-	named, ok := r.Header[editorUserHeader]
-	if !ok || editorIsOf(r, named[0]) {
-		return ""
-	}
-	return otherUserSaveRefused(named[0])
 }
 
 // otherUserSaveRefused: why a save from the editor of named ("" a
@@ -779,10 +748,6 @@ func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refuseNamed(w, r, slug) {
-		return
-	}
-	if why := otherUsersCall(r); why != "" { // before anything of the page is read or noted
-		http.Error(w, why, http.StatusForbidden)
 		return
 	}
 	if sv.refusePage(w, r, rq, slug) || sv.refuseWrite(w, r, slug) {

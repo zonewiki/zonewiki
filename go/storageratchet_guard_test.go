@@ -387,7 +387,7 @@ var storageReadsIn = map[string]string{
 	"internal/web/importsweb.go Server.readImportForm": importWaiting,
 	"internal/web/security.go Server.setSessionHash":   usageCounted,
 	"internal/web/server.go Listen":                    "the socket's file, whether one is left there",
-	"internal/web/server.go Server.checks":             usageCounted,
+	"internal/web/server.go Server.sessionRequest":     usageCounted,
 	"internal/web/server.go Server.countRequests":      usageCounted,
 	"internal/web/server.go Server.exitWhenIdle":       usageCounted,
 	"internal/web/signout.go":                          zoneOwnFile,

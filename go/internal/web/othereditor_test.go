@@ -26,7 +26,7 @@ func otherEditorPost(t *testing.T, wk *wiki.Wiki, user string, named *string, pa
 	r := httptest.NewRequest("POST", "http://localhost"+path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	if named != nil {
-		r.Header.Set("Zone-Editor-User", *named)
+		r.Header.Set(pageUserHeader, *named)
 	}
 	r.AddCookie(gateSession(t, wk, user))
 	w := httptest.NewRecorder()
@@ -69,13 +69,11 @@ func TestAnotherUsersEditorMakesAndDeletesNoTask(t *testing.T) {
 		want  string
 	}{
 		{&alice, "Not saved: you’re no longer signed in as alice in this browser"},
-		{&visitor, "Not saved: someone has signed in in this browser"},
+		{&visitor, "Not saved: this page was opened without signing in"},
 	} {
 		for path, body := range map[string]string{"/api/tasks": `{"title": "Made"}`, "/api/tasks/batch-delete": remove} {
 			w := otherEditorPost(t, wk, "bob", c.named, path, body)
-			var said struct{ Error string }
-			_ = json.Unmarshal(w.Body.Bytes(), &said)
-			if w.Code != http.StatusForbidden || !strings.HasPrefix(said.Error, c.want) {
+			if w.Code != http.StatusForbidden || !strings.HasPrefix(w.Body.String(), c.want) {
 				t.Errorf("%s for %q in bob's session: %d %.300s", path, *c.named, w.Code, w.Body)
 			}
 			if got := otherEditorTasks(t, wk, "bob"); got != "Kept" {
@@ -95,7 +93,7 @@ func TestAnotherUsersEditorMakesAndDeletesNoTask(t *testing.T) {
 }
 
 // Her editor's question whether its page changed, under bob's session:
-// refused in a save's words, with none of the page's text, bob not noted
+// refused, with none of the page's text, bob not noted
 // as editing; its last word (leaving=1) doesn't drop the note of his own
 // editor. A page bob may not see answers the same.
 func TestAnotherUsersEditorAsksNothingOfThePage(t *testing.T) {
@@ -109,7 +107,7 @@ func TestAnotherUsersEditorAsksNothingOfThePage(t *testing.T) {
 	refused := func(slug, query string) {
 		t.Helper()
 		w := ask(&alice, slug, query)
-		if want := otherUserSaveRefused("alice") + "\n"; w.Code != http.StatusForbidden || w.Body.String() != want {
+		if want := otherPageRefused("alice") + "\n"; w.Code != http.StatusForbidden || w.Body.String() != want {
 			t.Errorf("%s?%s for alice in bob's session: %d %.300s", slug, query, w.Code, w.Body)
 		}
 	}
@@ -145,7 +143,7 @@ func TestAnotherUsersEditorUploadsNothing(t *testing.T) {
 		_ = m.Close()
 		r := httptest.NewRequest("POST", "http://localhost/api/upload", &b)
 		r.Header.Set("Content-Type", m.FormDataContentType())
-		r.Header.Set(editorUserHeader, alice)
+		r.Header.Set(pageUserHeader, alice)
 		r.AddCookie(gateSession(t, wk, user))
 		w := httptest.NewRecorder()
 		web(wk).NewHandler().ServeHTTP(w, r)
@@ -153,7 +151,7 @@ func TestAnotherUsersEditorUploadsNothing(t *testing.T) {
 	}
 	for field, value := range map[string]string{"page": "main/notes", "task": id} {
 		w := upload("bob", field, value)
-		if want := "Not saved: " + otherUserSaveRefused("alice") + "\n"; w.Code != http.StatusForbidden || w.Body.String() != want {
+		if want := otherPageRefused("alice") + "\n"; w.Code != http.StatusForbidden || w.Body.String() != want {
 			t.Errorf("alice's file for a %s in bob's session: %d %.300s", field, w.Code, w.Body)
 		}
 	}
@@ -171,11 +169,13 @@ func TestAVisitorsEditorAsksAsBefore(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": "# Notes\n"})
 	wk.Store.Cfg.Public = store.PublicEdit
 	ask := func(user string) int {
-		r := httptest.NewRequest("POST", "/api/page-hash/main/notes", nil)
-		r.SetPathValue("slug", "main/notes")
-		r.Header.Set("Zone-Editor-User", "")
+		r := httptest.NewRequest("POST", "http://localhost/api/page-hash/main/notes", nil)
+		r.Header.Set(pageUserHeader, "")
+		if session := gateSession(t, wk, "bob"); user == "bob" {
+			r.AddCookie(session)
+		}
 		w := httptest.NewRecorder()
-		web(wk).apiPageHash(w, withUser(r, user))
+		web(wk).NewHandler().ServeHTTP(w, r)
 		return w.Code
 	}
 	if got := ask(store.Visitor); got != http.StatusOK {

@@ -825,34 +825,53 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 				return
 			}
 		} else if !authExempt(r) {
-			user, ok, renew := sv.signedIn(s, r)
-			if !ok {
-				// A session ended without this browser signing out (elsewhere,
-				// run out, its user removed), or its cookie ran out in the
-				// browser, a public wiki's too (a visitor has no Spaces menu
-				// or Tasks to order): the next person on it may not be that
-				// user. The dead cookie stays: clearing it could race with a
-				// sign-in's new one.
-				forgetRemembered(w, r)
-			}
-			switch {
-			case ok:
-				if renew {
-					sv.renewSession(w, r)
-				}
-				sv.wk.Store.UsageActive(user)
-			case sv.wk.Access.PublicModeIn(s) != "":
-				// A public wiki: a visitor, for the routes visitorGate lets
-				// them reach.
-				user = store.Visitor
-			default:
-				toLogin(w, r)
+			var ok bool
+			if r, ok = sv.sessionRequest(w, r, s); !ok {
 				return
 			}
-			r = withAsker(r, letIn(s, access.AsUser(user)), "")
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sessionRequest: r with who asks in its session under s, the settings the
+// request is let in under, or a public wiki's visitor; false where it is
+// answered already: a write from a page opened for another user
+// (otherUsersPage), or no one is signed in (toLogin).
+func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request, s *wiki.Settings) (*http.Request, bool) {
+	user, ok, renew := sv.signedIn(s, r)
+	if !ok {
+		// A session ended without this browser signing out (elsewhere,
+		// run out, its user removed), or its cookie ran out in the
+		// browser, a public wiki's too (a visitor has no Spaces menu
+		// or Tasks to order): the next person on it may not be that
+		// user. The dead cookie stays: clearing it could race with a
+		// sign-in's new one.
+		forgetRemembered(w, r)
+	}
+	visitor := !ok && sv.wk.Access.PublicModeIn(s) != ""
+	if visitor {
+		// A public wiki: a visitor, for the routes visitorGate lets
+		// them reach.
+		user = store.Visitor
+	}
+	// Before the session is renewed and its user counted as active: a
+	// refused write does neither.
+	if why, status := otherUsersPage(r, user, ok || visitor); why != "" {
+		http.Error(w, why, status)
+		return r, false
+	}
+	switch {
+	case ok:
+		if renew {
+			sv.renewSession(w, r)
+		}
+		sv.wk.Store.UsageActive(user)
+	case !visitor:
+		toLogin(w, r)
+		return r, false
+	}
+	return withAsker(r, letIn(s, access.AsUser(user)), ""), true
 }
 
 // A request's body is at most bodyMax (a page, a task, an MCP call), an
