@@ -1142,6 +1142,20 @@ func (tk *Tasks) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]
 	return nil, nil
 }
 
+// undoCurrent: by id, each task of plan as it is now among tasks: of two
+// owners' tasks of one id, the one kept where the changes left it.
+func undoCurrent(plan []*tasklogic.TaskUndo, tasks []*access.Task) map[string]*access.Task {
+	current := map[string]*access.Task{}
+	for _, u := range plan {
+		for _, t := range tasks {
+			if t.ID == u.ID && (current[u.ID] == nil || u.Left != nil && t.Owner == u.Left.Owner) {
+				current[u.ID] = t
+			}
+		}
+	}
+	return current
+}
+
 // TaskUndoLocked: the tasks of plan put back (under TaskFiles.Lock), as
 // the write that does it: each that is as the changes left it (Same, and
 // kept by the same owner: not changed again since, by anyone), back as it
@@ -1162,12 +1176,7 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 	if err != nil {
 		return nil, err
 	}
-	current := map[string]*access.Task{}
-	for _, t := range slices.Concat(active, closed) {
-		if ids[t.ID] {
-			current[t.ID] = t
-		}
-	}
+	current := undoCurrent(plan, slices.Concat(active, closed))
 	every, err := tk.taskUndoBackIDs(plan, current)
 	if err != nil {
 		return nil, err
@@ -1199,7 +1208,8 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 			tw.Back = append(tw.Back, u.Title().String())
 		}
 	}
-	tw.Active, tw.Closed = tasklogic.WithoutIDs(active, put), tasklogic.WithoutIDs(closed, put)
+	undone := func(t *access.Task) bool { return put[t.ID] && t.Owner == current[t.ID].Owner }
+	tw.Active, tw.Closed = slices.DeleteFunc(active, undone), slices.DeleteFunc(closed, undone)
 	for _, u := range plan {
 		if put[u.ID] && u.To != nil {
 			if t := u.To.Clone(); t.IsOpen() {
