@@ -442,6 +442,7 @@ On the Admin page's **Users** tab, click **Invite user**, type a user name, pick
 Copy the link and send it any way you like: Zonewiki doesn't mail it, and shows it only once.
 A link made while you have Zonewiki open at `localhost` works on that computer only, and a line beside it says so.
 To send one to someone else, [open Zonewiki to other devices](self-hosting.md#reaching-it-from-other-devices) first, then make it at the address they use.
+If the line is there although you opened Zonewiki at that address, tell Zonewiki the address: set `base-url` ([The settings people change most](self-hosting.md#the-settings-people-change-most)), and make the link again.
 
 The link works once, within 7 days.
 It opens a page that greets them by name and asks for a password twice; **Join** makes the account and signs them in.
