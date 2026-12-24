@@ -1380,129 +1380,41 @@ var peopleWikiOnly = map[string][]string{
 }
 
 // peopleForAnyone: the exported names of package people that any package
-// may use, "Type.Method" or a name at the top, each with why it doesn't
-// decide who is in what past the wiki.
-var peopleForAnyone = map[string]string{
-	// The types: naming one decides nothing; what answers is a method or function listed.
-	"Settings":     "the settings' type, which the wiki aliases; who is in what is asked of it through the methods listed",
-	"User":         "one user's account as the file sets it",
-	"Space":        "a space's file as read; reading one is wiki-only (ReadSpace, ParseSpace, ReadPrivateSpace)",
-	"SpaceEntry":   "one written entry of a space's file: a word, not an answer to who is in it",
-	"SpaceRole":    "what an entry's word says (reads, writes, owns), not who has it",
-	"MemberList":   "the type of a place's list; its methods and ListOf are wiki-only",
-	"MemberEntry":  "the type of a list's entry; its methods are wiki-only",
-	"Membership":   "the type of how one is in a place; its values and methods are wiki-only",
-	"PeopleOf":     "the type of a place's people; its methods and PeopleWhere are wiki-only",
-	"SpaceEdit":    "a change of a space's file as written, with its log line",
-	"SpaceLogLine": "a line of the spaces' log as written",
-	// What a word or a file says, with no settings asked.
-	"SpaceEntry.String":   "an entry written back as its word",
-	"SpaceRole.String":    "a role's word",
-	"SpaceLogLine.Diff":   "the entries added and removed between two written lists",
-	"SpaceReads":          "the role word reads",
-	"SpaceWrites":         "the role word writes",
-	"SpaceOwns":           "the role word owns",
-	"ParseSpaceEntry":     "a word read as an entry, no settings asked",
-	"MainFirstList":       "the main space's first list as written, a fresh copy each call",
-	"SpaceKeys":           "the keys a space's file may set",
-	"SpaceFileName":       "a space's file as a message names it",
-	"SpaceFilesDir":       "the folder of the spaces' files",
-	"SpacesLogName":       "the spaces' log's file name",
-	"ListSpaceFiles":      "the names in the folder of the spaces' files, none read",
-	"SpaceFileEmpty":      "whether a file on disk is empty",
-	"SpaceTitleBad":       "whether a title is a title",
-	"DefaultTitle":        "the title a space has where its file sets none",
-	"MainSpaceTitle":      "the main space's title where its file sets none",
-	"EndedPrivate":        "a word of a space's file",
-	"EndedErased":         "a word of a space's file",
-	"SpaceRepoKey":        "a key of a space's file",
-	"SpacesChange":        "which spaces' files changed between two books, for the log; who is in them is not asked",
-	"MsgSpaceEntryBad":    "a message's catalog entry",
-	"MsgSpaceEntryTwice":  "a message's catalog entry",
-	"MsgSpaceFileBroken":  "a message's catalog entry",
-	"MsgSpaceFileEmpty":   "a message's catalog entry",
-	"MsgSpaceNoFile":      "a message's catalog entry",
-	"MsgGroupNameInvalid": "a message's catalog entry",
-	"MsgGroupNameRule":    "a message's catalog entry",
-	// Groups: who is in a group (not a place) is held by TestMembershipIsAskedInOnePlace where it says so.
-	"Settings.MemberOf":      "who is in a group; its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.GroupsOf":      "a user's groups; its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.GroupMembers":  "a group's members; its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.DirectMembers": "the names a group's line writes; its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.OwnerOf":       "who owns a group (says who is in it); its uses are counted by TestMembershipIsAskedInOnePlace",
-	"Settings.Groups":        "the groups' names, as zonewiki group list prints them",
-	"Settings.IsAdmin":       "the user's role is admin: the settings' own word, which the web asks for its admin pages",
-	"Settings.HasAdmin":      "the settings have an admin at all",
-	"KeepsAdmin":             "a change of the settings leaves an admin",
-	"ParseGroups":            "the groups a value names, no settings asked",
-	"ParseNames":             "the users a value names, no settings asked",
-	"GroupNameKept":          "a name no group may have",
-	"GroupNameWhy":           "why a word is no group's name",
-	"NoGroupsName":           "a word means no groups",
-	"NoGroupsWord":           "the word for no groups",
-	// Accounts, sign-in and tasks' assignees: about one user, not who is in a place.
-	"Settings.AuthOn":          "sign-in is on",
-	"Settings.Names":           "a key is a place the settings have (a space, a user's private space or folder): that it exists, not who is in it; what a commit message's word is judged by on both sides",
-	"Settings.Authenticate":    "a login checked against its user's password",
-	"Settings.UserByEmail":     "the account a confirmed mail address names, at the login and sign-up",
-	"Settings.SharedAccount":   "an account is shared (no password change)",
-	"Settings.Assignable":      "a task may be given to the name",
-	"Settings.NotAssignable":   "why a task may not be given to the name",
-	"Settings.AssignableUsers": "the names a task may be given to, the task form's list",
-	"Settings.CanBeTold":       "an account can be told (not disabled or pending)",
-	"Settings.MailChoices":     "the mails a user may choose",
-	"Settings.MayViewerDigest": "a viewer may get the digest",
-	"Settings.UploadLimit":     "the largest upload",
-	"Settings.LoadsFrom":       "a host pages may load from",
-	"RoleAdmin":                "a role's word",
-	"RoleEditor":               "a role's word",
-	"RoleViewer":               "a role's word",
-	"Roles":                    "the roles in the users' page's order",
-	"WithArticle":              "a role with its article",
-	"ReservedNameMsg":          "why a name can't be a user's",
-	"NewUserNameRefused":       "whether a new user may be called so",
-	"UserNameKept":             "a name no new user may have",
-	"VisitorAuthor":            "who a visitor's commits are by",
-	"ValidEmail":               "an address is one",
-	"SameEmail":                "two addresses are one, as every comparison of them has it",
-	"FileEmailOwner":           "the user of a settings file whose confirmed address one is, for the doors that write one",
-	"NonASCIIEmailLines":       "the start's warnings of addresses from before the ASCII rule, by user name",
-	"MailKinds":                "the kinds of mail",
-	"EditorVisual":             "an editor's name",
-	"EditorMarkdown":           "an editor's name",
-	"EditorChoice":             "a value that names an editor, or none",
+// may use, "Type.Method" or a name at the top, by why they don't decide who
+// is in what past the wiki.
+var peopleForAnyone = []string{
+	// The types: naming one decides nothing; what answers is a method or function
+	// listed. Reading a space's file (ReadSpace, ParseSpace, ReadPrivateSpace),
+	// and the methods of a list, an entry, a membership and a place's people, are
+	// wiki-only.
+	"Settings", "User", "Space", "SpaceEntry", "SpaceRole", "MemberList", "MemberEntry", "Membership", "PeopleOf", "SpaceEdit", "SpaceLogLine",
+	// What a word or a file says, with no settings asked. SpacesChange says which
+	// spaces' files changed between two books, for the log, not who is in them.
+	"SpaceEntry.String", "SpaceRole.String", "SpaceLogLine.Diff", "SpaceReads", "SpaceWrites", "SpaceOwns", "ParseSpaceEntry", "MainFirstList",
+	"SpaceKeys", "SpaceFileName", "SpaceFilesDir", "SpacesLogName", "ListSpaceFiles", "SpaceFileEmpty", "SpaceTitleBad", "DefaultTitle",
+	"MainSpaceTitle", "EndedPrivate", "EndedErased", "SpaceRepoKey", "SpacesChange", "MsgSpaceEntryBad", "MsgSpaceEntryTwice", "MsgSpaceFileBroken",
+	"MsgSpaceFileEmpty", "MsgSpaceNoFile", "MsgGroupNameInvalid", "MsgGroupNameRule",
+	// Groups: who is in a group (not a place) is held by
+	// TestMembershipIsAskedInOnePlace where it says so. KeepsAdmin, IsAdmin and
+	// HasAdmin say the role admin; the rest say what a word is.
+	"Settings.MemberOf", "Settings.GroupsOf", "Settings.GroupMembers", "Settings.DirectMembers", "Settings.OwnerOf", "Settings.Groups",
+	"Settings.IsAdmin", "Settings.HasAdmin", "KeepsAdmin", "ParseGroups", "ParseNames", "GroupNameKept", "GroupNameWhy", "NoGroupsName", "NoGroupsWord",
+	// Accounts, sign-in and tasks' assignees: about one user, not who is in a
+	// place. Settings.Names says that a key is a place the settings have, not who
+	// is in it.
+	"Settings.AuthOn", "Settings.Names", "Settings.Authenticate", "Settings.UserByEmail", "Settings.SharedAccount", "Settings.Assignable",
+	"Settings.NotAssignable", "Settings.AssignableUsers", "Settings.CanBeTold", "Settings.MailChoices", "Settings.MayViewerDigest",
+	"Settings.UploadLimit", "Settings.LoadsFrom", "RoleAdmin", "RoleEditor", "RoleViewer", "Roles", "WithArticle", "ReservedNameMsg",
+	"NewUserNameRefused", "UserNameKept", "VisitorAuthor", "ValidEmail", "SameEmail", "FileEmailOwner", "NonASCIIEmailLines", "MailKinds",
+	"EditorVisual", "EditorMarkdown", "EditorChoice",
 	// Passwords and tokens: hashing and comparing, no settings asked.
-	"PasswordStamp": "what a session or a link keeps of a password's hash",
-	"AskPassword":   "a password asked on the terminal",
-	"EchoOff":       "the terminal's echo off",
-	"CheckPassword": "a password against its hash",
-	"HashPassword":  "a password's hash",
-	"PasswordMin":   "the shortest password",
-	"KeysDerived":   "a count of key derivations, for the tests",
-	"SameSecret":    "two secrets compared in constant time",
-	"HashToken":     "a token's hash",
-	"TokenMatches":  "a token against the one kept",
-	"TokenKey":      "an MCP token's settings key",
-	// The settings file itself.
-	"LoadSettings":          "the settings a file makes, not yet in effect; the wiki puts them in effect",
-	"ParseConfig":           "the settings file's text read",
-	"ReadConfigFile":        "the settings file read",
-	"ConfigName":            "the settings file's name",
-	"StateDirName":          "Zonewiki's own folder's name",
-	"ConfigKeys":            "the keys the settings file may set",
-	"KnownKey":              "a key is one of them",
-	"SettingsKeys":          "the settings file's keys for its parser",
-	"HostKeys":              "the keys that say where a wiki runs",
-	"HostName":              "a Host header's name",
-	"UsersOnlyKeys":         "the keys an import with --users-only takes",
-	"WikisOwnKeys":          "the wiki's own login and tokens",
-	"Truthy":                "a value says yes",
-	"ParseSize":             "a size as written",
-	"LoadZone":              "a timezone by its name",
-	"ReloadEvery":           "how often the settings are read again",
-	"WarnReadable":          "a file is readable by others",
-	"SettingsChange":        "what a change of the settings changed, for the log",
-	"peopleChange.MovesAny": "whether a change moves anyone; its value comes from NewPeopleChange alone, which is wiki-only",
+	"PasswordStamp", "AskPassword", "EchoOff", "CheckPassword", "HashPassword", "PasswordMin", "KeysDerived", "SameSecret", "HashToken", "TokenMatches",
+	"TokenKey",
+	// The settings file itself. LoadSettings makes settings not yet in effect: the
+	// wiki puts them there. peopleChange.MovesAny's value comes from
+	// NewPeopleChange alone, which is wiki-only.
+	"LoadSettings", "ParseConfig", "ReadConfigFile", "ConfigName", "StateDirName", "ConfigKeys", "KnownKey", "SettingsKeys", "HostKeys", "HostName",
+	"UsersOnlyKeys", "WikisOwnKeys", "Truthy", "ParseSize", "LoadZone", "ReloadEvery", "WarnReadable", "SettingsChange", "peopleChange.MovesAny",
 }
 
 // TestOnlyTheWikiAsksWhoIsInWhat: the names of peopleWikiOnly are used in
@@ -1532,7 +1444,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 			only[obj], listed[key] = key, true
 		}
 	}
-	for key := range peopleForAnyone {
+	for _, key := range peopleForAnyone {
 		if obj := lookup(key); obj == nil {
 			t.Errorf("peopleForAnyone names %s, which package people doesn't have or doesn't export: take it out, or name what it is now.", key)
 		} else if listed[key] {
@@ -1540,7 +1452,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		}
 	}
 	for _, key := range peopleExported(s.people) {
-		if _, anyone := peopleForAnyone[key]; !anyone && !listed[key] {
+		if !slices.Contains(peopleForAnyone, key) && !listed[key] {
 			t.Errorf("package people exports %s, which is on neither peopleWikiOnly nor peopleForAnyone: decide whether it answers who is in what "+
 				"(then only the wiki may use it) or not (then say why on peopleForAnyone).", key)
 		}
@@ -2641,112 +2553,65 @@ var reachedThroughLayer = []struct {
 	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
 }
 
-// layerMembersToday: today's uses of those members outside, keyed
-// "<folder from go/> <Type>.<member>": by package, not by function and count
-// as holdTo's lists are, since the question is whether a package may touch
+// layerMembersToday: today's uses of those members outside, by the folder
+// from go/, "<Type>.<member>": by package, not by function and count as
+// holdTo's lists are, since the question is whether a package may touch
 // the member at all, and a handler split in two shouldn't move an entry.
-// An entry whose uses are gone fails. A new entry comes only with its reason
-// beside it, for a member that gives no access (a stamp, a fact of git),
+// An entry whose uses are gone fails. A new entry comes only under a reason
+// that holds for it, for a member that gives no access (a stamp, a fact of git),
 // in place of what the package did itself before.
 // Today's are what the doors used of the wiki before the store was a
 // package of its own (3.3-M1): the settings, the clock, git, the usage, a
 // request's bookkeeping. None of the names exported for the move (GitBlob,
 // HistoryOf, ReloadMu …) is among them.
-var layerMembersToday = map[string]bool{
-	". Store.BuildOf":                              true,
-	". Store.Cfg":                                  true,
-	". Store.ConfigPath":                           true,
-	". Store.Current":                              true,
-	". Store.DropFormatTemps":                      true, // the format takes away its guard's cut-off writes before it looks at the files, as the start does: no page, no access
-	". Store.InitFolder":                           true, // eval --sample makes its own copy of a folder a wiki, as --init does: no wiki of anyone's, no access
-	". Store.LoadConfig":                           true,
-	". Store.LoadWiki":                             true,
-	". Store.OwnerError":                           true, // export and import check the folder's owner as the start does (WikiFolderError)
-	". Store.TakeFolder":                           true, // export and import take the wiki's folder as the start does (design-6e section 3): the layout its files say, a check, no access
-	". Store.StartStores":                          true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
-	". Store.ListedRepos":                          true, // export holds its copy against the spaces the settings list and the list of repositories made: keys, no access
-	". Store.SpaceUnderway":                        true, // export refuses while a space is halfway through a move or a deletion: a yes or no, no access
-	". Store.OpenSequences":                        true, // export refuses while a move of pages between spaces is halfway: said by its id to who runs the command on the host, no access
-	". Store.GitSetup":                             true, // the export's tests run a wiki beside it, its repositories set up as the start does: tests only, no access
-	". Store.FinishSequences":                      true, // the export's tests finish a stopped move as the start does: tests only, no access
-	". Store.OtherStoreError":                      true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
-	". Store.KeptWhole":                            true, // format, adopt and export are the git store's, and refuse where one store keeps the wiki whole: a yes or no of the build, no access
-	". Store.Repositories":                         true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
-	". Store.NoRepository":                         true, // export refuses a store without its repository, by the store's own rule: a check, no access
-	". Store.StartKind":                            true,
-	". Store.StartFolder":                          true, // the user commands' tests make their folder a new wiki as the start makes it (startWikiFolder): tests only, folders, no access
-	". Store.LockSettings":                         true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
-	". Store.LockSettingsForFormat":                true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
-	". Store.ShareSettings":                        true, // zonewiki user invite, reset and remove write the links, the removed users' names and the grants under the settings lock, shared, so they wait for a format and refuse one cut off (userCommand.shareSettings): a lock, no access
-	". Store.FormatHeld":                           true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
-	". Store.RootRepoError":                        true, // the settings' and spaces' commands refuse a folder with a .git at its root, as the start does (takeFolder): a refusal, no access
-	". Store.Importing":                            true, // the import says it starts over where one didn't finish (TakeFolder); no access given
-	". Store.UnfinishedImport":                     true, // adopt and the format refuse a folder an import didn't finish in, as the start does; no access given
-	". Store.FormatRefusal":                        true, // the commands refuse, at TakeFolder and under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn, refuseFormatNotServed): a refusal, no access
-	". Store.Settings":                             true,
-	". Store.SettingsError":                        true,
-	". Store.StartSettings":                        true,
-	". Store.StartUsage":                           true,
-	". Store.StatePath":                            true,
-	"internal/mcp Store.Cfg":                       true,
-	"internal/mcp Store.CountUsage":                true,
-	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
-	"internal/mcp Store.Settings":                  true,
-	"internal/mcp Store.StoreAsks":                 true, // the page list's test counts how often the stores are asked: a number, no access given
-	"internal/mcp Store.TakeFolder":                true, // its tests alone: a wiki whose stores aren't read yet, which answers no page (TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask); no access given
-	"internal/mcp Store.UsageActive":               true,
-	"internal/mcp Store.Zone":                      true,
-	"internal/web Store.Cfg":                       true,
-	"internal/web Store.CheckRoom":                 true,
-	"internal/web Store.Clock":                     true,
-	"internal/web Store.CountUsage":                true,
-	"internal/web Store.Current":                   true,
-	"internal/web Store.FlushUsage":                true,
-	"internal/web Store.FlushUsageSoon":            true,
-	"internal/web Store.GitSetup":                  true,
-	"internal/web Store.LastLook":                  true, // a stamp, set by tests alone: whether the next request looks at the settings file again; no access
-	"internal/web Store.LoadUsage":                 true,
-	"internal/web Store.LoadWiki":                  true,
-	"internal/web Store.NeedsEmail":                true,
-	"internal/web Store.Now":                       true,
-	"internal/web Store.Packing":                   true,
-	"internal/web Store.RelativeTime":              true,
-	"internal/web Store.SendMail":                  true,
-	"internal/web Store.Settings":                  true,
-	"internal/web Store.SettingsError":             true,
-	"internal/web Store.StatePath":                 true,
-	"internal/web Store.StoreAsks":                 true, // the page list's test counts how often the stores are asked: a number, no access given
-	"internal/web Store.TakeFolder":                true, // a test alone takes the folder anew, so that no part of the wiki can be told: no access given
-	"internal/web Store.UsageActive":               true,
-	"internal/web Store.UsageFirstDay":             true,
-	"internal/web Store.UsageStats":                true,
-	"internal/web Store.WarnRequireEmailIdle":      true,
-	"internal/web Store.WikiRel":                   true,
-	"internal/web Store.Zone":                      true,
-	"internal/store/storetest Store.Cfg":           true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/store/storetest Store.GitSetup":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/store/storetest Store.KeptWhole":     true, // storetest.KeptWhole: which store the tests run on, a yes or no of the build; tests only, no access given
-	"internal/store/storetest Store.Repositories":  true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/store/storetest Store.Settings":      true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/store/storetest Store.ShareSettings": true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/store/storetest Store.StartFolder":   true, // storetest's own tests: a fresh folder made a new wiki as a start makes it; no access given
-	"internal/store/storetest Store.StartStores":   true, // storetest.GitOn: a test's wiki turned to what a start with git makes of it; tests only, no access given
-	"internal/wiki/wikitest Store.Cfg":             true,
-	"internal/wiki/wikitest Store.Clock":           true,
-	"internal/wiki/wikitest Store.ConfigPath":      true,
-	"internal/wiki/wikitest Store.GitSetup":        true,
-	"internal/wiki/wikitest Store.PagesByHand":     true, // New, ImportOpWiki: a test's pages put in the store as a hand puts them, after the start it made; tests only, no access given (TestNamedOnlyWhereListed)
-	"internal/wiki/wikitest Store.Land":            true,
-	"internal/wiki/wikitest Store.ReloadMu":        true, // SetupReloadRace: holds a reload back while a test changes the settings file; tests only, no access given
-	"internal/wiki/wikitest Store.Settings":        true,
-	"internal/wiki/wikitest Store.SplitStores":     true, // OnStores: a test's wiki on sibling stores, a door's test too; tests only (TestNamedOnlyWhereListed)
-	"internal/wiki/wikitest Store.StartFolder":     true, // New: a fresh folder made a new wiki as a start makes it; no access given
-	"internal/wiki/wikitest Store.StartSettings":   true, // ProbeWiki: its settings put in effect as a start does; no access given
-	"internal/wiki/wikitest Store.StartStores":     true, // New, WithUsers, ProbeWiki: the stores read by the settings, as a start reads them; no access given
-	"internal/wiki/wikitest Store.StatePath":       true, // WithRedirects: the redirect table put in a test's .zone as the format writes it; tests only, no access given
-	"internal/wiki/wikitest Store.Steps":           true, // AtCommitOf: a test's hand edit at a commit step, no access given
-	"internal/wiki/wikitest Store.Routed":          true, // ProbeWiki: fails its test on a store asked of a name its asker doesn't see; no access given
-	"internal/wiki/wikitest Store.TakeFolder":      true, // ProbeWiki: the wiki's folder taken as a start of format 4 takes it; no access given
+var layerMembersToday = map[string][]string{
+	".": {
+		// The settings, the clock and the usage, as before the store was a package.
+		"Store.BuildOf", "Store.Cfg", "Store.ConfigPath", "Store.Current", "Store.LoadConfig", "Store.LoadWiki", "Store.Settings", "Store.SettingsError",
+		"Store.StartKind", "Store.StartSettings", "Store.StartUsage", "Store.StatePath",
+		// A folder taken, or made a wiki, as the start does it, by who runs the
+		// command on the host.
+		"Store.InitFolder", "Store.StartFolder", "Store.StartStores", "Store.TakeFolder",
+		// Whether a command may go on: a yes, a no or a refusal, no page.
+		"Store.FormatHeld", "Store.FormatRefusal", "Store.Importing", "Store.KeptWhole", "Store.ListedRepos", "Store.NoRepository", "Store.OpenSequences",
+		"Store.OtherStoreError", "Store.OwnerError", "Store.RootRepoError", "Store.SpaceUnderway", "Store.UnfinishedImport",
+		// The settings lock, the format's cut-off writes, and the repositories'
+		// folders, which export clones.
+		"Store.DropFormatTemps", "Store.LockSettings", "Store.LockSettingsForFormat", "Store.Repositories", "Store.ShareSettings",
+		// The export's tests alone.
+		"Store.FinishSequences", "Store.GitSetup",
+	},
+	"internal/mcp": {
+		// The settings, the clock and the usage.
+		"Store.Cfg", "Store.CountUsage", "Store.Settings", "Store.UsageActive", "Store.Zone",
+		// Its tests alone. StoreAsks is how often the stores were asked, a number.
+		"Store.Routed", "Store.StoreAsks", "Store.TakeFolder",
+	},
+	"internal/web": {
+		// The settings, the clock, git's upkeep, the usage, the mail, a request's
+		// bookkeeping. LastLook is a stamp its tests set.
+		"Store.CheckRoom", "Store.Cfg", "Store.Clock", "Store.CountUsage", "Store.Current", "Store.FlushUsage", "Store.FlushUsageSoon", "Store.GitSetup",
+		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendMail",
+		"Store.Settings", "Store.SettingsError", "Store.StatePath", "Store.UsageActive", "Store.UsageFirstDay", "Store.UsageStats",
+		"Store.WarnRequireEmailIdle", "Store.WikiRel", "Store.Zone",
+		// Its tests alone: how often the stores were asked, a number, and the
+		// folder taken anew, so that no part of the wiki can be told.
+		"Store.StoreAsks", "Store.TakeFolder",
+	},
+	"internal/store/storetest": {
+		// A test's wiki turned to what a start makes of it (GitOn), and which store
+		// the tests run on (KeptWhole).
+		"Store.Cfg", "Store.GitSetup", "Store.KeptWhole", "Store.Repositories", "Store.Settings", "Store.ShareSettings", "Store.StartFolder",
+		"Store.StartStores",
+	},
+	"internal/wiki/wikitest": {
+		// A test's wiki made, started, split, probed and changed under it, as a
+		// start, a hand or a format does. Tests only: PagesByHand and SplitStores
+		// are named nowhere else (namedOnly).
+		"Store.Cfg", "Store.Clock", "Store.ConfigPath", "Store.GitSetup", "Store.Land", "Store.PagesByHand", "Store.ReloadMu", "Store.Routed",
+		"Store.Settings", "Store.SplitStores", "Store.StartFolder", "Store.StartSettings", "Store.StartStores", "Store.StatePath", "Store.Steps",
+		"Store.TakeFolder",
+	},
 }
 
 // TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer
@@ -2805,16 +2670,18 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 		t.Fatal("no selection was found in the packages checked: the guard would pass whatever the source says")
 	}
 	for _, key := range slices.Sorted(maps.Keys(found)) {
-		if !layerMembersToday[key] {
+		if dir, member, _ := strings.Cut(key, " "); !slices.Contains(layerMembersToday[dir], member) {
 			slices.Sort(found[key])
 			t.Errorf("%s: selected outside its layer (%s), and not among today's uses (layerMembersToday).\n"+
-				"Call the wiki's operation that checks who may instead; if the use is deliberate and gives no access, add %q to the list with its reason beside it.",
+				"Call the wiki's operation that checks who may instead; if the use is deliberate and gives no access, add %q to the list under its reason.",
 				key, strings.Join(found[key], ", "), key)
 		}
 	}
-	for key := range layerMembersToday {
-		if found[key] == nil {
-			t.Errorf("%s: listed in layerMembersToday, and the source no longer selects it there: take the entry out.", key)
+	for dir, today := range layerMembersToday {
+		for _, member := range today {
+			if found[dir+" "+member] == nil {
+				t.Errorf("%s %s: listed in layerMembersToday, and the source no longer selects it there: take the entry out.", dir, member)
+			}
 		}
 	}
 }
