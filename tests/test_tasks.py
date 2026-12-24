@@ -2039,6 +2039,7 @@ class TestNotes:
         assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": "x"}).status_code == 400
         for key in (None, 1, ["a"]):   # no key a view was given: never "by its place"
             assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": 0, "key": key}).status_code == 400
+        assert self._toggle(client, "nope", 0).status_code == 404
 
     def test_toggle_check_by_the_keys_render_notes_gives(self, client):
         # A [[task:…]] chip's own checkbox is none of the notes'.
@@ -2055,7 +2056,6 @@ class TestNotes:
         now = "- [ ] milk\n" + text
         client.put(f"/api/tasks/{tid}", json={"description": now})
         assert tick(1).status_code == 409 and tick(0).get_json()["description"].count("[x]") == 1
-        assert self._toggle(client, "nope", 0).status_code == 404
 
 
 class TestTasksChanged:

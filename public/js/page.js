@@ -199,10 +199,10 @@ async function tickOnPage(cb, idx) {
 }
 
 // Saves the page's checkbox idx as `on`. Saves are chained, so an undo can
-// never overtake the tick it reverts. Each sends its line's key, as this view
-// has it: on a page changed since, the server finds the item by its line.
-// Answers why it wasn't saved, '' where it was ('changed': the line isn't
-// there once; a 409 for another reason says its own, as reloading wouldn't
+// never overtake the tick it reverts. Each sends its box's key, as this view
+// has it: on a page changed since, the server finds the item by it.
+// Answers why it wasn't saved, '' where it was ('changed': no item has the
+// key; a 409 for another reason says its own, as reloading wouldn't
 // help).
 /** @type {Promise<string|void>} */
 let checkboxQueue = Promise.resolve();

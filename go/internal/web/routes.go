@@ -875,7 +875,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 func noteKeys(texts []string) [][]string {
 	keys := make([][]string, len(texts))
 	for i, text := range texts {
-		keys[i] = append([]string{}, render.TaskLineKeys(text, false, oplog.Logf)...)
+		keys[i] = render.TaskLineKeys(text, false, oplog.Logf)
 	}
 	return keys
 }
