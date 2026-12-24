@@ -81,7 +81,7 @@ class AskedWiki:
 
 
 @contextmanager
-def _served(new_wiki, path):
+def served(new_wiki, path):
     """new_wiki's AskedWiki, made at path, on a server of its own."""
     with pytest.MonkeyPatch.context() as patch, GoClient(path.with_suffix(".log")) as client:
         fresh_wiki(patch, path)
@@ -134,7 +134,7 @@ def ask_all(probes, new_wiki, tmp_path, probe_one, may_change=False):
     while probes:
         wikis += 1
         try:
-            with _served(new_wiki, tmp_path / f"wiki{wikis}") as at:
+            with served(new_wiki, tmp_path / f"wiki{wikis}") as at:
                 ask_until_changed(at)
         except FAILURES as e:
             noted(f"wiki {wikis}, with {len(probes)} probes not asked", e)

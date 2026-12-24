@@ -11,10 +11,11 @@ import time
 import pytest
 
 from tests import layout
+from tests.asked import FAILURES, served, wiki_files
 from tests.conftest import HOST
 from tests.goserver import GoClient
-from tests.test_places import (MCP_READS, JOURNAL, MCP_WRITES, PRIVATE_SPACE_PLACE as PLACE, READS, WRITES,
-                               _answer, _in_journal_routes, _in_journal_tools, asked_wiki, sign_in, wiki_files)
+from tests.test_places import (MCP_READS, JOURNAL, MCP_WRITES, PRIVATE_SPACE_PLACE as PLACE, PlaceWiki, READS, WRITES,
+                               _answer, _in_journal_routes, _in_journal_tools, sign_in, start_with)
 
 # Besides the probes of tests/test_places.py, Move folder… on the space's own
 # folder, which alice may move and bob is refused as any space's top.
@@ -26,6 +27,14 @@ TOOLS = _in_journal_tools(MCP_READS) + _in_journal_tools(MCP_WRITES)
 OWN_WRITES = [(tool, args) for tool, args in TOOLS if tool == "upload_file" and "/../" in args["filename"]]
 SPACE_FILE = layout.private_space_file("alice", "journal")
 RELOAD = 1.1   # Zonewiki looks at the spaces' files once a second (ReloadEvery): nothing bob asks can tell when
+
+
+def _bobs_wiki(path, web):
+    """The wiki with alice's private space, its probes asked as bob, routes'
+    (web) or tools', and with a note of bob's own, which some of them file
+    into the space."""
+    return served(lambda client, path, patch: PlaceWiki(
+        PLACE, "bob", client, start_with(PLACE, client, path, patch), web, note=True), path)
 
 
 def _said(at, probe):
@@ -42,7 +51,7 @@ def _ask_each(at, probes, times, failed):
     for name, probe in probes.items():
         try:
             said[name] = [_said(at, probe) for _ in range(times)]
-        except Exception as e:
+        except FAILURES as e:
             failed.append(f"{name}: {type(e).__name__}: {str(e)[:2000]}")
         if (now := wiki_files(at.wiki)) != files:
             failed.append(f"{name}: changed {sorted(f for f in {*now, *files} if now.get(f) != files.get(f))}")
@@ -57,21 +66,20 @@ def _opens(at, who, path):
     return client.get(path, headers=HOST).status_code
 
 
-@pytest.mark.parametrize(("table", "probes"), [pytest.param("writes", ROUTES, id="routes"),
-                                               pytest.param("mcp_writes", [p for p in TOOLS if p not in OWN_WRITES], id="tools")])
-def test_another_users_private_space_answers_as_a_folder_without_its_file(tmp_path, table, probes):
+@pytest.mark.parametrize(("web", "probes"), [pytest.param(True, ROUTES, id="routes"),
+                                             pytest.param(False, [p for p in TOOLS if p not in OWN_WRITES], id="tools")])
+def test_another_users_private_space_answers_as_a_folder_without_its_file(tmp_path, web, probes):
     """Every probe asked twice with the file, then, after one wait, all
-    again without it. Each that fails is named. The tables are those with
-    bob's own note, which some probes file into the space."""
+    again without it. Each that fails is named."""
     failed, probes = [], {f"{' '.join(map(str, probe[:-1]))} {i}": probe for i, probe in enumerate(probes)}
-    with asked_wiki(PLACE, "bob", table, tmp_path / "wiki") as at:
+    with _bobs_wiki(tmp_path / "wiki", web) as at:
         there = _ask_each(at, probes, 2, failed)
         seen = [_opens(at, "alice", f"/page/{PLACE.diary}")]
         (at.wiki / SPACE_FILE).unlink()
         time.sleep(RELOAD)
         gone = _ask_each(at, probes, 1, failed)
         seen.append(_opens(at, "alice", f"/page/{PLACE.diary}"))
-        if table == "writes":   # with the cookies the routes were asked with
+        if web:   # with the cookies the routes were asked with
             seen.append(at.open("GET", "/tasks", {}).status_code)
     for name in [name for name in probes if name in there and name in gone]:
         first, again, without = *there[name], *gone[name]
@@ -86,9 +94,9 @@ def test_another_users_private_space_answers_as_a_folder_without_its_file(tmp_pa
 @pytest.mark.parametrize(("tool", "args"), OWN_WRITES)
 def test_a_write_of_bobs_own_goes_through_and_leaves_hers(tmp_path, tool, args):
     """Why OWN_WRITES are not asked above: the answer changes when asked again."""
-    with asked_wiki(PLACE, "bob", "mcp_reads", tmp_path / "wiki") as at:
+    with _bobs_wiki(tmp_path / "wiki", web=False) as at:
         assert _said(at, (tool, args)) != _said(at, (tool, args))
-        assert wiki_files(at.wiki) != at.files and PLACE.kept(at.wiki) == at.kept
+        assert wiki_files(at.wiki) != at.files and at.kept() == at.kept_first
 
 
 # What lists alice's pages: each of her journal's pages (diary, the deleted

@@ -39,7 +39,7 @@ def ask(tmp_path, monkeypatch):
     @contextmanager
     def served(new_wiki, path):
         yield new_wiki(path)
-    monkeypatch.setattr(asked, "_served", served)
+    monkeypatch.setattr(asked, "served", served)
 
     def run(*probes, wikis=9, **how):
         asked_of = []
