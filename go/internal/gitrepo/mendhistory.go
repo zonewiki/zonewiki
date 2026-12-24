@@ -107,7 +107,7 @@ func (m *historyMend) cantTell(err error) string {
 		risk = ": saves there may not be committed"
 	}
 	_, id := HeadID(m.path())
-	if _, gone := os.Lstat(m.path(m.ref)); gone == nil && id == "" && m.ref != "" { // git can't write over a torn one
+	if _, err := os.ReadFile(m.path(m.ref)); err == nil && id == "" { // git can't write over a torn one
 		move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
 	}
 	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; "+

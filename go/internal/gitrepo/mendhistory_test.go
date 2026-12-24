@@ -850,6 +850,22 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 	}
 }
 
+// Only a branch file that was read and is torn is to be moved away: not a
+// folder, which holds other branches, nor one that can't be read.
+func TestMendHistoryMovesNoOtherBranchAway(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	folder := whole.copied(t)
+	folder.git("branch", "sub/x")
+	folder.put("HEAD", "ref: refs/heads/sub\n")
+	unread := whole.copied(t)
+	unread.unread(unread.ref())
+	for words, h := range map[string]*mendHist{"is no file": folder, "permission denied": unread} {
+		if said := h.cantTell(words); strings.Contains(said, "mv ") {
+			t.Errorf("it says to move the file away: %s", said)
+		}
+	}
+}
+
 // How many commits were given up is said, and where their ids are.
 func TestMendHistorySaysWhatItGaveUp(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
