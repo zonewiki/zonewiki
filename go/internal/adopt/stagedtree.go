@@ -1,7 +1,6 @@
 // The checks of adopt's A5 on the staged repository's head (design-8
 // 4.2) that read its listing and its .gitattributes: git lists and reads
-// (store.StagedRepo), these judge. The walk of the checkout (walk.go)
-// saw only what was checked out; these see the history's head.
+// (store.StagedRepo), these judge.
 
 package adopt
 

@@ -16,12 +16,15 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
 // adoptStageSnapshot: every entry of dir, .git's too, with its kind,
-// mode, size, mtime, link count and bytes: what a run must leave as it was.
+// mode, size, mtime, change time, link count and bytes: what a run must
+// leave as it was. A file linked elsewhere and the link removed again, as a
+// stage's is before a run ends, shows in its change time alone.
 func adoptStageSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	snap := map[string]string{}
@@ -33,7 +36,8 @@ func adoptStageSnapshot(t *testing.T, dir string) map[string]string {
 		if err != nil {
 			return err
 		}
-		entry := fmt.Sprintf("%v %d %d", fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+		changed, _, _ := storage.FileStampNumbers(fi)
+		entry := fmt.Sprintf("%v %d %d %d", fi.Mode(), fi.Size(), fi.ModTime().UnixNano(), changed)
 		if fi.Mode().IsRegular() {
 			entry += fmt.Sprintf(" %d links", fi.Sys().(*syscall.Stat_t).Nlink)
 			b, err := os.ReadFile(p)

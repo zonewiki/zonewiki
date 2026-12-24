@@ -21,12 +21,10 @@ import (
 )
 
 // The system's answers Check asks, which a test replaces to see a system
-// that can't answer (ErrUnsupported) or a file that is another user's.
+// that can't answer (ErrUnsupported).
 var (
 	freeBytes = store.FreeBytes
 	sameMount = store.SameMount
-	canWrite  = store.CanWrite
-	euid      = os.Geteuid
 )
 
 // unsupported: what a row says where the system can't answer it.
@@ -67,27 +65,6 @@ func Check(root, place, dir string) (Found, reformat.Refused) {
 		return Found{}, c.refused
 	}
 	return Found{Branch: c.branch, Head: c.headID, ObjectBytes: objects}, nil
-}
-
-// HeadStill: nil where the folder dir's HEAD still names branch and the
-// branch's ref (its file, else its packed-refs line) still says head;
-// else the head row's refusal, also when neither can be read (A8).
-func HeadStill(dir, branch, head string) error {
-	now, err := headBranch(dir)
-	if err != nil {
-		return err
-	}
-	if now != branch {
-		return reformat.Refusal{Word: "head", Text: fmt.Sprintf(".git/HEAD names the branch %s now, not %s: run the adopt again", now, branch)}
-	}
-	id, err := branchHead(dir, branch)
-	if err != nil {
-		return err
-	}
-	if id != head {
-		return reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s moved from %s to %s: run the adopt again", branch, head, id)}
-	}
-	return nil
 }
 
 // checker: one Check's folder and what it found and refused so far.
@@ -461,17 +438,4 @@ func openPlain(p string) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
-}
-
-// plainFS: the folder as an fs.FS whose files and folders open as
-// openPlain opens them.
-type plainFS string
-
-// Open: the slash path name below the folder, opened by openPlain; an
-// fs.ErrInvalid where name is no path fs.FS takes.
-func (d plainFS) Open(name string) (fs.File, error) {
-	if !fs.ValidPath(name) {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
-	}
-	return openPlain(filepath.Join(string(d), filepath.FromSlash(name)))
 }

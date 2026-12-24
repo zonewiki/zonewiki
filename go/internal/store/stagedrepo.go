@@ -1,9 +1,9 @@
-// The staged repository of zonewiki space adopt (design-8 A4-A6): a
-// repository Zonewiki makes itself under .zone/adopt/<n>/repo, which
-// fetches the folder's branch from its skeleton, is checked and gets
+// The staged repository of zonewiki space adopt: a repository Zonewiki
+// makes itself in adopt's temp folder (AdoptTemp), which
+// fetches the source's branch from its skeleton, is checked and gets
 // Zonewiki's commit. Its git runs are the store's operations (the guard
 // of git's argument lists): each names what it does. No git here ever
-// runs in or on the folder adopt takes.
+// runs in or on the source.
 
 package store
 

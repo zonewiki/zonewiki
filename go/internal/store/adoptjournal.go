@@ -14,8 +14,8 @@ import (
 	"zonewiki/internal/place"
 )
 
-// AdoptJournalName: adopt's journal in .zone (adopt.JournalPath).
-const AdoptJournalName = "adopt.json"
+// adoptJournalName: the journal in .zone of 0.9.0's adopt.
+const adoptJournalName = "adopt.json"
 
 // AdoptLockPath: adopt's lock of the wiki whose folder is data, which the
 // command holds (LockFileNow) from its first check to its end, so that one
@@ -23,21 +23,14 @@ const AdoptJournalName = "adopt.json"
 // to finish a cut-off one (finishTemps), a format to run beside none.
 func AdoptLockPath(data string) string { return filepath.Join(StateDirIn(data), "adopt.lock") }
 
-// The steps adopt's journal says (adopt.Journal's Step): its stage, the
-// folder untouched, and its switch, finished by a rerun.
-const (
-	AdoptStepStage  = "stage"
-	AdoptStepSwitch = "switch"
-)
-
 // AdoptCutOffIn: why neither a start nor a command opens the wiki in dir
-// where adopt's journal is there, whatever it says: Zonewiki 0.9.0 left it
-// in an adopt cut off, whose folder may lie whole in the archive alone, so
+// where 0.9.0's journal of an adopt is there, whatever it says: that adopt
+// was cut off, and its folder may lie whole in the archive alone, so
 // nothing may be made, written or deleted at its key until it is finished.
 // Nil where none is there; an error too where it can't be looked for,
 // never "none" then.
 func AdoptCutOffIn(dir string) error {
-	path := filepath.Join(StateDirIn(dir), AdoptJournalName)
+	path := filepath.Join(StateDirIn(dir), adoptJournalName)
 	switch _, err := os.Lstat(path); {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil

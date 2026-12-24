@@ -19,7 +19,7 @@ func TestAdoptCutOffIn(t *testing.T) {
 	if err := os.Mkdir(StateDirIn(link), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("nowhere", filepath.Join(StateDirIn(link), AdoptJournalName)); err != nil {
+	if err := os.Symlink("nowhere", filepath.Join(StateDirIn(link), adoptJournalName)); err != nil {
 		t.Skip(err)
 	}
 	if err := AdoptCutOffIn(link); err == nil || !strings.Contains(err.Error(), "was cut off") {

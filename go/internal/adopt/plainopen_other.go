@@ -5,5 +5,5 @@
 package adopt
 
 // noFollow: none where there is no O_NOFOLLOW; adopt refuses on such a
-// system anyway (its owner row: owner_other.go).
+// system anyway (its mount row: store.SameMount).
 const noFollow = 0

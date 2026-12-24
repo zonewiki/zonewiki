@@ -22,6 +22,13 @@ const (
 	KindPersonal = "personal"
 )
 
+// storeKey: whether key is a store's key in a store per space, read as
+// place reads one (main, a space, ~/<user>/<private space>).
+func storeKey(key string) bool {
+	k, inner, ok := place.StoreOf(key + "/x")
+	return ok && k == key && inner == "x"
+}
+
 // KeyKind: the kind of space the store key names, read from its names
 // alone as place reads a store's key; else the name row's refusal: a key
 // not spelled as StoreOf reads it (a path with "..", a trailing "/", a

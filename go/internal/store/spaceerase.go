@@ -113,8 +113,8 @@ func badListName(name string) bool {
 	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || r == '\u2028' || r == '\u2029' || unicode.IsControl(r) })
 }
 
-// archiveOf: whether name is an archive's of an adopt of key, as adopt
-// names one (adopt.ArchivePath): the key's slashes as dashes, a dash and
+// archiveOf: whether name is an archive's of an adopt of key, as 0.9.0
+// named one: the key's slashes as dashes, a dash and
 // digits, so one name in the archives' folder.
 func archiveOf(key storage.StoreKey, name string) bool {
 	at, ok := strings.CutPrefix(name, strings.ReplaceAll(string(key), "/", "-")+"-")

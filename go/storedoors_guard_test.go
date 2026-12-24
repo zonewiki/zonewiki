@@ -62,8 +62,6 @@ var storeForDoors = []string{
 	// Whether 0.9.0 was cut off in an adopt, which the commands on a stopped
 	// wiki's folder ask as the start does (AdoptCutOffIn): words, no Store.
 	"AdoptCutOffIn",
-	// 0.9.0's journal of an adopt, which internal/adopt/journal.go still names.
-	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
 	// Where the lock is that an adopt, a format and the start take (LockFileNow).
 	"AdoptLockPath",
 }
@@ -175,9 +173,9 @@ var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the
-// folder on the root's mount (SameMount), one Zonewiki's user may write
-// in (CanWrite), and the room for the stage (FreeBytes).
-var storeForAdopt = []string{"SameMount", "CanWrite", "FreeBytes"}
+// temp folder on the mount of the space's place (SameMount), and the room
+// for the stage (FreeBytes).
+var storeForAdopt = []string{"SameMount", "FreeBytes"}
 
 // storeForReformatTests: what the format's tests (internal/reformat) may
 // name of store: a wiki folder's settings read as the command reads them

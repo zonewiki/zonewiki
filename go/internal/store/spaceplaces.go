@@ -114,7 +114,7 @@ func (st *Store) BlockSpaceRedirects(key storage.StoreKey) error {
 // say. An error where one can't be deleted, the others deleted all the
 // same. The folder is synced as DropSpaceMoves does.
 func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err error) {
-	dir := st.StatePath("archive", "adopted") // adopt.ArchivePath
+	dir := st.StatePath("archive", "adopted") // where 0.9.0 kept them
 	for _, at := range []string{filepath.Dir(dir), dir} {
 		switch fi, err := os.Lstat(at); {
 		case errors.Is(err, fs.ErrNotExist):

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"zonewiki/internal/reformat"
-	"zonewiki/internal/store"
 )
 
 // adoptCommit: the commit id the test folders' branch says.
@@ -93,21 +92,15 @@ func adoptSeam[T any](t *testing.T, v *T, to T) {
 }
 
 // adoptPermsHold: skips the test where a file's mode doesn't hold for
-// who runs it (root with CAP_DAC_OVERRIDE): no unreadable or unwritable
-// path can be made there. ./run.sh's go test drops the capability.
+// who runs it (root with CAP_DAC_OVERRIDE): no unreadable path can be
+// made there. ./run.sh's go test drops the capability.
 func adoptPermsHold(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
-	shut := filepath.Join(dir, "shut")
+	shut := filepath.Join(t.TempDir(), "shut")
 	if err := os.WriteFile(shut, nil, 0); err != nil {
 		t.Fatal(err)
 	}
-	_, err := os.ReadFile(shut)
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.Chmod(dir, 0o700) }()
-	if err == nil || store.CanWrite(dir) == nil {
+	if _, err := os.ReadFile(shut); err == nil {
 		t.Skip("a file's mode doesn't hold for who runs the test (root with CAP_DAC_OVERRIDE)")
 	}
 }
@@ -149,6 +142,10 @@ func TestAdoptFolderRefusals(t *testing.T) {
 	dotsBrk, dotsMend := onBranch("a..b")
 	endDotBrk, endDotMend := onBranch("main.")
 	tabBrk, tabMend := onBranch("ma\tin")
+	tildeBrk, tildeMend := onBranch("ma~in")
+	spaceBrk, spaceMend := onBranch("main ")
+	crBrk, crMend := onBranch("main\r")
+	climbBrk, climbMend := onBranch("../config")
 	cases := []struct {
 		name, word string // word: the words refused, A-Z, space-separated
 		brk, mend  step
@@ -194,6 +191,11 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"branch with ..", "head", dotsBrk, dotsMend},
 		{"branch ending in .", "head", endDotBrk, endDotMend},
 		{"branch with a tab", "head", tabBrk, tabMend},
+		{"branch with ~", "head", tildeBrk, tildeMend},
+		{"branch ending in a space", "head", spaceBrk, spaceMend},
+		{"HEAD with CRLF", "head", crBrk, crMend},
+		{"branch climbing out", "head", climbBrk, climbMend},
+		{"no HEAD", "head", del(".git/HEAD"), put(".git/HEAD", "ref: refs/heads/main\n")},
 		{"another namespace", "head", put(".git/HEAD", "ref: refs/remotes/origin/main\n"), put(".git/HEAD", "ref: refs/heads/main\n")},
 		{"branch no commit", "head", del(".git/refs/heads/main"), put(".git/refs/heads/main", adoptCommit+"\n")},
 		{"symbolic branch", "head", put(".git/refs/heads/main", "ref: refs/heads/other\n"), put(".git/refs/heads/main", adoptCommit+"\n")},
@@ -224,6 +226,21 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		}, func(t *testing.T, f adoptFolder) {
 			f.remove(t, ".git/HEAD")
 			f.rename(t, "elsewhere-HEAD", ".git/HEAD")
+		}},
+		{"refs folder a symlink", "gitdir head", func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/refs", "elsewhere-refs")
+			f.symlink(t, "../elsewhere-refs", ".git/refs")
+		}, func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/refs")
+			f.rename(t, "elsewhere-refs", ".git/refs")
+		}},
+		{"packed-refs a symlink", "gitdir head replace", func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/refs/heads/main")
+			f.write(t, "elsewhere-packed", adoptCommit+" refs/heads/main\n")
+			f.symlink(t, "../elsewhere-packed", ".git/packed-refs")
+		}, func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/packed-refs")
+			f.write(t, ".git/refs/heads/main", adoptCommit+"\n")
 		}},
 		{"no room", "disk", seam(func(t *testing.T) { adoptSeam(t, &freeBytes, func(string) (uint64, error) { return 10, nil }) }),
 			seam(func(t *testing.T) { adoptSeam(t, &freeBytes, func(string) (uint64, error) { return 1 << 40, nil }) })},
@@ -380,36 +397,33 @@ func TestAdoptUnreadableRefuses(t *testing.T) {
 	}
 }
 
-// TestAdoptHeadStillReadsPackedRefs: the branch's commit is read from
-// packed-refs where its file isn't there, and HeadStill sees the branch
-// moved, HEAD on another branch, or the commit gone.
-func TestAdoptHeadStillReadsPackedRefs(t *testing.T) {
-	f := newAdoptFolder(t)
-	f.remove(t, ".git/refs/heads/main")
-	f.write(t, ".git/packed-refs", "# pack-refs with: peeled fully-peeled sorted\n"+
-		strings.Repeat("1", 40)+" refs/heads/mainline\n"+adoptCommit+" refs/heads/main\n^"+strings.Repeat("2", 40)+"\n")
-	found, refused := Check(f.root, "dev", f.dir)
-	if refused != nil || found.Head != adoptCommit || found.Branch != "main" {
-		t.Fatalf("found %+v, refused %v", found, refused)
-	}
-	if err := HeadStill(f.dir, "main", adoptCommit); err != nil {
-		t.Fatalf("HeadStill: %v", err)
-	}
-	moved := strings.Repeat("3", 40)
-	for name, change := range map[string]func(){
-		"moved in packed-refs": func() { f.write(t, ".git/packed-refs", moved+" refs/heads/main\n") },
-		"moved by a loose ref": func() { f.write(t, ".git/refs/heads/main", moved+"\n") },
-		"another branch":       func() { f.write(t, ".git/HEAD", "ref: refs/heads/mainline\n") },
-		"gone":                 func() { f.remove(t, ".git/packed-refs") },
+// TestAdoptCheckReadsPackedRefs: the branch's commit is read from
+// packed-refs where its file isn't there, its own line alone (not a longer
+// name's, nor a tag's peeled one), and from its file where both say one; in
+// neither, the head row refuses.
+func TestAdoptCheckReadsPackedRefs(t *testing.T) {
+	ones, twos := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	for name, c := range map[string]struct{ head, loose, branch, want string }{
+		"packed":         {"main", "", "main", adoptCommit},
+		"another branch": {"mainline", "", "mainline", ones},
+		"a file too":     {"main", twos, "main", twos},
+		"gone":           {"away", "", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f.write(t, ".git/HEAD", "ref: refs/heads/main\n")
-			f.write(t, ".git/packed-refs", adoptCommit+" refs/heads/main\n"+strings.Repeat("1", 40)+" refs/heads/mainline\n")
+			f := newAdoptFolder(t)
 			f.remove(t, ".git/refs/heads/main")
-			change()
-			var r reformat.Refusal
-			if err := HeadStill(f.dir, "main", adoptCommit); !errors.As(err, &r) || r.Word != "head" {
-				t.Errorf("HeadStill = %v, want a head refusal", err)
+			f.write(t, ".git/packed-refs", "# pack-refs with: peeled fully-peeled sorted\n"+
+				ones+" refs/heads/mainline\n"+adoptCommit+" refs/heads/main\n^"+twos+"\n")
+			f.write(t, ".git/HEAD", "ref: refs/heads/"+c.head+"\n")
+			if c.loose != "" {
+				f.write(t, ".git/refs/heads/main", c.loose+"\n")
+			}
+			found, refused := Check(f.root, "dev", f.dir)
+			if found.Branch != c.branch || found.Head != c.want {
+				t.Errorf("found %+v, want %s at %q", found, c.branch, c.want)
+			}
+			if words := adoptWords(refused); (c.want == "") != slices.Equal(words, []string{"head"}) || c.want != "" && refused != nil {
+				t.Errorf("refused %v", refused)
 			}
 		})
 	}
@@ -457,47 +471,6 @@ func TestAdoptUnsupportedSystemRefuses(t *testing.T) {
 			adoptSeam(t, &sameMount, func(string, string) (bool, error) { return false, errors.ErrUnsupported })
 		})
 	})
-}
-
-// TestAdoptHeadStillReadsNoLink: HeadStill reads HEAD and the branch's
-// ref only as files of a .git folder: a .git, HEAD, ref or folder of
-// refs swapped for a symlink to a repository with the same ids refuses.
-func TestAdoptHeadStillReadsNoLink(t *testing.T) {
-	for name, swap := range map[string]func(t *testing.T, f adoptFolder){
-		".git": func(t *testing.T, f adoptFolder) {
-			f.rename(t, ".git", "real.git")
-			f.symlink(t, "real.git", ".git")
-		},
-		"HEAD": func(t *testing.T, f adoptFolder) {
-			f.rename(t, ".git/HEAD", "HEAD")
-			f.symlink(t, "../HEAD", ".git/HEAD")
-		},
-		"ref": func(t *testing.T, f adoptFolder) {
-			f.rename(t, ".git/refs/heads/main", "main")
-			f.symlink(t, "../../../main", ".git/refs/heads/main")
-		},
-		"refs folder": func(t *testing.T, f adoptFolder) {
-			f.rename(t, ".git/refs", "refs")
-			f.symlink(t, "../refs", ".git/refs")
-		},
-		"packed-refs": func(t *testing.T, f adoptFolder) {
-			f.remove(t, ".git/refs/heads/main")
-			f.write(t, "packed", adoptCommit+" refs/heads/main\n")
-			f.symlink(t, "../packed", ".git/packed-refs")
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newAdoptFolder(t)
-			if err := HeadStill(f.dir, "main", adoptCommit); err != nil {
-				t.Fatalf("HeadStill before the swap: %v", err)
-			}
-			swap(t, f)
-			var r reformat.Refusal
-			if err := HeadStill(f.dir, "main", adoptCommit); !errors.As(err, &r) || r.Word != "head" {
-				t.Errorf("HeadStill = %v, want a head refusal", err)
-			}
-		})
-	}
 }
 
 // TestAdoptSystemErrorsRefuse: an answer of the system that is an error

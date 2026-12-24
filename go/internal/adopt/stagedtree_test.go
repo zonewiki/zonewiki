@@ -105,29 +105,3 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 		}
 	}
 }
-
-// TestAdoptNextStage: 1 where there is no stage, else one past the
-// highest numbered one; a listing that fails is an error.
-func TestAdoptNextStage(t *testing.T) {
-	data := t.TempDir()
-	if n, err := NextStage(data); n != 1 || err != nil {
-		t.Errorf("none: %d %v", n, err)
-	}
-	for _, n := range []int{2, 7} {
-		if err := os.MkdirAll(StageDir(data, n), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.MkdirAll(filepath.Join(filepath.Dir(StageDir(data, 1)), "x"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := NextStage(data); n != 8 || err != nil {
-		t.Errorf("after 7: %d %v", n, err)
-	}
-	if err := os.WriteFile(filepath.Join(data, "file"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NextStage(filepath.Join(data, "file")); err == nil {
-		t.Error("a listing that fails: no error")
-	}
-}
