@@ -115,8 +115,10 @@ def serving(there, user, shown=None, reads=None):
     return get
 
 
-def reads_wrong(ledger, k, user, there, **how):
-    return [f.lost for f in o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there), {})]
+def reads_wrong(ledger, k, user, there, past=lambda space: set(), **how):
+    v = oracles.Verdict()
+    o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there, past), {}, v)
+    return [f.lost for f in v.findings]
 
 
 def taking_bob_out(**base):
@@ -156,7 +158,8 @@ def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history()
     for user in ("bob", "carol"):
         whole = serving(there, user)
         rights = Rights(ledger, 1, ledger.allowed(1), there)
-        assert o3_reads(user, lambda path, whole=whole: (500, "") if path == "/changes" else whole(path), rights, failed) == []
+        o3_reads(user, lambda path, whole=whole: (500, "") if path == "/changes" else whole(path), rights, failed, v := oracles.Verdict())
+        assert v.findings == []
     assert [(f.oracle, f.lost) for f in spaces.not_served(failed, set())] == [("O7", "/changes fails")]
     said, = spaces.not_served(failed, {"dev"})
     assert said.lost == "/changes fails beside a broken history" and "bob" in said.said and "carol" in said.said and "dev" in said.said
@@ -216,8 +219,9 @@ def test_a_hand_edit_that_went_along_was_not_written_over():
 # O4.
 
 def asked(folder, there, k=3, log="", ledger=None):
-    found, met, unasked, excused = o4(ledger or spaces_ledger(moved()), k, folder, there, log)
-    return [f.lost for f in found], dict(met), sum(unasked.values()), excused
+    v, excused = oracles.Verdict(), set()
+    o4(ledger or spaces_ledger(moved()), k, folder, there, log, v, excused)
+    return [f.lost for f in v.findings], dict(v.met), sum(v.unasked.values()), excused
 
 
 def test_a_page_is_in_one_space(tmp_path):
@@ -300,6 +304,49 @@ def test_a_hand_edit_moved_unsynced_is_the_limits_to_the_age(how, later, committ
     counted = oracles.Counter()
     assert [f.lost for f in oracles.o1(ledger, 10, there, met=counted)] == ([] if met else ["page cut"])
     assert dict(counted) == ({limits.MOVED_FILE: 1} if met else {})
+
+
+EDIT = ("edit by hand", PLACE, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
+EDITED = {("page", OLD): ["before"], ("page", "main/b.md"): ["b"]}
+TWO = {**MOVE, "pages": {OLD: NEW, "main/b.md": "dev/b.md"}, "texts": {NEW: TEXT, "dev/b.md": "b"}, "uploads": {}}
+B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
+
+
+@pytest.mark.parametrize("there, wrong", [
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], **B_NEW}, []),              # its old copy, that no sync covered
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], **B_OLD}, ["page in both spaces"]),       # b.md isn't over yet
+    ({("page", NEW): [TEXT], **B_OLD}, ["folder half moved"]),
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT]}, ["page in both spaces", "page in neither space"]),
+    ({("page", NEW): [TEXT]}, ["page in neither space"]),
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, ["page in both spaces"]),   # b.md, which nobody edited
+    (B_NEW, ["page in neither space"])])
+def test_a_hand_edit_moved_unsynced_excuses_that_page_alone(tmp_path, there, wrong):
+    record_in(tmp_path)
+    ledger = spaces_ledger(EDIT, moved(None, [], TWO, sent=3), base=EDITED)
+    found, met, _, _ = asked(tmp_path, there, 5, LEFT, ledger)
+    assert [said.split(",")[0] for said in found] == wrong
+    assert met == ({limits.MOVED_FILE: 1} if ("page", OLD) in there and ("page", "dev/b.md") in there else {})
+
+
+def test_a_lost_upload_is_never_a_copy_left_whole(tmp_path):
+    record_in(tmp_path)
+    for space in ("main", "dev"):
+        (tmp_path / space / ".git").mkdir(parents=True)
+    closed = {("space", "dev"): [members("tester:owns", ended=True)]}
+    lost = {thing: value for thing, value in {**BOTH, **closed}.items() if thing[0] != "upload"}
+    found, met, _, _ = asked(tmp_path, lost, log=LEFT)
+    assert [said.split(",")[0] for said in found] == ["page in both spaces", "page without its upload"] and met == {}
+
+
+def test_a_text_a_cut_move_never_brought_over_stays_secret():
+    there, leak = wiki(WITHOUT_BOB), {"/search?q=zqt": "zqt-1-7."}
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {}}
+    ledger = spaces_ledger(moved(None, [], move=move), base=there)
+    assert reads_wrong(ledger, 3, "bob", there, shown=leak) == ["one who was never a member reads again: a text is shown"]
+    came = {thing: value for thing, value in there.items() if thing != ("page", DEV_PAGE)} | {("page", "main/w.md"): ["zqt-1-7."]}
+    assert reads_wrong(ledger, 3, "bob", came, shown=leak) == []
+    # Taken back by the start, and in the history of the space it was moved to.
+    assert reads_wrong(ledger, 3, "bob", there, past=lambda space: {"zqt-1-7."} if space == "main" else set(), shown=leak) == []
 
 
 # The rest of the judging.

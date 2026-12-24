@@ -18,10 +18,14 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tests.crash import limits
 from tests.crash.finding import Finding
 from tests.crash.ledger import Allowed, Ledger, gives, held, places, short, space_of
+
+if TYPE_CHECKING:
+    from tests.crash.oracles import Verdict
 
 ADMIN = "tester"        # settings.TEST_USER
 READERS = {"bob": "bob-of-the-crash-hunt", "carol": "carol-of-the-crash-hunt"}      # and their passwords
@@ -73,6 +77,7 @@ class Rights:
     k: int
     allowed: dict
     there: There
+    past: Callable[[str], set[str]] = lambda space: set()   # the tokens in a space's history after the start
 
     def may(self, user: str, space: str, roles: tuple[str, ...] = ("reads", "writes", "owns")) -> bool:
         """Whether the user has one of these roles: by the file that lies there
@@ -95,26 +100,33 @@ class Rights:
         was = any(role(user, v) for v in (*said, *self.ledger.base.get(("space", space), [])))
         return "a removed member" if was else "one who was never a member"
 
-    def tokens(self) -> dict[str, set[str]]:
-        """The tokens of all that ever lay in each space, up to the cut."""
-        out: dict[str, set[str]] = {}
+    def tokens(self) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+        """The tokens of all that lay in each space, up to the cut: surely, and
+        at most. What an operation the cut stopped was to bring lay there
+        surely only where it does now, or the space's history has it: a text
+        whose move was undone is as secret as before."""
+        surely: dict[str, set[str]] = {}
+        at_most: dict[str, set[str]] = {}
 
-        def lay(kind: str, name: str, value: str | None) -> None:
+        def lay(kind: str, name: str, value: str | None, sure: bool = True) -> None:
             for one in held(kind, value) if value else ():
-                if kind == "page":
-                    out.setdefault(space_of(name), set()).update(TOKEN.findall(one))
-                elif kind == "task" and one[:1] == "[":
-                    out.setdefault(task_space(one), set()).update(TOKEN.findall(one))
+                if kind == "page" or kind == "task" and one[:1] == "[":
+                    space, tokens = space_of(name) if kind == "page" else task_space(one), set(TOKEN.findall(one))
+                    at_most.setdefault(space, set()).update(tokens)
+                    surely.setdefault(space, set()).update(tokens if sure else tokens & self.past(space))
 
         for (kind, name), values in (*self.ledger.base.items(), *self.there.items()):
             for value in values:
                 lay(kind, name, value)
-        for _, mark in self.ledger.begun_by(self.k):
+        begun = self.ledger.begun_by(self.k)
+        last = max((i for i, _ in begun if self.ledger.is_answered(i, self.k)), default=-1)
+        for i, mark in begun:
+            # What a kill left was read from the disk before the next operation.
             for kind, name, value in mark["did"]:
-                lay(kind, name, value)
+                lay(kind, name, value, i <= last)
             for (kind, name), value in gives(mark["move"]).items() if "move" in mark else ():
-                lay(kind, name, value)
-        return out
+                lay(kind, name, value, self.ledger.is_answered(i, self.k))
+        return surely, at_most
 
 
 def task_space(value: str) -> str:
@@ -122,13 +134,14 @@ def task_space(value: str) -> str:
     return json.loads(value)[3].rpartition("/")[0] or "main"
 
 
-def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, list[str]]) -> list[Finding]:
+def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, list[str]], v: "Verdict") -> None:
     """What the user is shown. get(path): the answer's status and text.
-    failed: where a view that wasn't served is noted, by its path."""
-    out, there = [], rights.there
-    tokens = rights.tokens()
-    seen = set().union(*(said for space, said in tokens.items() if rights.ever(user, space)))
-    secret = {token: space for space, said in tokens.items() for token in said - seen}
+    failed: where a view that wasn't served is noted, by its path. A finding is
+    v's at once: a later request may fail."""
+    out, there = v.findings, rights.there
+    surely, at_most = rights.tokens()
+    seen = set().union(*(said for space, said in surely.items() if rights.ever(user, space)))
+    secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
 
     def shown(path: str, text: str) -> None:
         if told := sorted(secret.keys() & set(TOKEN.findall(text))):
@@ -161,7 +174,6 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, list[st
             failed.setdefault(path, []).append(f"{status} to {user}")
         elif path == "/api/tasks":
             out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights)
-    return out
 
 
 def not_served(failed: dict[str, list[str]], left: set[str]) -> list[Finding]:
@@ -228,36 +240,35 @@ def records(folder: Path) -> list[Record]:
     return out
 
 
-def stands(move: dict, there: There) -> list[tuple[str, str]]:
+def stands(move: dict, there: There) -> list[tuple[str, str, str]]:
     """What is wrong with where a move's things are, no start being left to
-    finish it: what, and of which thing. A new name that holds another text than
+    finish it: what, of which thing, and a page's new name. A new name that holds another text than
     the move's is O1's to judge."""
     out, new, old = [], [], []
     for was, now in move["pages"].items():
         a, b = there.get(("page", was)), there.get(("page", now))
         if a and b == [move["texts"][now]]:
-            out.append(("page in both spaces", f"{was} and {now}"))
+            out.append(("page in both spaces", f"{was} and {now}", now))
         elif not a and not b:
-            out.append(("page in neither space", f"{was} and {now}"))
+            out.append(("page in neither space", f"{was} and {now}", now))
         elif b and not a:
             new.append(now)
         else:
             old.append(was)
     if new and old:
-        out.append(("folder half moved", f"{new} went, {old} didn't"))
-    if new or any(what == "page in both spaces" for what, _ in out):
-        out += [("page without its upload", name) for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
+        out.append(("folder half moved", f"{new} went, {old} didn't", ""))
+    if new or any(what == "page in both spaces" for what, *_ in out):
+        out += [("page without its upload", name, "") for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
     if move["task"]:
         spaces = {task_space(v) for v in there.get(("task", move["task"][0]), []) if v[:1] == "["}
         if len(spaces) != 1:
-            out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0]))
+            out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0], ""))
     return out
 
 
-def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str) -> tuple[list[Finding], Counter, Counter, set[str]]:
-    """The findings, the limits met, what wasn't asked, and the records left
-    open that a limit or a finding here speaks of."""
-    out, met, unasked, excused = [], Counter(), Counter(), set()
+def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict", excused: set[str]) -> None:
+    """The findings, the limits met and what wasn't asked go to v; to excused,
+    the records left open that a limit or a finding here speaks of."""
     begun, left = ledger.begun_by(k), records(folder)
     for at, (i, mark) in enumerate(begun):
         if not (move := mark.get("move")):
@@ -266,19 +277,18 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str) -> tuple[li
         # A start's part in them is the move's own end.
         if any((kind, name) in things for _, m in begun[at + 1:] if m["name"] != "start" for kind, name, _ in m["did"]) or any(
                 things & set(gives(m["move"])) for _, m in begun[at + 1:] if "move" in m):
-            unasked["O4: a move whose things a later operation changed (O1 asks for them)"] += 1
+            v.skip("O4", "a move whose things a later operation changed (O1 and O7 ask for them)")
             continue
-        for what, which in stands(move, there):
+        for what, which, name in stands(move, there):
             its = [r for r in left if r.names & _files(move)]
-            excused |= {r.id for r in its}
-            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder)):
-                met[limit] += 1
+            excused.update(r.id for r in its)
+            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, what, name)):
+                v.met[limit] += 1
                 continue
             broken = [f"{r.id}: {r.broken}" for r in left if r.broken]
-            out.append(Finding("O4", mark["name"], f"{what}, " + ("its record left open" if its else "no record"),
+            v.findings.append(Finding("O4", mark["name"], f"{what}, " + ("its record left open" if its else "no record"),
                                f"{mark['name']} from {move['from']} to {move['to']}, {'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}\n"
                                f"  the records left open: {[r.id for r in its] or broken or 'none'}"))
-    return out, met, unasked, excused
 
 
 def _files(move: dict) -> set[str]:

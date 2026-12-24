@@ -138,6 +138,13 @@ def history(repo: Path, check: bool = True) -> History:
     return out
 
 
+def tokens_in(repo: Path) -> set[str]:
+    """The tokens of every version in the history, as far as git can read it."""
+    if not (repo / ".git").is_dir():
+        return set()
+    return set(access.TOKEN.findall(git(repo, "log", "-p", "-m", "--root", "--text", "--format=%B", "HEAD").stdout.decode(errors="replace")))
+
+
 def reachable(repo: Path, *revs: str) -> tuple[set[str], str]:
     """Every object revs reach (with --no-walk: of these commits alone), each
     read whole and hashed: an fsck of the connections passes over a torn text."""
@@ -533,7 +540,7 @@ class _Ask:
         v = self.v
         self.there = look(self.folder)
         allowed = self.ledger.allowed(self.k, self.killed)
-        self.rights = access.Rights(self.ledger, self.k, allowed, self.there)
+        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space))
         texts = o1(self.ledger, self.k, self.there, self.killed, v.met)
         v.findings += texts + access.o3_lists(self.ledger, allowed, self.there)
         if not server:      # the texts are asked all the same: they lie on the disk
@@ -541,10 +548,7 @@ class _Ask:
             return
         said = _read(server.log)[begun:]
         with v.part("the moves"):
-            found, met, unasked, self.excused = access.o4(self.ledger, self.k, self.folder, self.there, said)
-            v.findings += found
-            v.met += met
-            v.unasked += unasked
+            access.o4(self.ledger, self.k, self.folder, self.there, said, v, self.excused)
         v.findings += access.lost_histories(allowed, self.folder, self.lines, self.now, AGE)
         for space in spaces(self.folder):
             with v.part(f"the history of {space}"):
@@ -552,15 +556,15 @@ class _Ask:
         with v.part("the pages served"):
             _served(server, self.rights, v)
         users, failed = {}, {}
-        with v.part("who reads what"):
-            users = _users(server, self.folder, v)
-            for user, client in users.items():
-                v.findings += access.o3_reads(user, _get(client), self.rights, failed)
+        with v.part("who signs in"):
+            _users(server, self.folder, v, users)
+        for user, client in users.items():
+            with v.part(f"what {user} reads"):
+                access.o3_reads(user, _get(client), self.rights, failed, v)
         v.findings += access.not_served(failed, self.left)
         with v.part("a save after the start"):
             _saves_again(server, self.folder, self.rights, self.left, v)
-        with v.part("who writes where"):
-            self.writes(users)
+        self.writes(users)
 
     def writes(self, users: dict) -> None:
         for space in sorted({name for kind, name in self.there if kind == "space"} - {"main"}):
@@ -568,9 +572,10 @@ class _Ask:
                 self.v.skip("O3", "who writes in a space, as its history was left broken")
                 continue
             for user, client in users.items():
-                self.v.findings += access.o3_writes(
-                    user, space, lambda page, text, c=client: User(c, None, "").save(page, text).status_code,
-                    lambda page: (look(self.folder).get(("page", f"{page}.md")) or [None])[0], self.rights)
+                with self.v.part("who writes where"):
+                    self.v.findings += access.o3_writes(
+                        user, space, lambda page, text, c=client: User(c, None, "").save(page, text).status_code,
+                        lambda page: (look(self.folder).get(("page", f"{page}.md")) or [None])[0], self.rights)
 
     def space(self, space: str, said: str, texts_hold: bool) -> None:
         ledger, k, v, repo, line = self.ledger, self.k, self.v, self.folder / space, self.lines.get(space, [])
@@ -626,9 +631,9 @@ def _get(client):
     return get
 
 
-def _users(server: Serving, folder: Path, v: Verdict) -> dict:
-    """Each user of the wiki, signed in."""
-    out, config = {access.ADMIN: server.client}, (folder / ".zone" / "config").read_text(encoding="utf-8")
+def _users(server: Serving, folder: Path, v: Verdict, out: dict) -> None:
+    """Each user of the wiki, signed in, to out."""
+    out[access.ADMIN], config = server.client, (folder / ".zone" / "config").read_text(encoding="utf-8")
     for user, password in access.READERS.items():
         if f"[user {user}]" not in config:
             v.skip("O3", "what a reader sees, as the wiki has no such user")
@@ -639,7 +644,6 @@ def _users(server: Serving, folder: Path, v: Verdict) -> dict:
             v.findings.append(Finding("O7", "none", "a user can't sign in", f"{user}'s sign-in was answered {r.status_code}"))
             continue
         out[user] = client
-    return out
 
 
 def _persons(why: str, said: str, ledger: Ledger, k: int, space: str = "main") -> str:

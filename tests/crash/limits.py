@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import PLACE, VERSION, Kept, Ledger
+from tests.crash.ledger import PLACE, VERSION, Kept, Ledger, gives, held
 
 LAST_HALF_MINUTE = "design-last-half-minute"
 PERSONS_COMMIT = "design-persons-commit-lost"
@@ -60,20 +60,29 @@ def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
     return not _synced(log, f"{space}/.git/refs/heads", committed, over)
 
 
-def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path) -> str:
+def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path, what: str, name: str) -> str:
     """The limit met for a move (mark i) whose record a start left open, "" for
-    none. The log names the record as left or not finished, and both copies
-    are whole; and one of its spaces is closed, or has no repository, or an
-    earlier start left it open too and a save there came after."""
+    none. what is wrong (spaces.stands), and with the page of which new name: a
+    limit is only ever that a page or task is in both spaces. The log names
+    the record as left or not finished, and:
+
+    - the page was edited by hand (moved_file), and all else is over, whole;
+    - or both copies of everything are whole; and one of its spaces is closed,
+      or has no repository, or an earlier start left it open too and a save
+      there came after."""
     move = ledger.marks[i]["move"]
+    if what not in ("page in both spaces", "task in both spaces"):
+        return ""
     if not all(re.search(rf"A sequence {re.escape(its)} (has its part in the store .* left|isn't finished)", log) for its in ids):
         return ""
-    if any(moved_file(ledger, k, new) for new in move["pages"].values()):
-        return MOVED_FILE
-    if move["task"] is None and any(there.get(("page", new)) != [move["texts"][new]] or there.get(("page", old)) != [ledger.value(old, i - 1)]
-                                    for old, new in move["pages"].items()):
+    if any(there.get(thing) != [value] for thing, value in gives(move).items() if thing[0] in ("page", "upload") and value is not None):
         return ""
-    if move["task"] and move["task"][1] not in there.get(("task", move["task"][0]), []):
+    cut = [old for old in move["pages"] if there.get(("page", old), [None])[0] != ledger.value(old, i - 1)]
+    if name and moved_file(ledger, k, name) and all(move["pages"][old] == name or ("page", old) not in there for old in cut):
+        return MOVED_FILE
+    if cut:
+        return ""
+    if move["task"] and set(there.get(("task", task := move["task"][0]), [])) != {move["task"][1]} | held("task", ledger.value(task, i - 1, "task")):
         return ""
     spaces = (move["from"], move["to"])
     closed = any(said[:1] == "[" and json.loads(said)[2] for s in spaces for said in there.get(("space", s), []))

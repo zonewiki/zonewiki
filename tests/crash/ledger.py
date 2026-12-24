@@ -232,13 +232,14 @@ class Ledger:
                         a.values, a.unjudged = {self.value(name, i)}, False
         return out
 
-    def value(self, name: str, i: int) -> str | None:
-        """What the page held after mark i, with nothing lost."""
+    def value(self, name: str, i: int, its: str = "page") -> str | None:
+        """What the page (or its, another kind) held after mark i, with nothing
+        lost."""
         for mark in reversed(self.marks[:i + 1]):
             for kind, other, value in mark["did"]:
-                if (kind, other) == ("page", name):
+                if (kind, other) == (its, name):
                     return value
-        return (self.base.get(("page", name)) or [None])[0]
+        return "\n".join(self.base[its, name]) if (its, name) in self.base else None
 
     def committed(self, i: int) -> list[str]:
         """The pages mark i committed without writing them: open before it (git
