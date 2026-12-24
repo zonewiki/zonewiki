@@ -196,7 +196,7 @@ func partsIntentSaid(dir string) bool {
 // others handed out beside it. One
 // that says so is openLosses' to refuse.
 func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
-	entries, err := st.sequenceEntries(true)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
@@ -362,7 +362,7 @@ func (st *Store) spaceNamed(keys []storage.StoreKey) error {
 // the folder or an intent in it can't be read. Nil where none does.
 // WriteSpaceIntent asks it before it writes its own.
 func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
-	entries, err := st.sequenceEntries(true)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}

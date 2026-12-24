@@ -434,7 +434,7 @@ func writeJSONDurable(path string, v any) error {
 // and can't be listed: never read as "no intent", which would leave a
 // loss pending unsaid (the start stops on it).
 func (st *Store) FinishSequences(ctx context.Context) error {
-	entries, err := st.sequenceEntries(true)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", st.StatePath(sequencesFolder), err)
 	}
@@ -494,7 +494,7 @@ func (o openLoss) refusal(rel string) error {
 // pages' lock); a task's landing holds no such lock, and may meet one
 // still landing beside it: refused as one open, or none once it ended.
 func (st *Store) openLosses() ([]openLoss, error) {
-	entries, err := st.sequenceEntries(true)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
@@ -1104,8 +1104,8 @@ type sequenceEntry struct {
 // one a link leads to as well, by name, read as the caller comes to it, an error of its own beside it
 // (errNoIntent too): what one means is the caller's to decide. None where
 // .zone/sequences isn't there; its error, as it is, where it can't be
-// listed. A stray entry is passed over, said in the log where say.
-func (st *Store) sequenceEntries(say bool) (iter.Seq[sequenceEntry], error) {
+// listed. A stray entry is passed over, said in the log (sayStray).
+func (st *Store) sequenceEntries() (iter.Seq[sequenceEntry], error) {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -1114,9 +1114,7 @@ func (st *Store) sequenceEntries(say bool) (iter.Seq[sequenceEntry], error) {
 	return func(yield func(sequenceEntry) bool) {
 		for _, d := range es {
 			if fi, err := os.Stat(filepath.Join(top, d.Name())); !d.IsDir() && (err != nil || !fi.IsDir()) {
-				if say {
-					st.sayStray(top, d.Name())
-				}
+				st.sayStray(top, d.Name())
 				continue
 			}
 			e := sequenceEntry{id: d.Name(), live: st.sequenceLive(d.Name())}

@@ -280,6 +280,7 @@ FinishSequences: [bbbb, cccc, dddd]
 OpenSequences: [cccc erases dev, dddd dev landed main left]
   log: Zonewiki: the sequences' folder TOP: a.txt is no folder, so no sequence: skipped
 LostErasures: []
+  log: Zonewiki: the sequences' folder TOP: a.txt is no folder, so no sequence: skipped
 openLosses: [dddd main left true [main/a.md]]
   log: Zonewiki: the sequences' folder TOP: a.txt is no folder, so no sequence: skipped
 openSpaceIntents: [cccc dev]
@@ -314,6 +315,7 @@ FinishSequences: [cccc, dddd]
 OpenSequences: [cccc erases dev, dddd dev landed main left]
   log: Zonewiki: the sequences' folder TOP: bbbbbbbbbbbbbbbb is no folder, so no sequence: skipped
 LostErasures: []
+  log: Zonewiki: the sequences' folder TOP: bbbbbbbbbbbbbbbb is no folder, so no sequence: skipped
 openLosses: [dddd main left true [main/a.md]]
   log: Zonewiki: the sequences' folder TOP: bbbbbbbbbbbbbbbb is no folder, so no sequence: skipped
 openSpaceIntents: [cccc dev]

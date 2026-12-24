@@ -44,7 +44,7 @@ type OpenSequence struct {
 // still hold the folder of a space deleted for good, by id: what
 // OpenSequences passes over, for the admin page to show.
 func (st *Store) LostErasures() (lost []OpenSequence, err error) {
-	entries, err := st.sequenceEntries(false)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (o OpenSequence) Left() bool {
 // storage.ErrSequenceUnread where it is there and can't be listed: never
 // read as "none".
 func (st *Store) OpenSequences() ([]OpenSequence, error) {
-	entries, err := st.sequenceEntries(true)
+	entries, err := st.sequenceEntries()
 	if err != nil {
 		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
