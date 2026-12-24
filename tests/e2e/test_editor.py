@@ -91,11 +91,10 @@ def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
     assert wiki.read("main/draft").endswith(typed_end("not yet auto-saved", editor_surface))
 
 
-def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
-    """With the session gone, an auto-save is sent to the login page,
-    whose 200 isn't the save's answer: the dot stays. Done's post, which
-    names its page's user, is refused itself (401): the editor stays and
-    says Not saved.
+def test_an_auto_save_and_done_without_a_session_are_not_saved(page, wiki):
+    """With the session gone, an auto-save and Done's post, which name their
+    page's user, are refused themselves (401), not sent to the login page: the
+    dot stays, and the editor stays and says Not saved.
     The text goes with the save on leaving once signed in again."""
     wiki.write("main/draft", "# Draft\n\n")
     page.goto("/edit/main/draft")
@@ -103,7 +102,7 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     signed_in = page.context.cookies()
     page.context.clear_cookies()
     page.keyboard.press("Control+End")
-    with page.expect_response(lambda r: "/login?next=%2Fapi%2Fsave" in r.url, timeout=6000):
+    with page.expect_response(lambda r: "/api/save/main/draft" in r.url and r.status == 401, timeout=6000):
         page.keyboard.type("typed while signed out")
     # Done's answer taken too: the banner is up from the auto-save already,
     # but the field takes typing again only then. Left before it, the text
@@ -115,7 +114,7 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     assert "/edit/main/draft" in page.url
     page.context.add_cookies(signed_in)
-    # Not settled first: the login page's answer, a failed save, is never read.
+    # Not settled first: the save on leaving is answered after the page is gone.
     page.goto("/page/main/index", settled=False)
     wait_until(page, lambda: wiki.read("main/draft").endswith("typed while signed out"))
 

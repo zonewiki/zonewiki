@@ -123,7 +123,7 @@ def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
         switch_editor(page, "visual")
     assert res.value.status == 204
     # Whose editor it is, so that another user's choice isn't changed.
-    assert res.value.request.headers.get("zone-page-user") == page.locator("#editor-user").input_value()
+    assert res.value.request.headers.get("zone-page-user") == page.locator("body").get_attribute("data-user")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.get_by_role("textbox", name="Page text").locator("h1")).to_have_text("Odd page")
     with page.expect_response("**/api/editor-choice"):
