@@ -440,6 +440,8 @@ func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 	head := movedAcrossHead(t, pg, "main")
 	if err := movedAcrossWaitsRename(pg, "dev/a", "main/a2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With(msgMoveCopyAt.With("dev/a").String()).String() {
 		t.Errorf("a move of the old copy left in dev answers %v, want it named", err)
+	} else if !strings.Contains(err.Error(), "Carry its change over to the new copy before you remove it") {
+		t.Errorf("%q tells to remove the only copy of the edit", err)
 	}
 	// dev/a's edit by hand is saved first, as before any rename; nothing moves
 	if movedAcrossHead(t, pg, "main") != head || storePage(pg, "main/a2.md") != "" || storePage(pg, "dev/a.md") != "# A by hand\n" {

@@ -16,7 +16,7 @@
   <p>{{.Left}} {{if eq .Left 1}}has a part{{else}}have a part{{end}} Zonewiki won't try again: the rest of the change may be made, that part wasn't. Check both stores before you take anything away by hand: a part left may hold the only copy of its files. Then remove its folder.</p>
   {{- end}}
   {{- if .Pending}}
-  <p>{{.Pending}} {{if eq .Pending 1}}isn't{{else}}aren't{{end}} finished yet: {{if .NoHistory}}without history Zonewiki can't tell what landed, so it won't finish {{if eq .Pending 1}}it{{else}}them{{end}} by itself.{{else}}Zonewiki tries again at the next start.{{end}}</p>
+  <p>{{.Pending}} {{if eq .Pending 1}}isn't{{else}}aren't{{end}} finished yet: {{if .NoHistory}}without history Zonewiki can't tell what landed, so it won't finish {{if eq .Pending 1}}it{{else}}them{{end}} by itself.{{else}}Zonewiki tries again at the next start. Where one is still here after it, the server log says what it waits for.{{end}}</p>
   {{- end}}
   <ul>
   {{- range .Rows}}

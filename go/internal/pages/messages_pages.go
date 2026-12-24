@@ -126,7 +126,7 @@ const (
 	// didn't land whole (NotWhole: the old may be the only copy), each
 	// with msgMoveCopyAt, the copy's name, or "" (a door that can't say it).
 	msgMoveWaitsForStart  message = "Nothing was moved: an earlier move out of there finishes at Zonewiki's next start. Do it again after that start."
-	msgMoveCopiesLeft     message = "Nothing was moved: it would move the old copy%s an earlier move left behind as it changed meanwhile, so the page would be in two places. Remove that old copy (Zonewiki's next start then clears the earlier move), or ask an admin to clear the earlier move."
+	msgMoveCopiesLeft     message = "Nothing was moved: it would move the old copy%s an earlier move left behind as it changed meanwhile, so the page would be in two places. Carry its change over to the new copy before you remove it (Zonewiki's next start then clears the earlier move), or ask an admin to clear the earlier move."
 	msgMoveCopiesNotWhole message = "Nothing was moved: it would move the old copy%s an earlier move left behind as its new copy didn't land whole, so the old one may be the only copy of a file. Check that the new copy has everything, its uploads too, before you remove the old one, and ask an admin to clear the earlier move: Zonewiki doesn't do that by itself."
 	msgMoveCopyAt         message = " at “%s”"
 )

@@ -161,7 +161,7 @@ func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
 	for _, want := range []string{"Check both stores before you take anything away by hand",
 		"in <code>dev</code>: landed, but a write of it failed: some of its files aren&#39;t there",
 		"in <code>main</code>: left, never tried again: a part before it didn&#39;t land whole: its files may be the only copy, keep them",
-		"1 isn't finished yet: Zonewiki tries again at the next start", "in the wiki&#39;s root: not landed yet: tried again at the next start"} {
+		"1 isn't finished yet: Zonewiki tries again at the next start. Where one is still here after it, the server log says what it waits for", "in the wiki&#39;s root: not landed yet: tried again at the next start"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q", want)
 		}
