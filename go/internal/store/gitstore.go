@@ -227,16 +227,19 @@ func dropNewRepository(dir string, why error) error {
 // foundSetUp: the repository found in its folder set up to keep the
 // wiki's history on (GitSetup at the start, a later scan where a store
 // became openable: scanStores): said in the log, noted (noteSetUp), its
-// stale index lock removed, and Zonewiki's committer given where it has
-// none (a name the host's config gives counts as one: the committer's
-// then; each commit names its author itself, commitAuthor). No hooks: git runs with
-// none (RunGit).
+// stale index lock removed, a damaged index built anew (MendIndex), and
+// Zonewiki's committer given where it has none (a name the host's config
+// gives counts as one: the committer's then; each commit names its author
+// itself, commitAuthor). No hooks: git runs with none (RunGit).
 func (r *repo) foundSetUp() {
 	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
 	r.noteSetUp()
 	// A rescan removes a lock by the start's rule (older than a minute): no
 	// git of Zonewiki's runs longer (GitTimeout), and it wrote nothing here yet.
 	r.removeStaleIndexLock()
+	if said := r.gitRepo().MendIndex(context.Background(), history.GitTimeout); said != "" {
+		oplog.Logf("%s", said)
+	}
 	if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
 		r.setCommitter()
 	}

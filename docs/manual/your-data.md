@@ -113,6 +113,9 @@ The wiki folder is the whole wiki; nothing of it is kept anywhere else.
 Back up the whole folder, including each space's `.git/` and `.zone/`.
 A save is on disk, its commit too, before Zonewiki says it is saved, so a crash or a power cut takes only what wasn't confirmed yet.
 Only with the setting `ZONE_SYNC=off` can it take the last seconds of saves as well, and damage the repository.
+A power cut can also damage git's list of a space's files (`.git/index`), and saves there then stay uncommitted.
+Restart Zonewiki: it builds the list anew, changes none of your files and says so in the log.
+Anything you had only staged with `git add` has to be staged again.
 
 | How | What you get |
 |-----|--------------|

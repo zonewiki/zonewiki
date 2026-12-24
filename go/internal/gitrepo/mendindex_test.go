@@ -1,0 +1,250 @@
+package gitrepo
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// mendIndexRepo: a repository with the pages edited, gone and kept
+// committed; and its index file.
+func mendIndexRepo(t *testing.T) (r Repo, index string) {
+	t.Helper()
+	r = repo(t)
+	r.Env = []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.org", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.org"}
+	for _, rel := range []string{"edited.md", "gone.md", "kept.md"} {
+		mendIndexWrite(t, filepath.Join(r.Dir, rel), []byte("# "+rel+"\n"))
+	}
+	must(t, r, Call{}, "add", ".")
+	must(t, r, Call{}, "commit", "-q", "-m", "pages")
+	return r, filepath.Join(r.Dir, ".git", "index")
+}
+
+// mendIndexNext commits a new file next.md by its name, as a save does.
+func mendIndexNext(t *testing.T, r Repo) {
+	t.Helper()
+	mendIndexWrite(t, filepath.Join(r.Dir, "next.md"), []byte("# next\n"))
+	must(t, r, Call{}, "add", "--", "next.md")
+	must(t, r, Call{}, "commit", "-q", "-m", "next", "--", "next.md")
+	if got := must(t, r, Call{}, "show", "--name-status", "--format=", "HEAD"); got != "A\tnext.md\n" {
+		t.Errorf("the next commit holds %q", got)
+	}
+}
+
+// mendIndexRead: the file's bytes; nil where none is there.
+func mendIndexRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func mendIndexWrite(t *testing.T, path string, b []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, b, 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A damaged, truncated, empty or missing index is built anew: what was
+// changed by hand and not committed is on disk as it was and uncommitted,
+// the damaged file is kept, and the next save's commit holds it alone.
+func TestMendIndexBuildsADamagedOneAnew(t *testing.T) {
+	for name, damage := range map[string]func([]byte) []byte{
+		"empty":             func([]byte) []byte { return []byte{} },
+		"cut in its header": func(b []byte) []byte { return b[:7] },
+		"cut in an entry":   func(b []byte) []byte { return b[:len(b)/2] },
+		"its end cut":       func(b []byte) []byte { return b[:len(b)-1] },
+		"all zeros":         func(b []byte) []byte { return make([]byte, len(b)) },
+		"zeros at its end":  func(b []byte) []byte { return append(b[:len(b)/2:len(b)/2], make([]byte, len(b)/2)...) },
+		"a byte changed":    func(b []byte) []byte { b[40] ^= 0xff; return b },
+		"missing":           nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, index := mendIndexRepo(t)
+			at := func(rel string) string { return filepath.Join(r.Dir, rel) }
+			mendIndexWrite(t, at("edited.md"), []byte("# by hand\n"))
+			mendIndexWrite(t, at("added.md"), []byte("# added\n"))
+			if err := os.Remove(at("gone.md")); err != nil {
+				t.Fatal(err)
+			}
+			var bad []byte
+			if damage == nil {
+				if err := os.Remove(index); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				bad = damage(mendIndexRead(t, index))
+				mendIndexWrite(t, index, bad)
+			}
+
+			if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built git's index "+index+" anew") {
+				t.Errorf("said %q", said)
+			}
+			if kept := mendIndexRead(t, index+".damaged"); !bytes.Equal(kept, bad) || (kept == nil) != (damage == nil) {
+				t.Errorf("kept %d bytes of the %d damaged", len(kept), len(bad))
+			}
+			uncommitted := " M edited.md\n D gone.md\n?? added.md\n"
+			if got := must(t, r, Call{}, "status", "--porcelain"); got != uncommitted {
+				t.Errorf("uncommitted after the mending:\n%swant\n%s", got, uncommitted)
+			}
+			if got := string(mendIndexRead(t, at("edited.md"))); got != "# by hand\n" {
+				t.Errorf("the hand edit is %q", got)
+			}
+
+			mendIndexNext(t, r)
+			if got := must(t, r, Call{}, "status", "--porcelain"); got != uncommitted {
+				t.Errorf("uncommitted after the next commit:\n%s", got)
+			}
+			must(t, r, Call{}, "add", "--all")
+			must(t, r, Call{}, "commit", "-m", "By hand")
+			if got := must(t, r, Call{}, "show", "--name-status", "--no-renames", "--format=", "HEAD"); got != "A\tadded.md\nM\tedited.md\nD\tgone.md\n" {
+				t.Errorf("the hand edits' commit holds %q", got)
+			}
+		})
+	}
+}
+
+// A run stopped while it mended leaves a damaged or a missing index and
+// its own leftovers: the next ends the work, and keeps one damaged
+// file, the last.
+func TestMendIndexEndsAMendingCutOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		index []byte // nil: moved aside already
+		kept  string
+	}{
+		"before the damaged one is moved": {[]byte("torn"), "torn"},
+		"after it":                        {nil, "earlier"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, index := mendIndexRepo(t)
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			if tc.index != nil {
+				mendIndexWrite(t, index, tc.index)
+			}
+			mendIndexWrite(t, index+".damaged", []byte("earlier"))
+			mendIndexWrite(t, index+".new", []byte("half"))
+			mendIndexWrite(t, index+".new.lock", nil)
+			if said := r.MendIndex(t.Context(), time.Minute); said == "" {
+				t.Error("said nothing")
+			}
+			if got := must(t, r, Call{}, "status", "--porcelain"); got != "" {
+				t.Errorf("uncommitted: %s", got)
+			}
+			if got := string(mendIndexRead(t, index+".damaged")); got != tc.kept {
+				t.Errorf("kept %q, want %q", got, tc.kept)
+			}
+			if left, _ := filepath.Glob(index + ".new*"); left != nil {
+				t.Errorf("left %v", left)
+			}
+			mendIndexNext(t, r)
+		})
+	}
+}
+
+// What isn't a damaged index is left as it is, and nothing is said of it:
+// a whole index with something staged, one written without a checksum, and
+// an index git can't read for another reason or may be writing.
+func TestMendIndexLeavesWhatIsNotDamaged(t *testing.T) {
+	tear := func(t *testing.T, _ Repo, index string) { mendIndexWrite(t, index, []byte("torn")) }
+	stage := func(t *testing.T, r Repo, _ string) {
+		mendIndexWrite(t, filepath.Join(r.Dir, "staged.md"), []byte("# staged\n"))
+		must(t, r, Call{}, "add", "staged.md")
+	}
+	for name, spoil := range map[string]func(t *testing.T, r Repo, index string){
+		"whole": stage,
+		"without a checksum": func(t *testing.T, r Repo, index string) {
+			must(t, r, Call{}, "config", "index.skipHash", "true")
+			stage(t, r, index)
+		},
+		"a git may be writing it": func(t *testing.T, r Repo, index string) {
+			tear(t, r, index)
+			mendIndexWrite(t, index+".lock", nil)
+		},
+		"no HEAD": func(t *testing.T, r Repo, index string) {
+			tear(t, r, index)
+			if err := os.Remove(filepath.Join(r.Dir, ".git", "HEAD")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no commit and no index": func(t *testing.T, r Repo, index string) {
+			must(t, r, Call{}, "symbolic-ref", "HEAD", "refs/heads/none")
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a folder in its place": func(t *testing.T, _ Repo, index string) { // unreadable for root too, as no permission isn't
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(index, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, index := mendIndexRepo(t)
+			spoil(t, r, index)
+			before, _ := os.ReadFile(index)
+			said := r.MendIndex(t.Context(), time.Minute)
+			after, _ := os.ReadFile(index)
+			if !bytes.Equal(after, before) || (after == nil) != (before == nil) || said != "" {
+				t.Errorf("index of %d bytes, was %d; said %q", len(after), len(before), said)
+			}
+			if left, _ := filepath.Glob(index + ".[dn]*"); left != nil {
+				t.Errorf("made %v", left)
+			}
+		})
+	}
+}
+
+// Where git can't build the index anew (the last commit's files are gone),
+// the damaged one stays in its place, and the log says so.
+func TestMendIndexKeepsOneItCantBuildAnew(t *testing.T) {
+	r, index := mendIndexRepo(t)
+	tree := strings.TrimSpace(must(t, r, Call{}, "rev-parse", "HEAD^{tree}"))
+	if err := os.Remove(filepath.Join(r.Dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
+		t.Fatal(err)
+	}
+	mendIndexWrite(t, index, []byte("torn"))
+	said := r.MendIndex(t.Context(), time.Minute)
+	if got := string(mendIndexRead(t, index)); got != "torn" || !strings.Contains(said, "could not be built anew") {
+		t.Errorf("index %q; said %q", got, said)
+	}
+	if left, _ := filepath.Glob(index + ".*"); left != nil {
+		t.Errorf("made %v", left)
+	}
+}
+
+// A whole index costs no git call.
+func TestMendIndexAsksGitNothingOfAWholeOne(t *testing.T) {
+	r, index := mendIndexRepo(t)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	asked := filepath.Join(bin, "asked")
+	script := "#!/bin/sh\necho \"$@\" >> '" + asked + "'\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r.MendIndex(t.Context(), time.Minute)
+	if got := mendIndexRead(t, asked); got != nil {
+		t.Errorf("git was asked: %s", got)
+	}
+	mendIndexWrite(t, index, []byte("torn"))
+	r.MendIndex(t.Context(), time.Minute)
+	if got := mendIndexRead(t, asked); got == nil {
+		t.Error("git wasn't asked of a damaged one: the test sees no call")
+	}
+}
