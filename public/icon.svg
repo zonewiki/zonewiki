@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Written by docs/logo/make_logo.py: the mark, full-bleed, inside the maskable safe zone. -->
-  <rect width="512" height="512" fill="#3a7563"/>
+  <rect width="512" height="512" fill="#2f6b58"/>
 <path d="M356.5 227.5L356.5 371.5L140.5 371.5L140.5 155.5L284.5 155.5" fill="none" stroke="#fff" stroke-width="42" stroke-linejoin="miter"/>
 <rect x="320.5" y="119.5" width="72" height="72" fill="#fff"/>
 </svg>

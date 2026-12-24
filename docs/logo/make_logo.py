@@ -37,7 +37,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 HERE = Path(__file__).resolve().parent
 FONT = HERE.parent.parent / "public/vendor/source-serif/source-serif-4-latin.woff2"
 
-GREEN = "#3a7563"            # --accent in public/style.css
+GREEN = "#2f6b58"            # --accent in public/style.css
 INK, INK_DARK = "#1d1f1c", "#ebeae4"
 MUTED = "#676a63"
 PAPER = "#f6f4ee"
