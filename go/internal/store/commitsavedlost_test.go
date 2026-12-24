@@ -2,12 +2,17 @@ package store
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
 
@@ -313,6 +318,100 @@ func TestCommitSavedKeepsAHalfPlacedMoveForTheNextStart(t *testing.T) {
 	}
 }
 
+// commitSavedCut: a wiki as a power cut leaves it at a step of a move: a
+// copy of its folder, and the files that lie another way by then.
+type commitSavedCut struct {
+	step   Step
+	folder string
+	old    map[string][]byte
+}
+
+// commitSavedCuts: a move of plans/p.md to dev, and the wiki at each of its
+// steps: every file as it is then, but each saved note as last synced and
+// each branch's log, never synced, as before the move.
+func commitSavedCuts(t *testing.T) (*mendStart, []commitSavedCut) {
+	t.Helper()
+	var mu sync.Mutex
+	old := map[string][]byte{}
+	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		if filepath.Base(f.Name()) != "zonewiki-saved" {
+			return nil
+		}
+		b, err := os.ReadFile(f.Name())
+		mu.Lock()
+		defer mu.Unlock()
+		old[f.Name()] = b
+		return err
+	})
+	m := newMendStart(t)
+	for _, key := range []string{"dev", "plans"} {
+		ref, _ := gitrepo.HeadID(m.path(key, ""))
+		b, err := os.ReadFile(m.path(key, "logs/"+ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[m.path(key, "logs/"+ref)] = b
+	}
+	time.Sleep(1100 * time.Millisecond) // the space's HEAD and first commit older than the move, by the second they are noted in
+	var cuts []commitSavedCut
+	top := t.TempDir()
+	m.commitSavedMove("dev", func(step Step, _ Landing) error {
+		mu.Lock()
+		defer mu.Unlock()
+		c := commitSavedCut{step, filepath.Join(top, fmt.Sprint(len(cuts))), maps.Clone(old)}
+		if out, err := exec.Command("cp", "-a", m.Cfg.Data, c.folder).CombinedOutput(); err != nil {
+			t.Errorf("%v: %s", err, out)
+		}
+		cuts = append(cuts, c)
+		return nil
+	})
+	return m, cuts
+}
+
+// A move cut at any of its steps, or with its first part half placed, and
+// with it all that wasn't synced of the notes and each commit since a
+// space's first save, is finished by the next start, or none of it happened:
+// the line that closed the last save before it can't be lost.
+func TestCommitSavedFinishesAMoveCutAtAnyStep(t *testing.T) {
+	m, cuts := commitSavedCuts(t)
+	if len(cuts) < 8 || cuts[0].step != StepIntent {
+		t.Fatalf("the move's steps: %+v", cuts)
+	}
+	for i := -1; i < len(cuts); i++ { // -1: the first, half placed
+		c, half := cuts[max(i, 0)], i < 0
+		t.Run(fmt.Sprintf("%d %s", i, c.step), func(t *testing.T) {
+			err := errors.Join(os.Rename(m.Cfg.Data, filepath.Join(t.TempDir(), "was")), os.CopyFS(filepath.Join(t.TempDir(), "x"), os.DirFS(t.TempDir())))
+			if out, cerr := exec.Command("cp", "-a", c.folder, m.Cfg.Data).CombinedOutput(); cerr != nil {
+				t.Fatalf("%v: %s", cerr, out)
+			}
+			for path, b := range c.old {
+				err = errors.Join(err, os.WriteFile(path, b, 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if half {
+				finishFirstPut(t, m.repoOf("dev"), "dev/moved.md", "# 1\n")
+			}
+			m.commitSavedLose("dev", m.made["dev"][0])
+			m.commitSavedLose("plans", m.made["plans"][0])
+			log := m.commitSavedStart()
+			want := [2]string{"", "# 1\n"}
+			if c.step == StepIntent && !half {
+				want = [2]string{"# 1\n", ""}
+			}
+			if old, moved, open := m.commitSavedPlaces("dev"); [2]string{old, moved} != want || open != 0 || m.whole() != "[dev plans]" {
+				t.Fatalf("the old place has %q, the new one %q, open %d, the mark names %s; log %s", old, moved, open, m.whole(), log)
+			}
+			for _, key := range []string{"dev", "plans"} {
+				if entries, status := m.commitSavedEntries(key, m.made[key][0]); status != "" {
+					t.Errorf("%s: %q, left %q", key, entries, status)
+				}
+			}
+		})
+	}
+}
+
 // What the note doesn't tell from a person's work stays with the admin: a
 // rewrite, a commit of theirs lost beneath the move, no note, one that
 // can't be read, one without the line, and a branch without a commit.
@@ -334,13 +433,6 @@ func TestCommitSavedLeavesAHalfPlacedMoveItCantTell(t *testing.T) {
 		}),
 		"no such line": note(func(path string) error {
 			return os.WriteFile(path, []byte("{\"at\":1,\"files\":{\"p.md\":null}}\n{\"made\":\"\"}\n"), 0o600)
-		}),
-		"the line that closed it lost": note(func(path string) error { // not synced, so the cut may take it with the commit
-			b, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(path, b[:strings.LastIndex(strings.TrimSpace(string(b)), "\n")+1], 0o600)
 		}),
 		"a branch without a commit": func(m *mendStart) { firstWriteGit(m.t, m.Store, "dev", "symbolic-ref", "HEAD", "refs/heads/other") },
 	} {

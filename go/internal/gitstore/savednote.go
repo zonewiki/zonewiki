@@ -160,6 +160,25 @@ func (n *savedNote) syncWith(root string, paths []string) error {
 	return atomicfile.SyncDirsAndFile(root, n.path, paths...)
 }
 
+// SyncSaved: the saved note of the store in root on disk as it is, the line
+// that closed the last landing too, which that left to the next one's sync:
+// for a change that rests on it (store's beginSequence), under the commit
+// lock. Nothing where there is no note, or an empty one.
+func SyncSaved(root string) error {
+	path := filepath.Join(root, ".git", savedNoteName)
+	size, _, err := noteFile(path)
+	if notThere(err) || err == nil && size == 0 {
+		return nil
+	}
+	if err == nil {
+		err = atomicfile.SyncDirsAndFile(filepath.Dir(path), path)
+	}
+	if err != nil {
+		return fmt.Errorf("the saved note not synced: %w", err)
+	}
+	return nil
+}
+
 // close: the landing's line closed: the commit d and its parent, or that
 // none was made. Not synced, and a failure passed over: the line stands,
 // not closed.

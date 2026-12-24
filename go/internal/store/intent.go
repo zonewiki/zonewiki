@@ -157,7 +157,8 @@ type sequenceIntent struct {
 // beginSequence: the intent of the sequence id of parts (l cut, with
 // seq) written, after every part's Expect is read as it is now
 // (sequenceRead), with what it finds of the parts before it (restsOn), and
-// each store's head: refused before anything is
+// each store's head, whose line in its saved note is synced (syncSavedOf):
+// refused before anything is
 // written where an Expect doesn't hold (storage.ErrChanged) or can't be
 // read, or a head can't be told; and where a part after the first holds
 // an upload's bytes (they can't be recorded). A write that fails takes
@@ -188,6 +189,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		}
 		in.f.Parts = append(in.f.Parts, intentPart{Store: p.Key, Before: string(head), State: partPending})
 	}
+	if err := st.syncSavedOf(in.f.Parts); err != nil {
+		return nil, err
+	}
 	for i := range parts {
 		parts[i].rests = restsOn(files, i)
 		files[i].Expect = append(files[i].Expect, parts[i].rests...)
@@ -199,6 +203,30 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		return nil, fmt.Errorf("a sequence's intent: %w: nothing landed", err)
 	}
 	return in, nil
+}
+
+// syncSavedOf: the saved note of each store of parts on disk
+// (gitstore.SyncSaved), where the wiki syncs: the line that names the head
+// just read closes the last landing there and isn't synced yet, and by it
+// alone a start tells that a power cut took that commit (cutTook). An error
+// where one can't be: nothing is written yet.
+func (st *Store) syncSavedOf(parts []intentPart) error {
+	if openStore != nil || !st.Cfg.Sync {
+		return nil
+	}
+	st.CommitMu.Lock() // so that a landing beside this one has closed its line
+	defer st.CommitMu.Unlock()
+	done := map[storage.StoreKey]bool{}
+	for _, p := range parts {
+		if done[p.Store] {
+			continue
+		}
+		done[p.Store] = true
+		if err := gitstore.SyncSaved(st.repoOf(p.Store).dir()); err != nil {
+			return fmt.Errorf("a sequence's store %q: %w: refused, nothing written", p.Store, err)
+		}
+	}
+	return nil
 }
 
 // restsOn: the expects of part i of files at the rels a part before it puts
