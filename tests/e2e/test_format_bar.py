@@ -387,6 +387,13 @@ def test_attach_uploads_and_inserts_a_link(page, wiki):
     assert (wiki.root / layout.uploads(layout.MAIN, "notes.txt")).read_bytes() == b"hello"
 
 
+def test_an_attached_html_file_goes_in_as_one_shown(page, wiki):
+    editor = _edit(page, wiki, "", 0)
+    page.locator("#fmt-attach-input").set_input_files(
+        {"name": "report.html", "mimeType": "text/html", "buffer": b"<h1>Sales</h1>"})
+    editor.expect_text("# Fmt\n\n![report.html](_assets/report.html)")
+
+
 def test_an_uploaded_files_name_goes_in_as_text(page, wiki):
     """A file's name is its link's text: no bracket, link or tag of its own."""
     editor = _edit(page, wiki, "File: ", 6)

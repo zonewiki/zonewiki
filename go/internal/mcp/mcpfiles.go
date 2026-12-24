@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -158,13 +159,13 @@ func (tl *Tools) uploadData(isBase64 bool, text, encoded string) ([]byte, error)
 }
 
 // UploadMarkdown: the markdown that links the upload name of owner:
-// an image shown, any other file linked; written for page's
+// an image and an HTML file shown, any other file linked; written for page's
 // text, where the link is relative from page's file when owner keeps
 // page's uploads (PageUploadURLIn), else the file's address (a task's file: page is its
 // id, which no page's link is written for; no page).
 func UploadMarkdown(owner wiki.Place, page, name string) string {
 	link := "[" + name + "](" + pagefiles.PageUploadURLIn(owner, page, name) + ")"
-	if strings.HasPrefix(pagefiles.MediaType(name), "image/") {
+	if strings.HasPrefix(pagefiles.MediaType(name), "image/") || mdtext.IsHTMLFile(name) {
 		link = "!" + link
 	}
 	return link

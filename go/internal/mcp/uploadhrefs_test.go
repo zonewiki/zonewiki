@@ -39,6 +39,7 @@ func TestUploadFileLinksRelativeFromItsPage(t *testing.T) {
 		{"dev/recipes/soup", "d.txt", "[d.txt](../_assets/d.txt)"},
 		{"~/alice/home/notes/x", "o.txt", "[o.txt](../_assets/o.txt)"},
 		{"~/alice/journal/day", "p.png", "![p.png](_assets/p.png)"},
+		{"main/plans", "Report.html", "![Report.html](_assets/Report.html)"},
 		{"", "n.txt", "[n.txt](/_assets/n.txt)"},
 	} {
 		got, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", c.file, "text", "x", "page", c.page), "", alice)

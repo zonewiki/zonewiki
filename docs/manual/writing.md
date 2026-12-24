@@ -378,6 +378,8 @@ A title of your own after the marker isn't supported; the quote then stays a pla
 
 `![Shed plan|300](plan.png)` shows the image 300 pixels wide ([Uploads and images](pages.md#uploads-and-images)).
 
+An uploaded HTML file is shown the same way, `![Sales|1920](_assets/report.html)`, on a line of its own ([HTML files](pages.md#html-files)).
+
 ### Math
 
 | Write | You get |

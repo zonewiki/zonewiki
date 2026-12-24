@@ -1811,9 +1811,16 @@ class TestServeUpload:
         assert "attachment" not in resp.headers.get("Content-Disposition", "")
 
     def test_html_is_a_download(self, client, wiki_dir):
+        # Opened by itself. What a frame gets: go/internal/web/htmlupload_test.go.
         url = self.put(wiki_dir, "evil.html", b"<script>alert(1)</script>")
-        resp = client.get(url, headers=HOST)
+        resp = client.get(url, headers={**HOST, "Sec-Fetch-Dest": "document"})
         assert resp.headers["Content-Disposition"].startswith("attachment")
+        assert resp.headers["X-Content-Type-Options"] == "nosniff"
+
+    def test_html_is_sealed_without_scripts_where_the_browser_doesnt_say(self, client, wiki_dir):
+        resp = client.get(self.put(wiki_dir, "evil.html", b"<script>alert(1)</script>"), headers=HOST)
+        policy = resp.headers["Content-Security-Policy"]
+        assert policy.startswith("sandbox;") and "allow-" not in policy
         assert resp.headers["X-Content-Type-Options"] == "nosniff"
 
     def test_script_upload_is_not_served_as_a_script(self, client, wiki_dir):

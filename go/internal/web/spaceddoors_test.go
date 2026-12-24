@@ -80,6 +80,8 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	}),
 	"GET /uploads/main/{file}":            spacedDoorsGet(func(spacedDoorsAim) string { return "/uploads/main/x.png" }),
 	"GET /uploads/{path...}":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/uploads/" + a.Addr + "/x.png" }),
+	"GET /view/uploads/main/{file}":       spacedDoorsGet(func(spacedDoorsAim) string { return "/view/uploads/main/x.html" }),
+	"GET /view/{path...}":                 spacedDoorsGet(func(a spacedDoorsAim) string { return "/view/uploads/" + a.Addr + "/x.html" }),
 	"POST /api/page-hash/{slug...}":       spacedDoorsAt("/api/page-hash/", url.Values{"hash": {"0"}}),
 	"POST /api/save/{slug...}":            spacedDoorsAt("/api/save/", url.Values{"content": {"# Sneaked\n"}}),
 	"POST /api/toggle-checkbox/{slug...}": spacedDoorsAt("/api/toggle-checkbox/", url.Values{"idx": {"0"}}),

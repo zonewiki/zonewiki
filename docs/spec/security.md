@@ -115,6 +115,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
   HTML in a page runs no script and loads nothing from other sites (an image elsewhere shows as a link).
   So such a page can't send your notes away in an image's address, as long as `external-content` names no site.
   Name only sites you trust there: a page's CSS can tell a named site which names stand in the reader's view of the page (A page loads nothing from other hosts, below).
+  An uploaded HTML file does run its scripts when it is opened by itself, sealed off from the wiki, and can send out what the file itself holds (HTML files, below).
 - **Git is the undo, a remote the backup.**
   Every change made through Zonewiki is a commit (an assistant's marked by its `Assistant` trailer), and Changes, history and Deleted pages bring things back.
   Give each space's repository a remote with git and push now and then (A git remote in `docs/spec/deployment.md`; the setting `git-remote` does nothing).
@@ -869,6 +870,7 @@ This holds in the editor's and search's previews and the task cards' notes and c
 
 - `X-Content-Type-Options: nosniff` on every response, so no JSON or text response runs as one.
 - An upload not shown inline goes out as `application/octet-stream` (`serveUpload`), so an uploaded `.js` can't be loaded by `<script src>`.
+- An uploaded HTML file runs its scripts in a sealed frame alone (HTML files, below).
 - An upload is shown inline only as a type on a list (`inlineTypes` in `go/internal/web/uploadsweb.go`): the common pictures, sound and film, PDF, plain text, and SVG with a sandbox policy of its own, which runs none of its scripts.
   Never as whatever else the host's mime table names (`image/svg+xml-compressed` for `.svgz`): that is a download.
 
@@ -1024,6 +1026,49 @@ A frame from elsewhere can show a sign-in form that isn't Zonewiki's.
 
 Tests: `TestProduction` in `tests/test_routes.py`, `test_a_page_asks_no_other_host_for_anything` in `tests/e2e/test_security.py` (whose harness fails on any request to another host).
 
+### HTML files
+
+An uploaded `.html` or `.htm` file (`mdtext.IsHTMLFile`, by its ending) is shown on a page in a frame, without its scripts, and by itself in its view, `/view/<its address>`, with them (An HTML file on a page in `docs/spec/rendering.md`).
+Whoever may write a page may put one there, an assistant too, so the file is held to be anyone's.
+What it is answered with depends on what the browser says it wants (`Sec-Fetch-Dest`; `htmlPolicy` in `go/internal/web/uploadsweb.go`):
+
+| Asked for as | Answer |
+|---|---|
+| `iframe`, by its own view (`Referer`) | the document, with `htmlCSP` |
+| `iframe`, by anything else | the document, with `htmlCSP` but no scripts |
+| nothing said (plain `http://` but on localhost, an older browser) | the same, no scripts |
+| anything else, `document` (opened by itself) among them | a download |
+
+- **The policy is the file's own**, in its response: `sandbox allow-scripts` with `default-src 'none'`, scripts and styles inline alone, images, media and fonts from `data:` (and `blob:`) alone, no base, no form.
+  So a frame a page writes as raw HTML is sealed as the renderer's is, whatever its attributes say.
+- **Why no scripts on a page** (decided 2026-12-25): WebRTC gets past every policy, and a page's writer has more there than the file.
+  A `<style>` can make the frame's width hang on a name in the reader's view (a private page that links there), which the file's script read and sent out; and the file could take the focus, and with it what the reader typed in Zonewiki's fields.
+  The view has no text of a writer's, no name of the reader's and no field.
+  A page can leave its address out of a frame's request (`referrerpolicy`), but not name another, and no page can frame the view.
+- **No frame loads lazily**: a raw `loading` attribute is renamed (`lazyRE` in `go/internal/render/markdown.go`), as a page's style would decide whether the frame loads, and WebKit's `preconnect` (below) would tell it.
+- **Never `allow-same-origin`**: the file has an origin of its own, so it reads neither the page around it nor the cookies or the storage, and `connect-src` lets it ask Zonewiki nothing.
+  Nor `allow-top-navigation`, `allow-popups`, `allow-forms`, `allow-modals` or `allow-downloads`.
+- **The frame goes nowhere else** by the `frame-src` of the page around it, which the file's own policy can't say.
+  That is why the file is never opened by itself, where a script could send the reader anywhere, and why its view is a page of Zonewiki's around the frame (`GET /view/…`, `go/internal/web/fileview.go`).
+  The view has a policy of its own (`viewCSP`): no script, and a `frame-src` without the hosts of `external-content`.
+- **The frame's move to an address of Zonewiki's** is a request for a part of a page, refused by every other route (below); WebKit sends the session with it, so only that refusal holds there.
+- **It isn't kept** (`Cache-Control: no-store`): one address has several answers, and a download kept must not be a frame's, nor the other way round.
+- `sandbox` is on Zonewiki's own frames too: whatever else answers at the address runs with no more.
+
+What stays possible, and is accepted (decided 2026-12-24):
+
+- **WebRTC** in the view, in Chromium and WebKit (measured 2026-12-24; Firefox sent nothing in the same test, which proves little).
+  So opening the view can send out, to a host the file's writer chose, all that the file holds, what the reader types into it, and the reader's IP address.
+  It can't send what the file doesn't hold: the wiki, the session.
+  An assistant misled by a text it read could write such a file, as it can't with a page's own HTML.
+- **`<link rel=preconnect>`** opens a connection in WebKit, on a page too, script or not: that the page was opened, and the reader's IP address.
+- **The hosts of `external-content`**: on a page a link in the file may take the frame to them, to run there as what they serve; with `*` to any host.
+- **A form drawn in the file**, a sign-in's say: on a page it sends nothing, and in the view the bar above it says that it is a file.
+- **`history.back()`** in the view takes the reader back to the page they came from (Firefox, WebKit).
+- **A busy script** can slow the view's tab.
+
+Tests: `go/internal/web/htmlupload_test.go`; `tests/e2e/test_html_files.py`, which tries the ways out in Chromium, Firefox and WebKit.
+
 ### A part of a page comes from few routes
 
 A page can have its reader's browser ask any address of Zonewiki's, with the reader's session and no click: an `<img>`, a `url()` in a style, an `<iframe>`.
@@ -1052,7 +1097,7 @@ Tests: `go/internal/web/partrequests_test.go`, which asks every route of the tab
 Nothing frames a view of Zonewiki's, against clickjacking: `frame-ancestors 'none'` in the policy (added to an existing one) and `X-Frame-Options: DENY` (`contentPolicy`).
 That holds for another site and for Zonewiki's own pages too, whose raw HTML may hold an `<iframe>` and inline styles: a transparent `/admin` or `/changes`, where one click removes a user or undoes a change, laid over a decoy.
 
-Uploads are the exception (`frameableBySelf`, in `serveUploadFile`): a page may show a PDF, a picture or a text file in an `<iframe>`.
+Uploads are the exception (`frameableBySelf`, in `serveUploadFile`): a page may show a PDF, a picture, a text file or an HTML file (HTML files, above) in an `<iframe>`.
 So an upload's response has `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`, and an SVG's sandbox policy gets the same added.
 
 The same trick without a frame, a page's `<style>` laying one of Zonewiki's own dialogs (closed, in the same page) over a decoy, finds its submit cancelled (A click submits only a form Zonewiki put there, above).

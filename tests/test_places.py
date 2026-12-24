@@ -103,6 +103,10 @@ READS = [
     ("GET /uploads/{path...}", "GET", "/uploads/~alice/trips/photo.png", {}),     # a folder of hers that is no private space
     ("GET /uploads/{path...}", "GET", f"/uploads/_tasks/{TASK_ID}/photo.png", {}),
     ("GET /uploads/main/{file}", "GET", "/uploads/main/photo.png", {}),            # the main space's: none here
+    ("GET /view/{path...}", "GET", "/view/uploads/~alice/report.html", {}),
+    ("GET /view/{path...}", "GET", "/view/spaces/~alice/_assets/report.html", {}),
+    ("GET /view/{path...}", "GET", f"/view/uploads/_tasks/{TASK_ID}/report.html", {}),
+    ("GET /view/uploads/main/{file}", "GET", "/view/uploads/main/report.html", {}),
     ("GET /groups", "GET", "/groups", {}),                       # the groups bob is in: none
     ("GET /spaces", "GET", "/spaces", {}),                       # the spaces bob is in: no one else's, nor its name
     ("GET /groups/{group}", "GET", "/groups/alice", {}),         # a group's home: no group of his (test_group_pages.py)
@@ -601,6 +605,7 @@ class GroupsPlace(Place):
         ("GET /spaces/{space}/_assets/{file}", "GET", "/groups/dev/_assets/photo.png", {}),   # the route before spaces/: gone
         ("GET /uploads/{path...}", "GET", "/uploads/dev/photo.png", {}),
         ("GET /uploads/{path...}", "GET", "/uploads/Dev/photo.png", {}),
+        ("GET /view/{path...}", "GET", "/view/uploads/dev/report.html", {}),
         ("GET /uploads/{path...}", "GET", "/uploads/~dev/photo.png", {}),
         ("GET /uploads/main/{file}", "GET", "/uploads/main/..%2F..%2Fdev%2F_assets%2Fphoto.png", {}),
         ("GET /groups/{group}", "GET", "/groups/dev", {}),

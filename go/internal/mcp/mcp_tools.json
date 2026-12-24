@@ -656,7 +656,7 @@
  {
   "name": "upload_file",
   "title": "Upload a file",
-  "description": "Add a file to the uploads and get the markdown that links it, for a page or task. A file on disk: give no content and get a curl command to send it. Else text or base64, at most 1 MB. A taken name gets a number; nothing is replaced.",
+  "description": "Add a file to the uploads and get the markdown that links it, for a page or task. A file on disk: give no content and get a curl command to send it. Else text or base64, at most 1 MB. A taken name gets a number; nothing is replaced. A page shows an .html file in a sealed frame, alone in its paragraph: styles and data in the file, no network; its scripts run only under Open, so draw charts as SVG; ![label|1920](…) lays it out 1920 px wide, scaled to fit.",
   "inputSchema": {
    "type": "object",
    "properties": {

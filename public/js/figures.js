@@ -8,6 +8,7 @@
 
 import { enlargeable, enlargeImages } from './enlarge.js';
 import { putHtml, trusted } from './html.js';
+import { htmlFiles } from './htmlfile.js';
 import { scrollerOf, shownBox } from './util.js';
 
 const KATEX = new URL('../vendor/katex/', import.meta.url).href;
@@ -55,9 +56,10 @@ function loadKatex() {
 // what the reader was sent to (a #section, a search highlight), if
 // anything: a figure rendering above it changes the height there, so the
 // scroll moves with it and it stays in view. Its images and diagrams open
-// enlarged (js/enlarge.js says where).
+// enlarged (js/enlarge.js says where), its HTML files are scaled to their place.
 export async function renderFigures(root, anchor) {
   enlargeImages(root);
+  htmlFiles(root);
   await Promise.all([renderMath(root, anchor), renderDiagrams(root, anchor)]);
 }
 

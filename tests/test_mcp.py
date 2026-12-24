@@ -81,8 +81,8 @@ class TestToolDefinitions:
         # (29250 until rename_page got narrow, 29400 until undo_changes, 30200 until source,
         # 30750 until a task's place, 31400 until history's assistant and outside,
         # 31700 until update_task's mine, 31950 until watch_page and history's watched,
-        # 32700 until watch_page's lists, 32750 until tell, 33650 until search_tasks' dates; go/internal/mcp/mcp_test.go caps the file.)
-        assert len(json.dumps(list(tools.values()))) < 33750
+        # 32700 until watch_page's lists, 32750 until tell, 33650 until search_tasks' dates, 33750 until upload_file's HTML files; go/internal/mcp/mcp_test.go caps the file.)
+        assert len(json.dumps(list(tools.values()))) < 33950
         props = tools["write_page"]["inputSchema"]["properties"]
         assert len(props["summary"]["description"]) < 100 and len(props["guides"]["description"]) < 100
         assert "refused until its id" in tools["read_guides"]["description"]
@@ -697,7 +697,7 @@ class TestGuide:
         text = self.instructions(client)
         assert len(text.encode()) < 1900
         for needed in ("search_wiki", "zone_help", "read_guides", "offer to add it",
-                       "Write only when the user agrees"):
+                       "Write only when the user agrees", "one self-contained HTML file, which upload_file puts on a page"):
             assert needed in text
         write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n" + "x" * 5000)
         assert len(self.instructions(client).split("# Wiki guide")[0].encode()) < 1900

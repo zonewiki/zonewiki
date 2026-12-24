@@ -12,9 +12,11 @@ import (
 	"io/fs"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
@@ -24,11 +26,43 @@ import (
 )
 
 // Uploads are shown inline only when the browser treats them as passive
-// media. Anything else (HTML, JS, …) would run with Zonewiki's origin, and so
-// could read and rewrite the wiki, so it is served as a download. SVG stays
+// media. Anything else (JS, …) would run with Zonewiki's origin, and so
+// could read and rewrite the wiki, so it is served as a download; HTML is
+// shown in a frame alone, sealed (htmlPolicy). SVG stays
 // inline for <img> tags but gets a sandbox CSP, which disables its scripts
 // when the file is opened directly.
 const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+
+// htmlCSP: what an uploaded HTML file in its own view may do: run its own
+// scripts, in an origin of its own (sandbox without allow-same-origin, so
+// neither the page around it nor the session is in reach), and load nothing,
+// from Zonewiki either: its styles, pictures and data are in the file. That
+// a frame goes nowhere else is the frame-src of the page around it (pageCSP,
+// viewCSP), so it is never answered to a file opened by itself. WebRTC gets
+// past it (HTML files in docs/spec/security.md).
+const htmlCSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; " +
+	"style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
+
+// htmlPolicy: the policy the uploaded HTML file r asks for is shown with,
+// by what the browser says it is for (Sec-Fetch-Dest): for the frame in its
+// own view (its Referer, which a page can leave out but not make up)
+// htmlCSP; for any other frame, whose page's writer may have styles and the
+// reader's names around it, the same without scripts, and so where nothing
+// is said (plain http:// but on localhost, an older browser), as it may be
+// opened by itself. show false: a download, for anything else.
+func htmlPolicy(r *http.Request) (csp string, show bool) {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "iframe":
+		from, err := url.Parse(r.Header.Get("Referer"))
+		if err == nil && from.Host == r.Host && from.Path == viewPrefix+r.URL.Path {
+			return htmlCSP, true
+		}
+	case "":
+	default:
+		return "", false
+	}
+	return strings.Replace(htmlCSP, " allow-scripts", "", 1), true
+}
 
 // serveUpload: the upload a route of uploads names (Access.UploadAt, in
 // any form: /uploads/<space>/<file> and the older /_assets/…,
@@ -64,44 +98,60 @@ var inlineTypes = func() map[string]bool {
 	return inlineTypes
 }()
 
-// serveUploadFile: filename in the uploads of p, opened through the store
-// (OpenUpload: no other file, no link on the way or at its place), inline
-// only as one of inlineTypes. 404 for a name that is none there, and for
-// one the store couldn't open, whose error goes to the log (an unreadable
-// folder, a link): never served unjudged.
-func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
+// openUpload: filename in the uploads of p, opened through the store
+// (OpenUpload: no other file, no link on the way or at its place). ok
+// false: answered, 404 for a name that is none there, and for one the store
+// couldn't open, whose error goes to the log (an unreadable folder, a
+// link): never served unjudged.
+func (sv *Server) openUpload(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) (fs.File, bool) {
 	f, err := sv.wk.Shared.OpenUpload(p, filename)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			oplog.Logf("the upload %s can't be served: %v", filename, err)
 		}
 		http.NotFound(w, r)
+		return nil, false
+	}
+	return f, true
+}
+
+// serveUploadFile: filename in the uploads of p (openUpload), inline only
+// as one of inlineTypes, or as an HTML file in a frame (htmlPolicy).
+func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
+	f, ok := sv.openUpload(w, r, p, filename)
+	if !ok {
 		return
 	}
 	mimeType := pagefiles.MediaType(filename)
-	inline := inlineTypes[mimeType]
-	disposition := ""
-	if inline {
-		if mimeType == "text/plain" {
-			mimeType += "; charset=utf-8"
-		}
-		w.Header().Set("Content-Type", mimeType)
-	} else {
-		// A download keeps its name but not its type: an uploaded .js served
-		// as text/javascript would run from <script src=…> (a download
-		// doesn't stop that), and script-src 'self' trusts Zonewiki's own origin.
-		w.Header().Set("Content-Type", "application/octet-stream")
-		disposition = "attachment"
-	}
-	if mimeType == "image/svg+xml" {
-		w.Header().Set("Content-Security-Policy", svgCSP)
-	}
-	frameableBySelf(w.Header()) // a page may show it in an <iframe>
+	csp, inline := "", inlineTypes[mimeType]
 	// Its time (Last-Modified) would let a browser keep it and show it
 	// again without asking: to who signs in next on that browser, or after
 	// its user left the space. Asked for again each time, who sees it is
 	// asked again too (a 304 only to them).
-	w.Header().Set("Cache-Control", "private, no-cache")
+	cache := "private, no-cache"
+	switch {
+	case mdtext.IsHTMLFile(filename):
+		mimeType = "text/html; charset=utf-8"
+		csp, inline = htmlPolicy(r)
+		cache = "no-store" // one address, two answers: the download kept is never the frame's
+	case mimeType == "image/svg+xml":
+		csp = svgCSP
+	case mimeType == "text/plain":
+		mimeType += "; charset=utf-8"
+	}
+	disposition := ""
+	if !inline {
+		// A download keeps its name but not its type: an uploaded .js served
+		// as text/javascript would run from <script src=…> (a download
+		// doesn't stop that), and script-src 'self' trusts Zonewiki's own origin.
+		mimeType, disposition = "application/octet-stream", "attachment"
+	}
+	w.Header().Set("Content-Type", mimeType)
+	if csp != "" {
+		w.Header().Set("Content-Security-Policy", csp)
+	}
+	frameableBySelf(w.Header()) // a page may show it in an <iframe>
+	w.Header().Set("Cache-Control", cache)
 	serveOpened(w, r, f, filename, disposition)
 }
 

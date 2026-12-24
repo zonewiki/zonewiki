@@ -1,0 +1,21 @@
+{{- /* An uploaded HTML file by itself (fileview.go): its frame and a bar, no script. Its
+     width is in the markup too: the file may be drawn before style.css is there. */ -}}
+{{define "file_view" -}}
+<!DOCTYPE html>
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Name}} — {{.AppName}}</title>
+  <link rel="icon" href="{{public "favicon.svg"}}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{public "style.css"}}">
+  {{- with .DarkMedia}}
+  <link rel="stylesheet" href="{{public "dark.css"}}" media="{{.}}">
+  {{- end}}
+</head>
+<body class="file-view" marginwidth="0" marginheight="0">
+  <header class="file-view-bar"><a href="/">← {{.AppName}}</a><span class="html-file-name">{{.Name}}</span><a href="{{.Src}}" download>Download</a></header>
+  <iframe src="{{.Src}}" title="{{.Name}}" width="100%" sandbox="allow-scripts" referrerpolicy="same-origin"></iframe>
+</body>
+</html>
+{{end}}

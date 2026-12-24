@@ -532,6 +532,8 @@ func (sv *Server) routes() *http.ServeMux {
 	// a visitor reach; every other space's under the rest.
 	mux.HandleFunc("GET /uploads/main/{file}", sv.serveUpload)
 	mux.HandleFunc("GET /uploads/{path...}", sv.serveUpload)
+	mux.HandleFunc("GET /view/uploads/main/{file}", sv.viewFile) // a visitor's, as above
+	mux.HandleFunc("GET /view/{path...}", sv.viewFile)
 	mux.HandleFunc("/mcp", sv.mcpEndpoint)
 	mux.HandleFunc("GET /git/{repo...}", sv.gitDoor) // a space's history cloned (gitweb.go)
 	mux.HandleFunc("POST /git/{repo...}", sv.gitDoor)
@@ -613,7 +615,7 @@ var visitorRoutes = map[string]bool{
 	"GET /pages": true, "GET /api/pages-list": true, "GET /api/pages": true, "GET /folder/{path...}": true,
 	"GET /search": true, "GET /api/search": true,
 	"GET /history/{slug...}": true, "GET /revision/{rest...}": true, "GET /diff/{rest...}": true,
-	"GET /_assets/{path...}": true, "GET /uploads/main/{file}": true, "GET /api/version": true,
+	"GET /_assets/{path...}": true, "GET /uploads/main/{file}": true, "GET /view/uploads/main/{file}": true, "GET /api/version": true,
 	"GET /help": true, "GET /help/{name...}": true, "GET /help/screenshots/{file}": true,
 }
 

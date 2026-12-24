@@ -161,8 +161,10 @@ func TestMCPToolDefinitions(t *testing.T) {
 	// words in search_tasks' query (2026-12): the Tasks filter's by:, start:
 	// and due:, at the assistant's door. From 39300 for read_file's page
 	// (2026-12): a link relative to its page, as a page now has it.
+	// From 39300 for upload_file's HTML files (2026-12): what a page shows
+	// of one, which an assistant has to know before it writes the file.
 	// tests/test_mcp.py caps what is served (the same list, compact).
-	if len(mcpToolsJSON) > 39300 {
+	if len(mcpToolsJSON) > 39500 {
 		t.Errorf("the definitions grew to %d bytes: every session loads them", len(mcpToolsJSON))
 	}
 }

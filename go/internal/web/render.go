@@ -181,6 +181,9 @@ type RenderOpts struct {
 	// page's now), and the search's preview leaves Page out on purpose (no
 	// embed of a list as the page has it) but resolves its links.
 	Rel string
+	// Frames: an uploaded HTML file is shown in its frame, its scripts
+	// running (the page's own view); false: a link to it.
+	Frames bool
 	// Folder: the folder a text of no page is written into (an import's
 	// report: where it imports), whose space its links resolve in where
 	// there is neither Rel nor Page; "": no space's.
@@ -205,6 +208,9 @@ func (sv *Server) renderMdFrom(rq *shared.Req, text string, o RenderOpts, from p
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, from, o.Page), TOC: o.TOC, Links: o.Links, Reader: readerOf(rq), Uploads: sv.uploadLinks(o.Rel),
 		Refuses: hrefRefuser(from)}
+	if o.Frames {
+		env.FileView = fileViewHref
+	}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}

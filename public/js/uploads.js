@@ -59,9 +59,9 @@ export async function uploadFile(file, { page = '', task = '', newTask = false, 
   }
 }
 
-// An upload's markdown: an image shown, any other file linked; its name
+// An upload's markdown: an image or an HTML file shown, any other file linked; its name
 // (the browser's, or typed in the clash dialog) as text, never markdown.
-export const uploadMarkdown = ({ url, name, image }) => `${image ? '!' : ''}[${escapeLabel(name) || 'file'}](${url})`;
+export const uploadMarkdown = ({ url, name, image }) => `${image || /\.html?$/i.test(url) ? '!' : ''}[${escapeLabel(name) || 'file'}](${url})`;
 
 // The dialog (layout.html) when an uploaded file's name exists already;
 // resolves with { name, overwrite } or null on cancel.

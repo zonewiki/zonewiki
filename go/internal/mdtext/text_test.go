@@ -247,3 +247,14 @@ func TestMaskLookalikes(t *testing.T) {
 		t.Errorf("round trip %q", got)
 	}
 }
+
+func TestIsHTMLFile(t *testing.T) {
+	for name, want := range map[string]bool{
+		"report.html": true, "_assets/Report.HTM": true, "a.b.html": true,
+		"html": false, "report.html.txt": false, "a.html/x": false, "report.xhtml": false, "": false,
+	} {
+		if got := IsHTMLFile(name); got != want {
+			t.Errorf("IsHTMLFile(%q) = %v", name, got)
+		}
+	}
+}

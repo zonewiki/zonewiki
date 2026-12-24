@@ -255,7 +255,7 @@ Other keys are kept but ignored; dates aren't needed, since the history knows wh
 
 To add a file or image to a page, paste it or drag it into the editor (several at once if you like), or click **Attach** in the formatting bar.
 Zonewiki uploads it and writes the link for you:
-an image as `![name](url)`, which shows the image, any other file as `[name](url)`, a link to download it.
+an image as `![name](url)`, which shows the image (an [HTML file](#html-files) too), any other file as `[name](url)`, a link to download it.
 
 - Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
 - A link written from the page's own file (`_assets/a.png`, or `../_assets/a.png` one folder down) shows the file of the page's own space.
@@ -272,3 +272,25 @@ Set an image's width with `|` and a number of pixels in its description: `![Shed
 
 An image from another website isn't loaded, so a page can't leak what you read to other sites.
 It shows as a link with a small picture sign before it instead, unless the person running your Zonewiki allowed that site.
+
+### HTML files
+
+An HTML file, such as a chart, a report or a prototype an assistant made for you, can be shown on a page.
+Upload it as any file; its line `![Sales by month](_assets/report.html)` must stand alone, with an empty line above and below.
+
+- For a report made for a big screen, add its width: `![Sales by month|1920](_assets/report.html)` lays it out 1920 pixels wide and shrinks it to fit the page.
+- Drag the frame's lower right corner to make it taller while you look at it.
+- **Open** shows it by itself in the window, with its scripts running, at an address you can bookmark, for a second screen or a wall.
+  **Download** gives you the file.
+- On the page its scripts don't run, so a chart that a script draws is missing there until you press **Open**.
+- Everything must be in the one file: it can't load scripts, styles, pictures or data from anywhere.
+- What the file says isn't searched, so say in the page's text what it shows.
+- If you open Zonewiki over plain `http://` on a network, its scripts don't run with **Open** either.
+
+> [!WARNING]
+> Open only HTML files whose maker you trust.
+> The file can't see your wiki or your sign-in.
+> But once you press **Open**, its scripts can send what is in the file, what you type into it and your IP address to someone else.
+> So don't type a password into it.
+
+The full rules: [HTML files](../spec/security.md#html-files).

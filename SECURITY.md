@@ -33,7 +33,10 @@ Anything that gets past a rule Zonewiki states, for example:
   uploads, mail links);
 - an MCP token or an assistant's connection doing more than it was given;
 - a viewer or a visitor (`ZONE_PUBLIC`) changing anything;
-- script running from a page's content, a task or a file;
+- script running from a page's content, a task or a file, but an uploaded
+  HTML file's own in its own view (`/view/…`); of those, one that reaches
+  the wiki or the session (that it can send out what the file
+  itself holds, over WebRTC, is known: HTML files in `docs/spec/security.md`);
 - a way around the login, the Host or Origin checks, or the throttles;
 - secrets (password hashes, tokens, the session key) reaching git, a log or
   a response.

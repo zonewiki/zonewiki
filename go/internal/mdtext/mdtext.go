@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -1151,4 +1152,12 @@ func MathFence(line string) (opens, whole bool) {
 // MathFenceEnd: a line that closes display math (it ends in $$).
 func MathFenceEnd(line string) bool {
 	return strings.HasSuffix(strings.TrimRight(line, " \t\r\n"), "$$")
+}
+
+// IsHTMLFile: whether name, an upload's or the path of a link to one, is an
+// HTML file's, which a page shows in a sealed frame: by its ending alone,
+// whatever the host's mime table says.
+func IsHTMLFile(name string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return ext == ".html" || ext == ".htm"
 }

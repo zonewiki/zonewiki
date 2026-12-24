@@ -41,7 +41,9 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 	"Writing: before creating a page, search for one that covers the topic and " +
 	"extend it instead. edit_page and append_to_page change pages, write_page " +
 	"creates them, rename_page keeps links working; create_task and update_task " +
-	"keep their tasks. " + mcpUndoSentence + "The user's guides (for the wiki, and a " +
+	"keep their tasks. What markdown can't show (an interactive chart, a report " +
+	"for a big screen) can be one self-contained HTML file, which upload_file " +
+	"puts on a page. " + mcpUndoSentence + "The user's guides (for the wiki, and a " +
 	"folder's CLAUDE.md or AGENTS.md) say where things go and how to write them: " +
 	"call read_guides before drafting, and pass their ids as guides when writing."
 

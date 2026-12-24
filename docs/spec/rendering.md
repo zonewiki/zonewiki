@@ -163,6 +163,25 @@ Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
   `max-width:100%` ensures the image never overflows on narrow screens.
 - An image on another host isn't loaded: `![alt](https://elsewhere.example/x.png)` is a link to it (`a.external-image`, the image sign before its alt text, or the address without one), unless the `external-content` setting names the host (A page loads nothing from other hosts in `docs/spec/security.md`).
 
+### An HTML file on a page
+
+`![Sales by month|1920](_assets/report.html)`, an image whose target is an uploaded `.html` or `.htm` file, shows the file in a frame, sealed off from Zonewiki and without its scripts, which run in its view (`htmlFile` in `go/internal/render/htmlfile.go`; what it may do: HTML files in `docs/spec/security.md`).
+
+- **Where**: alone in its paragraph, and on the page's own view alone (`RenderOpts.Frames`, `Env.FileView`).
+  Anywhere else it is a link to the file, by the label: beside other text, in a table's cell or a list whose entries have no empty line between them, in the editor's preview, the search's, an old version, a task's description or comment.
+- **The frame**: `figure.html-file`, with a border, the label under it (the file's name without one), and **Open** and **Download**.
+- **Its height** is 30rem, and can be dragged at the frame's lower corner; that isn't kept.
+  The file can't be measured from outside, and Zonewiki listens to no message from it.
+- **Its width**: the column's, or with `|1920` the file is laid out 1920 pixels wide and scaled down to the column, in a frame of 16 to 9 (`js/htmlfile.js`).
+- **Open** leads to the view of the file by itself, its scripts running, `/view/<the file's address>`: a bar with the way to Zonewiki, the file's name and **Download**, and the frame in all the rest of the window.
+  It is an address to keep, for a second screen or a wall.
+  It doesn't load again by itself when the file is replaced, and asks for a sign-in as every page.
+- **In print** the label alone stands there.
+- The visual editor keeps it as an image's chip.
+- One file, all in it: a script, a style, a picture or data in a file of its own isn't loaded.
+  What a script draws is missing on the page; the file's `<noscript>` shows there.
+  What the file says isn't searched.
+
 ### Mentions
 
 `@name` of a user who is told by it is in a link's colour: `<span class="mention">@name</span>`, and for the reader's own name `class="mention mention-me"`, bold on a ground.
@@ -1024,6 +1043,7 @@ They share code by `import`, not through `window`:
 | `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |
 | `js/enlarge.js` | An image or a diagram opened over the window, zoomed and dragged (`enlargeable`, `openEnlarged`; Enlarging an image or a diagram) |
+| `js/htmlfile.js` | An uploaded HTML file's frame: scaled to the column (An HTML file on a page) |
 | `js/linkcard.js` | A link's preview card in a page's text |
 | `js/fold.js` | Folding a page view's sections (`foldAll`, `revealElement`) |
 | `js/present.js` | Presentation mode |

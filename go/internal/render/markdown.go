@@ -65,6 +65,11 @@ type Env struct {
 	// resolved from the page whose text it is; ok false: not an upload
 	// link, left as written. nil: no page, every link left as written.
 	Uploads func(href string) (url string, ok bool)
+	// FileView: the address of the view that shows the uploaded HTML file at
+	// an image's target by itself (the web's /view); ok false: no upload.
+	// ![label](report.html) alone in its paragraph is then the file in a
+	// frame (htmlFrame). nil: a link to it, as anywhere in a text.
+	FileView func(href string) (view string, ok bool)
 	// Refuses: whether a link's href, one Uploads left as written, is one
 	// the browser reads as a page's that the text may not name (a
 	// relative one climbing out of its space): the link is its text
@@ -411,6 +416,7 @@ func imageWidth(img *ast.Image, src []byte) {
 		width := string(last.Segment.Value(src)[m[2]:m[3]])
 		last.Segment = last.Segment.WithStop(last.Segment.Start + m[0])
 		img.SetAttributeString("style", "max-width:100%;width:"+width+"px")
+		img.SetAttributeString("zone-width", width)
 	}
 }
 
@@ -418,26 +424,10 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 	src := reader.Source()
 	slugs := map[string]bool{}
 	var unsafe []ast.Node
-	var blocked []*ast.Image
+	var instead []func() // what images give way to (imageInstead), once all is walked
 	defer func() {
-		// An image the page may not load (blockedImage) is a link to it.
-		for _, img := range blocked {
-			link := ast.NewLink()
-			link.Destination = img.Destination
-			link.Title = []byte("An image on another site: not loaded (the external-content setting)")
-			link.SetAttributeString("class", "external-image")
-			link.SetAttributeString("target", "_blank")
-			link.SetAttributeString("rel", "noopener noreferrer")
-			for c := img.FirstChild(); c != nil; {
-				next := c.NextSibling()
-				link.AppendChild(link, c)
-				c = next
-			}
-			if link.ChildCount() == 0 {
-				link.AppendChild(link, ast.NewString(util.EscapeHTML(img.Destination)))
-			}
-			parent := img.Parent()
-			parent.ReplaceChild(parent, img, link)
+		for _, put := range instead {
+			put()
 		}
 	}()
 	defer func() {
@@ -467,17 +457,18 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 		case *ast.Paragraph:
 			// An image alone in its paragraph may grow beyond the text width.
-			if img, ok := n.FirstChild().(*ast.Image); ok && n.ChildCount() == 1 && !t.blockedImage(img) {
+			if img, ok := n.FirstChild().(*ast.Image); ok && n.ChildCount() == 1 && t.imageInstead(img, src) == nil {
 				n.SetAttributeString("class", "img-block")
 			}
 		case *ast.Image:
 			n.Destination = t.uploadLink(n.Destination)
-			if t.blockedImage(n) {
-				blocked = append(blocked, n)
-			} else if t.env.Links != nil {
+			if t.env.Links != nil && !t.blockedImage(n) {
 				*t.env.Links = append(*t.env.Links, string(n.Destination))
 			}
 			imageWidth(n, src)
+			if put := t.imageInstead(n, src); put != nil {
+				instead = append(instead, put)
+			}
 		case *ast.Link:
 			written := n.Destination
 			n.Destination = t.uploadLink(written)
@@ -558,6 +549,40 @@ func unsafeLink(href []byte) bool {
 func (t *zoneTransformer) blockedImage(n *ast.Image) bool {
 	host, ok := urlHost(string(n.Destination))
 	return ok && !(t.env.Host != "" && strings.EqualFold(host, t.env.Host)) && !(t.env.LoadsFrom != nil && t.env.LoadsFrom(host))
+}
+
+// imageInstead: what puts another node in img's place where no <img> can
+// show its target: a link to one the page may not load (blockedImage), an
+// HTML file's frame or link (htmlFile); nil: it stays an image.
+func (t *zoneTransformer) imageInstead(img *ast.Image, src []byte) func() {
+	switch {
+	case t.blockedImage(img):
+		return func() { externalImage(img) }
+	case isHTMLFile(img.Destination):
+		return func() { t.htmlFile(img, src) }
+	}
+	return nil
+}
+
+// externalImage puts a link to img's target, an image the page may not
+// load, in its place.
+func externalImage(img *ast.Image) {
+	link := ast.NewLink()
+	link.Destination = img.Destination
+	link.Title = []byte("An image on another site: not loaded (the external-content setting)")
+	link.SetAttributeString("class", "external-image")
+	link.SetAttributeString("target", "_blank")
+	link.SetAttributeString("rel", "noopener noreferrer")
+	for c := img.FirstChild(); c != nil; {
+		next := c.NextSibling()
+		link.AppendChild(link, c)
+		c = next
+	}
+	if link.ChildCount() == 0 {
+		link.AppendChild(link, ast.NewString(util.EscapeHTML(img.Destination)))
+	}
+	parent := img.Parent()
+	parent.ReplaceChild(parent, img, link)
 }
 
 // urlHost: the host of an http(s) or scheme-less ("//host/…") URL; false
@@ -757,6 +782,7 @@ func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMathBlock, r.mathBlock)
 	reg.Register(kindWikilink, r.wikilink)
 	reg.Register(kindMention, r.mention)
+	reg.Register(kindHTMLFrame, r.htmlFrame)
 	reg.Register(ast.KindCodeSpan, r.codeSpan)
 	for _, k := range []ast.NodeKind{ast.KindLink, ast.KindImage, ast.KindAutoLink} {
 		reg.Register(k, quotedURL(r.goldmark[k]))
@@ -949,6 +975,10 @@ var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|texta
 // page with the click that reads on (the request checks refuse a ping
 // too: notPing).
 //
+// lazyRE: a loading attribute: whether a lazy frame loads hangs on what the
+// page's style makes of the reader's view, and an HTML file in it can tell
+// another host that it did (HTML files in docs/spec/security.md).
+//
 // attributionRE: an attributionsrc attribute (attribution reporting), on
 // any element: a browser that has it asks each URL in it as the page
 // shows (a link's: with the click), with the viewer's cookie, and the
@@ -982,6 +1012,7 @@ var (
 	srcdocRE      = regexp.MustCompile(`(?i)srcdoc([\t\n\f\r ]*(?:=|$))`)
 	pingRE        = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(ping[\t\n\f\r ]*(?:=|$))`)
 	attributionRE = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(attributionsrc)`)
+	lazyRE        = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])(loading[\t\n\f\r ]*(?:=|$))`)
 	idRE          = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*=[\t\n\f\r ]*["']?)`)
 	idEndRE       = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*)$`)
 	urlRefRE      = regexp.MustCompile(`(?i)url\(`)
@@ -1001,12 +1032,13 @@ func (r *zoneRenderer) defuse(raw []byte) []byte {
 }
 
 // defuseHTML: raw HTML with defusedTagRE's tags as text, no srcdoc,
-// ping or attributionsrc, and its ids and names its own (user-content-…), what names them
+// ping, attributionsrc or loading (lazyRE), and its ids and names its own (user-content-…), what names them
 // too.
 func defuseHTML(raw []byte) []byte {
 	raw = srcdocRE.ReplaceAll(raw, []byte("data-defused-srcdoc$1"))
 	raw = pingRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = attributionRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
+	raw = lazyRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = idRE.ReplaceAll(raw, []byte("${1}${2}user-content-"))
 	raw = idEndRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = fragRefs(raw)

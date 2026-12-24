@@ -388,7 +388,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	var toc []render.TOCEntry
 	f, chip, err := sv.frameLinked(rq, slug, path, content, func(tasks []wiki.TaskLink, headings []render.PageHeading) []string {
 		var links []string
-		o := RenderOpts{Page: slug, Rel: slug + ".md", TOC: &toc, Links: &links}
+		o := RenderOpts{Page: slug, Rel: slug + ".md", TOC: &toc, Links: &links, Frames: true}
 		if !fromUncommitted {
 			o.HideTags, o.HideTldr, o.EditSlug = true, true, slug
 			o.SectionKeys, o.SectionTasks = render.SectionKeys(content, headings), tasks

@@ -265,6 +265,34 @@ func TestRawHTMLDefused(t *testing.T) {
 	}
 }
 
+// A lazy frame loads or not by what the page's style makes of the reader's
+// view, which an HTML file in it can tell another host (WebKit's
+// preconnect): no element says loading.
+func TestRawHTMLLoadsNothingLazily(t *testing.T) {
+	live := regexp.MustCompile(`(?i)(^|[^-])loading`)
+	for _, src := range []string{
+		`<iframe loading="lazy" src="/uploads/main/r.html"></iframe>`,
+		"<div>\n<iframe src=/x LOADING = lazy></iframe>\n</div>\n",
+		"<div>\n<iframe/loading=lazy src=/x></iframe>\n</div>\n",
+		"<div>\n<iframe src=\"/x\"loading='lazy'></iframe>\n</div>\n",
+		"<div>\n<iframe a=b' loading=\"lazy\" src=/x></iframe>\n</div>\n",
+		"<iframe src=/x\nloading\n=lazy>",
+		"- <pre></pre><iframe loading\n  =lazy src=/x>\n",
+	} {
+		for _, inline := range []bool{false, true} {
+			got := Markdown(src, &Env{}, inline)
+			if !strings.Contains(got, "&lt;iframe") && (live.MatchString(got) || !strings.Contains(strings.ToLower(got), "data-defused-loading")) {
+				t.Errorf("%s (inline %v):\n%s", src, inline, got)
+			}
+		}
+	}
+	for _, src := range []string{`<a href="/search?loading=1">the loading bay</a>`, "<div>\nloading <b>x</b>\n</div>\n"} {
+		if got := Markdown(src, &Env{}, false); strings.Contains(got, "defused") {
+			t.Errorf("%s:\n%s", src, got)
+		}
+	}
+}
+
 // An element's attributionsrc has a browser with attribution reporting ask
 // its URLs as the page shows, with the viewer's cookie and no click:
 // renamed on every element, however it is written, with a value or none

@@ -16,7 +16,8 @@ Every write is a version in the wiki's history (a git commit on the git store) t
 When a client connects, Zonewiki sends it instructions (The instructions, under How it works) telling the model what Zonewiki is,
 which tools find what,
 to call `zone_help` for questions about Zonewiki itself,
-and how to write (search before creating a page, extend rather than duplicate, edit_page/append_to_page over rewriting, a summary per write, `read_guides` before drafting).
+how to write (search before creating a page, extend rather than duplicate, edit_page/append_to_page over rewriting, a summary per write, `read_guides` before drafting),
+and that what markdown can't show can be an HTML file on a page (`upload_file`, whose description says what such a file may do).
 The wiki's guide follows them (Guides).
 
 **Offer to capture**: when the model researches something elsewhere (an issue tracker, chat, mail, code, the web) and finds a fact a wiki page on the topic lacks or contradicts, it offers to add it, naming the page and each fact in one line, once per answer, and writes only when the user agrees.
@@ -790,6 +791,7 @@ For an assistant with a shell and a file on its disk, of any size up to `upload-
 curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.org/api/upload
 ```
 
+The markdown shows an image and an HTML file (`![name](…)`: An HTML file on a page in `docs/spec/rendering.md`) and links any other.
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
 A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/shared/uploadtickets.go`):
@@ -964,7 +966,7 @@ so text is said once: the parameters many tools share (`summary`, `guides`) have
 `read_guides` explains the guide gate,
 and `update_task`'s `due`/`start` refer to `create_task`'s,
 which carry the date rules.
-Tests keep the total under 32,700 characters as a client gets it (`test_they_stay_small`) and the file under 38,000 bytes (`TestMCPToolDefinitions`): a new parameter raises them by what it costs, not more.
+Tests keep the total under 33,950 characters as a client gets it (`test_they_stay_small`) and the file under 39,500 bytes (`TestMCPToolDefinitions`): a new parameter raises them by what it costs, not more.
 
 ### Retrieval
 

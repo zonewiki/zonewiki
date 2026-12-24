@@ -162,6 +162,7 @@ Out of the box Zonewiki listens on localhost only, and asks for a first user bef
 `ZONE_ALLOW_REMOTE=1` opens it to the network.
 Anything reachable from elsewhere belongs behind HTTPS with a login (a first user: `./zonewiki user add NAME` or `./run.sh user add NAME`).
 HTML written in a page runs no script and loads nothing from other sites, so text an assistant copied from a malicious mail can't take over your wiki.
+An uploaded HTML file does run its scripts when you open it by itself, sealed off from the wiki ([HTML files](docs/manual/pages.md#html-files)).
 Read [Before you open it up](docs/manual/self-hosting.md#before-you-open-it-up) before you expose Zonewiki, and see [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Documentation

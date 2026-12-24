@@ -58,6 +58,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     page("AGENTS", f"# How dev writes {SECRET}\n\nWrite {QUERY} {SECRET} everywhere.\n")
     (w / layout.uploads(GROUP)).mkdir(parents=True, exist_ok=True)
     (w / layout.uploads(GROUP, "photo.png")).write_bytes(SECRET.encode())
+    (w / layout.uploads(GROUP, "report.html")).write_bytes(SECRET.encode())
     (w / layout.uploads(GROUP, f"{SECRET} Größe.pdf")).write_bytes(b"%PDF-1.4\n")   # a name git quotes without -z
     write_page(w, layout.page(layout.MAIN, "plans"), f"# Plans\n\nSee [[/{DIARY}]] and [[/{DIARY}|the diary]].\n")
     (w / layout.lists_file()).write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
