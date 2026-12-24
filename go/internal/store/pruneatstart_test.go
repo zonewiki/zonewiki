@@ -98,6 +98,12 @@ func TestPruneAtStartWritesNoMarkWhenItFails(t *testing.T) {
 	if gitStoreMain(st).RunGit("cat-file", "-e", old).Code != 0 {
 		t.Error("the old blob is gone")
 	}
+	// The store after it is pruned all the same, and the mark still not written.
+	other, stale := pruneAtStartStore(t, true)
+	log := finishStderr(t, func() { st.pruneAtStart([]*repo{gitStoreMain(st), gitStoreMain(other)}, true) })
+	if gitStoreMain(other).RunGit("cat-file", "-e", stale).Code == 0 {
+		t.Errorf("the store after the one that failed isn't pruned: %s", log)
+	}
 	if _, err := os.Stat(pruneAtStartMark(st)); !os.IsNotExist(err) {
 		t.Errorf("a mark after a failed prune: %v", err)
 	}

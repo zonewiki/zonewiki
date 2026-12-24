@@ -693,9 +693,9 @@ const prunedFileName = "pruned"
 // only locally). The mark is written once, after the pass, and only
 // where whole says repos are all the wiki's and each was pruned: a
 // repository with no .git, or one that can't be looked at, a failed
-// step, or a commit-graph not written anew, ends the pass (the
-// repositories after it are pruned at the next start, with the rest
-// again: a prune is idempotent) and leaves the mark as it was; a stop
+// step, or a commit-graph not written anew, leaves the mark as it was (the
+// next start prunes all again: a prune is idempotent) and stops no other
+// repository's; a stop
 // mid-pass leaves it so too. The repository stays whole at every step
 // (git writes a new pack whole, and where the wiki syncs its name is on
 // disk, before an old one is removed: a power cut loses none either).
@@ -711,7 +711,7 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 	}
 	for _, r := range repos {
 		if !r.prune(now) {
-			return
+			whole = false
 		}
 	}
 	if !whole {

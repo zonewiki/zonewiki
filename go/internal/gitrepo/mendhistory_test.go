@@ -915,28 +915,28 @@ func TestMendHistoryMovesNoOtherBranchAway(t *testing.T) {
 	}
 }
 
-// How many commits were given up is said, and where their ids are.
+// How many commits were given up is said, and their ids where they are known.
 func TestMendHistorySaysWhatItGaveUp(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	for name, c := range map[string]struct {
 		do   func(h *mendHist)
-		want string // %s: the branch's log; "": nothing given up
+		want string // 5, 6: those saves' commits; "": nothing given up
 	}{
-		"two":               {func(h *mendHist) { h.emptySince(2) }, "; commits given up: 2, named in %s"},
-		"two, no log":       {func(h *mendHist) { h.emptySince(2); h.remove(h.log()) }, "; commits given up: at most 2;"},
+		"two":               {func(h *mendHist) { h.emptySince(2) }, "; commits given up: 2: 6 5;"},
+		"two, no log":       {func(h *mendHist) { h.emptySince(2); h.remove(h.log()) }, "; commits given up: 2: 6 5;"},
 		"torn, none":        {func(h *mendHist) { h.tear(h.now) }, ""},
-		"torn, from before": {func(h *mendHist) { h.tear(h.now - 1) }, "; commits given up: 1, named in %s"},
+		"torn, from before": {func(h *mendHist) { h.tear(h.now - 1) }, "; commits given up: 1: 6;"},
 		"torn, the last made none": {func(h *mendHist) {
 			h.landings = append(h.landings, SavedLanding{At: h.now + 5, Head: h.last().Made, Closed: true})
 			h.tear(h.now)
 		}, ""},
 		"torn, one not known":   {func(h *mendHist) { h.open(); h.logCut(1); h.tear(h.now) }, "; commits given up: at most 1;"},
-		"torn, and one is lost": {func(h *mendHist) { h.emptySince(1); h.tear(h.now) }, "; commits given up: 1, named in %s"},
+		"torn, and one is lost": {func(h *mendHist) { h.emptySince(1); h.tear(h.now) }, "; commits given up: 1: 6;"},
 	} {
 		h := whole.copied(t)
 		c.do(h)
 		_, said := h.mend()
-		if want := strings.Replace(c.want, "%s", h.log(), 1); !strings.Contains(said, want) || strings.Contains(said, "given up:") != (want != "") {
+		if want := strings.NewReplacer(" 6", " "+whole.landings[5].Made, " 5", " "+whole.landings[4].Made).Replace(c.want); !strings.Contains(said, want) || strings.Contains(said, "given up:") != (want != "") {
 			t.Errorf("%s: it says %q, not %q", name, said, want)
 		}
 	}

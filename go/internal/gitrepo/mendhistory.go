@@ -59,6 +59,7 @@ const (
 	tornFolder   = "zonewiki-torn" // in .git: the torn objects set aside
 	landingTakes = 60              // seconds after a landing's line in which the branch's file is taken for its own
 	lostSpan     = 10 * 60         // seconds between the commits a cut takes, at most
+	wentBack     = "zonewiki: back to the newest whole commit"
 )
 
 // historyMend: one run of MendHistory. The branch's part is readBranch's.
@@ -84,7 +85,8 @@ type historyMend struct {
 // oldest first; none: only by the commits' own parents), and says what it
 // did, or why it left it ("" where all is whole). done: nothing is left to
 // look at again, as it is where the state can't be told, or where the index
-// couldn't be built anew, the commit-graph removed or the branch synced.
+// couldn't be built anew, the commit-graph removed, the branch synced or
+// its log mended.
 // Each git runs for timeout
 // at most. For a start, before anything reads the history or writes there;
 // no file of the working tree is changed.
@@ -94,12 +96,16 @@ func (r Repo) MendHistory(ctx context.Context, timeout time.Duration, landings [
 
 func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding, stop func(string) error) (state HistoryState, done bool, said string) {
 	m := &historyMend{Repo: r, ctx: ctx, timeout: timeout, landings: landings, stop: stop}
-	if m.check("--cache", "HEAD").Code == 0 {
-		return HistoryWhole, true, ""
+	if m.check("--cache", "HEAD").Code != 0 {
+		var err error
+		if state, said, err = m.mend(); err != nil {
+			return HistoryCantTell, false, m.cantTell(err)
+		}
 	}
-	state, said, err := m.mend()
-	if err != nil {
-		return HistoryCantTell, false, m.cantTell(err)
+	if logs := m.mendLogs(); said != "" && logs != "" {
+		said += "; " + logs
+	} else {
+		said += logs
 	}
 	return state, !m.undone, said
 }
@@ -649,7 +655,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	file, was := m.path(m.ref), cmp.Or(m.id, "a torn file")
 	if !m.torn {
 		m.syncRefs = true
-		if res := m.ask("update-ref", "-m", "zonewiki: back to the newest whole commit", m.ref, to, m.id); res.Code != 0 {
+		if res := m.ask("update-ref", "-m", wentBack, m.ref, to, m.id); res.Code != 0 {
 			return "", fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}
 	} else if err := m.readBranch(); err != nil { // git can't write over a torn one
@@ -668,15 +674,16 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	return said, m.stop("ref")
 }
 
-// gaveUp: how many commits, and the branch's log where it names them all.
+// gaveUp: how many commits, and those known by their ids: the branch's log
+// won't name them any more (mendLogs).
 func (m *historyMend) gaveUp(given []string) string {
 	if len(given) == 0 {
 		return ""
 	}
-	file := m.path("logs", m.ref)
-	log, _ := os.ReadFile(file)
-	if slices.ContainsFunc(given, func(id string) bool { return id == "" || !bytes.Contains(log, []byte(id)) }) {
-		return fmt.Sprintf("; commits given up: at most %d", len(given))
+	known := slices.DeleteFunc(slices.Clone(given), func(id string) bool { return id == "" })
+	most := ""
+	if len(known) < len(given) {
+		most = "at most "
 	}
-	return fmt.Sprintf("; commits given up: %d, named in %s", len(given), file)
+	return strings.TrimSuffix(fmt.Sprintf("; commits given up: %s%d: %s", most, len(given), strings.Join(known, " ")), ": ")
 }
