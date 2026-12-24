@@ -459,3 +459,29 @@ export function listForField(appEl, id, { preset = null, shared = false } = {}) 
   label.append(sel);
   return { el: label, select: sel, value: () => sel.value };
 }
+
+// Makes the list a New list… form asks for: its name, its For (listForField's,
+// null where there is nothing to choose). The list as the server answers it
+// ({ref, name, private, …}), told to every task app of the page (tasks.js)
+// and the Tasks page's row of lists (js/listsrow.js) whatever became of the
+// dialog meanwhile; or null, and `error` says why, the name focused.
+export async function makeList(nameInput, forField, error) {
+  let why = 'The list couldn’t be made';
+  try {
+    const res = await fetch('/api/tasks/lists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ref) {
+      document.dispatchEvent(new CustomEvent('zone:list-made', { detail: data }));
+      return data;
+    }
+    if (data.error) why = data.error;
+  } catch (_) { why = 'The list couldn’t be made: no answer from Zonewiki'; }
+  error.textContent = why;
+  error.hidden = false;
+  nameInput.focus();
+  return null;
+}

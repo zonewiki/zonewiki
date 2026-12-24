@@ -5,7 +5,7 @@
 // (js/taskedit.js) it asks only which opening it is for; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
-import { listForField, people, showNotice } from './taskutil.js';
+import { listForField, makeList, people, showNotice } from './taskutil.js';
 
 export function initTaskListField(app) {
 // (Only where the user can assign: in a team.)
@@ -162,25 +162,9 @@ function openNewList() {
     if (creating) return;
     creating = true;
     const mine = app.opening();   // the edit dialog the list is asked for
-    let made = null, why = 'The list couldn’t be made';
-    try {
-      const res = await fetch('/api/tasks/lists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ref) made = data; else if (data.error) why = data.error;
-    } catch (_) { why = 'The list couldn’t be made: no answer from Zonewiki'; }
+    const made = await makeList(nameInput, forField, error);
     creating = false;
-    if (!made) {
-      error.textContent = why;
-      error.hidden = false;
-      nameInput.focus();
-      return;
-    }
-    // The list is there whatever the dialogs did meanwhile: every task app learns it.
-    document.dispatchEvent(new CustomEvent('zone:list-made', { detail: made }));
+    if (!made) return;
     // This small dialog closed, or its edit dialog closed or opened anew,
     // while the list was made: no field takes it (Cancel or Esc says "not
     // this one"), and the person is told what did happen.

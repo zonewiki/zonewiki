@@ -7,7 +7,7 @@ import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
-import { askedWrite, attachTagAc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -269,26 +269,9 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     ev.preventDefault();
     if (creating) return;
     creating = true;
-    let made = null, why = 'The list couldn’t be made';
-    try {
-      const res = await fetch('/api/tasks/lists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ref) made = data; else if (data.error) why = data.error;
-    } catch (_) { why = 'The list couldn’t be made: no answer from Zonewiki'; }
+    const made = await makeList(nameInput, forField, error);
     creating = false;
-    if (!made) {
-      error.textContent = why;
-      error.hidden = false;
-      nameInput.focus();
-      return;
-    }
-    // Every task app of the page has the list from now (tasks.js), and the
-    // Tasks page's row of lists shows it (js/listsrow.js).
-    document.dispatchEvent(new CustomEvent('zone:list-made', { detail: made }));
+    if (!made) return;
     close();
     move(made.ref, !!made.private, true);
   });
