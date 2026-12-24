@@ -15,7 +15,7 @@ internal/gitstore 1907/2026 94.1%
 internal/history 471/568 82.9%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
-internal/mcp 2274/3043 74.7%
+internal/mcp 2236/2990 74.8%
 internal/mdimport 1013/1035 97.9%
 internal/mdtext 476/520 91.5%
 internal/modetest 14/20 70.0%
@@ -39,7 +39,7 @@ internal/shared 958/1408 68.0%
 internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2112/2375 88.9%
 internal/storage 376/381 98.7%
-internal/storage/storagetest 0/1543 0.0%
+internal/storage/storagetest 0/1538 0.0%
 internal/store 4817/5324 90.5%
 internal/store/storetest 65/99 65.7%
 internal/taskfiles 1875/1978 94.8%
@@ -51,7 +51,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 6492/7872 82.5%
+internal/web 6372/7710 82.6%
 internal/wiki 333/430 77.4%
 internal/wiki/wikitest 224/521 43.0%
 internal/wikiarchive 320/334 95.8%
