@@ -733,7 +733,7 @@ func sameTasks(raw []byte, text string) bool {
 // store is never left there uncommitted; a registry still pending was
 // not written, and is made by no refused write (written). A landing across stores made in
 // part (madeInPart) answers saved where every gain is in place, else
-// ErrChanged, errListStays or errListPartly (madeInPartAnswer).
+// ErrChanged, ErrListStays or ErrListPartly (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -840,14 +840,14 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // and which a write keeps isn't the move's to say. A part refused as
 // changed (storage.ErrChanged: left, never landed again) has its
 // registries landed alone, as landOrAlso, but none that takes a list away
-// (takesLists): its tasks may be on it still; the delete is errListPartly
+// (takesLists): its tasks may be on it still; the delete is ErrListPartly
 // then, while its sequence is open, as trying again is refused. A part pending, for the start,
 // keeps them in the intent, landed with its task files there (a registry
 // landed alone now would fail that part's Expect: the loss left). Where
 // one is pending still, whatever its error, the lists aren't as they were
 // to be, so it isn't saved either: a whole move, or one whole as far as
 // the lists taken away go (inListsOf; a closed task's refile elsewhere
-// isn't done), is then errListStays (a list to be deleted is still there,
+// isn't done), is then ErrListStays (a list to be deleted is still there,
 // its tasks gone from it).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
@@ -858,7 +858,7 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	whole := s.movedWhole(tl, d, nil)
 	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
 		oplog.Logf("%s: made but for its lists, answered not saved: %v", message, err)
-		return "", errListStays
+		return "", ErrListStays
 	}
 	if whole {
 		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
@@ -869,7 +869,7 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
 	if len(taking) > 0 && s.sequenceLeft(tl, err) {
-		return "", errListPartly
+		return "", ErrListPartly
 	}
 	return "", ErrChanged
 }

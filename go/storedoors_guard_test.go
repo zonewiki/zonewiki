@@ -142,8 +142,8 @@ var storeNotForDoors = []string{
 // a test's pages as the wiki's tests do, may name of store beside
 // storeForDoors: the database's name, a landing and its steps (a commit, a
 // sequence's intent and part: AtCommitOf, AtSequenceIntent,
-// AfterSequenceGain). Which store a test runs on it asks storetest.
-var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepPart"}
+// AfterSequenceGain, FailSequencePart). Which store a test runs on it asks storetest.
+var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart"}
 
 // storeForStoretest: what storetest (go/internal/store/storetest), which
 // turns git on for a test's store as a start with git would and runs git

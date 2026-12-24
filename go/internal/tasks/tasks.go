@@ -1274,6 +1274,11 @@ func (tk *Tasks) undoCrossesSpaces(from, to access.Owner) bool {
 	return tk.OwnerPlace(from) != tk.OwnerPlace(to)
 }
 
+// ErrListsChanged: a list operation refused as the lists changed since they
+// were read, nothing written: a door tells it apart with errors.Is, as its
+// dialog can't tell it from the names.
+var ErrListsChanged = refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+
 // listsLanded: the error of the landing of a list op's registries,
 // pending till then (CommitFilesLocked), as its user is told: placed
 // and not committed (storage.ErrNotCommitted, ErrTakeBack too) is
@@ -1293,7 +1298,7 @@ func listsLanded(err error) error {
 		return pagefiles.NotCommitted(err)
 	case errors.Is(err, storage.ErrChanged):
 		oplog.Logf("lists' landing refused: %v", err)
-		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return ErrListsChanged
 	}
 	var said *pagefiles.WriteError
 	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {

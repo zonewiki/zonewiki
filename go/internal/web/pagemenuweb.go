@@ -23,6 +23,8 @@ import (
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasks"
 )
 
 // newPageView: /new (new.html): the groups the user is in, whose folders a
@@ -181,7 +183,8 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // dialog. "erasing" and "unread" are the store's own, said as it says them
 // (landingRefusedSaid), which names no space.
 var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole,
-	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread}
+	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread,
+	"listschanged": tasks.ErrListsChanged, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly}
 
 // landingRefusedCode: err's code in landingRefusals; "" for any other.
 func landingRefusedCode(err error) string {

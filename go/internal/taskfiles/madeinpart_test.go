@@ -141,7 +141,7 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 	}{
 		{"whole, the rest changed", "x", storage.ErrChanged, "v1", nil, true},
 		{"whole, no registry, the rest not committed", "x", storage.ErrNotCommitted, "v1", storage.ErrNotCommitted, false},
-		{"whole, the rest the start's", "x", errors.New("no space left on device"), "", errListStays, false},
+		{"whole, the rest the start's", "x", errors.New("no space left on device"), "", ErrListStays, false},
 		{"not whole", "a", storage.ErrChanged, "", ErrChanged, true},
 	} {
 		f, moves, _ := madeInPartStore(t)

@@ -330,13 +330,13 @@ func (s *Store) takenFrom(files []planned, to Owner, id string) bool {
 // move away the next start is to finish.
 var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
 
-// errListStays: madeInPartAnswer's for a move that is whole but for its
-// registry.
-var errListStays = refusal.RefuseAs(refusal.RefusedConflict, msgListStays)
+// ErrListStays: madeInPartAnswer's for a move that is whole but for its
+// registry. A door tells it apart with errors.Is, as ErrListPartly.
+var ErrListStays = refusal.RefuseAs(refusal.RefusedConflict, msgListStays)
 
-// errListPartly: madeInPartAnswer's for a list's delete that isn't whole,
+// ErrListPartly: madeInPartAnswer's for a list's delete that isn't whole,
 // its sequence open.
-var errListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
+var ErrListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
 
 // untold: the refusal a write gets where the open moves can't be told
 // (err, from moving), as what they hide can't be: err itself where it is

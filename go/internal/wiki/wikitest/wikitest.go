@@ -419,6 +419,18 @@ func AtSequenceIntent(wk *wiki.Wiki, do func()) {
 	}
 }
 
+// FailSequencePart: the next part of a sequence after its first that writes
+// rel fails once, as on a full disk (store.StepLand), nothing of it placed.
+func FailSequencePart(wk *wiki.Wiki, rel string) {
+	wk.Store.Steps = func(step store.Step, l store.Landing) error {
+		if step != store.StepLand || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+			return nil
+		}
+		wk.Store.Steps = nil
+		return errors.New("no space left on device")
+	}
+}
+
 // HeadSHA: the commit the repository of the space key is at, on SQLite
 // the newest version that changed something in the space
 // (storetest.HeadSHA: "main", "dev", "~/alice/home"; "" for a wiki kept

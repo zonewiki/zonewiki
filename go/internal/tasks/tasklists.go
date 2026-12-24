@@ -958,7 +958,7 @@ func (tk *Tasks) EnsureGeneralLocked(owner access.Owner) (string, error) {
 		return "", nil
 	}
 	if owner.Personal() {
-		return "", refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return "", ErrListsChanged
 	}
 	paths, err := tk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
@@ -1356,7 +1356,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	}
 	plan.check = check
 	if plan.regs[l.Owner].Find(l.Name) == nil || plan.regs[to].Find(l.Name) != nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return ErrListsChanged
 	}
 	if err := plan.scanTasks(tk); err != nil {
 		return err
@@ -1446,7 +1446,7 @@ func (p *listRenamePlan) movedInMemory(tk *Tasks, user access.Asker, beside []ta
 func (tk *Tasks) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner) (*listRenamePlan, error) {
 	if tk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
 		// The door asked who writes where already: what differs now are the places since.
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return nil, ErrListsChanged
 	}
 	return tk.newListPlan(user, l, to, l.Name)
 }
@@ -1734,7 +1734,7 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 	}
 	entry := reg.Find(l.Name)
 	if entry == nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+		return ErrListsChanged
 	}
 	if err := change(l, entry); errors.Is(err, errRegistryUnchanged) {
 		return nil

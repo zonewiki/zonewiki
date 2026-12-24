@@ -1,0 +1,75 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasks"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// The dialog of a list's delete into another space says what only its
+// landing knew: that the lists changed meanwhile, or that the tasks are
+// moved and the list alone is still there.
+func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
+	for code, c := range map[string]struct {
+		said string
+		stop func(wk *wiki.Wiki)
+	}{
+		"listschanged": {"The lists have changed since. Reload and try again.", func(wk *wiki.Wiki) {
+			wikitest.AtSequenceIntent(wk, func() {
+				text := "[]\n\n"
+				wikitest.ByHand(t, wk, "main/_tasks/lists/yard/tasks.json", &text)
+			})
+		}},
+		"liststays": {"Its tasks are in the list they go to, but the list itself is still there", func(wk *wiki.Wiki) {
+			wikitest.FailSequencePart(wk, "dev/_tasks/lists.json")
+		}},
+	} {
+		t.Run(code, func(t *testing.T) {
+			d := newHeldBackWiki(t)
+			storetest.GitOn(t, d.wk.Store)
+			d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+				if _, err := d.wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "yard", false, false, "", ""); err != nil {
+					t.Fatal(err)
+				}
+			})
+			form := url.Values{"list": {d.list}, "to": {"yard"}}
+			asked := html.UnescapeString(d.form(d.form("/tasks/delete-list", form).Header().Get("Location"), nil).Body.String())
+			yes := regexp.MustCompile(`name="confirm" value="([^"]+)"`).FindStringSubmatch(asked)
+			if yes == nil {
+				t.Fatalf("the delete asks nothing: %.300s", asked)
+			}
+			form.Set("confirm", yes[1])
+			c.stop(d.wk)
+			d.dialog("delete list", "/tasks/delete-list", form, code, c.said)
+		})
+	}
+}
+
+// Each refusal a list's landing alone knows has its code, and the dialog
+// says it in fixed words, and nothing for a code that is none.
+func TestListDialogSaysALandingsRefusal(t *testing.T) {
+	d := newHeldBackWiki(t)
+	at := "/tasks?list=" + url.QueryEscape(d.list) + "&delete_to=&refused="
+	for code, refused := range map[string]error{"liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, "listschanged": tasks.ErrListsChanged} {
+		if got := landingRefusedCode(refused); got != code {
+			t.Errorf("%v has the code %q, want %q", refused, got, code)
+		}
+		for asked, want := range map[string]bool{code: true, code + "x": false} {
+			w := d.form(at+asked, nil)
+			if said := strings.Contains(html.UnescapeString(w.Body.String()), refused.Error()); w.Code != http.StatusOK || said != want {
+				t.Errorf("refused=%s: %d, says it %v, want %v", asked, w.Code, said, want)
+			}
+		}
+	}
+}
