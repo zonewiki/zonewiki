@@ -843,6 +843,13 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.empty("HEAD", made(6))
 			tear(h)
 		}, ""},
+		{"not closed, its own in the log, the branch at one beside it without its tree", func(h *mendHist) {
+			h.open()
+			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n"))
+			h.git("add", "n.md")
+			h.person("commit", "-q", "--amend", "-m", "amended")
+			h.empty("HEAD^{tree}")
+		}, ""},
 		{"not closed, two commits, the first lost, the second not whole, no log", func(h *mendHist) {
 			h.open()
 			own(h)
@@ -924,6 +931,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, ""},
 		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, ""},
 		{"a commit lost, in a line of the log cut in its id", func(h *mendHist) { cutLine(h, len(lastLine(h))-61) }, ""},
+		{"a commit lost, in a line of the log cut in the id before its", func(h *mendHist) { cutLine(h, len(lastLine(h))-20) }, ""},
 		{"a commit lost, in the log without words behind half a line", func(h *mendHist) {
 			b := mendIndexRead(h.t, h.log())
 			mendIndexWrite(h.t, h.log(), b[:len(b)-3])

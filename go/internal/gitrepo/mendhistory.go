@@ -632,9 +632,9 @@ func (m *historyMend) lastLanding() (to string, err error) {
 // ownCommit finds the commit of the note's last line where that isn't
 // closed, and puts it in as Made: the one that a line of the branch's log,
 // or its file, shows as made on its Head in its minute, for no other landing.
-// None is put in where two show, nor for one that merely lies on Head: no
-// file can show that it wasn't another branch's, so othersWork refuses for
-// it. Reads the packs' commits too (packed).
+// An error where two show. None is put in for one that merely lies on Head:
+// no file can show that it wasn't another branch's, so othersWork refuses
+// for it. Reads the packs' commits too (packed).
 func (m *historyMend) ownCommit() error {
 	if len(m.landings) == 0 {
 		return nil
@@ -656,7 +656,7 @@ func (m *historyMend) ownCommit() error {
 			continue
 		}
 		if last.Made != "" && last.Made != l.to {
-			return nil
+			return fmt.Errorf("%s and %s both show as the last save's commit", last.Made, l.to)
 		}
 		last.Made = l.to
 	}
@@ -716,8 +716,12 @@ func (m *historyMend) branchLog() (lines, cut []logLine, err error) {
 		return nil, nil, err
 	}
 	log := string(b)
-	for _, ids := range idsRe.FindAllStringSubmatch(log[strings.LastIndex(log, "\n")+1:], -1) {
+	tail := log[strings.LastIndex(log, "\n")+1:]
+	for _, ids := range idsRe.FindAllStringSubmatch(tail, -1) {
 		cut = append(cut, logLine{from: ids[1], to: ids[2]})
+	}
+	if tail != "" && !strings.Contains(tail, " ") { // cut within its first id
+		cut = append(cut, logLine{from: tail})
 	}
 	if lines = logLines(log); len(lines) > 0 {
 		end := lines[len(lines)-1]
@@ -790,7 +794,7 @@ func (m *historyMend) othersInLog(last SavedLanding) error {
 		return err
 	}
 	for _, l := range cut {
-		if len(l.to) >= len(l.from) && !m.noted(l.to) || strings.HasSuffix(last.Made, l.from) {
+		if len(l.to) >= len(l.from) && !m.noted(l.to) || strings.HasSuffix(last.Made, l.from) || strings.HasPrefix(last.Made, l.from) {
 			return fmt.Errorf("the branch's log ends in a cut line from %s to %s, which isn't Zonewiki's", l.from, cmp.Or(l.to, "an id that is lost"))
 		}
 	}
