@@ -459,6 +459,7 @@ the editor's ⋯ menu opens the same dialog with `from=edit`, after saving the t
 - The form has a single text input pre-filled with the current slug, and a "Rename" submit button.
 - On submit, it POSTs to `POST /rename/<slug>` with field `new_name` (human-readable name accepted, converted to slug server-side).
 - A name without a slash is one in the page's own folder (`typedNewSlug`): "Garden Shed 2027" on `main/projects/shed` is `main/projects/garden-shed-2027`.
+  A note's stamp stays before a name typed alone, so it stays a note ("Garden shed" on `2026-12-24_10-15-00_shed` is `2026-12-24_10-15-00_garden-shed`), unless that name begins with a stamp itself.
   A name with a slash is a full address, from the space on (`main/projects/garden-shed`), or refused.
   The full name is made first, and all that is checked, asked and refused is of it.
   The MCP tool `rename_page` takes full names alone.

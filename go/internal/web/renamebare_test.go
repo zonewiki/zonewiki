@@ -34,6 +34,43 @@ func TestARenameToANameAloneStaysInThePagesFolder(t *testing.T) {
 	}
 }
 
+// A note renamed to a name alone stays a note, its stamp before the name,
+// unless the name typed begins with a stamp; a full address is taken as
+// typed, and a page that is no note gets no stamp.
+func TestANoteRenamedToANameAloneKeepsItsStamp(t *testing.T) {
+	const home, stamp = "~/alice/home/", "2026-12-24_10-15-00_"
+	for _, c := range []struct{ slug, typed, want string }{
+		{home + stamp + "shed", "Garden shed", home + stamp + "garden-shed"},
+		{home + stamp + "shed", "2025-01-02_03-04-05_Garden shed", home + "2025-01-02_03-04-05_garden-shed"},
+		{home + stamp + "shed", "2025-01-02 barn", home + stamp + "2025-01-02-barn"}, // a date is no stamp
+		{home + stamp + "shed", home + "garden-shed", home + "garden-shed"},
+		{home + "shed", "Garden shed", home + "garden-shed"},
+		{home + "notes/" + stamp + "shed", "Garden shed", home + "notes/garden-shed"},
+		{"main/" + stamp + "shed", "Garden shed", "main/garden-shed"},
+	} {
+		d := linksDoorsWiki(t, map[string]string{c.slug: "# S\n"})
+		w := d.do("alice", "POST", "/rename/"+c.slug, url.Values{"new_name": {c.typed}})
+		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != "/page/"+c.want {
+			t.Errorf("%s renamed to %q: %d %q, want %s", c.slug, c.typed, w.Code, got, c.want)
+		}
+	}
+	// Refused, the dialog that opens again holds the full name, stamp and
+	// all, and that name sent again comes to the same.
+	d := linksDoorsWiki(t, map[string]string{home + stamp + "shed": "# S\n", home + stamp + "taken": "# T\n"})
+	where := "/page/" + home + stamp + "shed?rename_name=" + quote(home+stamp+"taken")
+	for _, typed := range []string{"Taken", home + stamp + "taken"} {
+		if w := d.do("alice", "POST", "/rename/"+home+stamp+"shed", url.Values{"new_name": {typed}}); w.Header().Get("Location") != where {
+			t.Errorf("renamed to %q: %d %q, want back to %s", typed, w.Code, w.Header().Get("Location"), where)
+		}
+	}
+	for _, name := range []string{"Taken", home + stamp + "taken"} {
+		body := html.UnescapeString(d.do("alice", "GET", "/page/"+home+stamp+"shed?rename_name="+quote(name), nil).Body.String())
+		if !strings.Contains(body, `A page named "`+home+stamp+`taken" already exists`) {
+			t.Errorf("the dialog sent %q doesn't say it is taken", name)
+		}
+	}
+}
+
 // What a name alone comes to is refused as its full name is, and the
 // dialog that opens again holds the full name and says why; a name with a
 // slash is a full address as before, never read from the page's folder.

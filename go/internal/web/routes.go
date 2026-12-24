@@ -131,14 +131,26 @@ func (sv *Server) typedSlug(typed string) string {
 
 // typedNewSlug: the slug the name typed into the rename dialog of the page
 // slug says: a name alone, without a slash, is one in the page's own
-// folder, so it leads to no other space; any other is a full address as
-// typed (typedSlug, "" too for what it can't name).
+// folder, so it leads to no other space, and a note keeps its stamp before
+// it (noteStamp), so it stays a note; any other is a full address as typed
+// (typedSlug, "" too for what it can't name).
 func (sv *Server) typedNewSlug(slug, typed string) string {
 	name := sv.typedSlug(typed)
 	if name == "" || strings.Contains(typed, "/") {
 		return name
 	}
-	return slug[:strings.LastIndex(slug, "/")+1] + name
+	folder := slug[:strings.LastIndex(slug, "/")+1]
+	return folder + sv.noteStamp(slug, folder+name) + name
+}
+
+// noteStamp: what a name typed alone lacks of the note slug's own: its
+// stamp and "_"; "" where slug is no note, or typed (the name, in the
+// note's folder) begins with a stamp itself.
+func (sv *Server) noteStamp(slug, typed string) string {
+	if !sv.wk.Access.IsQuicknote(slug) || place.QuicknoteRE().MatchString(typed+"_x") {
+		return ""
+	}
+	return place.QuicknoteRE().FindStringSubmatch(slug)[1] + "_"
 }
 
 // refusedName: the name a refused rename to newSlug goes back to its
