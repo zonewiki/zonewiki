@@ -1178,6 +1178,12 @@ def test_user_and_config_run_zonewiki_in_a_one_off_container(sandbox, tmp_path):
     (repo / ".env").write_text(f"ZONE_DATA={wiki}-missing\n")
     r = subprocess.run(["./run.sh", "user", "list"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 1 and "No wiki at" in r.stderr
+    # A folder that can't be looked at isn't said to be missing.
+    (tmp_path / "loop").symlink_to("loop")
+    (repo / ".env").write_text(f"ZONE_DATA={tmp_path}/loop\n")
+    r = subprocess.run(["./run.sh", "user", "list"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "can't be looked at" in r.stderr and "symbolic links" in r.stderr, r.stderr
+    assert "Create the folder" not in r.stderr
 
 
 def test_export_and_import_pass_the_archive_through_stdout_and_stdin(sandbox, tmp_path):

@@ -347,6 +347,8 @@ test_lock() {
 # make a wiki where a typo in .env points.
 needs_wiki() {
   if [[ ! -d "$ZONE_DATA" ]]; then
+    why=$(LC_ALL=C stat -L -- "$ZONE_DATA" 2>&1 >/dev/null) || [[ $why == *"No such file"* ]] ||
+      { echo "The wiki's folder can't be looked at ($why). Put that right, or set ZONE_DATA in .env to your wiki." >&2; exit 1; }
     echo "No wiki at $ZONE_DATA. Create the folder, or set ZONE_DATA in .env to your wiki." >&2
     exit 1
   fi
