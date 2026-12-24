@@ -1,9 +1,9 @@
 """What a wiki must, may and must not hold at a moment of a recording, from its
 marks alone (tests/crash/ops.py writes them).
 
-A thing is a page, an upload or a task: ("page", "main/p.md"). What it holds is
-its values: one, none where it isn't there, and for a task one for each file it
-is in. A mark's `did` says what its operation made of things: [kind, name,
+A thing is a page, an upload, a task or a space's file: ("page", "main/p.md"),
+("space", "dev"). What it holds is its values: one, none where it isn't there,
+and for a task one for each file it is in. A mark's `did` says what its operation made of things: [kind, name,
 value, or None where it went]. For a cut at op k:
 
 - answered before k: must hold, and nothing older may;
@@ -14,13 +14,17 @@ value, or None where it went]. For a cut at op k:
 its operation could do that (beyond): what a kill or a start spoilt is a
 finding there, and no truth here.
 
+A move between spaces (a mark's `move`) that a stop cut is finished by the next
+start, or never was (spaces.md "What the space it left keeps"): until a start
+has answered, each of its things may hold what it had or what the move gives.
+
 A person's edits promise less, as nothing of Zonewiki's syncs them: each may
 hold or not until Zonewiki writes or commits the file, or for AGE. One in place
 also spoils what the file held: it may then hold anything (unjudged)."""
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log
@@ -33,33 +37,68 @@ HAND = (PLACE, SAFE, REMOVED)
 Thing = tuple[str, str]
 
 
+def places(folder: Path) -> list[str]:
+    """The spaces' folders in a wiki: main, made ones, ~/<user>/<space>."""
+    tops = [p for p in folder.iterdir() if p.is_dir() and p.name[0] != "."] if folder.is_dir() else []
+    own = [p for top in tops if top.name == "~" for p in top.glob("[!.]*/[!.]*") if p.is_dir()]
+    return sorted(str(p.relative_to(folder)) for p in (*(top for top in tops if top.name != "~"), *own))
+
+
+def space_of(name: str) -> str:
+    """The space a page or an upload is in."""
+    return "/".join(name.split("/")[:3 if name.startswith("~/") else 1])
+
+
 def look(folder: Path) -> dict[Thing, list[str]]:
-    """What the space main in folder holds."""
+    """What the wiki in folder holds: every space's things, and the files that
+    say who is in them."""
     out: dict[Thing, list[str]] = {}
-    top = folder / "main"
+    for space in places(folder):
+        _look(folder / space, space, out)
+    lists = folder / ".zone" / "spaces"
+    for path in sorted(lists.iterdir()) if lists.is_dir() else ():
+        if path.is_file() and path.name[0] != ".":
+            out["space", path.name] = [listed(path.read_text(encoding="utf-8", errors="replace"))]
+    return out
+
+
+def listed(text: str) -> str:
+    """What a space's file says: its entries, its title, whether it is closed."""
+    said = {key.strip(): value.strip() for key, eq, value in (line.partition("=") for line in text.splitlines()) if eq}
+    if "members" not in said:
+        return f"no member list: {text[:80]!r}"
+    entries = [e.strip() for e in said["members"].split(",") if e.strip()]
+    return json.dumps([sorted(e if ":" in e else f"{e}:writes" for e in entries), said.get("title", ""), "ended" in said])
+
+
+def _look(top: Path, space: str, out: dict[Thing, list[str]]) -> None:
     for path in sorted(top.rglob("*")):
         rel = path.relative_to(top)
         if any(part.startswith(".") for part in rel.parts) or not path.is_file():
             continue
-        name = f"main/{rel}"
+        name = f"{space}/{rel}"
         if rel.parts[0] == "_tasks":
             if path.name in ("tasks.json", "closed.json") or path.name.startswith("closed-"):
-                for task, value in _tasks(path):
+                for task, value in _tasks(path, space):
                     out.setdefault(("task", task), []).append(value)
         elif "_assets" in rel.parts:
             data = path.read_bytes()
             out["upload", name] = [f"{len(data)} {hashlib.sha256(data).hexdigest()}"]
         elif path.suffix == ".md":
             out["page", name] = [path.read_text(encoding="utf-8", errors="replace")]
-    return out
 
 
-def _tasks(path: Path) -> list[tuple[str, str]]:
+def address(space: str, name: str) -> str:
+    """A list's, as the API and a task's value name it."""
+    return name if space == "main" else f"{space}/{name}"
+
+
+def _tasks(path: Path, space: str) -> list[tuple[str, str]]:
     try:
         said = json.loads(path.read_bytes())
-        return [(t["id"], json.dumps([t["title"], t["description"], bool(t["closed_at"]), t["list"]])) for t in said]
+        return [(t["id"], json.dumps([t["title"], t["description"], bool(t["closed_at"]), address(space, t["list"])])) for t in said]
     except (ValueError, KeyError, TypeError) as e:
-        return [(f"{path.name} can't be read", type(e).__name__)]
+        return [(f"{address(space, path.name)} can't be read", type(e).__name__)]
 
 
 def held(kind: str, value: str | None) -> set[str | None]:
@@ -95,6 +134,16 @@ def beyond(did: list, had: dict[Thing, list[str]], want: Want, answered: bool) -
     return ""
 
 
+def gives(move: dict) -> dict[Thing, str | None]:
+    """What each thing of a move holds once it is done. A move: the spaces from
+    and to, pages (the old name: the new one), texts (by the new name), uploads
+    that come along (their value, by the new name), task ([id, value] or None)."""
+    out: dict[Thing, str | None] = {("page", old): None for old in move["pages"]}
+    out |= {("page", new): text for new, text in move["texts"].items()}
+    out |= {("upload", name): value for name, value in move["uploads"].items()}
+    return out | ({("task", move["task"][0]): move["task"][1]} if move["task"] else {})
+
+
 def short(value) -> str:
     if value is None or value == []:
         return "nothing"
@@ -124,6 +173,17 @@ class Ledger:
         self.base, self.marks, self.log = base, marks, log
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
+        # The pages a mark took to another space, by its number: the move, or
+        # the start that finished it. They weren't written over: O1 asks for
+        # their texts where they went.
+        self.away: dict[int, set[str]] = {}
+        cut = None
+        for i, mark in enumerate(marks):
+            move = mark.get("move") or (cut if mark["name"] == "start" else None)
+            if move:
+                self.away[i] = {name for kind, name, value in mark["did"] if kind == "page" and value is None and name in move["pages"]}
+            if mark.get("move") or mark["name"] == "start":
+                cut = mark["move"] if "move" in mark and mark["ended"] is None else None
 
     def time(self, at: int) -> float:
         """The moment of a cut before op at."""
@@ -141,17 +201,31 @@ class Ledger:
         and ops.py has asked whether it may."""
         out = {thing: Allowed(set(values)) for thing, values in self.base.items()}
         now = self.time(k)
+        truth: dict[Thing, str | None] = {thing: "\n".join(values) for thing, values in self.base.items()}
+        cut: dict[Thing, tuple[Allowed, str | None]] = {}   # a move's no start has settled yet: each thing as it was
         for i, mark in self.begun_by(k):
+            if "move" in mark and not self.is_answered(i, k):
+                cut = {thing: (replace(a, values=set(a.values)), truth.get(thing))
+                       for thing in gives(mark["move"]) for a in [out.setdefault(thing, Allowed({None}))]}
             done = killed or self.is_answered(i, k)
             old = done and self.answered[i] is not None and self.time(self.answered[i]) < now - AGE
             for kind, name, value in mark["did"]:
                 a = out.setdefault((kind, name), Allowed({None}))
                 a.last = mark
+                truth[kind, name] = value
                 if done and (killed or old or mark["how"] not in HAND):
                     a.values, a.unjudged = held(kind, value), False
                 else:
                     a.values |= held(kind, value)
                     a.unjudged |= mark["how"] == PLACE
+            if "move" in mark and cut:
+                for thing, value in gives(mark["move"]).items():
+                    out[thing].values |= {value} | cut[thing][0].values
+                    out[thing].last = mark
+            elif mark["name"] == "start" and self.is_answered(i, k):
+                for thing, (was, held_then) in cut.items():
+                    out[thing] = was if truth.get(thing) == held_then else Allowed(held(thing[0], truth.get(thing)), False, mark)
+                cut = {}
             if done and mark["how"] == COMMIT:     # synced with the folder: what lay there
                 for name in self.committed(i):
                     if a := out.get(("page", name)):
@@ -195,7 +269,7 @@ class Ledger:
                 was, how, _ = texts.get(name, (None, "", 0))
                 by = alone.pop(name, None)
                 texts[name] = value, mark["how"], i
-                if was is None or mark["how"] in HAND:
+                if was is None or mark["how"] in HAND or name in self.away.get(i, ()):
                     continue
                 if by is not None and self.marks[by]["how"] == PERSONS or by is None and how not in (PLACE, SAFE):
                     continue

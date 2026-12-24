@@ -415,7 +415,7 @@ def test_a_git_that_cant_read_what_is_left_takes_no_finding_with_it(judged, monk
 def test_a_start_refused_still_has_its_texts_asked(judged):
     verdict, found = judged(lambda: (judged.repo.repo / "p.md").unlink(), up=False)
     assert found == ["O7 refused to start", "O1 page gone"]
-    assert {said[:2] for said in verdict.unasked} == {"O2", "O5", "O6", "O7"}
+    assert {said[:2] for said in verdict.unasked} == {"O2", "O3", "O4", "O5", "O6", "O7"}
 
 
 def test_a_persons_commit_lost_hides_no_other_loss(judged):
@@ -493,7 +493,7 @@ def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
 
     def found():
         v = oracles.Verdict()
-        oracles._served(Server(), ledger, 9, there, v)
+        oracles._served(Server(), oracles.access.Rights(ledger, 9, ledger.allowed(9), there), v)
         return [f.said.split(" was")[0] for f in v.findings]
 
     assert found() == ["GET /uploads/main/a.bin"]

@@ -178,9 +178,14 @@ def pick(log: Log, ledger: Ledger, n: int, rng: random.Random) -> Cut:
     sync, where a promise is young."""
     ends = [k for k in ledger.answered if k]
     syncs = [i for i, op in enumerate(log.ops) if op.kind == "sync"]
-    at = rng.choice((lambda: rng.choice(ends) + rng.randint(0, 3),
-                     lambda: rng.choice(syncs) + rng.randint(0, 1),
-                     lambda: rng.randint(1, len(log.ops))))()
+    # A move and a space's file take a few of the ops each, and are what O3 and O4 are about.
+    spans = [(ledger.sent[i], ledger.answered[i]) for i, m in enumerate(ledger.marks)
+             if ledger.answered[i] and ("move" in m or any(kind == "space" for kind, _, _ in m["did"]))]
+    if spans and rng.random() < 0.4:
+        sent, answered = rng.choice(spans)
+        at = rng.choice((rng.randint(sent + 1, max(answered, sent + 1)), answered + rng.randint(0, 3)))
+    else:
+        at = _anywhere(log, ends, syncs, rng)
     at = min(max(at, 1), len(log.ops))
     profile = PROFILES[n % 2]
     if n % 5 < 2:
@@ -188,6 +193,12 @@ def pick(log: Log, ledger: Ledger, n: int, rng: random.Random) -> Cut:
     if n % 5 == 2:
         return Cut(at, TREE, at, {i: rng.choice(ways) for i, ways in choices(log, at, TREE, at).items() if ways})
     return draw(log, at, profile, rng)
+
+
+def _anywhere(log: Log, ends: list[int], syncs: list[int], rng: random.Random) -> int:
+    return rng.choice((lambda: rng.choice(ends) + rng.randint(0, 3),
+                       lambda: rng.choice(syncs) + rng.randint(0, 1),
+                       lambda: rng.randint(1, len(log.ops))))()
 
 
 def worst(log: Log, at: int, profile: str, rng: random.Random) -> Cut:

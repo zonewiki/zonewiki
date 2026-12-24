@@ -22,7 +22,7 @@ from tests.crash import plants
 from tests.crash.epoch import judge_again
 from tests.crash.limits import SAID
 from tests.crash.ops import make_base, set_up
-from tests.crash.oracles import SPEC, Serving, reachable
+from tests.crash.oracles import SPEC, Serving, reachable, spaces
 from tests.crash.trace import HarnessError
 from tests.goserver import REPO, binary, config_text, write_config, write_main_space
 
@@ -226,8 +226,9 @@ class Hunt:
                 server.stop()
         else:
             raise HarnessError("the base has too few loose objects")
-        if broken := reachable(self.base / "main", "HEAD")[1]:
-            raise HarnessError(f"the base's history isn't whole: {broken}")
+        for space in spaces(self.base):
+            if broken := reachable(self.base / space, "HEAD")[1]:
+                raise HarnessError(f"the history of the base's {space} isn't whole: {broken}")
         time.sleep(2)       # its commits are of an earlier second than any epoch's
 
     def launch(self) -> None:

@@ -3,21 +3,27 @@ instead of reporting it. Each is asked with all that is known and says yes only
 within its own words; anything beyond them stays a finding. No limit is added,
 or widened, to silence a finding."""
 
+import json
 import re
+from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import Kept, Ledger
+from tests.crash.ledger import PLACE, VERSION, Kept, Ledger
 
 LAST_HALF_MINUTE = "design-last-half-minute"
 PERSONS_COMMIT = "design-persons-commit-lost"
 DUE_SYNC = "putoff-due-sync-forgotten"
 YOUNG_LOCK = "design-young-lock"
+MOVE_LEFT = "putoff-move-left"
+MOVED_FILE = "putoff-moved-file"
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
     PERSONS_COMMIT: "a person's commit git didn't sync is lost, and the history it was the last of left as it is (one that can't be told)",
     DUE_SYNC: "A restart forgets a due sync: a text committed by itself in one process, written over within 40 s by a later one, then a cut",
     YOUNG_LOCK: "a git's lock younger than a minute is left, with a line in the log; the start after the minute mends the rest",
+    MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
+    MOVED_FILE: "a file moved between spaces isn't synced again: a hand edit in place no sync had covered, moved, then a cut",
 }
 
 _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not known to be")
@@ -52,6 +58,52 @@ def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
     if ledger.time(log.at_line(kept.over["begun"])) - ledger.time(log.at_line(kept.alone["ended"] or kept.alone["begun"])) > AGE:
         return False
     return not _synced(log, f"{space}/.git/refs/heads", committed, over)
+
+
+def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path) -> str:
+    """The limit met for a move (mark i) whose record a start left open, "" for
+    none. The log names the record as left or not finished, and both copies
+    are whole; and one of its spaces is closed, or has no repository, or an
+    earlier start left it open too and a save there came after."""
+    move = ledger.marks[i]["move"]
+    if not all(re.search(rf"A sequence {re.escape(its)} (has its part in the store .* left|isn't finished)", log) for its in ids):
+        return ""
+    if any(moved_file(ledger, k, new) for new in move["pages"].values()):
+        return MOVED_FILE
+    if move["task"] is None and any(there.get(("page", new)) != [move["texts"][new]] or there.get(("page", old)) != [ledger.value(old, i - 1)]
+                                    for old, new in move["pages"].items()):
+        return ""
+    if move["task"] and move["task"][1] not in there.get(("task", move["task"][0]), []):
+        return ""
+    spaces = (move["from"], move["to"])
+    closed = any(said[:1] == "[" and json.loads(said)[2] for s in spaces for said in there.get(("space", s), []))
+    not_made = any(not (folder / s / ".git").is_dir() for s in spaces)
+    later = [m for n, m in ledger.begun_by(k) if n > i]
+    started = next((n for n, m in enumerate(later) if m["name"] == "start" and m["ended"] is not None), len(later))
+    saved = any(m["how"] == VERSION and any(kind != "space" and name.startswith(f"{s}/") for kind, name, _ in m["did"] for s in spaces)
+                for m in later[started + 1:])
+    return MOVE_LEFT if closed or not_made or saved else ""
+
+
+def moved_file(ledger: Ledger, k: int, name: str) -> bool:
+    """Whether the page came to this name by a move begun before op k, right
+    after a person's edit of it in place, at most AGE old at the cut, that
+    nothing of Zonewiki's had written or committed since."""
+    for i, mark in reversed(ledger.begun_by(k)):
+        if not any((kind, its) == ("page", name) for kind, its, _ in mark["did"]) and name not in mark.get("move", {}).get("texts", {}):
+            continue
+        if "move" not in mark or name not in mark["move"]["texts"]:
+            if mark["name"] == "start":     # it finished the move
+                continue
+            return False
+        old = next(old for old, new in mark["move"]["pages"].items() if new == name)
+        for n, by in reversed(list(enumerate(ledger.marks[:i]))):
+            if old in ledger.committed(n):
+                return False
+            if any((kind, its) == ("page", old) for kind, its, _ in by["did"]):
+                return by["how"] == PLACE and ledger.time(k) - ledger.time(ledger.sent[n]) <= AGE
+        return False
+    return False
 
 
 def _synced(log: Log, folder: str, begin: int, end: int) -> bool:
