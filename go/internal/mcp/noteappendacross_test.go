@@ -59,8 +59,9 @@ func fileNoteAcrossConfirm(err error) string {
 // file_note appending alice's note to a page of dev asks the move's
 // question first, nothing written, its refusal saying who will see the
 // text and naming the confirm to send. That confirm sent with another page
-// is no yes: it is asked anew, the note still there. Sent with its own page
-// it appends and the note is gone.
+// is no yes, nor is an older question's for the same page (the note changed
+// since): it is asked anew, the note still there. Sent with its own page it
+// appends and the note is gone.
 func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 	wk, note, call := fileNoteAcrossWiki(t)
 	target := layouttest.Space("dev", "x")
@@ -75,6 +76,10 @@ func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 	got, err = call(layouttest.Space("dev", "y"), yes)
 	if anew := fileNoteAcrossConfirm(err); anew == "" || anew == yes {
 		t.Fatalf("dev/x's confirm sent with dev/y: %q, %v; want a question of its own", got, err)
+	}
+	got, err = call(target, target+"#000000000000")
+	if fileNoteAcrossConfirm(err) != yes {
+		t.Fatalf("an older question's confirm for dev/x: %q, %v; want it asked again", got, err)
 	}
 	if _, serr := wk.Access.PageStore().Stat(context.Background(), note); serr != nil {
 		t.Fatalf("an asked append took the note: %v", serr)
