@@ -194,11 +194,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sv.wk.Access.Writes(owner, userOf(r)) {
-		said := sv.wk.Access.WriteRefused(userOf(r), owner).String()
-		if sharingOn(r) { // nor is the space's title, which that may say
-			said = "You can't add a file there."
-		}
-		http.Error(w, said, http.StatusForbidden)
+		http.Error(w, uploadReadOnlySaid(r, sv.wk.Access.WriteRefused(userOf(r), owner).String()), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
@@ -234,6 +230,16 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		answer["markdown"] = mcp.UploadMarkdown(owner, page, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// uploadReadOnlySaid: said, why the asker writes nothing where an upload
+// goes (WriteRefused), without it on a shared screen, as it may say the
+// space's name or title.
+func uploadReadOnlySaid(r *http.Request, said string) string {
+	if sharingOn(r) {
+		return "You can't add a file there."
+	}
+	return said
 }
 
 // uploadSaver: how apiUpload stores the file f at *filename in owner's
@@ -282,7 +288,8 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 // assistant's, as upload_file's is (mcpMark). Under the page lock, as
 // upload_file is and as the end of a space is (spaceEndRoute): an upload
 // into a space being ended lands before the end, or is refused after it
-// (StoreUpload asks Writes).
+// (StoreUpload asks Writes). Of the store's refusals that one alone names
+// a space (uploadReadOnlySaid).
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via string) error) bool {
 	via := ""
 	if byToken(r) {
@@ -295,7 +302,11 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename st
 		return false
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
-		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
+		said := pe.Text()
+		if pe.Kind == refusal.RefusedReadOnly {
+			said = uploadReadOnlySaid(r, said)
+		}
+		http.Error(w, said, refusalStatus(pe.Kind))
 		return false
 	}
 	if err != nil {

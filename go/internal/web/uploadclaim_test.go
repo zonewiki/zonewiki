@@ -5,6 +5,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -70,6 +73,39 @@ func TestAnUploadForANewTaskClaimsItsId(t *testing.T) {
 	} {
 		if code, said := uploadClaimAsk(wk, c.who, id, c.kv...); code != c.want {
 			t.Errorf("%s, %v: %d %q, want %d", c.who, c.kv, code, said, c.want)
+		}
+	}
+}
+
+// An upload the store refuses as its sender only reads the task's space
+// (the task moved there while the upload waited) says why, which names the
+// space; on a shared screen without it, in the words of the route's own
+// look.
+func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
+	t.Parallel()
+	wk, _ := unreadSpaceTasks(t)
+	alice := access.AsUser("alice")
+	if _, err := wk.Spaces.MakeSpaceOp(access.AsUser("bob"), "secretlab", "", []people.SpaceEntry{{Who: "alice", Role: people.SpaceReads}}); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), "bench", false, false, "secretlab", ""); err != nil {
+			t.Fatal(err)
+		}
+		id = wikitest.NewTask(ph, t, wk, "bob", "Plan", false, "list", "secretlab/bench").ID
+	})
+	for sharing, want := range map[bool]string{false: "You can read secretlab but not change it", true: "You can't add a file there."} {
+		r := uploadHrefsRequest("alice", "late.txt", "task", id)
+		if sharing {
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+		}
+		w := httptest.NewRecorder()
+		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via string) error {
+			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
+		})
+		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) || sharing && strings.Contains(said, "secretlab") {
+			t.Errorf("sharing %v: %v %d %q, want %q", sharing, stored, w.Code, said, want)
 		}
 	}
 }

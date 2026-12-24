@@ -173,7 +173,7 @@ Version history is in `docs/spec/rendering.md`.
 | GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only, from the folder of the task's space (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
 `POST /api/upload`, refused with 403 from an editor opened for another user (`Zone-Editor-User`; Whom a save is for in `docs/spec/editor.md`), takes:
-- `page`: the page it is for (a private page's are kept in `~/<user>/<space>/_assets/`, a made space's in its folder's); 404 for a page of a place that isn't the user's, naming the folders that are, or none in sharing mode (`NotYoursFolder`);
+- `page`: the page it is for (a private page's are kept in `~/<user>/<space>/_assets/`, a made space's in its folder's); 404 for a page of a place that isn't the user's, naming the folders that are, or none in sharing mode (`NotYoursFolder`); 403 with why where the user only reads the place, also a task's (moved there while the upload waited too), in sharing mode only "You can't add a file there.";
 - `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404, "No such task", for a task the user doesn't see and for an id no task has);
 - `new=1`: that task isn't made yet, `task` being the id its dialog made up: a file for an id no task has is kept for the uploader until the task is made with it (A task's files in `docs/spec/tasks.md`); an upload ticket's upload is never one;
 - `unique=1`: a random name (a pasted screenshot);
