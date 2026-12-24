@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Error as PlaywrightError, expect
 
 from test_visual_edits import visual_edits_caret
 from test_visual_roundtrip import visual_rt, visual_rt_mount
@@ -81,10 +81,10 @@ def visual_paste_copy(page):
       return { html: dt.getData('text/html'), text: dt.getData('text/plain') }; })()""")
 
 
-def visual_paste_live(page, wiki, text):
-    """Whether text, saved as a page and shown, runs anything of the forgeries."""
-    wiki.write("main/shown", text)
-    page.goto("/page/main/shown")
+def visual_paste_live(page, wiki, text, slug="main/shown"):
+    """Whether text, saved as the page slug and shown, runs anything of the forgeries."""
+    wiki.write(slug, text)
+    page.goto(f"/page/{slug}")
     page.wait_for_timeout(100)
     return page.evaluate("""() => !!window.visualPasteHit
       || document.querySelectorAll('.page-content img[onerror], .page-content img:not([src^="/"]), .page-content img[src^="//"], .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
@@ -126,33 +126,61 @@ FORGED = [
 ]
 
 
-@pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
-                                                   "slice-language", "slice-start", "class-language", "script", "img", "img-path", "img-entity", "js-iframe", "text",
-                                                   "cell-paragraphs", "cell-list", "cell-code",
-                                                   "quoted-lt", "cell-quoted-lt", "quoted-lt-overlay"])
-def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
-    # Into an empty page: a slice's wrapper nodes stay (mid-paragraph they dissolve).
-    visual_paste_open(page, wiki, "")
-    visual_rt(page, "ed.commands.focus('start')")
-    r = visual_paste_clipboard(page, html=html, text=text if text is not None else "pasted")
-    assert r["prevented"]
-    out = visual_paste_text(page)
-    assert not visual_paste_raw(out), out
-    # An img on this wiki is its image's markdown (paste.js), nothing more.
-    image = re.fullmatch(r"[^<]*!\[\]\(/(?!/)[^)\s]*\)[^<]*\n", out)
-    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & (set(visual_paste_nodes(page)) - ({"inlineRaw"} if image else set())), out
-    assert not visual_paste_live(page, wiki, out), out
+FORGED_NAMES = ["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
+                "slice-language", "slice-start", "class-language", "script", "img", "img-path", "img-entity", "js-iframe", "text",
+                "cell-paragraphs", "cell-list", "cell-code",
+                "quoted-lt", "cell-quoted-lt", "quoted-lt-overlay"]
 
 
-@pytest.mark.parametrize("html", [h for h, _ in FORGED], ids=[str(i) for i in range(len(FORGED))])
-def test_the_parse_rules_alone_make_no_raw_node(page, wiki, html):
+# The forgeries by the tests that share a wiki: six at most, a test stays short.
+forged_parts = pytest.mark.parametrize("part", range(4))
+
+
+def visual_paste_each_forged(page, part, check):
+    """check(html, text, slug) of every forgery of the part in one wiki, its
+    result shown as a page of its own (slug); each that fails is named.
+    check loads the page anew, so nothing is left of the one before but the
+    browser's storage, emptied here."""
+    failed = []
+    for name, (html, text) in list(zip(FORGED_NAMES, FORGED, strict=True))[part::4]:
+        errors = len(page.js_errors)
+        try:
+            check(html, text, f"main/shown-{name}")
+            page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+            assert not page.js_errors[errors:], page.js_errors[errors:]
+        except (AssertionError, PlaywrightError) as e:
+            failed.append(f"{name}: {e}")
+    assert not failed, f"{len(failed)} failed:\n" + "\n".join(failed)
+
+
+@forged_parts
+def test_pasted_html_never_becomes_raw_html(page, wiki, part):
+    def check(html, text, slug):
+        # Into an empty page: a slice's wrapper nodes stay (mid-paragraph they dissolve).
+        visual_paste_open(page, wiki, "")
+        visual_rt(page, "ed.commands.focus('start')")
+        r = visual_paste_clipboard(page, html=html, text=text if text is not None else "pasted")
+        assert r["prevented"]
+        out = visual_paste_text(page)
+        assert not visual_paste_raw(out), out
+        # An img on this wiki is its image's markdown (paste.js), nothing more.
+        image = re.fullmatch(r"[^<]*!\[\]\(/(?!/)[^)\s]*\)[^<]*\n", out)
+        assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & (set(visual_paste_nodes(page)) - ({"inlineRaw"} if image else set())), out
+        assert not visual_paste_live(page, wiki, out, slug), out
+    visual_paste_each_forged(page, part, check)
+
+
+@forged_parts
+def test_the_parse_rules_alone_make_no_raw_node(page, wiki, part):
     """The browser's own paste (a handler threw) parses with the rules alone."""
-    visual_paste_open(page, wiki)
-    visual_rt(page, "ed.commands.setContent(arg)", html)
-    out = visual_paste_text(page)
-    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & set(visual_paste_nodes(page)), out
-    assert not visual_paste_raw(out), out
-    assert not visual_paste_live(page, wiki, out), out
+    def check(html, _, slug):
+        visual_paste_open(page, wiki)
+        visual_rt(page, "ed.commands.setContent(arg)", html)
+        out = visual_paste_text(page)
+        assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & set(visual_paste_nodes(page)), out
+        assert not visual_paste_raw(out), out
+        assert not visual_paste_live(page, wiki, out, slug), out
+    visual_paste_each_forged(page, part, check)
 
 
 def test_a_failing_handler_still_pastes_no_raw_html(page, wiki):

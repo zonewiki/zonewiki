@@ -21,10 +21,15 @@ import json
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 
 REPO = Path(__file__).resolve().parents[2]
 CORPUS = sorted([*(REPO / "docs/manual").glob("*.md"), *(REPO / "tests/retrieval/wiki").rglob("*.md"),
                  *(REPO / "tests/e2e/visual_corpus").glob("*.md")])
+# The corpus by the tests that check it, one page load each: a long page
+# (seconds of edits) alone, the short ones ten at a time.
+SHORT = [p for p in CORPUS if p.stat().st_size < 4000]
+CORPUS_PARTS = {**{p.name: [p] for p in CORPUS if p not in SHORT}, **{f"short-{i}": SHORT[i::6] for i in range(6)}}
 EMBED_KINDS = ["tasks", "task"]
 
 # The helpers in the page: window.visualRt = { s (the surface), blocks(text),
@@ -170,18 +175,35 @@ def visual_rt_mount(page, wiki):
     page.evaluate(MOUNT, EMBED_KINDS)
 
 
+def visual_rt_remount(page):
+    """A new surface on a new div in place of the page's last one."""
+    page.evaluate("""() => { const el = window.visualRt.s.editor.view.dom.closest('.zv-host');
+      window.visualRt.s.editor.destroy(); el.remove(); delete window.visualRt; }""")
+    page.evaluate(MOUNT, EMBED_KINDS)
+
+
 def visual_rt(page, js, arg=None):
     """The value of js, an expression over s (the surface), ed (its editor), v (the helpers) and arg."""
     return page.evaluate(f"([arg]) => {{ const v = window.visualRt, s = v.s, ed = s.editor; return {js}; }}", [arg])
 
 
-@pytest.mark.parametrize("path", CORPUS, ids=[str(p.relative_to(REPO)) for p in CORPUS])
-def test_a_page_round_trips(page, wiki, path):
+@pytest.mark.parametrize("part", CORPUS_PARTS)
+def test_a_page_round_trips(page, wiki, part):
+    """Each page of the part on a surface of its own; each that fails is named."""
+    failed = []
     visual_rt_mount(page, wiki)
-    r = page.evaluate(CHECK, path.read_text(encoding="utf-8"))
-    if r["failures"]:
-        pytest.fail(json.dumps(r["failures"][:2], ensure_ascii=False, indent=1))
-    assert r["blocks"]
+    for path in CORPUS_PARTS[part]:
+        errors = len(page.js_errors)
+        try:
+            visual_rt_remount(page)
+            r = page.evaluate(CHECK, path.read_text(encoding="utf-8"))
+            wrong = r["failures"][:2] or ([] if r["blocks"] else ["no blocks"])
+        except PlaywrightError as e:
+            wrong = [str(e)]
+            visual_rt_mount(page, wiki)
+        if wrong := wrong + page.js_errors[errors:]:
+            failed.append(f"{path.relative_to(REPO)}: {json.dumps(wrong, ensure_ascii=False, indent=1)}")
+    assert not failed, f"{len(failed)} failed:\n" + "\n".join(failed)
 
 
 SOFT = "# Notes\n\nThe first line of it\nthe second line here\nand the third one.\n\nAfter.\n"
