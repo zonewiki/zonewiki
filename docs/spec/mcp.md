@@ -1078,7 +1078,8 @@ The OAuth log (above) is `oauthLog` in `go/internal/web/oauthlog.go`, around the
   A part of the path that isn't one of a connect's own words is written as `…` (`oauthLogPath`): a client may have put a token there.
 - **From the answer**: its status, and for a refusal (400 and up) the `error` and `error_description` of its JSON or its plain text.
   A JSON-RPC refusal at `/mcp` is its code and message (`-32700: Parse error`), or the code alone where the message quotes the client: `-32000` is a protocol version Zonewiki doesn't speak, which the client falls back from (Protocol).
-  A wrong password on the way to Allow is `POST /login 200` without a reason, as the login page comes again; a right one is a `302`.
+  A JSON refusal over 4 KB is only its status: the log keeps no more of an answer.
+  A wrong password on the way to Allow is `POST /login 200` without a reason, as the login page comes again, and `429`, also without one, once the client has to wait; a right one is a `302`.
   A success's body is never written: it holds the tokens.
   `/oauth/authorize` answers with a page, so the route tells the log the client and why the page refuses, or that the user answered Deny (`oauthLogNote`); registering tells it the client's name.
 - **One line**: what a client chose is quoted and cut (`%.200q`), so it can neither break the line nor pass for another part of it.
