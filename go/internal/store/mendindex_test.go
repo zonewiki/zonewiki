@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
 // A start mends the damaged index of one space (gitrepo's MendIndex) and
-// says so once in the log: the next save there is recorded, a hand edit
+// says so once in the log, beside the old lock the same stop left: the next save there is recorded, a hand edit
 // stays uncommitted, and the space beside it is untouched.
 func TestStartMendsADamagedIndex(t *testing.T) {
 	st, main, dev := perRepoStore(t, true)
@@ -19,6 +20,13 @@ func TestStartMendsADamagedIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# by hand\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	lock, old := index(main)+".lock", time.Now().Add(-2*time.Minute)
+	if err := os.WriteFile(lock, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(lock, old, old); err != nil {
 		t.Fatal(err)
 	}
 	beside, err := os.ReadFile(index(dev))
@@ -30,7 +38,7 @@ func TestStartMendsADamagedIndex(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if strings.Count(log, "git's index") != 1 || !strings.Contains(log, "built git's index "+index(main)+" anew") {
+	if strings.Count(log, "built git's index") != 1 || !strings.Contains(log, "built git's index "+index(main)+" anew") {
 		t.Errorf("the log: %s", log)
 	}
 	if now, err := os.ReadFile(index(dev)); err != nil || !bytes.Equal(now, beside) {

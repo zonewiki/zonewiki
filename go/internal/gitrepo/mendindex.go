@@ -6,6 +6,7 @@ package gitrepo
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -21,10 +22,11 @@ import (
 
 // MendIndex builds .git/index anew from the last commit where git says it
 // is damaged (indexDamage), or where it is missing, and says what it did,
-// or why it couldn't; "" where there was nothing to do. No file of the
-// working tree is changed, so what isn't committed yet shows as
-// uncommitted. The damaged one is kept as index.damaged, in place of an
-// earlier one. Any other fault is left to whatever git call meets it.
+// or why it couldn't, or that it left one that may be damaged; "" where
+// there was nothing to do. No file of the working tree is changed, so what
+// isn't committed yet shows as uncommitted. The damaged one is kept as
+// index.damaged, in place of an earlier one unless it is empty. Any other
+// fault is left to whatever git call meets it.
 // Nothing is done beside an index.lock: its git may be writing the index.
 // The new index is written whole beside the old one first, so a run
 // stopped anywhere here leaves a damaged or a missing one, which the next
@@ -36,19 +38,20 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 	}
 	was, kept := "missing", ""
 	if b, err := os.ReadFile(index); err == nil {
-		if was = r.indexDamage(ctx, timeout, b); was == "" {
-			return ""
+		var left string
+		if was, left = r.indexDamage(ctx, timeout, b); was == "" {
+			return left
 		}
-		kept = index + ".damaged"
+		if _, err := os.Lstat(index + ".damaged"); len(b) > 0 || errors.Is(err, fs.ErrNotExist) {
+			kept = index + ".damaged"
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
 	made := index + ".new"
-	for _, left := range []string{made, made + ".lock"} { // a stopped run's: no other git writes these
-		_ = os.Remove(left)
-	}
+	_ = os.Remove(made + ".lock") // a stopped run's: no other git writes this one
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C", "GIT_INDEX_FILE=.git/index.new"}}, "read-tree", "HEAD")
-	if kept == "" && strings.Contains(res.Stderr, "Not a valid object name HEAD") {
+	if was == "missing" && strings.Contains(res.Stderr, "Not a valid object name HEAD") {
 		return "" // no commit yet, so no index either
 	}
 	var err error
@@ -72,30 +75,36 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 }
 
 // indexDamage: git's words for why it can't read its index, whose bytes
-// are b; "" where it can, or says anything else (a missing object, no
-// memory, a timeout). An index that ends in its own checksum is whole, and
+// are b; "" where it can. Where git fails without saying that (a timeout,
+// no HEAD; on some damage it crashes) damage is "" too, and left is the
+// log's line about it. An index that ends in its own checksum is whole, and
 // git isn't asked, so a healthy one costs no git call. git itself
 // compares the checksum only in fsck: any other call takes an index cut
 // short for a whole one, and the next commit fails. One without a checksum
 // (index.skipHash) any call reads as well as fsck, which would read all
-// objects for it each time.
-func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) string {
+// objects for it each time, and fail where one is missing.
+func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) (damage, left string) {
 	ask := []string{"fsck", "--cache", "--connectivity-only", "--no-dangling", "--no-reflogs", "--no-progress", "HEAD^{tree}"}
 	for _, h := range []hash.Hash{sha1.New(), sha256.New()} {
 		end := max(len(b)-h.Size(), 0)
 		h.Write(b[:end])
 		if bytes.Equal(b[end:], h.Sum(nil)) {
-			return ""
+			return "", ""
 		}
 		if bytes.Equal(b[end:], make([]byte, h.Size())) {
 			ask = []string{"ls-files", "--", ".git"} // names no file: git tracks none there
 		}
 	}
-	said := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}, ask...).Stderr
+	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}, ask...)
 	for _, words := range []string{"index file corrupt", "index file smaller than expected"} {
-		if strings.Contains(said, words) {
-			return "damaged: " + words
+		if strings.Contains(res.Stderr, words) {
+			return "damaged: " + words, ""
 		}
 	}
-	return ""
+	if res.Code == 0 {
+		return "", ""
+	}
+	return "", fmt.Sprintf("git's index %s may be damaged and was left as it is: git %s ended with code %d (%s); if saves there aren't "+
+		"committed, stop Zonewiki, move that file and any index.lock beside it away and start again: a missing one is built anew",
+		filepath.Join(r.Dir, ".git", "index"), ask[0], res.Code, cmp.Or(strings.TrimSpace(res.Stderr), "it said nothing"))
 }

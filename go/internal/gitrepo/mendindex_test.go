@@ -11,10 +11,14 @@ import (
 )
 
 // mendIndexRepo: a repository with the pages edited, gone and kept
-// committed; and its index file.
-func mendIndexRepo(t *testing.T) (r Repo, index string) {
+// committed, made with git init's options init; and its index file.
+func mendIndexRepo(t *testing.T, init ...string) (r Repo, index string) {
 	t.Helper()
 	r = repo(t)
+	if len(init) > 0 {
+		r.Dir = t.TempDir()
+		must(t, r, Call{}, append([]string{"init", "-q"}, init...)...)
+	}
 	r.Env = []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.org", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.org"}
 	for _, rel := range []string{"edited.md", "gone.md", "kept.md"} {
 		mendIndexWrite(t, filepath.Join(r.Dir, rel), []byte("# "+rel+"\n"))
@@ -150,7 +154,8 @@ func TestMendIndexEndsAMendingCutOff(t *testing.T) {
 	}
 }
 
-// What isn't a damaged index is left as it is, and nothing is said of it:
+// What isn't a damaged index is left as it is, and nothing is said of it,
+// but where git can't tell (no HEAD):
 // a whole index with something staged, one written without a checksum, and
 // an index git can't read for another reason or may be writing.
 func TestMendIndexLeavesWhatIsNotDamaged(t *testing.T) {
@@ -164,6 +169,14 @@ func TestMendIndexLeavesWhatIsNotDamaged(t *testing.T) {
 		"without a checksum": func(t *testing.T, r Repo, index string) {
 			must(t, r, Call{}, "config", "index.skipHash", "true")
 			stage(t, r, index)
+		},
+		"without a checksum, an object missing": func(t *testing.T, r Repo, index string) { // fsck would fail
+			must(t, r, Call{}, "config", "index.skipHash", "true")
+			stage(t, r, index)
+			blob := strings.TrimSpace(must(t, r, Call{}, "rev-parse", "HEAD:kept.md"))
+			if err := os.Remove(filepath.Join(r.Dir, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
 		},
 		"a git may be writing it": func(t *testing.T, r Repo, index string) {
 			tear(t, r, index)
@@ -196,7 +209,7 @@ func TestMendIndexLeavesWhatIsNotDamaged(t *testing.T) {
 			before, _ := os.ReadFile(index)
 			said := r.MendIndex(t.Context(), time.Minute)
 			after, _ := os.ReadFile(index)
-			if !bytes.Equal(after, before) || (after == nil) != (before == nil) || said != "" {
+			if !bytes.Equal(after, before) || (after == nil) != (before == nil) || (said != "") != (name == "no HEAD") {
 				t.Errorf("index of %d bytes, was %d; said %q", len(after), len(before), said)
 			}
 			if left, _ := filepath.Glob(index + ".[dn]*"); left != nil {
@@ -224,27 +237,86 @@ func TestMendIndexKeepsOneItCantBuildAnew(t *testing.T) {
 	}
 }
 
-// A whole index costs no git call.
-func TestMendIndexAsksGitNothingOfAWholeOne(t *testing.T) {
-	r, index := mendIndexRepo(t)
+// mendIndexGitScript puts a git before the real one on PATH: body, then
+// the real one with the same arguments.
+func mendIndexGitScript(t *testing.T, body string) {
+	t.Helper()
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	asked := filepath.Join(bin, "asked")
-	script := "#!/bin/sh\necho \"$@\" >> '" + asked + "'\nexec '" + real + "' \"$@\"\n"
+	script := "#!/bin/sh\n" + body + "\nexec '" + real + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	r.MendIndex(t.Context(), time.Minute)
-	if got := mendIndexRead(t, asked); got != nil {
-		t.Errorf("git was asked: %s", got)
+}
+
+// A whole index costs no git call, whichever checksum it ends in; one cut
+// short does, and is built anew.
+func TestMendIndexAsksGitNothingOfAWholeOne(t *testing.T) {
+	for _, format := range []string{"sha1", "sha256"} {
+		t.Run(format, func(t *testing.T) {
+			r, index := mendIndexRepo(t, "--object-format="+format)
+			asked := filepath.Join(t.TempDir(), "asked")
+			mendIndexGitScript(t, "echo \"$@\" >> '"+asked+"'")
+			said := r.MendIndex(t.Context(), time.Minute)
+			if got := mendIndexRead(t, asked); got != nil || said != "" {
+				t.Errorf("git was asked: %s; said %q", got, said)
+			}
+			whole := mendIndexRead(t, index)
+			mendIndexWrite(t, index, whole[:len(whole)-1])
+			said = r.MendIndex(t.Context(), time.Minute)
+			if got := mendIndexRead(t, asked); got == nil || !strings.HasPrefix(said, "built") {
+				t.Errorf("cut short: git was asked %q; said %q", got, said)
+			}
+			if got := must(t, r, Call{}, "status", "--porcelain"); got != "" {
+				t.Errorf("uncommitted after the mending: %s", got)
+			}
+		})
 	}
+}
+
+// An index that fails its checksum and on which git fails without calling
+// it damaged (it crashes on a version 4 one with zeros at its end) is
+// left, and the line says so and what to do, which helps.
+func TestMendIndexSaysWhatGitCantTell(t *testing.T) {
+	r, index := mendIndexRepo(t)
 	mendIndexWrite(t, index, []byte("torn"))
-	r.MendIndex(t.Context(), time.Minute)
-	if got := mendIndexRead(t, asked); got == nil {
-		t.Error("git wasn't asked of a damaged one: the test sees no call")
+	mendIndexGitScript(t, "[ \"$1\" = fsck ] && exit 139")
+	said := r.MendIndex(t.Context(), time.Minute)
+	for _, words := range []string{index + " may be damaged and was left", "code 139", "move that file and any index.lock beside it away"} {
+		if !strings.Contains(said, words) {
+			t.Errorf("%q isn't in %q", words, said)
+		}
+	}
+	if got := string(mendIndexRead(t, index)); got != "torn" {
+		t.Errorf("the index is %q", got)
+	}
+	if err := os.Remove(index); err != nil {
+		t.Fatal(err)
+	}
+	if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") {
+		t.Errorf("with the index moved away: said %q", said)
+	}
+	mendIndexNext(t, r)
+}
+
+// An empty index doesn't take the place of the damaged one kept before,
+// which may still hold what was staged.
+func TestMendIndexKeepsTheEarlierOneBeforeAnEmptyOne(t *testing.T) {
+	r, index := mendIndexRepo(t)
+	mendIndexWrite(t, index+".damaged", []byte("earlier"))
+	mendIndexWrite(t, index, nil)
+	said := r.MendIndex(t.Context(), time.Minute)
+	if !strings.HasPrefix(said, "built") || strings.Contains(said, "kept") {
+		t.Errorf("said %q", said)
+	}
+	if got := string(mendIndexRead(t, index+".damaged")); got != "earlier" {
+		t.Errorf("kept %q", got)
+	}
+	if got := must(t, r, Call{}, "status", "--porcelain"); got != "" {
+		t.Errorf("uncommitted: %s", got)
 	}
 }
