@@ -67,7 +67,7 @@ func TestMadeInPartMovedWholeOnlyWithEveryGainPlacedAndTheOldCopyHidden(t *testi
 		f, moves, fail := madeInPartStore(t)
 		*moves, *fail = c.moves, c.fail
 		tl := &taskLanding{writes: c.writes, gains: c.gains}
-		if got := f.movedWhole(tl, storage.Landed{Written: c.written}); got != c.want {
+		if got := f.movedWhole(tl, storage.Landed{Written: c.written}, nil); got != c.want {
 			t.Errorf("%s: moved whole %v, want %v", c.name, got, c.want)
 		}
 	}

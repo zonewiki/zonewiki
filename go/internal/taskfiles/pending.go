@@ -6,6 +6,7 @@ package taskfiles
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strconv"
 	"sync"
@@ -66,6 +67,25 @@ func (s *Store) registryLands(rel string) (before, after *string) {
 func (s *Store) takesLists(rel string) bool {
 	_, after := s.registryLands(rel)
 	return after != nil
+}
+
+// inListsOf: whether a rel is a task file of a list the pending registries
+// regs take away.
+func (s *Store) inListsOf(regs []string) func(rel string) bool {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	gone := map[string]bool{}
+	for _, reg := range regs {
+		p := s.pending.regs[reg]
+		was, _ := ParseRegistry(p.was)
+		now, _ := ParseRegistry([]byte(p.text))
+		for _, l := range was.Lists {
+			if now.Find(l.Name) == nil {
+				gone[path.Join(path.Dir(reg), ListsDirName, l.Name)] = true
+			}
+		}
+	}
+	return func(rel string) bool { return gone[path.Dir(rel)] }
 }
 
 // pendingText: the text of rel's pending registry, if there is one.

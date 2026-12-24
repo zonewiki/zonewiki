@@ -845,16 +845,18 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // keeps them in the intent, landed with its task files there (a registry
 // landed alone now would fail that part's Expect: the loss left). Where
 // one is pending still, whatever its error, the lists aren't as they were
-// to be, so it isn't saved either: a whole move is then errListStays (a
-// list to be deleted is still there, its tasks gone from it).
+// to be, so it isn't saved either: a whole move, or one whole as far as
+// the lists taken away go (inListsOf; a closed task's refile elsewhere
+// isn't done), is then errListStays (a list to be deleted is still there,
+// its tasks gone from it).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
 	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
 	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, tl.in, left)
 	}
-	whole := s.movedWhole(tl, d)
-	if whole && len(s.pendingPaths(regs)) > 0 {
+	whole := s.movedWhole(tl, d, nil)
+	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
 		oplog.Logf("%s: made but for its lists, answered not saved: %v", message, err)
 		return "", errListStays
 	}
@@ -911,7 +913,8 @@ func (s *Store) openLosses() (map[string]bool, error) {
 // in place (openLosses) every task a gaining file holds too is
 // superseded, as the sequence's intent now says. Every task file in
 // place, what is left (an old upload's removal) is the start's: whole.
-func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
+// from: the losses asked for, by their rels; nil: all.
+func (s *Store) movedWhole(tl *taskLanding, d storage.Landed, from func(rel string) bool) bool {
 	gains := min(tl.gains, len(tl.writes))
 	gained := map[string]bool{}
 	for _, w := range tl.writes[:gains] {
@@ -926,6 +929,9 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed) bool {
 	}
 	moved := s.idsIn(slices.Collect(maps.Keys(gained)))
 	for _, w := range tl.writes[gains:] {
+		if from != nil && !from(w.Rel) {
+			continue
+		}
 		if gained[w.Rel] {
 			return false
 		}

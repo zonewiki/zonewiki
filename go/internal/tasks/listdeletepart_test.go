@@ -182,9 +182,11 @@ func partSwap(cn *Tasks, a, b string) error {
 // A delete refused as the file its tasks go to changed, once another part
 // of its change had landed: the list stays among the lists with its tasks,
 // also after the next start, and the answer doesn't say to try again, as
-// that is refused while the change is open.
+// that is refused while the change is open. The registry's part failed
+// beside such another part: the tasks are in their new list, and the answer
+// says so.
 func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
-	const partly = "The list isn't deleted yet: "
+	const partly, stays = "The list isn't deleted yet: ", "Its tasks are in the list they go to, "
 	target := func(cn *Tasks) error {
 		path := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
 		return os.WriteFile(path, []byte(fileText(t, path)+"\n"), 0o644)
@@ -198,6 +200,7 @@ func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
 	}{
 		{"the file its tasks go to changed", "garden/_tasks/lists/beds/tasks.json", target, partly, false},
 		{"the file its tasks go to failed", "garden/_tasks/lists/beds/tasks.json", full, partly, true},
+		{"the registry failed", "main/_tasks/lists.json", full, stays, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn, ids, err := partDelete(t, "board", "garden/beds", c.hit, c.do)
