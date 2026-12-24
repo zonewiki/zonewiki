@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -39,6 +40,7 @@ type SavedLine struct {
 	// closed: not known, a commit may have been made (a crash took it).
 	Closed bool   `json:"-"`
 	Made   string `json:"-"`
+	There  bool   `json:"-"` // Made is in HEAD's history (LookForMade)
 }
 
 // savedEnd: the note's second kind of line, closing the landing's before
@@ -241,34 +243,76 @@ func SavedLines(root string) ([]SavedLine, error) {
 	return lines, nil
 }
 
+// LookForMade: each of lines whose commit is in the history of git's HEAD
+// marked so (There), by one git call. An error where git can't say.
+func LookForMade(git Git, lines []SavedLine) error {
+	r := git.RunGit("-c", "core.commitGraph=false", "rev-list", "HEAD")
+	if r.Code != 0 {
+		return gitFailed("rev-list", r)
+	}
+	there := map[string]bool{}
+	for id := range strings.Lines(r.Stdout) {
+		there[strings.TrimSpace(id)] = true
+	}
+	for i := range lines {
+		lines[i].There = there[lines[i].Made]
+	}
+	return nil
+}
+
+// MadeSince: whether the commit known was made by the landings of lines on
+// head, one on the other: from the line that made it, each line's Head is
+// the one before's Made, down to head. So a history at head that lacks known
+// is as a power cut leaves it, or a git reset; no rewrite of a person's.
+func MadeSince(lines []SavedLine, head, known string) bool {
+	for range lines {
+		i := slices.IndexFunc(lines, func(l SavedLine) bool { return l.Made == known })
+		if known == "" || i < 0 {
+			return false
+		}
+		if known = lines[i].Head; known == head {
+			return head != ""
+		}
+	}
+	return false
+}
+
 // LieAsSaved: the files of root's lines that lie as the note says, by their
 // rels, and whether they are gone: one there as any of its lines has it (a
 // save cut short leaves its line, not its text), one not there where the
-// last line has it so. Anything else at a rel (changed since, a folder, a
-// link) is left out; one that can't be looked at is an error.
-func LieAsSaved(root string, lines []SavedLine) (map[string]bool, error) {
-	noted := map[string][]*[2]int64{}
+// last line has it so. A line whose commit is There tells nothing: no cut
+// took anything of it. Anything else at a rel (changed since, a folder, a
+// link) is left out; unseen: those that can't be looked at.
+func LieAsSaved(root string, lines []SavedLine) (lie map[string]bool, unseen []string) {
+	type noted struct {
+		as   *[2]int64
+		lost bool
+	}
+	files := map[string][]noted{}
 	for _, l := range lines {
-		for rel, was := range l.Files {
-			noted[rel] = append(noted[rel], was)
+		for rel, as := range l.Files {
+			files[rel] = append(files[rel], noted{as, !l.There})
 		}
 	}
-	lie := map[string]bool{}
-	for rel, was := range noted {
+	lie = map[string]bool{}
+	for rel, was := range files {
+		if !slices.ContainsFunc(was, func(n noted) bool { return n.lost }) {
+			continue
+		}
 		switch st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); {
 		case notThere(err):
-			if was[len(was)-1] == nil {
+			if last := was[len(was)-1]; last.lost && last.as == nil {
 				lie[rel] = true
 			}
 		case err != nil:
-			return nil, err
-		case st.Mode().IsRegular() && slices.ContainsFunc(was, func(w *[2]int64) bool {
-			return w != nil && *w == [2]int64{st.ModTime().UnixNano(), st.Size()}
+			unseen = append(unseen, rel)
+		case st.Mode().IsRegular() && slices.ContainsFunc(was, func(n noted) bool {
+			return n.lost && n.as != nil && *n.as == [2]int64{st.ModTime().UnixNano(), st.Size()}
 		}):
 			lie[rel] = false
 		}
 	}
-	return lie, nil
+	return lie, unseen
 }
 
 // DropSaved: the saved note of the store in root removed, its .old too,

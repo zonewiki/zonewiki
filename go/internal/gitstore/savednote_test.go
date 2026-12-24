@@ -774,13 +774,34 @@ func TestLieAsSaved(t *testing.T) {
 		for _, was := range c.lines {
 			lines = append(lines, SavedLine{Files: map[string]*[2]int64{c.rel: was}})
 		}
-		if lie, err := LieAsSaved(root, lines); err != nil || fmt.Sprint(lie) != c.want {
-			t.Errorf("%s: %v, %v; want %s", name, lie, err, c.want)
+		if lie, unseen := LieAsSaved(root, lines); len(unseen) != 0 || fmt.Sprint(lie) != c.want {
+			t.Errorf("%s: %v, not seen %q; want %s", name, lie, unseen, c.want)
+		}
+	}
+	for name, c := range map[string]struct {
+		rel         string
+		first, last *[2]int64
+		there       int // whose commit is there: the first line's, the second's, 2 for both
+		want        string
+	}{
+		"both commits there":                 {"a.md", at, at, 2, "map[]"},
+		"the first one's there":              {"a.md", at, other, 0, "map[]"},
+		"the first one's there, saved again": {"a.md", other, at, 0, "map[a.md:false]"},
+		"a removal there":                    {"b.md", at, nil, 1, "map[]"},
+		"a removal lost, saved again":        {"b.md", nil, at, 1, "map[]"},
+		"a removal lost":                     {"b.md", at, nil, 0, "map[b.md:true]"},
+	} {
+		lines := []SavedLine{{There: c.there != 1, Files: map[string]*[2]int64{c.rel: c.first}}, {There: c.there != 0, Files: map[string]*[2]int64{c.rel: c.last}}}
+		if lie, unseen := LieAsSaved(root, lines); len(unseen) != 0 || fmt.Sprint(lie) != c.want {
+			t.Errorf("%s: %v, not seen %q; want %s", name, lie, unseen, c.want)
 		}
 	}
 	long := strings.Repeat("n", 300)
-	if lie, err := LieAsSaved(root, []SavedLine{{Files: map[string]*[2]int64{long: nil}}}); err == nil {
-		t.Errorf("a name that can't be looked at: %v, no error", lie)
+	for _, there := range []bool{false, true} {
+		lines := []SavedLine{{There: there, Files: map[string]*[2]int64{long: nil}}, {Files: map[string]*[2]int64{"a.md": at}}}
+		if lie, unseen := LieAsSaved(root, lines); fmt.Sprint(lie) != "map[a.md:false]" || slices.Equal(unseen, []string{long}) == there {
+			t.Errorf("a name that can't be looked at, its commit there %v: %v, not seen %q", there, lie, unseen)
+		}
 	}
 	put(".git/zonewiki-saved")
 	put(".git/zonewiki-saved.old")
@@ -791,5 +812,55 @@ func TestLieAsSaved(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(root, ".git", "*")); len(left) != 0 {
 		t.Errorf("left: %q", left)
+	}
+}
+
+// A line's commit is there where HEAD reaches it, not where its object is;
+// where git can't say, it is an error.
+func TestLookForMade(t *testing.T) {
+	st, _, _ := savedNoteStore(t)
+	for i := range 3 {
+		if _, err := syncNamesLand(st, strings.Repeat("x\n", i+1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := st.opts.Git
+	syncNamesGit(t, st, "update-ref", "HEAD", "HEAD~1")
+	lines := append(savedNoteLines(t, st), SavedLine{}, SavedLine{Closed: true})
+	if err := LookForMade(git, lines); err != nil {
+		t.Fatal(err)
+	}
+	var there []bool
+	for _, l := range lines {
+		there = append(there, l.There)
+	}
+	if fmt.Sprint(there) != "[true true false false false]" {
+		t.Errorf("there: %v", there)
+	}
+	syncNamesGit(t, st, "symbolic-ref", "HEAD", "refs/heads/none")
+	if err := LookForMade(git, lines); err == nil {
+		t.Error("HEAD without a commit: no error")
+	}
+}
+
+// Only landings one on the other, down to the head, tell of a cut.
+func TestMadeSince(t *testing.T) {
+	line := func(head, made string) SavedLine { return SavedLine{Head: head, Made: made} }
+	lines := []SavedLine{line("", "a"), line("a", "b"), line("b", ""), line("b", "c"), line("hand", "d"), line("e", "e")}
+	for _, c := range []struct {
+		head, known string
+		want        bool
+	}{
+		{"b", "c", true}, {"a", "c", true},
+		{"hand", "d", true}, {"c", "d", false}, // a person's commit between
+		{"other", "c", false}, {"", "c", false}, {"", "a", false}, // another history; none
+		{"a", "nobody's", false}, {"b", "", false}, {"a", "e", false},
+	} {
+		if got := MadeSince(lines, c.head, c.known); got != c.want {
+			t.Errorf("%q since %q: %v", c.known, c.head, got)
+		}
+	}
+	if MadeSince(nil, "a", "b") {
+		t.Error("no note: told")
 	}
 }

@@ -391,7 +391,8 @@ func TestMendHistoriesRemovesOldLocks(t *testing.T) {
 }
 
 // HEAD on a branch without a commit, though commits are there, is said
-// once, and nothing is changed; a branch kept in packed-refs is no such.
+// once, nothing is changed, and the mark doesn't name it; a branch kept in
+// packed-refs is no such.
 func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	m := newMendStart(t)
 	firstWriteGit(t, m.Store, "plans", "pack-refs", "--all")
@@ -400,7 +401,7 @@ func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "HEAD in "+filepath.Join(m.Cfg.Data, "dev")+" names a branch without a commit (refs/heads/other)") {
 		t.Errorf("log %q", log)
 	}
-	if ref, id := gitrepo.HeadID(m.path("dev", "")); ref != "refs/heads/other" || id != "" || m.whole() != "[dev plans]" {
+	if ref, id := gitrepo.HeadID(m.path("dev", "")); ref != "refs/heads/other" || id != "" || m.whole() != "[plans]" {
 		t.Errorf("HEAD at %s %s, the mark names %s", ref, id, m.whole())
 	}
 }

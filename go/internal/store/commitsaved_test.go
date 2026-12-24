@@ -247,33 +247,30 @@ func TestCommitSavedKilledAtEachStep(t *testing.T) {
 	}
 }
 
-// Where it can't be told what a store has uncommitted, or how a noted file
-// lies, nothing is committed there: it is said, and the store looked at
+// Where it can't be told what a store has uncommitted, or which changes are
+// open, nothing is committed there: it is said, and the store looked at
 // again by the next start. The others go on.
 func TestCommitSavedLeavesWhatItCantTell(t *testing.T) {
-	for name, do := range map[string]func(m *mendStart) (undo func()){
-		"git gives no answer": func(m *mendStart) func() {
+	fails := func(asked string) func(m *mendStart) func() { // dev's git, asked this
+		return func(m *mendStart) func() {
 			git := filepath.Join(m.bin, "git")
 			was, err := os.ReadFile(git)
 			if err != nil {
 				m.t.Fatal(err)
 			}
-			m.write(git, "")
-			if err := os.WriteFile(git, []byte(strings.Replace(string(was), "case \"$*\" in ", "case \"$PWD $*\" in */dev*\\ status\\ *) exit 128;; ", 1)), 0o755); err != nil {
-				m.t.Fatal(err)
+			put := func(text string) {
+				m.write(git, text)
+				if err := os.Chmod(git, 0o755); err != nil {
+					m.t.Fatal(err)
+				}
 			}
-			_ = os.Chmod(git, 0o755)
-			return func() { m.write(git, string(was)); _ = os.Chmod(git, 0o755) }
-		},
-		"a file not to be looked at": func(m *mendStart) func() {
-			sub := filepath.Join(m.Cfg.Data, "dev", "sub")
-			_ = os.Chmod(sub, 0)
-			if _, err := os.Lstat(filepath.Join(sub, "a.md")); err == nil {
-				m.t.Skip("this user reads anything")
-			}
-			m.t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
-			return func() { _ = os.Chmod(sub, 0o755) }
-		},
+			put(strings.Replace(string(was), "case \"$*\" in ", "case \"$PWD $*\" in */dev*\\ "+asked+") exit 128;; ", 1))
+			return func() { put(string(was)) }
+		}
+	}
+	for name, do := range map[string]func(m *mendStart) (undo func()){
+		"git doesn't say what isn't committed": fails("status\\ *"),
+		"git doesn't say which commits it has": fails("rev-list\\ HEAD"),
 		"an open change not to be read": func(m *mendStart) func() {
 			intent := m.StatePath(sequencesFolder, "x", "intent.json")
 			if err := os.MkdirAll(filepath.Dir(intent), 0o700); err != nil {
@@ -308,12 +305,12 @@ func TestCommitSavedLeavesWhatItCantTell(t *testing.T) {
 	}
 }
 
-// commitSavedMove: plans/p.md moved to dev/moved.md with dev/b.md beside
-// it, stopped by stop.
-func (m *mendStart) commitSavedMove(stop func(step Step, l Landing) error) {
+// commitSavedMove: plans/p.md moved to moved.md in the store to, with b.md
+// beside it, stopped by stop.
+func (m *mendStart) commitSavedMove(to string, stop func(step Step, l Landing) error) {
 	m.t.Helper()
-	l := Landing{User: "alice", Writes: []storage.Write{{Rel: "plans/p.md"}, routedText("dev/moved.md", "# 1\n"), routedText("dev/b.md", "b\n")},
-		Expect: []storage.Expect{{Rel: "plans/p.md", At: sequenceIntentStamp(m.t, m.Store, "plans/p.md")}, {Rel: "dev/moved.md"}, {Rel: "dev/b.md"}}}
+	l := Landing{User: "alice", Writes: []storage.Write{{Rel: "plans/p.md"}, routedText(to+"/moved.md", "# 1\n"), routedText(to+"/b.md", "b\n")},
+		Expect: []storage.Expect{{Rel: "plans/p.md", At: sequenceIntentStamp(m.t, m.Store, "plans/p.md")}, {Rel: to + "/moved.md"}, {Rel: to + "/b.md"}}}
 	m.Steps = stop
 	_, _ = m.LandSequence(m.t.Context(), l, sequenceSays(SequenceMove))
 	m.Steps = nil
@@ -346,7 +343,7 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMendStart(t)
-			m.commitSavedMove(c.stop)
+			m.commitSavedMove("dev", c.stop)
 			for rel, text := range c.placed {
 				finishFirstPut(t, m.repoOf("dev"), rel, text)
 			}
@@ -374,7 +371,7 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 func TestCommitSavedLeavesAnOpenChangesFile(t *testing.T) {
 	m := newMendStart(t)
 	m.commitSavedLand(routedText("plans/a.md", "1\n"))
-	m.commitSavedMove(func(step Step, l Landing) error {
+	m.commitSavedMove("dev", func(step Step, l Landing) error {
 		if step == StepIntent {
 			return errors.New("killed")
 		}

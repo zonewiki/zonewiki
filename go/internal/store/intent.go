@@ -1008,15 +1008,10 @@ func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 // since: replayPart then takes what is uncommitted into a version); moved
 // where the head isn't that last commit. An error where the head or the
 // commits can't be read, storage.ErrNoVersion where the history no longer
-// has the known one: never "not committed", but in a store this start took
-// back (startMend), where it is: its commit stood on the lost one.
+// has the known one: never "not committed", but where a power cut took that
+// one (cutTook): the part's own stood on it, and is gone too.
 func (st *Store) placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
 	p := in.f.Parts[i]
-	defer func() {
-		if errors.Is(err, storage.ErrNoVersion) && st.mend != nil && st.mend.back[p.Store] {
-			v, moved, err = "", true, nil
-		}
-	}()
 	known := p.Before
 	for _, q := range in.f.Parts[:i] {
 		if q.Store == p.Store && q.Version != "" {
@@ -1042,10 +1037,23 @@ func (st *Store) placedVersion(ctx context.Context, pages Pages, in *sequenceInt
 		}
 		return v == ""
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, storage.ErrNoVersion) && st.cutTook(p.Store, string(head), known):
+		return "", true, nil
+	case err != nil:
 		return "", true, err
 	}
 	return v, true, nil
+}
+
+// cutTook: whether the commit known, not in the history of the store key,
+// was lost in a power cut: its saved note says that Zonewiki's landings made
+// it on head (gitstore.MadeSince). Asked of the note, not kept from the
+// repair, as that may have been an earlier start's, or none (a history that
+// is whole but old). False where the note can't be read.
+func (st *Store) cutTook(key storage.StoreKey, head, known string) bool {
+	lines, err := gitstore.SavedLines(st.repoOf(key).dir())
+	return err == nil && gitstore.MadeSince(lines, head, known)
 }
 
 // toJudge: whether part p (its file f) of the sequence id is to be

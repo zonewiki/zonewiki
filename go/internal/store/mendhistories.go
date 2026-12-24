@@ -65,11 +65,10 @@ func (st *Store) mendHistories(limit time.Duration) {
 	}
 	mark, _ := st.readBooted() // one not read names no store
 	was := mark.wholeIn(now)
-	m := &startMend{mark: now, was: was, back: map[storage.StoreKey]bool{}}
+	m := &startMend{mark: now, was: was}
 	due := st.toCheck(rs, was, now.Whole)
-	for i, found := range mendEach(due, limit) {
-		m.back[due[i].key] = found.state == gitrepo.HistoryBack
-		if found.done {
+	for i, whole := range mendEach(due, limit) {
+		if whole {
 			m.due = append(m.due, due[i])
 		} else {
 			delete(now.Whole, due[i].key)
@@ -118,42 +117,37 @@ func (st *Store) toCheck(rs []*repo, was, now map[storage.StoreKey]string) (due 
 	return due
 }
 
-// mended: what mendHistory did in a store; done: it is whole now and
-// nothing of the repair is left to do.
-type mended struct {
-	state gitrepo.HistoryState
-	done  bool
-}
-
 // mendEach: mendHistory of each of rs, side by side.
-func mendEach(rs []*repo, limit time.Duration) []mended {
+func mendEach(rs []*repo, limit time.Duration) (whole []bool) {
 	if len(rs) > 0 {
 		oplog.Logf("git: checking the histories for what a power cut broke, before anything is served (spaces: %d)", len(rs))
 	}
-	found := make([]mended, len(rs))
+	whole = make([]bool, len(rs))
 	slots := make(chan struct{}, mendSideBySide)
 	var wg sync.WaitGroup
 	for i, r := range rs {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			found[i] = r.mendHistory(limit)
+			whole[i] = r.mendHistory(limit)
 		})
 	}
 	wg.Wait()
-	return found
+	return whole
 }
 
 // mendHistory: the store's history checked, and repaired where a power cut
 // broke it (MendHistory), what was done said in the log. The locks a stopped
 // git left go first: nothing is repaired beside one. A damaged or missing
 // index is left to MendIndex, later in every start (tendSetUp), whose new
-// one is of the branch as it is after this.
-func (r *repo) mendHistory(limit time.Duration) mended {
+// one is of the branch as it is after this. True where it is whole now and
+// nothing of the repair is left to do, and HEAD's branch has a commit: on
+// one without, CommitSaved would begin a new history.
+func (r *repo) mendHistory(limit time.Duration) bool {
 	lines, err := gitstore.SavedLines(r.dir())
 	if err != nil {
 		oplog.Logf("the history in %s isn't checked for what a power cut broke: %v", r.dir(), err)
-		return mended{state: gitrepo.HistoryCantTell}
+		return false
 	}
 	landings := make([]gitrepo.SavedLanding, len(lines))
 	for i, l := range lines {
@@ -162,33 +156,31 @@ func (r *repo) mendHistory(limit time.Duration) mended {
 	r.removeStaleLocks()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	state, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
+	_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
-	if done {
-		r.sayNoCommit(ctx, limit)
-	}
-	return mended{state, done}
+	return done && !r.noCommit(ctx, limit)
 }
 
-// sayNoCommit says in the log where HEAD names a branch without a commit
-// though the repository has commits, as after a branch deleted by hand: the
+// noCommit: whether HEAD names a branch without a commit, said in the log
+// where the repository has commits, as after a branch deleted by hand: the
 // history shows as empty, and the next save begins a new one.
-func (r *repo) sayNoCommit(ctx context.Context, limit time.Duration) {
+func (r *repo) noCommit(ctx context.Context, limit time.Duration) bool {
 	ref, id := gitrepo.HeadID(r.gitDir())
 	if id != "" {
-		return
+		return false
 	}
 	git, call := r.gitRepo(), gitrepo.Call{Timeout: limit}
 	if git.Run(ctx, call, "rev-parse", "-q", "--verify", "HEAD").Code == 0 { // refs kept in no files (reftable)
-		return
+		return false
 	}
 	all := git.Run(ctx, call, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype)")
 	if strings.Contains(all.Stdout, "commit\n") {
 		oplog.Logf("HEAD in %s names a branch without a commit (%s), though commits are there: the history shows as empty, and the next save "+
 			"begins a new one; if that isn't meant, stop Zonewiki and switch to the branch that has them, or set this one to its commit (git update-ref)", r.dir(), ref)
 	}
+	return true
 }
 
 // bootedNow: the mark of this boot and the wiki's folder data, naming no
