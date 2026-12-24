@@ -168,56 +168,58 @@ document.addEventListener('change', e => {
   }
 });
 
-// Page view: persist the toggle of cb, the page's checkbox idx, and once it is
+// Page view: save cb, the page's checkbox idx, as it is now, and once that is
 // saved offer to undo it — a mis-tap on a phone otherwise edits the file
-// silently. Undo is a second toggle, so there is none for a tick that isn't
-// saved, nor for one the box was changed again after. One refused puts the box
-// back and is offered again; not where it may have been done all the same (no
-// answer, an error of the server's): a third toggle might take it back.
+// silently. Each save says the state wanted, so one that got no answer can be
+// made again, an undo too. The box changes at once; when nothing more of it
+// is on its way, it is as last saved (its defaultChecked, at first what the
+// server rendered).
 async function tickOnPage(cb, idx) {
   const on = cb.checked;
   const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
   const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
-  // Whether it was saved; else the box is back, and the reason said.
-  const save = async again => {
-    const { failed, sure } = await toggleCheckboxOnServer(idx);
-    if (!failed) return true;
-    cb.checked = !cb.checked;
+  // Answers whether the box was saved as `want` and isn't changed again since;
+  // one not saved says why, with `again` to try once more where given.
+  const save = async (want, again) => {
+    cb.saving = (cb.saving || 0) + 1;
+    const failed = await saveCheckbox(idx, want);
+    if (!failed) cb.defaultChecked = want;
+    cb.saving -= 1;
+    if (!cb.saving) cb.checked = cb.defaultChecked;
     if (failed === 'changed') showToast('The page changed: reload to tick this', () => window.location.reload(), 'Reload');
-    else showToast(failed, sure && cb.checked === on ? again : undefined);
-    return false;
+    else if (failed) showToast(failed, cb.saving ? undefined : again);
+    return !failed && !cb.saving;
   };
   const undo = () => {
     if (cb.checked !== on) return;
     cb.checked = !on;
-    save(undo);
+    save(!on, undo);
   };
-  if (await save() && cb.checked === on) showToast(`${on ? 'Checked' : 'Unchecked'} “${label}”`, undo);
+  if (await save(on)) showToast(`${on ? 'Checked' : 'Unchecked'} “${label}”`, undo);
 }
 
-// Toggles are chained, so an undo can never overtake the toggle it reverts
-// (the server flips whatever state the file has when the request arrives).
-// Each sends its line's key, as this view has it: on a page changed
-// since, the server finds the item by its line ('changed': not there once;
-// a 409 for another reason says its own, as reloading wouldn't help).
-// Answers why it wasn't saved (failed, '' where it was), and whether that is
-// sure: refused, not without an answer or by an error of the server's.
-/** @type {Promise<{failed: string, sure: boolean}|void>} */
+// Saves the page's checkbox idx as `on`. Saves are chained, so an undo can
+// never overtake the tick it reverts. Each sends its line's key, as this view
+// has it: on a page changed since, the server finds the item by its line.
+// Answers why it wasn't saved, '' where it was ('changed': the line isn't
+// there once; a 409 for another reason says its own, as reloading wouldn't
+// help).
+/** @type {Promise<string|void>} */
 let checkboxQueue = Promise.resolve();
-function toggleCheckboxOnServer(idx) {
+function saveCheckbox(idx, on) {
   const slug = window.location.pathname.replace(/^\/page\//, '');
   const keys = document.querySelector('article.page-content[data-task-keys]')?.dataset.taskKeys.split(',');
   const data = new FormData();
   data.append('idx', idx);
+  data.append('on', on);
   if (keys?.[idx]) data.append('key', keys[idx]);
   checkboxQueue = checkboxQueue
     .then(() => sendWrite(`/api/toggle-checkbox/${slug}`, { body: data }))
     .then(async r => {
       const changed = r.status === 409 && (await r.clone().json().catch(() => null))?.error === 'page_changed';
-      const failed = r.ok ? '' : changed ? 'changed' : await whyNot(r, 'Could not save the checkbox');
-      return { failed, sure: r.status < 500 };
+      return r.ok ? '' : changed ? 'changed' : await whyNot(r, 'Could not save the checkbox');
     })
-    .catch(() => ({ failed: 'Could not save the checkbox', sure: false }));
+    .catch(() => 'Could not save the checkbox');
   return checkboxQueue;
 }
 

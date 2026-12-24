@@ -318,20 +318,20 @@ async function planOnDay(id, day) {
 
 // A checkbox in a card's notes ("- [ ] milk"), as on a page: ticking it
 // saves the notes with the date it was ticked (POST …/toggle-check, the
-// Nth box as render_notes numbers them), with an undo toast; undo is a
-// second toggle. Toggles are chained, so an undo never overtakes the one
-// it reverts. True once saved, false where it was refused, undefined where
-// that isn't known: a second toggle might then take back the first.
-/** @type {Promise<boolean|undefined>} */
-let noteCheckQueue = Promise.resolve(undefined);
-function toggleNoteCheck(id, idx) {
+// Nth box as render_notes numbers them), with an undo toast. Each save says
+// the state wanted (on), so one without an answer can be made again. Saves
+// are chained, so an undo never overtakes the tick it reverts. Whether it
+// was saved.
+/** @type {Promise<boolean|void>} */
+let noteCheckQueue = Promise.resolve();
+function saveNoteCheck(id, idx, on) {
   noteCheckQueue = noteCheckQueue.then(async () => {
-    const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { idx }).catch(() => null);
+    const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { idx, on }).catch(() => null);
     if (!res?.ok) {
       const failed = 'Could not save the checkbox';
       showNotice(res ? await whyNot(res, failed) : failed);
       render();
-      return res && res.status < 500 ? false : undefined;
+      return false;
     }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
@@ -351,8 +351,8 @@ listEl.addEventListener('change', e => {
   const idx = [...item.querySelectorAll('.task-desc .task-list-item-checkbox')].indexOf(cb);
   const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
   const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
-  const toggle = () => toggleNoteCheck(id, idx);
-  app.withUndo(`${cb.checked ? 'Checked' : 'Unchecked'} “${label}”`, toggle, toggle);
+  const on = cb.checked;
+  app.withUndo(`${on ? 'Checked' : 'Unchecked'} “${label}”`, () => saveNoteCheck(id, idx, on), () => saveNoteCheck(id, idx, !on));
 });
 
 // Touch: the first tap on a card selects it (and expands it),

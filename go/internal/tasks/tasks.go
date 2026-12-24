@@ -812,8 +812,9 @@ func (tk *Tasks) OtherSpace(from, to access.Owner) bool {
 	return tk.OwnerPlace(from) != tk.OwnerPlace(to)
 }
 
-// ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
-func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int) (*access.Task, error) {
+// ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes, as
+// on says (render.ToggleNthCheckbox); one that is so already writes nothing.
+func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, on *bool) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	_, _, t, err := tk.FindForWriteLocked(user, id)
@@ -821,7 +822,7 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int) (*access
 		return nil, err
 	}
 	text := t.Description
-	toggled := render.ToggleNthCheckbox(text, idx, false, tk.Now(), user.Name, oplog.Logf)
+	toggled := render.ToggleNthCheckbox(text, idx, on, false, tk.Now(), user.Name, oplog.Logf)
 	if toggled == text {
 		return t, nil
 	}

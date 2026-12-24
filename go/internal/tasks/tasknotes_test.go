@@ -20,7 +20,7 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	made := newTestTask(t, ph, cn, "alice", "Errand", true, "description", "Before the boxes.\n- [ ] one\n- [ ] two\nAfter them.\n")
 	id, notes := made.ID, made.Description
-	task, err := cn.ToggleNoteCheck(alice, id, 1)
+	task, err := cn.ToggleNoteCheck(alice, id, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,18 +32,39 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 		t.Errorf("as written:\n%s", got)
 	}
 	head := headSHA(t, cn, "~/alice/home")
-	if task, err := cn.ToggleNoteCheck(alice, id, 7); err != nil || task.Description != d || headSHA(t, cn, "~/alice/home") != head {
+	if task, err := cn.ToggleNoteCheck(alice, id, 7, nil); err != nil || task.Description != d || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
 	}
-	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0); err == nil {
+	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0, nil); err == nil {
 		t.Error("bob ticks a box of alice's private task")
 	}
 	if got := openByID(cn, "alice")[id].Description; got != d || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("after bob:\n%s", got)
 	}
-	task, err = cn.ToggleNoteCheck(alice, id, 1)
+	task, err = cn.ToggleNoteCheck(alice, id, 1, nil)
 	if err != nil || task.Description != notes {
 		t.Errorf("unticked: %v\n%s", err, task.Description)
+	}
+}
+
+// A box of a task's notes asked for ticked is ticked; asked again (the
+// first answer was lost) it stays so, and nothing is committed.
+func TestToggleNoteCheckToTheStateItHasCommitsNothing(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice, on := access.AsUser("alice"), true
+	ph := sharedtest.HoldPages(t, cn)
+	id := newTestTask(t, ph, cn, "alice", "Errand", true, "description", "- [ ] one\n").ID
+	task, err := cn.ToggleNoteCheck(alice, id, 0, &on)
+	if err != nil || !strings.HasPrefix(task.Description, "- [x] one") {
+		t.Fatalf("ticked: %v, %+v", err, task)
+	}
+	ticked, head := task.Description, headSHA(t, cn, "~/alice/home")
+	if task, err = cn.ToggleNoteCheck(alice, id, 0, &on); err != nil || task.Description != ticked {
+		t.Errorf("ticked again: %v, %+v", err, task)
+	}
+	if got := headSHA(t, cn, "~/alice/home"); got != head {
+		t.Errorf("ticked again: committed %s after %s", got, head)
 	}
 }
 

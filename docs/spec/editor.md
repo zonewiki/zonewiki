@@ -385,9 +385,9 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 `- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/internal/render/markdown.go`, rendered without `disabled`).
 
-- Clicking a checkbox in page view toggles the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo"; undo is a second toggle) once it is saved.
-  The box changes at once; a toggle refused or not answered puts it back and says why.
-  An undo that is refused is offered again, not one without a sure answer (none, or an error of the server's): a second toggle might take back the first (`tickOnPage` in `js/page.js`).
+- Clicking a checkbox in page view sets the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo") once it is saved.
+  The box changes at once; a tick refused or not answered puts it back, as it was last saved, and says why.
+  An undo that is refused or gets no answer is offered again: each tick says the state wanted, so making it twice does no harm (`tickOnPage` in `js/page.js`).
 - Ticking also records when and by whom: it appends `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->` (or adds ` d:… by:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
   the name is the signed-in user's, and a tick no one is named for writes no `by:`.
   The page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`);
@@ -399,14 +399,16 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 #### How a tick is saved
 
-A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `idx` (0-based checkbox index), which toggles the mark and answers the file's new hash (`{file_hash}`) (400 for a missing/non-integer/negative idx).
+A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `idx` (0-based checkbox index) and `on` (`true` or `false`: ticked or not, as the box is to be), which sets the mark and answers the file's hash (`{file_hash}`) (400 for a missing/non-integer/negative idx or another `on`).
+A box that is so already is answered as saved and nothing is written, its stamp stays: a tick whose answer was lost is made again without taking it back.
+Without `on` (a page open since before it was sent) the box is flipped.
 The tick is written to the file as an auto-save is, and not committed (`WriteDraft`): it stays among the page's uncommitted changes until the next commit of the page (Done in the editor, or any other write that commits it), so a burst of ticks is no burst of commits.
 It is a draft as an auto-save is, its writer's and since the tick; a draft whose text differs from the page's newest version by ticks alone is told from typing (Another user's draft, under Several editors).
-The toggle requests are chained (`toggleCheckboxOnServer`), so an undo can never overtake the toggle it reverts.
+The requests are chained (`saveCheckbox`), so an undo can never overtake the tick it reverts.
 
 **A page changed since the view loaded** (someone added an item above, an edit elsewhere):
 the article carries a key per checkbox (`data-task-keys`: `render.TaskLineKeys`, its line without the mark and the tick's stamps, so it stays the same once ticked),
-and a toggle sends its index and its key;
+and a tick sends its index and its key;
 the server ticks the item at that index if its line has that key, else the one item whose line has it (the page changed since the view loaded),
 and if none or several do, answers 409 and the toast says "The page changed: reload to tick this" with a Reload button (the checkbox goes back).
 A tick refused for another reason (another 409 too) says why, in the server's words (`whyNot`), else "Could not save the checkbox"; signed out meanwhile, that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`). The checkbox goes back each time.

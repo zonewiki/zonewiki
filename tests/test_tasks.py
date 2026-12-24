@@ -2013,6 +2013,12 @@ class TestNotes:
         assert self._toggle(client, tid, 0).get_json()["description"] == "Need:\n- [ ] eggs\n- [x] flour"
         assert self._toggle(client, tid, 1).get_json()["description"] == "Need:\n- [ ] eggs\n- [ ] flour"
 
+    def test_toggle_check_to_a_state_sent_twice_keeps_it(self, client):
+        tid = create_task(client, title="Bake", description="- [ ] eggs").get_json()["id"]
+        put = lambda on: client.post(f"/api/tasks/{tid}/toggle-check", json={"idx": 0, "on": on}).get_json()["description"]
+        assert put(True).startswith("- [x] eggs <!--d:") and put(True).startswith("- [x] eggs <!--d:")
+        assert put(False) == "- [ ] eggs" and put(False) == "- [ ] eggs"
+
     def test_toggle_check_counts_as_render_notes_does(self, client):
         # Notes have no frontmatter: a leading --- block is text, and its
         # checkbox is the first one, as rendered. Fenced code has none.

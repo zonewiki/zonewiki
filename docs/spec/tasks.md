@@ -1254,7 +1254,7 @@ A toast shown while a modal dialog is open goes into the dialog (`placeToast`), 
 from its toast's Undo or Ctrl+Z.
 An action arms its undo when the server has answered that it is saved, so one refused says why and nothing else (`withUndo`, for an action that is one write), and drops the previous undo as it starts saving (`dismissUndo`),
 so a quick Ctrl+Z in between does nothing instead of undoing the action before.
-An undo that is refused, or gets no answer, says why and is offered again, unless another action's is by then (`triggerUndo`; not a checkbox in a task's notes without an answer: a second toggle might take back the first); a chip's, and Undo on Updates, likewise.
+An undo that is refused, or gets no answer, says why and is offered again, unless another action's is by then (`triggerUndo`); a chip's, and Undo on Updates, likewise.
 An undo leaves no trace in the task's history (History).
 
 ### The task's ⋯ menu
@@ -1323,12 +1323,12 @@ A reload of the list (another embed's write, the tab shown again) keeps them and
 ### Checklists and subtasks
 
 A checklist item in the description (`- [ ] item`, as on a page) is a real checkbox in the card's description.
-Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx }` flips the Nth box (`render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
+Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx, on }` makes the Nth box ticked or not, as `on` says (one that is so already writes nothing; without `on` it is flipped; `render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
 `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->`,
 shown as a date chip that names who ticked unless it was the reader (Task list checkboxes in `docs/spec/editor.md`);
 unticking takes the date out.
-An undo toast follows ("Checked “…” · Undo", undo is a second toggle) once it is saved; the toggles are chained (`toggleNoteCheck`), so an undo never overtakes the toggle it reverts.
-Each toggle is a change of the description like any other (a commit).
+An undo toast follows ("Checked “…” · Undo") once it is saved; the requests are chained (`saveNoteCheck`), so an undo never overtakes the tick it reverts.
+Each tick is a change of the description like any other (a commit).
 The task's own checkbox is `.task-checkbox input`, and a page's own checklist next to a task list is the page's (`js/page.js` leaves the task app's boxes alone), so they never mix.
 
 The checklist items in a task's description are its subtasks (`subtaskCounts` in `js/taskutil.js`, counted as the description renders them: not in code).

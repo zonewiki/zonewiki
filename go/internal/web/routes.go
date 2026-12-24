@@ -693,6 +693,11 @@ func formInt(r *http.Request, name string) (int, bool) {
 	return intArg(r.PostForm.Get(name), present)
 }
 
+// apiToggleCheckbox answers POST /api/toggle-checkbox/{slug}: the page's
+// checkbox idx made as the view wants it (on), so a tick sent again after
+// its answer was lost doesn't take it back. A box that is so already is
+// answered as saved, nothing written. Without on (a view from before it was
+// sent) the box is flipped.
 func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.tickedThere(w, r, r.PathValue("slug")) || sv.refuseWrite(w, r, r.PathValue("slug")) {
 		return
@@ -702,40 +707,52 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 		badRequestPage(w)
 		return
 	}
+	var on *bool
+	if r.PostForm.Has("on") {
+		want, err := strconv.ParseBool(r.PostForm.Get("on"))
+		if err != nil {
+			badRequestPage(w)
+			return
+		}
+		on = &want
+	}
 	s, ok := sv.readToTick(w, r)
 	if !ok {
 		return
 	}
 	content := *s.Current
-	// The item is the one whose line the page view had (key): at idx, or,
-	// the page changed since the view loaded, wherever it is now, if it is
-	// there once. Checked on every tick: a view that ticked an item found
-	// elsewhere still counts its items as it did.
-	if key := r.PostFormValue("key"); key != "" {
-		keys := render.TaskLineKeys(content, oplog.Logf)
-		if idx >= len(keys) || keys[idx] != key {
-			idx = -1
-			for i, k := range keys {
-				if k == key {
-					if idx >= 0 {
-						idx = -1
-						break
-					}
-					idx = i
-				}
-			}
-		}
-		if idx < 0 {
-			writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
+	if idx = itemOfView(content, idx, r.PostFormValue("key")); idx < 0 {
+		writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
+		return
+	}
+	toggled := render.ToggleNthCheckbox(content, idx, on, true, sv.wk.Store.Now(), userOf(r).Name, oplog.Logf)
+	if toggled != content {
+		if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, toggled, false); err != nil {
+			sv.tickFailed(w, r, err)
 			return
 		}
 	}
-	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Store.Now(), userOf(r).Name, oplog.Logf)
-	if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, toggled, false); err != nil {
-		sv.tickFailed(w, r, err)
-		return
-	}
 	writeJSON(w, http.StatusOK, M{"file_hash": mdtext.ContentHash(toggled)})
+}
+
+// itemOfView: which of content's checkboxes a page view's box idx is: the
+// one whose line the view had (key; "": idx as it is), at idx, or, the page
+// changed since the view loaded, wherever it is now, if it is there once;
+// else -1. Asked on every tick: a view that ticked an item found elsewhere
+// still counts its items as it did.
+func itemOfView(content string, idx int, key string) int {
+	if key == "" {
+		return idx
+	}
+	keys := render.TaskLineKeys(content, oplog.Logf)
+	if idx < len(keys) && keys[idx] == key {
+		return idx
+	}
+	at := slices.Index(keys, key)
+	if at >= 0 && slices.Contains(keys[at+1:], key) {
+		return -1
+	}
+	return at
 }
 
 // tickedThere: the page a box is ticked on is there (PageThere); answered

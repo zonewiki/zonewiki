@@ -446,7 +446,8 @@ func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiToggleCheck answers POST /api/tasks/{id}/toggle-check: ticks or
-// unticks the checkbox {idx} of the task's notes (ToggleNoteCheck).
+// unticks the checkbox {idx} of the task's notes, as {on} says
+// (ToggleNoteCheck).
 func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -459,7 +460,15 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	if idx < 0 {
 		return refusal.Refuse(wiki.MsgTaskIdxNegative)
 	}
-	t, err := sv.wk.Tasks.ToggleNoteCheck(userOf(r), r.PathValue("id"), idx)
+	var on *bool
+	if data.Has("on") {
+		want, err := tasklogic.AsBool(data["on"], "on")
+		if err != nil {
+			return err
+		}
+		on = &want
+	}
+	t, err := sv.wk.Tasks.ToggleNoteCheck(userOf(r), r.PathValue("id"), idx, on)
 	if err != nil {
 		return err
 	}

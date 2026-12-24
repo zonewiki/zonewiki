@@ -177,14 +177,71 @@ def test_a_page_ticks_refused_undo_goes_back_and_can_be_tried_again(page, wiki):
     expect(box).not_to_be_checked()
     wait_until(page, lambda: "- [ ] Milk" in wiki.read("main/shopping"))
 
-    # Without an answer it may have been done, and a second toggle would undo that: not again.
+    # Done, but its answer lost: again all the same, and it ends undone.
     box.click()
     undo_toast(page, "Checked “Milk”").wait_for()
-    page.route(toggle, lambda r: r.abort())
+    page.route(toggle, answer_lost)
     undo_toast(page, "Checked “Milk”").get_by_role("button").click()
-    expect(page.locator(".raw-toast")).to_have_text(["Could not save the checkbox"])
-    expect(page.get_by_role("button", name="Undo")).to_have_count(0)
+    again = undo_toast(page, "Could not save the checkbox")
+    expect(again).to_be_visible()
     expect(box).to_be_checked()
+    assert "- [ ] Milk" in wiki.read("main/shopping")
+    page.unroute(toggle)
+    with page.expect_response(toggle):
+        again.get_by_role("button").click()
+    settle(page)
+    expect(box).not_to_be_checked()
+    assert "- [ ] Milk" in wiki.read("main/shopping")
+
+
+def answer_lost(route):
+    """The wiki does what is asked; its answer never comes."""
+    route.fetch()
+    route.abort()
+
+
+def test_a_page_tick_whose_answer_was_lost_is_ticked_again(page, wiki):
+    wiki.write("main/shopping", "# Shopping\n\n- [ ] Milk\n")
+    page.goto("/page/main/shopping")
+    box, toggle = page.locator("article .task-list-item-checkbox"), "**/api/toggle-checkbox/**"
+    page.route(toggle, answer_lost)
+    box.click()
+    expect(page.locator(".raw-toast")).to_have_text(["Could not save the checkbox"])
+    expect(box).not_to_be_checked()
+    assert "- [x] Milk" in wiki.read("main/shopping")
+    page.unroute(toggle)
+    box.click()
+    undo = undo_toast(page, "Checked “Milk”")
+    expect(undo).to_be_visible()
+    expect(box).to_be_checked()
+    assert "- [x] Milk" in wiki.read("main/shopping")
+    with page.expect_response(toggle):
+        undo.get_by_role("button").click()
+    expect(box).not_to_be_checked()
+    assert "- [ ] Milk" in wiki.read("main/shopping")
+
+
+@pytest.mark.parametrize("fails", [(1,), (2,), (1, 2), (1, 3), (2, 3)])
+def test_a_page_box_clicked_thrice_ends_as_the_file_is(page, wiki, fails):
+    """Clicked on, off and on before the first is answered, some refused."""
+    wiki.write("main/shopping", "# Shopping\n\n- [ ] Milk\n")
+    page.goto("/page/main/shopping")
+    box, held = page.locator("article .task-list-item-checkbox"), []
+    page.route("**/api/toggle-checkbox/**", lambda r: held.append(r))
+    for _ in range(3):
+        box.click()
+    for nth in (1, 2, 3):
+        wait_until(page, lambda: held, settled=False)
+        route = held.pop()
+        if nth in fails:
+            route.fulfill(status=403, body="Refused.", content_type="text/plain")
+        else:
+            route.continue_()
+    settle(page)
+    saved = [on for nth, on in ((1, True), (2, False), (3, True)) if nth not in fails]
+    on = saved[-1]
+    expect(box).to_be_checked(checked=on)
+    assert f"- [{'x' if on else ' '}] Milk" in wiki.read("main/shopping")
 
 
 def test_a_refused_order_of_the_pins_goes_back_and_says_why(page, wiki):
@@ -217,7 +274,7 @@ def undo_toast(page, words):
     return page.locator(".task-undo-toast", has_text=words).filter(has=page.get_by_role("button", name="Undo"))
 
 
-def test_a_refused_tick_in_a_tasks_notes_offers_no_undo(page, wiki):
+def test_a_refused_tick_in_a_tasks_notes_offers_no_undo_but_its_undo_again(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plan trip", "description": "- [ ] tickets"})
     page.goto("/tasks")
     page.locator(".task-item .task-subtasks").click()
@@ -245,13 +302,37 @@ def test_a_refused_tick_in_a_tasks_notes_offers_no_undo(page, wiki):
     undo.get_by_role("button").click()
     expect(box).not_to_be_checked()
 
-    # Without an answer it may have been done, and a second toggle would undo that: not again.
+    # Done, but its answer lost: again all the same, and it ends undone.
     box.click()
     expect(undo).to_be_visible()
-    page.route("**/toggle-check", lambda r: r.abort())
+    page.route("**/toggle-check", answer_lost)
     undo.get_by_role("button").click()
     expect(page.locator(".raw-toast", has_text="Could not save the checkbox")).to_be_visible()
-    expect(undo).to_have_count(0)
+    expect(undo).to_be_visible()
+    page.unroute("**/toggle-check")
+    with page.expect_response("**/toggle-check"):
+        undo.get_by_role("button").click()
+    settle(page)
+    expect(box).not_to_be_checked()
+    [task] = page.request.get("/api/tasks").json()
+    assert task["description"] == "- [ ] tickets"
+
+
+def test_a_tick_in_a_tasks_notes_whose_answer_was_lost_is_ticked_again(page, wiki):
+    page.request.post("/api/tasks", data={"title": "Plan trip", "description": "- [ ] tickets"})
+    page.goto("/tasks")
+    page.locator(".task-item .task-subtasks").click()
+    box = page.locator(".task-desc .task-list-item-checkbox")
+    page.route("**/toggle-check", answer_lost)
+    box.click()
+    expect(page.locator(".raw-toast")).to_have_text(["Could not save the checkbox"])
+    expect(box).not_to_be_checked()
+    page.unroute("**/toggle-check")
+    box.click()
+    expect(undo_toast(page, "Checked “tickets”")).to_be_visible()
+    expect(box).to_be_checked()
+    [task] = page.request.get("/api/tasks").json()
+    assert task["description"].startswith("- [x] tickets")
 
 
 def test_a_closed_task_not_reopened_stays_ticked(page, wiki):

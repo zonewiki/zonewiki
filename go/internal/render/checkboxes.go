@@ -104,14 +104,19 @@ func TaskLineKeys(content string, logf func(format string, args ...any)) []strin
 
 // ToggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
 // renders, recording when it was done (at) and by whom (by, as
-// mdtext.ToggleCheckbox); an index past the last changes nothing.
-// frontmatter and logf as taskItems.
-func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, by string, logf func(format string, args ...any)) string {
+// mdtext.ToggleCheckbox). on: ticked or not, as it is to be (nil: the other
+// of the two); a box that is so already changes nothing, nor does an index
+// past the last. frontmatter and logf as taskItems.
+func ToggleNthCheckbox(content string, idx int, on *bool, frontmatter bool, at time.Time, by string, logf func(format string, args ...any)) string {
 	items := taskItems(content, frontmatter, logf)
 	if idx >= len(items) {
 		return content
 	}
-	return mdtext.ToggleCheckbox(content, items[idx], at, by)
+	it := items[idx]
+	if on != nil && *on == (mdtext.SplitLines(content)[it.Index][it.Start:it.End] != " ") {
+		return content
+	}
+	return mdtext.ToggleCheckbox(content, it, at, by)
 }
 
 // OnlyTicksApart: was and now, two texts of a page (frontmatter as

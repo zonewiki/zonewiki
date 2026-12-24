@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -115,6 +116,50 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 	}
 	if b := suiteStoreText(t, wk, path); b != hand {
 		t.Errorf("p holds %q; want the hand edit", b)
+	}
+}
+
+// A tick whose answer was lost is sent again: the box stays ticked, on a
+// page changed since too, and the file isn't written, nor the page
+// committed. A tick that doesn't say the state (a view from before it was
+// sent) flips the box; one that says none there is is refused.
+func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
+	t.Parallel()
+	wk, path := saveChangedTickWiki(t)
+	sv := web(wk)
+	key := render.TaskLineKeys(suiteStoreText(t, wk, path), t.Logf)[0]
+	tick := func(on ...string) int {
+		form := url.Values{"idx": {"0"}, "key": {key}}
+		if len(on) > 0 {
+			form["on"] = on
+		}
+		return saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", form, underPagesLock(sv, sv.apiToggleCheckbox)).Code
+	}
+	if code := tick("true"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [x] one") {
+		t.Fatalf("ticked: %d, p holds %q", code, suiteStoreText(t, wk, path))
+	}
+	moved := strings.Replace(suiteStoreText(t, wk, path), "- [x] one", "- [ ] new\n- [x] one", 1)
+	for what, text := range map[string]string{"as it was": suiteStoreText(t, wk, path), "an item above": moved} {
+		suiteByHand(t, wk, path, text)
+		head := storetest.HeadSHA(t, wk.Store, "main")
+		if code := tick("true"); code != 200 || suiteStoreText(t, wk, path) != text {
+			t.Errorf("%s, ticked again: %d, p holds %q", what, code, suiteStoreText(t, wk, path))
+		}
+		if now := storetest.HeadSHA(t, wk.Store, "main"); now != head {
+			t.Errorf("%s, ticked again: committed %s after %s", what, now, head)
+		}
+	}
+	suiteByHand(t, wk, path, moved)
+	for _, bad := range []string{"", "maybe"} {
+		if code := tick(bad); code != 400 || suiteStoreText(t, wk, path) != moved {
+			t.Errorf("on=%q: %d, p holds %q", bad, code, suiteStoreText(t, wk, path))
+		}
+	}
+	if code := tick(); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [ ] new\n- [ ] one\n") {
+		t.Errorf("no state said: %d, p holds %q", code, suiteStoreText(t, wk, path))
+	}
+	if code := tick("false"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [ ] one\n") {
+		t.Errorf("unticked again: %d, p holds %q", code, suiteStoreText(t, wk, path))
 	}
 }
 
