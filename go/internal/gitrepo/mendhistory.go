@@ -67,9 +67,9 @@ type historyMend struct {
 	Repo
 	ctx      context.Context
 	timeout  time.Duration
-	landings []SavedLanding          // the oldest first
+	landings []SavedLanding          // the oldest first; the last's Made also ownCommit's
 	stop     func(step string) error // a test's stop after a step
-	commits  map[string]commit       // the whole loose commits
+	commits  map[string]commit       // the whole loose commits, and packed's
 	begun    []string                // those without a parent that othersWork left out
 
 	ref     string // refs/heads/…
@@ -155,6 +155,9 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	if err := m.readBranch(); err != nil {
 		return 0, "", err
 	}
+	if err := m.ownCommit(); err != nil {
+		return 0, "", err
+	}
 	to, given, err := m.wayBack()
 	if err != nil {
 		return 0, "", err
@@ -218,8 +221,11 @@ func (m *historyMend) indexAnew(index, was string) string {
 
 // ask: a git of the repair's own: nothing but the objects themselves
 // answers it (no commit-graph, no index over the packs, no replaced ones).
-func (m *historyMend) ask(args ...string) Result {
-	return m.Run(m.ctx, Call{Timeout: m.timeout, Env: []string{"LC_ALL=C", "GIT_NO_REPLACE_OBJECTS=1"}},
+func (m *historyMend) ask(args ...string) Result { return m.askOf("", args...) }
+
+// askOf: ask with input to read.
+func (m *historyMend) askOf(input string, args ...string) Result {
+	return m.Run(m.ctx, Call{Timeout: m.timeout, Input: input, Env: []string{"LC_ALL=C", "GIT_NO_REPLACE_OBJECTS=1"}},
 		append([]string{"-c", "core.commitGraph=false", "-c", "core.multiPackIndex=false"}, args...)...)
 }
 
@@ -518,8 +524,8 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 		if to, err = m.lastLanding(); err != nil {
 			return "", nil, err
 		}
-		if last := m.last(); to != last.Made && (last.Made != "" || !last.Closed) {
-			given, times = append(given, last.Made), append(times, last.At)
+		if last := m.last(); last.Made == "" && !last.Closed {
+			given, times = append(given, ""), append(times, last.At)
 		}
 	}
 	for {
@@ -570,7 +576,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 			return l.Head, l.At, nil
 		}
 	}
-	if len(m.landings) > 0 && x == m.id && !m.last().Closed && m.last().Head != x {
+	if len(m.landings) > 0 && x == m.id && !m.last().Closed && m.last().Made == "" && m.last().Head != x {
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
@@ -579,11 +585,10 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 
 // lastLanding: where the last landing says the branch was, whose file is
 // torn or names a lost commit no line of the note does. The file's time
-// tells which. A torn one from before the landing held what that found, its
-// Head, however it ended (or a person's commit made in between: newer, so
-// no step too far back). Up to a minute after, it held the commit made, or
-// Head where that isn't known. Any other is someone else's: an error, as
-// where the branch may be another one or shows someone else's commit.
+// tells whether it may: a torn one from before the landing, or up to a
+// minute after. Then the branch was last at the commit made, or at Head
+// where none is known. Any other is someone else's: an error, as where the
+// branch may be another one or shows someone else's commit.
 func (m *historyMend) lastLanding() (to string, err error) {
 	if len(m.landings) == 0 {
 		return "", errors.New("the branch's last commit is lost, and there is no saved note")
@@ -591,9 +596,6 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	last, written := m.last(), m.written.Unix()
 	before := m.torn && written < last.At
 	to = cmp.Or(last.Made, last.Head)
-	if before {
-		to = last.Head
-	}
 	switch {
 	case m.written.IsZero():
 		return "", errors.New("the branch has no file of its own, so when it was written isn't known")
@@ -609,27 +611,131 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	return to, m.othersWork(last)
 }
 
-// othersWork: an error where something shows a commit beside or after the
-// landing last's own: a whole loose one on its Head or on its own, or
-// anywhere else, not known and no older than last (on a lost one, say), or
-// the branch's log. Its own is Made, or where how it ended isn't known the
-// one on Head. One without a parent, newer than the torn file, was never the
-// branch's: git can't write over that, so each save tried there begins anew.
-func (m *historyMend) othersWork(last SavedLanding) error {
-	own := last.Made
-	if !last.Closed {
-		on := maps.Clone(m.commits)
-		maps.DeleteFunc(on, func(_ string, c commit) bool { return !slices.Contains(c.parents, last.Head) })
-		if len(on) == 1 {
-			own = slices.Collect(maps.Keys(on))[0]
+// ownCommit finds the commit of the note's last line where that isn't
+// closed, and puts it in as Made: the one commit that shows as made on its
+// Head in its minute, by itself or by a line of the branch's log (its own is
+// then known also where it is lost). None is put in, so othersWork refuses
+// for it, where two show, or one by itself that another branch has.
+func (m *historyMend) ownCommit() error {
+	if len(m.landings) == 0 || m.last().Closed {
+		return nil
+	}
+	last := m.last()
+	if err := m.packed(last.At); err != nil {
+		return err
+	}
+	lines, err := m.branchLog()
+	if err != nil {
+		return err
+	}
+	made := m.madeBy(last, lines)
+	for id, logged := range made {
+		if len(made) == 1 && (logged || m.onlyHere(id)) {
+			m.landings = slices.Clone(m.landings)
+			m.landings[len(m.landings)-1].Made = id
 		}
 	}
+	return nil
+}
+
+// madeBy: the commits that show as made on last's Head in its minute, but
+// for other landings', and whether a line of the log shows them.
+func (m *historyMend) madeBy(last SavedLanding, lines []logLine) map[string]bool {
+	near := func(at int64) bool { return last.At <= at && at <= last.At+landingTakes }
+	made := map[string]bool{}
+	for id, c := range m.commits {
+		if len(c.parents) > 0 && c.parents[0] == last.Head && near(c.at) {
+			made[id] = false
+		}
+	}
+	for _, l := range lines {
+		if strings.HasSuffix(last.Head, l.from) && strings.HasPrefix(l.words, "commit:") && near(l.at) {
+			made[l.to] = true
+		}
+	}
+	for _, l := range m.landings {
+		delete(made, l.Made)
+	}
+	return made
+}
+
+// onlyHere: whether git finds the commit id under no ref but the branch.
+func (m *historyMend) onlyHere(id string) bool {
+	refs := m.ask("for-each-ref", "--format=%(refname)", "--contains", id)
+	return refs.Code == 0 && !slices.ContainsFunc(strings.Fields(refs.Stdout), func(ref string) bool { return ref != m.ref })
+}
+
+// packed adds the commits of the packs written at at or later to the loose
+// ones (commits): a git gc may have taken someone's newest there.
+func (m *historyMend) packed(at int64) error {
+	indexes, err := m.packIndexes()
+	if err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	for stem := range indexes {
+		pack := filepath.Join(m.packDir(), stem+".pack")
+		if st, err := os.Stat(pack); err != nil {
+			return err
+		} else if st.ModTime().Unix() < at {
+			continue
+		}
+		listed := m.ask("verify-pack", "-v", pack)
+		if listed.Code != 0 {
+			return fmt.Errorf("git verify-pack: %s", strings.TrimSpace(listed.Stderr))
+		}
+		for line := range strings.Lines(listed.Stdout) {
+			if id, _, ok := strings.Cut(line, " commit "); ok {
+				ids[id] = true
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return m.readCommits(ids)
+}
+
+// readCommits adds the commits ids to commits, by git; an error unless it
+// reads each. Empties ids.
+func (m *historyMend) readCommits(ids map[string]bool) error {
+	read := m.askOf(strings.Join(slices.Collect(maps.Keys(ids)), "\n")+"\n", "rev-list", "--no-walk", "--stdin", "--format=%H %ct %P")
+	for line := range strings.Lines(read.Stdout) {
+		if f := strings.Fields(line); len(f) > 1 && ids[f[0]] {
+			if at, err := strconv.ParseInt(f[1], 10, 64); err == nil {
+				m.commits[f[0]] = commit{f[2:], at}
+				delete(ids, f[0])
+			}
+		}
+	}
+	if read.Code != 0 || len(ids) > 0 {
+		return fmt.Errorf("git rev-list didn't read %d packed commits: %s", len(ids), strings.TrimSpace(read.Stderr))
+	}
+	return nil
+}
+
+// branchLog: the whole lines of the branch's log, none of one that isn't
+// there; an error where it can't be read.
+func (m *historyMend) branchLog() ([]logLine, error) {
+	log, err := os.ReadFile(m.path("logs", m.ref))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return logLines(string(log)), nil
+}
+
+// othersWork: an error where something shows a commit beside or after the
+// landing last's own: a whole one on its Head or on its own, or anywhere
+// else, not known and no older than last (on a lost one, say), or the
+// branch's log. One without a parent, newer than the torn file, was never the
+// branch's: git can't write over that, so each save tried there begins anew.
+func (m *historyMend) othersWork(last SavedLanding) error {
 	known := m.known()
 	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
 		c := m.commits[id]
 		switch {
-		case id == own:
-		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, own):
+		case id == last.Made:
+		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, last.Made):
 			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
 		case c.at < last.At || known[id]:
 		case len(c.parents) == 0 && m.torn && c.at > m.written.Unix():
@@ -664,13 +770,9 @@ func (m *historyMend) known() map[string]bool {
 // lost its end in the cut: older than last, and naming neither its commit
 // nor the one it found.
 func (m *historyMend) othersInLog(last SavedLanding) error {
-	log, err := os.ReadFile(m.path("logs", m.ref))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	lines, err := m.branchLog()
+	if err != nil || len(lines) == 0 {
 		return err
-	}
-	lines := logLines(string(log))
-	if len(lines) == 0 {
-		return nil
 	}
 	names := func(id string) bool {
 		return id != "" && slices.ContainsFunc(lines, func(l logLine) bool { return l.to == id || strings.HasSuffix(id, l.from) })

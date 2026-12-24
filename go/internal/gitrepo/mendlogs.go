@@ -15,22 +15,24 @@ import (
 )
 
 // logLine: a whole line of a log: the ids it took the branch from (of a
-// SHA-256 one its end) and to, and when.
+// SHA-256 one its end) and to, when, and
+// what git says of it.
 type logLine struct {
 	from, to string
 	at       int64
+	words    string
 }
 
 // logLineRe finds one also behind the zeros or the part of a line that an
 // earlier cut left, whose ids it passes over; ids in the words after the
 // tab, as a person wrote them, are none of the log's.
-var logLineRe = regexp.MustCompile(`.*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t.*)?\n`)
+var logLineRe = regexp.MustCompile(`.*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t(.*))?\n`)
 
 // logLines: the whole lines of a log.
 func logLines(log string) (lines []logLine) {
 	for _, l := range logLineRe.FindAllStringSubmatch(log, -1) {
 		at, _ := strconv.ParseInt(l[3], 10, 64)
-		lines = append(lines, logLine{l[1], l[2], at})
+		lines = append(lines, logLine{l[1], l[2], at, l[4]})
 	}
 	return lines
 }
