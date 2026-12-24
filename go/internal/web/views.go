@@ -181,7 +181,7 @@ func diffLines(diff string) []diffLine {
 var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
-// overdue · 1 due today" (js/chrome.js taskCountsTitle builds the same).
+// overdue · 1 due today", in the page and in what refreshes it (apiDueCount).
 // Not the news: that is Updates', counted on the bell.
 func taskCountsTitle(c wiki.TaskCounts) string {
 	var parts []string

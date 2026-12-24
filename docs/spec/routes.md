@@ -373,7 +373,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/batch-update` | Change fields of several tasks in one commit; body `{ tasks: [{ id, ...fields as PUT takes them, history? }] }`; see below |
 | POST   | `/api/tasks/restore`   | Re-insert full task snapshots; body `{ tasks: [...] }`; returns restored tasks (201); see below |
 | POST   | `/api/tasks/reorder`   | The user's own order of My tasks, or a list's manual order; see Reordering, below |
-| GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus }`, and `new`: the counts on the Tasks links; see below |
+| GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus, title }`, and `new`: the counts on the Tasks links; see below |
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |
 | POST   | `/api/tasks/lists`     | `{name, for}`: make a task list where the page stays, as `/tasks/new-list` does; see below |
 | GET    | `/api/tasks/export`    | The tasks a view shows (`?list=`, `?list=mine` for My tasks, `?tag=`, `?assignee=`; none of them: all), open and closed, as a JSON file to save (Export and import in `docs/spec/tasks.md`) |
@@ -449,7 +449,7 @@ Nothing else changes an order here: an order sent whole (`order`) and a place as
 
 ### The due count
 
-`GET /api/tasks/due-count` gives tasks due today + overdue, and tasks in Today, of My tasks (see Modules in `docs/spec/navigation.md`), and `new` when there are tasks someone else gave the user that they haven't touched yet (no key at zero).
+`GET /api/tasks/due-count` gives tasks due today + overdue, and tasks in Today, of My tasks (see Modules in `docs/spec/navigation.md`), `title`, the links' tooltip with these counts in words, and `new` when there are tasks someone else gave the user that they haven't touched yet (no key at zero).
 The `Zone-Tasks` header is a word that changes with every write of tasks or lists (Keeping lists current in `docs/spec/tasks.md`).
 `?places=1` adds `places`, the same counts of each place in the list switcher by its key (`list:<ref>`, `mine`: My tasks, `inbox`: the Inbox; Lists in `docs/spec/tasks.md`).
 

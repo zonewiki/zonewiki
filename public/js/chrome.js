@@ -341,15 +341,6 @@ const tasksLine = document.querySelector('.nav-lists .lists-rail-item:not(.lists
 // the page, js/listsrow.js.)
 const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place]');
 
-// Same as taskCountsTitle in go/internal/web/views.go.
-function taskCountsTitle({ focus, overdue, today }) {
-  const parts = [];
-  if (focus > 0) parts.push(`${focus} for today`);
-  if (overdue > 0) parts.push(`${overdue} overdue`);
-  if (today > 0) parts.push(`${today} due today`);
-  return parts.length ? `Tasks: ${parts.join(' · ')}` : 'Tasks';
-}
-
 function showCount(el, n) {
   const text = n > 0 ? String(n) : '';
   if (el && el.textContent !== text) el.textContent = text;
@@ -394,7 +385,7 @@ export async function refreshDueBadge(poll = false) {
       if (!a) return;
       showCount(a.querySelector('.module-due'), c.count);
       showCount(a.querySelector('.module-focus'), c.focus);
-      if (a !== tasksLine) a.title = taskCountsTitle(c);
+      if (a !== tasksLine) a.title = c.title || 'Tasks';
     });
     // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));

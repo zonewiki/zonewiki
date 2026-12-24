@@ -575,7 +575,7 @@ type TaskCounts struct {
 	// (updatesCount). Such a task often has no date, and may not be the
 	// user's to do, so it is in neither of the counts above.
 	New   int    `json:"new,omitempty"`
-	Title string `json:"-"` // the counts in words, the links' tooltip
+	Title string `json:"title,omitempty"` // the counts in words, the links' tooltip
 }
 
 // UserCounts: a user's TaskCounts as the wiki keeps them (Content.KeptCountsFor),

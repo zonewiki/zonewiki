@@ -393,11 +393,11 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 			wiki.TaskCounts
 			Watched int `json:"watched,omitempty"`
 			Updates int `json:"updates,omitempty"`
-		}{sv.taskCounts(rq), sv.wk.News.WatchCount(rq), sv.updatesCount(rq)})
+		}{sv.taskCountsOnce(rq), sv.wk.News.WatchCount(rq), sv.updatesCount(rq)})
 		return
 	}
-	c := sv.taskCounts(rq)
-	out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": sv.placeCounts(rq)}
+	c := sv.taskCountsOnce(rq)
+	out := map[string]any{"title": c.Title, "count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": sv.placeCounts(rq)}
 	if c.New > 0 {
 		out["new"] = c.New
 	}

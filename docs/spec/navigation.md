@@ -519,7 +519,7 @@ They replaced the separate due badge at the top left.
 #### How they show
 
 **They show one number** (CSS, `.module-link .module-focus`): what is due.
-How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`), and a Today tab, where a view has one, says its own.
+How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`, in the page and in the counts' answer), and a Today tab, where a view has one, says its own.
 What is new for you is not a count of Tasks: Updates' bell has it (Updates, below).
 The other counts are still in the page, for the tooltip and the list switcher's pills, which keep their numbers.
 

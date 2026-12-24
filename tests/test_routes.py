@@ -2676,8 +2676,12 @@ class TestTasksPage:
                      {"title": "Later", "start_date": (today + timedelta(days=3)).isoformat()},
                      {"title": "Someday"}):
             client.post("/api/tasks", json=data, headers=HOST)
-        assert client.get("/api/tasks/due-count", headers=HOST).get_json() == {
-            "count": 1, "overdue": 1, "today": 0, "focus": 2}
+        # The counts' answer has the tooltip too; a place's counts have none.
+        said = {"count": 1, "overdue": 1, "today": 0, "focus": 2, "title": "Tasks: 2 for today · 1 overdue"}
+        assert client.get("/api/tasks/due-count", headers=HOST).get_json() == said
+        answer = client.get("/api/tasks/due-count?places=1", headers=HOST).get_json()
+        places = answer.pop("places")
+        assert answer == said and places and all("title" not in counts for counts in places.values())
         body = client.get("/page/main/index", headers=HOST).get_data(as_text=True)
         counts = ('<span class="module-counts"><span class="module-due">1</span>'
                   '<span class="module-focus">2</span><span class="module-new" hidden></span></span>')
