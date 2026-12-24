@@ -51,7 +51,7 @@ func (cn *Content) CommitDrafts(ph shared.PagesHeld) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(append(errs, cn.LandTaskDrafts(taskDrafts))...)
+	return errors.Join(append(errs, cn.LandTaskDrafts(taskDrafts, false))...)
 }
 
 // commitDraft commits writer's draft of rel as typed, in their name
@@ -72,5 +72,5 @@ func (cn *Content) commitDraft(ph shared.PagesHeld, writer, rel string) error {
 		cn.ForgetDrafts(rel)
 		return nil
 	}
-	return cn.CommitThere(ph, writer, history.CommitMessage(rel), path)
+	return cn.CommitThere(ph, writer, history.CommitMessage(rel), false, path)
 }

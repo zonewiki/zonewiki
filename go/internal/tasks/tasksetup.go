@@ -115,7 +115,7 @@ func (tk *Tasks) commitLeftIn(dirs []string, open map[string]bool) {
 		}
 	}
 	if len(paths) > 0 {
-		tk.LandTaskDrafts(map[string][]string{"": paths}) // its errors logged: the start goes on
+		tk.LandTaskDrafts(map[string][]string{"": paths}, false) // its errors logged: the start goes on
 	}
 }
 

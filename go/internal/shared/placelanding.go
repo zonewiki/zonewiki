@@ -509,7 +509,7 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 		}
 	}
 	for i, key := range keys {
-		if err := sh.CommitThere(ph, authors[i], commitwords.PageSaved.Say(what), byKey[key]...); err != nil {
+		if err := sh.CommitThere(ph, authors[i], commitwords.PageSaved.Say(what), true, byKey[key]...); err != nil {
 			return 0, pagefiles.NotCommittedFirst("pages with text not in git yet", err)
 		}
 	}
@@ -548,13 +548,14 @@ func (sh *Shared) PartOf(path string) (string, bool) {
 // one way content commits text it didn't write itself. Who user is, and
 // what may go into one commit, its callers decide (a draft's author, a
 // private folder's owner, Zonewiki for a group's place the writer
-// doesn't see).
-func (sh *Shared) CommitThere(ph PagesHeld, user, message string, paths ...string) error {
+// doesn't see). keep: a write over these files, or their removal, follows:
+// the commit is on disk when it returns nil (Landing's Keep).
+func (sh *Shared) CommitThere(ph PagesHeld, user, message string, keep bool, paths ...string) error {
 	if err := sh.CheckHeld(ph, "CommitThere"); err != nil {
 		return err
 	}
 	sh.PageStore()
-	_, err := sh.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
+	_, err := sh.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths, Keep: keep})
 	return err
 }
 

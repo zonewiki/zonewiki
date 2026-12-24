@@ -118,7 +118,7 @@ func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 	head := headSHA(t, sh)
 	storeByHand(t, sh, "main/b.md", plaintest.TextPtr("# B\n"))
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
-		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
+		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
 			t.Errorf("%s: CommitThere committed", what)
 		}
 	})
@@ -126,7 +126,7 @@ func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 		t.Errorf("a commit made: HEAD %s, was %s", h, head)
 	}
 	sh.WithPagesLocked(func(ph PagesHeld) {
-		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "main", "b.md")); err != nil || headSHA(t, sh) == head {
+		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err != nil || headSHA(t, sh) == head {
 			t.Errorf("under its own lock: %v", err)
 		}
 	})

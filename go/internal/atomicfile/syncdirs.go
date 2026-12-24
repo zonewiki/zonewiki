@@ -91,11 +91,17 @@ func SyncFiles(top string, paths ...string) error {
 // SyncTree: all under the folder top on disk, before a rename moves it into
 // place whole: every regular file, then every folder, top among them (a
 // link is its folder's entry, never followed). What can't be listed,
-// opened or synced is an error, as in SyncDirs.
+// opened or synced is an error, as in SyncDirs; but what went from under top
+// since it was listed needs no sync: a git's lock or temporary file, or an
+// object another git packed meanwhile (it synced the pack before it named
+// it, and removed the object after that; the folder that has the pack's
+// name is synced here, after the files).
 func SyncTree(top string) error {
 	var files, dirs []string
 	err := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		switch {
+		case p != top && errors.Is(err, fs.ErrNotExist):
+			return nil
 		case err != nil:
 			return err
 		case d.IsDir():
@@ -108,18 +114,26 @@ func SyncTree(top string) error {
 	if err != nil {
 		return err
 	}
-	if err := syncAll(files); err != nil {
+	if err := syncListed(files); err != nil {
 		return err
 	}
-	return syncAll(dirs)
+	if err := syncListed(dirs); err != nil {
+		return err
+	}
+	_, err = os.Lstat(top) // gone itself: nothing is known
+	return err
 }
 
-// syncAll: syncPath of each of paths, side by side (the disk takes many
-// syncs together): every one has ended when it returns, their errors
-// joined.
-func syncAll(paths []string) error {
+// syncListed: syncPath of each of paths, side by side (the disk takes many
+// syncs together), but of those gone since they were listed: every one has
+// ended when it returns, their errors joined.
+func syncListed(paths []string) error {
 	errs := make([]error, len(paths))
-	sideBySide(len(paths), func(i int) { errs[i] = syncPath(paths[i]) })
+	sideBySide(len(paths), func(i int) {
+		if err := syncPath(paths[i]); !errors.Is(err, fs.ErrNotExist) {
+			errs[i] = err
+		}
+	})
 	return errors.Join(errs...)
 }
 

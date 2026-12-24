@@ -64,6 +64,8 @@ type repo struct {
 	// rel inside it. In memory, as Zonewiki is one process; after a
 	// restart an uncommitted file's author is unknown.
 	drafts gitstore.DraftMap
+	// keptUnsynced: gitstore's Options.KeptUnsynced, under CommitMu.
+	keptUnsynced bool
 	// setUp: the folder GitSetup found the repository in ("":
 	// none yet), for noRepository: in memory, as nothing on disk tells a
 	// folder before its first start from one whose .git went away under

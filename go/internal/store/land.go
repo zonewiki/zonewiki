@@ -50,6 +50,7 @@ type Landing struct {
 	// written by hand), committed as they are with the Writes, or alone,
 	// under CommitMu (storage.Landing's Also), as paths; never with Draft.
 	Also []string
+	Keep bool     // a text kept for the write after it: on disk before Land answers (storage.Landing's Keep)
 	also []string // Paths' and Also's rels, as the git store is handed them
 }
 
@@ -292,7 +293,7 @@ func addedBytes(l Landing) int64 {
 // (versionAuthor).
 func (l Landing) storage() storage.Landing {
 	_, email := versionAuthor(l.User)
-	return storage.Landing{User: l.User, Email: email, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
+	return storage.Landing{User: l.User, Email: email, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Keep: l.Keep, Placing: l.Placing}
 }
 
 // lander: the store key of the wiki's pages (OpenPages' router),
@@ -514,6 +515,7 @@ func (st *Store) gitOptions(l *Landing, key router.Key) gitstore.Options {
 	r := st.repoOf(key)
 	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &r.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
 		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(),
+		SyncWhole: func() error { return r.gitRepo().SyncWhole() }, KeptUnsynced: &r.keptUnsynced,
 		Hooks: router.RelsOf(key).Hooks(storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(r, asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },

@@ -62,7 +62,12 @@ func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug, suff
 // written, what a write after it rests on. restores: it brings back a
 // version (store.Landing's AsksNoRoom: no room asked, as no restore is).
 func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
-	_, landed, err := pg.LandFiles(ph, user, []shared.FileLand{page}, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores})
+	return pg.landPageAs(ph, user, slug, page, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores}, door)
+}
+
+// landPageAs: landPage as the landing l.
+func (pg *Pages) landPageAs(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, l store.Landing, door writeDoor) (placed storage.Stamp, err error) {
+	_, landed, err := pg.LandFiles(ph, user, []shared.FileLand{page}, before, l)
 	if pg.ChangedMeanwhile(err) {
 		return placed, pg.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.At.IsZero()}}, []shared.FileLand{page}, door)
 	}
@@ -526,7 +531,8 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		_, err := pg.KeepPending(ph, file, slug)
 		return err
 	}
-	if at, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep, Asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser, false); err != nil {
+	aside := store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Keep: true} // theirs is written over it
+	if at, err = pg.landPageAs(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep, Asked: true}, aside, doorBrowser); err != nil {
 		return err
 	}
 	_, _, err = pg.LandFiles(ph, user, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{Asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
@@ -903,7 +909,7 @@ func (pg *Pages) sameTextDraft(ph shared.PagesHeld, slug, path string, l store.L
 	if author != l.User {
 		msg = commitwords.PageSaved.Say(slug)
 	}
-	return pagefiles.NotCommitted(pg.CommitThere(ph, author, msg, path))
+	return pagefiles.NotCommitted(pg.CommitThere(ph, author, msg, false, path))
 }
 
 // doneAuthor: whom Done by user that changed nothing names as the

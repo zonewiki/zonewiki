@@ -44,6 +44,13 @@ type Options struct {
 	// Sync: each text synced before it is placed, the folders after
 	// (ZONE_SYNC).
 	Sync bool
+	// SyncWhole: all of the repository on disk, for a landing that Keeps a
+	// text (syncKept); nil: such a landing fails where Sync is.
+	SyncWhole func() error
+	// KeptUnsynced: the last SyncWhole failed, so every Land asks it again
+	// before it places anything: one for all of the repository's landings,
+	// under the commit lock; nil: not remembered.
+	KeptUnsynced *bool
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
 	Author func(user string) string
@@ -217,6 +224,9 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	}
 	if err == nil {
 		err = p.lookBefore()
+	}
+	if err == nil {
+		err = s.opts.keptSynced()
 	}
 	if err != nil {
 		return storage.Landed{}, err

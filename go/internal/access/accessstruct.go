@@ -215,7 +215,7 @@ func (ac *Access) commitTasks(user, message string, in taskfiles.PartWords, task
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	}
 	landing := store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks.IDs())),
-		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true}
+		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Keep: l.Keep, Placing: l.Placing, AsksNoRoom: true}
 	s, err := ac.LandSequence(context.Background(), landing, store.Sequence{
 		Kind: store.SequenceTasks,
 		Say: func(p store.SequencePart) string {

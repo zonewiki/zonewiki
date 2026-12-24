@@ -40,7 +40,8 @@ import (
 // its own commit taking the leftover in; not a way around anything,
 // since that is all a write did before, and refusing would leave a file
 // whose leftover a hook rejects written by nobody again, not even to
-// fix it. Where the writers can't be read, though, the write is refused
+// fix it. One made that isn't known to be on disk stops the write all the
+// same: its own Land refuses then (gitstore's KeptUnsynced). Where the writers can't be read, though, the write is refused
 // (PendingUnknown): it would land another's leftover in its own
 // writer's name. So it is where a file holds a moved task's old copy, which the
 // write drops, that the history lacks (oldCopyUnkept): that file is committed
@@ -70,7 +71,7 @@ func (tk *Tasks) CatchUpTasks(paths []string) error {
 			byAuthor[d.Writer()] = append(byAuthor[d.Writer()], path)
 		}
 	}
-	tk.LandTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
+	tk.LandTaskDrafts(byAuthor, true) // its errors logged: the write goes on (above)
 	for path, rel := range unkept {
 		if tk.oldCopyUnkept(rel, path) {
 			oplog.Logf("%s holds a moved task's old copy the history lacks, and couldn't be committed: a write that would drop it is refused", rel)
@@ -121,8 +122,9 @@ func parseTaskText(text string, ok bool) ([]*access.Task, bool) {
 // another writer's commit. Committed as they are, through the task
 // store's Land (a Landing of Also, under the commit lock, the trailers
 // its own). One writer's error stops no other's: each is
-// logged and all are returned joined.
-func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
+// logged and all are returned joined. keep: for a write over them
+// (storage.Landing's Keep).
+func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string, keep bool) error {
 	var errs []error
 	for _, author := range tasksyntax.SortedKeys(byAuthor) {
 		var ids []string
@@ -154,7 +156,7 @@ func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 			for i, id := range ids {
 				touches[i] = taskfiles.Touch{ID: id, Rels: rels}
 			}
-			if _, err := tk.TaskFiles.Land(author, said, nil, touches, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
+			if _, err := tk.TaskFiles.Land(author, said, nil, touches, storage.Landing{Also: rels, Keep: keep}); err != nil { // logged by LandWrites
 				errs = append(errs, err)
 			}
 		}

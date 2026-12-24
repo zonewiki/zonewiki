@@ -88,7 +88,39 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 		d.Parent = ""
 	}
 	committed(o, l, rels, d)
+	if l.Keep && len(d.Changed) > 0 {
+		return d, o.syncKept()
+	}
 	return d, nil
+}
+
+// syncKept: the repository whole on disk, for a landing that Keeps a text,
+// under the commit lock: no git of Zonewiki's removes anything there
+// meanwhile. An error: not known to be, noted (KeptUnsynced).
+func (o *Options) syncKept() error {
+	if !o.Sync {
+		return nil
+	}
+	err := errors.New("nothing to sync it with")
+	if o.SyncWhole != nil {
+		err = o.SyncWhole()
+	}
+	if o.KeptUnsynced != nil {
+		*o.KeptUnsynced = err != nil
+	}
+	if err != nil {
+		return fmt.Errorf("the commit that keeps a text isn't known to be on disk: %w", err)
+	}
+	return nil
+}
+
+// keptSynced: before a Land places anything: syncKept again where it failed
+// last, as the text kept then counts as committed and nobody keeps it anew.
+func (o *Options) keptSynced() error {
+	if o.KeptUnsynced == nil || !*o.KeptUnsynced {
+		return nil
+	}
+	return o.syncKept()
 }
 
 // synced: the hook's step sync, then (where o.Sync) the landing's line in

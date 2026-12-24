@@ -110,7 +110,7 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	if err != nil {
 		return false, shared.PendingUnknown(err)
 	}
-	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), true, path); err != nil {
 		return false, pagefiles.NotCommittedFirst(slug+" has text not in git yet, which", err)
 	}
 	return true, nil

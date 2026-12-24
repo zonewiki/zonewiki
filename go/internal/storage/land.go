@@ -119,6 +119,12 @@ type Landing struct {
 	// nothing unversioned adds nothing (no version where nothing else
 	// changed, no error). Never with Draft.
 	Also []string
+	// Keep: it keeps a text in the history for a write after it, which
+	// writes over that text: Land answers only once the version is on disk
+	// with all before it, and an error says that isn't known: the caller
+	// writes nothing then. For no other landing: it costs the git store a
+	// sync of its whole repository.
+	Keep bool
 	// Placing: called by each Land at most once, under its lock, once
 	// nothing more can refuse it but its writes' placing (the git store:
 	// after the Expects, before the first write is placed; the SQLite

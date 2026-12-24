@@ -2,6 +2,7 @@ package atomicfile
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -427,5 +428,33 @@ func TestSyncDirsAndFilesFailsOnAnyFailureOfTheFile(t *testing.T) {
 	}
 	if err := SyncDirsAndFiles(top, []string{file}, filepath.Dir(top)); err == nil {
 		t.Error("a path outside the top: no error")
+	}
+}
+
+// SyncTree: what goes from under the folder while it is synced (a git's lock,
+// an object another git packed) is no error, a file's or a folder's; the
+// folder itself gone is one.
+func TestSyncTreePassesOverWhatGoesMeanwhile(t *testing.T) {
+	for _, c := range []struct {
+		gone string
+		err  bool
+	}{{"objects/ab", false}, {"", true}} {
+		top := filepath.Join(t.TempDir(), "made")
+		if err := os.MkdirAll(filepath.Join(top, "objects", "ab"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 200 {
+			if err := os.WriteFile(filepath.Join(top, "objects", "ab", fmt.Sprint(i)), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var once sync.Once
+		syncDirsSeen(t, top, func(string) error {
+			once.Do(func() { _ = os.RemoveAll(filepath.Join(top, filepath.FromSlash(c.gone))) })
+			return nil
+		})
+		if err := SyncTree(top); (err != nil) != c.err {
+			t.Errorf("%q gone: %v", c.gone, err)
+		}
 	}
 }

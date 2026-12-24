@@ -77,7 +77,7 @@ func (pg *Pages) othersDraft(ph shared.PagesHeld, user access.Asker, rel string)
 // path, author its last writer (othersDraft).
 func (pg *Pages) commitOthersDraft(ph shared.PagesHeld, user access.Asker, author, slug, path string) error {
 	rel, _ := pg.WikiRel(path)
-	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), true, path); err != nil {
 		if !pg.CanSeePath(user, rel) {
 			return pg.unseenNotCommitted(err)
 		}
@@ -244,7 +244,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.CommitThere(ph, "", msg, paths...); err != nil {
+		if err := pg.CommitThere(ph, "", msg, true, paths...); err != nil {
 			return pg.unseenNotCommitted(err)
 		}
 	}
@@ -258,7 +258,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.CommitThere(ph, owner, msg, paths...); err != nil {
+		if err := pg.CommitThere(ph, owner, msg, true, paths...); err != nil {
 			if !pg.CanSeePath(user, files[0]) {
 				return pg.unseenNotCommitted(err)
 			}
@@ -296,7 +296,7 @@ func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) 
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
-	return pg.CommitThere(ph, author, history.CommitMessage(rel), path)
+	return pg.CommitThere(ph, author, history.CommitMessage(rel), false, path)
 }
 
 // MayCommit: user may commit the uncommitted file at rel: a page they may

@@ -642,7 +642,7 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 		at := slices.IndexFunc(parts, func(p seqPart) bool { return p.Key == keys[i] && p.Removes == w.Removes() })
 		if at < 0 {
 			at = len(parts)
-			parts = append(parts, seqPart{SequencePart: SequencePart{Key: keys[i], Round: r}, l: Landing{User: l.User, Quiet: l.Quiet, AsksNoRoom: l.AsksNoRoom, Placing: l.Placing}})
+			parts = append(parts, seqPart{SequencePart: SequencePart{Key: keys[i], Round: r}, l: Landing{User: l.User, Quiet: l.Quiet, AsksNoRoom: l.AsksNoRoom, Keep: l.Keep, Placing: l.Placing}})
 		}
 		if !w.Removes() && slices.ContainsFunc(parts, func(p seqPart) bool {
 			return p.Key == keys[i] && p.Removes && slices.ContainsFunc(p.l.Writes, func(x storage.Write) bool { return x.Rel == w.Rel || x.Rel == w.From })
