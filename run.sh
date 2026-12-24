@@ -838,12 +838,12 @@ case "${1:-up}" in
     test_lock e2e
     # Browser tests (headless Chromium via Playwright) plus the Node-run
     # tasks-core.js tests, in the tools image (Containerfile.tools).
-    # Screenshots land in tests/e2e/_screenshots/. In parallel (pytest-xdist),
-    # one worker per two CPUs: each runs its own Chromium, and a worker per
-    # CPU starves the browsers until timing-sensitive tests fail. -n 0 (or
-    # any -n) in the extra args overrides it.
+    # In parallel (pytest-xdist), one worker per two CPUs: each runs its own
+    # Chromium, and a worker per CPU starves the browsers until
+    # timing-sensitive tests fail. -n 0 (or any -n) in the extra args
+    # overrides it.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "Running the browser and tasks-core tests in the tools image (screenshots in tests/e2e/_screenshots/)…"
+    say "Running the browser and tasks-core tests in the tools image…"
     in_image "$image" --ipc=host -- sh -c \
       'n=$(( $(nproc) / 2 )); [ "$n" -ge 1 ] || n=1
        python3 -m pytest tests/e2e tests/test_tasks_core.py -v -p no:cacheprovider \

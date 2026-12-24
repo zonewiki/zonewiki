@@ -29,8 +29,6 @@ from tests import layout, settings  # noqa: E402
 from tests.conftest import write_page  # noqa: E402
 from tests.goserver import LiveServer, session_port  # noqa: E402
 
-SCREENSHOT_DIR = Path(__file__).parent / "_screenshots"
-
 PHONE = {"width": 390, "height": 844}
 DESKTOP = {"width": 1280, "height": 800}
 # A window too narrow for the sidebar's names (from 1024px), the lists' among

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import SCREENSHOT_DIR, TOUCH_PHONE, page_fits
+from conftest import TOUCH_PHONE, page_fits
 from tests import settings
 
 
@@ -46,7 +46,6 @@ def test_settings_leads_an_admin_to_usage(page, counted):
     expect(page.locator(".usage-days tbody tr")).to_have_count(40)   # 39 days from the file, and today
     # On a desk the days fit the sheet: nothing to scroll for the last column.
     assert page.evaluate("(() => { const b = document.querySelector('.usage-scroll'); return b.scrollWidth <= b.clientWidth; })()")
-    page.screenshot(path=str(SCREENSHOT_DIR / "usage.png"), full_page=True)
 
 
 def test_on_a_phone_the_days_scroll_in_their_box(new_page, counted):
@@ -59,4 +58,3 @@ def test_on_a_phone_the_days_scroll_in_their_box(new_page, counted):
     assert phone.evaluate("(() => { const b = document.querySelector('.usage-scroll'); return b.scrollWidth > b.clientWidth; })()")
     for table in (".usage-sums", ".usage-users"):
         assert phone.evaluate(f"document.querySelector('{table}').getBoundingClientRect().right") <= phone.viewport_size["width"]
-    phone.screenshot(path=str(SCREENSHOT_DIR / "usage-phone.png"), full_page=True)

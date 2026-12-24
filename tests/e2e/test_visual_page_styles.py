@@ -11,7 +11,7 @@ of who sees it and its meta row (the last tests)."""
 import re
 
 import pytest
-from conftest import SCREENSHOT_DIR, TOUCH_PHONE, box_of, still
+from conftest import TOUCH_PHONE, box_of, still
 from editor_driver import markdown_field, switch_editor
 from playwright.sync_api import expect
 
@@ -155,17 +155,14 @@ def visual_styles_diffs(view, edit, tol=2):
 def test_the_visual_editor_sets_a_pages_blocks_as_the_view_does(new_page, wiki, front, width):
     wiki.write("main/styles", front + STYLES_PAGE)
     page = new_page(viewport={"width": width, "height": 1800})
-    shot = f"{width}{front and '-front'}"
     page.goto("/page/main/styles")
     expect(page.locator("article.page-content")).to_be_visible()
     view = visual_styles_measure(page, "article.page-content", ".page-header h1")
-    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-styles-view-{shot}.png"), full_page=True)
 
     visual_editor_default(page)
     visual_editor_open(page, "main/styles")
     expect(page.locator(".zv-host .ProseMirror h1")).to_have_text("Styles page")
     edit = visual_styles_measure(page, ".zv-host .ProseMirror")
-    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-styles-edit-{shot}.png"), full_page=True)
 
     diffs = visual_styles_diffs(view, edit)
     assert not diffs, "the visual editor's blocks differ from the view's:\n" + "\n".join(diffs)
@@ -190,7 +187,6 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
     assert abs(host["width"] - text["width"]) <= 1, (host, text)
     assert abs(text["left"] - view["left"]) <= 1 and abs(text["width"] - view["width"]) <= 1, (view, text)
     assert size == "16px"
-    page.screenshot(path=str(SCREENSHOT_DIR / "visual-styles-edit-phone.png"))
 
 
 # A page with its title (35 characters, two lines on a phone), above it the
@@ -243,13 +239,11 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     page.goto("/page/" + FRAME_SLUG)
     still(page)
     view = page.evaluate(FRAME_JS, False)
-    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-view-{device}{front and '-front'}.png"))
     visual_editor_default(page)
     visual_editor_open(page, FRAME_SLUG)
     expect(page.locator(".zv-host .ProseMirror > h1")).to_have_text("The garden shed and its winter plan")
     still(page)
     edit = page.evaluate(FRAME_JS, True)
-    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-edit-{device}{front and '-front'}.png"))
     assert not edit["frameH1"], "the frame keeps its h1 while the title is the text's"
     shift = edit["title"]["y"] - view["title"]["y"]
     row = bar_row(view, edit)
@@ -461,8 +455,6 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
         assert not edit["line"], (surface, edit)
         if surface == "visual":
             assert edit["rail"] == "1", edit
-            page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-visual-desktop.png"))
-    page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-markdown-desktop.png"))
 
 
 def test_a_phones_editor_has_a_line_in_the_accent_at_the_windows_top(new_page, wiki):

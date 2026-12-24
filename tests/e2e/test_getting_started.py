@@ -5,7 +5,7 @@ undo from Changes brings the panel back."""
 
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
+from tests.e2e.conftest import PHONE, settle
 
 
 def test_the_panel_the_tour_and_undo(page, wiki):
@@ -16,7 +16,6 @@ def test_the_panel_the_tour_and_undo(page, wiki):
     expect(panel.get_by_role("heading", name="Getting started")).to_be_visible()
     panel.get_by_text("Markdown in a minute").click()
     expect(panel.locator("table")).to_be_visible()
-    page.screenshot(path=str(SCREENSHOT_DIR / "getting-started.png"), full_page=True)
     panel.get_by_role("button", name="Add example pages").click()
     page.wait_for_url("**/page/main/tour/index")
     expect(page.locator(".getting-started")).to_have_count(0)
@@ -46,4 +45,3 @@ def test_on_a_phone_it_fits(new_page, wiki):
     expect(pg.locator(".getting-started")).to_be_visible()
     pg.get_by_text("Markdown in a minute").click()
     assert pg.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
-    pg.screenshot(path=str(SCREENSHOT_DIR / "getting-started-phone.png"), full_page=True)

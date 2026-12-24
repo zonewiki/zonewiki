@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 
 from tests import layout, settings
 from tests.conftest import notes_zip
-from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
+from tests.e2e.conftest import PHONE, settle
 
 
 def test_upload_report_import_and_undo(page, wiki):
@@ -31,7 +31,6 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(bar).to_be_visible()
     expect(page.locator("#import-progress-text")).to_have_text(re.compile(r"Uploading: \d+% \(.+ of .+\)|Unpacking and checking …"))
     expect(page.get_by_role("button", name="Upload")).to_be_disabled()
-    page.screenshot(path=str(SCREENSHOT_DIR / "import-progress.png"))
     held[0].continue_()
     page.wait_for_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
     page.unroute("**/import")
@@ -39,7 +38,6 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.locator(".import-summary")).to_contain_text("2 pages and 1 file will go into the new folder main/my-vault/")
     expect(page.get_by_role("heading", name="Links to nothing")).to_be_visible()
     expect(page.locator(".import-lines")).to_contain_text("[[Nowhere]]")
-    page.screenshot(path=str(SCREENSHOT_DIR / "import-report.png"))
     assert not (wiki.root / "main/my-vault").exists()
     # Import busy while it runs, no second click: seen with its post kept
     # back (a navigation under way holds every locator), then sent.
@@ -78,7 +76,6 @@ def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):
     expect(page.locator("#import-progress")).to_be_hidden()
     expect(page.get_by_role("button", name="Upload")).to_be_enabled()
     assert page.url.endswith("/import")
-    page.screenshot(path=str(SCREENSHOT_DIR / "import-refused.png"))
 
 
 def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page):
@@ -88,12 +85,10 @@ def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page
     page.wait_for_url("**/page/garden/index")
     box = page.locator(".space-import")
     expect(box).to_contain_text("This space has no pages yet.")
-    page.screenshot(path=str(SCREENSHOT_DIR / "space-import.png"))
     box.get_by_role("link", name="Import pages").click()
     page.wait_for_url("**/import?for=group%3Agarden")
     expect(page.get_by_label("Space", exact=True)).to_have_value("group:garden")
     expect(page.locator(".import-sources li")).to_have_count(3)
-    page.screenshot(path=str(SCREENSHOT_DIR / "import-form.png"), full_page=True)
     phone = new_page(viewport=PHONE)
     phone.goto("/import")
     settle(phone)
@@ -115,7 +110,6 @@ def test_a_zip_over_upload_max_is_refused_before_it_is_sent(page, wiki, monkeypa
     page.get_by_role("button", name="Upload").click()
     expect(field).to_be_focused()   # the submit handler ran, and stopped it
     assert sent == [] and page.url.endswith("/import")
-    page.screenshot(path=str(SCREENSHOT_DIR / "import-too-big.png"))
     field.set_input_files({"name": "My Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
     expect(said).to_be_hidden()
     page.get_by_role("button", name="Upload").click()

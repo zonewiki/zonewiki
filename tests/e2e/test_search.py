@@ -512,7 +512,6 @@ def test_the_filters_sit_above_the_results_on_wide_screens(new_page, wiki):
     assert chip["y"] + chip["height"] <= preview["y"] + 1
     for box in (results, preview):    # inside the dialog, scrolling there
         assert box["y"] + box["height"] <= dialog["y"] + dialog["height"] + 1
-    page.screenshot(path="tests/e2e/_screenshots/search-filters-wide.png")
 
 
 def test_no_preview_pane_on_narrow_screens(new_page, wiki):
@@ -714,7 +713,6 @@ def test_the_meaning_dot_on_a_phone(new_page, wiki, width):
     expect(help_text).to_be_visible()
     box = box_of(help_text)
     assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], box
-    page.screenshot(path="tests/e2e/_screenshots/search-mode-phone.png")
 
 
 def test_chips_write_the_kind_into_the_query(page, wiki):
@@ -834,7 +832,6 @@ def test_a_long_file_name_leaves_the_title_its_room(page, wiki):
     slug_box, row = box_of(item.locator(".page-slug")), box_of(item)
     assert slug_box["x"] + slug_box["width"] <= row["x"] + row["width"] + 1    # stays in the row
     assert item.locator(".page-slug").evaluate("s => s.scrollWidth > s.clientWidth")   # cut
-    page.screenshot(path="tests/e2e/_screenshots/search-long-slug.png")
 
 
 def test_markup_in_a_title_shows_as_text(page, wiki):

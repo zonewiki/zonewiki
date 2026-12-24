@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import SCREENSHOT_DIR, TABLET, TOUCH_PHONE, box_of, list_page, make_list, open_tab, still, wait_until
+from conftest import TABLET, TOUCH_PHONE, box_of, list_page, make_list, open_tab, still, wait_until
 from editor_driver import page_editor
 from test_touch import touch_drag
 from tests import layout, settings
@@ -801,7 +801,6 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
         badges = box_of(phone.locator(".top-bar > .top-badges"))
         assert row["y"] <= 14 and abs((badges["y"] + badges["height"] / 2) - (row["y"] + row["height"] / 2)) <= 1, (url, row, badges)
         expect(phone.locator(".top-search")).to_be_hidden()
-    phone.screenshot(path=str(SCREENSHOT_DIR / "phone-user-button.png"))
 
 
 def test_breadcrumb_crumbs_show_without_the_script(page, wiki):
@@ -843,7 +842,6 @@ def test_the_user_button_opens_the_account_menu_on_a_phone(new_page, wiki, monke
     assert box["x"] >= 0 and box["x"] + box["width"] <= phone.viewport_size["width"]
     assert box["y"] + box["height"] <= phone.viewport_size["height"] + 1
     assert all(box_of(i)["height"] >= 32 for i in menu.locator('[role="menuitem"]:visible').all())
-    phone.screenshot(path=str(SCREENSHOT_DIR / "phone-user-menu.png"))
     menu.get_by_role("menuitem", name="Admin").tap()
     phone.wait_for_url("**/admin/users")
     phone.locator(".top-user").tap()

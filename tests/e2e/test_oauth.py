@@ -97,7 +97,6 @@ def test_deny_sends_the_browser_back_with_the_refusal(page, wiki, monkeypatch):
 
 
 def test_only_read_is_chosen_on_the_question_and_said_on_the_page(page, wiki, monkeypatch):
-    from tests.e2e.conftest import SCREENSHOT_DIR
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     client_side(page)
     _, address = ask(page)
@@ -106,7 +105,6 @@ def test_only_read_is_chosen_on_the_question_and_said_on_the_page(page, wiki, mo
     page.get_by_placeholder("Password").fill("pw")
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_label("Read and change")).to_be_checked()
-    page.screenshot(path=str(SCREENSHOT_DIR / "oauth-may.png"))
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.get_by_label("Only read").check()
@@ -127,12 +125,10 @@ def test_only_read_is_chosen_on_the_question_and_said_on_the_page(page, wiki, mo
     row = page.locator(".assistant-connections tbody tr")
     expect(row.locator(".assistant-may")).to_have_text("Only read")
     expect(row.locator(".assistant-change > summary")).to_have_text("Change…")
-    page.screenshot(path=str(SCREENSHOT_DIR / "assistant-may.png"))
     assert page.csp_violations == []
 
 
 def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
-    from tests.e2e.conftest import SCREENSHOT_DIR
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev, ops"}})
     wiki.write(layout.own("alice", "diary"), "# Diary\n\nwombatquill\n")
@@ -148,7 +144,6 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
         expect(page.get_by_label(place)).to_be_checked()
     page.get_by_label("Your private pages, notes and tasks").uncheck()
     page.get_by_label("The space ops").uncheck()
-    page.screenshot(path=str(SCREENSHOT_DIR / "oauth-sees.png"), full_page=True)
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.get_by_label("Password").fill("pw")
@@ -166,7 +161,6 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto("/assistant")
     expect(page.locator(".assistant-sees")).to_have_text("Sees only: the spaces Wiki, dev")
-    page.locator(".assistant-connections").screenshot(path=str(SCREENSHOT_DIR / "assistant-sees.png"))
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     assert page.csp_violations == []
@@ -185,7 +179,6 @@ def connected(page, address, client_id):
 
 
 def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, wiki, monkeypatch):
-    from tests.e2e.conftest import SCREENSHOT_DIR
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     client_side(page)
@@ -217,7 +210,6 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
-    dialog.screenshot(path=str(SCREENSHOT_DIR / "assistant-change.png"))
     dialog.get_by_role("button", name="Save").click()
     page.wait_for_url(re.compile(r"/assistant\?done=change$"))
     expect(page.get_by_role("status")).to_contain_text("Changed what that assistant may do and see")

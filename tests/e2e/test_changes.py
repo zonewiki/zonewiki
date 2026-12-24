@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from tests import layout, settings
 from tests.conftest import own_tasks_file
-from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of, wait_until
+from tests.e2e.conftest import PHONE, box_of, wait_until
 from tests.e2e.test_layout import horizontal_overflow
 
 
@@ -39,7 +39,6 @@ def test_found_filtered_and_opened(page, wiki):
     # Shut again, and what is set is said beside the button.
     expect(page.get_by_label("Only by an assistant")).to_be_hidden()
     expect(page.locator(".changes-on")).to_have_text("by an assistant")
-    page.screenshot(path=str(SCREENSHOT_DIR / "changes.png"))
     rows.first.get_by_role("link", name="main/trips/rome").click()
     page.wait_for_url("**/diff/main/trips/rome/**")
     expect(page.locator(".diff-view")).to_contain_text("Text of trips/rome.")
@@ -62,7 +61,6 @@ def test_fits_a_phone(new_page, wiki):
     when, what, items = (box_of(row.locator(s)) for s in (".hist-when", ".changes-what", ".changes-items"))
     assert when["x"] + when["width"] <= what["x"] and abs(items["x"] - what["x"]) < 2
     assert items["y"] >= what["y"] + what["height"] - 1
-    pg.screenshot(path=str(SCREENSHOT_DIR / "changes-phone.png"))
     # Open, the filters are one to a line and fit the screen.
     pg.locator(".changes-filter-box summary").click()
     expect(pg.get_by_role("button", name="Show")).to_be_visible()
@@ -80,7 +78,6 @@ def test_undo_one_change_and_an_assistants_run(page, wiki):
     page.goto("/changes")
     rows = page.locator(".changes-row")
     expect(rows.first.locator(".changes-assistant")).to_have_text("through Claude")
-    page.screenshot(path=str(SCREENSHOT_DIR / "changes-undo.png"))
     # The assistant's run together: asked first.
     said = []
     page.once("dialog", lambda d: (said.append(d.message), d.accept()))

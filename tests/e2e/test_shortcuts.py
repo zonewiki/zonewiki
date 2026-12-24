@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, SCREENSHOT_DIR, box_of, filter_field
+from conftest import PHONE, box_of, filter_field
 from tests import settings
 
 PUBLIC = Path(__file__).parents[2] / "public"
@@ -50,7 +50,6 @@ def test_the_whole_cheat_sheet_fits_a_desktop_screen(signed_in, size):
     for scheme in ("light", "dark"):
         page = signed_in(viewport={"width": w, "height": h}, color_scheme=scheme)
         dialog = open_dialog(page)
-        page.screenshot(path=str(SCREENSHOT_DIR / f"shortcuts-{w}x{h}-{scheme}.png"))
         g = geometry(dialog)
         assert g["top"] >= 0 and g["left"] >= 0, g
         assert g["bottom"] <= g["vh"] and g["right"] <= g["vw"], g
@@ -68,7 +67,6 @@ def test_on_a_phone_it_scrolls_inside_the_screen(signed_in):
         assert g["top"] >= 0 and g["bottom"] <= g["vh"], g
         assert g["left"] >= 0 and g["right"] <= g["vw"], g
         assert g["scroll"] > g["client"], g   # more than fits: it scrolls, inside
-        page.screenshot(path=str(SCREENSHOT_DIR / f"shortcuts-phone-{scheme}.png"))
         # Scrolled to its end, the × to close it is still on screen.
         dialog.evaluate("d => d.scrollTo(0, d.scrollHeight)")
         close = dialog.locator(".sc-close")
