@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/atomicfile"
 )
 
 // logsPacks: Pack, Join and a prune run in h's repository, as after any save.
@@ -129,4 +130,60 @@ func TestMendHistoryLogsNotMended(t *testing.T) {
 		t.Errorf("the next start: done %v: %s", done, said)
 	}
 	h.logsPacks("the next start")
+}
+
+// The logs are mended of HEAD and its branch alone, the branch's file synced
+// first and no lock there: a stash's log stays as it is, also where it names
+// a commit standing on a lost one, and nothing is taken out of any where the
+// branch can't be synced or a git may be writing.
+func TestMendHistoryLogsLeftAlone(t *testing.T) {
+	read := func(h *mendHist) string {
+		return string(mendIndexRead(t, h.log())) + string(mendIndexRead(t, h.path("logs/HEAD")))
+	}
+	behind := func() *mendHist { // the branch's file older than its log, a commit between them gone
+		h := mendHistRepo(t, 0, 10)
+		id := h.git("rev-parse", "HEAD~2")
+		h.remove(h.object("HEAD~1"))
+		mendIndexWrite(t, h.ref(), []byte(id+"\n"))
+		h.wrote(h.now)
+		return h
+	}
+
+	h := mendHistRepo(t, 0, 10)
+	for _, rev := range []string{"HEAD", "HEAD~4"} { // the first is in the stash's log alone after the repair
+		h.git("update-ref", "--create-reflog", "-m", "WIP", "refs/stash", rev)
+	}
+	stash, was := h.path("logs/refs/stash"), read(h)
+	b := mendIndexRead(t, stash)
+	h.empty("HEAD~1")
+	if _, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); !done || read(h) == was {
+		t.Errorf("done %v, the logs of HEAD and the branch as they were: %s", done, said)
+	}
+	if !slices.Equal(mendIndexRead(t, stash), b) {
+		t.Error("the stash's log is changed")
+	}
+
+	h = behind()
+	was = read(h)
+	real := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = real })
+	atomicfile.SyncFile = func(f *os.File) error {
+		if f.Name() == h.ref() {
+			return errors.New("the disk refuses")
+		}
+		return nil
+	}
+	if _, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); done || read(h) != was {
+		t.Errorf("the branch not synced: done %v, or the logs changed: %s", done, said)
+	}
+	atomicfile.SyncFile = real
+
+	mendIndexWrite(t, h.path("index.lock"), nil)
+	if _, _, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); read(h) != was {
+		t.Errorf("beside a lock the logs changed: %s", said)
+	}
+	h.remove(h.path("index.lock"))
+	if _, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); !done || read(h) == was {
+		t.Errorf("once all is well: done %v, or the logs as they were: %s", done, said)
+	}
 }
