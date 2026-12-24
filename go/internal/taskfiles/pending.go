@@ -69,6 +69,11 @@ func (s *Store) takesLists(rel string) bool {
 	return after != nil
 }
 
+// takingLists: those of regs that take lists away (takesLists).
+func (s *Store) takingLists(regs []string) []string {
+	return slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
+}
+
 // inListsOf: whether a rel is a task file of a list the pending registries
 // regs take away.
 func (s *Store) inListsOf(regs []string) func(rel string) bool {

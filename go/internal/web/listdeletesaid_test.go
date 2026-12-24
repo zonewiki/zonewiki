@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -70,6 +71,24 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 			if said := strings.Contains(html.UnescapeString(w.Body.String()), refused.Error()); w.Code != http.StatusOK || said != want {
 				t.Errorf("refused=%s: %d, says it %v, want %v", asked, w.Code, said, want)
 			}
+		}
+	}
+}
+
+// A delete that left its list gone and a part of it undone goes back to a
+// view of no list, which has no dialog: the view says it by its code, and no
+// other code's words.
+func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
+	d := newHeldBackWiki(t)
+	r := httptest.NewRequest("POST", "/tasks/delete-list", nil)
+	w := httptest.NewRecorder()
+	listRefused(w, r, taskfiles.ErrListGone, "attic", "delete_to", "")
+	back := w.Header().Get("Location")
+	for at, want := range map[string]bool{back: true, "/tasks?list=attic": false, "/tasks?list=attic&refused=liststays": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
+		got := d.form(at, nil)
+		body := html.UnescapeString(got.Body.String())
+		if said := strings.Contains(body, `id="list-gone-in-part">`+taskfiles.ErrListGone.Error()); said != want || strings.Contains(body, taskfiles.ErrListStays.Error()) {
+			t.Errorf("%s: %d, says it %v, want %v", at, got.Code, said, want)
 		}
 	}
 }

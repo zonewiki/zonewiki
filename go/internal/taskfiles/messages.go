@@ -21,4 +21,8 @@ const msgListStays said.Message = "Its tasks are in the list they go to, but the
 // msgListPartly: a list's delete across stores of which a part landed and
 // the one its tasks go in, or one after it, didn't (ErrListPartly): deleted
 // again, it is refused until the start, or an admin, settled that.
-const msgListPartly said.Message = "The list isn't deleted yet: only a part of the change is made. Zonewiki finishes it when it next starts (or an admin does, where the lists changed meanwhile). Don't delete the list again or add tasks to it."
+const msgListPartly said.Message = "The list isn't deleted yet: only a part of the change is made. Zonewiki finishes it when it next starts (or an admin does, where something changed meanwhile). Don't delete the list again or add tasks to it."
+
+// msgListGone: a list's delete across stores whose registry landed and a
+// later part didn't (ErrListGone): there is no list to delete again.
+const msgListGone said.Message = "The list is gone, but a part of the change isn't made yet: Zonewiki finishes it when it next starts (or an admin does, where something changed meanwhile)."

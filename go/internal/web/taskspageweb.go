@@ -167,6 +167,9 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 		Mine: c.mine, Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
+	if code := q.Get("refused"); c.missing != "" && code == listGoneCode {
+		v.GoneInPart = landingRefusedSaid(code)
+	}
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
 	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
 	sv.newListDialog(rq, q, v, c.list)
@@ -224,6 +227,7 @@ type tasksPageView struct {
 	RenameName, RenameError         string
 	RenameMerge                     string // a name in use: the yes to merging into it the form sends (tagRenameAsk)
 	RenamedInPart                   string // a rename of the tag made in some spaces only, said (renamed=, pages.TagRenamedInPartSaid)
+	GoneInPart                      string // a delete of the list Missing names made in part, said (refused=, listGoneCode)
 	ListRenameName, ListRenameError string
 	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
 	DeleteTo                        string // the list Delete… came back with (its tasks to go there)

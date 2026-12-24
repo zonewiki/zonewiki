@@ -267,6 +267,9 @@ type taskLanding struct {
 	// leaves: by rel, the ids of the tasks it held that go to another file
 	// (seeLive).
 	leaves map[string][]string
+	// takes: the registries landing with it that take a list away
+	// (takesLists), as they were pending before it landed.
+	takes []string
 }
 
 // into: the rel whose last text holds the task id, where exactly one does.
@@ -733,7 +736,7 @@ func sameTasks(raw []byte, text string) bool {
 // store is never left there uncommitted; a registry still pending was
 // not written, and is made by no refused write (written). A landing across stores made in
 // part (madeInPart) answers saved where every gain is in place, else
-// ErrChanged, ErrListStays or ErrListPartly (madeInPartAnswer).
+// ErrChanged, ErrListStays, ErrListPartly or ErrListGone (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -753,6 +756,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	if len(tl.writes) == 0 && len(rels)+len(regWrites) == 0 {
 		return "", nil
 	}
+	tl.takes = s.takingLists(regs)
 	writes, expect := tl.with(carried, carriedExpect)
 	d, err := s.landBack(tl, user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
 		Writes: s.withRegistries(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
@@ -848,15 +852,22 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // to be, so it isn't saved either: a whole move, or one whole as far as
 // the lists taken away go (inListsOf; a closed task's refile elsewhere
 // isn't done), is then ErrListStays (a list to be deleted is still there,
-// its tasks gone from it).
+// its tasks gone from it), but ErrChanged where the sequence closed
+// itself (closeGivenBack: an empty list's, its registry changed by hand):
+// the start has nothing to do, and trying again works. Where the list is
+// gone already and the rest isn't whole, it is ErrListGone.
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
-	taking := slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
+	taking := s.takingLists(regs)
 	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
 	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, tl.in, left)
 	}
 	whole := s.movedWhole(tl, d, nil)
 	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
+		if !s.leftOpen(tl, regs) {
+			oplog.Logf("%s: not made, its lists changed meanwhile: %v", message, err)
+			return "", ErrChanged
+		}
 		oplog.Logf("%s: made but for its lists, answered not saved: %v", message, err)
 		return "", ErrListStays
 	}
@@ -868,6 +879,9 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 		return string(d.Version), nil
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+	if len(tl.takes) > 0 && len(taking) == 0 {
+		return "", ErrListGone
+	}
 	if len(taking) > 0 && s.sequenceLeft(tl, err) {
 		return "", ErrListPartly
 	}
@@ -882,8 +896,15 @@ func (s *Store) sequenceLeft(tl *taskLanding, err error) bool {
 	if errors.Is(err, storage.ErrTakeBack) {
 		return false
 	}
+	return s.leftOpen(tl, nil)
+}
+
+// leftOpen: an open move has a task file of tl's, or one of regs, out of
+// place (openLosses).
+func (s *Store) leftOpen(tl *taskLanding, regs []string) bool {
 	open, err := s.openLosses()
-	return err == nil && slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] })
+	return err == nil && (slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] }) ||
+		slices.ContainsFunc(regs, func(rel string) bool { return open[rel] }))
 }
 
 // openLosses: the rels of the files of the open moves' parts not in

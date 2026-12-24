@@ -21,16 +21,27 @@ import (
 // The delete's answer.
 func partDelete(t *testing.T, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
 	t.Helper()
+	return partDeleteOf(t, map[string]string{"Sow": list, "Weed": list, "Dig": "garden/beds", "Old": "later"}, list, to, hit, do)
+}
+
+// partDeleteOf: partDelete with the tasks titled on the lists they name, Old
+// the closed one due to its archive.
+func partDeleteOf(t *testing.T, titled map[string]string, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
+	t.Helper()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	cn, ids = taskMoveWiki(t), map[string]string{}
 	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
-		for title, l := range map[string]string{"Sow": list, "Weed": list, "Dig": "garden/beds", "Old": "later"} {
+		for title, l := range titled {
 			ids[title] = newTestTask(t, ph, cn, "alice", title, false, "list", l).ID
 		}
 	})
 	partComplete(t, cn, ids["Old"], true)
-	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "closed.json")
+	owner, name := taskmodel.SharedOwner(), titled["Old"]
+	if in, ok := strings.CutPrefix(name, "garden/"); ok {
+		owner, name = taskmodel.SpaceOwner("garden"), in
+	}
+	closed := cn.TaskFiles.PathIn(owner, name, "closed.json")
 	tasks, err := cn.TaskFiles.ReadStrict(closed)
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("closed: %v %v", tasks, err)
@@ -205,7 +216,7 @@ func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn, ids, err := partDelete(t, "board", "garden/beds", c.hit, c.do)
-			if err == nil || !strings.HasPrefix(err.Error(), c.said) {
+			if err == nil || !strings.HasPrefix(err.Error(), c.said) || c.said == partly && !strings.Contains(err.Error(), "(or an admin does, where something changed meanwhile)") {
 				t.Errorf("answered %v, want %q", err, c.said)
 			}
 			partListed(t, cn, "answered", "board")
@@ -227,5 +238,62 @@ func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
 				t.Error("after the start the list is there still")
 			}
 		})
+	}
+}
+
+// A delete whose list is gone, its tasks moved, when a later part fails or
+// is refused: the answer says that, not to try again, which finds no list.
+// The start finishes it, but where a file was changed meanwhile.
+func TestADeleteLeftAfterItsListIsGoneSaysSo(t *testing.T) {
+	const hit = "main/_tasks/lists/later/closed.json"
+	changed := func(cn *Tasks) error {
+		path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "closed.json")
+		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
+	}
+	for name, c := range map[string]struct {
+		do       func(cn *Tasks) error
+		finished bool
+	}{"failed": {func(*Tasks) error { return errPartFull }, true}, "changed": {changed, false}} {
+		t.Run(name, func(t *testing.T) {
+			cn, ids, err := partDelete(t, "board", "garden/beds", hit, c.do)
+			if err == nil || !strings.HasPrefix(err.Error(), "The list is gone, but a part of the change isn't made yet: ") {
+				t.Errorf("answered %v", err)
+			}
+			if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
+				t.Error("the list is there")
+			}
+			if x := openByID(cn, "alice")[ids["Sow"]]; x == nil || x.List != "beds" {
+				t.Errorf("Sow is %+v, want it on beds", x)
+			}
+			if err := cn.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if seqs, err := cn.OpenSequences(); err != nil || (len(seqs) == 0) != c.finished {
+				t.Errorf("after the start open: %+v %v, want finished %v", seqs, err, c.finished)
+			}
+		})
+	}
+}
+
+// An empty list whose registry is changed by hand between the parts of its
+// delete: nothing of it is left to the start, so the answer is to try again,
+// and that deletes it.
+func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
+	cn, _, err := partDeleteOf(t, map[string]string{"Dig": "garden/beds", "Old": "garden/beds"}, "board", "garden/beds", "main/_tasks/lists.json", func(cn *Tasks) error {
+		path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
+		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
+	})
+	if !errors.Is(err, ErrListsChanged) {
+		t.Errorf("answered %v, want %v", err, ErrListsChanged)
+	}
+	partListed(t, cn, "answered", "board")
+	if seqs, err := cn.OpenSequences(); err != nil || len(seqs) != 0 {
+		t.Errorf("open: %+v %v", seqs, err)
+	}
+	if err := partDeleteAgain(cn, "board", "garden/beds"); err != nil {
+		t.Errorf("tried again: %v", err)
+	}
+	if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
+		t.Error("tried again, the list is there still")
 	}
 }

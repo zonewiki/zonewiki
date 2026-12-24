@@ -184,7 +184,11 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // (landingRefusedSaid), which names no space.
 var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole,
 	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread,
-	"listschanged": tasks.ErrListsChanged, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly}
+	"listschanged": tasks.ErrListsChanged, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
+
+// listGoneCode: the code of ErrListGone, said on the view of a list that
+// isn't there (tasksPageViewOf), as a list gone has no dialog.
+const listGoneCode = "listgone"
 
 // landingRefusedCode: err's code in landingRefusals; "" for any other.
 func landingRefusedCode(err error) string {

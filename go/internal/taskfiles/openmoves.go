@@ -338,6 +338,10 @@ var ErrListStays = refusal.RefuseAs(refusal.RefusedConflict, msgListStays)
 // its sequence open.
 var ErrListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
 
+// ErrListGone: madeInPartAnswer's for a list's delete that isn't whole,
+// the list gone from its registry already.
+var ErrListGone = refusal.RefuseAs(refusal.RefusedConflict, msgListGone)
+
 // untold: the refusal a write gets where the open moves can't be told
 // (err, from moving), as what they hide can't be: err itself where it is
 // one (OpenMoves', in words: an intent can't be read, or the sequences
