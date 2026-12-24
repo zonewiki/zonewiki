@@ -9,8 +9,8 @@
     <p class="login-error">{{.}}</p>
     {{- else}}
     <p class="welcome-note">This wiki has no users yet. Choose your user name and a password: you are its first user and its admin, and can invite others. From then on, only who signs in gets in.</p>
-    <input type="text" name="username" placeholder="User name" value="{{.Username}}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required>
-    <input type="password" name="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" autofocus required>
+    <input type="text" name="username" placeholder="User name" value="{{.Username}}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"{{if not .Username}} autofocus{{end}} required>
+    <input type="password" name="password" placeholder="Password (at least 8 characters)" autocomplete="new-password"{{if .Username}} autofocus{{end}} required>
     <input type="password" name="again" placeholder="Again" autocomplete="new-password" required>
     {{- with .Error}}
     <p class="login-error">{{.}}</p>

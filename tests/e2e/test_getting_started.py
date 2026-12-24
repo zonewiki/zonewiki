@@ -45,3 +45,21 @@ def test_on_a_phone_it_fits(new_page, wiki):
     expect(pg.locator(".getting-started")).to_be_visible()
     pg.get_by_text("Markdown in a minute").click()
     assert pg.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+
+
+def test_the_buttons_hold_their_words(page, wiki):
+    """Each step's label wraps inside its button, whatever the width."""
+    wiki.write("main/index", "# Home\n\n")
+    wiki.git("commit", "-qam", "Create index")
+    page.goto("/page/main/index")
+    buttons = page.locator(".getting-started-steps .btn")
+    expect(buttons.first).to_be_visible()
+    for width in (1280, 800, 600, 390, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        over = buttons.evaluate_all("""els => els.filter(b => {
+            const words = document.createRange();
+            words.selectNodeContents(b);
+            const w = words.getBoundingClientRect(), box = b.getBoundingClientRect();
+            return w.left < box.left || w.right > box.right || w.top < box.top || w.bottom > box.bottom;
+        }).map(b => b.textContent)""")
+        assert over == [], width

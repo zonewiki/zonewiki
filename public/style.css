@@ -1582,7 +1582,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .getting-started-steps form { margin: 0; }
 .getting-started-steps .btn {
   display: flex; align-items: center; justify-content: center; width: 100%; min-height: 2.4rem;
-  box-sizing: border-box; text-align: center;
+  box-sizing: border-box; text-align: center; white-space: normal;
 }
 .getting-started a:not(.btn) { color: var(--link); }
 .getting-started-steps span { font-size: var(--text-s); color: var(--muted); }

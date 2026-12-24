@@ -111,6 +111,15 @@ class TestSettingTheLogin:
         assert config(fresh) == ""
         assert client.get("/page/main/plans", headers=HOST).headers["Location"] == "/setup"
 
+    def test_the_cursor_starts_where_the_first_word_is_typed(self, client, fresh):
+        """In the user name while it is empty, in the password once a
+        refused form brings the name back."""
+        def focused(body):
+            return re.findall(r'<input [^>]*name="(\w+)"[^>]* autofocus', body)
+        assert focused(client.get("/setup", headers=HOST).get_data(as_text=True)) == ["username"]
+        refused = client.post("/setup", data={**FORM, "again": "another horse"}, headers=HOST).get_data(as_text=True)
+        assert 'value="alice"' in refused and focused(refused) == ["password"]
+
     def test_with_a_name_the_first_user_an_admin(self, client, fresh):
         resp = client.post("/setup", data={**FORM, "username": " Alice "}, headers=HOST)
         assert resp.status_code == 303
