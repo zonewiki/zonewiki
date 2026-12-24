@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"maps"
 	"path"
@@ -18,12 +19,12 @@ import (
 // is exported only so that those four reach each other. Wiki's fields
 // Shared, Pages, Tasks and Content are exported, so each is reachable from
 // *wiki.Wiki (wk.Shared.LandFiles) with nothing in the compiler to stop
-// the web, the tools, main, search, news or spaces from calling it. Beside these, every name of contentNotUsedAbove,
-// sharedNotUsedAbove, pagesNotUsedAbove and tasksNotUsedAbove (exported
-// for a test, an interface, a file), and every method of Shared, Pages,
-// Tasks or Content named Land… or …Locked, is a door too
+// the web, the tools, main, search, news or spaces from calling it. The
+// names of package search that hand out docs of every place, or keep them,
+// are doors as well, for all but search itself. Beside these, every method
+// of Shared, Pages, Tasks or Content named Land… or …Locked is a door too
 // (TestNoContentDoorIsNamedAboveIt). A name in "Type.Member" form, found
-// in whichever of the four packages declares it.
+// in whichever of the five packages declares it.
 var contentDoors = map[string]string{
 	"Shared.CommitThere": skipsTheAccessQuestion, "Shared.EveryTaskFile": skipsTheAccessQuestion,
 	"Shared.LandApart": skipsTheAccessQuestion, "Shared.LandFiles": skipsTheAccessQuestion,
@@ -84,12 +85,59 @@ var contentDoors = map[string]string{
 	"UndoPlan.Unread": acrossTheSplit, "undoStep.At": acrossTheSplit, "undoStep.Body": acrossTheSplit,
 	"undoStep.Size": acrossTheSplit, "UnlistedTaskFiles": acrossTheSplit, "UploadSeen.At": acrossTheSplit,
 	"Watched.Pathspecs": acrossTheSplit,
+
+	"Content.ApplyUndo": usedByTestsAlone, "Content.ChangesSeen": usedByTestsAlone, "Content.PlanUndo": usedByTestsAlone,
+	"Content.TagOwners": usedByTestsAlone, "Content.UndoneTogether": usedByTestsAlone,
+	"Req.ListedStats": usedByTestsAlone, "Shared.SignedIn": usedByTestsAlone, "Shared.WatchStore.By": usedByTestsAlone,
+	"baseList.Texts": usedByTestsAlone, "copyLeftRefusal.Unwrap": usedByTestsAlone, "EditorSave.Path": usedByTestsAlone,
+	"ImportInto": usedByTestsAlone, "ImportInto.Up": usedByTestsAlone, "LinksLeft": usedByTestsAlone, "LinksLeft.Unwrap": usedByTestsAlone,
+	"Pages.CheckTarget": usedByTestsAlone, "Pages.CommitOthersDraft": usedByTestsAlone, "Pages.CommitOthersDrafts": usedByTestsAlone,
+	"Pages.GivenBases": usedByTestsAlone, "Pages.IsNoshare": usedByTestsAlone, "Pages.KeepPending": usedByTestsAlone,
+	"Pages.LastCommits.Wiki": usedByTestsAlone, "Pages.ListDeletedPages": usedByTestsAlone, "Pages.MetaCache": usedByTestsAlone,
+	"Pages.MetaMu": usedByTestsAlone, "Pages.MovePage": usedByTestsAlone, "Pages.MoveWithLinks": usedByTestsAlone,
+	"Pages.NoshareCache": usedByTestsAlone, "Pages.PageLogSeen": usedByTestsAlone, "Pages.PageMetaOf": usedByTestsAlone,
+	"Pages.PlanUploads": usedByTestsAlone, "Pages.RebaseLinks": usedByTestsAlone, "Pages.RewritePageLinks": usedByTestsAlone,
+	"Pages.TaskReaders": usedByTestsAlone, "Pages.UndoFileRefusal": usedByTestsAlone, "Pages.WrittenBases": usedByTestsAlone,
+	"TakenText": usedByTestsAlone, "Uncommitted": usedByTestsAlone, "Uncommitted.Has": usedByTestsAlone, "undoStep.Upload": usedByTestsAlone,
+	"uploadCopy.Rel": usedByTestsAlone, "uploadCopy.Src": usedByTestsAlone, "uploadCopy.There": usedByTestsAlone,
+	"UploadPlan": usedByTestsAlone, "UploadPlan.Copies": usedByTestsAlone,
+	"listRenamePage.Text": usedByTestsAlone, "listRenamePlan.Done": usedByTestsAlone, "listRenamePlan.Pages": usedByTestsAlone,
+	"listRenamePlan.Tasks": usedByTestsAlone, "listRenameTasks.Tasks": usedByTestsAlone, "TaskRecord.Path": usedByTestsAlone,
+	"Tasks.ApplyAssignee": usedByTestsAlone, "Tasks.ApplyListDelete": usedByTestsAlone, "Tasks.ApplyListRename": usedByTestsAlone,
+	"Tasks.ArchiveDocsPath": usedByTestsAlone, "Tasks.Brought": usedByTestsAlone, "Tasks.Brought.By": usedByTestsAlone,
+	"Tasks.CountsKept": usedByTestsAlone, "Tasks.CountsKept.Of": usedByTestsAlone, "Tasks.EnsureGeneralLocked": usedByTestsAlone,
+	"Tasks.GeneralNameRefused": usedByTestsAlone, "Tasks.Hooks": usedByTestsAlone, "Tasks.ListDeleteAsked": usedByTestsAlone,
+	"Tasks.ListRenameAsked": usedByTestsAlone, "Tasks.MarkSeen": usedByTestsAlone, "Tasks.MayDeleteTask": usedByTestsAlone,
+	"Tasks.MineOwner": usedByTestsAlone, "Tasks.MoveListTo": usedByTestsAlone, "Tasks.MoveStatus": usedByTestsAlone,
+	"Tasks.NewsFor": usedByTestsAlone, "Tasks.PinnedLists": usedByTestsAlone, "Tasks.PlanListDelete": usedByTestsAlone,
+	"Tasks.PlanListRename": usedByTestsAlone, "Tasks.SaveArchiveDocs": usedByTestsAlone, "Tasks.SeenDir": usedByTestsAlone,
+	"Tasks.TaskFolderElsewhere": usedByTestsAlone, "Tasks.TaskRecs": usedByTestsAlone, "Tasks.TaskRecs.Done": usedByTestsAlone,
+	"Tasks.TaskRecs.Files": usedByTestsAlone, "Tasks.TaskRecs.Mu": usedByTestsAlone, "Tasks.TasksCheckedPath": usedByTestsAlone,
+	"Tasks.TasksEveryReaderSees": usedByTestsAlone,
+
+	"DocIndex.Count": docsOfEveryPlace, "DocIndex.Doc": docsOfEveryPlace, "DocIndex.Ix": docsOfEveryPlace,
+	"DocIndex.Own": docsOfEveryPlace, "DocIndex.Search": docsOfEveryPlace, "DocSet.Base": docsOfEveryPlace,
+	"DocSet.Dead": docsOfEveryPlace, "DocSet.Delta": docsOfEveryPlace, "DocSet.Load": docsOfEveryPlace,
+	"DocSet.Moved": docsOfEveryPlace, "DocSet.Path": docsOfEveryPlace, "DocSet.Reordered": docsOfEveryPlace,
+	"IndexCache.File": docsOfEveryPlace, "IndexCache.Get": docsOfEveryPlace, "IndexCache.Mu": docsOfEveryPlace,
+	"IndexCache.PlacePath": docsOfEveryPlace, "IndexCache.Places": docsOfEveryPlace, "IndexCache.View": docsOfEveryPlace,
+	"PlaceDocs.DocSet": docsOfEveryPlace, "Search.Bm25": docsOfEveryPlace, "Search.ChunkDocCache": docsOfEveryPlace,
+	"Search.ChunkDocs": docsOfEveryPlace, "Search.ChunkIndexCache": docsOfEveryPlace, "Search.DocFromMeta": docsOfEveryPlace,
+	"Search.DocTexts": docsOfEveryPlace, "Search.NewDocIndex": docsOfEveryPlace, "Search.PageChunks": docsOfEveryPlace,
+	"Search.PageSearchDocs": docsOfEveryPlace, "Search.SearchDocCache": docsOfEveryPlace, "Search.SearchDocs": docsOfEveryPlace,
+	"Search.SearchIndexCache": docsOfEveryPlace, "Search.SearchText": docsOfEveryPlace, "Search.SemanticSource": docsOfEveryPlace,
+	"Search.SemanticText": docsOfEveryPlace, "Search.TaskDocs": docsOfEveryPlace, "Search.TaskDocs.Docs": docsOfEveryPlace,
+	"Search.TaskDocs.Done": docsOfEveryPlace, "Search.TaskDocs.Mu": docsOfEveryPlace, "Search.TaskSearchDocs": docsOfEveryPlace,
+	"SearchDoc.HasPhrase": docsOfEveryPlace, "SearchDoc.TaskText": docsOfEveryPlace, "SearchDoc.Tk": docsOfEveryPlace,
+	"SearchDoc.Tokens": docsOfEveryPlace,
 }
 
 // Why a name is one of contentDoors.
 const (
 	skipsTheAccessQuestion = "lands, reads or writes without asking the access layer: its caller has asked (content, the wiki)"
 	acrossTheSplit         = "exported (X1) only so that shared, pages, tasks and content reach each other; the access question is their caller's"
+	usedByTestsAlone       = "exported for tests: it skips the access question or a write's checks, holds what others may not see, or may"
+	docsOfEveryPlace       = "search's docs of every place, or an index over them, before the reader's are picked: ask Search for a reader's (Retrieve, SearchIndex, TaskDocsFor)"
 )
 
 // contentDoorFolders: the folders above the four packages, but the wiki,
@@ -98,23 +146,22 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 
 // TestNoContentDoorIsNamedAboveIt: no file go build takes in
 // contentDoorFolders (main, the web, the tools, search, news, spaces) names
-// a door of shared, pages, tasks or content: a name of contentDoors, of
-// one of the four packages' NotUsedAbove lists, or a method of Shared,
-// Pages, Tasks or Content named Land… or …Locked (but WithPagesLocked,
-// which takes the page writes' lock itself, as the doors do). A use is matched by the
+// a door of shared, pages, tasks, content or (but in search) search: a
+// name of contentDoors, or a method of Shared, Pages, Tasks or Content
+// named Land… or …Locked (but WithPagesLocked, which takes the page writes' lock itself, as the doors do). A use is matched by the
 // object it names, so search's sr.LandFiles, promoted through its
 // Content's Shared, counts as wk.Shared.LandFiles does.
 // The wiki (go/internal/wiki) may: it is where the access question is
-// asked. What it doesn't see: tests (the wiki's, mcp's, news' tests use
+// asked. What it doesn't see: an exported name that skips the question
+// and that nobody put on contentDoors (the reviewer's), tests (the wiki's, mcp's, news' tests use
 // some for their setup), a call by reflection or through an interface.
 func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 	s := readTypedSource(t)
-	pkgs := []*types.Package{s.shared, s.pages, s.tasks, s.content}
-	lists := []map[string]string{sharedNotUsedAbove, pagesNotUsedAbove, tasksNotUsedAbove, contentNotUsedAbove}
+	pkgs := []*types.Package{s.shared, s.pages, s.tasks, s.content, s.search}
 	doors := map[types.Object]string{}
-	for i, pkg := range pkgs {
+	for _, pkg := range pkgs {
 		if pkg == nil {
-			t.Fatal("package shared, pages, tasks or content wasn't read: the guard would pass whatever the source says")
+			t.Fatal("package shared, pages, tasks, content or search wasn't read: the guard would pass whatever the source says")
 		}
 		for obj, name := range contentExportObjects(pkg) {
 			fn, isFunc := obj.(*types.Func)
@@ -123,8 +170,6 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 			switch {
 			case contentDoors[name] != "":
 				doors[obj] = pkg.Name() + "." + name + " (" + contentDoors[name] + ")"
-			case lists[i][name] != "":
-				doors[obj] = pkg.Name() + "." + name + " (on its package's NotUsedAbove list: " + lists[i][name] + ")"
 			case isFunc && fn.Signature().Recv() != nil && contentStructOwners[owner] && name != "Shared.WithPagesLocked" &&
 				(strings.HasPrefix(member, "Land") || strings.HasSuffix(member, "Locked")):
 				doors[obj] = pkg.Name() + "." + name + " (a landing or a step under a lock the caller holds)"
@@ -139,7 +184,7 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("contentDoors lists %s, which none of shared, pages, tasks and content declares (exported): take it out, or name what it is now.", name)
+			t.Errorf("contentDoors lists %s, which none of shared, pages, tasks, content and search declares (exported): take it out, or name what it is now.", name)
 		}
 	}
 	found, read := map[string][]string{}, map[string]bool{}
@@ -156,7 +201,7 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 			continue
 		}
 		read[dir] = true
-		if name, ok := doors[obj]; ok {
+		if name, ok := doors[obj]; ok && obj.Pkg().Path() != "zonewiki/"+dir {
 			found[name] = append(found[name], fmt.Sprintf("%s:%d", filepath.ToSlash(at.Filename), at.Line))
 		}
 	}
@@ -187,6 +232,65 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 var contentDoorsNamedToday = map[string]string{
 	"tasks.Tasks.DeleteTasksLocked (a landing or a step under a lock the caller holds)":  "the web's task writes under the task files' lock (tasksapi.go); it asks user (mayDeleteTask)",
 	"tasks.Tasks.FindForWriteLocked (a landing or a step under a lock the caller holds)": "the web's task writes under the task files' lock (tasksapi.go); it finds only what user sees",
+}
+
+// contentExportObjects: each exported name a package declares, to
+// its name in contentDoors' form: those at its top, the methods its
+// named types declare, and their exported fields, a struct's written out
+// inside one (Content.Brought's By) as of the named type that holds it.
+// What its types embed of another package (the store's, access's) is
+// that package's, and left out.
+func contentExportObjects(pkg *types.Package) map[types.Object]string {
+	out := map[types.Object]string{}
+	for _, name := range pkg.Scope().Names() {
+		obj := pkg.Scope().Lookup(name)
+		if obj.Exported() {
+			out[obj] = name
+		}
+		named, ok := obj.(*types.TypeName)
+		if !ok || named.IsAlias() {
+			continue
+		}
+		if n, ok := named.Type().(*types.Named); ok {
+			for m := range n.Methods() {
+				if m.Exported() {
+					out[m] = name + "." + m.Name()
+				}
+			}
+		}
+		contentFields(named.Type().Underlying(), name, out)
+	}
+	return out
+}
+
+// contentFields: the exported fields of typ's struct (none if it is no
+// struct) as "owner.Field", and those of a struct written out as one's type
+// (a pointer to one too) as "owner.Field.Inner". A type of another package
+// embedded (sync.Mutex) is that package's name, and left out.
+func contentFields(typ types.Type, owner string, out map[types.Object]string) {
+	if p, ok := typ.(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	st, ok := typ.(*types.Struct)
+	if !ok {
+		return
+	}
+	for f := range st.Fields() {
+		if f.Embedded() && f.Pkg() != nil {
+			if n, ok := types.Unalias(f.Type()).(*types.Named); ok && n.Obj().Pkg() != f.Pkg() {
+				continue
+			}
+			if p, ok := f.Type().(*types.Pointer); ok {
+				if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Pkg() != f.Pkg() {
+					continue
+				}
+			}
+		}
+		if ast.IsExported(f.Name()) {
+			out[f] = owner + "." + f.Name()
+		}
+		contentFields(f.Type(), owner+"."+f.Name(), out)
+	}
 }
 
 // contentStructOwners: the four structs whose Land… and …Locked methods

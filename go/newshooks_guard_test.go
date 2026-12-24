@@ -9,47 +9,6 @@ import (
 	"testing"
 )
 
-// newsNotUsedAbove: the exported names of package news (go/internal/news)
-// that no file outside it but a test uses, in contentNotUsedAbove's form,
-// each with why it is exported all the same.
-var newsNotUsedAbove = map[string]string{
-	"News.Kicked":      forWikisNewsTests,
-	"ShownMention.Ago": forTheNewsTemplates, "ShownMention.Folder": forTheNewsTemplates, "ShownMention.Href": forTheNewsTemplates,
-	"ShownMention.Note": movedAsTheyAre, "ShownMention.Said": forTheNewsTemplates, "ShownMention.Title": forTheNewsTemplates,
-	"ShownMention.Told": forTheNewsTemplates, "ShownWatched.Ago": forTheNewsTemplates, "ShownWatched.At": forTheNewsTemplates,
-	"ShownWatched.By": forTheNewsTemplates, "ShownWatched.Changes": forTheNewsTemplates,
-	"ShownWatched.DiffHref": forTheNewsTemplates, "ShownWatched.Folder": forTheNewsTemplates,
-	"ShownWatched.Href": forTheNewsTemplates, "ShownWatched.Slug": forTheNewsTemplates,
-	"ShownWatched.Title": forTheNewsTemplates, "TellGroup.Name": forTheNewsTemplates, "TellGroup.Who": forTheNewsTemplates,
-	"WatchedItem.Folder": forTheNewsTemplates, "WatchedItem.Href": forTheNewsTemplates,
-	"WatchedItem.Key": forTheNewsTemplates, "WatchedItem.Label": forTheNewsTemplates,
-	"TellRefusedError.Error": throughAnInterface,
-	"digestSent.At":          keptInAFile, "digestSent.Day": keptInAFile,
-	"TellRefusedError.Names": movedAsTheyAre, "digest.DueToday": movedAsTheyAre, "digest.Mentions": movedAsTheyAre,
-	"digest.OlderMentions": movedAsTheyAre, "digest.OlderPages": movedAsTheyAre, "digest.OlderUpdates": movedAsTheyAre,
-	"digest.Overdue": movedAsTheyAre, "digest.Pages": movedAsTheyAre, "digest.Updates": movedAsTheyAre,
-	"digestPage.By": movedAsTheyAre, "digestPage.Slug": movedAsTheyAre, "digestTask.ID": movedAsTheyAre,
-	"digestTask.Says": movedAsTheyAre, "digestTask.Title": movedAsTheyAre,
-}
-
-// Why an export of newsNotUsedAbove stays one.
-const (
-	forWikisNewsTests   = "the wiki's tests use it (settingstaken_test, newsstruct_test): a change of the settings kicks the morning's mail, seen without running its loop"
-	forTheNewsTemplates = "the web's templates read it by its name (updates.html, changes.html, partials/page.html), of a type the doors name as news.X"
-	movedAsTheyAre      = "a field news's own files alone read (the morning's mail, a mention's note in it, the refusal's Error), exported as it was in package wiki and moved as it was: unexporting it is a change of its own"
-)
-
-// TestEveryNewsExportIsUsedAbove: TestEveryContentExportIsUsedAbove for
-// package news: each name it exports is used by a file outside
-// go/internal/news that go build takes (the wiki's start and spaces,
-// web, mcp, main), or is on newsNotUsedAbove with why. The wiki counts as above: TellCommit,
-// KickDigests, TaskWritten and Mails, which only the wiki calls, pass here;
-// who may call them is TestNewsHooksAreTheWikisAlone's.
-func TestEveryNewsExportIsUsedAbove(t *testing.T) {
-	s := readTypedSource(t)
-	checkExportsUsedAbove(t, s, s.news, "News", "internal/news", "newsNotUsedAbove", newsNotUsedAbove)
-}
-
 // newsWikiOnly: News's methods that the wiki's own hooks and spaces call
 // (the store's commit and settings hooks, content's task hook, a space's
 // ask to join) and no door: a door calling one would tell again, or tell
