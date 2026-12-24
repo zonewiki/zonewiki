@@ -139,7 +139,7 @@ compose() {
   if [[ $status -ne 0 && $provider != *podman-compose* ]] && podman_socket_down; then
     local user=" --user"
     [[ "$(id -u)" -ne 0 ]] || user=""
-    echo "Podman's socket doesn't answer, and Compose needs it: start it (systemctl$user start podman.socket) or install podman-compose, which needs none." >&2
+    echo "Podman's socket doesn't answer, and Compose needs it: start it (systemctl$user start podman.socket) or install podman-compose and set PODMAN_COMPOSE_PROVIDER=podman-compose." >&2
   fi
   return "$status"
 }

@@ -1640,7 +1640,9 @@ def test_a_compose_without_podmans_socket_says_the_way_out(beside_compose, tmp_p
         assert "failed to connect to the docker API" in r.stderr, (args, r.stderr)
         hint = [l for l in r.stderr.splitlines() if "podman.socket" in l]
         assert len(hint) == said, (args, r.stderr)
-        assert all("start podman.socket" in l and "install podman-compose" in l for l in hint), hint
+        # Podman takes docker-compose where both are there, unless told.
+        assert all("start podman.socket" in l and "install podman-compose and set "
+                   "PODMAN_COMPOSE_PROVIDER=podman-compose" in l for l in hint), hint
 
 
 @pytest.mark.parametrize("uid, start", [("1000", "(systemctl --user start podman.socket)"),
