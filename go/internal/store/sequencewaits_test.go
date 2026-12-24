@@ -357,11 +357,11 @@ func sequenceWaitsLeftIntent(t *testing.T, st *Store, why string) {
 }
 
 // A refusal for a left loss names the old copy it would move and tells
-// a loss left behind a gain that didn't land whole (its copy may be the
-// only one) from one left as changed.
+// a loss left behind a gain that didn't land whole or is gone (its copy may
+// be the only one) from one left as changed.
 func TestSequenceWaitsLeftNamesItsCopy(t *testing.T) {
-	for why, notWhole := range map[string]bool{"": false, whyGainFailed: true} {
-		t.Run(fmt.Sprint(notWhole), func(t *testing.T) {
+	for why, notWhole := range map[string]bool{"": false, whyGainFailed: true, `a file it put in the store "dev" is gone: the old copy stays`: true} {
+		t.Run(fmt.Sprintf("%t %s", notWhole, why), func(t *testing.T) {
 			st, _, _, _ := routedStore(t)
 			sequenceWaitsLeftIntent(t, st, why)
 			l, seq := sequenceWaitsMove(t, st, "index", "again")

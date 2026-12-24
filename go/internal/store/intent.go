@@ -465,11 +465,12 @@ type openLoss struct {
 
 // refusal: the refusal, nothing written, of a change that would take
 // files of o's elsewhere: a storage.LeftCopyError naming rel, the old
-// copy it would take, where o is left; storage.ErrSequencePending where
-// the next start lands it.
+// copy it would take, where o is left, NotWhole but where that copy was
+// changed (no why noted): it may be the only one;
+// storage.ErrSequencePending where the next start lands it.
 func (o openLoss) refusal(rel string) error {
 	if o.left {
-		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, &storage.LeftCopyError{Rel: rel, NotWhole: o.why == whyGainFailed})
+		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, &storage.LeftCopyError{Rel: rel, NotWhole: o.why != ""})
 	}
 	return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequencePending)
 }
@@ -624,14 +625,16 @@ var errLogged = errors.New("logged")
 //   - noted landed or written: passed over; noted left: logged, never
 //     landed, a loss noted done once its old copies are gone (clearLeft);
 //   - its store no longer one of the wiki's: left (leftWhy);
+//   - a loss, or what comes before one, where a file a gain before it put is
+//     gone: left (goneGain), as another file made there since would else pass
+//     for the new copy at a later start; where one can't be read, pending;
 //   - part 1 with no part noted: finishFirst, which may find that nothing
 //     happened (the folder removed) or that it isn't to land (left);
 //   - every file as the part leaves it: noted with its commit, or what is
 //     uncommitted taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
 //     user, message and trailer (replayPart), a loss and what comes before
-//     one only where every file a gain before it put is there and the new
-//     space isn't closed (replayBehindGains);
+//     one only where the new space isn't closed (intoClosed), else left;
 //   - else left (leave), with the losses after it where it gains.
 //
 // The walk stops at a gain left, and at a part that can't be read or
@@ -682,8 +685,12 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
-	if why := st.leftWhy(p, f, keys); why != "" {
+	why, err := goneGain(ctx, pages, files, i) // before anything can stop the walk: a later start may find another file there
+	if why = cmp.Or(st.leftWhy(p, f, keys), why); why != "" {
 		return false, in.leave(i, files, why)
+	}
+	if err != nil {
+		return false, err
 	}
 	j, err := judgePart(ctx, pages, f)
 	if err != nil {
@@ -697,7 +704,13 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	case i == 0 || j.expect == nil:
 		return false, in.leave(i, files, j.why)
 	case slices.ContainsFunc(files[i:], partFile.loses):
-		return false, st.replayBehindGains(ctx, in, i, files, pages, j)
+		why, err = st.intoClosed(in, files)
+	}
+	switch {
+	case err != nil:
+		return false, err
+	case why != "":
+		return false, in.leave(i, files, why)
 	}
 	return false, st.replayPart(ctx, in, i, f, j)
 }
@@ -826,12 +839,13 @@ func goneSince(ctx context.Context, pages Pages, files []partFile) (string, erro
 }
 
 // intoClosed: why in (files), which takes files out of one store, isn't
-// finished into another (firstBarred, replayBehindGains): that one's space
+// finished into another (firstBarred, finishPart): that one's space
 // is closed or deleted for good (ended, by hand while Zonewiki was stopped:
 // Zonewiki's own closing waits for the sequence), where no one would see
 // them. Of tasks, whose old files are mostly rewritten, not taken away, the
 // first part's space is always asked. An archived one takes them. An error
-// where its file can't be read and may say it is closed.
+// where its file can't be read whole, or isn't there (storeListed): it is no
+// one's then, and may be closed.
 func (st *Store) intoClosed(in *sequenceIntent, files []partFile) (string, error) {
 	s := st.Settings()
 	for i, f := range files {
@@ -840,18 +854,32 @@ func (st *Store) intoClosed(in *sequenceIntent, files []partFile) (string, error
 		if s == nil || f.loses() || !gains {
 			continue
 		}
-		k := keyFolder(f.Store)
-		sp := s.Spaces().Space(k.key)
-		if k.user != "" {
-			sp = s.Spaces().PrivateKept(k.user, k.name)
+		if why, err := spaceClosed(s, f.Store); why != "" || err != nil {
+			return why, err
 		}
-		switch {
-		case sp == nil:
-		case sp.Ended:
-			return fmt.Sprintf("the space of the store %q is closed", f.Store), nil
-		case sp.MayBeErased:
-			return "", fmt.Errorf("whether the space of the store %q is closed can't be told: %s", f.Store, sp.Broken)
-		}
+	}
+	return "", nil
+}
+
+// spaceClosed: that the space of the store key is closed, by its file as s
+// has it; "" where it is open, an error where that can't be told.
+func spaceClosed(s *Settings, key storage.StoreKey) (string, error) {
+	k := keyFolder(key)
+	sp := s.Spaces().Space(k.key)
+	if k.user != "" {
+		sp = s.Spaces().PrivateKept(k.user, k.name)
+	}
+	listed, err := storeListed(s, k)
+	switch {
+	case sp != nil && sp.Ended:
+		return fmt.Sprintf("the space of the store %q is closed", key), nil
+	case sp != nil && sp.Broken != "":
+		err = errors.New(sp.Broken)
+	case err == nil && !listed:
+		err = errors.New("it has no file that can be read")
+	}
+	if err != nil {
+		return "", fmt.Errorf("whether the space of the store %q is closed can't be told: %w", key, err)
 	}
 	return "", nil
 }
@@ -997,51 +1025,31 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 	return errLogged
 }
 
-// replayBehindGains: files[i], a loss or a part before one (a list's entry
-// leaves its old lists.json before its task files go), replayed
-// (replayPart) only where the new space isn't closed (intoClosed), else
-// left, and where every gain before it is there (putThere): a gain's file
-// taken away while Zonewiki was stopped stops the walk, so a page, upload
-// or entry is never left in neither place. A gain's file written since (a
-// task edited in its new file) doesn't: the part is judged by its own files
-// (judgePart: the old one as recorded) and the new copy being there, not by
-// the gain's text being as it put it. A gain not there keeps the part
-// pending, the intent kept and logged at each start, for an admin.
-func (st *Store) replayBehindGains(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
-	switch why, err := st.intoClosed(in, files); {
-	case err != nil:
-		return err
-	case why != "":
-		return in.leave(i, files, why)
+// goneGain: why files[i], a loss or a part before one (a list's entry
+// leaves its old lists.json before its task files go), doesn't follow those
+// before it, all in place: a file one of them put (partEnds: not taken away)
+// isn't there now, whatever the others hold; "" where all are or i is
+// neither, an error where none is gone and one can't be read.
+func goneGain(ctx context.Context, pages Pages, files []partFile, i int) (string, error) {
+	if !slices.ContainsFunc(files[i:], partFile.loses) {
+		return "", nil
 	}
-	for _, g := range files[:i] {
-		if g.loses() {
-			continue
-		}
-		there, err := putThere(ctx, pages, g)
-		switch {
-		case err != nil:
-			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
-		case !there:
-			return fmt.Errorf("its gain in the store %q isn't there any more (a file it put is gone), so nothing after it lands: the old copy is kept, for an admin", g.Store)
+	var untold error
+	for _, f := range files[:i] {
+		end, rels := partEnds(f)
+		for _, rel := range rels {
+			if end[rel].gone {
+				continue
+			}
+			switch now, err := sequenceRead(ctx, pages, rel); {
+			case err != nil:
+				untold = fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
+			case now.sum == "":
+				return fmt.Sprintf("a file it put in the store %q is gone: the old copy stays", f.Store), nil
+			}
 		}
 	}
-	return st.replayPart(ctx, in, i, files[i], j)
-}
-
-// putThere: whether every file the gain f puts (partEnds: not taken away)
-// is there now, whatever it holds; an error where one can't be read.
-func putThere(ctx context.Context, pages Pages, f partFile) (bool, error) {
-	end, rels := partEnds(f)
-	for _, rel := range rels {
-		if end[rel].gone {
-			continue
-		}
-		if now, err := sequenceRead(ctx, pages, rel); err != nil || now.sum == "" {
-			return false, err
-		}
-	}
-	return true, nil
+	return "", untold
 }
 
 // replayPart: f, part i of in, landed now as it was recorded, but for

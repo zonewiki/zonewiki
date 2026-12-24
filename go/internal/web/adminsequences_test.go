@@ -77,7 +77,7 @@ func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 		body := adminSequencesBody(t, sv, path)
 		_, notice, _ := strings.Cut(body, "admin-sequences")
 		notice, _, _ = strings.Cut(notice, "</div>")
-		for _, want := range []string{"1 change across spaces is left half done.", "1 has a part Zonewiki won't try again. Check both stores", "0123456789abcdef", "a move of 2026-12-20T10:00:00Z",
+		for _, want := range []string{"1 change across spaces is left half done.", "1 has a part Zonewiki won't try again: the rest of the change may be made, that part wasn't. Check both stores", "0123456789abcdef", "a move of 2026-12-20T10:00:00Z",
 			"in <code>main</code>: landed: <code>main/plan.md</code>", "in <code>~/bob/journal</code>: left", ": 1 file you don't read"} {
 			if !strings.Contains(notice, want) {
 				t.Errorf("%s: notice %q lacks %q", path, notice, want)

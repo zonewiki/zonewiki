@@ -290,6 +290,70 @@ func TestListMoveStoppedKeepsTheListWhereDevCantHaveIt(t *testing.T) {
 	}
 }
 
+// A list's move stopped so, dev's lists.json gone or dev put back to before
+// the move, a start, then a list made in dev, another one or one of the same
+// name: no start after it takes that for the moved one. Main keeps board with
+// its task, which alice and bob read, also once a task is added to it.
+func TestListMoveStoppedNeverTakesAnotherListForIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		list string
+		hand func(t *testing.T, tk *Tasks)
+	}{
+		"registry gone, another list": {"other", func(t *testing.T, tk *Tasks) {
+			if err := os.Remove(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "lists.json")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"put back, the same name": {"board", func(t *testing.T, tk *Tasks) { listMove4g2Git(t, tk, "dev", "reset", "-q", "--hard", "HEAD~1") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tk := listMove4g2Tasks(t)
+			withGroups(t, tk, nil, "alice:dev", "bob")
+			ph := sharedtest.HoldPages(t, tk)
+			task := listMove4g2Board(t, ph, tk)
+			tk.Steps = func(step store.Step, _ store.Landing) error {
+				if step == store.StepPart {
+					return errors.New("killed")
+				}
+				return nil
+			}
+			if err := listMove4g2Move(t, tk, ph); err == nil {
+				t.Fatal("the stopped move answers no error")
+			}
+			tk.Steps = nil
+			start := func() {
+				t.Helper()
+				if err := tk.FinishSequences(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			whole := func(when string) {
+				t.Helper()
+				if lists, owner := listMove4g2Where(tk, task.ID); !slices.Contains(lists, "main") || !strings.Contains(owner, taskmodel.SharedOwner().String()) {
+					t.Errorf("%s: board in %q, its task %q; want both in main", when, lists, owner)
+				}
+				if n := listMove4g2BetweenSeen(tk, "bob", task.ID); n != 1 {
+					t.Errorf("%s: bob reads the task %d times, want once", when, n)
+				}
+				if es := listMove4g2Intents(t, tk); len(es) != 1 {
+					t.Errorf("%s: intents %v, want the move's", when, es)
+				}
+			}
+			c.hand(t, tk)
+			start()
+			if _, err := tk.CreateListOp(ph, access.AsUser("alice"), c.list, false, false, "dev", ""); err != nil {
+				t.Fatal(err)
+			}
+			newTestTask(t, ph, tk, "alice", "Fresh", false, "list", "dev/"+c.list)
+			start()
+			whole("the second start")
+			newTestTask(t, ph, tk, "bob", "Bob's", false, "list", "board")
+			start()
+			whole("a task added, the third start")
+		})
+	}
+}
+
 // A list's move stopped between its parts, its task then edited by hand in
 // main: the start takes board out of main's lists.json, main's task file
 // stays with the edit, dev has the list whole, and the record, kept, says

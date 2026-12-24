@@ -13,10 +13,15 @@ import (
 )
 
 // otherStoresNamedSplit: routedStore's main and dev, split as a test
-// splits a wiki (SplitStores): another store's name refused.
+// splits a wiki (SplitStores): another store's name refused; dev no space
+// the settings know, as a message naming one is said in other words.
 func otherStoresNamedSplit(t *testing.T) (st *Store, main, dev *repo) {
 	t.Helper()
 	st, main, dev, _ = routedStore(t)
+	if err := os.Remove(st.StatePath(people.SpaceFilesDir, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(&Settings{})
 	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }})
 	return st, main, dev

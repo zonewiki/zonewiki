@@ -24,13 +24,21 @@ import (
 // main and dev (in that order), each folder holding an index.md of its
 // own; not set up yet (GitSetup) where setUp is false. A started wiki's
 // folder, whose table is then the test's own (SplitStores): so GitSetup
-// makes the two repositories in place, and dev needs no space's file.
+// makes the two repositories in place. dev has its space's file, open.
 func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || openStore != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	st = startedStore(t, nil)
+	space := st.StatePath(people.SpaceFilesDir, "dev")
+	if err := os.MkdirAll(filepath.Dir(space), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(space, []byte("members = alice:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(st.Settings())
 	st.Cfg.Caps.History = true
 	st.SplitStores([]storage.StoreKey{"main", "dev"})
 	st.repos.namesRefused = false // as a start leaves it: another store's name is replaced

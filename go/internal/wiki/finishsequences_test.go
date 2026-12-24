@@ -30,6 +30,13 @@ func finishSequencesGit(t *testing.T, dir string, args ...string) string {
 // file, so the loss's commit comes first in main's history.
 func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	spaces := wk.Store.StatePath("spaces") // a space without its file is waited for
+	if err := os.MkdirAll(spaces, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(spaces, "dev"), []byte("members = everyone:writes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	wikitest.OnStores(t, wk, "main", "dev")
 	storetest.GitOn(t, wk.Store)
 	wk.Access.PageStore() // opened, as the doors open it before a landing

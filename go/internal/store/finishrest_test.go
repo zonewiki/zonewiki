@@ -270,7 +270,8 @@ func finishRestBeside(t *testing.T, st *Store, kind string) {
 // Its first part landed, a move's later parts go on each by its own files:
 // main/links.md (a list's lists.json there) is put; main/index.md stays,
 // its removal left, where it was edited, and the move ends where it was
-// deleted. Where the new page is gone or can't be read, both wait: a list's
+// deleted. Where the new page is gone both are left, where it can't be read
+// both wait: a list's
 // entry stays in its old lists.json, a link goes on to the old page.
 func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -280,7 +281,7 @@ func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 	}{
 		"edited":        {func(main, _ *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "to dev\n", "# edited\n", []string{partLanded, partLanded, partLeft}},
 		"deleted":       {func(main, _ *repo) { finishRestRemove(t, main, "index.md") }, "to dev\n", "", nil},
-		"new page gone": {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partPending, partPending}},
+		"new page gone": {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partLeft, partLeft}},
 		"new page unreadable": {func(_, dev *repo) {
 			finishRestRemove(t, dev, "moved.md")
 			if err := os.Mkdir(filepath.Join(dev.dir(), "moved.md"), 0o755); err != nil {

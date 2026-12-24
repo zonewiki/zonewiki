@@ -85,9 +85,10 @@ var (
 )
 
 // LeftCopyError: ErrSequenceLeft for the old copy at Rel (a wiki rel);
-// NotWhole where it was left as a part before it didn't land whole (the
-// copy may be the only one: its user checks the new copy has everything
-// before removing it), else as it changed meanwhile (its user may
+// NotWhole where it was left as a part before it didn't land whole, its new
+// copy is gone or the new space closed (the copy may be the only one: its
+// user checks the new copy has everything before removing it), else as it
+// changed meanwhile (its user may
 // remove it). The next start clears the earlier change once its old
 // copies are gone.
 type LeftCopyError struct {
