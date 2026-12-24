@@ -74,6 +74,8 @@ Only in a checkout:
   retrieval                search on the sample wiki against its floor
   eval [FILE]              search on your wiki against the questions in FILE
                            (in the wiki; default _eval/retrieval.json)
+  crash                    record a server and its git under strace, and check
+                           what tells which files a power cut would leave
   binaries                 the release binaries (Linux and macOS, amd64 and
                            arm64) into dist/, with SHA256SUMS
   leaks                    scan the git history for secrets
@@ -920,6 +922,25 @@ case "${1:-up}" in
     say "Measuring search on tests/retrieval/ against floors.json, in the app's image…"
     in_image "$image" -e ZONE_SEMANTIC_SEARCH=on -- \
       /app/zonewiki eval --sample /repo/tests/retrieval/wiki --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json "${@:2}"
+    ;;
+  crash)
+    needs_checkout crash
+    # A server, its git children and edits by hand recorded under strace, and
+    # the model of a power cut checked on it (tests/crash). Only by this
+    # command, never in test, quick, e2e or CI. The wikis lie in memory in
+    # /work. Four CPUs and 6 GB, where the engine can set limits: podman in a
+    # pod can't (no cgroups), and the server's GOMAXPROCS (tests/crash) and
+    # nice stand alone there.
+    image=$(build_image zonewiki-tools -f Containerfile.tools)
+    limits=(--cpus=4 --memory=6g)
+    if ! $ENGINE run --rm "${limits[@]}" "$image" true >/dev/null 2>&1; then
+      say "$ENGINE can't limit a container's CPUs and memory here: running without limits."
+      limits=()
+    fi
+    say "Recording a server under strace in the tools image (tests/crash)…"
+    in_image "$image" ${limits[@]+"${limits[@]}"} --tmpfs /work:rw,exec,size=3g -v zt-gocache:/root/.cache/go-build \
+      -e ZONE_CRASH_DIR=/work -e PYTHONDONTWRITEBYTECODE=1 -- \
+      sh scripts/gocache.sh nice -n 10 python3 -m tests.crash "${@:2}"
     ;;
   binaries)
     needs_checkout binaries

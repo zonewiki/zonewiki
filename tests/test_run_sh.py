@@ -35,7 +35,9 @@ case "$1" in
   logs) echo "${FAKE_LOGS-Zonewiki 0.5 (fake) listening on [::]:5080}" ;;
   inspect) echo "$FAKE_STARTED" ;;
   image) exit 1 ;;
-  run|start) exit "${FAKE_EXIT:-0}" ;;
+  run|start)
+    case "$*" in *--cpus=*) [ -z "$FAKE_NO_LIMITS" ] || exit 126 ;; esac
+    exit "${FAKE_EXIT:-0}" ;;
 esac
 exit 0
 """
@@ -388,6 +390,7 @@ def test_each_command_says_what_it_does(sandbox, tmp_path):
                        (["e2e"], "browser and tasks-core tests"),
                        (["bench"], "tests/bench_tasks.py"),
                        (["retrieval"], "Measuring search on tests/retrieval/"),
+                       (["crash"], "Recording a server under strace"),
                        (["screenshots"], "docs/screenshots/"),
                        (["config", "check"], "Building Zonewiki's image")):
         r = subprocess.run(["./run.sh", *args], cwd=repo, env=env, capture_output=True, text=True,
@@ -421,7 +424,7 @@ def test_every_build_names_its_containerfile(sandbox):
     # docker, unlike podman, looks only for a Dockerfile when -f is missing.
     repo, env, log = sandbox
     for check, file in (("test", "Containerfile.tools"), ("api", "Containerfile.tools"), ("e2e", "Containerfile.tools"),
-                        ("screenshots", "Containerfile.tools")):
+                        ("crash", "Containerfile.tools"), ("screenshots", "Containerfile.tools")):
         log.unlink(missing_ok=True)
         r = subprocess.run(["./run.sh", check], cwd=repo, env=env,
                            capture_output=True, text=True)
@@ -1327,6 +1330,26 @@ def test_retrieval_measures_the_sample_wiki_in_the_apps_image_with_the_model(san
     assert run.rstrip().endswith("/app/zonewiki eval --sample /repo/tests/retrieval/wiki --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json --k 5")
 
 
+@pytest.mark.parametrize("limits", [True, False])
+def test_crash_records_with_limits_where_the_engine_can_set_them(sandbox, limits):
+    """podman in a pod can't limit CPUs and memory (no cgroups): the command
+    says so and runs without."""
+    repo, env, log = sandbox
+    if not limits:
+        env["FAKE_NO_LIMITS"] = "1"
+    r = subprocess.run(["./run.sh", "crash", "more"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    tried, run = _engine_calls(log, "run")
+    assert tried == "run --rm --cpus=4 --memory=6g fake-image true"
+    assert (" --cpus=4 --memory=6g " in run) == limits
+    assert ("running without limits" in r.stderr) != limits
+    # In memory, not in the wiki's or the host's folders; its exit code is the command's.
+    assert " --tmpfs /work:rw,exec,size=3g " in run and " -e ZONE_CRASH_DIR=/work " in run
+    assert run.endswith(" fake-image sh scripts/gocache.sh nice -n 10 python3 -m tests.crash more")
+    env["FAKE_EXIT"] = "2"
+    assert subprocess.run(["./run.sh", "crash"], cwd=repo, env=env, capture_output=True).returncode == 2
+
+
 def test_a_failed_build_shows_its_output_and_runs_nothing(sandbox):
     repo, env, log = sandbox
     env["FAKE_BUILD_FAILS"] = "1"
@@ -1590,7 +1613,7 @@ def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):
 
 def test_beside_compose_yaml_the_checkouts_commands_say_they_need_one(beside_compose):
     folder, env, log = beside_compose
-    for cmd in ("build", "test", "api", "quick", "e2e", "flaky", "bench", "bench-together", "retrieval", "binaries", "leaks", "ask", "ask-stop",
+    for cmd in ("build", "test", "api", "quick", "e2e", "flaky", "bench", "bench-together", "retrieval", "crash", "binaries", "leaks", "ask", "ask-stop",
                 "screenshots", "eval"):
         r = subprocess.run(["./run.sh", cmd], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 1 and "needs a checkout of Zonewiki" in r.stderr, (cmd, r.stderr)

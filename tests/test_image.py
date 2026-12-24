@@ -547,6 +547,12 @@ def test_the_tools_that_answer_questions_are_pinned():
     assert TOOLS.index("ARG AST_GREP_VERSION") < first_copy and TOOLS.index("ARG GOPLS_VERSION") < first_copy
 
 
+def test_the_tools_image_has_strace_and_the_apps_image_hasnt():
+    # ./run.sh crash records with it (tests/crash).
+    assert re.search(r"apt-get install -y --no-install-recommends [^\\]*\bstrace\b", TOOLS)
+    assert "strace" not in CONTAINERFILE
+
+
 def test_eslint_and_tsc_are_installed_as_the_lock_file_says():
     # ESLint and TypeScript read the browser's code in ./run.sh test
     # (tests/test_js_guards.py, which skips without them): the tools image

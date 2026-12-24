@@ -13,6 +13,7 @@
 #   ./run.sh e2e            # the browser tests + tasks-core
 #   ./run.sh leaks          # scan the git history for secrets
 #   ./run.sh ask gopls …    # gopls or ast-grep in one long-running container
+#   ./run.sh crash          # record a server and what a power cut leaves of it
 #
 # Keep the playwright pin (tests/requirements.txt) in lockstep with the image
 # tag: the Python package only works with the browser build that ships in
@@ -23,8 +24,9 @@ FROM mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59
 # Node runs tests/test_tasks_core.py (the pure tasks logic in tasks-core.js);
 # curl fetches gitleaks below; pngquant compresses the README's screenshots
 # (docs/screenshots/make_screenshots.py); gcc and libc6-dev are what Go's race
-# detector takes (go test -race needs cgo: ./run.sh test).
-RUN apt-get update && apt-get install -y --no-install-recommends nodejs curl ca-certificates pngquant gcc libc6-dev \
+# detector takes (go test -race needs cgo: ./run.sh test); strace records what
+# a server and its git write and sync (tests/crash: ./run.sh crash).
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs curl ca-certificates pngquant gcc libc6-dev strace \
  && rm -rf /var/lib/apt/lists/*
 
 # git from the git-core PPA (Launchpad's ~git-core/ppa, its current stable
