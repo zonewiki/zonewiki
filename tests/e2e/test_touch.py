@@ -402,6 +402,11 @@ def test_desktop_menu_popover_and_keyboard(page, wiki):
     expect(menu.get_by_role("menuitem", name="Unplan")).to_be_focused()
     page.keyboard.press("ArrowRight")
     expect(menu.get_by_role("menuitem", name="Start today")).to_have_attribute("title", "Start today (f)")
+    # Tab goes on in the menu, which stands at the page's end, and doesn't close it.
+    page.keyboard.press("Tab")
+    expect(menu.get_by_role("menuitem", name="Start tomorrow")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(menu.get_by_role("menuitem", name="Start today")).to_be_focused()
     # The row, Unplan included, and its label fit the popover: nothing wraps or sticks out.
     expect(menu.locator(".task-menu-row").get_by_role("menuitem")).to_have_text(["Today", "Tomorrow", "Pick…", "Unplan"])
     row, mbox = box_of(menu.locator(".task-menu-row")), box_of(menu)
