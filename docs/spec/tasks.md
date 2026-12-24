@@ -1995,7 +1995,7 @@ Tags go across lists: `[[tasks: tag=sam]]` on Sam's page shows every task tagged
 ### Making a list
 
 **New list…** (`#list-new-dialog`; `POST /tasks/new-list`, `CreateListOp` in `go/internal/tasks/tasklists.go`) asks for the list's name and makes it: an entry in the registry, in one commit (`Create list #shop`).
-A name can't hold `[ ] , | = / "`, a backslash or a control character (`checkListName`; a space or line break becomes `-`).
+A name can't hold `[ ] , | = / "`, a backslash, a control character or a lock sign (`checkListName`, List names; a space or line break becomes `-`).
 No page is written.
 The dialog has **For**: which space the list is for, **of the spaces you write in**, each asked of its place (`newListPlaces`: `MayPutAt`, never the account's role): **The main space: its members see it** (the main space's title instead where one is set and you are in it: `MainLabel`), each other space you are in and write in, by its title ("Recipes (recipes): its members see it": A group's lists), **Only you** (a list of your own), and each of your private spaces besides the personal one where you may make a list, as the Private menu names it, "🔒 Journal: only you" (`private:<space>`; `NewListPrivateSpaces`: `PrivateSpaces`, so none to a connection not given Private and none whose file is gone or can't be read, each asked as `CreateListOp` asks, `newListOwner` and `MayPutAt`; never another user's space).
 A space you aren't in, or only read, is never offered, nor named: the For that names one is refused as one there is none of.
@@ -2021,7 +2021,9 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
 No list can be called `inbox` or `none`, which name the Inbox (below), nor `mine` or `all`, which name My tasks and All tasks (Task list embed); `CheckListName` refuses them as a new name, a rename's or a move's.
-Where a registry holds a list under one of them all the same (written by hand), for who sees it the name is the list, as with `inbox`.
+No name holds a lock sign (🔒, 🔓, 🔏 or 🔐, `mdtext.HasLockSign`), which marks what only one person sees: New list… and Rename… refuse it, a private list's too, as that one can be made shared, and **Make shared…** and **Who sees…** (an assistant's move too) bring no list that has one from before to other people (`broughtNameRefused`): rename it first.
+Where it is, a list that has one already, made before, written by hand or brought by `zonewiki import`, stays as it is and is used as any other until it is renamed.
+Where a registry holds a list under `inbox`, `none`, `mine` or `all` all the same (written by hand), for who sees it the name is the list, as with `inbox`.
 `general` (or a name that looks the same) is given to a list only by its place's owners (New list…, a rename, Make shared…, Who sees…); anyone else is refused, as the list takes the place's lost tasks (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 **A name is unique in its space, not across the wiki** (`regTaken`), and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename, Make shared… or Who sees… refuses a name that looks like a list's of the space it is or goes to ("There is a list #team already").
@@ -2279,7 +2281,7 @@ Pins of it go; pages keep their embeds of it, which then say that there is no su
 #### Making a list shared
 
 **Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History, asked first as any list's move to another space (a hidden `confirm`, the place and the question's digest).
-Refused while a shared list has that name.
+Refused while a shared list has that name, and for a name with a lock sign (List names).
 There is no way back.
 
 ### The Inbox

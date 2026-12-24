@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -232,7 +233,8 @@ func (sps *Spaces) MayMakeSpace(user access.Asker) bool {
 // with the title (its name where empty) and the entries besides theirs
 // (user's own, if named, made to own). Refused for who may not write, for
 // a name no new space can have (newSpaceNameOf) and one taken (SpaceNameTaken:
-// "taken" is all that is said), and for entries that can't be a list.
+// "taken" is all that is said), a title with a lock (mdtext.HasLockSign),
+// and entries that can't be a list.
 // Its file, then its repository (MakeStore), there before the answer; one
 // that can't be made is said in the log, and the space is there all the
 // same. Its home comes after, at the first visit of someone in the space
@@ -249,6 +251,9 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 	title = strings.TrimSpace(title)
 	if people.SpaceTitleBad(title) {
 		return "", refusal.Refuse(msgSpaceTitleBad)
+	}
+	if mdtext.HasLockSign(title) {
+		return "", refusal.Refuse(msgSpaceTitleLock)
 	}
 	entries = withOwner(entries, user.Name)
 	if err := CheckSpaceEntries(sps.Settings(), entries); err != nil {

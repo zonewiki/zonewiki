@@ -35,6 +35,10 @@ const (
 	MsgListGeneralMoveNotOwner message = "#%s would take the tasks of %s that lose their list, so only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them"
 )
 
+// Bringing a list to others by Who sees… or Make shared… while its name has
+// a lock (broughtNameRefused).
+const msgListLockMove message = "#%s has a lock sign in its name, which marks what only you see: rename the list first, then share or move it"
+
 // Renaming a list (ListRenameAsked, PlanListRename, ScanPages).
 const (
 	msgListRenameUnchanged message = "The list is already called #%s"

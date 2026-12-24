@@ -1080,3 +1080,27 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Errorf("restored: %+v", got)
 	}
 }
+
+// A shared space is made with no lock in its title, which stands for what
+// is private: nothing is made, and its name stays free. A private space,
+// which is never shared, may have one, when made and after.
+func TestOnlyAPrivateSpaceIsMadeWithALock(t *testing.T) {
+	t.Parallel()
+	wk := spacesOpsWiki(t)
+	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, wk)
+	if _, err := wk.MakeSpaceOp(alice, "shed", "\U0001F512 Shed", nil); err == nil || err.Error() != msgSpaceTitleLock.With().String() {
+		t.Errorf("made with a lock: %v", err)
+	}
+	if _, ok := wk.Space("shed"); ok || wk.SpaceNameTaken("shed") {
+		t.Error("the refused space is there")
+	}
+	if err := wk.SpaceTitleOnHost("garden", "\U0001F512 Garden"); err == nil || err.Error() != msgSpaceTitleLock.With().String() {
+		t.Errorf("zonewiki space title: %v", err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", "\U0001F512 Papers"); err != nil {
+		t.Errorf("a private one: %v", err)
+	}
+	if err := wk.PrivateSpaceTitleOp(alice, "papers", "\U0001F510 Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "\U0001F510 Papers" {
+		t.Errorf("its title: %q, %v", wk.PrivateSpaceTitle(alice, "papers"), err)
+	}
+}

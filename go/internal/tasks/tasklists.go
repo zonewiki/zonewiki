@@ -18,6 +18,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -757,6 +758,18 @@ func (tk *Tasks) GeneralNameRefused(user access.Asker, name string, owner access
 	return refusal.Refuse(MsgListGeneralNotOwner, name, tasksyntax.PlaceWords(owner))
 }
 
+// broughtNameRefused: why user can't bring a list called name to the shared
+// place to by Who sees… or Make shared…: its name has a lock
+// (mdtext.HasLockSign), from before that was refused, and would read as
+// private to those who see it there; or it is general
+// (GeneralNameRefused).
+func (tk *Tasks) broughtNameRefused(user access.Asker, name string, to access.Owner) error {
+	if mdtext.HasLockSign(name) {
+		return refusal.Refuse(msgListLockMove, name)
+	}
+	return tk.GeneralNameRefused(user, name, to, true)
+}
+
 // newListOwner: whose a new list is by CreateListOp's private and group:
 // the main space's, a made space's (cleanGroup), user's own, or with
 // private and group, user's private space of that name, which their
@@ -1273,8 +1286,8 @@ func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) taskfiles.Part
 // and the place it is to be shared with, as ShareListOp asks, under the
 // task files' lock, which the caller holds, with the tasks read for the
 // write: refused where it is shared already, a list of the place it goes
-// to has its name or it is general where user doesn't own that place
-// (generalNameRefused), and asked first (AskError, ListMoveQuestion) as
+// to has its name or its name can't be brought there
+// (broughtNameRefused), and asked first (AskError, ListMoveQuestion) as
 // any list's move to another space is, where yes isn't the digest of its
 // question.
 func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, g string, to access.Owner, active, closed []*access.Task, err error) {
@@ -1297,7 +1310,7 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 	case tasksyntax.RegTaken(tk.TaskFiles.ReadLists(to), l.Name):
 		err = refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name)
 	default:
-		err = tk.GeneralNameRefused(user, l.Name, to, true)
+		err = tk.broughtNameRefused(user, l.Name, to)
 	}
 	if err != nil {
 		return
@@ -1630,7 +1643,7 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 		err = refusal.Refuse(MsgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
 		return
 	}
-	if err = tk.GeneralNameRefused(user, l.Name, to, true); err != nil {
+	if err = tk.broughtNameRefused(user, l.Name, to); err != nil {
 		return
 	}
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {

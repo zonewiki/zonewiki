@@ -323,6 +323,8 @@ func CheckListName(name string) (string, error) {
 		return "", refusal.Refuse(msgListNameTooLong)
 	case strings.ContainsAny(list, "[],|=\"/`\n"), strings.ContainsFunc(list, mdtext.BadNameRune):
 		return "", refusal.Refuse(msgListNameBadChars)
+	case mdtext.HasLockSign(list):
+		return "", refusal.Refuse(msgListNameLock)
 	case list == InboxRef || list == "none":
 		return "", refusal.Refuse(msgListNameInbox, list)
 	case list == MineRef:

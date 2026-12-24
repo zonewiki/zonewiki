@@ -572,3 +572,34 @@ func TestSpaceFileNowRefusesWhatItCantRead(t *testing.T) {
 		}
 	}
 }
+
+// A lock stands for what is private, so no shared space, the main one
+// neither, is given a title with one; a title that has one already stays
+// through a save that leaves it alone, and its members change as ever.
+func TestASharedSpacesTitleTakesNoLock(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "recipes", "title = \U0001F512 Recipes\nmembers = bob:owns\n")
+	writeSpace(t, ac, "main", "title = Handbook\nmembers = everyone\n")
+	for _, name := range []string{"recipes", "main"} {
+		was := plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, name))
+		if err := ac.SetSpaceTitle("bob", name, "Kitchen \U0001F513", nil); err == nil || err.Error() != MsgSpaceTitleLock.With().String() {
+			t.Errorf("%s given a lock: %v", name, err)
+		}
+		if text := plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, name)); text != was {
+			t.Errorf("%s written: %q", name, text)
+		}
+	}
+	if err := ac.SetSpaceTitle("bob", "recipes", " \U0001F512 Recipes ", nil); err != nil {
+		t.Errorf("its title left alone: %v", err)
+	}
+	if err := ac.SetSpaceMembers("bob", "recipes", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "frank", Role: people.SpaceWrites}}); err != nil {
+		t.Errorf("its members: %v", err)
+	}
+	if sp, _ := ac.Space("recipes"); sp.Title != "\U0001F512 Recipes" || len(sp.Entries) != 2 {
+		t.Errorf("now: %+v", sp)
+	}
+	if err := ac.SetSpaceTitle("bob", "recipes", "Recipes", nil); err != nil {
+		t.Errorf("without the lock: %v", err)
+	}
+}

@@ -90,6 +90,8 @@ type spacesView struct {
 type spaceRow struct {
 	spaces.SpaceShown
 	MembersText string               // its list as written, for the field
+	TitleText   string               // its title, for the field: the one typed where that was refused (keepTitle)
+	Retitled    bool                 // a new title was refused: Manage… is open
 	Counted     bool                 // more people than namedMost: said by their number
 	Changes     []spaces.SpaceChange // the changes to its list, newest first (Manage…)
 	SeesChanges bool                 // who it is shown to is in it or manages it: its Changes unfold
@@ -217,6 +219,9 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	}
 	changes := sv.wk.Spaces.SpacesChanges(user, names...)
 	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes), spaceRows(others, changes), spaceRows(ended, changes)
+	if refused != "" {
+		keepTitle(r, v.Spaces, v.Others)
+	}
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	v.Deletes = sv.closedDeletes(rq, v)
@@ -301,10 +306,22 @@ func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChang
 	var out []spaceRow
 	for _, sp := range shown {
 		got := changes[sp.Name]
-		out = append(out, spaceRow{SpaceShown: sp, MembersText: spaces.SpaceEntriesText(sp.Entries),
+		out = append(out, spaceRow{SpaceShown: sp, MembersText: spaces.SpaceEntriesText(sp.Entries), TitleText: sp.Title,
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil, Alone: sp.In && !sp.Main && len(sp.People) == 1})
 	}
 	return out
+}
+
+// keepTitle: the title r sent for one of the spaces of lists
+// (spaceTitleRoute), which was refused, kept in that space's field.
+func keepTitle(r *http.Request, lists ...[]spaceRow) {
+	for _, rows := range lists {
+		for i := range rows {
+			if r.URL.Path == "/spaces/"+rows[i].Name+"/title" {
+				rows[i].TitleText, rows[i].Retitled = r.PostFormValue("title"), true
+			}
+		}
+	}
 }
 
 // spaceAnswer: what a space's route answers for err: a question (the page

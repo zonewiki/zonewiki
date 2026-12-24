@@ -85,7 +85,7 @@
     </details>
     {{- end}}
     {{- if $s.Manages}}
-    <details class="group-manage space-manage">
+    <details class="group-manage space-manage"{{if $s.Retitled}} open{{end}}>
       <summary class="btn">Manage…</summary>
       {{- template "space_facts" .}}
       <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
@@ -94,7 +94,7 @@
         <button type="submit" class="btn">Save</button>
       </form>
       <form method="post" action="/spaces/{{$s.Name}}/title" class="group-form">
-        <label>Title <input type="text" name="title" value="{{$s.Title}}" maxlength="200" autocomplete="off"></label>
+        <label>Title <input type="text" name="title" value="{{$s.TitleText}}" maxlength="200" autocomplete="off"></label>
         <button type="submit" class="btn">Save</button>
       </form>
       {{- if and $s.Lists $.Listing}}

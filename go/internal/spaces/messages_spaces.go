@@ -24,8 +24,9 @@ type said = saidpkg.Said
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,
 // ChangeSpaceFile).
 const (
-	msgSpaceName     = access.MsgSpaceName
-	msgSpaceTitleBad = access.MsgSpaceTitleBad
+	msgSpaceName      = access.MsgSpaceName
+	msgSpaceTitleBad  = access.MsgSpaceTitleBad
+	msgSpaceTitleLock = access.MsgSpaceTitleLock
 )
 
 // Making a user or a group whose name a space's list may already hold

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -28,7 +29,8 @@ type AdoptRefusal struct{ Word, Text string }
 // AdoptSpaceChecks: why the store key (a made space's name, ~/<user>/<name>
 // or ~/<user>/home) can't be adopted with the title and entries, each
 // with its word; none where it can. A made space's name is free
-// (nameUnused) and its entries a list that keeps an owner; a private or
+// (nameUnused), its entries a list that keeps an owner and its title
+// without a lock (mdtext.HasLockSign); a private or
 // personal space's user is the wiki's, a private one has no file, and
 // neither takes entries; no deletion left open names the key
 // (SequencesNaming), and its place is free (adoptPlace). The key's own
@@ -60,6 +62,9 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 		space, _ := owner.Space()
 		sps.adoptUsersRows(key, user, space, entries, refuse)
 	} else {
+		if mdtext.HasLockSign(title) {
+			refuse("name", refusal.Refuse(msgSpaceTitleLock))
+		}
 		sps.adoptMadeRows(key, entries, refuse)
 	}
 	return sps.adoptPlace(key, dryRun, refuse), refused

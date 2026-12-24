@@ -80,7 +80,7 @@ var accessExports = []string{
 	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPrivateGoing", "Access.PrivateRefused", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
-	"MsgSpaceNameTaken", "MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
+	"MsgSpaceNameTaken", "MsgSpaceTitleBad", "MsgSpaceTitleLock", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
 	"WritersOf",
 	// The fields of WritersOf.
 	"WritersOf.Names", "WritersOf.Readers",

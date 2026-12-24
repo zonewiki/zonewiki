@@ -301,3 +301,33 @@ func TestSpacesOfOneTitleShowTheirNames(t *testing.T) {
 		t.Error("the private Journal's name isn't beside its title")
 	}
 }
+
+// A title that is refused, here for its lock, stays in its field, in
+// Manage… left open, with the reason above; the space keeps the one it had.
+// Another space's field has its own.
+func TestARefusedTitleStaysInItsField(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	gitDoorSpaceFile(t, d.wk, "dev", "title = Developers\nmembers = alice:owns\n")
+	gitDoorSpaceFile(t, d.wk, "ops", "title = Operations\nmembers = alice:owns\n")
+	const typed = "\U0001F512 Team"
+	w := d.do("alice", "POST", "/spaces/dev/title", url.Values{"title": {typed}})
+	page := html.UnescapeString(w.Body.String())
+	if w.Code != 400 || !strings.Contains(page, "can't contain a lock sign") {
+		t.Errorf("refused: %d", w.Code)
+	}
+	row := func(name string) string {
+		_, rest, _ := strings.Cut(page, `data-space="`+name+`"`)
+		got, _, _ := strings.Cut(rest, "\n  </li>")
+		return got
+	}
+	if dev := row("dev"); !strings.Contains(dev, `name="title" value="`+typed+`"`) || !strings.Contains(dev, `space-manage" open>`) || !strings.Contains(dev, "Developers") {
+		t.Errorf("dev's row: %s", dev)
+	}
+	if ops := row("ops"); !strings.Contains(ops, `name="title" value="Operations"`) || strings.Contains(ops, `space-manage" open>`) {
+		t.Errorf("ops' row: %s", ops)
+	}
+	w = d.do("alice", "POST", "/spaces", url.Values{"name": {"shed"}, "title": {typed}})
+	if page = html.UnescapeString(w.Body.String()); w.Code != 400 || !strings.Contains(page, `name="title" value="`+typed+`"`) {
+		t.Errorf("New space refused: %d", w.Code)
+	}
+}

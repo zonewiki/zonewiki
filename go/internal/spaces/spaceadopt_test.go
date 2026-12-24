@@ -94,7 +94,9 @@ func TestAdoptSpaceChecks(t *testing.T) {
 		}},
 		{name: "made, no owner", key: "barn", want: "members", given: func(wk *spacesTestWiki) []people.SpaceEntry { return entries(t, wk, "alice:writes") }},
 		{name: "made, a bad title", key: "barn", title: "Ba\u202ern", given: owns, want: "name"},
+		{name: "made, a lock in its title", key: "barn", title: "\U0001F512 Barn", given: owns, want: "name"},
 		{name: "private, free", key: "~/alice/journal"},
+		{name: "private, a lock in its title", key: "~/alice/journal", title: "\U0001F512 Journal"},
 		{name: "private, no such user", key: "~/zed/journal", want: "name"},
 		{name: "private, its file", key: "~/alice/journal", want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
 			adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Journal\n")

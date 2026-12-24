@@ -20,6 +20,7 @@ const (
 	msgListNameMissing  said.Message = "A list needs a name"
 	msgListNameBadChars said.Message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
 	msgListNameTooLong  said.Message = "A list's name has at most 60 characters"
+	msgListNameLock     said.Message = "A list's name can't contain a lock sign: a lock marks what only you see. Choose a name without it"
 	msgListNameInbox    said.Message = "A list can't be called %s: that names the Inbox, the tasks in no list"
 	msgListNameView     said.Message = "A list can't be called %s: that names %s"
 	msgListNameStore    said.Message = "A list can't be called %s: the wiki keeps its own files under that name"

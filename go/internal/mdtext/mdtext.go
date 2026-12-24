@@ -77,6 +77,13 @@ var toSlugRE = regexp.MustCompile(`[^a-z0-9_]+`)
 // -z (package main's cleanPath sees no file so named).
 func BadNameRune(r rune) bool { return unicode.IsControl(r) || r == '\\' }
 
+// HasLockSign: name holds a lock (U+1F512, U+1F513, U+1F50F, U+1F510),
+// whatever stands around it, a variation selector too. A lock marks what
+// is private, so a list's name and a shared space's title hold none.
+func HasLockSign(name string) bool {
+	return strings.ContainsAny(name, "\U0001F512\U0001F513\U0001F50F\U0001F510")
+}
+
 // TopLink: a link's page written from the wiki's top, "/idea" (the
 // editor's New shared page): the shared page of that name on purpose
 // (ToSlug drops the "/"), so a missing one is never made in the space of

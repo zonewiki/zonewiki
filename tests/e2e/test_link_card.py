@@ -87,10 +87,12 @@ def test_a_page_says_where_it_is_its_title_its_words_and_when_it_changed(shed):
 
 def test_a_page_has_its_spaces_sign_and_a_titles_lock_stays_text(page, wiki, monkeypatch):
     """The sign says who sees the page, whatever its space's title begins
-    with; the title goes in as text."""
+    with; the title goes in as text. The shared one's lock is written in
+    its file: from before it was refused there."""
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (wiki.root / layout.member_list("dev")).write_text("title = 🔒 <b>Team</b>\nmembers = bob:owns, alice:writes\n")
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
-    assert page.request.post("/spaces", form={"name": "dev", "title": "🔒 <b>Team</b>", "members": "alice"}).ok
     assert page.request.post("/spaces", form={"for": "me", "name": "journal", "title": "👥 Mine"}).ok
     pages = {layout.space("dev", "trips/rome"): ("people", "Shared", " 🔒 <b>Team</b> / Trips"),
              layout.private("bob", "journal", "trips/oslo"): ("private", "Private", " 👥 Mine / Trips"),

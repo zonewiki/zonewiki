@@ -152,6 +152,11 @@ func TestNameAndSpaceRunes(t *testing.T) {
 			t.Errorf("HasLineBreak(%q) != %v", s, want)
 		}
 	}
+	for s, want := range map[string]bool{"\U0001F512 shop": true, "shop\U0001F513": true, "a\U0001F50Fb": true, "\U0001F510\uFE0F": true, "\U0001F511 keys": false, "\U0001F465 team": false, "lock": false, "": false} {
+		if HasLockSign(s) != want {
+			t.Errorf("HasLockSign(%q) != %v", s, want)
+		}
+	}
 	if got := TrimRightSpace(" a \t\n\u00a0"); got != " a" {
 		t.Errorf("TrimRightSpace %q", got)
 	}

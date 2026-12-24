@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -131,7 +132,8 @@ func MemberWords(entries []people.SpaceEntry) ([]string, error) {
 // SetSpaceTitle: the space name's title is title (its name, where title is
 // empty), written into its file with a line in .zone/spaces.log, as
 // SetSpaceMembers writes a list. Refused: a name that is no space's, a
-// title over a line, and a file that is there and can't be read. may (nil
+// title over a line, one with a lock (mdtext.HasLockSign) but the one it
+// has already, and a file that is there and can't be read. may (nil
 // for the host) is asked under the file's lock with the space as its file has it, who may retitle it being
 // the caller's to say: its error is why nothing is written.
 func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Space) error) error {
@@ -146,6 +148,9 @@ func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Spac
 	err := ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		if may != nil {
 			refused = may(was)
+		}
+		if refused == nil && title != was.Title && mdtext.HasLockSign(title) {
+			refused = refusal.Refuse(MsgSpaceTitleLock)
 		}
 		if refused != nil {
 			return

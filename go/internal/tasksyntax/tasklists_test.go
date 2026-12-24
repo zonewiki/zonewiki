@@ -271,6 +271,7 @@ func TestCheckListName(t *testing.T) {
 		"a/b": "can't contain", "a|b": "can't contain", "a,b": "can't contain", "a=b": "can't contain", "a]]": "can't contain",
 		"a`b": "can't contain", "Inbox": "can't be called inbox", "none": "can't be called none",
 		"Mine": "can't be called mine: that names My tasks", " #all ": "can't be called all: that names All tasks",
+		"\U0001F512 shop": "can't contain a lock sign", "Shop\U0001F510\uFE0F": "can't contain a lock sign",
 		"git~1": "keeps its own files", "Zone~2": "keeps its own files",
 	} {
 		if got, err := CheckListName(in); err == nil || !strings.Contains(err.Error(), want) || got != "" {

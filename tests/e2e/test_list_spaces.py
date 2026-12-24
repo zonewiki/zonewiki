@@ -483,13 +483,16 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
 
 @pytest.mark.task_dialog
 def test_a_title_with_a_lock_is_never_drawn_as_one(bob, wiki):
-    """bob's shared space titled "🔒 Team" and his private one titled "👥
+    """bob's shared space titled "🔒 Team" (in its file: from before a
+    lock was refused there) and his private one titled "👥
     Mine": By list's sections have no drawn sign but the Inbox's lock,
     the List field, a menu of text alone, says who sees each list, and
     the search dialog's visited views each the sign of what the space is,
     the title's own staying text."""
     new_list(bob, "todo", "group:recipes")
-    assert bob.request.post("/spaces/recipes/title", form={"title": "🔒 Team"}).ok
+    file = wiki.root / layout.member_list("recipes")
+    file.write_text(file.read_text().replace("title = Recipes", "title = 🔒 Team"))
+    wait_until(bob, lambda: "🔒 Team" in bob.request.get("/spaces").text())
     assert bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "👥 Mine"}).ok
     new_list(bob, "own", "private:journal")
     new_task(bob, "Soup", "recipes/todo")

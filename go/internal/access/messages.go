@@ -154,6 +154,8 @@ const (
 const (
 	MsgSpaceName     said.Message = "\"%s\" can't be a space's name: %s, and not private, main, everyone, admins or shared."
 	MsgSpaceTitleBad said.Message = "A space's title is one line of at most 200 characters, with no hidden character that controls the text or turns its direction."
+	// MsgSpaceTitleLock: a shared space's alone, a private one's may have it.
+	MsgSpaceTitleLock said.Message = "A shared space's title can't contain a lock sign: a lock marks what only one person sees. Choose a title without it."
 	// MsgSpaceNameTaken: a made space's file that is there already
 	// (ShareHeldSpaceFiles; package spaces' making of a space).
 	MsgSpaceNameTaken said.Message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
