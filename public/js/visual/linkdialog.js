@@ -7,10 +7,9 @@
 // or take the link away (its words stay).
 import { Extension, NodeSelection, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { sharingOn } from '../actions.js';
-import { loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
+import { completionListbox, loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
 import { html, putHtml } from '../html.js';
 import { splitWikilink } from '../mdtext.js';
-import { completionListbox } from './complete.js';
 
 let dialogs = 0;
 
@@ -98,16 +97,11 @@ export function linkDialog(editor, where) {
     d = makeDialog(n);
     to = d.querySelector(`#zv-link-to-${n}`);
     label = d.querySelector(`#zv-link-label-${n}`);
-    list = completionListbox(to, { label: 'Pages', inline: true, onPick: v => choose(v) });
+    list = completionListbox(to, { label: 'Pages', inline: true, onPick: choose });
     to.addEventListener('input', () => { to.setCustomValidity(''); search(); });
     // The page list come after the field was typed in: found again.
     stopPages = onWikiPages(() => { if (d.open) search(); });
-    to.addEventListener('keydown', e => {
-      if (!list.open || e.isComposing) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list.move(e.key === 'ArrowDown' ? 1 : -1); }
-      else if (e.key === 'Enter') { e.preventDefault(); choose(list.current()); }
-      else if (e.key === 'Escape') { e.preventDefault(); list.hide(); }
-    });
+    to.addEventListener('keydown', list.key);
     d.querySelector('form').addEventListener('submit', e => { e.preventDefault(); apply(); });
     d.querySelector('[data-close]').addEventListener('click', () => d.close());
     d.querySelector('[data-remove]').addEventListener('click', remove);
@@ -125,7 +119,6 @@ export function linkDialog(editor, where) {
   // A page picked: the field holds it, the label goes on (a new page's
   // name its label unless one is given).
   function choose(value) {
-    if (value === null) return;
     const bar = value.indexOf('|');
     to.value = bar < 0 ? value : value.slice(0, bar);
     if (bar >= 0 && !label.value.trim()) label.value = value.slice(bar + 1);
@@ -199,7 +192,7 @@ export function linkDialog(editor, where) {
     }
   }
 
-  return { open, destroy: () => { stopPages?.(); list?.destroy(); d?.remove(); } };
+  return { open, destroy: () => { stopPages?.(); list?.hide(); d?.remove(); } };
 }
 
 // The extension: Ctrl+K, the command openLinkDialog, a chip's click.

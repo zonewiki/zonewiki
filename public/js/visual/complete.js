@@ -1,8 +1,8 @@
 // ── Completion in the visual editor ──────────────────────────────────────────
 // As the markdown editor's (completion.js, whose data it uses): `[[` offers
 // pages, `[[task:` open tasks, `@` who can be named on the page, `:name`
-// emoji. Tiptap's Suggestion finds what is being typed; the list is a
-// listbox the textbox points into (aria-activedescendant).
+// emoji, in the same list (completionListbox). Tiptap's Suggestion finds
+// what is being typed.
 //
 // What a pick puts in is what the markdown editor would write: a wikilink
 // chip ([[page]], [[spaces/~/alice/idea|Idea]]), the task reference as the
@@ -14,125 +14,13 @@
 // completed when the word is done).
 import { Extension, Plugin, PluginKey, Suggestion } from '../../vendor/tiptap/tiptap.js';
 import { sharingOn } from '../actions.js';
-import { emojiMatches, loadWikiPages, mentionMatches, newPageOffers, onWikiPages, pageLabel, pageMatches, taskAcMatches }
+import { completionListbox, emojiMatches, loadWikiPages, mentionMatches, newPageOffers, onWikiPages, pageMatches, taskAcMatches }
   from '../completion.js';
 
 const KEY = new PluginKey('zvComplete');
 // A transaction that only asks the completion to look again.
 const RECHECK = 'zvCompleteRecheck';
 const OBJ = '￼';   // an inline node that isn't text
-
-let listboxes = 0;
-
-// A listbox of items ({ value, label, meta }), each an option with an id;
-// owner (the field typed in) names the one selected in
-// aria-activedescendant. onPick(value) on a click. inline: shown in place
-// (in a dialog), else floating at the rect rectOf() gives, placed again
-// when the page scrolls or what is visible changes (a phone's keyboard).
-export function completionListbox(owner, { onPick, label, inline = false }) {
-  const id = `zv-ac-${++listboxes}`;
-  const el = document.createElement('div');
-  el.className = 'wikilink-ac';
-  el.id = id;
-  el.setAttribute('role', 'listbox');
-  el.setAttribute('aria-label', label);
-  el.hidden = true;
-  if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
-  // moved: the selection was moved by the arrows, so it is kept while
-  // listed; else each update selects the first match (a narrower query's).
-  let items = [], index = 0, rectOf = null, moved = false;
-  const combo = owner.getAttribute('role') === 'combobox';
-
-  function select(i) {
-    index = i;
-    [...el.children].forEach((o, k) => {
-      o.classList.toggle('selected', k === i);
-      o.setAttribute('aria-selected', String(k === i));
-    });
-    const cur = el.children[i];
-    if (cur) { owner.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); }
-  }
-
-  function show(next, rectFn) {
-    if (!next.length) { hide(); return; }
-    const keep = moved ? items[index]?.value : undefined;
-    items = next;
-    el.replaceChildren(...items.map((m, i) => {
-      const o = document.createElement('div');
-      o.className = 'wikilink-ac-item';
-      o.id = `${id}-${i}`;
-      o.setAttribute('role', 'option');
-      o.textContent = m.label;
-      if (m.meta) {
-        const meta = document.createElement('span');
-        meta.className = 'wikilink-ac-meta';
-        meta.textContent = m.meta;
-        o.append(meta);
-      }
-      // Before the field loses focus.
-      o.addEventListener('mousedown', e => { e.preventDefault(); onPick(m.value); });
-      return o;
-    }));
-    if (!el.isConnected) (inline ? owner.after(el) : document.body.append(el));
-    el.hidden = false;
-    owner.setAttribute('aria-controls', id);
-    if (combo) owner.setAttribute('aria-expanded', 'true');
-    // A choice the list no longer holds is no choice: the first match then.
-    const kept = items.findIndex(m => m.value === keep);
-    if (kept < 0) moved = false;
-    select(Math.max(0, kept));
-    if (rectFn && !rectOf) follow(true);
-    rectOf = rectFn || null;
-    place();
-  }
-
-  function follow(on) {
-    const how = on ? 'addEventListener' : 'removeEventListener';
-    window[how]('scroll', place, true);
-    window.visualViewport?.[how]('resize', place);
-    window.visualViewport?.[how]('scroll', place);
-  }
-
-  // Below the line typed on if it fits in what is visible (a phone's
-  // keyboard: visualViewport), else above it; never over it.
-  function place() {
-    const rect = rectOf?.();
-    if (!rect || el.hidden) return;
-    const vv = window.visualViewport;
-    const top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : window.innerHeight);
-    el.style.maxHeight = '';
-    const h = el.offsetHeight, below = bottom - rect.bottom - 4, above = rect.top - top - 4;
-    if (h <= below || below >= above) {
-      el.style.top = `${rect.bottom}px`;
-      if (h > below) el.style.maxHeight = `${Math.max(below, 40)}px`;
-    } else {
-      if (h > above) el.style.maxHeight = `${above}px`;
-      el.style.top = `${rect.top - el.offsetHeight}px`;
-    }
-    el.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - el.offsetWidth - 8))}px`;
-  }
-
-  function hide() {
-    if (rectOf) follow(false);
-    rectOf = null;
-    el.hidden = true;
-    items = [];
-    moved = false;
-    owner.removeAttribute('aria-activedescendant');
-    owner.removeAttribute('aria-controls');
-    if (combo) owner.setAttribute('aria-expanded', 'false');
-  }
-
-  return {
-    element: el,
-    show,
-    hide,
-    get open() { return !el.hidden; },
-    move: d => { moved = true; select((index + d + items.length) % items.length); },
-    current: () => items[index]?.value ?? null,
-    destroy: () => { hide(); el.remove(); },
-  };
-}
 
 // The textblock's text before the caret, an inline node that isn't text
 // one OBJ (it is one position, so an offset back from the caret is one
@@ -171,12 +59,10 @@ function completionAt(before, where) {
 function itemsFor(c, where, recheck) {
   // Sharing mode: no list of pages or tasks before two letters are typed.
   if (c.kind !== 'emoji' && sharingOn() && c.query.trim().length < 2) return [];
-  const list = c.kind === 'task' ? taskAcMatches(c.query, recheck)
+  return c.kind === 'task' ? taskAcMatches(c.query, recheck)
     : c.kind === 'emoji' ? emojiMatches(c.query, recheck)
     : c.kind === 'mention' ? mentionMatches(where.page || '', c.query, recheck)
     : newPageOffers(c.query, pageMatches(c.query, where), where);
-  return list.map(m => (typeof m === 'string'
-    ? { value: m, label: pageLabel(m) } : m));
 }
 
 // The content a pick puts in place of what was typed.
@@ -210,7 +96,7 @@ export const zoneCompletion = Extension.create({
     loadWikiPages();
     const stopPages = onWikiPages(() => { if (!editor.isDestroyed && editor.view.hasFocus()) recheck(); });
 
-    const list = completionListbox(editor.view.dom, { label: 'Suggestions', onPick: v => pick(v) });
+    const list = completionListbox(editor.view.dom, { onPick: pick });
 
     // The range is the plugin's now: a composition's last letters may
     // have come after the list was drawn.
@@ -252,13 +138,7 @@ export const zoneCompletion = Extension.create({
           onStart: p => { props = p; redraw(); },
           onUpdate: p => { props = p; redraw(); },
           onExit: () => { props = null; current = null; list.hide(); },
-          onKeyDown: ({ event }) => {
-            if (!list.open || !current || event.isComposing || editor.view.composing) return false;
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { list.move(event.key === 'ArrowDown' ? 1 : -1); return true; }
-            if (event.key === 'Enter' || event.key === 'Tab') { pick(list.current()); return true; }
-            if (event.key === 'Escape') list.hide();
-            return false;
-          },
+          onKeyDown: ({ event }) => !!current && !editor.view.composing && list.key(event),
         };
       },
     });
@@ -278,7 +158,7 @@ export const zoneCompletion = Extension.create({
           return false;
         },
       },
-      view: () => ({ destroy: () => { stopPages(); list.destroy(); } }),
+      view: () => ({ destroy: () => { stopPages(); list.hide(); } }),
     });
     return [suggestion, around];
   },

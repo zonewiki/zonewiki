@@ -1275,7 +1275,6 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   position: fixed; inset: 0; margin: auto; height: fit-content;
   max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain;
 }
-.task-edit-modal .wikilink-ac { position: absolute; }
 .task-edit-modal::backdrop { background: rgba(0,0,0,.4); }
 .task-edit-form { display: flex; flex-direction: column; gap: .75rem; }
 /* A task app's settings dialog (js/tasksettings.js) */

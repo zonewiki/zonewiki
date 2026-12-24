@@ -234,12 +234,6 @@ export function onWikiPages(cb) {
   return () => { const i = fields.indexOf(cb); if (i >= 0) fields.splice(i, 1); };
 }
 
-// Measure approximate caret position inside textarea using a mirror div
-// (js/editor.js too: the line typed on, below the bars).
-function getCaretCoords(el) {
-  return textCoords(el, [el.selectionStart])[0];
-}
-
 // Where each of the offsets (ascending) is in the textarea, from its top
 // and left, measured in one mirror div of its text: the caret's place, a
 // line's (the markdown surface's measure).
@@ -277,6 +271,132 @@ export function textCoords(el, offsets) {
   return coords;
 }
 
+// One option of the list: item, with its id; onPick(its value) on a click.
+function optionOf(item, id, onPick) {
+  const o = document.createElement('div');
+  o.className = 'wikilink-ac-item';
+  o.id = id;
+  o.setAttribute('role', 'option');
+  o.textContent = item.label;
+  if (item.meta) {
+    const meta = document.createElement('span');
+    meta.className = 'wikilink-ac-meta';
+    meta.textContent = item.meta;
+    o.append(meta);
+  }
+  // Before the field loses focus.
+  o.addEventListener('mousedown', e => { e.preventDefault(); onPick(item.value); });
+  return o;
+}
+
+// The list el placed below the line typed on (rect) if it fits in what is
+// visible (a phone's keyboard: visualViewport), else above it; where neither
+// holds it whole, on the roomier side, shortened; never over the line. How
+// far it is scrolled itself stays (its own scroll places it again too).
+function placeAt(el, rect) {
+  const vv = window.visualViewport, scrolled = el.scrollTop;
+  const top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : window.innerHeight);
+  el.style.maxHeight = '';
+  const h = el.offsetHeight, below = bottom - rect.bottom - 4, above = rect.top - top - 4;
+  if (h <= below || below >= above) {
+    el.style.top = `${rect.bottom}px`;
+    if (h > below) el.style.maxHeight = `${Math.max(below, 40)}px`;
+  } else {
+    if (h > above) el.style.maxHeight = `${above}px`;
+    el.style.top = `${rect.top - el.offsetHeight}px`;
+  }
+  el.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - el.offsetWidth - 8))}px`;
+  el.scrollTop = scrolled;
+}
+
+let listboxes = 0;
+
+// The list of what is offered, both editors' and the link dialog's: a
+// listbox of items ({ value, label, meta }), each an option with an id;
+// owner (the field typed in) names the one selected in
+// aria-activedescendant. onPick(value) on a click or a key. inline: shown in
+// place (in the link dialog), else floating at the line rectOf() gives,
+// placed again when anything scrolls or what is visible changes (a phone's
+// keyboard).
+export function completionListbox(owner, { onPick, label = 'Suggestions', inline = false }) {
+  const id = `completion-${++listboxes}`;
+  const el = document.createElement('div');
+  el.className = 'wikilink-ac';
+  el.id = id;
+  el.setAttribute('role', 'listbox');
+  el.setAttribute('aria-label', label);
+  if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
+  // moved: the selection was moved by the arrows, so it is kept while
+  // listed; else each update selects the first match (a narrower query's).
+  let items = [], index = 0, rectOf = null, moved = false;
+  const combo = owner.getAttribute('role') === 'combobox';
+
+  function select(i) {
+    index = i;
+    [...el.children].forEach((o, k) => {
+      o.classList.toggle('selected', k === i);
+      o.setAttribute('aria-selected', String(k === i));
+    });
+    owner.setAttribute('aria-activedescendant', el.children[i].id);
+    el.children[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  function show(next, rectFn = null) {
+    if (!next.length) { hide(); return; }
+    const keep = moved ? items[index]?.value : undefined;
+    items = next;
+    el.replaceChildren(...items.map((m, i) => optionOf(m, `${id}-${i}`, onPick)));
+    // Over a modal dialog only what is in it shows.
+    if (!el.isConnected) (inline ? owner.after(el) : (owner.closest('dialog') || document.body).append(el));
+    owner.setAttribute('aria-controls', id);
+    if (combo) owner.setAttribute('aria-expanded', 'true');
+    if (rectFn && !rectOf) follow(true);
+    rectOf = rectFn;
+    place();
+    // A choice the list no longer holds is no choice: the first match then.
+    const kept = items.findIndex(m => m.value === keep);
+    if (kept < 0) moved = false;
+    select(Math.max(0, kept));
+  }
+
+  function follow(on) {
+    const how = on ? 'addEventListener' : 'removeEventListener';
+    window[how]('scroll', place, true);
+    window.visualViewport?.[how]('resize', place);
+    window.visualViewport?.[how]('scroll', place);
+  }
+
+  const place = () => { const rect = rectOf?.(); if (rect) placeAt(el, rect); };
+
+  function hide() {
+    if (rectOf) follow(false);
+    rectOf = null;
+    el.remove();
+    items = [];
+    moved = false;
+    owner.removeAttribute('aria-activedescendant');
+    owner.removeAttribute('aria-controls');
+    if (combo) owner.setAttribute('aria-expanded', 'false');
+  }
+
+  // A keydown while it is open: the arrows move, Enter picks (Tab too, but
+  // in place, where it goes on to the next field), Esc closes it and no
+  // more. Whether the key was the list's; an input method's never is.
+  function key(e) {
+    if (!el.isConnected || e.isComposing) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      moved = true;
+      select((index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+    } else if (e.key === 'Enter' || (e.key === 'Tab' && !inline)) onPick(items[index].value);
+    else if (e.key === 'Escape') hide();
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+
+  return { show, hide, key, get open() { return el.isConnected; } };
+}
+
 // Attach link completion to a textarea or input. Keys: ↑/↓ move, Enter or
 // Tab insert (the event's default is prevented, so later handlers can skip
 // it), Esc closes. Returns { update }, for text inserted by script.
@@ -286,7 +406,8 @@ export function textCoords(el, offsets) {
 // named there (mentionMatches): the readers of the page, who are told by it.
 export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   loadWikiPages();
-  let el = null, index = 0, mode = 'wikilink';
+  const list = completionListbox(ta, { onPick: insert });
+  let mode = 'wikilink';
   // Where the completion closed by a tap in the text starts, or null.
   let dismissed = null;
 
@@ -320,8 +441,6 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
 
   // Where the text is, for the pages offered: its page and its folder.
   const where = () => ({ page: slugNow(), folder: ta.dataset.folder });
-  const matching = q => pageMatches(q, where());
-  const newPrivate = (q, found) => newPageOffers(q, found, where());
 
   // typed: false where a script set the text and told the field with a
   // plain input event, no inputType (another user's change landing,
@@ -332,13 +451,15 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     if (typed && completeShortcode()) return;
     const [kind, q] = context();
     // Sharing mode: no list of pages or tasks before two letters are typed.
-    if (!kind || (kind !== 'emoji' && sharingOn() && q.trim().length < 2)) { hide(); return; }
+    if (!kind || (kind !== 'emoji' && sharingOn() && q.trim().length < 2)) { list.hide(); return; }
     mode = kind;
     const matches = kind === 'task' ? taskAcMatches(q, () => update(true))
       : kind === 'emoji' ? emojiMatches(q, () => update(true))
       : kind === 'mention' ? mentionMatches(slugNow() || '', q, () => update(true))
-      : (found => kind === 'wikilink' ? newPrivate(q, found) : found)(matching(q));
-    if (matches.length) show(matches); else hide();
+      : kind === 'wikilink' ? newPageOffers(q, pageMatches(q, where()), where())
+      : pageMatches(q, where()).map(rel => ({ value: rel, label: pageLabel(rel) }));
+    // Closed by a tap in the text: not again for the same completion.
+    if (matches.length && dismissed !== anchor()) { dismissed = null; list.show(matches, caretLine); } else list.hide();
   }
 
   // `:tada:` typed out (the closing colon just now): replace it with 🎉.
@@ -352,100 +473,17 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     if (!emoji) return false;
     ta.setSelectionRange(pos - m[1].length, pos);
     document.execCommand('insertText', false, emoji);
-    hide();
+    list.hide();
     return true;
   }
 
-  // An item is a page slug, or { value, label, meta } (tasks).
-  function show(matches) {
-    // Closed by a tap in the text: not again for the same completion.
-    if (dismissed !== null) {
-      if (dismissed === anchor()) { hide(); return; }
-      dismissed = null;
-    }
-    const dialog = ta.closest('dialog');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'wikilink-ac';
-      // In a modal dialog only the top layer shows: the list goes inside it.
-      (dialog || document.body).appendChild(el);
-      index = 0;
-      // Placed again when what is visible changes or the text moves.
-      window.visualViewport?.addEventListener('resize', place);
-      window.visualViewport?.addEventListener('scroll', place);
-      window.addEventListener('scroll', place, true);   // what scrolls the field too: the task panel
-      ta.addEventListener('scroll', place);
-    }
-    if (index >= matches.length) index = 0;
-    el.innerHTML = '';
-    matches.forEach((m, i) => {
-      const item = document.createElement('div');
-      item.className = 'wikilink-ac-item' + (i === index ? ' selected' : '');
-      const value = typeof m === 'string' ? m : m.value;
-      item.dataset.value = value;
-      item.textContent = typeof m === 'string' ? pageLabel(m) : m.label;
-      if (m.meta) {
-        const meta = document.createElement('span');
-        meta.className = 'wikilink-ac-meta';
-        meta.textContent = m.meta;
-        item.append(meta);
-      }
-      item.addEventListener('mousedown', ev => {
-        ev.preventDefault();
-        insert(value);
-      });
-      el.appendChild(item);
-    });
-
-    place();
-  }
-
-  // Where the list goes: below the caret's line when it fits in what is
-  // visible (on a phone the keyboard hides the bottom of the window, which
-  // window.innerHeight doesn't say, visualViewport does), else above it;
-  // where neither holds it whole, on the roomier side, shortened to fit.
-  // Never over the line being typed.
-  function place() {
-    if (!el) return;
-    const dialog = ta.closest('dialog');
-    const rect = ta.getBoundingClientRect();
-    const coords = getCaretCoords(ta);
-    const lineH = parseFloat(window.getComputedStyle(ta).lineHeight) || 20;
+  // The caret's line in the window.
+  function caretLine() {
+    const rect = ta.getBoundingClientRect(), [at] = textCoords(ta, [ta.selectionStart]);
+    const height = parseFloat(window.getComputedStyle(ta).lineHeight) || 20;
     // The line is centred on the caret's text, which is shorter than it.
-    const lineTop = rect.top + ta.clientTop + coords.top + (coords.height - lineH) / 2 - ta.scrollTop;
-    const lineBottom = lineTop + lineH;
-    const vv = window.visualViewport;
-    const viewTop = vv ? vv.offsetTop : 0, viewBottom = viewTop + (vv ? vv.height : window.innerHeight);
-    el.style.maxHeight = '';
-    const height = el.offsetHeight;
-    const below = viewBottom - lineBottom - 4, above = lineTop - viewTop - 4;
-    let top;
-    if (height <= below || below >= above) {
-      top = lineBottom;
-      if (height > below) el.style.maxHeight = Math.max(below, 40) + 'px';
-    } else {
-      if (height > above) el.style.maxHeight = above + 'px';
-      top = lineTop - el.offsetHeight;
-    }
-    let left = Math.max(4, Math.min(rect.left + coords.left, window.innerWidth - el.offsetWidth - 8));
-    if (dialog) {
-      // Absolutely positioned there (style.css), so it scrolls with the form.
-      const d = dialog.getBoundingClientRect();
-      top += dialog.scrollTop - d.top - dialog.clientTop;
-      left += dialog.scrollLeft - d.left - dialog.clientLeft;
-    }
-    el.style.top = top + 'px';
-    el.style.left = left + 'px';
-  }
-
-  function hide() {
-    if (el) {
-      el.remove(); el = null;
-      window.visualViewport?.removeEventListener('resize', place);
-      window.visualViewport?.removeEventListener('scroll', place);
-      window.removeEventListener('scroll', place, true);
-      ta.removeEventListener('scroll', place);
-    }
+    const top = rect.top + ta.clientTop + at.top + (at.height - height) / 2 - ta.scrollTop;
+    return { top, bottom: top + height, left: rect.left + at.left };
   }
 
   // Where the completion being typed starts (its `[[`, `(`, `@` or `:`).
@@ -455,13 +493,6 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     if (mode === 'emoji') return before.lastIndexOf(':');
     if (mode === 'mention') return before.lastIndexOf('@');
     return before.lastIndexOf('[[');
-  }
-
-  function move(dir) {
-    const items = el.querySelectorAll('.wikilink-ac-item');
-    items[index]?.classList.remove('selected');
-    index = (index + dir + items.length) % items.length;
-    items[index]?.classList.add('selected');
   }
 
   // Replace what was typed of the link with the chosen page or task.
@@ -481,7 +512,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       ta.setSelectionRange(ta.value.lastIndexOf('[[', pos), pos);
       document.execCommand('insertText', false, mode === 'task' ? `[[task:${value}]]` : `[[${value}]]`);
     }
-    hide();
+    list.hide();
   }
 
   // Out of every completion: the next one opens wherever it starts.
@@ -492,26 +523,15 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // long press is no tap: it ends in pointercancel, not click. The
   // completion is taken at the press, before the tap moves the caret.
   let pressed = null;
-  ta.addEventListener('pointerdown', () => { pressed = el ? anchor() : null; });
+  ta.addEventListener('pointerdown', () => { pressed = list.open ? anchor() : null; });
   ta.addEventListener('pointercancel', () => { pressed = null; });
   ta.addEventListener('click', () => {
-    if (el && pressed !== null) { dismissed = pressed; hide(); }
+    if (list.open && pressed !== null) { dismissed = pressed; list.hide(); }
     pressed = null;
   });
   // Delay so a mousedown on a list item fires first.
-  ta.addEventListener('blur', () => { dismissed = null; setTimeout(hide, 150); });
-  ta.addEventListener('keydown', e => {
-    if (!el) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      move(e.key === 'ArrowDown' ? 1 : -1);
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      const sel = el.querySelector('.selected');
-      if (sel) { e.preventDefault(); insert(sel.dataset.value); }
-    } else if (e.key === 'Escape') {
-      hide();
-    }
-  });
+  ta.addEventListener('blur', () => { dismissed = null; setTimeout(list.hide, 150); });
+  ta.addEventListener('keydown', list.key);
   fields.push(update);
   // What an input event does for the completion, without one (Tell's `@`,
   // put in with the text): forget a dismissal outside a completion, offer.

@@ -988,7 +988,7 @@ They share code by `import`, not through `window`:
 | `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup, hidden from a screen reader; `named(name, label)` is one read by that name, `placeLabel(sign, label)` a place's label after its sign, which the server or the client knows of the place and which is never read out of the label. The server's are the `icon_…` and `sign_…` templates of `partials/icons.html` (`{{template "sign_due" "Due"}}` named) and `place_label`, the stylesheet's `--sign-…` ("Icons" in `style.css`); `tests/test_js_icons.py` keeps the drawings alike and signs written as characters out, but where only text can stand (an `<option>`, a title, a completion) |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
-| `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
+| `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields); `completionListbox`: the list under the caret, the visual editor's too |
 | `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, a page's right column, the Tasks links' counts (`refreshDueBadge`), the user menu |
 | `js/editcopy.js` | The copy of an editor's unsaved text kept in the browser (`copyStore`, A copy kept in the browser in `editor.md`): another user's removed at every page, all at Sign out, none written after it |
 | `js/editorcalls.js` | The page editor's calls that post no form (Make task's tasks, Live changes' question), naming the user it was opened for (Whom a save is for in `editor.md`) |
@@ -1011,7 +1011,7 @@ They share code by `import`, not through `window`:
 | `js/visual/blocks.js` | The page cut into its top-level blocks, each keeping its source; what is a box kept as written (`rawKind`); `CantRead` (pure, no Tiptap) |
 | `js/visual/nodes.js` | The schema: StarterKit's nodes written as they were written, the wikilink chip, chips and boxes kept as written, the text writer's escapes, the paste marks |
 | `js/visual/toolbar.js` | `visualToolbar`: the toolbar and the phone bar; `escapeThenTab` (The visual editor's toolbar in `editor.md`) |
-| `js/visual/linkdialog.js`, `js/visual/complete.js` | The link dialog (`Ctrl+K`) and completion (`[[`, `[[task:`, `@`, `:emoji`) on `js/completion.js`'s data |
+| `js/visual/linkdialog.js`, `js/visual/complete.js` | The link dialog (`Ctrl+K`) and completion (`[[`, `[[task:`, `@`, `:emoji`) on `js/completion.js`'s data and list |
 | `js/visual/uploads.js` | Files pasted, dropped or attached: a placeholder chip, then the link, through `uploadFile` (`js/uploads.js`) |
 | `js/visual/ticks.js` | A task item's tick stamped (`<!--d:…-->`) in the same transaction, as `toggleCheckboxText` does |
 | `js/visual/frontform.js` | The frontmatter's form (tags, TL;DR), writing only the key's lines |

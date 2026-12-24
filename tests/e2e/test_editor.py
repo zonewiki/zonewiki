@@ -804,7 +804,7 @@ _AC_MOBILE_CARET_LINE = """ta => {
   copy.remove();
   const r = ta.getBoundingClientRect();
   const bottom = r.top + ta.clientTop + end - ta.scrollTop;
-  return { top: bottom - parseFloat(cs.lineHeight), bottom };
+  return { top: bottom - (parseFloat(cs.lineHeight) || 20), bottom };
 }"""
 
 
@@ -915,6 +915,100 @@ def test_completion_closed_by_a_tap_opens_again_after_leaving_the_field(new_page
     page.keyboard.press("Control+End")
     page.keyboard.type("id")
     expect(ac).to_be_visible()
+
+
+def _ac_is_placed(page, field, bottom):
+    """The open list is whole in the window down to bottom, off the
+    caret's line but beside it, its selected option seen in it."""
+    def placed():
+        line, box = field.locator.evaluate(_AC_MOBILE_CARET_LINE), box_of(page.locator(".wikilink-ac"), moving=True)
+        top, end = box["y"], box["y"] + box["height"]
+        chosen = box_of(page.locator(".wikilink-ac-item.selected"), moving=True)
+        return (top >= 0 and end <= bottom and (abs(end - line["top"]) <= 2 or abs(top - line["bottom"]) <= 2)
+                and top <= chosen["y"] and chosen["y"] + chosen["height"] <= end)
+    wait_until(page, placed)
+
+
+@pytest.mark.parametrize(("size", "keyboard"), [((390, 520), 300), ((1000, 420), 200)])
+def test_completion_in_the_task_dialog_keeps_beside_its_line(new_page, wiki, size, keyboard):
+    # Low in the window, the dialog scrolled, over a phone's keyboard (the
+    # second with no room for the whole list); the arrows show the
+    # option they select and leave the form where it is.
+    for i in range(8):
+        wiki.write(f"main/idea-{i}", f"# Idea {i}\n")
+    page = new_page(viewport={"width": size[0], "height": size[1]}, has_touch=True, is_mobile=size[0] < 640)
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    notes, modal = task_notes(page), page.locator("#task-edit-modal")
+    notes.click()
+    page.keyboard.type("one\ntwo\nthree\nsee [[idea")
+    items = modal.get_by_role("listbox", name="Suggestions").get_by_role("option")
+    expect(items).to_have_count(10)           # two new pages offered with them
+    expect(notes.locator).to_have_attribute("aria-activedescendant", items.first.get_attribute("id"))
+    _ac_is_placed(page, notes, size[1])
+    modal.evaluate("d => { d.scrollTop += 40; }")
+    _ac_is_placed(page, notes, size[1])
+    page.evaluate("""height => {
+        Object.defineProperty(visualViewport, 'height', { get: () => height, configurable: true });
+        visualViewport.dispatchEvent(new Event('resize'));
+    }""", keyboard)
+    # What the browser does then: the field scrolled up over the keyboard.
+    modal.evaluate("(d, by) => { d.scrollTop += by; }",
+                   max(0, notes.locator.evaluate(_AC_MOBILE_CARET_LINE)["bottom"] - keyboard + 20))
+    _ac_is_placed(page, notes, keyboard)
+    at = modal.evaluate("d => d.scrollTop")
+    page.keyboard.press("ArrowUp")            # the last one
+    expect(items.last).to_have_attribute("aria-selected", "true")
+    still(page)
+    _ac_is_placed(page, notes, keyboard)
+    assert modal.evaluate("d => d.scrollTop") == at
+    page.keyboard.press("Tab")
+    notes.expect_text("one\ntwo\nthree\nsee [[/main/idea-7]]")
+    expect(items).to_have_count(0)
+    assert notes.locator.get_attribute("aria-activedescendant") is None
+
+
+def test_escape_in_the_task_dialog_closes_only_the_completion(page, wiki):
+    wiki.write("main/ideas", "# Ideas\n")
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    notes = task_notes(page)
+    notes.click()
+    page.keyboard.type("see [[idea")
+    items = page.locator("#task-edit-modal .wikilink-ac-item")
+    expect(items.last).to_have_text("main/ideas")
+    page.keyboard.press("Escape")
+    expect(items).to_have_count(0)
+    still(page)
+    expect(page.locator("#task-edit-modal")).to_be_visible()
+    expect(notes.locator).to_be_focused()
+    page.keyboard.type("s")
+    items.filter(has_text=re.compile("^main/ideas$")).click()
+    notes.expect_text("see [[/main/ideas]]")
+
+
+def test_completion_leaves_a_compositions_keys_alone(page, wiki):
+    # An input method's: its Enter takes the composed word, not the list's
+    # choice; the composition ended, the keys are the list's.
+    wiki.write("main/ideas", "# Ideas\n")
+    wiki.write("main/idea-two", "# Idea two\n")
+    wiki.write("main/notes", "x\n")
+    page.goto("/edit/main/notes")
+    editor = page_editor(page)
+    editor.click()
+    page.keyboard.press("Control+End")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.imeSetComposition", {"text": "[[idea", "selectionStart": 6, "selectionEnd": 6})
+    items = page.locator(".wikilink-ac-item")
+    expect(items).to_have_count(2)            # offered while it is composed
+    for key in ("ArrowDown", "Enter", "Tab"):
+        editor.locator.dispatch_event("keydown", {"key": key, "isComposing": True, "bubbles": True, "cancelable": True})
+    expect(items.first).to_have_class(re.compile("selected"))
+    editor.expect_text("x\n[[idea")
+    cdp.send("Input.insertText", {"text": "[[ideas"})
+    expect(items).to_have_count(1)
+    page.keyboard.press("Enter")
+    editor.expect_text("x\n[[ideas]]")
 
 
 # Where the caret's line is in the window: a mirror of the field's text up
