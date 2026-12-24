@@ -102,13 +102,20 @@ func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
-// made first. A settings command (FormatHeld set) that had to wait while
+// made first, and kept out of a repository around the wiki where it was
+// (IgnoreState): the commands before a first start and an import write
+// their secrets under this lock. A settings command (FormatHeld set) that had to wait while
 // a format held it, or began one, gets errFormatRan once it has it, the
 // lock let go: what it checked before may be of the layout before; and
 // FormatRefusal's error, once it has it, where that says one.
 func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	path := st.ConfigPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+	if err := os.MkdirAll(st.Cfg.Data, 0o777); err != nil {
+		return nil, err
+	}
+	if err := os.Mkdir(filepath.Dir(path), 0o777); err == nil {
+		st.IgnoreState()
+	} else if !errors.Is(err, fs.ErrExist) {
 		return nil, err
 	}
 	formatLock := st.StatePath(formatLockName)

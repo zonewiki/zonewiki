@@ -36,7 +36,8 @@ const StateIgnoreName = ".gitignore"
 // or password hash with a git add. What is there stays, whatever it says; a
 // link is neither followed nor replaced. One that can't be written is logged
 // and stops nothing. For the start, once nothing refuses the folder and
-// before it writes a secret; Zonewiki itself never reads the file.
+// before it writes a secret, and for who makes .zone/ before one
+// (takeSettingsLock); Zonewiki itself never reads the file.
 func (st *Store) IgnoreState() {
 	path := st.StatePath(StateIgnoreName)
 	_, err := os.Lstat(path)

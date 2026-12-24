@@ -44,6 +44,9 @@ func formatFrameWiki(t *testing.T) (string, func(string) string) {
 	if code := spaceMain(wiki.NewWiki(), []string{"add", "dev", "+alice:owns"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Fatal("space add dev")
 	}
+	if err := os.Remove(filepath.Join(dir, ".zone", store.StateIgnoreName)); err != nil { // no build of format 3 wrote one
+		t.Fatal(err)
+	}
 	for rel, text := range map[string]string{"a.md": "# A\n", "spaces/dev/b.md": "# B\n", ".gitignore": ".zone/\n", store.OldFormatFileName: "3\n"} {
 		formatFrameWrite(t, dir, rel, text)
 	}

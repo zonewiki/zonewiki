@@ -103,3 +103,29 @@ func TestIgnoreStateSaysWhereItCantWrite(t *testing.T) {
 		}
 	}
 }
+
+// The settings lock, under which the commands before a first start and an
+// import write secrets, writes it where it makes .zone/, never in one that
+// is there: that is the start's.
+func TestSettingsLockIgnoresTheZoneItMakes(t *testing.T) {
+	st := initFolderStore(t)
+	zone := StateDirIn(st.Cfg.Data)
+	if err := os.RemoveAll(zone); err != nil {
+		t.Fatal(err)
+	}
+	for _, makes := range []bool{true, false} {
+		h, err := st.LockSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Unlock()
+		if _, err := os.Lstat(st.StatePath(StateIgnoreName)); (err == nil) != makes {
+			t.Errorf("the lock made .zone/ %v: its .gitignore: %v", makes, err)
+		}
+		if makes {
+			if err := os.Remove(st.StatePath(StateIgnoreName)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

@@ -311,8 +311,9 @@ class TestImport:
         assert "hosts" not in text and "storage-max" not in text
         # Of .zone/, what the import wrote: no key, no sessions of the old
         # host; who is in each space; the settings' empty lock file, which
-        # the import's move of .zone/ takes as every settings writer does.
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "format", "imported", "repos", "spaces"]
+        # the import's move of .zone/ takes as every settings writer does, and the
+        # .gitignore the lock writes where it makes .zone/, not the archive's.
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == [".gitignore", "config", "config.lock", "format", "imported", "repos", "spaces"]
         assert "Who is in each space came along (1 space)." in said
 
         with served(dest, monkeypatch, tmp_path_factory) as c:
@@ -847,7 +848,7 @@ class TestWhatUsersKeep:
         assert self.kept(dest, "seen", "alice") == {"cdef0123": self.LOOK, "fedc3210": {"at": "2026-11-20T10:00"}}
         assert sorted(p.name for p in (dest / ".zone" / "watch").iterdir()) == ["alice.json"]
         assert sorted(p.name for p in (dest / ".zone" / "seen").iterdir()) == ["alice.json"]
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "format", "imported", "repos", "seen", "spaces", "watch"]
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == [".gitignore", "config", "config.lock", "format", "imported", "repos", "seen", "spaces", "watch"]
         assert not (dest / ".zone" / "seen" / "alice.json").is_symlink()
 
     def test_a_users_file_too_big_refuses_the_archive(self, source, out):

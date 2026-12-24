@@ -959,7 +959,7 @@ Uploaded image URLs use `/_assets/<filename>` for the main space's files (served
 Zonewiki's own state, in no repository (the root is none, and no space's folder holds it; Kept out of git in `docs/spec/users.md`; each file's name is `StatePath(…)` in the code):
 
 - `config` — the settings file: the wiki's settings and users, password and token hashes (`docs/spec/users.md`)
-- `.gitignore` — `*`, written by a start where it is missing: a git repository around the wiki passes over all of `.zone/` (Kept out of git in `docs/spec/users.md`); in no export, as the next start writes it
+- `.gitignore` — `*`, written with the folder by a settings command or an import, and by a start where it is missing: a git repository around the wiki passes over all of `.zone/` (Kept out of git in `docs/spec/users.md`); in no export, as the next start writes it
 - `secret_key` — the key that signs the session cookies (0600; `SecretKey`)
 - `signed-out` — the ids of sessions signed out, until their cookies expire (`docs/spec/security.md`)
 - `links` — the open invite, reset and sign-up links, their tokens as hashes (`docs/spec/users.md`)
@@ -1454,6 +1454,7 @@ or, in the minutes after a start, the prune's packs half replaced (Pruning what 
   `signed-out` (without it a copy of a cookie signed out works again, until it expires)
   and `removed-users` (without it a stranger could sign up under the name of a user removed whose trace is only there).
   Back these up with the folder; where the git remote is the only copy, keep a copy of `.zone/` beside it.
+  A tool that heeds `.gitignore` (git itself, some backup tools) passes over all of `.zone/` without a word: copy that folder with one that doesn't.
   `.zone/spaces/` is who is in each made space and in the main space: without it every made space and the main space are no one's (an export holds it, What an export holds, below).
   They hold password and token hashes and keys: keep the backup as confidential as the wiki (Before you open it up in `docs/spec/security.md`).
 - **What can be rebuilt, and needn't be backed up**: `.zone/index/` (Zonewiki builds the search indexes again when they are first needed, which takes a while on a big wiki, and with semantic search embeds every section and task again in the background, which takes longer),

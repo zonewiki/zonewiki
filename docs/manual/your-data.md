@@ -142,6 +142,7 @@ The setting `git-remote` of earlier versions does nothing now; if it is still se
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
 > A clone won't start without `.zone/config`, and without `.zone/spaces/` no one sees any space, so keep a copy of `.zone/` beside the remote.
+> Git and backup tools that follow `.gitignore` skip `.zone/` without saying so: copy it with a tool that doesn't.
 > A wiki begun on an early version still has `.zone/` files, password hashes among them, in its old commits (the log says how many): don't push it to a remote others can read.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 

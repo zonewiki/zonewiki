@@ -264,7 +264,7 @@ func TestImportStoppedBesideItsMove(t *testing.T) {
 		case <-time.After(200 * time.Millisecond):
 		}
 		r.giveUp()
-		if names := folderNames(t, data); !slices.Equal(names, []string{".zone"}) || !slices.Equal(folderNames(t, filepath.Join(data, ".zone")), []string{"config.lock"}) {
+		if names := folderNames(t, data); !slices.Equal(names, []string{".zone"}) || !slices.Equal(folderNames(t, filepath.Join(data, ".zone")), []string{store.StateIgnoreName, "config.lock"}) {
 			t.Errorf("cleaning up %v: the folder holds %q", cleaning, names)
 		}
 	}
