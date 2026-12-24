@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -125,6 +127,41 @@ func TestAnotherUsersEditorAsksNothingOfThePage(t *testing.T) {
 	}
 	if w := ask(nil, "main/notes", "leaving=1"); w.Code != http.StatusOK || editing() {
 		t.Errorf("a last word that names no one: %d %.300s, still noted %v", w.Code, w.Body, editing())
+	}
+}
+
+// A file put into alice's editor, or into its Make task's dialog, under
+// bob's session: refused, nothing kept; the new task's id not claimed for
+// bob, so alice makes the task once she is back.
+func TestAnotherUsersEditorUploadsNothing(t *testing.T) {
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": "# Notes\n"})
+	alice, id := "alice", "0b0f3c1e-6a55-4c1e-9d3a-1f2e3d4c5b6a"
+	upload := func(user, field, value string) *httptest.ResponseRecorder {
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		_ = m.WriteField(field, value)
+		f, _ := m.CreateFormFile("file", "hers.txt")
+		_, _ = f.Write([]byte("alice's words"))
+		_ = m.Close()
+		r := httptest.NewRequest("POST", "http://localhost/api/upload", &b)
+		r.Header.Set("Content-Type", m.FormDataContentType())
+		r.Header.Set(editorUserHeader, alice)
+		r.AddCookie(gateSession(t, wk, user))
+		w := httptest.NewRecorder()
+		web(wk).NewHandler().ServeHTTP(w, r)
+		return w
+	}
+	for field, value := range map[string]string{"page": "main/notes", "task": id} {
+		w := upload("bob", field, value)
+		if want := "Not saved: " + otherUserSaveRefused("alice") + "\n"; w.Code != http.StatusForbidden || w.Body.String() != want {
+			t.Errorf("alice's file for a %s in bob's session: %d %.300s", field, w.Code, w.Body)
+		}
+	}
+	if w := otherEditorPost(t, wk, "alice", &alice, "/api/tasks", `{"title": "Hers", "id": "`+id+`"}`); w.Code != http.StatusCreated {
+		t.Errorf("alice's task after it: %d %.300s", w.Code, w.Body)
+	}
+	if w := upload("alice", "page", "main/notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "hers.txt") {
+		t.Errorf("alice's own file, its name still free: %d %.300s", w.Code, w.Body)
 	}
 }
 

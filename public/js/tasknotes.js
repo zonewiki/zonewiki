@@ -224,7 +224,7 @@ const withId = data => ({ ...data, id: uploadTask() });
 // What an upload into one of the form's fields goes by: the task it is for and
 // the opening it began in (js/mdedit.js).
 const formUploads = {
-  task: uploadTask, opening: () => app.opening(), ended: mine => app.whyEnded(mine),
+  task: uploadTask, names: () => app.lastOpening().names, opening: () => app.opening(), ended: mine => app.whyEnded(mine),
   mayFocus: () => app.lastOpening().host.mayFocus(), onUpload: () => app.syncPanel(),
 };
 if (app.descTextarea) {

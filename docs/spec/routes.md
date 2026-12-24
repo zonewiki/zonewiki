@@ -53,7 +53,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
 | POST   | `/api/page-hash/<slug>` | An open editor's question whether the page changed: `{file_hash}`; with `hash` (the editor's) and the page changed since, also `content` (with `h`, the section of that heading line, and `start_char`, `end_char`) and `by`; and `editing`, the others with the page's editor open (`[{name, section, line}]`, none where no one is or nothing is told; `line`, 0-based in the asker's frame, the page or the section `h` heads, only to a writer of the page and only for a line noted at the page's hash now), after noting the asker as editing it, on the section `h` heads in the page and, with `at` (1 to 6 digits, a line of that frame) and `hash` the page's, in that line, or with `leaving=1` dropping that note (a POST, as it notes: behind the Origin check) (Who else is editing in `docs/spec/editor.md`); no page written, no use for the idle exit. Refused as `/edit/<slug>` refuses: 400 a bad page name (the refusal's words), 404 a page not there or not seen, 403 one the asker may not change (its read-only words) or a question from an editor opened for another user (`Zone-Editor-User`; Whom a save is for in `docs/spec/editor.md`), and in sharing mode a page not for sharing the Hidden page view, as HTML, which the editor takes as nothing to take (Live changes in `docs/spec/editor.md`) |
 | POST   | `/api/toggle-checkbox/<slug>` | Toggle the Nth checkbox in a page (`idx` param, with its line's `key`); see Ticking a checkbox, below |
-| POST   | `/api/editor-choice`  | The editor's switch keeps the editor turned to (`editor=visual` or `markdown`) as the signed-in user's, in their watch file, never a name the form gives: 204; 400 another value; 500 when their watch file can't be read (left as it is); 404 for who may not watch, a viewer's 403 (`viewerGate`), a visitor and a token without a session sent to `/login` (Choosing the editor in `docs/spec/editor.md`) |
+| POST   | `/api/editor-choice`  | The editor's switch keeps the editor turned to (`editor=visual` or `markdown`) as the signed-in user's, in their watch file, never a name the form gives: 204; 403 from another user's editor (`Zone-Editor-User`); 400 another value; 500 when their watch file can't be read (left as it is); 404 for who may not watch, a viewer's 403 (`viewerGate`), a visitor and a token without a session sent to `/login` (Choosing the editor in `docs/spec/editor.md`) |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private`: in your private folder; `for=group:<name>`: in the folder of a group you are in; a `for` you can't choose (any more) is a 400 in Import's words (`ImportSpace`), the same whether the space exists; else in the main space's folder, a name typed with a folder (`dev/x`) as typed, refused where that is no space's folder you see; with `in` the folder decides and `for` says nothing |
@@ -81,7 +81,7 @@ It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line
 
 #### A new page from a private page's link
 
-`POST /link-new` takes `slug` (the new page) and `on` (the page the link is on).
+`POST /link-new` takes `slug` (the new page), `on` (the page the link is on) and `editor_user` (403 if another's: Whom a save is for in `docs/spec/editor.md`).
 It opens the editor of the page in that space's folder.
 Where a link on `on` leads there already (a bare one does), nothing is changed; a link that names the main space stays as it is, and where no other leads there the answer is 400.
 If `slug` is a page of `on`'s own space, the link is pointed at the shared page instead, and its editor opens.
@@ -89,7 +89,7 @@ If `slug` is a page of `on`'s own space, the link is pointed at the shared page 
 
 #### A missing page's link pointed elsewhere
 
-`POST /relink` takes `slug` (the missing page), `on` (the page the link is on) and `target` (a page of the same last part the asker sees).
+`POST /relink` takes `slug` (the missing page), `on` (the page the link is on), `target` (a page of the same last part the asker sees) and `editor_user`, as `/link-new`.
 It points every link to `slug` on `on` at `target` and redirects to `target`'s page (Did you mean in `docs/spec/rendering.md`).
 
 #### Renaming into another place
@@ -172,7 +172,7 @@ Version history is in `docs/spec/rendering.md`.
 | GET    | `/spaces/<space>/<name>/_assets/<file>` | An upload kept in a private space's folder, `~/<user>/<name>/_assets/` (`<space>` is `~<user>`), for that user only: 404 for anyone else and for a `<name>` that is no private space of the user's, as for a file that isn't there |
 | GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only, from the folder of the task's space (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
-`POST /api/upload` takes:
+`POST /api/upload`, refused with 403 from an editor opened for another user (`Zone-Editor-User`; Whom a save is for in `docs/spec/editor.md`), takes:
 - `page`: the page it is for (a private page's are kept in `~/<user>/<space>/_assets/`, a made space's in its folder's); 404 for a page of a place that isn't the user's, naming the folders that are, or none in sharing mode (`NotYoursFolder`);
 - `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404 for a task the user doesn't see);
 - `unique=1`: a random name (a pasted screenshot);

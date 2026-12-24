@@ -469,13 +469,15 @@ async function sendOpening(mine, again = false) {
   if (created) created(task); else showMade(task);
   return true;
 }
-// Several new tasks, one per title, however many are made.
+// Several new tasks, one per title, however many are made; the first not
+// made (refused, which was said), the dialog comes back as for one task.
 async function sendTitles(mine, data) {
   const created = mine.onCreated;
   mine.onCreated = null;
   mine.host.sent();
   let made;
   try { made = await app.saveBatch(app.batch(), data, mine.names); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
+  if (!made[0] && opened === mine) return broughtBack(mine, created);
   tookIt(mine, null);
   created?.(made);
   return true;

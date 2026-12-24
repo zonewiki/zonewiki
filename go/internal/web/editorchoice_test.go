@@ -88,6 +88,18 @@ func editorChoiceUnwritable(t *testing.T, wk *wiki.Wiki, user string) {
 	}
 }
 
+// The switch pressed in alice's editor under bob's session sets no choice
+// of his: refused, his file as it was.
+func TestEditorChoiceOfAnotherUsersEditorIsRefused(t *testing.T) {
+	wk, h, _ := editorChoiceWiki(t, "")
+	bob := editorChoiceFile(t, wk, "bob", editorChoiceWatches)
+	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, http.Header{editorUserHeader: {"alice"}})
+	if w.Code != http.StatusForbidden {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	editorChoiceSame(t, bob, editorChoiceWatches)
+}
+
 const editorChoiceWatches = `{"watch": {"notes": 1}, "mail": ["digest"], "later": {"x": 1}}`
 
 // A choice goes into the file of who is signed in, whatever user the form

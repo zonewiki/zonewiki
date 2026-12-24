@@ -3,8 +3,9 @@
 // opened for in a header, as a save does in editor_user, and the server
 // refuses one under another user's session (Whom a save is for in
 // docs/spec/editor.md). Import-free, so a test runs it in Node
-// (tests/test_editsync.py). names: that header, for the task app's dialog,
-// which makes Make task's tasks where there is one.
+// (tests/test_editsync.py). names: that header, for the calls made
+// elsewhere: the task app's dialog that makes Make task's tasks, the uploads,
+// the editor's switch.
 
 // user: whom the page was opened for, "" a visitor (#editor-user's value),
 // null where the page doesn't say (then no one is named). pageHashUrl:

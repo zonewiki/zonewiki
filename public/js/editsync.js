@@ -457,7 +457,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // tookLost: 'taken'; 'absent', none of them in the page (or nothing to
   // ask), so the old hash holds; 'later', a composition holds the take
   // back; 'failed', the question unanswered: nothing is sent from the old
-  // hash.
+  // hash. Not allowed (403: another user signed in since) is 'absent': the
+  // save goes, refused by the same rule, and its refusal is told.
   async function askLost() {
     if (!lost.length || !page.canPoll || !fields.hash) return 'absent';
     const q = { hash: fields.hash };
@@ -466,6 +467,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     try {
       json = await timed(POLL_LIMIT, async signal => {
         const res = await transport.hash(q, { signal });
+        if (res.status === 403) return {};
         return res.ok ? res.json() : null;
       });
     } catch {

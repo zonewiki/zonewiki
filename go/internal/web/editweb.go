@@ -277,8 +277,13 @@ func (sv *Server) editorChoiceOf(rq *shared.Req) (editor string, remember bool, 
 // their watch file: their own, no commit, nothing of the wiki. Whose file
 // is the session's alone, never a name the form gives; who may not watch
 // (no one, a visitor) gets a 404, a viewer the viewer gate's 403. 204 when
-// kept; 500 when their file can't be read, which is left as it is.
+// kept; 500 when their file can't be read, which is left as it is; 403 from
+// an editor opened for another user (otherUsersCall).
 func (sv *Server) editorChoiceRoute(w http.ResponseWriter, r *http.Request) {
+	if why := otherUsersCall(r); why != "" {
+		http.Error(w, why, http.StatusForbidden)
+		return
+	}
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
 		http.NotFound(w, r)
@@ -457,8 +462,12 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 // linkNew: POST /link-new: the new page slug, opened from a link on the
 // page on (one of the user's private pages, or a group's), is made in on's
 // folder instead of shared: the link on on points there, and the editor
-// opens for the page in that folder (LinkNewOp).
+// opens for the page in that folder (LinkNewOp). Not from an editor opened
+// for another user (refuseOtherUsersSave).
 func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+	if refuseOtherUsersSave(w, r) {
+		return
+	}
 	target, err := sv.wk.Pages.LinkNewOp(ph, userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
@@ -509,7 +518,11 @@ func (sv *Server) writeLinked(ph shared.PagesHeld, r *http.Request, s *pages.Edi
 // relink: POST /relink: the editor of the missing page slug, opened from a
 // link on the page on, offered target, a page of that name elsewhere (Did
 // you mean): the link on on points there (RelinkOp), and target is shown.
+// Not from an editor opened for another user (refuseOtherUsersSave).
 func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+	if refuseOtherUsersSave(w, r) {
+		return
+	}
 	target := r.PostFormValue("target")
 	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)

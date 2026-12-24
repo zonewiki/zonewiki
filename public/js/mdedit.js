@@ -21,7 +21,8 @@ import { scrollHint } from './scrollhint.js';
 // tasks' modal leaves Tab to move between its fields), page (the slug of
 // the page being edited, or a function giving it: an upload for a private
 // page is private too), task (a function: the id of the task the field is
-// of, which an upload is for), opening (a function: the opening of the form
+// of, which an upload is for), names (a function: the header an upload names
+// the editor's user in, js/editorcalls.js), opening (a function: the opening of the form
 // the field is in, null once closed; an upload's link goes only into the
 // opening it began in), ended (a function: why that opening takes no link any
 // more, for the notice), mayFocus (a function: whether an upload may take the
@@ -29,7 +30,7 @@ import { scrollHint } from './scrollhint.js';
 
 export function markdownEditor(textarea, { bar = null, attachInput = null, onChange = () => {},
                                           onEnter = null, formats = {}, tabIndents = true,
-                                          page = '', task = null, opening = null, ended = () => '',
+                                          page = '', task = null, names = () => ({}), opening = null, ended = () => '',
                                           mayFocus = () => true, onUpload = () => {} } = {}) {
   // Page and task completion; its keys (↑/↓, Enter, Tab) come first.
   const linkAc = linkAutocomplete(textarea, { tasks: true, page });
@@ -126,7 +127,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   const wake = () => { for (const w of waiters) w(); waiters.clear(); };
   async function uploadFiles(files, unique) {
     if (textarea.readOnly) return;   // it takes no link
-    const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false, drop: null };
+    const run = { forTask: task?.(), names: names(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false, drop: null };
     runs.add(run);
     onUpload();
     try {
@@ -212,7 +213,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     let stopped = false;
     const goesOn = () => !(stopped = movedOn());
     const up = await uploadFile(file, {
-      page: into, task: forTask, unique,
+      page: into, task: forTask, unique, names: run.names,
       // The placeholder goes while the dialog is open.
       clash: () => {
         if (!goesOn()) return false;

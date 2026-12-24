@@ -52,6 +52,7 @@ if (editorTextarea && previewPane) {
     formats: { maketask: makeTasks },
     taskListDialog: true,
     page: pageSlug,
+    names: () => calls.names,
     onEnter: e => {
       const wlText = surface.wikilinkAtCaret();
       if (wlText === null) return;
@@ -583,7 +584,7 @@ if (editorTextarea && previewPane) {
         follow: followWikilink,
       };
       visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', lang: document.body.dataset.locale || '',
-        page: pageSlug, folder: editorTextarea.dataset.folder, actions });
+        page: pageSlug, folder: editorTextarea.dataset.folder, names: calls.names, actions });
       wire(visual);
       visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
       visualTools.hidden = true;
@@ -709,7 +710,7 @@ if (editorTextarea && previewPane) {
   async function rememberChoice(editor) {
     if (!('editorRemember' in editorTextarea.dataset)) return;
     const res = await fetch('/api/editor-choice', {
-      method: 'POST', body: new URLSearchParams({ editor }), redirect: 'manual',
+      method: 'POST', headers: calls.names, body: new URLSearchParams({ editor }), redirect: 'manual',
     }).catch(() => null);
     if (res?.status !== 204) note('Your choice of editor wasn’t remembered: it holds for this page only.');
   }

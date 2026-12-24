@@ -3036,6 +3036,30 @@ def test_the_calls_that_post_no_form_name_the_user_too():
     assert "'/api/tasks" not in editor and "fetch(`${pageHashUrl}" not in editor
 
 
+def test_a_save_after_a_lost_one_is_refused_as_another_users_not_retried():
+    """A save without an answer (the network), then another user signed in:
+    the question before the next save is refused (403), so the save goes
+    and its own refusal is told, once, with no try again; Done the same,
+    never the unreachable server's words."""
+    got = editsync_run("""
+      const refused = () => answer(403, 'no longer signed in as alice', 'text/plain');
+      const lost = async () => {
+        const e = editsyncEditor({ user: ['editor_user', 'alice'] });
+        e.surf.type('mine\\n'); e.s.cancelTimer();
+        e.answers.push('throw');
+        await e.s.autoSave(); await settle(); e.s.cancelTimer();
+        e.answers.push(refused(), refused());
+        return e;
+      };
+      const seen = e => ({ told: e.ui.failed.slice(1).map(r => r?.status ?? r), timers: e.clock.pending(), text: e.surf.text });
+      const a = await lost(); await a.s.autoSave(); await settle();
+      const d = await lost(); await d.s.done(); await settle();
+      return { save: seen(a), done: seen(d) };
+    """)
+    once = {"told": [403], "timers": [], "text": "mine\n"}
+    assert got == {"save": once, "done": once}
+
+
 def test_a_refused_question_takes_nothing_and_leaves_the_text():
     """The question whether the page changed refused (403, another user
     signed in): nothing taken, no one shown as editing, no notice of its

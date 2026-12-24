@@ -715,6 +715,81 @@ def test_make_task_in_an_editor_left_open_makes_no_task_of_the_next_users(editor
     assert wiki.read("main/plans") == PAGE
 
 
+def test_make_tasks_of_several_lines_refused_brings_the_dialog_back(editors, wiki):
+    """Several lines the same: refused at the first, the dialog back with
+    the tags typed; saved again once alice is back, her tasks."""
+    alice, _ = editors
+    made = []
+    alice.on("response", lambda r: made.append(r.status) if r.url.endswith("/api/tasks") and r.request.method == "POST" else None)
+    page_editor(alice).select_all()
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    alice.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = alice.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    alice.locator("#task-edit-tags").fill("typedtag")
+    modal.get_by_role("button", name="Save").click()
+    expect(alice.get_by_text("no longer signed in as alice")).to_be_visible()
+    expect(modal).to_be_visible()
+    expect(modal).to_contain_text("typedtag")
+    assert made == [403]
+    assert alice.request.get("/api/tasks").json() == []
+    assert wiki.read("main/plans") == PAGE
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    modal.get_by_role("button", name="Save").click()
+    expect(alice.locator(".task-undo-toast", has_text="2 tasks created")).to_be_visible()
+    assert {(t["title"], *t["tags"]) for t in alice.request.get("/api/tasks").json()} == {("First.", "typedtag"), ("Second.", "typedtag")}
+
+
+def test_an_undo_of_make_task_refused_keeps_the_reference(editors, wiki):
+    """Make task's Undo pressed once bob is signed in: refused with why,
+    the task still there and so is its reference."""
+    alice, _ = editors
+    page_editor(alice).caret_after("First.")
+    alice.locator('.fmt-btn[data-fmt="maketask"]').click()
+    alice.locator("#task-edit-title").press("Enter")
+    toast = alice.locator(".task-undo-toast")
+    expect(toast).to_contain_text("created")
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    with alice.expect_response("**/api/tasks/batch-delete") as deleted:
+        toast.get_by_role("button", name="Undo").click()
+    assert deleted.value.status == 403
+    expect(alice.locator(".task-undo-toast")).to_contain_text("Not saved: you’re no longer signed in as alice")
+    page_editor(alice).expect_text(re.compile(r"\[\[task:[0-9a-f]{8}\]\]"))
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    assert [t["title"] for t in alice.request.get("/api/tasks").json()] == ["First."]
+
+
+@pytest.mark.both_surfaces
+def test_a_file_put_into_an_editor_left_open_is_refused_with_why(editors, wiki):
+    """A file dropped on alice's editor, or attached in its Make task's
+    dialog, once bob is signed in: not kept, said why, no link put in; a
+    file larger than what the server reads after its answer too."""
+    alice, _ = editors
+    said = []
+    alice.on("dialog", lambda d: (said.append(d.message), d.accept()))
+    page_editor(alice).caret_after("First.")
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    for size in (5, 6_000_000):
+        files = alice.evaluate_handle("""size => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(['x'.repeat(size)], 'hers.txt', { type: 'text/plain' }));
+            return dt;
+        }""", size)
+        page_editor(alice).locator.dispatch_event("drop", {"dataTransfer": files})
+        wait_until(alice, lambda: len(said) == 1, settled=False)
+        assert "no longer signed in as alice" in said.pop()
+    expect(page_editor(alice).locator).not_to_contain_text("hers.txt")
+    page_editor(alice).caret_after("First.")
+    alice.locator('.fmt-btn[data-fmt="maketask"]:visible, [aria-label^="Make a task"]:visible').first.click()
+    modal = alice.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    modal.locator("input[type=file]").first.set_input_files({"name": "hers.txt", "mimeType": "text/plain", "buffer": b"hers"})
+    wait_until(alice, lambda: len(said) == 1, settled=False)
+    assert "no longer signed in as alice" in said[0]
+    expect(alice.locator("#task-edit-desc")).not_to_have_value(re.compile("hers"))
+    assert not list(wiki.root.rglob("hers.txt"))
+
+
 def test_a_new_pages_done_under_another_users_session_stays_in_the_editor(editors, wiki):
     """A new page's Done pressed before any save gave it a hash, with bob
     signed in in alice's browser since: saved first through the auto-save,

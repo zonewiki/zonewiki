@@ -133,7 +133,14 @@ func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Requ
 	return withAsker(r, user, via), true
 }
 
+// apiUpload answers POST /api/upload: a file kept for a page or a task, its
+// address answered; none from an editor opened for another user
+// (otherUsersCall), refused before the form is read.
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
+	if why := otherUsersCall(r); why != "" {
+		http.Error(w, "Not saved: "+why, http.StatusForbidden)
+		return
+	}
 	r, ok := sv.uploadForm(w, r)
 	if !ok {
 		return
