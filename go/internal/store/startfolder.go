@@ -455,7 +455,7 @@ func dropFinished(m RepoMade, tmp, of, did string) (left bool, err error) {
 	}
 	if m.Key == string(mainStore) {
 		if now, whole, unread := readStoreTemp(tmp); unread != nil || whole && now.Key == m.Key {
-			return false, err
+			return false, fmt.Errorf("it can't be removed: %w. Nothing in it is needed, but a later start could take it for main/: remove it", err)
 		}
 	}
 	oplog.Logf("left %s, of %s a stop cut off as it was made (%s): it can't be removed (%v). Nothing in it is needed: "+

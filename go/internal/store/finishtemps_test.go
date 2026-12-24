@@ -528,8 +528,8 @@ func TestFinishTempsMainsWholeLeftoverStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
-	if _, err := startUnnamedNext(t, st, false, true); err == nil || !strings.Contains(err.Error(), tmp) {
-		t.Errorf("the start: %v, want it stopped, naming %s", err, tmp)
+	if _, err := startUnnamedNext(t, st, false, true); err == nil || !strings.Contains(err.Error(), tmp) || !strings.Contains(err.Error(), "Nothing in it is needed") {
+		t.Errorf("the start: %v, want it stopped, naming %s and that it may go", err, tmp)
 	}
 	if err := os.Chmod(tmp, 0o700); err != nil {
 		t.Fatal(err)
