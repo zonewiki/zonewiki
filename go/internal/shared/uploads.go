@@ -13,10 +13,12 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -112,7 +114,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 			} else {
 				var w []storage.Write
 				var x []storage.Expect
-				w, x, carryErr = sh.carriedUpload(e, dest+strings.TrimPrefix(e.Rel, src))
+				w, x, carryErr = sh.carriedUpload(e, dest+strings.TrimPrefix(e.Rel, src), writes)
 				writes, expect = append(writes, w...), append(expect, x...)
 			}
 			return carryErr == nil
@@ -132,7 +134,8 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 	return writes, expect, nil
 }
 
-// carriedUpload: what carries the upload e to the rel to (carryTaskFiles):
+// carriedUpload: what carries the upload e to the rel to (carryTaskFiles),
+// writes what carries those before it:
 // a move (Write.From) within its store where no file is at to; across
 // stores, which no move crosses, or where one is, a copy of its bytes at
 // to (a Body, its new store's part, the first) and its removal after (its
@@ -154,7 +157,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // moves, to's beside and e's to to, would name to twice, which a landing
 // refuses (storage.NamedTwice). An error where to or the open moves
 // can't be looked at.
-func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []storage.Expect, error) {
+func (sh *Shared) carriedUpload(e storage.Entry, to string, writes []storage.Write) ([]storage.Write, []storage.Expect, error) {
 	files := sh.FileStore()
 	copied := storage.Write{Rel: to, Body: sh.FileBody(e.Rel), Size: e.Size}
 	removed, listed := storage.Write{Rel: e.Rel}, storage.Expect{Rel: e.Rel, At: e.At}
@@ -184,7 +187,7 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 		oplog.Logf("the task's upload %s finds a file of the task there, the same bytes: kept", to)
 		return []storage.Write{removed}, []storage.Expect{stays, listed}, nil
 	}
-	aside, err := movedAside(files, to, e.Rel)
+	aside, err := movedAside(files, to, e.Rel, writes)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -214,24 +217,56 @@ func (sh *Shared) FileBody(rel string) func(io.Writer) error {
 // movedAside: a free name beside rel (its stem, "-2", "-3"…, its
 // suffix), for an old upload kept beside the one moved there from from
 // (carriedUpload): one no file has beside from either, as that file moves
-// along and takes its name; an error where a name can't be looked at.
-func movedAside(files storage.Files, rel, from string) (string, error) {
-	ext := pagefiles.Suffix(path.Base(rel))
-	for n := 2; ; n++ {
-		free := 0
-		beside := "-" + strconv.Itoa(n) + ext
-		for _, at := range []string{rel, from} {
-			_, err := files.Stat(context.Background(), strings.TrimSuffix(at, ext)+beside)
-			if errors.Is(err, storage.ErrNotExist) {
-				free++
-			} else if err != nil {
-				return "", err
-			}
-		}
-		if free == 2 {
-			return strings.TrimSuffix(rel, ext) + beside, nil
+// along and takes its name, and none of writes, what the move writes so
+// far; an error where a name can't be looked at. Where the store lets no
+// name be so long, the stem loses whole characters from its end until it
+// does (asideStem), so two uploads may come to one name: hence writes.
+func movedAside(files storage.Files, rel, from string, writes []storage.Write) (string, error) {
+	name := path.Base(rel)
+	ext := pagefiles.Suffix(name)
+	stem := strings.TrimSuffix(name, ext)
+	for n := 2; ; {
+		aside := stem + "-" + strconv.Itoa(n) + ext
+		free, err := asideFree(files, aside, rel, from, writes)
+		switch {
+		case errors.Is(err, syscall.ENAMETOOLONG) && stem != "":
+			stem, ext = asideStem(stem, ext)
+		case err != nil:
+			return "", err
+		case free:
+			return path.Dir(rel) + "/" + aside, nil
+		default:
+			n++
 		}
 	}
+}
+
+// asideStem: stem and the suffix ext of a name too long for its store,
+// the stem without its last character; where that was its only one, the
+// whole name without its last character and no suffix ("1. A long
+// title…", whose suffix is nearly all of it).
+func asideStem(stem, ext string) (string, string) {
+	if _, last := utf8.DecodeLastRuneInString(stem); last < len(stem) {
+		return stem[:len(stem)-last], ext
+	}
+	whole := stem + ext
+	_, last := utf8.DecodeLastRuneInString(whole)
+	return whole[:len(whole)-last], ""
+}
+
+// asideFree: no file beside rel nor beside from has the name aside, and
+// none of writes puts one beside rel (movedAside); an error where that
+// can't be looked at.
+func asideFree(files storage.Files, aside, rel, from string, writes []storage.Write) (bool, error) {
+	beside := path.Dir(rel) + "/" + aside
+	for _, at := range []string{beside, path.Dir(from) + "/" + aside} {
+		if _, err := files.Stat(context.Background(), at); err == nil {
+			return false, nil
+		} else if !errors.Is(err, storage.ErrNotExist) {
+			return false, err
+		}
+	}
+	return !slices.ContainsFunc(writes, func(w storage.Write) bool { return w.Rel == beside }), nil
 }
 
 // KeptRel: file in a place's uploads, as its path in the wiki where it is

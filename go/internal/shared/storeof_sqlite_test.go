@@ -19,12 +19,23 @@ func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
 	}
 	writersLand(t, cn, "alice", "main/_assets/a.png", "png", false)
 	e := storage.Entry{Rel: "main/_assets/a.png", Size: 3}
-	if writes, _, _ := cn.carriedUpload(e, "spaces/_assets/a.png"); len(writes) > 0 && writes[0].From != "" {
+	if writes, _, _ := cn.carriedUpload(e, "spaces/_assets/a.png", nil); len(writes) > 0 && writes[0].From != "" {
 		t.Errorf("carried to a rel in no store: %+v, a move within one store", writes)
 	}
-	writes, expect, err := cn.carriedUpload(e, "dev/_assets/a.png")
+	writes, expect, err := cn.carriedUpload(e, "dev/_assets/a.png", nil)
 	if err != nil || len(writes) != 1 || writes[0].From != e.Rel || writes[0].MayFail ||
 		!slices.Contains(expect, storage.Expect{Rel: "dev/_assets/a.png"}) || !slices.Contains(expect, storage.Expect{Rel: e.Rel, At: e.At}) {
 		t.Errorf("carried to dev, in the one store: %+v %+v %v, want a move that may not fail, onto no file, of the file as listed", writes, expect, err)
+	}
+	// Onto a file there: the free name still free, that file and the one
+	// that moves as they were looked at, else the landing refuses.
+	writersLand(t, cn, "alice", "dev/_assets/a.png", "other", false)
+	there, err := cn.FileStore().Stat(t.Context(), "dev/_assets/a.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []storage.Expect{{Rel: "dev/_assets/a-2.png"}, {Rel: "dev/_assets/a.png", At: there.At}, {Rel: e.Rel, At: e.At}}
+	if _, expect, err := cn.carriedUpload(e, "dev/_assets/a.png", nil); err != nil || !slices.Equal(expect, want) {
+		t.Errorf("carried onto a file there expects %+v, %v; want %+v", expect, err, want)
 	}
 }

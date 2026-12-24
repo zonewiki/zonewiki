@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -40,8 +42,8 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 // under a free name, the carried one takes its name, which the task's
 // text links, nothing stays where it was, and the task's move goes ahead
 // (shared.carriedUpload). Free is a name none of the files that move
-// along has (scan-2.png, so it is scan-3.png); the same bytes are kept
-// once.
+// along has (scan-2.png) and none there (scan-3.png), so it is
+// scan-4.png; the same bytes are kept once.
 func TestACarryOntoAFileThereKeepsBoth(t *testing.T) {
 	t.Parallel()
 	carryOntoAFileThere(t)
@@ -58,6 +60,7 @@ func carryOntoAFileThere(t *testing.T) {
 	seeded := map[string]string{
 		filepath.Join(from, "scan-2.png"): "second", filepath.Join(from, "plan.png"): "plan",
 		filepath.Join(to, "scan.png"): "newer", filepath.Join(to, "plan.png"): "plan",
+		filepath.Join(to, "scan-3.png"): "third",
 	}
 	for path, text := range seeded {
 		if !storetest.KeptWhole() {
@@ -83,7 +86,7 @@ func carryOntoAFileThere(t *testing.T) {
 	if err := carryToGarden(t, cn, id); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"scan.png": "scan", "scan-2.png": "second", "scan-3.png": "newer", "plan.png": "plan"} {
+	for name, want := range map[string]string{"scan.png": "scan", "scan-2.png": "second", "scan-3.png": "third", "scan-4.png": "newer", "plan.png": "plan"} {
 		if got := storeFile(t, cn, filepath.Join(to, name)); got != want {
 			t.Errorf("%s in the new space holds %q, want %q", name, got, want)
 		}
@@ -104,6 +107,45 @@ func carryOntoAFileThere(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	if got, err := io.ReadAll(f); err != nil || string(got) != "scan" {
 		t.Errorf("the task's link to scan.png opens %q, %v", got, err)
+	}
+}
+
+// A file there of a name as long as a file system lets one be is kept
+// beside too: its stem loses whole characters until the free name can be
+// written, its suffix stays; two whose names come to one get a name each;
+// and one whose suffix is nearly all of its name loses its end.
+func TestACarryOntoALongNamedFileKeepsBoth(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a file system's longest name")
+	cn, id, folder := carryTaskWiki(t)
+	from, to := filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads("")), filepath.Join(folder(taskmodel.SpaceOwner("garden")), layouttest.Uploads(""))
+	if err := os.MkdirAll(to, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stem := strings.Repeat("ä", 124)
+	euro, lira, titled := stem+"€.png", stem+"₤.png", "1."+strings.Repeat("ä", 126)+"z"
+	for _, name := range []string{euro, lira, titled} {
+		if len(name) != 255 {
+			t.Fatalf("%s has %d bytes, want 255", name, len(name))
+		}
+		storeByHandAt(t, cn, filepath.Join(from, name), "moved "+name)
+		storeByHandAt(t, cn, filepath.Join(to, name), "there "+name)
+	}
+	if err := carryToGarden(t, cn, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{euro, lira, titled} {
+		if got := storeFile(t, cn, filepath.Join(to, name)); got != "moved "+name {
+			t.Errorf("%s in the new space holds %q", name, got)
+		}
+	}
+	beside := []string{storeFile(t, cn, filepath.Join(to, stem+"-2.png")), storeFile(t, cn, filepath.Join(to, stem+"-3.png"))}
+	slices.Sort(beside)
+	if want := []string{"there " + lira, "there " + euro}; !slices.Equal(beside, want) {
+		t.Errorf("kept beside: %q, want %q", beside, want)
+	}
+	if got := storeFile(t, cn, filepath.Join(to, "1."+strings.Repeat("ä", 125)+"-2")); got != "there "+titled {
+		t.Errorf("the one with a long suffix kept beside: %q", got)
 	}
 }
 
