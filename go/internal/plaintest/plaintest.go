@@ -87,21 +87,6 @@ func ExpectNot(t *testing.T, html string, unwanted ...string) {
 	}
 }
 
-// MakeUnreadable: path made unreadable for the test (back at its end); skips
-// where the process reads it anyway (root keeping DAC_OVERRIDE).
-func MakeUnreadable(t *testing.T, path string) {
-	t.Helper()
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
-	if _, err := os.ReadFile(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	} else if _, err := os.ReadDir(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	}
-}
-
 // WaitFor: what ch gives within a while, or the test fails on what
 // (what is waited for).
 func WaitFor[T any](t *testing.T, ch <-chan T, what string) T {

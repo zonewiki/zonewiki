@@ -35,8 +35,8 @@ func x3Files(t testing.TB, cn *Content, v string) []string {
 // spaces give them (name to its members line).
 func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Content, *string) {
 	t.Helper()
-	fail := new(string)
-	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return storetest.FailingStore{Store: s, Fail: fail} })
+	fail, wrap := storetest.Failing(t)
+	cn := writersOnSQLiteAs(t, wrap)
 	configTake(t, cn, config)
 	for name, members := range spaces {
 		writeSpace(t, cn, name, members)

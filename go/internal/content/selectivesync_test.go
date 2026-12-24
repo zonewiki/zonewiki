@@ -29,7 +29,7 @@ func pastContentSyncedWrite(synced []string, path string) bool {
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
 // on it (so its file is there), ZONE_SYNC on or off (a test's wiki has
 // it off: the suite pays no fsync per write); what it syncs from then on
-// is seen (storetest.PastContentSelectiveSyncs).
+// is seen (storetest.SyncsRecorded).
 func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 	t.Helper()
 	cn := testContent(t, nil)
@@ -43,7 +43,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 		newTestTask(t, ph, cn, "alice", "First", false)
 	})
 	cn.Cfg.Sync = on
-	return cn, storetest.PastContentSelectiveSyncs(t, nil)
+	return cn, storetest.SyncsRecorded(t, nil)
 }
 
 // With ZONE_SYNC on, a page saved and a task added are on disk before

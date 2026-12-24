@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -444,17 +445,17 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		case "unparsable":
 			writeSpace(t, cn, "~alice/journal", "[[[\n")
 		case "file unreadable":
-			plaintest.MakeUnreadable(t, file)
+			modetest.Unreadable(t, file)
 		case "folder unreadable":
-			plaintest.MakeUnreadable(t, filepath.Dir(file))
+			modetest.Unreadable(t, filepath.Dir(file))
 		case "empty folder made unreadable": // as read before, empty: the same count
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}
 			cn.TakeSpacesNow()
-			plaintest.MakeUnreadable(t, filepath.Dir(file))
+			modetest.Unreadable(t, filepath.Dir(file))
 		case "spaces' folder unreadable":
-			plaintest.MakeUnreadable(t, cn.StatePath(people.SpaceFilesDir))
+			modetest.Unreadable(t, cn.StatePath(people.SpaceFilesDir))
 		}
 		cn.TakeSpacesNow()
 		alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
@@ -692,7 +693,7 @@ func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
 // on it (so its file is there), ZONE_SYNC on or off (a test's wiki has
 // it off: the suite pays no fsync per write); what it syncs from then on
-// is seen (storetest.PastContentSelectiveSyncs).
+// is seen (storetest.SyncsRecorded).
 func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	t.Helper()
 	cn := testTasks(t, nil)
@@ -706,7 +707,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 		newTestTask(t, ph, cn, "alice", "First", false)
 	})
 	cn.Cfg.Sync = on
-	return cn, storetest.PastContentSelectiveSyncs(t, nil)
+	return cn, storetest.SyncsRecorded(t, nil)
 }
 
 // putFile writes data at rel in the wiki, its folders made (by hand in
@@ -1549,8 +1550,8 @@ func x1Under(t *testing.T, cn *Tasks, path string) []string {
 // spaces give them (name to its members line).
 func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Tasks, *string) {
 	t.Helper()
-	fail := new(string)
-	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return storetest.FailingStore{Store: s, Fail: fail} })
+	fail, wrap := storetest.Failing(t)
+	cn := writersOnSQLiteAs(t, wrap)
 	configTake(t, cn, config)
 	for name, members := range spaces {
 		writeSpace(t, cn, name, members)

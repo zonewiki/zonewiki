@@ -19,7 +19,7 @@ import (
 // where x4Unreadable names it (pageWritesFailing fails a page's Stat).
 
 // x4OnSQLite: storetest.OpenerInUse() wrapped for the rest of the test
-// (x4WrapStores), each store it opens an storetest.FaultStore asking *fault (nil: none
+// (x4WrapStores), each store it opens a storetest.FaultStore asking *fault (nil: none
 // fails); skipped on git's store, whose tests are the disk's (of:
 // which). inner: the store under the double opened last and still open,
 // to land on beside the wiki's own landings.

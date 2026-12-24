@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/plaintest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -111,7 +111,7 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 			if broken == "unreadable" {
 				storetest.OnDiskOnly(t, "a registry its mode makes unreadable (not json: the case on every store)")
 				storeByHandAt(t, cn, path, `{"lists": []}`)
-				plaintest.MakeUnreadable(t, path)
+				modetest.Unreadable(t, path)
 			}
 			before := len(storeSubjectsOf(t, cn, "garden"))
 			if _, err := newGeneralTask(cn, access.AsUser("bob"), "Prune", "garden/general"); err == nil {

@@ -118,15 +118,15 @@ web. Each imports of Zonewiki only what is below it
   guides.go, spacefile.go (a space's file written), groups.go,
   placefolders.go, private.go, users.go (viewers), grants.go (assistants'
   connections); go/access_guard_test.go says what each alone may say.
-- **Test packages and helpers**: internal/wiki/wikitest is a wiki of its
-  own for each test of main, the tools, the web and the wiki's external
-  tests (New, NewWikiIn, Settle); internal/wiki/helpers_test.go holds
-  copies of its helpers for the wiki's internal tests;
-  internal/modetest says whether a file's mode holds against the tests'
-  process (FolderModeHolds), for every package's tests. A package's
-  tests name nothing above it; package x_test (x_test.go, or x_ext_test.go
-  beside an internal x_test.go) where they name only what it exports,
-  package x where they need its inside. Shared case files: go/testdata/.
+- **Test packages and helpers**: internal/wiki/wikitest: a wiki for each
+  test of main, the tools, the web and the wiki's external tests (New,
+  NewWikiIn, Settle; copied for its internal ones, wiki/helpers_test.go);
+  internal/modetest (files unreadable), plaintest (plain helpers),
+  store/storetest (the tests' store: opener, git, doubles that fail).
+  A package's tests name nothing above it; package x_test (x_test.go, or
+  x_ext_test.go beside an internal x_test.go) where they name only what it
+  exports, package x where they need its inside. Shared case files:
+  go/testdata/.
 - **The leaf packages and those between** (each one's package comment
   says the rest):
   - internal/render: markdown to HTML on goldmark with Zonewiki's rules,

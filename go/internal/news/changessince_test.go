@@ -99,8 +99,8 @@ func newsMovePageTo(t *testing.T, wk *newsWiki, user access.Asker, slug, newSlug
 
 // newsFailingGit: from here to the test's end git exits 1, saying nothing
 // on its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel() (the
-// wiki's failingGit).
+// otherwise ("": it always fails). It changes PATH: no t.Parallel()
+// (as plaintest.FailingGit).
 func newsFailingGit(t *testing.T, sub string) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -118,7 +118,7 @@ func newsFailingGit(t *testing.T, sub string) {
 
 // newsStderrOf: what f writes on standard error, Zonewiki's log among it.
 // It swaps os.Stderr, the process's: never from a test that runs in
-// parallel (the wiki's stderrOf).
+// parallel (as plaintest.StderrOf).
 func newsStderrOf(t *testing.T, f func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()

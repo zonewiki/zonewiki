@@ -24,7 +24,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		cn := importOpContent(t)
 		ph := sharedtest.HoldPages(t, cn)
 		cn.Cfg.Sync = on
-		synced := storetest.PastContentSelectiveSyncs(t, nil)
+		synced := storetest.SyncsRecorded(t, nil)
 		assets := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main))
 		if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("main/index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
 			t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Sync = true
-	storetest.PastContentSelectiveSyncs(t, at)
+	storetest.SyncsRecorded(t, at)
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", pastContentVaultPlan("main/my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}

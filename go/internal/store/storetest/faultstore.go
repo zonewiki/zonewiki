@@ -25,7 +25,9 @@ import (
 // FromRel), "Land" (arg: the landing's message).
 type Fault func(op, arg string) error
 
-// FaultStore: a store whose answers *fault may fail.
+// FaultStore: a store whose answers *fault may fail: for a test that picks
+// among the store's asks or acts in between; one that fails a single read
+// all through takes FailingStore, whose words are checked.
 type FaultStore struct {
 	storage.Store
 	Fault *Fault

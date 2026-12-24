@@ -99,7 +99,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	data.Set("list", "board")
 	data.Set("confirm", yes)
 	data.Set("comments", []any{})
-	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !storetest.MoveRefusedWith(err, refusal.RefusedInvalid) {
+	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !storetest.RefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("moved and its comments changed in one write: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {

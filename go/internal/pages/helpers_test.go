@@ -1772,8 +1772,8 @@ func x3Draft(t testing.TB, cn *Pages, rel, text string) {
 // spaces give them (name to its members line).
 func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Pages, *string) {
 	t.Helper()
-	fail := new(string)
-	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return storetest.FailingStore{Store: s, Fail: fail} })
+	fail, wrap := storetest.Failing(t)
+	cn := writersOnSQLiteAs(t, wrap)
 	configTake(t, cn, config)
 	for name, members := range spaces {
 		writeSpace(t, cn, name, members)
@@ -1877,7 +1877,7 @@ func x4LandHand(s storage.Store, rel, text string) error {
 }
 
 // x4OnSQLite: the SQLite store's opener swapped in for the rest of the
-// test (storetest.WrapStores), each store it opens an storetest.FaultStore asking *fault (nil:
+// test (storetest.WrapStores), each store it opens a storetest.FaultStore asking *fault (nil:
 // none fails); skipped in a build without the tag sqlitestore, git's
 // store's case being the disk's tests (of: which). inner: the store under the double opened last and still open,
 // to land on beside the wiki's own landings.

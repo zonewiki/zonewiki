@@ -6,8 +6,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -91,7 +91,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
 	files := cn.StatePath(people.SpaceFilesDir, "~alice")
-	plaintest.MakeUnreadable(t, files)
+	modetest.Unreadable(t, files)
 	cn.TakeSpacesNow()
 	alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
 	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {

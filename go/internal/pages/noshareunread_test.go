@@ -7,8 +7,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 )
@@ -39,7 +39,7 @@ func TestSharingModeHidesAPageItCantRead(t *testing.T) {
 			if what == "folder" {
 				p = filepath.Dir(p)
 			}
-			plaintest.MakeUnreadable(t, p)
+			modetest.Unreadable(t, p)
 			if noshare, hidden, listed := noshareUnreadAsk(cn); !noshare || !hidden || listed {
 				t.Errorf("unreadable %s: noshare %v, hidden %v, listed %v", what, noshare, hidden, listed)
 			}

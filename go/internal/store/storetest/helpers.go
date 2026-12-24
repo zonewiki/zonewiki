@@ -28,11 +28,11 @@ func EntriesUser(name, more string) string {
 	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
-// PastContentSelectiveSyncs: atomicfile.SyncFile swapped, till the test
+// SyncsRecorded: atomicfile.SyncFile swapped, till the test
 // ends, for one that syncs nothing and keeps what it was asked to: a file's or folder's
 // path. at, when not nil, is called at each before it is kept. Not for a
 // test that runs in parallel.
-func PastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []string {
+func SyncsRecorded(t *testing.T, at func(path string)) func() []string {
 	var mu sync.Mutex
 	var synced []string
 	was := atomicfile.SyncFile
@@ -54,8 +54,8 @@ func PastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []stri
 	}
 }
 
-// MoveRefusedWith: whether err is a refusal of this kind.
-func MoveRefusedWith(err error, kind refusal.Refusal) bool {
+// RefusedWith: whether err is a refusal of this kind.
+func RefusedWith(err error, kind refusal.Refusal) bool {
 	rf, ok := refusal.RefusalOf(err)
 	return ok && rf.Kind == kind
 }
