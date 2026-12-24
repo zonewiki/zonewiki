@@ -739,9 +739,9 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 		}
 		return nil
 	}
-	successor := map[string]*access.Task{}
+	successor := map[string]*access.Task{} // of several the first: an open one, else of the newest month
 	for _, d := range all {
-		if d.Task.SpawnedFrom != "" {
+		if d.Task.SpawnedFrom != "" && successor[d.Task.SpawnedFrom] == nil {
 			successor[d.Task.SpawnedFrom] = d.Task
 		}
 	}
@@ -810,8 +810,8 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 
 // FindTasks: every task user sees whose id starts with prefix (lowercase);
 // only the one with exactly that id when there is one; of two they see of one
-// id the first, the one an update by the id takes (oneRecordEach, and when
-// not). Each whole, read from its file.
+// id the first, the one an update by the id takes (oneRecordEach). Each
+// whole, read from its file.
 func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
 	var found, exact []*access.Task
 	have := map[string]bool{}

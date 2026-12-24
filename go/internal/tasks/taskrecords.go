@@ -383,13 +383,11 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 // met them, in the order an update by an id looks for its task
 // (ReadTasksForWriteLocked), so that who sees two of one id reads the one
 // they would change: the open ones owner by owner, then when made; then the
-// closed; then the archived, the newest month first. (While a closed task
-// waits to be filed, a write reads owner by owner, ReadForWriteLocked, and
-// may take another.) A task's first record only, of each owner's of an id:
-// who may see which is asked later, and one hidden from its reader hides no
-// other. While the open moves can't be told (untold) an id's first of all
-// owners', as the store reads each id once then (onceEach): the other may be
-// a moved task's old copy.
+// closed; then the archived, the newest month first. A task's first record
+// only, of each owner's of an id: who may see which is asked later, and one
+// hidden from its reader hides no other. While the open moves can't be told
+// (untold) an id's first of all owners', as the store reads each id once then
+// (onceEach): the other may be a moved task's old copy.
 func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRecord {
 	at := map[access.Owner]int{} // each owner's place in the walk
 	for _, r := range open {
