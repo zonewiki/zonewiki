@@ -143,10 +143,11 @@ func key(p string) string { return strings.ToLower(norm.NFC.String(p)) }
 // root; the path from n's folder (markdown links, and ./ or ../ ones);
 // the path's end; the base name. Several found by one rule: the one in
 // n's folder, else the shortest path, else the first by name, reported.
-func (c *converter) resolve(n *note, target string, md bool, written string) (string, bool) {
+// elsewhere: target is a path, and only its base name was found.
+func (c *converter) resolve(n *note, target string, md bool, written string) (src string, elsewhere, ok bool) {
 	t := strings.TrimSpace(strings.ReplaceAll(norm.NFC.String(target), `\`, "/"))
 	if t == "" {
-		return "", false
+		return "", false, false
 	}
 	rooted := strings.HasPrefix(t, "/")
 	lt := strings.ToLower(path.Clean(strings.TrimLeft(t, "/")))
@@ -167,10 +168,10 @@ func (c *converter) resolve(n *note, target string, md bool, written string) (st
 		if relative != "" && relative != hit {
 			c.ambiguous(n, written, []string{hit, relative}, hit)
 		}
-		return hit, true
+		return hit, false, true
 	}
 	if relative != "" {
-		return relative, true
+		return relative, false, true
 	}
 	base := path.Base(lt)
 	var ends, bases []string
@@ -181,12 +182,13 @@ func (c *converter) resolve(n *note, target string, md bool, written string) (st
 		}
 		bases = append(bases, p)
 	}
-	for _, found := range [][]string{ends, bases} {
-		if len(found) > 0 {
-			return c.choose(n, written, found), true
-		}
+	switch {
+	case len(ends) > 0:
+		return c.choose(n, written, ends), false, true
+	case len(bases) > 0:
+		return c.choose(n, written, bases), strings.Contains(t, "/"), true
 	}
-	return "", false
+	return "", false, false
 }
 
 // choose: one of several paths a link finds (sorted by name), reported
@@ -263,7 +265,7 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 		}
 		return m
 	}
-	src, ok := c.resolve(n, name, false, m)
+	src, elsewhere, ok := c.resolve(n, name, false, m)
 	if !ok {
 		c.add(&c.rep.Missing, fmt.Sprintf("%s: %s finds no note or file", code(n.src), code(m)))
 		return m
@@ -292,20 +294,10 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 		if !ok {
 			return m
 		}
-		switch {
-		case embed && isImage(src):
-			alt := alias
-			if w := embedWidth.FindStringSubmatch(alias); w != nil {
-				alt = strings.TrimSpace(w[1]) + "|" + w[2]
-			}
-			out = "![" + alt + "](" + u + ")"
-		default:
-			label := name
-			if hasAlias && alias != "" {
-				label = alias
-			}
-			out = "[" + label + "](" + u + ")"
+		if embed && elsewhere && len(c.byBase[key(path.Base(src))]) == 1 { // of several, choose reports it
+			c.add(&c.rep.Ambiguous, fmt.Sprintf("%s: %s finds no file of that path; it links to %s", code(n.src), code(m), code(src)))
 		}
+		out = fileLink(u, name, alias, embed && isImage(src))
 	}
 	if inTable {
 		out = strings.ReplaceAll(out, "|", `\|`)
@@ -313,14 +305,31 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 	return out
 }
 
-// embedsFile: ![[name]] in n finds a file, not a note (resolve); nothing
-// is reported of the look, as the embed may stay as written.
+// fileLink: a wikilink to the file at the URL u, with the alias, else its
+// name, as the label; image: an embedded image, the alias its alt text and
+// width.
+func fileLink(u, name, alias string, image bool) string {
+	if image {
+		if w := embedWidth.FindStringSubmatch(alias); w != nil {
+			alias = strings.TrimSpace(w[1]) + "|" + w[2]
+		}
+		return "![" + alias + "](" + u + ")"
+	}
+	if alias == "" {
+		alias = name
+	}
+	return "[" + alias + "](" + u + ")"
+}
+
+// embedsFile: ![[name]] in n finds a file, not a note (resolve), and at
+// its path where name is one: another of that name isn't the one meant.
+// Nothing is reported of the look, as the embed may stay as written.
 func (c *converter) embedsFile(n *note, name string) bool {
 	was := c.collect
 	c.collect = true
-	src, ok := c.resolve(n, name, false, "")
+	src, elsewhere, ok := c.resolve(n, name, false, "")
 	c.collect = was
-	return ok && c.bySrc[src] == nil
+	return ok && !elsewhere && c.bySrc[src] == nil
 }
 
 // mdLink: [text](target "title") and ![alt](target) to a note or a file
@@ -337,7 +346,7 @@ func (c *converter) mdLink(n *note, m string, image bool, text, dest, title stri
 	if u, err := url.PathUnescape(frag); err == nil {
 		frag = u
 	}
-	src, ok := c.resolve(n, p, true, m)
+	src, _, ok := c.resolve(n, p, true, m)
 	if !ok {
 		c.add(&c.rep.Missing, fmt.Sprintf("%s: %s finds no note or file", code(n.src), code(m)))
 		return m

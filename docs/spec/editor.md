@@ -722,6 +722,7 @@ Code is left alone (`mdtext.MaskCode`).
 The URL is the file's in the uploads of the place the pages go to.
 A wikilink in a table's row, written with `\|`, keeps `\|` in what it becomes.
 In a folder that is no Obsidian vault, `![[…]]` is an embed only where it finds a file of the folder (a part of a vault zipped, without its `.obsidian/`); of a note, or of nothing, it stays as written and isn't reported.
+An embedded file's path that finds only a file of that base name elsewhere (`![[2023/pic.png]]` with `img/pic.png`) finds nothing there; in a vault it takes that file, and the report says so (Links with several targets).
 
 ### Imported files
 

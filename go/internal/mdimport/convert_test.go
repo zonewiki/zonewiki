@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -357,6 +358,44 @@ func TestAFileEmbeddedInAPlainFolder(t *testing.T) {
 	}
 	if !reflect.DeepEqual(plan.Report, wantReport) {
 		t.Errorf("report\n%+v\nwant\n%+v", plan.Report, wantReport)
+	}
+}
+
+// An embed whose path isn't there, though a file of its base name is: as
+// written in a plain folder; in a vault that file, and the report says so.
+// A path from the note's folder and the end of a file's path find theirs.
+func TestAnEmbedsPathThatIsntThere(t *testing.T) {
+	files := map[string]string{
+		"sub/N.md": "# N\n![[nosuch/map.png]]\n![[../../etc/map.png]]\n![[/etc/map.png]]\n![[/map.png]]\n![[./map.png]]\n" +
+			"![[2023/photo.png]] ![[../img/map.png]] ![[./near.png]]\n![[old/two.png]]\n",
+		"img/map.png":        "x",
+		"img/2023/photo.png": "x",
+		"sub/near.png":       "x",
+		"a/two.png":          "x",
+		"b/c/two.png":        "x",
+	}
+	found := "![](/_assets/photo.png) ![](/_assets/map.png) ![](/_assets/near.png)\n"
+	plan := convert(t, false, files)
+	want := strings.Replace(files["sub/N.md"], "![[2023/photo.png]] ![[../img/map.png]] ![[./near.png]]\n", found, 1)
+	if got := page(t, plan, "my-vault/sub/n"); got != want {
+		t.Errorf("a plain folder:\n%s\nwant\n%s", got, want)
+	}
+	if r := plan.Report; r.Ambiguous != nil || r.Missing != nil {
+		t.Errorf("a plain folder's report: %+v", r)
+	}
+	plan = convert(t, true, files)
+	want = "# N\n" + strings.Repeat("![](/_assets/map.png)\n", 5) + found + "![](/_assets/two.png)\n"
+	if got := page(t, plan, "my-vault/sub/n"); got != want {
+		t.Errorf("a vault:\n%s\nwant\n%s", got, want)
+	}
+	var lines []string
+	for _, w := range []string{"../../etc/map.png", "./map.png", "/etc/map.png", "/map.png", "nosuch/map.png"} {
+		lines = append(lines, "`sub/N.md`: `![["+w+"]]` finds no file of that path; it links to `img/map.png`")
+	}
+	lines = append(lines, "`sub/N.md`: `![[old/two.png]]` could be `a/two.png` or `b/c/two.png`; it links to `a/two.png`")
+	sort.Strings(lines)
+	if !reflect.DeepEqual(plan.Report.Ambiguous, lines) {
+		t.Errorf("a vault's report:\n%q\nwant\n%q", plan.Report.Ambiguous, lines)
 	}
 }
 

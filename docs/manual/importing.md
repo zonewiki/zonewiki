@@ -87,7 +87,7 @@ It shows how many pages and files go into which folder, whether it is an Obsidia
 | Heading | What it lists |
 |---|---|
 | **Renamed** | Notes whose page got another name: two notes of the same name, or a name a page can't have |
-| **Links with several targets** | A link that could mean several notes, and the one chosen |
+| **Links with several targets** | A link that could mean several notes or files, and the one chosen; in a vault also an embedded file that isn't at its path, and the one of that name taken instead |
 | **Links to nothing** | A link to a note or file that isn't in the zip, left as written |
 | **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview; from a DokuWiki a plugin's syntax, merged table cells, header cells below a table's first row, raw HTML |
 | **Left out** | Files no note links to, canvases, drawings; a DokuWiki's page history |
