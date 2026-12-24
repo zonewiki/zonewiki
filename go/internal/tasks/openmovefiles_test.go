@@ -160,6 +160,10 @@ func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
 	if err := os.WriteFile(cn.StatePath("sequences", open[0].ID, "intent.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Asked itself: the store refuses every landing then too (openLosses).
+	if rels, err := cn.openSequenceRels(); err == nil {
+		t.Errorf("an open sequence that can't be read names %v, no error", rels)
+	}
 	cn.CommitLeftTaskFiles()
 	if !left() {
 		t.Error("the file committed while the open sequence can't be read")
