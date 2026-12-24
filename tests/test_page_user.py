@@ -150,6 +150,19 @@ def test_a_write_sent_to_a_sign_in_page_is_refused(tmp_path, url, redirected, st
     assert out == [status, status == 200, said, True]
 
 
+def test_a_visitors_page_sent_to_sign_in_isnt_told_to_try_again(tmp_path):
+    """Signed in in another tab, a visitor's page writes nothing (a 403): only a reload helps."""
+    assert page_user_run(tmp_path, """
+        const { sendWrite, whyNot } = await js('pagewrite.js');
+        document.body.dataset.user = '';
+        const page = new Response('the page');
+        Object.defineProperties(page, { url: { value: 'http://localhost/login' }, redirected: { value: true } });
+        globalThis.fetch = async () => page;
+        const res = await sendWrite('/api/notes');
+        out = [res.status, await whyNot(res, 'Not done')];""") == [
+            401, "Not saved: this needs signing in. Sign in in another tab, then reload the page."]
+
+
 def test_tasks_not_completed_are_said_and_offer_no_undo(tmp_path):
     refused, lost, done, sends = page_user_run(tmp_path, TASK_APP + """
         reply = refuse;

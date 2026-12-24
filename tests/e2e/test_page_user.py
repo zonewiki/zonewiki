@@ -91,9 +91,19 @@ def test_a_visitors_tick_the_wiki_doesnt_take_isnt_shown_as_saved(alices, wiki, 
     else:
         box.focus()
         page.keyboard.press("Space")
-    expect(page.locator(".raw-toast")).to_have_text(["Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page."])
+    expect(page.locator(".raw-toast")).to_have_text(["Not saved: this needs signing in. Sign in in another tab, then reload the page."])
     expect(box).not_to_be_checked()
     assert wiki.read("main/shopping") == "# Shopping\n\n- [ ] Milk\n"
+
+    # What it says holds: signed in, the page as it was opened writes nothing, reloaded it does.
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    box.focus()
+    page.keyboard.press("Space")
+    expect(page.locator(".raw-toast")).to_have_text(["Not saved: nothing can be saved from this page as it was opened. Reload the page to go on."])
+    expect(box).not_to_be_checked()
+    page.reload()
+    box.click()
+    wait_until(page, lambda: "- [x] Milk" in wiki.read("main/shopping"))
 
 
 def test_a_page_ticks_undo_is_offered_once_it_is_saved(page, wiki):

@@ -17,13 +17,15 @@ export const pageUserHeader = () => ({ 'Zone-Page-User': pageUser() });
 // A write (a POST, or the method said), with fetch's options and answer. One
 // sent on to a sign-in page (a visitor's that needs a user, or a proxy's
 // doing) wasn't done, and that page's 200 would read as "saved": the answer
-// is then a 401 that says so, true whoever the page was opened for.
+// is then a 401 that says so, and what helps: a visitor's page writes nothing
+// once someone has signed in, so it is to be reloaded.
 /** @param {string} path @param {RequestInit & {headers?: Record<string, string>}} [opts] */
 export async function sendWrite(path, { method = 'POST', headers = {}, ...opts } = {}) {
   const res = await fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
   if (!res.redirected || new URL(res.url).pathname !== '/login') return res;
   res.text().catch(() => {});   // left unread, it would hold its connection
-  return new Response('Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page.',
+  const then = pageUser() ? 'try again here, or reload the page' : 'reload the page';
+  return new Response(`Not saved: this needs signing in. Sign in in another tab, then ${then}.`,
     { status: 401, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }
 
