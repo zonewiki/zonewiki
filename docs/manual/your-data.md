@@ -113,7 +113,10 @@ The wiki folder is the whole wiki; nothing of it is kept anywhere else.
 Back up the whole folder, including each space's `.git/` and `.zone/`.
 What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
 A power cut can take the history entries of about the last half minute, and with them a text you had saved and then changed again or deleted in that time.
-The next start puts the history right by itself: what lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
+An edit made by hand, or by someone else, that a write replaces is kept in the history first, and no power cut takes that.
+The next start puts the history right by itself in nearly all cases: what lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
+Where it can't, it changes nothing, and the log names the command that helps.
+It repairs no space whose repository you set up in a special way (`.git` is a file, a shallow or shared clone, reftable, no branch checked out): there git itself syncs each entry as it is saved.
 Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
 A power cut can also damage git's list of a space's files (`.git/index`), and saves there then stay uncommitted.
 Restart Zonewiki: it builds the list anew, changes none of your files and says so in the log.
