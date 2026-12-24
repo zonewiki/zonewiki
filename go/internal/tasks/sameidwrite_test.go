@@ -175,8 +175,8 @@ func sameIDReopen(t *testing.T) {
 }
 
 // A closed repeating task that went to another space takes its untouched next
-// copy away when it is reopened there, or on its way there; not where the
-// space the copy is in has a task of its id, also one in an archive.
+// copy away when it is reopened there, or on its way there; not where
+// another owner has a task of its id, also one in an archive, nor where she only reads.
 func TestAReopenTakesTheNextCopyLeftInAnotherSpace(t *testing.T) { sameIDReopenMoved(t) }
 
 func TestSQLiteAReopenTakesTheNextCopyLeftInAnotherSpace(t *testing.T) {
@@ -231,6 +231,40 @@ func sameIDReopenMoved(t *testing.T) {
 			}
 		})
 	}
+	// The board's own next copy, untouched, went to the yard; garden's closed
+	// task of the id is the one a write by it takes.
+	t.Run("another's copy in a third space", func(t *testing.T) {
+		cn := sameIDWiki(t, nil)
+		yard := taskmodel.SpaceOwner("yard")
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "closed-2020-01.json"), water(main, "board", "2020-01-05T10:00:00"))
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(garden, "beds", "closed.json"), water(garden, "beds", "2099-01-01T00:00:00Z"))
+		next := water(yard, "plots", "")
+		next.ID, next.SpawnedFrom, next.History = strings.Replace(sameIDWritten, "e5", "f2", 1), sameIDWritten, []taskmodel.HistoryEntry{{At: "2026-01-02T00:00:00", Event: "repeat"}}
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(yard, "plots", "tasks.json"), next)
+		if err := sameIDUpdate(cn, "completed", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := open(cn, garden); len(got) != 1 || got[0] != sameIDWritten {
+			t.Errorf("open in garden: %v", got)
+		}
+		if got := open(cn, yard); len(got) != 1 || got[0] != next.ID {
+			t.Errorf("open in the yard: %v, want the board's next copy", got)
+		}
+	})
+	t.Run("a copy where she only reads", func(t *testing.T) {
+		cn := sameIDWiki(t, nil)
+		attic := taskmodel.SpaceOwner("attic")
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(garden, "beds", "closed.json"), water(garden, "beds", "2099-01-01T00:00:00Z"))
+		next := water(attic, "", "")
+		next.ID, next.SpawnedFrom, next.History = strings.Replace(sameIDWritten, "e5", "f2", 1), sameIDWritten, []taskmodel.HistoryEntry{{At: "2026-01-02T00:00:00", Event: "repeat"}}
+		storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(attic), next)
+		if err := sameIDUpdate(cn, "completed", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := open(cn, attic); len(got) != 1 {
+			t.Errorf("open in the attic: %v", got)
+		}
+	})
 	t.Run("another's archived", func(t *testing.T) {
 		cn := sameIDWiki(t, nil)
 		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "closed.json"), water(main, "board", "2099-01-01T00:00:00Z"))

@@ -653,14 +653,14 @@ func (tk *Tasks) CompleteTask(user access.Asker, t *access.Task, at string, acti
 
 // UncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
-// since (tasklogic.UntouchedSpawn) or is of another owner's task of t's id
-// (ofAnother); from: whose t was as the write read it; protect ids are
-// never removed.
+// since (tasklogic.UntouchedSpawn), may be of another owner's task of t's id
+// or is where user only reads (staysThere); from: whose t was as the write
+// read it; protect ids are never removed.
 func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, from access.Owner, active []*access.Task, protect map[string]bool) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] && !tk.ofAnother(a, from) {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] && !tk.staysThere(user, a, from) {
 				continue
 			}
 			kept = append(kept, a)
@@ -672,16 +672,21 @@ func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, from access.O
 	return active
 }
 
-// ofAnother: the next copy a may be of its own owner's task of the id it was
-// spawned from, not of the one of from: that owner has one, open, closed or
-// archived, or not every task file can be read now. By the records
+// staysThere: the next copy a, in another space than from, isn't user's to
+// take away with the task of from it names: they only read there, or it may
+// be of another owner's task of that id, as one but from has one, open,
+// closed or archived (the copy may have moved since, so not a's owner
+// alone), or not every task file can be read now. By the records
 // (TaskRecords), so no closed file is read for it.
-func (tk *Tasks) ofAnother(a *access.Task, from access.Owner) bool {
+func (tk *Tasks) staysThere(user access.Asker, a *access.Task, from access.Owner) bool {
 	if a.Owner == from {
 		return false // an owner's files keep one task of an id
 	}
+	if !tk.MayChangeTask(user, a) {
+		return true
+	}
 	all, _, whole := tk.TaskRecords()
-	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.Task.ID == a.SpawnedFrom && d.Task.Owner == a.Owner })
+	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.Task.ID == a.SpawnedFrom && d.Task.Owner != from })
 }
 
 // taskRecords: the tasks user sees as their records (TaskRecords: the task
