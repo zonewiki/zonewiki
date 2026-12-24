@@ -250,6 +250,43 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	namingNamed(t, wk)
 }
 
+// A start whose naming fails (a shared task file that can't be read) has
+// made nothing of the user's: once the user is taken out again, the wiki
+// is one not named yet, not one that lost its users' file.
+func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
+	t.Parallel()
+	if storetest.KeptWhole() {
+		t.Skip("a wiki kept whole makes no repositories")
+	}
+	wk := namingWiki(t, false)
+	namingStart(wk)
+	wk.Settle()
+	dir := wk.Store.Cfg.Data
+	wk = namingOpen(t, dir, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	open := wk.Tasks.TaskFiles.OpenPath(taskmodel.SharedOwner())
+	if err := os.MkdirAll(filepath.Dir(open), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(open, []byte("{"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Settle()
+	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "as the wiki's naming does") {
+		t.Fatalf("the start isn't stopped at its naming: %v\n%s", err, out)
+	}
+	if namingThere(filepath.Join(dir, "~")) {
+		t.Error("the stopped start made the users' folder")
+	}
+	wk = namingOpen(t, dir, "")
+	wk.Settle()
+	if out, err := startKindChildRun(dir); err != nil {
+		t.Errorf("the start without the user: %v\n%s", err, out)
+	}
+	if got := plaintest.FileText(t, wk.Store.FormatPath()); got != "4 unnamed\n" {
+		t.Errorf("the format file %q, want the wiki not named yet", got)
+	}
+}
+
 // A move into spaces/ that Zonewiki 0.8 began and a kill cut off (its
 // journal there) refuses the start, whatever else the folder holds: only
 // 0.8 finishes the move. So does a journal that can't be looked at.

@@ -90,7 +90,8 @@ type Store struct {
 
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
-	// A store made goes into the table under it too (keyMade).
+	// A store made goes on the list, in place and into the table under one
+	// hold of it too (placeMade).
 	// Never scan (scanStores, PutInEffect) holding pageStore, repos or a
 	// lock a scan's git could wait on.
 	scanMu sync.Mutex

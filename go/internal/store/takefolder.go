@@ -281,7 +281,7 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 // scanTries: how often scanStores reads the folders when the table
 // changed while it read them (errTableChanged), before it gives up and
 // says so. Each change is one of those errTableChanged names, none of
-// which comes often (a store made waits for the scan: keyMade), so a few
+// which comes often (a store made waits for the scan: placeMade), so a few
 // reads suffice.
 const scanTries = 5
 

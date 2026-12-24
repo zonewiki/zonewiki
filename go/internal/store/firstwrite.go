@@ -444,16 +444,21 @@ func (st *Store) newTemp(prefix string) (string, error) {
 
 // placeMade: the store m made in tmp put in place (putInPlace) and into the
 // table (keyMade) under one hold of the settings lock shared
-// (ShareSettings), once asked under it whether it may be made still
-// (mayMake). A deletion for good holds that lock alone, so it comes wholly
-// before, and the store isn't placed, or wholly after, and finds the store
-// in the table; a settings command, a format or an adopt waits as well. A
-// key an adopt was cut off with is on the list, which putInPlace refuses.
+// (ShareSettings) and of scanMu, once asked under them whether it may be
+// made still (mayMake). A scan so sees the store wholly before, on no list,
+// or wholly after, in the table: it neither says that one is lost nor that
+// it found one, nor gives up as the table changed (scanTries). A deletion
+// for good holds the settings lock alone, so it comes wholly before, and
+// the store isn't placed, or wholly after, and finds the store in the
+// table; a settings command, a format or an adopt waits as well. A key an
+// adopt was cut off with is on the list, which putInPlace refuses.
 func (st *Store) placeMade(m RepoMade, tmp string, l Landing) error {
 	key := storage.StoreKey(m.Key)
 	unlock, err := st.ShareSettings()
 	if err == nil {
 		defer unlock()
+		st.scanMu.Lock() // no scan waits for the settings lock
+		defer st.scanMu.Unlock()
 		err = st.mayMake(key)
 	}
 	if err != nil {
@@ -584,16 +589,12 @@ func (st *Store) placeFree(m RepoMade) error {
 }
 
 // keyMade: the store key into the table (its keys A–Z), one that can be
-// opened (a scan may have found it listed and not in place yet), where the
-// settings in effect list it still (toMake, asked under the table's lock: a
-// user removed before is refused, their key left out). Between scans
-// (scanMu), so that none finds the table changed while it read and gives
-// up (scanTries), however many stores are made. The pages opened before
-// have it from their next call on, so the landing that made the store lands
-// in it (lander).
+// opened whatever was said of it before, where the settings in effect list
+// it still (toMake, asked under the table's lock: a user removed before is
+// refused, their key left out). The caller holds scanMu (placeMade). The
+// pages opened before have it from their next call on, so the landing that
+// made the store lands in it (lander).
 func (st *Store) keyMade(key storage.StoreKey) error {
-	st.scanMu.Lock()
-	defer st.scanMu.Unlock()
 	st.repos.Lock()
 	defer st.repos.Unlock()
 	if err := st.toMake(key); err != nil {

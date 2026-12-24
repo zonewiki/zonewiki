@@ -16,9 +16,9 @@ import (
 )
 
 // A space removed while a first write to another space makes its store: the
-// made store's key waits for the scan the removal asks for (keyMade), which
-// so reads once and gives up nothing: the removed space's key goes, the
-// made one comes.
+// made store waits for the scan the removal asks for before it is on the
+// list (placeMade), so the scan reads once and gives up nothing: the
+// removed space's key goes, the made one comes.
 func TestAStoreMadeWaitsForAScan(t *testing.T) {
 	st := firstWriteStore(t, true, "main/.git", "dev/.git")
 	if !slices.Contains(takeFolderKeys(st), "dev") {
@@ -29,7 +29,7 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 	}
 	old := st.Settings()
 	s := old.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), old.Spaces()))
-	reads, placed, landed := 0, make(chan bool), make(chan error, 1)
+	reads, made, landed := 0, make(chan bool), make(chan error, 1)
 	st.Steps = func(step Step, _ Landing) error {
 		switch step {
 		case stepScanRead:
@@ -38,11 +38,14 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 					_, err := firstWriteLand(t, st, "plans/p.md", "# p\n")
 					landed <- err
 				}()
-				<-placed
-				time.Sleep(100 * time.Millisecond) // a key that didn't wait would be in the table now
+				<-made
+				time.Sleep(100 * time.Millisecond) // one that didn't wait would be on the list now
+				if m, listed := reposListOf(t, st)["plans"]; listed {
+					t.Errorf("listed beside a scan: %+v", m)
+				}
 			}
-		case stepSyncStore:
-			close(placed)
+		case stepMakeStore:
+			close(made)
 		}
 		return nil
 	}

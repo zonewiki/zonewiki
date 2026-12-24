@@ -431,30 +431,6 @@ func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
 	}
 }
 
-// A scan between the listing and the rename finds the key gone; the write
-// that made the store opens it again and lands, without git too, where no
-// look at its repository would (repoBack).
-func TestFirstWriteAfterAScanInTheWindow(t *testing.T) {
-	for _, git := range []bool{true, false} {
-		st := finishTempsStore(t, git)
-		st.Steps = func(step Step, _ Landing) error {
-			if step == stepListStore {
-				st.rescanStores()
-				if st.unopenableErr("plans") == nil {
-					t.Errorf("git %v: plans open before it is in place", git)
-				}
-			}
-			return nil
-		}
-		if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
-			t.Errorf("git %v: %v", git, err)
-		}
-		if why := st.unopenableErr("plans"); why != nil {
-			t.Errorf("git %v: plans still closed: %v", git, why)
-		}
-	}
-}
-
 // A temp folder that can't be read is left, said in the log, and the start
 // goes on; once readable the next start finishes it.
 func TestFinishTempsKeepsOneItCantRead(t *testing.T) {

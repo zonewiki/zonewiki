@@ -219,12 +219,11 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // own start (Upkeep's AtStart: the git store's repositories; then the
 // sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
-// left open (FinishSpaceMove), the repositories of spaces that have none yet
-// (KeepStoresMade) and the task files it left uncommitted
+// left open (FinishSpaceMove) and the task files it left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
-// (NameAtStart: the wiki named), the home
-// page, what an earlier run left (drafts, imports, and where the store has
-// upkeep staged copies and cut-off writes' temp files; the start's warning
+// (NameAtStart: the wiki named), the repositories of spaces that have none
+// yet (KeepStoresMade), the home page, what an earlier run left (drafts,
+// imports, and where the store has upkeep staged copies and cut-off writes' temp files; the start's warning
 // of "~" in names), then My tasks' tabs (SeedMineTabs), the task files and
 // the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
@@ -253,10 +252,6 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// has nothing loaded yet and no semantic index (StartSemantic): what it
 	// keeps of the space goes from its files, before any is read.
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.Spaces.FinishSpaceMove(ph, wk.Search.DropSpace) })
-	// The repositories of the spaces and users that have none yet (added
-	// while Zonewiki didn't run, or their making cut off), before anything
-	// writes in one; from here on each is made with its space.
-	wk.Store.KeepStoresMade()
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
 	// before the naming's landing could take it in; on a store without
 	// upkeep too.
@@ -264,6 +259,11 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	if err := wk.Spaces.NameAtStart(kind); err != nil {
 		Fatal(err)
 	}
+	// The repositories of the spaces and users that have none yet (added
+	// while Zonewiki didn't run, or their making cut off), before the start
+	// writes in one, and after the naming: one that fails leaves nothing of
+	// a user's in a wiki not named. From here on each is made with its space.
+	wk.Store.KeepStoresMade()
 	wk.keepUnsaved()
 	wk.Tasks.SeedMineTabs() // My tasks' tabs, to who has none yet (mineseed.go)
 	if up != nil {

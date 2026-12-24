@@ -10,7 +10,7 @@
 // Locks: a caller may hold the page lock, never ReloadMu, the task files',
 // the settings file's or CommitMu. The maker holds none over a round; of
 // one store it holds, in this order, its making lock, the settings lock
-// shared, then scanMu for the table.
+// shared, then scanMu from before the list's line to the table (placeMade).
 
 package store
 
@@ -25,12 +25,8 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// makeSideBySide: how many stores a round makes at once (MakeStores);
-// makeSaidEvery: after how many it says in the log how far it is.
-const (
-	makeSideBySide = 4
-	makeSaidEvery  = 25
-)
+// makeSideBySide: how many stores a round makes at once (MakeStores).
+const makeSideBySide = 4
 
 // errNotToMake: why a store isn't made: the settings in effect list no
 // space of the key that has a folder (storeToMake).
@@ -60,38 +56,26 @@ func (st *Store) MakeStore(key storage.StoreKey) {
 
 // MakeStores: every store the settings list and the table lacks made
 // (takeRound), up to makeSideBySide at once, not those another round is
-// making already, so that nobody waits for the round of others. One that
-// fails ends the round, said in the log: what isn't made is tried at the
-// next change that takes effect and at the next start. A space that ended
-// meanwhile is passed over. Nothing before KeepStoresMade.
+// making already, so that nobody waits for the round of others. Each is
+// tried once, whatever became of the ones before: one that fails is said in
+// the log, and tried again at the next change that takes effect and at the
+// next start. A space that ended meanwhile is passed over. Nothing before
+// KeepStoresMade.
 func (st *Store) MakeStores() {
 	if !st.makes.Load() {
 		return
 	}
 	keys := st.takeRound()
 	defer st.endRound(keys)
-	if len(keys) >= makeSaidEvery {
-		oplog.Logf("making the repositories of %d spaces that have none yet", len(keys))
-	}
-	var taken, made atomic.Int64
-	var failed atomic.Bool
+	var taken atomic.Int64
 	var wg sync.WaitGroup
 	for range min(makeSideBySide, len(keys)) {
 		wg.Go(func() {
-			for !failed.Load() {
-				i := int(taken.Add(1)) - 1
-				if i >= len(keys) {
-					return
-				}
-				switch err := st.makeStore(keys[i], Landing{}); {
-				case errors.Is(err, errNotToMake), errors.Is(err, storage.ErrSpaceErasing): // ended meanwhile
-				case err != nil:
-					failed.Store(true)
-					oplog.Logf("the repository of %s isn't made, nor any other now; the next change of the users or spaces and the next start try again: %v", keys[i], err)
-				default:
-					if n := made.Add(1); n%makeSaidEvery == 0 {
-						oplog.Logf("made the repositories of %d of %d spaces", n, len(keys))
-					}
+			for n := taken.Add(1); n <= int64(len(keys)); n = taken.Add(1) {
+				key := keys[n-1]
+				err := st.makeStore(key, Landing{})
+				if err != nil && !errors.Is(err, errNotToMake) && !errors.Is(err, storage.ErrSpaceErasing) { // those two: ended meanwhile
+					oplog.Logf("the repository of %s isn't made; the next change of the users or spaces and the next start try again: %v", key, err)
 				}
 			}
 		})

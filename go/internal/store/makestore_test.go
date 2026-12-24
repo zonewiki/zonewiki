@@ -336,6 +336,107 @@ func TestScansBesideARoundDontGiveUp(t *testing.T) {
 	}
 }
 
+// A scan asked for while a store is on the list and not in place yet, or
+// in place and not in the table, waits for the table: it says neither that
+// the store is gone nor that it found one, with git and without. Where the
+// rename fails, the scan leaves no key that can't be opened, and the next
+// round makes the store.
+func TestAScanBesideAMakingSaysNeitherGoneNorFound(t *testing.T) {
+	for _, c := range []struct {
+		at    Step
+		git   bool
+		fails bool
+	}{
+		{stepListStore, true, false}, {stepListStore, false, false}, {stepSyncStore, true, false},
+		{stepListStore, true, true}, {stepListStore, false, true},
+	} {
+		t.Run(fmt.Sprintf("%s git %v fails %v", c.at, c.git, c.fails), func(t *testing.T) {
+			st := finishTempsStore(t, c.git)
+			st.makes.Store(true)
+			scanned := make(chan error, 1)
+			st.Steps = func(step Step, _ Landing) error {
+				if step != c.at {
+					return nil
+				}
+				done := make(chan bool)
+				go func() {
+					defer close(done)
+					_, err := st.scanStores()
+					scanned <- err
+				}()
+				select {
+				case <-done:
+				case <-time.After(300 * time.Millisecond):
+				}
+				if c.fails {
+					return errors.New("no rename")
+				}
+				return nil
+			}
+			log := finishStderr(t, func() {
+				st.MakeStore("plans")
+				if err := <-scanned; err != nil {
+					t.Errorf("the scan: %v", err)
+				}
+			})
+			st.Steps = nil
+			if strings.Contains(log, "empty or gone") || strings.Contains(log, "found a git repository in "+keyDir(st.Cfg.Data, "plans")) {
+				t.Errorf("the scan says of a store being made:\n%s", log)
+			}
+			if c.fails {
+				if slices.Contains(takeFolderKeys(st), "plans") {
+					t.Errorf("plans is a key after its rename failed: %v", st.unopenableErr("plans"))
+				}
+				st.MakeStores()
+			}
+			if why := st.unopenableErr("plans"); why != nil || !slices.Contains(takeFolderKeys(st), "plans") {
+				t.Errorf("plans isn't open in the table %q: %v", takeFolderKeys(st), why)
+			}
+		})
+	}
+}
+
+// A home that can't be made at any round, the first in order, holds no
+// other back: all of them are there after one round, which tries it once;
+// a round after it can be made makes it.
+func TestAHomeThatFailsHoldsNoOtherBack(t *testing.T) {
+	st := makerStore(t)
+	withUsers(t, st, "alice") // one user, no made space: the home comes first (storesToMake)
+	makerFile(t, st, "dev", "")
+	makerFile(t, st, "plans", "")
+	for i := range 20 {
+		makerFile(t, st, fmt.Sprintf("~alice/s%02d", i), "title = S\n")
+	}
+	makerTake(st)
+	if keys := storesToMake(st.Settings()); len(keys) != 22 || keys[0] != "~/alice/home" {
+		t.Fatalf("to be made: %q, want 22, the home first", keys)
+	}
+	write := writeReposList
+	var tries atomic.Int64
+	var full atomic.Bool
+	full.Store(true)
+	set(t, &writeReposList, func(path, text string, mode fs.FileMode) error {
+		if full.Load() && strings.Contains(text, "~/alice/home\t") {
+			tries.Add(1)
+			return errors.New("no home")
+		}
+		return write(path, text, mode)
+	})
+	log := finishStderr(t, st.KeepStoresMade)
+	if made := makerMade(t, st); len(made) != 21 || slices.Contains(made, "~/alice/home") {
+		t.Errorf("made %d in one round: %q, want 21, all but the home", len(made), made)
+	}
+	if n := tries.Load(); n != 1 || strings.Count(log, "isn't made") != 1 || !strings.Contains(log, "no home") {
+		t.Errorf("tried the home %d times, log %s", n, log)
+	}
+	full.Store(false)
+	st.MakeStores()
+	if made := makerMade(t, st); len(made) != 22 {
+		t.Errorf("made %q once the home can be", made)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
 // Nobody waits for the round of others: while one round is held, a second
 // change's makes the space it brings and returns, and who asks for one key
 // has that one.
@@ -485,7 +586,7 @@ func TestADeletionWaitsUntilAPlacedStoreIsInTheTable(t *testing.T) {
 }
 
 // A store whose making fails or is cut off at any step is whole after the
-// next start, and the round it was in ends.
+// next start; the round it was in tries each once.
 func TestAMakingCutOffIsWholeAfterTheNextStart(t *testing.T) {
 	for _, at := range []Step{stepMakeStore, stepListStore, stepSyncStore} {
 		t.Run(string(at), func(t *testing.T) {
@@ -499,8 +600,11 @@ func TestAMakingCutOffIsWholeAfterTheNextStart(t *testing.T) {
 				return nil
 			}
 			log := finishStderr(t, st.KeepStoresMade)
-			if n := tries.Load(); n > makeSideBySide || !strings.Contains(log, "no disk") {
-				t.Errorf("tried %d after the first failed, log %s", n, log)
+			if n := tries.Load(); int(n) != len(makerAll) || strings.Count(log, "no disk") != len(makerAll) {
+				t.Errorf("tried %d, want each of %d once, log %s", n, len(makerAll), log)
+			}
+			if keys := makerMadeKeys(st); len(keys) > 0 {
+				t.Errorf("cut off, and in the table: %q", keys)
 			}
 			st.Steps = nil
 			lostStoreMust(t, st.finishTemps()) // the start's, before it reads the stores
