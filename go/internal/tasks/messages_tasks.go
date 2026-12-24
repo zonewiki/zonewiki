@@ -15,6 +15,9 @@ const (
 	msgTaskCommentsNotList message = "comments must be a list"
 )
 
+// Ticking a checkbox of a task's notes (ToggleNoteCheck).
+const msgTaskCheckGone message = "The task's notes changed: reload to tick this"
+
 // Putting a task in a list (applyList); an Inbox, pins and My tasks are a
 // signed-in user's own (inboxRefused, and an import into the Inbox).
 const (

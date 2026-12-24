@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 )
 
 // A checkbox of a task's notes is ticked and unticked by its place among
-// them, the rest of the notes as they were; one that isn't there changes
-// nothing, and bob can't tick one of alice's private task.
+// them, the rest of the notes as they were; one that isn't there is
+// refused, whatever state is asked for, and bob can't tick one of alice's private task.
 func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -32,8 +33,12 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 		t.Errorf("as written:\n%s", got)
 	}
 	head := headSHA(t, cn, "~/alice/home")
-	if task, err := cn.ToggleNoteCheck(alice, id, 7, nil); err != nil || task.Description != d || headSHA(t, cn, "~/alice/home") != head {
-		t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
+	yes, no := true, false
+	for _, on := range []*bool{nil, &yes, &no} {
+		_, err := cn.ToggleNoteCheck(alice, id, 2, on)
+		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone); err == nil || err.Error() != want.Error() || headSHA(t, cn, "~/alice/home") != head {
+			t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
+		}
 	}
 	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0, nil); err == nil {
 		t.Error("bob ticks a box of alice's private task")

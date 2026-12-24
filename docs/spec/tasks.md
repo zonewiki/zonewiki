@@ -1323,7 +1323,7 @@ A reload of the list (another embed's write, the tab shown again) keeps them and
 ### Checklists and subtasks
 
 A checklist item in the description (`- [ ] item`, as on a page) is a real checkbox in the card's description.
-Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx, on }` makes the Nth box ticked or not, as `on` says (one that is so already writes nothing; without `on` it is flipped; `render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
+Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx, on }` makes the Nth box ticked or not, as `on` says (one that is so already writes nothing, one that isn't there is refused, 409: the notes changed; without `on` it is flipped; `render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
 `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->`,
 shown as a date chip that names who ticked unless it was the reader (Task list checkboxes in `docs/spec/editor.md`);
 unticking takes the date out.

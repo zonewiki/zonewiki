@@ -813,7 +813,8 @@ func (tk *Tasks) OtherSpace(from, to access.Owner) bool {
 }
 
 // ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes, as
-// on says (render.ToggleNthCheckbox); one that is so already writes nothing.
+// on says (render.ToggleNthCheckbox); one that is so already writes nothing,
+// one that isn't there (the notes changed since they were drawn) is refused.
 func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, on *bool) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -824,6 +825,9 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, on *bool
 	text := t.Description
 	toggled := render.ToggleNthCheckbox(text, idx, on, false, tk.Now(), user.Name, oplog.Logf)
 	if toggled == text {
+		if idx >= len(render.TaskMarkOffsets(text, false, oplog.Logf)) {
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone)
+		}
 		return t, nil
 	}
 	data := jsonobj.Obj{}

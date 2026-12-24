@@ -76,7 +76,7 @@ A save with no `content` field at all, on either route (`POST /edit/<slug>` or `
 #### Ticking a checkbox
 
 `POST /api/toggle-checkbox/<slug>` finds the item by its line's `key` when the page changed since, and makes it as `on` says (`true` or `false`; without it, flips it).
-It returns 200 `{ file_hash }`, also where the box was so already (nothing written), or 409 `{ error: "page_changed" }` when the line is no longer there once, or the page changed on disk between the tick's read and its write (nothing written) (Task list checkboxes in `docs/spec/editor.md`).
+It returns 200 `{ file_hash }`, also where the box was so already (nothing written), or 409 `{ error: "page_changed" }` when the line is no longer there once (without a `key`: the page has no box `idx`), or the page changed on disk between the tick's read and its write (nothing written) (Task list checkboxes in `docs/spec/editor.md`).
 
 #### A new page from a private page's link
 
@@ -364,7 +364,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | GET    | `/api/tasks/<id>/card` | `{ title, state, list, text, due, start, closed, today, comments }`: a task as a link's preview card, plain text; see Reading tasks, below |
 | PUT    | `/api/tasks/<id>`      | Update a task's fields; see Updating a task, below |
 | DELETE | `/api/tasks/<id>`      | Delete a task; returns 204. The task app never calls it (a task is closed undone, not deleted): it is for taking back a task just made. |
-| POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx, on }` (`on`: ticked or not, as it is to be; without it, flipped); returns the task. |
+| POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx, on }` (`on`: ticked or not, as it is to be; without it, flipped); returns the task, or 409 when the description has no box `idx` (it changed since it was drawn). |
 | POST   | `/api/tasks/<id>/comments` | Add a comment (markdown, a line or several) to a task, open or done; body `{ text }`; returns the task (201). See Comments. |
 | PUT    | `/api/tasks/<id>/comments/<cid>` | Change a comment's text (its time stays); returns the task. |
 | DELETE | `/api/tasks/<id>/comments/<cid>` | Delete a comment; returns the task. |

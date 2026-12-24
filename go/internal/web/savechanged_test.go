@@ -163,6 +163,20 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 	}
 }
 
+// A box the page doesn't have, asked for by its place alone, is no box that
+// is so already: 409 page_changed, whatever state is asked for.
+func TestATickOfABoxThatIsntThereIsPageChanged(t *testing.T) {
+	t.Parallel()
+	wk, path := saveChangedTickWiki(t)
+	sv, was := web(wk), suiteStoreText(t, wk, path)
+	for _, form := range []url.Values{{"idx": {"1"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}, "on": {"false"}}} {
+		w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", form, underPagesLock(sv, sv.apiToggleCheckbox))
+		if w.Code != 409 || !strings.Contains(w.Body.String(), `"page_changed"`) || suiteStoreText(t, wk, path) != was {
+			t.Errorf("%v: %d %s, p holds %q", form, w.Code, w.Body, suiteStoreText(t, wk, path))
+		}
+	}
+}
+
 // saveChangedTickWiki: a wiki with git, user alice, the page p committed
 // with a checkbox.
 func saveChangedTickWiki(t *testing.T) (*wiki.Wiki, string) {

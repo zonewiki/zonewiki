@@ -2032,7 +2032,9 @@ class TestNotes:
 
     def test_toggle_check_out_of_range_and_errors(self, client):
         task = create_task(client, title="T", description="- [ ] a").get_json()
-        assert self._toggle(client, task["id"], 5).get_json()["description"] == "- [ ] a"
+        # A box that isn't there: the notes changed since they were drawn.
+        assert self._toggle(client, task["id"], 5).status_code == 409
+        assert client.get("/api/tasks").get_json()[0]["description"] == "- [ ] a"
         assert self._toggle(client, task["id"], -1).status_code == 400
         assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": "x"}).status_code == 400
         assert self._toggle(client, "nope", 0).status_code == 404

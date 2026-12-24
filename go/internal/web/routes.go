@@ -736,16 +736,13 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 }
 
 // itemOfView: which of content's checkboxes a page view's box idx is: the
-// one whose line the view had (key; "": idx as it is), at idx, or, the page
-// changed since the view loaded, wherever it is now, if it is there once;
-// else -1. Asked on every tick: a view that ticked an item found elsewhere
+// one whose line the view had (key; "": any), at idx, or, the page changed
+// since the view loaded, wherever it is now, if it is there once; else -1,
+// as for an idx past the last without a key. Asked on every tick: a view that ticked an item found elsewhere
 // still counts its items as it did.
 func itemOfView(content string, idx int, key string) int {
-	if key == "" {
-		return idx
-	}
 	keys := render.TaskLineKeys(content, oplog.Logf)
-	if idx < len(keys) && keys[idx] == key {
+	if idx < len(keys) && (key == "" || keys[idx] == key) {
 		return idx
 	}
 	at := slices.Index(keys, key)
