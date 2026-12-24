@@ -1183,7 +1183,7 @@ def test_a_private_list_made_where_the_page_stays_is_its_makers_alone(alice, cli
 
 def _alices_files(wiki):
     """alice's private files, and whether a shared tasks file holds one of
-    her task ids (a restore of a snapshot with her id)."""
+    her task ids (an import of a snapshot with her id)."""
     files = {p.relative_to(wiki).as_posix(): p.read_bytes()
              for p in (wiki / "~").rglob("*") if p.is_file() and ".git" not in p.relative_to(wiki).parts
              and "~/bob/" not in p.relative_to(wiki).as_posix() + "/"}   # bob's own, bob may change

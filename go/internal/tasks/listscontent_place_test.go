@@ -17,9 +17,9 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// A task's snapshot (an undo after a delete, an import) whose list is gone
+// A task's snapshot (an import's) whose list is gone
 // goes to its own space's general, as the snapshot names the space, or
-// nowhere, where the restorer doesn't write there; never to the main
+// nowhere, where the importer doesn't write there; never to the main
 // space's.
 func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 	t.Parallel()
@@ -48,7 +48,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 	if task, general, _ := place("alice", `{"list":"devplans","space":"dev"}`); general || task.Owner != dev || task.List != "devplans" {
 		t.Errorf("into its list: owner %q, list %q", task.Owner, task.List)
 	}
-	// Where the restorer may not put it, it is put there all the same, for
+	// Where the importer may not put it, it is put there all the same, for
 	// the caller to refuse (MayPutAt), as for a list it names: a write
 	// outside says nothing of what is there.
 	for _, c := range []struct{ user, snap string }{
@@ -107,7 +107,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 
 // general is one per place: a space's made for its tasks leaves the main
 // space its own, and the other way round. Each takes its own place's
-// tasks, from a delete or a restore; a member of the space names the
+// tasks, from a delete or an import; a member of the space names the
 // space's as dev/general, and who isn't in it never sees it.
 func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	t.Parallel()
@@ -133,7 +133,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if got := openByID(cn, "bob")[inMain.ID]; got == nil || got.List != tasksyntax.GeneralListName || !got.Owner.Shared() {
 		t.Errorf("bob's task: %+v", got)
 	}
-	// Restores: each to its own place's.
+	// Imports: each to its own place's.
 	for _, c := range []struct {
 		user, snap string
 		owner      access.Owner

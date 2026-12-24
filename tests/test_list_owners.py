@@ -282,7 +282,7 @@ def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):
     """dave only writes in garden. He makes a list, puts a task in it and
     deletes it with no list named: garden's general is made for the task,
     and it is its space's owners', not his, though he managed the list it
-    came from: later deletes, restores and imports put others' tasks there."""
+    came from: later deletes and imports put others' tasks there."""
     sign_in(client, "dave")
     assert client.post("/tasks/new-list", data={"name": "todo", "for": "group:garden"}, headers=HOST).status_code == 302
     assert client.post("/api/tasks", json={"title": "Water", "list": "garden/todo"}, headers=HOST).status_code == 201

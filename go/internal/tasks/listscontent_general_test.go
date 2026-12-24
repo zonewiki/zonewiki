@@ -290,7 +290,7 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	if _, err := cn.DeleteListOp(ph, alice, "garden/"+listsContentGeneralLookalike, "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("General deleted with its task and no list named: %v", err)
 	}
-	// An undo's or an import's task whose list is gone.
+	// An import's task whose list is gone.
 	snap := jsonobj.Obj{"list": json.RawMessage(`"gone"`), "space": json.RawMessage(`"garden"`)}
 	restored := &access.Task{ID: "r1", Title: "Prune"}
 	if general, err := cn.placeSnapshot(alice, restored, snap, cn.TaskLists(alice)); err != nil || !general || restored.List != listsContentGeneralLookalike || restored.Owner != garden {

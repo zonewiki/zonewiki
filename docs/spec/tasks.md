@@ -1663,7 +1663,7 @@ The undo is a commit like any other, in Changes with the task named, and can be 
 ### Undo leaves no trace
 
 Every undo that PUTs old fields also sends the task's old `history` (`oldHistory` in `js/taskdata.js`: start-date, won't-do, skip and keep undos), and the server applies a sent `history` last (`cleanHistory` validates it), replacing what that request logged.
-Restore snapshots keep it too.
+An import keeps it too.
 Reopen-undo and bulk-complete-undo go through `batch-complete` and do log (`done`/`reopened`).
 
 ## Comments
@@ -2610,7 +2610,7 @@ Until there is a task of that id (the dialog is open), its files wait in their u
 While that file is there and can't be read, whose those files are can't be told: nobody opens them, no upload claims an id, a new task sent with an id that has files gets another, and the file isn't written over; the log says so once per cause, and mending or removing the file ends it.
 **Only an upload that says the task is new claims an id** (`new=1`, `TaskUploadPlace`); its uploader's later ones go there without the word too.
 Any other for an id no task has is refused as for a task the user doesn't see ("No such task", 404), whether the id was never a task's, a deleted one's or is one in a space they aren't in, and nothing is written:
-else a file sent to a deleted task would take its id, and the delete's undo by the API would leave the task out (`TestAnUploadToADeletedTaskClaimsNoId`).
+else a file sent to a deleted task would take its id, and an import that brings the task back would leave it out (`TestAnUploadToADeletedTaskClaimsNoId`).
 The dialog of a task deleted meanwhile says it in an alert, takes the placeholder out and keeps the text; an assistant's `upload_file` never claims one.
 An upload refused for its name, or for what it holds, claims nothing.
 A claim ends as any landing places a task of its id, whoever wrote it: made, imported, moved or brought back by an undo (`taskfiles.Store.Filed`, told by every landing of task files, and `DropUnsaved`).

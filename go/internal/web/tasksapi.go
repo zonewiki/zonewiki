@@ -240,7 +240,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/tasks/{id}/comments/{cid}", tasksRoute(sv.apiDeleteComment))
 	mux.HandleFunc("DELETE /api/tasks/{id}", tasksRoute(sv.apiDeleteTask))
 	mux.HandleFunc("POST /api/tasks/batch-delete", editorsTasksRoute(sv.apiBatchDelete))
-	// Restore and import can put tasks into a space: under the page lock, as an
+	// An import can put tasks into a space: under the page lock, as an
 	// upload is, so none lands in a space as it ends (spaceEndRoute).
 	mux.HandleFunc("GET /api/tasks/export", tasksRoute(sv.apiExport))
 	mux.HandleFunc("POST /api/tasks/import", sv.writesPages(tasksRouteHeld(sv.apiImport)))

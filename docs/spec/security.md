@@ -1139,7 +1139,7 @@ A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/internal/
 The browser builds the task cards from these, so markup in them would be an element on every user's task list, a form among them (the same one click as a form in a page).
 The cards escape them as well (`html` in `public/js/html.js`), as a tasks file written by hand may hold anything.
 
-Restoring or making a task with an id that is taken tells that it is taken, to somebody who has the id already.
+Importing or making a task with an id that is taken tells that it is taken, to somebody who has the id already.
 
 **Nobody is brought in by a snapshot.**
 A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
@@ -1148,7 +1148,7 @@ And Zonewiki keeps only what it has had:
 
 - its assignee is one of its list's members, as for any write;
 - a history entry Zonewiki hasn't had for the task names no one but the sender, not whom it was given to, which would let it be given to them again (`hadAssignee`);
-- its `spawned_from` stays only when the task comes back as Zonewiki had it (the undo of a delete), as a `[[task:…]]` of a closed task stands for the task that names it as the occurrence before.
+- its `spawned_from` stays only when the task comes back as Zonewiki had it (an import after its delete), as a `[[task:…]]` of a closed task stands for the task that names it as the occurrence before.
 
 ### Regexes from AI clients
 

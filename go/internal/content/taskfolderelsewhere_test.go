@@ -16,10 +16,10 @@ import (
 
 // Where the users' stores can't be listed (~ is no folder here, or one
 // the host can't read), whether another space's folder holds a task's
-// files can't be told: a task restored into the main space is skipped,
+// files can't be told: a task imported into the main space is skipped,
 // never handed files it may not take.
-func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
-	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of; SQLite's case: TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
+func TestAnImportedTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
+	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of; SQLite's case: TestOnSQLiteAnImportedTaskIsSkippedWhileTheSpacesCantBeListed")
 	t.Parallel()
 	cn := testContent(t, map[string]string{layouttest.Own("alice", "x"): "# X\n"})
 	withUsers(t, cn, "alice")
@@ -32,7 +32,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 		t.Helper()
 		for _, id := range []string{"t-alice", "t-free"} {
 			if !cn.TaskFolderElsewhere(id, taskmodel.SharedOwner()) {
-				t.Errorf("%s: a task restored into the main space under %s is let through while ~ can't be listed", how, id)
+				t.Errorf("%s: a task imported into the main space under %s is let through while ~ can't be listed", how, id)
 			}
 		}
 	}

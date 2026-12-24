@@ -599,7 +599,7 @@ class TestMyTasks:
 class TestASharedTaskIsInAList:
     """With users a shared task is always in a list (docs/spec/tasks.md,
     Lists): it never loses its list for none, and where one would (its list
-    deleted, a restore or an import whose list is gone, a task left without
+    deleted, an import whose list is gone, a task left without
     one by an older Zonewiki) it goes to the shared list general, made when it
     isn't there. A private task without a list is in its user's Inbox."""
 
@@ -697,7 +697,7 @@ class TestASharedTaskIsInAList:
         imp = lambda file, **body: alice.post("/api/tasks/import", json={"file": file, **body}, headers=HOST)
         file = [{"title": "Theirs", "list": "elsewhere", "assignee": "bob"}, {"title": "Ours", "list": "team", "assignee": "bob"},
                 {"title": "Hers", "private": True, "list": "elsewhere"}]
-        # Into All tasks: where each says, as a restore.
+        # Into All tasks: where each says.
         assert imp(file).get_json()["added"] == 3
         got = {t["title"]: (t.get("list"), t["private"], t.get("assignee")) for t in self.tasks(alice).values()}
         assert got == {"Theirs": ("general", False, "bob"), "Ours": ("team", False, "bob"), "Hers": (None, True, None)}

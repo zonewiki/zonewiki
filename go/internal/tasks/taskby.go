@@ -36,7 +36,7 @@ func taskKey(t *access.Task) string {
 }
 
 // knownTask: t comes back from a snapshot as Zonewiki had it
-// (taskKey): the undo of its delete, or an import of it deleted since.
+// (taskKey): an import of it, deleted since.
 func (tk *Tasks) knownTask(t *access.Task) bool {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()

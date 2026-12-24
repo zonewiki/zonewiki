@@ -113,18 +113,18 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	}
 }
 
-// TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed on SQLite: the
+// TestAnImportedTaskIsSkippedWhileTheSpacesCantBeListed on SQLite: the
 // users' folders' rows can't be read (a store without folders has no
 // file in a folder's place).
-func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
-	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
+func TestOnSQLiteAnImportedTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestAnImportedTaskIsSkippedWhileTheSpacesCantBeListed")
 	cn := b3cTaskFilesWiki(t)
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SpaceOwner("dev")) == false {
-		t.Fatal("to start with: a task restored into dev takes up alice's files")
+		t.Fatal("to start with: a task imported into dev takes up alice's files")
 	}
 	*fault = storetest.FailUnreadable("~")
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
-		t.Error("a task restored into the main space under t-alice takes up alice's files while ~/ can't be listed")
+		t.Error("a task imported into the main space under t-alice takes up alice's files while ~/ can't be listed")
 	}
 }
 
