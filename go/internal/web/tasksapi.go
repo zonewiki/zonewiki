@@ -388,25 +388,15 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	// which the menu's button and its Watched pages show; asked with the
 	// tasks' counts, so a page asks once a minute, not twice.
 	rq := sv.newReq(r)
-	if r.URL.Query().Get("places") == "" {
-		writeJSON(w, http.StatusOK, struct {
-			wiki.TaskCounts
-			Watched int `json:"watched,omitempty"`
-			Updates int `json:"updates,omitempty"`
-		}{sv.taskCountsOnce(rq), sv.wk.News.WatchCount(rq), sv.updatesCount(rq)})
-		return
-	}
-	c := sv.taskCountsOnce(rq)
-	out := map[string]any{"title": c.Title, "count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": sv.placeCounts(rq)}
-	if c.New > 0 {
-		out["new"] = c.New
-	}
 	// updates: what is new for the user, of every kind: the sidebar's bell.
-	if n := sv.updatesCount(rq); n > 0 {
-		out["updates"] = n
-	}
-	if n := sv.wk.News.WatchCount(rq); n > 0 {
-		out["watched"] = n
+	out := struct {
+		wiki.TaskCounts
+		Places  map[string]wiki.TaskCounts `json:"places,omitzero"`
+		Watched int                        `json:"watched,omitempty"`
+		Updates int                        `json:"updates,omitempty"`
+	}{TaskCounts: sv.taskCountsOnce(rq), Watched: sv.wk.News.WatchCount(rq), Updates: sv.updatesCount(rq)}
+	if r.URL.Query().Get("places") != "" {
+		out.Places = sv.placeCounts(rq)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
