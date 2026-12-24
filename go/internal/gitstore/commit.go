@@ -52,88 +52,86 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 
 // landPlaced: Land's steps once its writes are placed, under the commit
 // lock: synced with the saved note's line (synced), its step commit,
-// committed (commitRels). The lock is held from the line to the commit,
-// so no other landing's line or commit comes between them.
-func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, error) {
-	d, note, err := synced(o, root, l, rels, before)
-	if err != nil || o.Git == nil {
+// committed (commitRels), told (committed). The lock is held from the line
+// to the commit, so no other landing's line or commit comes between them.
+// One that ends before it is known committed (or to have nothing to
+// commit), also by a panic, leaves rels l.User's drafts (keepDrafts) and
+// no line; a line that can't be taken out is an error too.
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (d storage.Landed, err error) {
+	var note *savedNote
+	good := false
+	defer func() {
+		if !good {
+			o.keepDrafts(root, l, rels, before)
+			err = errors.Join(err, note.cutBack())
+		}
+	}()
+	if note, err = synced(o, root, l, rels); err != nil {
 		return d, err
 	}
-	if err := o.step(storage.StepCommit, l); err != nil {
-		return storage.Landed{}, o.notSaved(root, l, rels, before, note, err)
-	}
-	return commitRels(o, rules, root, l, rels, before, note)
-}
-
-// notSaved: err, of a landing that ends uncommitted with rels in place:
-// they are l.User's drafts (keepDrafts), its line is taken out of the
-// saved note; where that fails, that error too.
-func (o *Options) notSaved(root string, l storage.Landing, rels []string, before map[string]draftBefore, note *savedNote, err error) error {
-	o.keepDrafts(root, l, rels, before)
-	if cut := note.cutBack(); cut != nil {
-		return errors.Join(err, cut)
-	}
-	return err
-}
-
-// synced: the hook's step sync, then (where o.Sync) the landing's line in
-// the saved note, and rels' folders and the note synced side by side;
-// without git the hook told of the Land (Version "", rels as changed). An
-// error leaves rels l.User's drafts and no line.
-func synced(o *Options, root string, l storage.Landing, rels []string, before map[string]draftBefore) (storage.Landed, *savedNote, error) {
-	var note *savedNote
-	err := o.step(storage.StepSync, l)
-	if err == nil && o.Sync {
-		if note, err = noteSaved(o, root, rels); err != nil {
-			err = fmt.Errorf("commit %q: the saved note not written: %w", l.Message, err)
-		}
-	}
-	if err == nil && o.Sync {
-		paths := make([]string, len(rels))
-		for i, rel := range rels {
-			paths[i] = filepath.Join(root, filepath.FromSlash(rel))
-		}
-		if err = note.syncWith(root, paths); err != nil {
-			err = fmt.Errorf("commit %q: the folders not synced: %w", l.Message, err)
-		}
-	}
-	if err != nil {
-		return storage.Landed{}, nil, o.notSaved(root, l, rels, before, note, err)
-	}
-	d := storage.Landed{Tells: !l.Quiet}
 	if o.Git == nil {
-		d.Changed = rels
+		good = true
+		d = storage.Landed{Tells: !l.Quiet, Changed: rels}
 		if o.Hooks.Landed != nil {
 			o.Hooks.Landed(l, d)
 		}
+		return d, nil
 	}
-	return d, note, nil
+	if err = o.step(storage.StepCommit, l); err != nil {
+		return d, err
+	}
+	if d, err = commitRels(o, rules, root, l, rels); err != nil {
+		return storage.Landed{}, err
+	}
+	good = true
+	note.close(d)
+	return committed(o, root, l, rels, d)
+}
+
+// synced: the hook's step sync, then (where o.Sync) the landing's line in
+// the saved note, and rels' folders and the note synced side by side. The
+// note is handed back with an error too.
+func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNote, error) {
+	if err := o.step(storage.StepSync, l); err != nil || !o.Sync {
+		return nil, err
+	}
+	note, err := noteSaved(o, root, rels)
+	if err != nil {
+		return note, fmt.Errorf("commit %q: the saved note not written: %w", l.Message, err)
+	}
+	paths := make([]string, len(rels))
+	for i, rel := range rels {
+		paths[i] = filepath.Join(root, filepath.FromSlash(rel))
+	}
+	if err := note.syncWith(root, paths); err != nil {
+		return note, fmt.Errorf("commit %q: the folders not synced: %w", l.Message, err)
+	}
+	return note, nil
 }
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit), the commit's names synced (SyncCommitted), the drafts of
-// rels forgotten and the hook called (also for a commit git didn't name:
-// Version ""); nothing to commit is no error, no version and no hook, but
-// synced too, a deletion git has already as well: the commit that has it
-// may be one whose sync failed or was cut off. The commit is noted as the
-// one of note's line. An error of git's leaves rels l.User's drafts and no line; one of
-// SyncCommitted's doesn't: the commit stands, and is told, without a
-// version (storage.ErrCommitUnsynced).
-func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, note *savedNote) (storage.Landed, error) {
-	d := storage.Landed{}
+// this commit); nothing to commit is no error and no version.
+func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	candidates, err := commitCandidates(o.Git, rules, root, l.Message, rels)
-	var changed []string
-	if err == nil && len(candidates) > 0 {
-		changed, err = stageCandidates(o, root, l.Message, candidates)
+	if err != nil || len(candidates) == 0 {
+		return storage.Landed{}, err
 	}
-	if err == nil && len(changed) > 0 {
-		d, err = commitChanged(o, l, changed)
+	changed, err := stageCandidates(o, root, l.Message, candidates)
+	if err != nil || len(changed) == 0 {
+		return storage.Landed{}, err
 	}
-	if err != nil {
-		return storage.Landed{}, o.notSaved(root, l, rels, before, note, err)
-	}
-	note.made(d.Version)
+	return commitChanged(o, l, changed)
+}
+
+// committed: what follows l's commit d: its names synced (SyncCommitted),
+// the drafts of rels forgotten and the hook called (also for a commit git
+// didn't name: Version ""). Where nothing was committed no hook, but
+// synced too, a deletion git has already as well: the commit that has it
+// may be one whose sync failed or was cut off. An error of SyncCommitted's:
+// the commit stands, and is told, without a version
+// (storage.ErrCommitUnsynced).
+func committed(o *Options, root string, l storage.Landing, rels []string, d storage.Landed) (storage.Landed, error) {
 	var unsynced error
 	if o.Sync && len(rels) > 0 {
 		unsynced = SyncCommitted(o.Git, root)

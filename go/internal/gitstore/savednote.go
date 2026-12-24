@@ -1,6 +1,7 @@
 // The saved note: .git/zonewiki-saved of a store's repository, a line for
 // each landing that makes a version (JSON), written before git commits: the
-// files as they lie and the branch's id, then the id of the commit made.
+// files as they lie and the branch's id; then one that closes it: the id
+// of the commit made and its parent, or that none was.
 // For the repair of a history a power cut broke, which isn't there yet:
 // nothing but SavedLines reads it.
 
@@ -30,14 +31,21 @@ const (
 // SavedLine: one landing of the saved note.
 type SavedLine struct {
 	At    int64                `json:"at"`             // unix seconds
-	Head  string               `json:"head,omitempty"` // the branch's id before the landing; "" where it couldn't be read
+	Head  string               `json:"head,omitempty"` // the branch's id before the landing; Made's parent, as git named it, where Made is known; "" where it couldn't be told
 	Files map[string]*[2]int64 `json:"files"`          // rel in the repository -> its mtime (ns) and size; nil: not there
-	Made  string               `json:"-"`              // the commit made; "" where none is noted
+	// Closed: how the landing ended is noted: the commit Made, or none
+	// ("": nothing to commit, or a commit git didn't name in full). Not
+	// closed: not known, a commit may have been made (a crash took it).
+	Closed bool   `json:"-"`
+	Made   string `json:"-"`
 }
 
-// savedMade: the note's second kind of line, after its landing's own.
-type savedMade struct {
-	Made string `json:"made"`
+// savedEnd: the note's second kind of line, closing the landing's before
+// it. Made is there in each, "" for none; Parent is Made's, "" for the
+// repository's first commit or where git didn't say.
+type savedEnd struct {
+	Made   *string `json:"made"`
+	Parent string  `json:"parent,omitempty"`
 }
 
 // savedNote: the note while a landing is under way, its line written. Nil:
@@ -149,13 +157,18 @@ func (n *savedNote) syncWith(root string, paths []string) error {
 	return atomicfile.SyncDirsAndFile(root, n.path, paths...)
 }
 
-// made: version noted as the commit of the landing's line, where it is a
-// full id. Not synced, and a failure passed over: the line stands without.
-func (n *savedNote) made(version storage.Version) {
-	if n == nil || !fullID(version) {
+// close: the landing's line closed: the commit d and its parent, or that
+// none was made. Not synced, and a failure passed over: the line stands,
+// not closed.
+func (n *savedNote) close(d storage.Landed) {
+	if n == nil {
 		return
 	}
-	if line, err := json.Marshal(savedMade{string(version)}); err == nil {
+	made, parent := "", ""
+	if fullID(d.Version) {
+		made, parent = string(d.Version), string(d.Parent)
+	}
+	if line, err := json.Marshal(savedEnd{&made, parent}); err == nil {
 		_ = n.add(line)
 	}
 }
@@ -214,7 +227,7 @@ func headID(gitDir string) string {
 	id := strings.TrimSpace(string(head))
 	if ref, ok := strings.CutPrefix(id, "ref:"); ok {
 		ref = strings.TrimSpace(ref)
-		if !strings.HasPrefix(ref, "refs/") || !filepath.IsLocal(filepath.FromSlash(ref)) {
+		if !strings.HasPrefix(ref, "refs/") {
 			return ""
 		}
 		loose, err := os.ReadFile(filepath.Join(gitDir, filepath.FromSlash(ref)))
@@ -240,9 +253,9 @@ func packedID(gitDir, ref string) string {
 }
 
 // SavedLines: the saved note of the store in root, the oldest first (its
-// .old, then itself), each with the commit made of it. A line that doesn't
-// parse (a crash's half one, zeros) is skipped, and the commit after it
-// goes to no line. None without a note; one that is there and can't be
+// .old, then itself), each as the line after it closed it. A line that
+// doesn't parse (a crash's half one, zeros) is skipped, and what closes it
+// closes no other. None without a note; one that is there and can't be
 // read is an error, never "no note".
 func SavedLines(root string) ([]SavedLine, error) {
 	var lines []SavedLine
@@ -260,22 +273,27 @@ func SavedLines(root string) ([]SavedLine, error) {
 // parseSaved: the lines of one file of the note.
 func parseSaved(b []byte) []SavedLine {
 	var lines []SavedLine
-	open := false // the last line parsed is a landing's own: a made is its
+	open := false // the line before is a landing's own
 	for text := range bytes.Lines(b) {
 		if len(bytes.TrimSpace(text)) == 0 {
 			continue
 		}
-		var line struct {
-			SavedLine
-			savedMade
-		}
-		err := json.Unmarshal(text, &line)
-		switch {
-		case err == nil && line.Files != nil:
-			lines, open = append(lines, line.SavedLine), true
+		var line SavedLine
+		var end savedEnd
+		if err := errors.Join(json.Unmarshal(text, &line), json.Unmarshal(text, &end)); err != nil {
+			open = false
 			continue
-		case err == nil && open && fullID(storage.Version(line.savedMade.Made)):
-			lines[len(lines)-1].Made = line.savedMade.Made
+		}
+		if line.Files != nil {
+			lines, open = append(lines, line), true
+			continue
+		}
+		if open && end.Made != nil && (*end.Made == "" || fullID(storage.Version(*end.Made))) {
+			last := &lines[len(lines)-1]
+			last.Closed, last.Made = true, *end.Made
+			if last.Made != "" {
+				last.Head = end.Parent
+			}
 		}
 		open = false
 	}

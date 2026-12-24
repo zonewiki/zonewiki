@@ -27,8 +27,10 @@ func savedNoteStore(t *testing.T) (*Store, *gitLandDrafts, string) {
 	t.Helper()
 	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
 	st.opts.Sync = true
-	return st, drafts, filepath.Join(st.root, ".git", savedNoteName)
+	return st, drafts, savedNotePath(st)
 }
+
+func savedNotePath(st *Store) string { return filepath.Join(st.root, ".git", savedNoteName) }
 
 // savedNoteBytes: the file at path, "" where there is none.
 func savedNoteBytes(t *testing.T, path string) string {
@@ -86,7 +88,12 @@ func TestSavedNoteHasEachLandingAsItLies(t *testing.T) {
 		}, []string{"main/also.md", "main/w.md"}, nil},
 		{"LandPaths", func() (storage.Landed, error) {
 			savedNotePut(t, st, "main/p.md", "# P\n")
-			return LandPaths(&st.opts, st.root, storage.Landing{Message: "p"}, []string{"main/p.md", "main"}) // a folder is left out
+			savedNotePut(t, st, "main/\xff.md", "# No UTF-8\n")
+			if err := os.Symlink("p.md", filepath.Join(st.root, "main/link.md")); err != nil {
+				t.Fatal(err)
+			}
+			// Left out: a folder, a link, a name JSON would change.
+			return LandPaths(&st.opts, st.root, storage.Landing{Message: "p"}, []string{"main/p.md", "main", "main/link.md", "main/\xff.md"})
 		}, []string{"main/p.md"}, nil},
 	} {
 		d, err := c.land()
@@ -98,7 +105,7 @@ func TestSavedNoteHasEachLandingAsItLies(t *testing.T) {
 			t.Fatalf("%s: %d lines, want %d", c.name, len(lines), i+1)
 		}
 		line := lines[i]
-		if line.Head != head || line.Made != string(d.Version) || time.Since(time.Unix(line.At, 0)).Abs() > time.Hour {
+		if line.Head != head || !line.Closed || line.Made != string(d.Version) || time.Since(time.Unix(line.At, 0)).Abs() > time.Hour {
 			t.Errorf("%s: %+v, want head %s, made %s, now", c.name, line, head, d.Version)
 		}
 		head = line.Made
@@ -132,8 +139,8 @@ func TestSavedNoteHasEachLandingAsItLies(t *testing.T) {
 	}
 }
 
-// A landing with nothing to commit leaves its line without a commit made;
-// the next commit is its own line's.
+// A landing with nothing to commit has its line closed as none made, not
+// left as if a commit might have been; the next commit is its own line's.
 func TestSavedNoteOfNothingToCommit(t *testing.T) {
 	t.Parallel()
 	st, _, _ := savedNoteStore(t)
@@ -144,7 +151,7 @@ func TestSavedNoteOfNothingToCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lines := savedNoteLines(t, st); len(lines) != 2 || lines[0].Made != "" || lines[1].Made != string(d.Version) || lines[0].Head != lines[1].Head {
+	if lines := savedNoteLines(t, st); len(lines) != 2 || !lines[0].Closed || lines[0].Made != "" || lines[1].Made != string(d.Version) || lines[0].Head != lines[1].Head {
 		t.Errorf("%+v", lines)
 	}
 }
@@ -181,7 +188,7 @@ func TestSavedNoteHeadIsReadFromGitsFiles(t *testing.T) {
 			put("refs/heads/team/x", "")()
 		}, ""},
 		{"zeros", put("refs/heads/team/x", strings.Repeat("\x00", 41)), ""},
-		{"outside refs", put("HEAD", "ref: refs/../../x\n"), ""},
+		{"no branch's name", func() { put("ELSE", head+"\n")(); put("HEAD", "ref: ELSE\n")() }, ""},
 		{"no HEAD", func() { os.Remove(filepath.Join(gitDir, "HEAD")) }, ""},
 	} {
 		c.make()
@@ -192,7 +199,7 @@ func TestSavedNoteHeadIsReadFromGitsFiles(t *testing.T) {
 }
 
 // A branch's id that can't be read as the line is written is left out of
-// it, and the page is saved all the same.
+// it, and the page is saved all the same; git's parent stands in for it.
 func TestSavedNoteWithoutAHeadStillSaves(t *testing.T) {
 	t.Parallel()
 	st, _, _ := savedNoteStore(t)
@@ -206,7 +213,10 @@ func TestSavedNoteWithoutAHeadStillSaves(t *testing.T) {
 		return os.WriteFile(ref, []byte(text), 0o644)
 	}
 	d, err := syncNamesLand(st, "# B\n")
-	if lines := savedNoteLines(t, st); err != nil || len(lines) != 1 || lines[0].Head != "" || lines[0].Made != string(d.Version) {
+	if first, _, _ := strings.Cut(savedNoteBytes(t, savedNotePath(st)), "\n"); strings.Contains(first, "head") {
+		t.Errorf("a head in %s", first)
+	}
+	if lines := savedNoteLines(t, st); err != nil || len(lines) != 1 || lines[0].Head != strings.TrimSpace(id) || lines[0].Made != string(d.Version) {
 		t.Errorf("%+v, %v; lines %+v", d, err, lines)
 	}
 }
@@ -434,18 +444,23 @@ func TestSavedLinesSkipsWhatIsTorn(t *testing.T) {
 	t.Parallel()
 	id := func(c string) string { return strings.Repeat(c, 40) }
 	line := func(c string) string { return `{"at":1,"head":"` + id(c) + `","files":{}}` + "\n" }
-	made := func(c string) string { return `{"made":"` + id(c) + `"}` + "\n" }
+	made := func(c string) string { return `{"made":"` + id(c) + `","parent":"` + id("9") + `"}` + "\n" } // the parent wins over head
+	none := `{"made":""}` + "\n"
 	for _, c := range []struct {
 		name, old, note string
-		want            string // each line's head and made, by their first letter
+		want            string // each line's head and made, by their first letter; =: none made, -: not known
 	}{
-		{"both files", line("a") + made("b"), line("b") + made("c"), "ab bc"},
-		{"a half line at the end", "", line("a") + made("b") + line("b")[:30], "ab"},
-		{"a half line, then another landing's", "", line("a") + line("b")[:30] + "\n" + made("c") + line("c") + made("d"), "a- cd"},
+		{"both files", line("a") + made("b"), line("b") + made("c"), "9b 9c"},
+		{"a half line at the end", "", line("a") + made("b") + line("b")[:30], "9b"},
+		{"a half line, then another landing's", "", line("a") + line("b")[:30] + "\n" + made("c") + line("c") + made("d"), "a- 9d"},
 		{"zeros", "", line("a") + strings.Repeat("\x00", 60) + "\n" + made("c") + line("c"), "a- c-"},
-		{"a half made", "", line("a") + made("b")[:20] + "\n" + line("b") + made("c"), "a- bc"},
+		{"a half made", "", line("a") + made("b")[:20] + "\n" + line("b") + made("c"), "a- 9c"},
+		{"none made", "", line("a") + none + line("b"), "a= b-"},
+		{"none made of a torn line", "", line("a") + line("b")[:30] + "\n" + none, "a-"},
+		{"the first commit, no parent", "", line("a") + `{"made":"` + id("b") + `"}` + "\n", "?b"},
+		{"a line of neither kind", "", line("a") + "{}\n" + made("b"), "a-"},
 		{"a made that is no id", "", line("a") + `{"made":"b"}` + "\n", "a-"},
-		{"two made", "", line("a") + made("b") + made("c"), "ab"},
+		{"two made", "", line("a") + made("b") + made("c"), "9b"},
 		{"a made in the other file", line("a"), made("b") + line("b"), "a- b-"},
 		{"empty", "", "", ""},
 	} {
@@ -455,7 +470,11 @@ func TestSavedLinesSkipsWhatIsTorn(t *testing.T) {
 		}
 		var got []string
 		for _, l := range savedNoteLines(t, st) {
-			got = append(got, l.Head[:1]+(l.Made + "-")[:1])
+			end := "-"
+			if l.Closed {
+				end = "="
+			}
+			got = append(got, (l.Head + "?")[:1]+(l.Made + end)[:1])
 		}
 		if s := strings.Join(got, " "); s != c.want {
 			t.Errorf("%s: %q, want %q", c.name, s, c.want)
@@ -564,5 +583,150 @@ func TestSavedNoteOfLandingsAtOnce(t *testing.T) {
 			t.Errorf("%+v, want head %s", l, head)
 		}
 		head = l.Made
+	}
+}
+
+// A person's commit, or another branch taken, between the line and the
+// commit: the parent git names is the line's head, not the id read before.
+func TestSavedNoteHeadIsGitsParent(t *testing.T) {
+	t.Parallel()
+	for name, args := range map[string][][]string{
+		"a commit": {{"commit", "-q", "--allow-empty", "-m", "a person's"}},
+		"a branch": {{"checkout", "-q", "-b", "other"}, {"commit", "-q", "--allow-empty", "-m", "a person's"}},
+	} {
+		st, _, _ := savedNoteStore(t)
+		person := ""
+		st.opts.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
+			if s == storage.StepCommit {
+				for _, a := range args {
+					syncNamesGit(t, st, a...)
+				}
+				person = syncNamesGit(t, st, "rev-parse", "HEAD")
+			}
+			return nil
+		}
+		d, err := syncNamesLand(st, "# B\n")
+		if lines := savedNoteLines(t, st); err != nil || len(lines) != 1 || lines[0].Made != string(d.Version) || lines[0].Head != person {
+			t.Errorf("%s: %+v, %v; lines %+v, want head %s", name, d, err, lines, person)
+		}
+	}
+}
+
+// A commit that git doesn't name in full closes its line all the same,
+// with no id: it is no line's, never one that may still be found.
+func TestSavedNoteOfACommitNotNamedIsClosed(t *testing.T) {
+	t.Parallel()
+	st, _, _ := savedNoteStore(t)
+	st.opts.Git = gitLandAltered{st.opts.Git, func(args []string, r gitrepo.Result) gitrepo.Result {
+		if args[0] == "log" {
+			return gitrepo.Result{Code: 128}
+		}
+		return r
+	}}
+	d, err := syncNamesLand(st, "# B\n")
+	if lines := savedNoteLines(t, st); err != nil || d.Version == "" || len(lines) != 1 || !lines[0].Closed || lines[0].Made != "" {
+		t.Errorf("%+v, %v; lines %+v", d, err, lines)
+	}
+}
+
+// A git commit that timed out after it moved the branch: the writer is
+// told "not committed" and the line is cut, though the commit stands. The
+// same save again has nothing to commit: its line is closed as none made,
+// its head the commit no line made.
+func TestSavedNoteAfterACommitThatTimedOut(t *testing.T) {
+	t.Parallel()
+	st, _, path := savedNoteStore(t)
+	git, first := st.opts.Git, headID(filepath.Dir(path))
+	st.opts.Git = gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+		if slices.Contains(args, "commit") {
+			return gitrepo.Result{Code: -1, Stderr: "timed out"}
+		}
+		return r
+	}}
+	d, err := syncNamesLand(st, "# B\n")
+	moved := headID(filepath.Dir(path))
+	if err == nil || d.Version != "" || moved == first || savedNoteBytes(t, path) != "" {
+		t.Fatalf("%+v, %v; the branch moved: %v; the note %q", d, err, moved != first, savedNoteBytes(t, path))
+	}
+	st.opts.Git = git
+	if d, err := syncNamesLand(st, "# B\n"); err != nil || d.Version != "" {
+		t.Fatalf("again: %+v, %v", d, err)
+	}
+	if lines := savedNoteLines(t, st); len(lines) != 1 || !lines[0].Closed || lines[0].Made != "" || lines[0].Head != moved {
+		t.Errorf("%+v, want one of head %s, none made", lines, moved)
+	}
+}
+
+// A panic before the commit cuts the line back and leaves the draft, as an
+// error does; one after it (the hook's) leaves the line, closed.
+func TestSavedNoteOfALandingThatPanics(t *testing.T) {
+	t.Parallel()
+	for door, land := range savedNoteDoors {
+		for _, after := range []bool{false, true} {
+			st, drafts, path := savedNoteStore(t)
+			if after {
+				st.opts.Hooks.Landed = func(storage.Landing, storage.Landed) { panic("a test's") }
+			} else {
+				st.opts.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
+					if s == storage.StepCommit {
+						panic("a test's")
+					}
+					return nil
+				}
+			}
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Error("no panic")
+					}
+				}()
+				land(t, st, "# B\n")
+			}()
+			lines, writer := savedNoteLines(t, st), gitstoreDraftWriter(drafts, st.root, "main/a.md")
+			if after && (len(lines) != 1 || lines[0].Made != headID(filepath.Dir(path))) || !after && (len(lines) != 0 || writer != "alice") {
+				t.Errorf("%s, after the commit %v: lines %+v, the draft %q's", door, after, lines, writer)
+			}
+		}
+	}
+}
+
+// A large note is synced before it is renamed (its last closing line may
+// not be on disk); a rename that fails fails the save, the note as it was.
+func TestSavedNoteIsSyncedBeforeItsRename(t *testing.T) {
+	large := strings.Repeat("{}\n", savedNoteMax/3+1)
+	for _, refused := range []bool{false, true} {
+		st, _, path := savedNoteStore(t)
+		if err := os.WriteFile(path, []byte(large), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var mu sync.Mutex
+		whole := 0 // syncs of the large note at its place
+		syncNamesSeen(t, st, func(rel string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			if info, err := os.Stat(path); rel == savedNoteName && err == nil && info.Size() == int64(len(large)) {
+				if whole++; refused {
+					return os.Mkdir(path+".old", 0o755) // no file is renamed over a folder
+				}
+			}
+			return nil
+		})
+		_, err := syncNamesLand(st, "# B\n")
+		if whole != 1 || (err != nil) != refused {
+			t.Errorf("refused %v: %v, the large note synced %d times", refused, err, whole)
+		}
+		if refused && savedNoteBytes(t, path) != large {
+			t.Error("the note changed though its rename failed")
+		}
+	}
+}
+
+// A .git that can't be looked at (here: a name too long) is an error,
+// never "no note to keep".
+func TestSavedNoteOfAGitFolderNotLookedAt(t *testing.T) {
+	t.Parallel()
+	st, _, _ := savedNoteStore(t)
+	if n, err := noteSaved(&st.opts, filepath.Join(st.root, strings.Repeat("x", 300)), []string{"main/a.md"}); err == nil {
+		t.Errorf("%+v, no error", n)
 	}
 }

@@ -1324,8 +1324,10 @@ Git never syncs the folder it renames an object or a ref into, so after `git com
 **The saved note**, `.git/zonewiki-saved` (0600) of each store's repository, says what was saved last, for a repair after a power cut (`go/internal/gitstore/savednote.go`; nothing reads it yet but `SavedLines` and its tests).
 With `ZONE_SYNC` on, each landing that makes a version (never a draft) adds a line under the commit lock, before git is asked: `{"at":<unix seconds>,"head":"<the branch's id before it>","files":{"p.md":[<mtime ns>,<size>],"old.md":null}}`, its files as they lie (`null`: not there; folders and links left out; `head` read from git's files, left out where they don't tell it).
 The line is synced side by side with the write's folders (`atomicfile.SyncDirsAndFile`), `.git` with them where the note was empty; one that can't be written or synced fails the save as a failed folder sync does.
-After the commit `{"made":"<its id>"}` is added, not synced: the next line's sync takes it along, and one that fails is passed over; a landing with nothing to commit has none.
-A save that fails before its commit is made has its line cut out again, synced, so a text whose writer was told that it isn't saved is never in the note; a cut that fails is said beside the save's error.
+Each line that stays is closed by a second: `{"made":"<the commit's id>","parent":"<its first parent, as git names it>"}`, or `{"made":""}` where nothing was to commit or git didn't name the commit in full.
+It is not synced (the next line's sync takes it along), and one that fails is passed over: a line that isn't closed says that a commit may have been made.
+The `parent` wins over `head`, which a person's commit or change of branch beside the save can make stale.
+A save that fails, or panics, before its commit is made has its line cut out again, synced, so a text whose writer was told that it isn't saved is never in the note; a cut that fails is said beside the save's error.
 Over 256 KB the note is synced and renamed to `zonewiki-saved.old` before a line is added, but not over an `.old` last written less than ten minutes ago: the note grows till then.
 There is none with `ZONE_SYNC=off`, without a history, or where `.git` is a file naming the repository elsewhere; an export leaves it out.
 A sequence's part whose commit a start finds, its note cut off, has its store's repository synced the same way before it is noted as landed; where that fails the sequence stays open, said in the log.
