@@ -1,8 +1,9 @@
 // Mail (docs/spec/deployment.md, Mail): Zonewiki sends a mail for sign-up
-// (signup.go), to confirm an address (email.go) and about a user's tasks
-// (news's notify.go and digest.go), through the
-// SMTP server the deployment names in ZONE_SMTP_HOST … (.env), or with
-// ZONE_MAIL_SPOOL into a folder of the wiki (spool.go). Go's net/smtp, no dependency. The connection is
+// (signup.go), to confirm an address (email.go), about a user's tasks
+// (news's notify.go and digest.go) and with a problem a user reports
+// (web's report.go), through the SMTP server the deployment names in
+// ZONE_SMTP_HOST … (.env), or with ZONE_MAIL_SPOOL into a folder of the
+// wiki (spool.go). Go's net/smtp, no dependency. The connection is
 // encrypted unless ZONE_SMTP_TLS=none says otherwise: STARTTLS, which the
 // server must offer (587), or TLS from the start (465).
 
@@ -11,16 +12,19 @@ package store
 import (
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 )
 
@@ -33,15 +37,43 @@ type MailConfig struct {
 	User, Password string // Password only with User: AUTH PLAIN
 	From           string // the sender's address (ZONE_MAIL_FROM)
 	TLS            string // "starttls", "tls" or "none"
+	ReportTo       string // ZONE_REPORT_TO: who gets the problems users report; "": reports are off
 }
 
 // On: Zonewiki sends mail, one way or the other. What mail there is (the
 // Notifications tab of Settings, sign-up) asks this.
 func (m MailConfig) On() bool { return m.Spool || m.Host != "" }
 
-// LoadMail reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
-// _PASSWORD, _TLS and ZONE_MAIL_FROM, or says what is wrong with them.
+// Reports: users can report a problem: there is someone to mail it to, and
+// a way to send mail. The dialog, its menu item and its route ask this.
+func (m MailConfig) Reports() bool { return m.On() && m.ReportTo != "" }
+
+// WarnReportsIdle logs, at the start, that ZONE_REPORT_TO does nothing
+// where the deployment sends no mail.
+func (m MailConfig) WarnReportsIdle() {
+	if m.ReportTo != "" && !m.On() {
+		oplog.Logf("ZONE_REPORT_TO does nothing without mail: no one can report a problem. " +
+			"Set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example), or take ZONE_REPORT_TO out")
+	}
+}
+
+// LoadMail reads how Zonewiki sends mail (loadMailWay) and ZONE_REPORT_TO,
+// or says what is wrong with them.
 func LoadMail(getenv func(string) string) (MailConfig, error) {
+	m, err := loadMailWay(getenv)
+	if err != nil {
+		return m, err
+	}
+	m.ReportTo = strings.TrimSpace(getenv("ZONE_REPORT_TO"))
+	if m.ReportTo != "" && !people.ValidEmail(m.ReportTo) {
+		return m, fmt.Errorf("ZONE_REPORT_TO=%s isn't an address (e.g. help@example.org)", m.ReportTo)
+	}
+	return m, nil
+}
+
+// loadMailWay reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
+// _PASSWORD, _TLS and ZONE_MAIL_FROM, or says what is wrong with them.
+func loadMailWay(getenv func(string) string) (MailConfig, error) {
 	if people.Truthy(getenv("ZONE_MAIL_SPOOL")) {
 		for _, key := range []string{"ZONE_SMTP_HOST", "ZONE_SMTP_PORT", "ZONE_SMTP_USER", "ZONE_SMTP_PASSWORD", "ZONE_SMTP_TLS", "ZONE_MAIL_FROM"} {
 			if getenv(key) != "" {
@@ -103,12 +135,27 @@ var (
 	mailTimeout     = time.Minute
 )
 
-// SendMail sends a plain-text mail to the address to: through the SMTP
-// server, or as a file in the wiki's mail folder (SpoolMail).
+// Letter: what a mail says and to whom. ReplyTo and Picture are a problem
+// report's (SendLetter); every other mail is a text alone.
+type Letter struct {
+	To, Subject, Body string
+	ReplyTo           string // a checked address (people.ValidEmail), or ""
+	Picture           []byte // a picture sent along, or nil
+	PictureType       string // with Picture: image/png, image/jpeg or image/webp
+}
+
+// SendMail sends a plain-text mail to the address to.
 func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
+	return st.SendLetter(m, Letter{To: to, Subject: subject, Body: body})
+}
+
+// SendLetter sends l: through the SMTP server, or as a file in the wiki's
+// mail folder (SpoolMail).
+func (st *Store) SendLetter(m MailConfig, l Letter) error {
 	if m.Spool {
-		return st.SpoolMail(to, subject, body)
+		return st.SpoolMail(l)
 	}
+	to := l.To
 	if m.Host == "" {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
 	}
@@ -158,7 +205,7 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("mail server %s: %w", addr, err)
 	}
-	if _, err := w.Write([]byte(st.mailMessage(m.From, to, subject, body))); err != nil {
+	if _, err := w.Write([]byte(st.mailMessage(m.From, l))); err != nil {
 		return fmt.Errorf("mail server %s: %w", addr, err)
 	}
 	if err := w.Close(); err != nil {
@@ -168,26 +215,75 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 	return nil
 }
 
-// mailMessage: the mail's headers and text (net/smtp turns its line ends
-// into CRLF). to and from are checked addresses; the subject is Zonewiki's,
-// encoded when it isn't ASCII.
-func (st *Store) mailMessage(from, to, subject, body string) string {
-	id := make([]byte, 12)
-	_, _ = rand.Read(id)
+// mailMessage: the mail's headers and what it says (net/smtp turns its line
+// ends into CRLF). from, l.To and l.ReplyTo are checked addresses; the
+// subject is Zonewiki's, encoded when it isn't ASCII. With a picture it is
+// two parts, the text and the picture, whose file name is made here.
+func (st *Store) mailMessage(from string, l Letter) string {
 	_, domain, _ := strings.Cut(from, "@")
 	var b strings.Builder
-	for _, h := range [][2]string{
-		{"From", from}, {"To", to}, {"Subject", mime.QEncoding.Encode("utf-8", subject)},
-		{"Date", st.Now().Format(time.RFC1123Z)},
-		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
-		{"MIME-Version", "1.0"}, {"Content-Type", "text/plain; charset=utf-8"},
-		{"Content-Transfer-Encoding", "8bit"}, {"Auto-Submitted", "auto-generated"},
-	} {
-		b.WriteString(h[0] + ": " + h[1] + "\n")
+	head := func(name, value string) { b.WriteString(name + ": " + value + "\n") }
+	head("From", from)
+	head("To", l.To)
+	if l.ReplyTo != "" {
+		head("Reply-To", l.ReplyTo)
 	}
-	b.WriteString("\n" + strings.ReplaceAll(body, "\r", ""))
-	if !strings.HasSuffix(body, "\n") {
-		b.WriteString("\n")
+	head("Subject", mime.QEncoding.Encode("utf-8", l.Subject))
+	head("Date", st.Now().Format(time.RFC1123Z))
+	head("Message-ID", "<"+randomHex(12)+"@"+domain+">")
+	head("MIME-Version", "1.0")
+	head("Auto-Submitted", "auto-generated")
+	if l.Picture == nil {
+		b.WriteString(textPart(l.Body))
+		return b.String()
 	}
+	// Random, so no text can hold it and end its part.
+	boundary := randomHex(24)
+	head("Content-Type", "multipart/mixed; boundary="+boundary)
+	b.WriteString("\n--" + boundary + "\n" + textPart(l.Body) + "--" + boundary + "\n")
+	name := "screenshot." + strings.TrimPrefix(l.PictureType, "image/")
+	head("Content-Type", l.PictureType)
+	head("Content-Transfer-Encoding", "base64")
+	head("Content-Disposition", "attachment; filename="+name)
+	b.WriteString("\n")
+	for enc := base64.StdEncoding.EncodeToString(l.Picture); enc != ""; {
+		n := min(76, len(enc))
+		b.WriteString(enc[:n] + "\n")
+		enc = enc[n:]
+	}
+	b.WriteString("--" + boundary + "--\n")
 	return b.String()
+}
+
+// mailLineMax: the longest line a mail's text goes with as it is; a mail
+// server need take no line over 998 bytes (RFC 5322).
+const mailLineMax = 990
+
+// textPart: a mail's text with the headers that say how it is written: as
+// it is, or, with a line too long for a mail server, quoted-printable.
+func textPart(body string) string {
+	body = strings.ReplaceAll(body, "\r", "")
+	if !strings.HasSuffix(body, "\n") {
+		body += "\n"
+	}
+	encoding := "8bit"
+	for line := range strings.Lines(body) {
+		if len(line) > mailLineMax {
+			encoding = "quoted-printable"
+			var b strings.Builder
+			w := quotedprintable.NewWriter(&b)
+			_, _ = w.Write([]byte(body)) // to memory: no error
+			_ = w.Close()
+			body = strings.ReplaceAll(b.String(), "\r", "")
+			break
+		}
+	}
+	return "Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: " + encoding + "\n\n" + body
+}
+
+// randomHex: n random bytes, in hex.
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

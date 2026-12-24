@@ -73,6 +73,8 @@ The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 ## The user menu
 
 Your initial at the foot of the sidebar opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
+Where whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.
+It goes to them by mail, not to the wiki's other users, and **What gets sent** shows what is added to your words.
 
 On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
 Search is in the tab bar there.

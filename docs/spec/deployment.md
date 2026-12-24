@@ -730,7 +730,7 @@ A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`,
 
 ## Mail
 
-Zonewiki sends mail for sign-up (Sign-up in `docs/spec/users.md`), for the link that confirms a user's address (Mail addresses there) and to tell a user that someone gave them a task (Assigning tasks there), mentions them or comments on a task of theirs, and the morning's mail, once a day (Mail and The morning's mail in `docs/spec/tasks.md`; each kind only once the user turns it on),
+Zonewiki sends mail for sign-up (Sign-up in `docs/spec/users.md`), for the link that confirms a user's address (Mail addresses there) and to tell a user that someone gave them a task (Assigning tasks there), mentions them or comments on a task of theirs, the morning's mail, once a day (Mail and The morning's mail in `docs/spec/tasks.md`; each kind only once the user turns it on), and a problem a user reports to whoever runs Zonewiki (Problem reports, below),
 through an SMTP server the deployment names in `.env` (`go/internal/store/mail.go`, Go's `net/smtp`; no dependency):
 
 ```bash
@@ -757,7 +757,7 @@ It is for a Zonewiki that has no network of its own (a container without one), o
 | | |
 |---|---|
 | The file's name | The time it was written, UTC, to the nanosecond, and 16 random hex digits: `20261125T193248.000000001Z-0123456789abcdef.json`. The oldest sorts first |
-| What it holds | One JSON object with four fields: `to` (one address), `subject` (one line), `body` (plain text, `\n` line ends) and `at` (when it was written, RFC 3339, UTC) |
+| What it holds | One JSON object with four fields (a problem report has more: Problem reports, below): `to` (one address), `subject` (one line), `body` (plain text, `\n` line ends) and `at` (when it was written, RFC 3339, UTC) |
 | Its rights | The folder is the owner's alone (0700), a file too (0600) |
 | Whole or not there | A mail is written beside the folder (`.zone/outbox-….tmp`) and renamed into it: what is in the folder is a whole mail |
 | At most 500 | With 500 files waiting, a new mail is dropped and the log says which (to whom, its subject): nobody fetching them mustn't fill the wiki |
@@ -770,6 +770,18 @@ With the folder, mail counts as set up: every kind of mail is there as with a se
 `.zone/` is out of git and out of an export, so a mail waiting is in neither.
 
 `go/internal/store/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` in `go/internal/store/email_ext_test.go` and `TestLoadMailSpool` in `go/internal/store/email_test.go`.
+
+### Problem reports
+
+`ZONE_REPORT_TO=help@example.org` lets every signed-in user report a problem from the browser (Reporting a problem in `docs/spec/navigation.md`): what they write is mailed to that address, with the reply address they gave as the mail's `Reply-To`.
+Without the setting there is no such thing: no menu item, no dialog, no route.
+It counts only where mail is set up; set without mail it does nothing, and the start's log says so.
+An address that isn't one stops the start.
+
+A report's file in the mail folder has, besides the four fields, `reply_to` (one address, typed by the user and confirmed by no one) and, with a picture, `picture` (its bytes, base64, at most 5 MB of them) and `picture_type` (`image/png`, `image/jpeg` or `image/webp`).
+Whoever sends the folder's mail has to know these before `ZONE_REPORT_TO` is set there: Zonewiki counts a mail in the folder as on its way.
+
+`MailConfig.Reports` in `go/internal/store/mail.go`; tests: `go/internal/store/report_test.go`.
 
 ### Encrypted
 
@@ -791,7 +803,8 @@ a port or TLS mode it doesn't know,
 a password without a user,
 a missing or invalid `ZONE_MAIL_FROM` (a bare address, no name),
 `ZONE_MAIL_SPOOL` beside any `ZONE_SMTP_*` or `ZONE_MAIL_FROM` (one way to send, not both),
-or `ZONE_SIGNUP` without a mail server or the mail folder.
+`ZONE_SIGNUP` without a mail server or the mail folder,
+or a `ZONE_REPORT_TO` that isn't an address.
 
 ### Time limits
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestSpoolMail(t *testing.T) {
 	st := startedStore(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
 	set(t, &st.Clock, func() time.Time { return at })
-	if err := st.SpoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
+	if err := st.SpoolMail(Letter{To: "bob@example.org", Subject: "Two\r\nBcc: x@example.org lines", Body: "Hello\r\nthere\n"}); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(st.Cfg.Data, ".zone", "outbox")
@@ -31,16 +32,16 @@ func TestSpoolMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := SpooledMail{To: "bob@example.org", Subject: "Two Bcc: x@example.org lines", Body: "Hello\nthere\n", At: "2026-11-25T19:32:48Z"}
-	if m != want {
+	if !reflect.DeepEqual(m, want) {
 		t.Errorf("mail = %+v, want %+v", m, want)
 	}
 	for i := 1; i < SpoolMax; i++ {
 		at = at.Add(time.Second)
-		if err := st.SpoolMail("bob@example.org", "s", "b"); err != nil {
+		if err := st.SpoolMail(Letter{To: "bob@example.org", Subject: "s", Body: "b"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := st.SpoolMail("carol@example.org", "One too many", "b")
+	err := st.SpoolMail(Letter{To: "carol@example.org", Subject: "One too many", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "holds 500 mails that nobody fetched: dropped the mail to carol@example.org (One too many)") {
 		t.Errorf("the 501st: %v", err)
 	}

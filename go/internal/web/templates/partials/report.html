@@ -1,0 +1,33 @@
+{{- /* The "Report a problem" dialog (report.go, js/report.js), the menu's
+    item opens it. What gets sent: Zonewiki's own lines as the mail has them
+    (reportFacts), then those of the browser, which js/report.js writes there
+    and sends as they stand. */ -}}
+{{define "report_dialog" -}}
+<dialog id="report-dialog" class="modal report-dialog" aria-labelledby="report-title">
+    <p class="modal-label" id="report-title">Report a problem</p>
+    <form id="report-form">
+      <p class="modal-desc">It goes by mail to whoever runs this wiki, not to its other users.</p>
+      <label class="report-field">What went wrong?
+        <textarea id="report-text" rows="6" maxlength="10000" required></textarea></label>
+      <label class="report-field">Reply address
+        <input type="email" id="report-reply" value="{{.Email}}" maxlength="254" autocomplete="email" required></label>
+      <label class="report-field">Screenshot (optional)
+        <input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp"></label>
+      <details class="report-context">
+        <summary>What gets sent</summary>
+        <p class="modal-desc">What you enter above, and this:</p>
+        <pre id="report-facts">{{.Facts}}</pre>
+        <pre id="report-browser"></pre>
+      </details>
+      <p id="report-error" class="report-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary" id="report-send">Send</button>
+        <button type="button" class="btn" id="report-cancel">Cancel</button>
+      </div>
+    </form>
+    <div id="report-sent" hidden>
+      <p role="status">Thank you, your report is on its way.</p>
+      <div class="modal-actions"><button type="button" class="btn btn-primary" id="report-close">Close</button></div>
+    </div>
+  </dialog>
+{{- end}}

@@ -4,6 +4,7 @@
 // them as they are. Each module wires up what it finds on the page.
 
 import './js/forms.js';       // a submit only from a form where Zonewiki puts one (first: before any handler)
+import './js/report.js';      // Report a problem…: the dialog, and the errors of the page's scripts it lists (before what may fail)
 import './js/chrome.js';      // a line said once leaves the address, the trail's record, a narrow breadcrumb, backlinks chip, side columns, module counts
 import './js/editcopy.js';    // copies of unsaved text: another user's removed, all at Sign out (before any beforeunload handler)
 import './js/updates.js';     // Updates: Mark all read for the mentions on pages

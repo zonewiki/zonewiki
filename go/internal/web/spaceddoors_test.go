@@ -281,6 +281,7 @@ var spacedDoorsExempt = map[string]string{
 	"POST /updates/read":                        "the caller's own news, marked read",
 	"POST /updates/unread":                      "the caller's own news, marked unread",
 	"POST /api/notes":                           "makes the caller's own note",
+	"POST /api/report":                          "mails what the caller typed to who runs the wiki, no place's files",
 	"GET /private":                              "redirects to the caller's own private home, made at the first visit",
 	"POST /example-pages":                       "the shared example pages and the home page's line to them, nothing of a space's",
 	"POST /groups":                              "makes a group of the caller's, of no place yet",

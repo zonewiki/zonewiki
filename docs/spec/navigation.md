@@ -274,7 +274,7 @@ The **user menu**, opened by the **user button** (a round initial, with the name
 
 1. what changed: **Changes** (`/changes`, **g c**; with git: Version history in `docs/spec/routes.md`) and **Watched pages** (every change to what you watch; which of them are news is on Updates; Watching pages, below);
 2. the settings: **Settings** (the settings pages, below) and **Admin** (admins; Managing users in `docs/spec/users.md`);
-3. **Help** (the manual, `/help`: Help in `docs/spec/routes.md`);
+3. **Help** (the manual, `/help`: Help in `docs/spec/routes.md`) and, where the deployment takes reports, **Report a problem…** (Reporting a problem, below);
 4. **Sign out**.
 
 A group with nothing in it is left out, with its line (no git: no Changes and no Watched pages).
@@ -285,6 +285,33 @@ On a phone the button is at the right end of the breadcrumb's row and opens the 
 Past the first-run page everyone has a name, so the menu always has its user button; the pages a wiki not named yet shows (setup, the old wiki password's login) have no menu.
 A public wiki's visitor has no menu, only **Sign in**.
 The menu is one template (`module_menu` in `templates/partials/modules.html`) and one entry of `moduleLinks` for everyone but a visitor.
+
+### Reporting a problem
+
+Where whoever runs Zonewiki set an address for it (`ZONE_REPORT_TO`: Problem reports in `docs/spec/deployment.md`), every signed-in user, a viewer too, has **Report a problem…** in the user menu, on a phone in the same menu.
+Its dialog takes:
+
+| Field | |
+|---|---|
+| **What went wrong?** | Required, at most 10,000 characters |
+| **Reply address** | Required; filled in with the user's confirmed mail address, and theirs to change |
+| **Screenshot** | Optional: a PNG, JPEG or WebP file the user picks, at most 5 MB. Zonewiki takes no picture of the screen itself |
+
+**What gets sent**, folded, shows the rest of the mail word for word:
+
+- from the server: Zonewiki's version, the wiki's host name, the user's name. The form can't say these otherwise;
+- from the browser: the page's path (no query, none of its text), the browser's name for itself, the screen's and the window's size, and the last five errors of the page's scripts since it was loaded, with what an error quotes left out.
+
+Nothing else is added: a wiki holds what its users wouldn't publish, and whoever runs it is often not one of them.
+So the user sees all of it before it goes, and a page's text goes only if they paste it.
+
+**Send** says that the report is on its way once the mail server (or the mail folder) has it, or why it isn't; what was typed stays in the dialog until then.
+After five reports in a row a user waits a minute before the next, then twice as long each time, up to an hour, as after wrong passwords; a day without one clears it.
+
+`POST /api/report` (`go/internal/web/report.go`, the browser's part `public/js/report.js`) answers only a signed-in user; without the setting it isn't there.
+It reads the form part by part, each up to its limit, and tells the picture's kind by its bytes.
+Text, address and picture are neither stored nor logged; with the mail folder the mail's file is there until it is sent.
+Tests: `go/internal/web/report_test.go`, `tests/test_report.py`, `tests/e2e/test_report.py`.
 
 ### The settings pages
 

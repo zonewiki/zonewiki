@@ -1536,6 +1536,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .new-page-form input[type="text"],
 #modal-filter,
 .modal input[type="text"],
+.modal input[type="email"],
 .modal select,
 .modal textarea,
 .login-form input {
@@ -1551,6 +1552,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .new-page-form input[type="text"]:focus,
 #modal-filter:focus,
 .modal input[type="text"]:focus,
+.modal input[type="email"]:focus,
 .modal select:focus,
 .modal textarea:focus,
 .login-form input:focus { border-color: var(--link); }
@@ -2170,6 +2172,14 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 
 .modal-actions { display: flex; gap: .5rem; justify-content: flex-end; }
 .modal-desc { font-size: var(--text-s); color: var(--muted); margin: 0; }
+
+/* Report a problem (templates/partials/report.html) */
+.report-dialog { width: min(520px, 92vw); max-height: calc(100dvh - 2rem); margin: auto; overflow-y: auto; overscroll-behavior: contain; }
+.report-field { display: flex; flex-direction: column; gap: .3rem; font-size: var(--text-s); }
+.modal .report-field textarea { font-family: inherit; resize: vertical; }
+.report-context summary { cursor: pointer; font-size: var(--text-s); }
+.report-context pre { font-size: var(--text-xs); margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-error { font-size: var(--text-s); color: var(--link-missing); margin: 0; }
 /* Who sees a page that isn't everyone's, in words: the first thing in the
    row above its title (file_row), in the view and the editor alike; a
    space's leads to its home. */

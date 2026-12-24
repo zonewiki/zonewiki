@@ -119,6 +119,9 @@
     </form>
   </dialog>
   {{template "shortcuts" .Shell}}
+  {{- with .Shell.Report}}
+  {{template "report_dialog" .}}
+  {{- end}}
   <dialog id="url-name-modal" class="modal">
     <p class="modal-label">Paste link</p>
     <code id="url-name-href" class="url-name-href"></code>

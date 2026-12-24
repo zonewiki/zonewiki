@@ -30,7 +30,8 @@
     - the settings: Settings (the settings pages, which are tabs of each
       other: Connect an assistant, Appearance, Groups, …;
       settingsTabs in views.go); Admin for an admin;
-    - Help (the manual, help.go; sharing mode is S, not an item here);
+    - Help (the manual, help.go; sharing mode is S, not an item here), and
+      Report a problem… where the deployment takes reports (report.go);
     - Sign out.
     It is the user menu: who is signed in first. A phone has the
     same menu. An item with a shortcut shows its key
@@ -49,6 +50,7 @@
 {{- if .admin}}<a href="/admin" role="menuitem" class="menu-admin">Admin</a>{{end -}}
 <hr class="task-menu-sep">
 {{- ""}}<a href="/help" role="menuitem" class="menu-help" data-key="?">Help</a>
+{{- if .report}}<button type="button" role="menuitem" class="menu-report">Report a problem…</button>{{end -}}
 {{- if .sign_out}}<hr class="task-menu-sep"><form method="post" action="/logout" class="menu-signout"><button type="submit" role="menuitem">Sign out</button></form>{{end -}}
 </div>
 {{- end}}
@@ -109,5 +111,5 @@
 <span class="action-sep" aria-hidden="true"></span>
 <button type="button" class="action-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="action-label">Search</span></button>
 </nav>
-{{- range .ModuleLinks}}{{if .Menu}}{{template "module_menu" (dict "link" . "user" $.User "sign_out" $.SignOut "settings" $.Settings "admin" $.Admin "watches" $.Watches "changes" $.Changes)}}{{end}}{{end}}
+{{- range .ModuleLinks}}{{if .Menu}}{{template "module_menu" (dict "link" . "user" $.User "sign_out" $.SignOut "settings" $.Settings "admin" $.Admin "watches" $.Watches "changes" $.Changes "report" $.Report)}}{{end}}{{end}}
 {{- end}}

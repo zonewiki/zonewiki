@@ -100,6 +100,9 @@ type Server struct {
 	// slowed down as one guessing passwords: "taken" tells that a space of
 	// the name is or was.
 	spaceNameThrottle *store.Throttle
+	// reportThrottle: a user sending one problem report after the other is
+	// slowed down, each report counted as a wrong try is (report.go).
+	reportThrottle *store.Throttle
 	// gitSlots: the packs the /git/ door sends now (gitweb.go); its own
 	// lock.
 	gitSlots gitSlots
@@ -114,6 +117,7 @@ func newServer(wk *wiki.Wiki) *Server {
 	sv.refusedHosts.seen = map[string]bool{}
 	sv.loginThrottle, sv.mcpThrottle = store.NewThrottle(), store.NewThrottle()
 	sv.welcomeThrottle, sv.spaceNameThrottle = store.NewThrottle(), store.NewThrottle()
+	sv.reportThrottle = store.NewThrottle()
 	return sv
 }
 
@@ -154,6 +158,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", spaces.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
 	sv.wk.Store.WarnRequireEmailIdle(nil, s)
+	sv.wk.Store.Cfg.Mail.WarnReportsIdle()
 	if sv.wk.Store.Cfg.Public != "" && s.Users[people.VisitorAuthor] != nil {
 		oplog.Logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", people.VisitorAuthor)
@@ -544,6 +549,7 @@ func (sv *Server) routes() *http.ServeMux {
 	sv.oauthRoutes(mux)
 	sv.importRoutes(mux)
 	sv.gettingStartedRoutes(mux)
+	sv.reportRoutes(mux)
 	return mux
 }
 
@@ -685,6 +691,7 @@ var viewerWrites = map[string]bool{
 	"POST /updates/read":       true, // the mentions of them read: kept with their watches
 	"POST /updates/unread":     true, // and unread again
 	"POST /tell/{slug...}":     true, // telling others of a page they read: kept in those users' watch files, nothing of the wiki
+	"POST /api/report":         true, // a problem mailed to whoever runs Zonewiki: nothing of the wiki
 	"POST /spaces/{space}/ask": true, // telling a listed space's owners who asks to join: kept in their watch files, nothing of the wiki
 	// a connection of their own, whose writing tools are refused; the other three carry no session
 	"POST /oauth/authorize": true, "POST /oauth/token": true, "POST /oauth/register": true, "POST /oauth/revoke": true,

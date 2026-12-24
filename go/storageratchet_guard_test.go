@@ -379,6 +379,7 @@ var storageReadsIn = map[string]string{
 	"internal/tasks/tasksetup.go tasksUnchecked":       zoneOwnFile,
 
 	"internal/web/email.go":                            "the addresses waiting to be confirmed in .zone, and " + mailSent,
+	"internal/web/report.go":                           mailSent,
 	"internal/web/help.go":                             builtIntoZonewiki,
 	"internal/web/importsweb.go Server.importApply":    importWaiting,
 	"internal/web/importsweb.go Server.importUpload":   importWaiting,

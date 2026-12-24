@@ -2585,7 +2585,7 @@ var layerMembersToday = map[string][]string{
 		// The settings, the clock, git's upkeep, the usage, the mail, a request's
 		// bookkeeping. LastLook is a stamp its tests set.
 		"Store.CheckRoom", "Store.Cfg", "Store.Clock", "Store.CountUsage", "Store.Current", "Store.FlushUsage", "Store.FlushUsageSoon",
-		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendMail",
+		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendLetter", "Store.SendMail",
 		"Store.Settings", "Store.SettingsError", "Store.StatePath", "Store.UsageActive", "Store.UsageFirstDay", "Store.UsageStats",
 		"Store.WarnRequireEmailIdle", "Store.WikiRel", "Store.Zone",
 		// Its tests alone: how often the stores were asked, a number, and the

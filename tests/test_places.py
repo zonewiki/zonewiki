@@ -380,6 +380,7 @@ EXEMPT = {
     "GET /{$}", "GET /login", "POST /login", "POST /logout", "GET /public/{path...}", "GET /api/version",
     "GET /api/health",              # ok, or the settings file's error
     "POST /api/notes",              # makes bob's own note
+    "POST /api/report",             # mails what the caller typed, no page (test_report.py)
     "GET /private",                 # redirects to the caller's own private home (test_users.py)
     # The admin page: admins only, names and roles, no page (test_admin.py)
     "GET /admin/wiki", "POST /admin/wiki/timezone",   # the wiki's timezone, an admin's (test_timezone.py)

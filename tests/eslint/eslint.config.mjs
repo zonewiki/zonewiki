@@ -11,7 +11,7 @@
 // The browser's names are listed here, each one the code uses: a new one is
 // added with its first use, so a misspelled name is still found.
 const browser = [
-  'window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage',
+  'window', 'document', 'navigator', 'screen', 'location', 'history', 'localStorage', 'sessionStorage',
   'console', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval',
   'requestAnimationFrame', 'cancelAnimationFrame', 'queueMicrotask', 'performance', 'crypto', 'alert', 'confirm',
   'getComputedStyle', 'getSelection', 'matchMedia', 'innerHeight',

@@ -29,12 +29,18 @@ const spoolDirName = "outbox"
 const SpoolMax = 500
 
 // SpooledMail: a mail as its file holds it. Who sends it writes the
-// headers; these four fields are all Zonewiki says.
+// headers; the first four fields are all Zonewiki says, but in a problem
+// report (web's report.go), which has a reply address and may have a
+// picture. Any other mail's file has the four alone.
 type SpooledMail struct {
 	To      string `json:"to"`      // one address
 	Subject string `json:"subject"` // one line
 	Body    string `json:"body"`    // plain text
 	At      string `json:"at"`      // when it was written, UTC (RFC 3339)
+
+	ReplyTo     string `json:"reply_to,omitempty"`     // one address, typed by the user
+	Picture     []byte `json:"picture,omitempty"`      // the picture's bytes, base64
+	PictureType string `json:"picture_type,omitempty"` // image/png, image/jpeg or image/webp
 }
 
 // spoolName: a mail's file name: the time to the nanosecond, UTC, and
@@ -51,7 +57,7 @@ func OneLine(s string) string {
 }
 
 // SpoolMail writes a mail into the mail folder.
-func (st *Store) SpoolMail(to, subject, body string) error {
+func (st *Store) SpoolMail(l Letter) error {
 	st.spoolMu.Lock()
 	defer st.spoolMu.Unlock()
 	dir := st.StatePath(spoolDirName)
@@ -64,11 +70,12 @@ func (st *Store) SpoolMail(to, subject, body string) error {
 	}
 	if len(waiting) >= SpoolMax {
 		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
-			filepath.Join(people.StateDirName, spoolDirName), len(waiting), to, OneLine(subject))
+			filepath.Join(people.StateDirName, spoolDirName), len(waiting), l.To, OneLine(l.Subject))
 	}
 	t := st.Now()
-	b, err := json.Marshal(SpooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),
-		Body: strings.ReplaceAll(body, "\r", ""), At: t.UTC().Format(time.RFC3339)})
+	b, err := json.Marshal(SpooledMail{To: l.To, Subject: strings.Join(strings.Fields(l.Subject), " "),
+		Body: strings.ReplaceAll(l.Body, "\r", ""), At: t.UTC().Format(time.RFC3339),
+		ReplyTo: l.ReplyTo, Picture: l.Picture, PictureType: l.PictureType})
 	if err != nil {
 		return err
 	}
