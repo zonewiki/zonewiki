@@ -1,5 +1,5 @@
 import { closeOnBackdropClick } from './util.js';
-import { changedParams, LIST_OWN, settingsForm } from './tasksettings.js';
+import { changedParams, LIST_OWN, parseParams, settingsForm } from './tasksettings.js';
 
 // ── The editor's Task list button ────────────────────────────────────────────
 // The formatting bar's Task list shows the list settings dialog, the one a
@@ -12,18 +12,6 @@ import { changedParams, LIST_OWN, settingsForm } from './tasksettings.js';
 
 const EMBED_LINE = /^(\s*)\[\[tasks:\s*([^\]]*)\]\](\s*)$/i;
 const SFX = '-editor';
-
-// `key=value` words in their order, as parseTasksParams (go/internal/wiki/tasksyntax.go)
-// reads them: a word without `=` counts for nothing, a key written twice
-// keeps its place and takes the last value.
-function orderedParams(raw) {
-  const params = new Map();
-  for (const word of raw.split(/\s+/)) {
-    const eq = word.indexOf('=');
-    if (eq > 0) params.set(word.slice(0, eq).toLowerCase(), word.slice(eq + 1));
-  }
-  return params;
-}
 
 // The line for the params with `set` applied, as the server rewrites an
 // embed (setEmbedParams): a param keeps its place, a new one goes last, an
@@ -47,7 +35,7 @@ export function taskListDialog(textarea, { replaceRange, insertBlockAfterLine })
   let lineEnd = v.indexOf('\n', selStart);
   if (lineEnd === -1) lineEnd = v.length;
   const existing = EMBED_LINE.exec(v.slice(lineStart, lineEnd));
-  const params = orderedParams(existing ? existing[2] : '');
+  const params = parseParams(existing ? existing[2] : '');
   const written = Object.fromEntries(params);
 
   const form = el('form'), cancel = el('cancel');

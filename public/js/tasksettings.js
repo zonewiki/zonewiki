@@ -16,16 +16,19 @@ import { cleanList as listName } from './mdtext.js';
 import { showNotice } from './taskutil.js';
 import { refreshDueBadge } from './chrome.js';
 
-// The params as written: key=value words (tasksyntax.go parseTasksParams).
+// The params of a [[tasks: …]] as written, a Map in their order, as
+// ParseTasksParams (go/internal/tasksyntax/tasksyntax.go) reads them: key=value
+// words; a word without `=` counts for nothing, a key written twice keeps
+// its place and takes the last value. (Keys no longer read, legacyKeys there,
+// are in it too: they stay as written.)
 export function parseParams(raw) {
-  const out = {};
+  const params = new Map();
   for (const word of raw.split(/\s+/)) {
     const at = word.indexOf('=');
-    if (at > 0) out[word.slice(0, at).toLowerCase()] = word.slice(at + 1).trim();
+    if (at > 0) params.set(word.slice(0, at).toLowerCase(), word.slice(at + 1));
   }
-  return out;
+  return params;
 }
-
 
 // What the Open tab shows, as group= names it (tasksGroups in go/internal/wiki/tasksyntax.go).
 const GROUPS = ['none', 'day', 'person', 'list'];
@@ -246,7 +249,7 @@ export function initTaskSettings(app) {
   try { listSet = JSON.parse(appEl.dataset.settingsListSet || '{}'); } catch (_) {}
   // What of an embed is the page's own: the tab, the grouping and the filter.
   const PAGE_KEYS = ['view', 'group', 'tag', 'assignee'];
-  const written = parseParams(raw);
+  const written = Object.fromEntries(parseParams(raw));
   // The params the fields start from: a list's settings, with the page's
   // own over them; else what the embed (or All tasks) has. On a page the
   // tab is the page's alone: with no view= there Opens on is "Default"
