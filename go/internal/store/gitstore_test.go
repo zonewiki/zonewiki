@@ -1157,11 +1157,11 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 	}
 }
 
-// A wiki folder inside another repository's working tree gets a
-// repository of its own only where the outer one ignores the folder (a
-// home folder kept in git for its dotfiles); otherwise Zonewiki refuses to
-// start, and says how to go on. A folder that is a repository already is
-// the wiki's wherever it lies, and a folder in no repository is made one.
+// A wiki folder inside another repository's working tree gets
+// repositories of its own (main's from StartFolder) only where the outer
+// one ignores the folder (a home folder kept in git for its dotfiles);
+// otherwise Zonewiki refuses to start, and says how to go on. A folder
+// that is a wiki already starts wherever it lies.
 func TestAWikiInsideAnotherRepository(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {

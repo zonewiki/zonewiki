@@ -560,8 +560,8 @@ func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
 // A sequence over a store that keeps no history is refused in
 // beginSequence (SequenceHistoryRefused, the backstop for a caller that
 // skips the move's checks), RefusedConflict in its words, before the
-// intent is written: dev's git init failed (the start noted no
-// repository for it), or the wiki keeps no history. Nothing is written.
+// intent is written: dev isn't set up (the start found no repository
+// there), or the wiki keeps no history. Nothing is written.
 func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
 	for name, keepNone := range map[string]func(*Store, *repo){
 		"dev not set up": func(_ *Store, dev *repo) { dev.setUp.dir = "" },

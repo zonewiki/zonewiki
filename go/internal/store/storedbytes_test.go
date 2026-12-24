@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,23 +113,41 @@ func TestStagedRepoStoresFilesAsTheyAre(t *testing.T) {
 	storedBytesHeld(t, s.Dir, nil)
 }
 
-// A repository whose attributes can't be written isn't made: its files
-// would follow what a .gitattributes says.
+// A repository whose attributes can't be written, or whose maker is
+// stopped before them, isn't made: its files would follow what a
+// .gitattributes says. Begun again there, it has them.
 func TestMakeSpaceRepoFailsWithoutItsAttributes(t *testing.T) {
-	dir := t.TempDir()
-	run := makeRepoRun(dir)
-	git := run.Git
-	run.Git = func(env []string, args ...string) GitResult {
-		res := git(env, args...)
-		if args[0] == "init" {
-			if err := os.MkdirAll(filepath.Join(dir, ".git", "info", "attributes"), 0o777); err != nil {
+	for _, how := range []string{"can't be written", "stopped before"} {
+		t.Run(how, func(t *testing.T) {
+			env, dir := storedBytesHost(t), t.TempDir()
+			storedBytesWrite(t, dir)
+			whole := SpaceRepoRun{Git: func(more []string, args ...string) GitResult {
+				return makeRepoRun(dir).Git(append(slices.Clone(env), more...), args...)
+			}}
+			attributes, run := filepath.Join(dir, ".git", "info", "attributes"), whole
+			run.Writing = func(write func() error) error {
+				if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+					return write() // the folder's step, before git init
+				}
+				if how == "stopped before" {
+					return errors.New("stopped")
+				}
+				if err := os.MkdirAll(attributes, 0o777); err != nil {
+					t.Fatal(err)
+				}
+				return write()
+			}
+			if sha, err := MakeSpaceRepo(dir, "a", 1700000000, run); err == nil || sha != "" {
+				t.Errorf("made without its attributes: %q, %v", sha, err)
+			}
+			if err := os.Remove(attributes); err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
-		}
-		return res
-	}
-	if _, err := MakeSpaceRepo(dir, "a", 1700000000, run); err == nil {
-		t.Error("made though its attributes can't be written")
+			if _, err := MakeSpaceRepo(dir, "a", 1700000000, whole); err != nil {
+				t.Fatalf("begun again: %v", err)
+			}
+			storedBytesHeld(t, dir, env)
+		})
 	}
 }
 

@@ -704,8 +704,8 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 
 // prune: pruneAtStart's prune of the one repository, under CommitMu;
 // true where it was pruned and its commit-graph written anew, or has no
-// .git (nothing to prune: its git init failed); false where its .git
-// can't be looked at, or a step failed (logged).
+// .git (nothing to prune: a store that can't be opened); false where its
+// .git can't be looked at, or a step failed (logged).
 func (r *repo) prune(now time.Time) bool {
 	if has, err := history.HasGitDir(r.dir()); err != nil || !has {
 		return err == nil
