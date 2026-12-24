@@ -2,6 +2,7 @@ package access
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -372,25 +373,31 @@ func TestAMadeSpacesTaskIDsCantBeToldWithoutItsFile(t *testing.T) {
 	}
 }
 
-// A space made after the settings were read, its folder there already, is
-// no lost folder: its tasks' ids are taken. With its file gone again the
-// same question is refused.
+// A space made after the settings were read is no lost folder: its tasks'
+// ids are taken, its store in the table already, as a server has it, or its
+// folder there alone. With its file gone again the same question is refused.
 func TestASpaceMadeMeanwhileIsNoFolderWithoutItsFile(t *testing.T) {
-	ac := closedPrivateAccess(t, "")
-	before, every := ac.Settings(), ac.TaskFiles.EveryOwner()
-	writeSpace(t, ac, "garden", "members = alice:owns\n")
-	storetest.Unmade(t, ac.Store, "garden") // its folder made by hand, no store of the table yet
-	putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
-	if got, err := ac.madeTaskSpacesLeft(before, every); err != nil || !slices.Contains(got, taskmodel.SpaceOwner("garden")) {
-		t.Errorf("garden made meanwhile: %v, %v; want it among them", got, err)
-	}
-	mustDo(t, os.Remove(filepath.Join(ac.StatePath(people.SpaceFilesDir), "garden")))
-	ac.TakeSpacesNow()
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := ac.madeTaskSpacesLeft(before, every); err == nil {
-		t.Errorf("garden's file gone: %v, no error", got)
+	for _, made := range []bool{true, false} {
+		t.Run(fmt.Sprintf("made %v", made), func(t *testing.T) {
+			ac := closedPrivateAccess(t, "")
+			before, every := ac.Settings(), ac.TaskFiles.EveryOwner()
+			writeSpace(t, ac, "garden", "members = alice:owns\n")
+			if !made {
+				storetest.Unmade(t, ac.Store, "garden") // its folder made by hand
+			}
+			putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
+			if got, err := ac.madeTaskSpacesLeft(before, every); err != nil || !slices.Contains(got, taskmodel.SpaceOwner("garden")) {
+				t.Errorf("garden made meanwhile: %v, %v; want it among them", got, err)
+			}
+			mustDo(t, os.Remove(filepath.Join(ac.StatePath(people.SpaceFilesDir), "garden")))
+			ac.TakeSpacesNow()
+			if _, err := ac.StartStores(ac.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := ac.madeTaskSpacesLeft(before, every); err == nil {
+				t.Errorf("garden's file gone: %v, no error", got)
+			}
+		})
 	}
 }
 
