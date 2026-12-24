@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,6 +42,26 @@ func TestTheWikiByDefault(t *testing.T) {
 	missing := filepath.Join(home, "wkii")
 	if _, err := st.LoadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || pagefiles.Exists(missing) {
 		t.Errorf("a mistyped ZONE_DATA: %v", err)
+	}
+	// One that can't be looked at may be there: the reason is said, not to
+	// create it.
+	loop := filepath.Join(home, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	for _, unseen := range []string{filepath.Join(loop, "wiki"), filepath.Join(home, strings.Repeat("w", 300))} {
+		_, why := os.Stat(unseen)
+		if _, err := st.LoadWiki(env("ZONE_DATA", unseen)); err == nil || !errors.Is(err, errors.Unwrap(why)) ||
+			!strings.Contains(err.Error(), unseen) || strings.Contains(err.Error(), "Create") {
+			t.Errorf("a ZONE_DATA that can't be looked at (%v): %v", why, err)
+		}
+	}
+	file := filepath.Join(home, "file")
+	if err := os.WriteFile(file, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LoadWiki(env("ZONE_DATA", file)); err == nil || !strings.Contains(err.Error(), "no wiki at "+file) {
+		t.Errorf("a file as ZONE_DATA: %v", err)
 	}
 	// No home folder to put it in, or a file where it would go: refused.
 	if _, err := st.LoadWiki(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "ZONE_DATA isn't set") {

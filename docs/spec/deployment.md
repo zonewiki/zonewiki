@@ -859,6 +859,7 @@ iOS Safari is more lenient.
 Set `ZONE_DATA` in `.env` to any host path (default: `~/zonewiki`).
 `run.sh` expands a leading `~` to your home directory before starting the container.
 A folder that `ZONE_DATA` names must exist: neither `run.sh up` nor Zonewiki creates it (`LoadConfig` exits with "no wiki at …"), so a mistyped path can't start an empty wiki somewhere else.
+Where Zonewiki can't tell whether it is there (a folder on its way that it may not enter), it exits with that reason instead.
 
 Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/internal/store/config.go`: `$HOME/zonewiki`),
 and makes that one folder at the first start, saying so in its log ("ZONE_DATA isn't set: made a new wiki at …");
@@ -1169,6 +1170,7 @@ A second run finishes only what is the source's and nothing else (`Store.Adopted
 - **Files of its last commit are changed or missing**: begin anew, as moving files can't mend that.
 - **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already. To adopt in its place all the same, begin anew.
 
+For a personal space every refusal but the first says before its way out that nothing needs doing if an earlier adopt put the space there and its pages are as they should be: a start or its user may have written there since, and beginning anew would move a good space away.
 For a made or private space every refusal but the first ends with the other case: if this is no adopt cut off but a space that lost its file, that file comes back from a backup instead.
 
 To begin anew: stop Zonewiki, move the space's folder out of the wiki's folder, take its line out of `.zone/repos`, adopt again. Move it away, never delete it: someone may have written there.

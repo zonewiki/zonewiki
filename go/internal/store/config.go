@@ -205,6 +205,20 @@ func (st *Store) requireEmailIdle(s *Settings) string {
 	return ""
 }
 
+// wikiFolderThere: an error where data, the folder ZONE_DATA names, isn't
+// there or can't be looked at (a folder on its way that can't be entered):
+// then it may be there, so the reason is said, not to create it.
+func wikiFolderThere(data string) error {
+	fi, err := os.Stat(data)
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("the wiki's folder can't be looked at (%w). Put that right, or set ZONE_DATA to your wiki.", err)
+	case err != nil || !fi.IsDir():
+		return fmt.Errorf("no wiki at %s. Create the folder, or set ZONE_DATA to your wiki.", data)
+	}
+	return nil
+}
+
 // LoadWiki: the settings fixed for the process (Config), the wiki first.
 func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	c := &Config{
@@ -221,8 +235,8 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 			return nil, err
 		}
 		c.Data = data
-	} else if fi, err := os.Stat(c.Data); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("no wiki at %s. Create the folder, or set ZONE_DATA to your wiki.", c.Data)
+	} else if err := wikiFolderThere(c.Data); err != nil {
+		return nil, err
 	}
 	c.Data, _ = filepath.Abs(c.Data)
 	if real, err := filepath.EvalSymlinks(c.Data); err == nil {
