@@ -164,7 +164,8 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("mail server %s: %w", addr, err)
 	}
-	return c.Quit()
+	_ = c.Quit() // the server has the mail: how it says goodbye changes nothing
+	return nil
 }
 
 // mailMessage: the mail's headers and text (net/smtp turns its line ends

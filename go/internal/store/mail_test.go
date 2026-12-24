@@ -17,6 +17,7 @@ type storeSMTP struct {
 	mu       sync.Mutex
 	commands []string
 	data     string
+	hangsUp  bool // at QUIT, without a word
 }
 
 func startStoreSMTP(t *testing.T, starttls bool) *storeSMTP {
@@ -76,6 +77,9 @@ func (s *storeSMTP) serve(conn net.Conn, starttls bool) {
 			s.mu.Unlock()
 			say("250 ok")
 		case "QUIT":
+			if s.hangsUp {
+				return
+			}
 			say("221 bye")
 			return
 		default:
@@ -119,6 +123,18 @@ func TestSendMail(t *testing.T) {
 		if !strings.Contains(s.data, want) {
 			t.Errorf("no %q in %q", want, s.data)
 		}
+	}
+}
+
+// A mail the server took is sent, though it hangs up at the goodbye: told
+// as not sent, it would be written, or sent, a second time.
+func TestSendMailServerHangsUpAfterIt(t *testing.T) {
+	t.Parallel()
+	st := startedStore(t, nil)
+	s := startStoreSMTP(t, false)
+	s.hangsUp = true
+	if err := st.SendMail(s.config("none"), "ann@example.org", "x", "y"); err != nil {
+		t.Errorf("a mail the server took: %v", err)
 	}
 }
 
