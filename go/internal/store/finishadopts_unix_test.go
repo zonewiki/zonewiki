@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
@@ -22,7 +23,7 @@ func finishAdoptsStage(t *testing.T, st *Store, key string, listed bool) (tmp st
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmp = st.StatePath("tmp", adoptTempPrefix+filepath.Base(key))
+	tmp = st.StatePath("tmp", adoptTempPrefix+strings.TrimPrefix(filepath.Base(made), storeTempPrefix))
 	lostStoreMust(t, os.Rename(made, tmp))
 	if listed {
 		lostStoreMust(t, ListRepos(st.Cfg.Data, false, m))
@@ -183,13 +184,13 @@ func TestFinishAdoptsLeavesFirstWrites(t *testing.T) {
 // A .zone/tmp that is a link: FinishAdopts takes nothing through it.
 func TestFinishAdoptsThroughNoLink(t *testing.T) {
 	st := finishTempsStore(t, true)
-	finishAdoptsStage(t, st, "plans", false)
+	tmp, _ := finishAdoptsStage(t, st, "plans", false)
 	out := filepath.Join(t.TempDir(), "tmp")
 	lostStoreMust(t, os.Rename(st.StatePath("tmp"), out), os.Symlink(out, st.StatePath("tmp")))
 	if err := st.FinishAdopts(); err == nil {
 		t.Error("a .zone/tmp that is a link: no error")
 	}
-	if !finishAdoptsThere(t, filepath.Join(out, adoptTempPrefix+"plans", storeTempRepo)) {
+	if !finishAdoptsThere(t, filepath.Join(out, filepath.Base(tmp), storeTempRepo)) {
 		t.Error("a stage outside the wiki was removed")
 	}
 }

@@ -104,7 +104,7 @@ func (d *dirtyFiles) refused() error {
 		text  string
 		files []string
 	}{
-		{"changed since the last commit", d.changed},
+		{"changed since the last commit, or by a filter of the folder's git config", d.changed},
 		{"line endings changed by git's config (core.autocrlf?)", d.lineEnds},
 		{"deleted since the last commit", d.deleted},
 		{"not in git (untracked or ignored)", d.notInGit},

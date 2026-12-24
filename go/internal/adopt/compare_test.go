@@ -73,7 +73,7 @@ func TestAdoptCompare(t *testing.T) {
 		}, nil},
 		{"changed", func(t *testing.T, folder, _ string) {
 			compareFiles(t, folder, map[string]string{"notes/a.md": "b\n"})
-		}, []string{"dirty: changed since the last commit: notes/a.md"}},
+		}, []string{"dirty: changed since the last commit, or by a filter of the folder's git config: notes/a.md"}},
 		{"deleted", func(t *testing.T, folder, _ string) {
 			if err := os.Remove(filepath.Join(folder, "index.md")); err != nil {
 				t.Fatal(err)
@@ -86,7 +86,7 @@ func TestAdoptCompare(t *testing.T) {
 			compareFiles(t, folder, map[string]string{"notes/a.md": "b\n", "new.md": "x"})
 			compareFiles(t, staged, map[string]string{"gone.md": "x"})
 		}, []string{
-			"dirty: changed since the last commit: notes/a.md",
+			"dirty: changed since the last commit, or by a filter of the folder's git config: notes/a.md",
 			"dirty: deleted since the last commit: gone.md",
 			"dirty: not in git (untracked or ignored): new.md",
 		}},
@@ -146,7 +146,7 @@ func TestAdoptCompareSaysLineEndings(t *testing.T) {
 	folder, staged := compareFolderAndStage(t)
 	compareFiles(t, folder, map[string]string{"notes/b.md": "one\r\ntwo\r\n", "notes/c.md": "one\r\n"})
 	compareFiles(t, staged, map[string]string{"notes/b.md": "one\ntwo\n", "notes/c.md": "two\n"})
-	want := "dirty: changed since the last commit: notes/c.md\n" +
+	want := "dirty: changed since the last commit, or by a filter of the folder's git config: notes/c.md\n" +
 		"dirty: line endings changed by git's config (core.autocrlf?): notes/b.md"
 	if got := strings.Join(compareRefused(t, folder, staged, false), "\n"); got != want {
 		t.Errorf("Compare refused\n%s\nwant\n%s", got, want)

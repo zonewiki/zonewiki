@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"zonewiki/internal/commitwords"
@@ -32,6 +33,11 @@ const storeTempPrefix = "store-"
 // Only the holder of adopt's lock (AdoptLockPath) touches one: an adopt
 // runs beside a server, so a start may find one in use.
 const adoptTempPrefix = "adopt-"
+
+// tempName: the names Zonewiki gave a temp folder: the prefix and the digits
+// os.MkdirTemp adds; before them, in 0.9.0's first writes, how the store
+// came and its key's digest.
+var tempName = regexp.MustCompile(`^(?:` + storeTempPrefix + `(?:(?:` + repoByStart + `|` + repoByWrite + `)-[0-9a-f]{32}-)?|` + adoptTempPrefix + `)[0-9]+$`)
 
 // mainStore: the main space's store key in a store per space.
 const mainStore = storage.StoreKey(place.MainSpaceName)
@@ -337,8 +343,8 @@ func (st *Store) finishTemps() error {
 func (st *Store) FinishAdopts() error { return st.finishTempsOf(adoptTempPrefix) }
 
 // finishTempsOf: each temp folder in .zone/tmp whose name begins with
-// prefix finished or cleared (finishTemp) under the settings lock shared;
-// where there is none no lock is taken and no list read. The folders and
+// prefix (tempFolders) finished or cleared (finishTemp) under the settings
+// lock shared; where there is none no lock is taken and no list read. The folders and
 // the list are read once the lock is held: an adopt may have listed its
 // key, and been killed, just before. An error where the folders can't be
 // listed (tempFolders), or the list can't be read: which of them is on it
@@ -368,9 +374,10 @@ func (st *Store) finishTempsOf(prefix string) error {
 	return nil
 }
 
-// tempFolders: the folders in .zone/tmp whose name begins with prefix. An
-// error where .zone/tmp isn't a folder (a symlink isn't followed) or
-// can't be listed.
+// tempFolders: the folders in .zone/tmp of prefix that Zonewiki named
+// (tempName). Any other name is not Zonewiki's to take away: someone may
+// keep a folder there. An error where .zone/tmp isn't a folder (a symlink
+// isn't followed) or can't be listed.
 func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
 	root := st.StatePath("tmp")
 	if there, err := storeTempsThere(root); !there {
@@ -381,7 +388,7 @@ func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
 		return nil, fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
 	}
 	for _, e := range es {
-		if e.IsDir() && strings.HasPrefix(e.Name(), prefix) {
+		if e.IsDir() && strings.HasPrefix(e.Name(), prefix) && tempName.MatchString(e.Name()) {
 			tmps = append(tmps, filepath.Join(root, e.Name()))
 		}
 	}

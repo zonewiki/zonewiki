@@ -128,7 +128,7 @@ func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 	}
 	lostStoreMust(t, unlistRepo(st.Cfg.Data, reposListOf(t, st)["plans"]))
 	for text, says := range map[string]string{"plans": filepath.Join(st.Cfg.Data, "plans") + " in place", "dev": "nothing was put in place", "main": "nothing was put in place", "": "nothing was put in place"} {
-		tmp := st.StatePath("tmp", storeTempPrefix+"abcd-1")
+		tmp := st.StatePath("tmp", storeTempPrefix+"write-"+strings.Repeat("ab", 16)+"-1")
 		lostStoreMust(t, os.MkdirAll(tmp, 0o700))
 		if text != "" {
 			lostStoreMust(t, os.WriteFile(filepath.Join(tmp, storeTempLine), []byte(text), 0o600))
@@ -139,6 +139,44 @@ func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 			t.Errorf("%q: the folder in place named %v: %s", text, named, log)
 		}
 		firstWriteTmpEmpty(t, st)
+	}
+}
+
+// A folder in .zone/tmp that only begins like a temp folder of a first
+// write or an adopt (someone's own) is left with what it holds; one named
+// as Zonewiki names them goes, or as 0.9.0 named a first write's.
+func TestFinishTempsLeavesOtherNames(t *testing.T) {
+	st := finishTempsStore(t, true)
+	digest := strings.Repeat("ab", 16)
+	others := []string{"notes", "2026-notes", "2026-12-24", "", "write-" + digest, "write-" + digest + "-1a", "notes-" + digest + "-1", "write-2026-1"}
+	for _, prefix := range []string{storeTempPrefix, adoptTempPrefix} {
+		for _, rest := range others {
+			firstWriteFile(t, st, ".zone/tmp/"+prefix+rest+"/p.md", "mine\n")
+		}
+		firstWriteFile(t, st, ".zone/tmp/"+prefix+"4021/p.md", "half made\n")
+	}
+	for _, how := range []string{"write", "start"} { // 0.9.0's; it had none of adopt's
+		firstWriteFile(t, st, ".zone/tmp/"+storeTempPrefix+how+"-"+digest+"-77/p.md", "half made\n")
+	}
+	firstWriteFile(t, st, ".zone/tmp/"+adoptTempPrefix+"write-"+digest+"-77/p.md", "mine\n")
+	log := finishLogged(t, st)
+	for _, prefix := range []string{storeTempPrefix, adoptTempPrefix} {
+		for _, rest := range others {
+			if b, err := os.ReadFile(st.StatePath("tmp", prefix+rest, "p.md")); err != nil || string(b) != "mine\n" {
+				t.Errorf("%s%s: %q, %v; want it left", prefix, rest, b, err)
+			}
+		}
+		if _, err := os.Lstat(st.StatePath("tmp", prefix+"4021")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s4021: %v, want it taken away", prefix, err)
+		}
+	}
+	for name, stays := range map[string]bool{storeTempPrefix + "write-": false, storeTempPrefix + "start-": false, adoptTempPrefix + "write-": true} {
+		if _, err := os.Lstat(st.StatePath("tmp", name+digest+"-77")); (err == nil) != stays {
+			t.Errorf("%s…: %v, want it left: %v", name, err, stays)
+		}
+	}
+	if strings.Contains(log, "notes") {
+		t.Errorf("a folder of someone's own is said to be Zonewiki's: %s", log)
 	}
 }
 

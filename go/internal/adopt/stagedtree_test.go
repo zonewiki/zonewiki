@@ -61,7 +61,8 @@ func TestAdoptAttributesRefuse(t *testing.T) {
 
 // TestAdoptMakeSkeleton: the skeleton holds HEAD on the branch, the
 // branch's ref at the head, the folder's objects linked (packs too, the
-// top info/ left out); a bad branch or head is an error (a pipe among
+// top info/ left out) and nothing else of its .git: no config, hooks or
+// info; a bad branch or head is an error (a pipe among
 // the objects: TestAdoptMakeSkeletonRefusesPipe).
 func TestAdoptMakeSkeleton(t *testing.T) {
 	f := newAdoptFolder(t)
@@ -69,6 +70,9 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 	f.write(t, ".git/objects/ab/"+strings.Repeat("c", 38), "loose")
 	f.write(t, ".git/objects/pack/p.pack", "pack")
 	f.write(t, ".git/objects/info/alternates", "/elsewhere\n")
+	for _, rel := range []string{"config", "config.worktree", "hooks/pre-commit", "info/attributes"} {
+		f.write(t, ".git/"+rel, "not taken\n")
+	}
 	skel := filepath.Join(t.TempDir(), "skeleton")
 	if err := MakeSkeleton(f.dir, skel, "main", head); err != nil {
 		t.Fatal(err)
@@ -78,6 +82,14 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(skel, rel)); err != nil || string(b) != want {
 			t.Errorf("%s: %q %v, want %q", rel, b, err, want)
 		}
+	}
+	var top []string
+	es, err := os.ReadDir(skel)
+	for _, e := range es {
+		top = append(top, e.Name())
+	}
+	if err != nil || strings.Join(top, " ") != "HEAD objects refs" {
+		t.Errorf("the skeleton holds %v (%v), want HEAD, objects and refs alone", top, err)
 	}
 	if _, err := os.Lstat(filepath.Join(skel, "objects/info")); err == nil {
 		t.Error("the skeleton holds objects/info")
