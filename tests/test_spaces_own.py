@@ -325,9 +325,11 @@ def test_the_question_says_who_no_longer_writes_and_who_now_does(client, wiki):
     assert say.no_longer_writes_space("carol", "The garden") in text and "bob will" not in text
     assert set_members(client, "garden", "alice:owns, bob:reads, @dev:reads").status_code == 303
     text = asks(client, "alice:owns, bob, @dev:reads")
-    assert say.now_writes_space("bob", "The garden") + " " + say.SAVE_TO_CHANGE in text and "carol" not in text
+    assert say.now_writes_space("bob", "The garden") + " " + say.YES_TO_CHANGE in text and "carol" not in text
     text = asks(client, "alice:owns, bob:reads")                             # carol, a reader, loses it
     assert say.no_longer_sees_space("carol", "The garden") in text and "bob will" not in text
+    assert text.endswith(say.YES_TO_TAKE_OUT)
+    assert asks(client, "alice:owns, bob:reads, @dev:reads, dana").endswith(say.YES_TO_LET_IN)
     text = asks(client, "alice:owns, bob:reads, @dev:reads, dana:reads")     # dana, a reader, gains it
     assert say.will_see_space("dana", "The garden") in text
     text = asks(client, "alice:owns, bob, everyone:reads")                   # gains as a reader, raised, both said

@@ -159,7 +159,7 @@ def test_a_new_task_s_title_assigns(alice):
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@bob"])   # the field follows the title
     expect(lists).to_have_value("")                # nothing chosen for her
     target, note = modal.locator("#task-edit-target"), modal.locator("#task-edit-list-note")
-    expect(target).to_have_text("A task for bob needs a shared list: choose one in List.")
+    expect(target).to_have_text("A task for bob needs a shared list: choose or make one in List.")
     lists.select_option("team")
     expect(target).to_have_text(say.adds_to(say.MAIN_SEES, "team"))
     expect(note).to_be_hidden()                  # a new task: the line under the title says who sees it
@@ -1347,7 +1347,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     field.fill("bob")
     page.keyboard.press("Enter")
     expect(chips).to_have_text(["@bob"])
-    expect(note).to_have_text("A task for bob needs a shared list: choose one in List.")
+    expect(note).to_have_text("A task for bob needs a shared list: choose or make one in List.")
     expect(note).to_have_class(warn)
     expect(note.locator("button")).to_have_count(0)        # the field is where a list is chosen
     expect(box).to_have_class(marked)
@@ -1361,7 +1361,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     # Carol is in the group: its list is hers to be given a task in too.
     field.fill("carol")
     page.keyboard.press("Enter")
-    expect(note).to_have_text("A task for carol needs a shared list: choose one in List.")
+    expect(note).to_have_text("A task for carol needs a shared list: choose or make one in List.")
     assert lists.evaluate(to_choose) == ["team", say.members_see("hiring / hiring"), "New list…"]
     # The name taken off: hers again, and nothing to ask.
     modal.locator(".task-field-assignee .tag-chip-x").click()

@@ -4362,7 +4362,7 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     target = modal.locator(".task-edit-target")
     title = modal.locator("[id^=task-edit-title]")
     warn, marked = re.compile(r"\btask-edit-target-warn\b"), re.compile(r"\btask-prop-warn\b")
-    asks = "A task for bob needs a shared list: choose one in List."
+    asks = "A task for bob needs a shared list: choose or make one in List."
     to_choose = "el => [...el.options].filter(o => !o.disabled).map(o => o.textContent)"
 
     def c_t():
@@ -4398,7 +4398,7 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     expect(target).to_have_text(asks)
     expect(field).to_have_class(marked)
     modal.locator("input[name=assignee]").fill("bo")      # half a name: someone, not yet who
-    expect(target).to_have_text("A task for someone else needs a shared list: choose one in List.")
+    expect(target).to_have_text("A task for someone else needs a shared list: choose or make one in List.")
     modal.locator("input[name=assignee]").fill("")
     expect(target).to_have_text(say.adds_to(say.ONLY_YOU))
     expect(field).not_to_have_class(marked)

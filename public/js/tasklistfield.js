@@ -264,7 +264,7 @@ function syncTarget() {
 function needsListText() {
   const who = app.namedNow();
   if (!who && discussing()) return 'A point on a page is for its readers: choose a list in List.';
-  return `A task for ${people.users?.has(who) ? who : 'someone else'} needs a shared list: choose one in List.`;
+  return `A task for ${people.users?.has(who) ? who : 'someone else'} needs a shared list: choose or make one in List.`;
 }
 // The List field asks for a shared list (on), or no longer does: it is
 // marked, and only the lists the person named sees can be chosen in it:

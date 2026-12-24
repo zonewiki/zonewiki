@@ -199,7 +199,9 @@ def now_writes_space(who, space):
     return f"{who} will change {space}, not only read it."
 
 
-SAVE_TO_CHANGE = "Save again to make the change."  # msgSpaceAskChange
+YES_TO_CHANGE = "Click “Yes, do it” to make the change."  # msgSpaceAskChange
+YES_TO_LET_IN = "Click “Yes, do it” to let them in."      # msgSpaceAskLetIn
+YES_TO_TAKE_OUT = "Click “Yes, do it” to take them out."  # msgSpaceAskTakeOut
 
 
 # ── A closed space ─────────────────────────────────────────────────────

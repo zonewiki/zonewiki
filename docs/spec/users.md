@@ -2158,7 +2158,7 @@ A task for someone else is shared work, and they have to see it: so the name alo
 
 | Door | It asks for the list |
 |------|----------------------|
-| The dialog's **Assignee** field | in the dialog's **List** field, which is marked and lets only shared lists be chosen; a line says why ("A task for bob needs a shared list: choose one in List."), and Save waits for one |
+| The dialog's **Assignee** field | in the dialog's **List** field, which is marked and lets only shared lists be chosen; a line says why ("A task for bob needs a shared list: choose or make one in List."), and Save waits for one |
 | **Assign…**, **a**, a drop on someone's section By person | in the move dialog, opened next: "Give 1 task to bob: choose a shared list" |
 | An assistant, the API | `list` (with its `confirm`) in the same write as `assignee`; the name alone is refused, saying so |
 
@@ -2177,7 +2177,7 @@ On a shared task it holds who has it (empty: "No one", which goes once a name is
 Type `@` (everyone, yourself first) or the start of a name; Tab or Enter completes it to a chip, and another name replaces it; the chip's × or Backspace takes it off.
 `me` is yourself.
 A name that is no user who can be assigned is not saved: the dialog stays open and the field says so.
-On a private task another name asks for a shared list (`askForList`): the List field is marked (`.task-prop-warn`) and lets only the shared lists that person sees be chosen, the line under the fields says why ("A task for bob needs a shared list: choose one in List."; `#task-edit-list-note`, `.task-edit-target-warn`; under the title of a new task, Where a new task goes in `docs/spec/tasks.md`), and Save without one says so on the List field.
+On a private task another name asks for a shared list (`askForList`): the List field is marked (`.task-prop-warn`) and lets only the shared lists that person sees be chosen, the line under the fields says why ("A task for bob needs a shared list: choose or make one in List."; `#task-edit-list-note`, `.task-edit-target-warn`; under the title of a new task, Where a new task goes in `docs/spec/tasks.md`), and Save without one says so on the List field.
 With the list chosen the line says who will see the task and that it can't be made private again ("Who is in the main space will see and change this task. …", for a made space's list "The members of the space hiring will see and change this task. …"), and Save sends the list, `share` and the name together.
 The name taken off, or your own typed, the task is yours again and nothing is asked; a task taken back to a private list before Save loses your name as one it keeps.
 A new task starts with the one user the filter names (`@anna` or `@me`; `filterDefaultAssignee`), as it starts with the filter's tags.

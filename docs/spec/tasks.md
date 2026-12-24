@@ -2495,7 +2495,7 @@ The move dialog (List…, Move to list…) and an existing task's List field don
 Hidden when editing a task and for several titles at once.
 
 **A task for someone else needs a shared list** (`askForList`): a private task is yours alone, so on a new task in the Inbox or a private list, naming someone else (the Assignee field; the title's `@name` and a view's `assignee=` while the task is in the Inbox that nobody chose a list for, `autoInbox`) makes the List field ask for one.
-The line says why, in the warning's colour: "A task for bob needs a shared list: choose one in List." ("someone else" while the name is half typed).
+The line says why, in the warning's colour: "A task for bob needs a shared list: choose or make one in List." ("someone else" while the name is half typed).
 **The List field is where the list is chosen**: it is marked in the same colour (`.task-prop-warn`), shown if it wasn't, and only the lists that person sees can be chosen in it: the Inbox and your private lists are off, and a group's list they are none of (its tooltip says so: "bob isn't in the space hiring, whose list it is"); **New list…** stays, and makes a shared one unless you tick Private.
 The line has no picker of its own (it had the lists as buttons until 2026-11: a second one beside the field).
 A task being edited asks the same, the line under its fields (A private task is yours in `docs/spec/users.md`).
