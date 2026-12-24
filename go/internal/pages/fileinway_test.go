@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -43,6 +44,25 @@ func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 	}
 }
 
+// fileInWayEntry: the file at rel as a store other than git's lists it, its
+// stamp with it (one at a space's own folder isn't opened by its name);
+// none on git, whose file the disk has.
+func fileInWayEntry(t *testing.T, cn *Pages, rel string) (at storage.Entry) {
+	t.Helper()
+	if !storetest.KeptWhole() {
+		return at
+	}
+	if err := cn.FileStore().Entries(t.Context(), storage.Under(path.Dir(rel)), func(e storage.Entry) bool {
+		if e.Rel == rel {
+			at = e
+		}
+		return at.Rel == ""
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
 // fileInWayTold fails the test where err isn't the refusal that a file is
 // in the way of slug (a page's, or the folder asked for).
 func fileInWayTold(t *testing.T, what, slug string, err error) {
@@ -53,6 +73,17 @@ func fileInWayTold(t *testing.T, what, slug string, err error) {
 }
 
 func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
+	fileInWayIsSaidToEveryWrite(t)
+}
+
+// TestFileInWayIsSaidToEveryWrite on SQLite.
+func TestOnSQLiteFileInWayIsSaidToEveryWrite(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestFileInWayIsSaidToEveryWrite")
+	fileInWayIsSaidToEveryWrite(t)
+}
+
+// fileInWayIsSaidToEveryWrite: TestFileInWayIsSaidToEveryWrite, on the store in use.
+func fileInWayIsSaidToEveryWrite(t *testing.T) {
 	alice := access.AsUser("alice")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	writes := []struct {
@@ -96,10 +127,11 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 				}
 			}
 			fileInWayAt(t, cn, file)
+			before := fileInWayEntry(t, cn, file)
 			fileInWayTold(t, w.name, slug, w.run(ph, cn))
 			if storetest.KeptWhole() {
-				if text, ok := storeRead(cn, file); !ok || text != "raw" {
-					t.Errorf("the file in the way: %q, %v", text, ok)
+				if now := fileInWayEntry(t, cn, file); now.Rel != file || now != before {
+					t.Errorf("the file in the way: %+v, before %+v", now, before)
 				}
 			} else if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(file))); err != nil || string(b) != "raw" {
 				t.Errorf("the file in the way: %q, %v", b, err)

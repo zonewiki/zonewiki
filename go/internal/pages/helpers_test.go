@@ -84,14 +84,8 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 		t.Fatal(err)
 	}
 	storetest.PagesInStores(t, st, pages)
-	for rel, text := range pages {
-		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)+".md")
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+	if err := st.PagesByHand(pages); err != nil {
+		t.Fatal(err)
 	}
 	return pg
 }

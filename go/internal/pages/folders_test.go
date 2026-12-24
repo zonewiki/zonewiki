@@ -100,6 +100,17 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 // mtime) shows the new one, not the one worked out before it.
 func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 	t.Parallel()
+	folderShowsTheSummaryAsEdited(t)
+}
+
+// TestAFolderShowsTheSummaryOfThePageAsEdited on SQLite.
+func TestOnSQLiteAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAFolderShowsTheSummaryOfThePageAsEdited")
+	folderShowsTheSummaryAsEdited(t)
+}
+
+// folderShowsTheSummaryAsEdited: TestAFolderShowsTheSummaryOfThePageAsEdited, on the store in use.
+func folderShowsTheSummaryAsEdited(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/notes/a": "# A\n\nFirst.\n", "main/notes/b": "# B\n\nBee.\n"})
 	summaries := func() []string {
 		l, _ := cn.ListFolder(&shared.Req{}, "main/notes", pagefiles.FolderAsk{})

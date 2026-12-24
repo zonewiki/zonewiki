@@ -20,6 +20,17 @@ import (
 // replacement alone never asks.
 func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
+	writePagesOpIsRefusedWhole(t)
+}
+
+// TestWritePagesOpIsRefusedWhole on SQLite.
+func TestOnSQLiteWritePagesOpIsRefusedWhole(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestWritePagesOpIsRefusedWhole")
+	writePagesOpIsRefusedWhole(t)
+}
+
+// writePagesOpIsRefusedWhole: TestWritePagesOpIsRefusedWhole, on the store in use.
+func writePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "main/a.md", "bob", "Update a")
@@ -27,6 +38,9 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
 	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
 	heads := func() [2]string { // every store's, as a write may land in any
+		if storetest.KeptWhole() {
+			return [2]string{storeHead(t, cn)}
+		}
 		return [2]string{movedLinksSaidLog(t, cn, "main"), movedLinksSaidLog(t, cn, "~/bob/home")}
 	}
 	before := heads()

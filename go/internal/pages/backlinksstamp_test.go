@@ -31,6 +31,17 @@ func backlinksStampSlugs(t *testing.T, cn *Pages, slug string) []string {
 // itself is none of its own.
 func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 	t.Parallel()
+	reqBacklinksGoByTheListingsStamps(t)
+}
+
+// TestReqBacklinksGoByTheListingsStamps on SQLite.
+func TestOnSQLiteReqBacklinksGoByTheListingsStamps(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestReqBacklinksGoByTheListingsStamps")
+	reqBacklinksGoByTheListingsStamps(t)
+}
+
+// reqBacklinksGoByTheListingsStamps: TestReqBacklinksGoByTheListingsStamps, on the store in use.
+func reqBacklinksGoByTheListingsStamps(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/a": "# A\n\n[[b]]\n", "main/b": "# B\n\n[[b]]\n", "main/c": "# C\n"})
 	if got := backlinksStampSlugs(t, cn, "main/b"); !slices.Equal(got, []string{"main/a"}) {
 		t.Fatalf("backlinks of b: %q", got)
