@@ -98,15 +98,18 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     The text goes with the save on leaving once signed in again."""
     wiki.write("main/draft", "# Draft\n\n")
     page.goto("/edit/main/draft")
-    page_editor(page)
+    editor = page_editor(page)
     signed_in = page.context.cookies()
     page.context.clear_cookies()
     page.keyboard.press("Control+End")
     with page.expect_response(lambda r: "/login?next=%2Fapi%2Fsave" in r.url, timeout=6000):
         page.keyboard.type("typed while signed out")
-    # Done posts only after that answer is handled (saves run one at a
-    # time), so its banner showing is the auto-save's answer taken.
-    page.locator("button[form=editor-form]").click()
+    # Done's answer taken too: the banner is up from the auto-save already,
+    # but the field takes typing again only then. Left before it, the text
+    # is kept as the user's draft, not saved (a post cut off may be written).
+    with page.expect_response(lambda r: "/login?next=%2Fedit" in r.url):
+        page.locator("button[form=editor-form]").click()
+    expect(editor.locator).to_be_editable()
     expect(page.locator("#save-failed")).to_be_visible()
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     assert "/edit/main/draft" in page.url
