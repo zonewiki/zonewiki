@@ -347,6 +347,78 @@ func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 	}
 }
 
+// A pack without its index beside loose copies a power cut emptied (git
+// syncs a pack, not the loose objects it is made from): the start indexes
+// it, whether it has its final name or a cut repack's, and the commit is
+// read from it. What a start stopped half way left of the index is
+// written over.
+func TestStartKindIndexesALonePackBesideEmptyLooseCopies(t *testing.T) {
+	for _, temp := range []bool{false, true} {
+		st := startKindStore(t, "4\n", startKindUsers(t))
+		startKindCommit(t, st, "alice", "main/a.md")
+		head := strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)
+		idx := startKindLonePack(t, st)
+		if temp {
+			was := strings.TrimSuffix(idx, ".idx")
+			idx = filepath.Join(filepath.Dir(idx), ".tmp-1-"+filepath.Base(idx))
+			if err := os.Rename(was+".pack", strings.TrimSuffix(idx, ".idx")+".pack"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		loose := filepath.Join(st.Cfg.Data, "main", ".git", "objects", head[:2], head[2:])
+		if err := errors.Join(os.MkdirAll(filepath.Dir(loose), 0o777), os.WriteFile(loose, nil, 0o444),
+			os.WriteFile(filepath.Join(filepath.Dir(idx), "tmp_idx_zonewiki"), []byte("cut"), 0o444)); err != nil {
+			t.Fatal(err)
+		}
+		if kind, err := st.StartKind(); err != nil || kind != Named {
+			t.Errorf("a cut repack's %v: %v, %v", temp, kind, err)
+		}
+		if !pagefiles.Exists(idx) {
+			t.Errorf("a cut repack's %v: the start didn't index the lone pack", temp)
+		}
+		if r := gitStoreMain(st).RunGit("cat-file", "commit", head); r.Code != 0 {
+			t.Errorf("a cut repack's %v: the commit isn't read from the pack: %s", temp, r.Stderr)
+		}
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(idx), "tmp_*")); len(left) != 0 {
+			t.Errorf("a cut repack's %v: left %v", temp, left)
+		}
+	}
+}
+
+// A cut repack's pack that is cut short itself took nothing away: a naming
+// and a start pass over it, the start naming it in the log.
+func TestStartKindPassesOverACutRepacksPack(t *testing.T) {
+	st := startKindStore(t, "4 unnamed\n", "")
+	startKindCommit(t, st, "", "main/a.md")
+	idx := startKindLonePack(t, st)
+	pack := strings.TrimSuffix(idx, ".idx") + ".pack"
+	whole, err := os.ReadFile(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := gitStoreMain(st).RunGit("index-pack", pack); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	cut := filepath.Join(filepath.Dir(pack), ".tmp-1-pack-cut.pack")
+	if err := os.WriteFile(cut, whole[:len(whole)/2], 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.HadUsersBefore(); err != nil {
+		t.Errorf("a naming beside a cut repack's pack: %v", err)
+	}
+	said := finishStderr(t, func() {
+		if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+			t.Errorf("a start beside a cut repack's pack: %v, %v", kind, err)
+		}
+	})
+	if !strings.Contains(said, cut+") that git can't index") {
+		t.Errorf("the log doesn't name the pack passed over: %s", said)
+	}
+	if !pagefiles.Exists(cut) {
+		t.Error("the start took the pack away")
+	}
+}
+
 // A naming (zonewiki user add, /setup), which may run beside a running
 // Zonewiki's bulk add, writes nothing: a lone pack refuses it, its index
 // not written.

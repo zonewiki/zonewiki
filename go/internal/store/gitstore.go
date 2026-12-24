@@ -942,10 +942,12 @@ func (r *repo) userInObjects(git []string) (string, error) {
 // would go unseen): a bulk add or a repack cut off between the pack's
 // rename and its index's leaves one, whole (git synced it before the
 // rename), and one is there for a moment while either runs. With mend (a
-// start, before anything else writes: mendPackIndex) git indexes it again
-// (index-pack), said in the log, and one git can't index (cut short or
-// damaged: objects lost) is an error. Without mend (a naming, which may run
-// beside a running Zonewiki) it is an error, nothing written. An error too
+// start, before anything else writes: mendPackIndex) it is indexed again
+// (indexPack), said in the log, and one that can't be (cut short or
+// damaged: objects lost; a full disk) is an error. Without mend (a naming,
+// which may run beside a running Zonewiki) it is an error, nothing written.
+// Only a repack's pack before its rename (.tmp-*) is passed over in both:
+// the repack was cut off before it took anything away. An error too
 // when the packs' folder can't be read. What else lies there (an
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
@@ -967,19 +969,44 @@ func (r *repo) lostPackIndex(git []string, mend bool) error {
 		if !ok || pagefiles.Exists(filepath.Join(dir, base+".idx")) {
 			continue
 		}
-		pack := filepath.Join(dir, e.Name())
+		pack, temp := filepath.Join(dir, e.Name()), strings.HasPrefix(base, ".tmp-")
+		if !mend && temp {
+			continue
+		}
 		if !mend {
 			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
 				"so its history can't say whether it had users: try again (a bulk add may be writing it), "+
 				"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
 		}
 		oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
-		if idx := r.RunGitEnv(history.GitTimeout, "", nil, append(git, "index-pack", pack)...); idx.Code != 0 {
-			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't index again (%s): "+
-				"its objects are lost; restore the repository from a backup", pack, strings.TrimSpace(idx.Stderr))
+		if err := r.indexPack(git, dir, base); err != nil && temp {
+			oplog.Logf("the wiki's git repository has a pack (%s) that git can't index again (%v): a repack cut off before it took "+
+				"anything away left it, so the start goes on without it", pack, err)
+		} else if err != nil {
+			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't index again (%v): "+
+				"its objects are lost; restore the repository from a backup", pack, err)
 		}
 	}
 	return nil
+}
+
+// indexPack: the index of the pack base.pack in the packs' folder dir,
+// made from the pack alone: beside the repository's objects git compares
+// each with its loose copy, and stops at one a power cut left empty, which
+// the pack makes up for. So git is told its objects are in dir, where it
+// finds none. The index gets its name once it is whole, as one cut short
+// under it would be taken for the pack's; until then it has one without
+// .idx, which neither git nor the repair of a history (MendHistory) reads
+// as an index, and which is written over by the next start or goes with
+// git's own temp files.
+func (r *repo) indexPack(git []string, dir, base string) error {
+	temp := filepath.Join(dir, "tmp_idx_zonewiki")
+	got := r.RunGitEnv(history.GitTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
+		append(git, "index-pack", "--no-rev-index", "-o", temp, filepath.Join(dir, base+".pack"))...)
+	if got.Code != 0 {
+		return errors.New(strings.TrimSpace(got.Stderr))
+	}
+	return os.Rename(temp, filepath.Join(dir, base+".idx"))
 }
 
 // RelativeTime: "2 days ago".
