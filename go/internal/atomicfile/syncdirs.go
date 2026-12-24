@@ -1,5 +1,6 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it), SyncFiles, files with theirs, SyncFoldersIn,
+// in internal/store calls it), SyncDirsAndFile, these and one file beside
+// them, SyncFiles, files with theirs, SyncFoldersIn,
 // a folder and those in it, and SyncTree, a whole folder; the writes themselves are atomicfile.go.
 
 package atomicfile
@@ -31,12 +32,40 @@ import (
 // or opened, a sync the disk refuses) is returned: the write stands on
 // disk, not known to be durable.
 func SyncDirs(top string, paths ...string) error {
+	dirs, err := foldersOf(top, paths)
+	if err != nil {
+		return err
+	}
+	return syncAll(dirs)
+}
+
+// SyncDirsAndFile: SyncDirs of paths and, side by side with the folders,
+// the file at file synced: any failure of its is an error, as of a text's
+// own sync (closeStaged), also its absence and a filesystem that can't.
+func SyncDirsAndFile(top, file string, paths ...string) error {
+	dirs, err := foldersOf(top, paths)
+	if err != nil {
+		return err
+	}
+	errs := make([]error, len(dirs)+1)
+	sideBySide(len(errs), func(i int) {
+		if i == len(dirs) {
+			errs[i] = syncStrictly(file)
+		} else {
+			errs[i] = syncPath(dirs[i])
+		}
+	})
+	return errors.Join(errs...)
+}
+
+// foldersOf: the folders SyncDirs syncs for paths under top.
+func foldersOf(top string, paths []string) ([]string, error) {
 	top = filepath.Clean(top)
 	rels := make([]string, 0, len(paths))
 	for _, p := range paths {
 		rel, err := filepath.Rel(top, filepath.Clean(p))
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("atomicfile: %s is not under %s: no folder of it synced", p, top)
+			return nil, fmt.Errorf("atomicfile: %s is not under %s: no folder of it synced", p, top)
 		}
 		rels = append(rels, rel)
 	}
@@ -45,7 +74,7 @@ func SyncDirs(top string, paths ...string) error {
 	for _, rel := range rels {
 		dir, err := deepestFolder(top, rel)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for ; !done[dir]; dir = filepath.Dir(dir) {
 			done[dir] = true
@@ -55,7 +84,7 @@ func SyncDirs(top string, paths ...string) error {
 			}
 		}
 	}
-	return syncAll(dirs)
+	return dirs, nil
 }
 
 // SyncFiles: the files at paths under top, written without a sync (Write),
@@ -155,6 +184,15 @@ func deepestFolder(top, rel string) (string, error) {
 // syncPath: the sync of one folder or file (SyncDirs and those beside it);
 // nil where the filesystem can't sync it.
 func syncPath(path string) error {
+	err := syncStrictly(path)
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+		return nil
+	}
+	return err
+}
+
+// syncStrictly: the sync of one folder or file, any failure an error.
+func syncStrictly(path string) error {
 	d, err := os.Open(path)
 	if err != nil {
 		return err
@@ -162,9 +200,6 @@ func syncPath(path string) error {
 	err = SyncFile(d)
 	if cerr := d.Close(); err == nil {
 		err = cerr
-	}
-	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
-		return nil
 	}
 	return err
 }

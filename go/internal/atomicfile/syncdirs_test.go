@@ -417,3 +417,65 @@ func TestSideBySideRunsNoMoreThanItsLimitAtOnce(t *testing.T) {
 		t.Errorf("%d ran at once, want up to %d", most, stagers)
 	}
 }
+
+// SyncDirsAndFile syncs the folders SyncDirs does and the file, side by
+// side: a sync that waits for all of them to begin ends.
+func TestSyncDirsAndFileSyncsTheFileBesideTheFolders(t *testing.T) {
+	top := t.TempDir()
+	file := filepath.Join(top, "note")
+	if err := errors.Join(os.Mkdir(filepath.Join(top, "a"), 0o755), os.WriteFile(file, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	was := SyncFile
+	t.Cleanup(func() { SyncFile = was })
+	var mu sync.Mutex
+	var begun []string
+	all := make(chan struct{})
+	SyncFile = func(f *os.File) error {
+		mu.Lock()
+		if begun = append(begun, f.Name()); len(begun) == 3 {
+			close(all)
+		}
+		mu.Unlock()
+		select {
+		case <-all:
+			return nil
+		case <-time.After(10 * time.Second):
+			return errors.New("not all began beside it")
+		}
+	}
+	if err := SyncDirsAndFile(top, file, filepath.Join(top, "a", "f.md")); err != nil || !syncDirsSame(begun, []string{top, filepath.Join(top, "a"), file}) {
+		t.Errorf("%v, synced %q", err, begun)
+	}
+}
+
+// Any failure of the file's is an error, also its absence and a filesystem
+// that can't sync it, which fails no folder; a folder's is as SyncDirs'.
+func TestSyncDirsAndFileFailsOnAnyFailureOfTheFile(t *testing.T) {
+	top := t.TempDir()
+	file := filepath.Join(top, "note")
+	if err := SyncDirsAndFile(top, file, top); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no file: %v", err)
+	}
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		at   string
+		fail error
+		want bool
+	}{{"note", syscall.EINVAL, true}, {"note", syscall.EIO, true}, {".", syscall.EINVAL, false}, {".", syscall.EIO, true}} {
+		syncDirsSeen(t, top, func(rel string) error {
+			if rel == c.at {
+				return &os.PathError{Op: "sync", Err: c.fail}
+			}
+			return nil
+		})
+		if err := SyncDirsAndFile(top, file, top); errors.Is(err, c.fail) != c.want || (err != nil) != c.want {
+			t.Errorf("%v at %s: %v", c.fail, c.at, err)
+		}
+	}
+	if err := SyncDirsAndFile(top, file, filepath.Dir(top)); err == nil {
+		t.Error("a path outside the top: no error")
+	}
+}

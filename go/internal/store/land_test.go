@@ -154,7 +154,7 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	}
 	fail, synced, steps = false, nil, nil
 	if sha, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || sha == "" ||
-		!slices.Equal(before, []string{"main", "main/d", "main/d/e"}) {
+		!slices.Equal(before, []string{"main", "main/.git", "main/.git/zonewiki-saved", "main/d", "main/d/e"}) { // the saved note beside the folders
 		t.Errorf("Land: %q, %v, synced before git %q", sha, err, before)
 	}
 }

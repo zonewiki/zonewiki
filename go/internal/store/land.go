@@ -85,8 +85,7 @@ const landBusyTries = 3
 // With Writes the git store places them first (gitstore.Land: all or
 // none, an Expect that doesn't hold refusing them), and the sync, the
 // commit and the hook run under CommitMu; with Paths the files are on
-// disk, and the sync and the steps sync and commit run before it, as they
-// did before Land took the writes; Paths beside Writes go into the
+// disk, and the rest is the same; Paths beside Writes go into the
 // writes' commit, under CommitMu, and are never taken back. A Writes failure after they are placed
 // is storage.ErrNotCommitted (pagefiles.WrittenAnyway); one before says
 // nothing was written (storage's Lander).

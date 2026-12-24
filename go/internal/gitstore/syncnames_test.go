@@ -67,7 +67,8 @@ func syncNamesGit(t *testing.T, st *Store, args ...string) string {
 // folder of each new object, then, after all of them, the branch's folder
 // and those above it, up to .git: also a branch with slashes in its name,
 // one whose refs git packed (its folder made anew), and a detached HEAD,
-// which .git itself holds. Not synced, nothing in .git is.
+// which .git itself holds. Before the commit only the saved note is synced
+// (its own tests say how). Not synced, nothing in .git is.
 func TestGitstoreLandSyncsTheCommitsNames(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -86,10 +87,13 @@ func TestGitstoreLandSyncsTheCommitsNames(t *testing.T) {
 				syncNamesGit(t, st, args...)
 			}
 			st.opts.Sync = c.refs != nil
+			if _, err := syncNamesLand(st, "# The note made\n"); err != nil {
+				t.Fatal(err)
+			}
 			before, _ := bulkPackObjects(t, st)
 			head := syncNamesGit(t, st, "rev-parse", "HEAD")
-			seen := syncNamesSeen(t, st, func(string) error {
-				if r := st.opts.Git.RunGit("rev-parse", "HEAD"); strings.TrimSpace(r.Stdout) == head {
+			seen := syncNamesSeen(t, st, func(rel string) error {
+				if r := st.opts.Git.RunGit("rev-parse", "HEAD"); strings.TrimSpace(r.Stdout) == head && rel != savedNoteName {
 					return errors.New("synced before the commit")
 				}
 				return nil
@@ -105,6 +109,7 @@ func TestGitstoreLandSyncsTheCommitsNames(t *testing.T) {
 				}
 				return
 			}
+			got = slices.DeleteFunc(got, func(rel string) bool { return rel == savedNoteName })
 			split := slices.IndexFunc(got, func(rel string) bool { return rel == "." || strings.HasPrefix(rel, "refs") })
 			if split < 0 {
 				t.Fatalf("no folder of the branch synced: %q", got)
