@@ -86,12 +86,13 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 	if err != nil {
 		return nil, err
 	}
-	splits, asks := changesSplits(past, entries, of)
+	unsaid := cn.ListsUnsaid(user, of.Sharing)
+	splits, asks := changesSplits(past, entries, of, unsaid)
 	rn := cn.renamesOf(asks)
 	for i := range entries {
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
-		e.Msg = cn.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+		e.Msg = cn.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn, unsaid)
 	}
 	return entries, nil
 }
@@ -114,8 +115,9 @@ func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, p
 }
 
 // changesSplits: each listed commit's files split by what the reader of
-// past sees, and the commits whose renames are asked (history.AsksRenames).
-func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf) ([]history.CommitSplit, []storage.VersionAt) {
+// past sees, and the commits whose renames are asked (history.AsksRenames,
+// and those whose message isn't told: unsaid, ListsUnsaid).
+func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf, unsaid func(text string) bool) ([]history.CommitSplit, []storage.VersionAt) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []storage.VersionAt
 	for i, e := range entries {
@@ -131,7 +133,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() {
+		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid(e.Msg) {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -200,7 +202,7 @@ func (cn *Content) changesKept(past *access.PastSeer, of history.ChangesOf, show
 }
 
 // renamesOf: renames of the commits shas (those partSaid asks of:
-// history.AsksRenames).
+// changesSplits).
 func (cn *Content) renamesOf(vs []storage.VersionAt) *pages.Renames {
 	return &pages.Renames{Cn: cn.Pages, Versions: vs}
 }

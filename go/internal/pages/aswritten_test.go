@@ -216,7 +216,7 @@ func TestAHandMadeCommitOfUnknownFilesIsNotAsWritten(t *testing.T) {
 	for unknown, source := range map[bool]string{false: asWrittenSource, true: ""} {
 		m := history.CommitMark{Source: asWrittenSource}
 		split := history.CommitSplit{Seen: []history.FileChange{{Path: "main/a.md", Kind: 'A'}}, Unknown: unknown, AsWritten: true}
-		got := cn.CommitSaid(bob, cn.ShownAt(cn.PastSeer(bob), false), row.Sha, asWrittenSubject, &m, split, nil, &Renames{})
+		got := cn.CommitSaid(bob, cn.ShownAt(cn.PastSeer(bob), false), row.Sha, asWrittenSubject, &m, split, nil, &Renames{}, cn.ListsUnsaid(bob, false))
 		if (got == asWrittenSubject) == unknown || m.Source != source {
 			t.Errorf("files unknown %v: bob reads %q from %q", unknown, got, m.Source)
 		}

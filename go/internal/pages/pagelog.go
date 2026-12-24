@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -161,10 +162,13 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // other side; anyone else the part's own words, of their side alone (as
 // written, or partSaid's "Moved “a” out of this space", "Moved in from
 // another space").
+// In sharing mode a message or source that names a list hidden there
+// (unsaid: ListsUnsaid) isn't told: a list's own commit reads "A list
+// changed", any other Zonewiki's words, the source "a private page".
 // What decides an undo of the commit (its mark's Move, Step and
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
-func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
+func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames, unsaid func(text string) bool) string {
 	if split.AsWritten && !split.Told() {
 		return msg
 	}
@@ -175,15 +179,24 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	mv := pg.movePartOf(shown, v, *m)
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
-	if !split.Told() && (!ownWords || len(across) == 0) {
-		m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
-		return pg.HideCommitNames(user, v, msg, unlisted, seen...)
+	if !split.Told() {
+		if m.Source = pg.HideSourceNames(user, v, m.Source, seen...); unsaid(m.Source) {
+			m.Source = place.HiddenAs(m.Source)
+		}
+		if !ownWords || len(across) == 0 {
+			said := pg.HideCommitNames(user, v, msg, unlisted, seen...)
+			switch {
+			case !unsaid(said):
+				return said
+			case commitwords.SaysList(msg):
+				return access.MsgListChangedHidden.With().String()
+			}
+		}
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
 		*m = untold(*m)
-	} else { // sees all of it, and where it went or came from
-		m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
+	} else if !unsaid(msg) { // sees all of it, and where it went or came from
 		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)
@@ -559,18 +572,18 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
 	for i, v := range seen[:hidden] {
 		written := AsWritten(past, sharing, v.Sha.Store, v.Author, v.Email)
-		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written); splits[i].AsksRenames() && v.renames != nil {
-			rn.got[v.Sha] = v.renames
-		}
+		splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written)
+		rn.got[v.Sha] = v.renames
 	}
 	out := make([]history.GitEntry, len(seen))
+	unsaid := pg.ListsUnsaid(user, sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
 		if i >= hidden {
 			e.Msg, e.MovedFrom = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), ""
 			e.CommitMark = untold(e.CommitMark)
 		} else {
-			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn, unsaid)
 		}
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name

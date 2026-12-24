@@ -98,3 +98,18 @@ func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 		}
 	}
 }
+
+// SaysList: each wording that names a list, with a summary after it too;
+// no other, whatever it holds.
+func TestSaysListOfAListsWordings(t *testing.T) {
+	for _, subject := range []string{ListCreated.Say("a"), ListRenamed.Say("a", "b"), ListSettingsChanged.Say("a") + ": why", ListMovedTo.Say("a", "dev"), GeneralFilled.Say("general")} {
+		if !SaysList(subject) {
+			t.Errorf("%q isn't a list's", subject)
+		}
+	}
+	for _, subject := range []string{PageUpdated.Say("main/a") + ": for #a", TagRenamed.Say("a", "b"), ChangeUndone.Say("1234567", ListCreated.Say("a")), TaskUpdated.Say(), PinsReordered.Say()} {
+		if SaysList(subject) {
+			t.Errorf("%q is a list's", subject)
+		}
+	}
+}

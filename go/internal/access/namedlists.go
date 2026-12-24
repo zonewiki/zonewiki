@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -144,6 +145,57 @@ func mayNameList(msg string) bool {
 		}
 	}
 	return false
+}
+
+// ListsUnsaid: whether a text names a list (listNamings) that sharing mode
+// doesn't let user's screen name, by the registries as they are now, read
+// once: any but one user sees and none of whose name they see is set to
+// Hide when sharing. A name no list has now (renamed or deleted since) is
+// unsaid, and so is every list while a registry can't be read. Out of
+// sharing mode none is.
+func (ac *Access) ListsUnsaid(user Asker, sharing bool) func(text string) bool {
+	if !sharing {
+		return func(string) bool { return false }
+	}
+	shown := map[string]bool{}
+	for _, owner := range ac.TaskFiles.Owners(user) {
+		reg, err := ac.TaskFiles.ReadListsStrict(owner)
+		if err != nil {
+			return mayNameList
+		}
+		for _, l := range reg.Lists {
+			name := strings.ToLower(l.Name)
+			was, known := shown[name]
+			shown[name] = (was || !known) && !tasksyntax.IsTrue(l.Settings["noshare"]) && ac.SeesTasksAt(user, ac.OwnerPlace(owner))
+		}
+	}
+	return func(text string) bool {
+		return slices.ContainsFunc(listTexts(text), func(text string) bool {
+			return slices.ContainsFunc(listNamings(text), func(rest string) bool {
+				// The whole word: a name may hold what ends one elsewhere
+				// (listLetter), "hr.layoffs" beside a list "hr".
+				word := rest
+				if end := strings.IndexFunc(rest, unicode.IsSpace); end >= 0 {
+					word = rest[:end]
+				}
+				// A name may end as a sentence does ("q4?"): the word may mean
+				// a list called as it is or as any cut of its closing marks,
+				// and none of these may hide.
+				said := word == ""
+				for cut := word; cut != ""; cut = cut[:len(cut)-1] {
+					is, known := shown[cut]
+					if known && !is {
+						return true
+					}
+					said = said || known
+					if !strings.ContainsRune(".,:;!?)]\"'", rune(cut[len(cut)-1])) {
+						break
+					}
+				}
+				return !said
+			})
+		})
+	}
 }
 
 // cutEscapeRE: what a cut leaves of an escape at a text's end ("caf%C3%A",
