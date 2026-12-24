@@ -275,13 +275,14 @@ func TestNoFilterOrCountTellsNewsInSharingMode(t *testing.T) {
 		{"/api/tasks/due-count", "[] 0 0 2 2 []", "[] 0 0 0 0 []"},
 		{"/api/tasks/due-count?places=1", "[] 0 0 2 2 []", "[] 0 0 0 0 []"},
 	} {
-		if got := said(nw.ask("alice", "GET", c.target, "")); got != c.want {
-			t.Errorf("%s: %s, want %s", c.target, got, c.want)
-		}
+		// In sharing mode first: what is kept of it is the same for both.
 		r := withUser(httptest.NewRequest("GET", c.target, nil), "alice")
 		r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
 		if got := said(nw.answer(r)); got != c.sharing {
 			t.Errorf("%s in sharing mode: %s, want %s", c.target, got, c.sharing)
+		}
+		if got := said(nw.ask("alice", "GET", c.target, "")); got != c.want {
+			t.Errorf("%s: %s, want %s", c.target, got, c.want)
 		}
 	}
 	// The tasks a page brings along, for Updates' scope written in an embed.
