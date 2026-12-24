@@ -1,11 +1,14 @@
 package pages
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // The version that made a page reads Created in its history, though the
@@ -33,10 +36,22 @@ func TestAPagesFirstVersionReadsCreatedOnEveryStore(t *testing.T) {
 		if _, _, err := cn.RenamePageOp(ph, alice, "main/shed", "main/hut", "", ""); err != nil {
 			t.Fatal(err)
 		}
+		// Moved by hand in a commit with an edit's words: it made no page.
+		save("main/sty", "# Sty\n", true)
+		if text, msg := "# Sty\n", "Update main/pen"; storetest.KeptWhole() {
+			storeLandByHand(t, cn, "alice", msg, []storage.Write{{Rel: "main/pen.md", From: "main/sty.md"}})
+		} else {
+			storeByHand(t, cn, "main/sty.md", nil)
+			storeByHand(t, cn, "main/pen.md", &text)
+			if err := cn.GitCommit("alice", msg, filepath.Join(cn.Cfg.Data, "main/sty.md"), filepath.Join(cn.Cfg.Data, "main/pen.md")); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for slug, want := range map[string][]string{
 			"main/hut":  {"Renamed from “main/shed”", "Edited", "Created"},
 			"main/barn": {"Created"},
 			"main/left": {"Created"},
+			"main/pen":  {"Edited", "Created"},
 		} {
 			log := must(cn.PageLog(alice, false, cn.PagePathKey(slug)))
 			var got []string
