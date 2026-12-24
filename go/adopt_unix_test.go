@@ -181,12 +181,12 @@ func TestAdoptRefusesANewerFormat(t *testing.T) {
 // ("another adopt runs", exit 3), and run once it is free.
 func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	unlock, err := store.LockFile(adopt.LockPath(dir))
+	unlock, err := store.LockFile(store.AdoptLockPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
-		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt or a format runs") {
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt, a format or a start runs") {
 			t.Errorf("adopt %q while another runs: %d %q", args, code, errs)
 		}
 	}
@@ -281,7 +281,7 @@ func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
 			if code != 3 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "refused" || len(s.Refused) != 1 || s.Refused[0].Word != "format" {
 				t.Errorf("adopt --status --json: %d %q, want the refused summary", code, out)
 			}
-			if _, err := os.Lstat(adopt.LockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+			if _, err := os.Lstat(store.AdoptLockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("adopt's lock is there (%v), want none made", err)
 			}
 		})
@@ -292,7 +292,7 @@ func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
 // for another adopt's lock write the refused summary, its word running.
 func TestAdoptLockRefusedJSON(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	unlock, err := store.LockFile(adopt.LockPath(dir))
+	unlock, err := store.LockFile(store.AdoptLockPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestAdoptLockRefusedJSON(t *testing.T) {
 // with the word running, never runs unlocked.
 func TestAdoptLockUnhadRefuses(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	if err := os.Mkdir(adopt.LockPath(dir), 0o700); err != nil {
+	if err := os.Mkdir(store.AdoptLockPath(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {

@@ -217,16 +217,16 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	return r.stageMain(wk)
 }
 
-// lock: adopt's lock (adopt.LockPath, check F1) taken, not waited for,
+// lock: adopt's lock (store.AdoptLockPath, check F1) taken, not waited for,
 // held from A0's journal row to the run's end, --status and --abort too: one adopt at
 // a time, and only its holder writes the journal; where another holds it or it
 // can't be had, the running refusal (never a run unlocked).
 func (r *adoptRun) lock() (unlock func(), err error) {
-	path := adopt.LockPath(r.data)
+	path := store.AdoptLockPath(r.data)
 	unlock, err = store.LockFileNow(path)
 	switch {
 	case errors.Is(err, store.ErrLockTaken):
-		r.refuse("running", "another adopt or a format runs (it holds %s): let it end, then run this one again", path)
+		r.refuse("running", "another adopt, a format or a start runs (it holds %s): let it end, then run this one again", path)
 	case err != nil:
 		r.refuse("running", "adopt's lock %s can't be had (%v): adopt never runs without it", path, err)
 	}

@@ -93,9 +93,10 @@ def adopt_marker_script(marks, name):
 
 def test_dry_run_runs_no_folder_config(tmp_path):
     """The folder's hooks (in .git/hooks, which A1 doesn't read) never run
-    in a dry run that passes; a config naming a hooks folder, an
-    fsmonitor, a filter and an include, each writing a marker, is refused
-    (exit 3) and runs nothing either."""
+    in a dry run that passes; with a config naming a hooks folder, an
+    fsmonitor, a filter and an include, each writing a marker, it passes
+    too and runs nothing. That config names an extension no git knows, so
+    a git that reads it at all fails."""
     marks = tmp_path / "marks"
     marks.mkdir()
     wiki, dev = adopt_wiki(tmp_path, {"page.md": "# A page\n"})
@@ -113,12 +114,11 @@ def test_dry_run_runs_no_folder_config(tmp_path):
     include = tmp_path / "included"
     include.write_text(f"[core]\n\tfsmonitor = {script}\n")
     with open(dev / ".git" / "config", "a") as config:
-        config.write(f"[core]\n\tfsmonitor = {script}\n\thooksPath = {hooks}\n[filter \"x\"]\n\tclean = {script}\n\tsmudge = {script}\n"
+        config.write(f"[extensions]\n\tzonewikiNever = true\n[core]\n\trepositoryformatversion = 1\n\tfsmonitor = {script}\n\thooksPath = {hooks}\n[filter \"x\"]\n\tclean = {script}\n\tsmudge = {script}\n"
                      f"[include]\n\tpath = {include}\n")
     (dev / ".gitattributes").write_text("*.md filter=x\n")
     code, out, err = adopt_cmd(wiki, "dev", "+alice:owns", "--dry-run")
-    assert code == 3, (out, err)
-    assert "refused: config:" in err
+    assert code == 0, (out, err)
     assert not list(marks.iterdir())
     assert not (wiki / ".zone" / "adopt.json").exists()
 

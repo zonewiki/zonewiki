@@ -25,7 +25,6 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-	"zonewiki/internal/adopt"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -219,13 +218,13 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	return r.stageMain(wk)
 }
 
-// adoptExcluded: adopt's lock (adopt.LockPath) taken, not waited for,
+// adoptExcluded: adopt's lock (store.AdoptLockPath) taken, not waited for,
 // and held to the run's end, so that no adopt stages while a format
 // runs, nor a format runs while an adopt holds it (a stage open); where
 // it is held or can't be had, the running refusal. What it returns
 // frees it.
 func (r *formatRun) adoptExcluded() (unlock func()) {
-	path := adopt.LockPath(r.data)
+	path := store.AdoptLockPath(r.data)
 	unlock, err := store.LockFileNow(path)
 	switch {
 	case errors.Is(err, store.ErrLockTaken):

@@ -1,6 +1,6 @@
 // The start's stores (design-6e section 2, S4's root and S5–S7): a .git
 // at the root of a wiki kept in a repository per space refused
-// (RootRepoError), the first writes a stop cut off finished or
+// (RootRepoError), the first writes and adopts a stop cut off finished or
 // cleared (finishTemps), a new wiki's format file written and its main store made
 // (mainstate.go says from what), and each root entry no store's said in the log (StartFolder).
 
@@ -26,6 +26,12 @@ import (
 // a store is made in on its first write (storeMadeIn), finished or
 // cleared at a start (finishTemps).
 const storeTempPrefix = "store-"
+
+// adoptTempPrefix: the same of the temp folders zonewiki space adopt
+// stages in, laid out as a first write's (storeTempRepo, storeTempLine).
+// Only the holder of adopt's lock (AdoptLockPath) touches one: an adopt
+// runs beside a server, so a start may find one in use.
+const adoptTempPrefix = "adopt-"
 
 // mainStore: the main space's store key in a store per space.
 const mainStore = storage.StoreKey(place.MainSpaceName)
@@ -295,57 +301,105 @@ func storeTempsThere(tmp string) (bool, error) {
 	return true, nil
 }
 
-// finishTemps: each first write a stop cut off (its temp folder in
-// .zone/tmp: storeTempPrefix) finished or cleared (finishTemp), at the
-// start, under the folder's lock and the settings lock shared, before
-// anything judges a store as lost; nothing else there is touched, and
-// where there is none no lock is taken and no list read. An error where
-// .zone/tmp isn't a folder (a symlink isn't followed) or can't be listed,
-// or the list can't be read: which temp folder is on it can't be told.
+// finishTemps: each first write a stop cut off (storeTempPrefix) finished
+// or cleared (finishTempsOf), at the start, under the folder's lock,
+// before anything judges a store as lost; then each adopt a stop cut off
+// (FinishAdopts), where there is one and adopt's lock is free. Where
+// another holds it, an adopt runs and looks after them; where it can't be
+// had, whether one runs can't be told: left either way, said in the log.
 func (st *Store) finishTemps() error {
-	root := st.StatePath("tmp")
-	if there, err := storeTempsThere(root); !there {
+	if err := st.finishTempsOf(storeTempPrefix); err != nil {
 		return err
 	}
-	es, err := os.ReadDir(root)
-	if err != nil {
-		return fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
+	tmps, err := st.tempFolders(adoptTempPrefix)
+	if err != nil || len(tmps) == 0 {
+		return err
 	}
-	es = slices.DeleteFunc(es, func(e fs.DirEntry) bool { return !e.IsDir() || !strings.HasPrefix(e.Name(), storeTempPrefix) })
-	if len(es) == 0 {
+	unlock, err := LockFileNow(AdoptLockPath(st.Cfg.Data))
+	switch {
+	case errors.Is(err, ErrLockTaken):
+		oplog.Logf("left %s: a zonewiki space adopt is running and looks after it", strings.Join(tmps, ", "))
 		return nil
+	case err != nil:
+		oplog.Logf("left %s, of zonewiki space adopt: whether one is running can't be told, as its lock can't be had (%v). "+
+			"Mend that and start again", strings.Join(tmps, ", "), err)
+		return nil
+	}
+	defer unlock()
+	return st.FinishAdopts()
+}
+
+// FinishAdopts: each adopt a stop cut off (adoptTempPrefix) finished or
+// cleared (finishTempsOf), never a first write's temp folder, which a
+// running server may be using. The caller holds adopt's lock
+// (AdoptLockPath), not the settings lock, and knows the folder for a wiki
+// this Zonewiki serves (the start, or the command once it checked that).
+func (st *Store) FinishAdopts() error { return st.finishTempsOf(adoptTempPrefix) }
+
+// finishTempsOf: each temp folder in .zone/tmp whose name begins with
+// prefix finished or cleared (finishTemp) under the settings lock shared;
+// where there is none no lock is taken and no list read. The folders and
+// the list are read once the lock is held: an adopt may have listed its
+// key, and been killed, just before. An error where the folders can't be
+// listed (tempFolders), or the list can't be read: which of them is on it
+// can't be told.
+func (st *Store) finishTempsOf(prefix string) error {
+	if tmps, err := st.tempFolders(prefix); err != nil || len(tmps) == 0 {
+		return err
 	}
 	unlock, err := st.ShareSettings()
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	tmps, err := st.tempFolders(prefix)
+	if err != nil {
+		return err
+	}
 	list, err := readReposList(st.Cfg.Data)
 	if err != nil {
 		return err
 	}
-	for _, e := range es {
-		if err := st.finishTemp(list, filepath.Join(root, e.Name())); err != nil {
+	for _, tmp := range tmps {
+		if err := st.finishTemp(list, tmp); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// finishTemp: the first write whose temp folder is tmp finished where its
-// line is on list, the first commit included, and its repository not yet
-// renamed out (finishListed), then tmp removed. One that can't be read,
+// tempFolders: the folders in .zone/tmp whose name begins with prefix. An
+// error where .zone/tmp isn't a folder (a symlink isn't followed) or
+// can't be listed.
+func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
+	root := st.StatePath("tmp")
+	if there, err := storeTempsThere(root); !there {
+		return nil, err
+	}
+	es, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
+	}
+	for _, e := range es {
+		if e.IsDir() && strings.HasPrefix(e.Name(), prefix) {
+			tmps = append(tmps, filepath.Join(root, e.Name()))
+		}
+	}
+	return tmps, nil
+}
+
+// finishTemp: the first write or adopt whose temp folder is tmp finished
+// where its line is on list, the first commit included, and its repository
+// not yet renamed out (finishListed), then tmp removed. One that can't be read,
 // finished or removed is left and logged; only main/'s stops the start,
 // which would else call main/ lost: one that says so, or one that can't be
-// read while main/ isn't there (on the git store, which has a main/).
+// read and may be (mayBeMains).
 func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	m, whole, err := readStoreTemp(tmp)
-	if err != nil && m.Key == "" && openStore == nil {
-		if _, merr := os.Lstat(keyDir(st.Cfg.Data, mainStore)); errors.Is(merr, fs.ErrNotExist) {
-			return fmt.Errorf("%s can't be read (%v), and main/ isn't there: this may be the main space's folder, which a stop "+
-				"cut off as it was made. Make it readable, or move it out of %s/tmp, and start again",
-				tmp, err, people.StateDirName)
-		}
+	if err != nil && m.Key == "" && st.mayBeMains(tmp) {
+		return fmt.Errorf("%s can't be read (%v), and main/ isn't there: this may be the main space's folder, which a stop "+
+			"cut off as it was made. Make it readable, or move it out of %s/tmp, and start again",
+			tmp, err, people.StateDirName)
 	}
 	did, of := "", "a store"
 	if m.Key != "" {
@@ -375,6 +429,17 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 		oplog.Logf("left %s, of %s a stop cut off as it was made: %v. Mend that and start again", tmp, of, err)
 	}
 	return nil
+}
+
+// mayBeMains: whether the temp folder tmp, which can't be read, may be
+// main/'s: main/ isn't there (on the git store, which has one), and tmp is
+// no adopt's, which is never main/'s.
+func (st *Store) mayBeMains(tmp string) bool {
+	if openStore != nil || strings.HasPrefix(filepath.Base(tmp), adoptTempPrefix) {
+		return false
+	}
+	_, err := os.Lstat(keyDir(st.Cfg.Data, mainStore))
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // readStoreTemp: the line the temp folder tmp holds (markStoreTemp), the
@@ -463,7 +528,11 @@ func (st *Store) finishMove(m RepoMade, tmp, dir string) (did string, err error)
 	case placed:
 		return fmt.Sprintf("put in place at %s, but the sync to disk failed (%v): check the disk", dir, err), nil
 	}
-	return fmt.Sprintf("it couldn't be put in place (%v), so its line is off the list and Zonewiki makes it anew", err), nil
+	again := "Zonewiki makes it anew"
+	if m.How == RepoByAdopt {
+		again = "run zonewiki space adopt again"
+	}
+	return fmt.Sprintf("it couldn't be put in place (%v), so its line is off the list: %s", err, again), nil
 }
 
 // logNoOnes: each entry at the root of a wiki kept in a repository per

@@ -61,6 +61,8 @@ var storeForDoors = []string{
 	// reads where a maker of a space asks for a key cut off in its switch
 	// (Store.AdoptSwitchKey): words, no Store.
 	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
+	// Where the lock is that an adopt, a format and the start take (LockFileNow).
+	"AdoptLockPath",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

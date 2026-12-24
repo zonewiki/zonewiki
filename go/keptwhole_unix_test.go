@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/adopt"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -42,7 +41,7 @@ func TestFormatAndAdoptAreTheGitStoresOnSQLiteToo(t *testing.T) {
 			t.Errorf("%s in a store of its own: %d %q, want store refused alone", which, code, said)
 		}
 	}
-	if _, err := os.Lstat(adopt.LockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(store.AdoptLockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("adopt's lock is there (%v), want none made", err)
 	}
 	store.UseStore(nil)

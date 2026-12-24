@@ -59,16 +59,8 @@ type Journal struct {
 	Version int      `json:"version"`
 }
 
-// lockName: adopt's lock in .zone.
-const lockName = "adopt.lock"
-
 // JournalPath: the journal of the wiki whose folder is data.
 func JournalPath(data string) string { return stateFile(data, JournalName) }
-
-// LockPath: adopt's lock of the wiki whose folder is data, which the
-// command holds (store.LockFileNow) from its first check to its end, so
-// that one adopt runs at a time and only it writes the journal.
-func LockPath(data string) string { return stateFile(data, lockName) }
 
 // stageName: the folder in .zone of adopt's stages, one a number.
 const stageName = "adopt"

@@ -180,7 +180,7 @@ func TestAdoptDryRunTouchesNothing(t *testing.T) {
 	before := adoptReportSnapshot(t, dir)
 	adoptReportDry(t, getenv)
 	after := adoptReportSnapshot(t, dir)
-	lock := adopt.LockPath(dir)
+	lock := store.AdoptLockPath(dir)
 	if _, err := os.Lstat(lock); err == nil {
 		delete(after, lock)
 	}

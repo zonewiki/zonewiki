@@ -20,6 +20,12 @@ import (
 // AdoptJournalName: adopt's journal in .zone (adopt.JournalPath).
 const AdoptJournalName = "adopt.json"
 
+// AdoptLockPath: adopt's lock of the wiki whose folder is data, which the
+// command holds (LockFileNow) from its first check to its end, so that one
+// adopt runs at a time and only it writes the journal; the start takes it
+// to finish a cut-off one (finishTemps), a format to run beside none.
+func AdoptLockPath(data string) string { return filepath.Join(StateDirIn(data), "adopt.lock") }
+
 // The steps adopt's journal says (adopt.Journal's Step): its stage, the
 // folder untouched, and its switch, finished by a rerun.
 const (

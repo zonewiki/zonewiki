@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/adopt"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -161,6 +160,7 @@ func TestAdoptStageSameSha(t *testing.T) {
 // folder's head, by Zonewiki, its key in the trailer.
 func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
+	formatFrameWrite(t, dir, "dev/.git/config", "[core]\n\tbare = false\n[filter \"x\"]\n\tclean = false\n[remote \"origin\"]\n\turl = /nowhere\n")
 	var config, hooks, log string
 	at := func(step string) error {
 		if step == "staged" {
@@ -194,17 +194,15 @@ func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 
 // TestAdoptStageNeverRunsFolderConfig: the folder's hooks (.git/hooks
 // and a core.hooksPath), fsmonitor, a filter and an include, each
-// writing a marker: a stage (run past A1, whose config row would refuse
-// the folder's keys) leaves no marker. (The host's init.templateDir
-// can't be set here: gitrepo copies the environment when the package
-// starts. TestAdoptStageConfigOnlyZonewiki guards Init's --template=:
-// no hooks folder.) And no git opens the folder's repository at all: its
+// writing a marker: a dry run passes and leaves no marker. (The host's
+// init.templateDir can't be set here: gitrepo copies the environment when
+// the package starts. TestAdoptStageConfigOnlyZonewiki guards Init's
+// --template=: no hooks folder.) And no git opens the folder's repository at all: its
 // config names an extension no git knows, so any git that opens it
 // fails and the stage stops. A hook named by config
 // (hook.<name>.command) is 8a2's.
 func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	head, headErr := exec.Command("git", "-C", filepath.Join(dir, "dev"), "rev-parse", "HEAD").Output()
 	marks := t.TempDir()
 	hook := func(name string) string { return "#!/bin/sh\ntouch " + filepath.Join(marks, name) + "\n" }
 	host := t.TempDir()
@@ -233,23 +231,11 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	formatFrameWrite(t, dir, "dev/.git/config", "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
 		"\n\tfsmonitor = "+filepath.Join(host, "fsmonitor")+"\n[filter \"x\"]\n\tclean = "+filepath.Join(host, "clean")+"\n\tsmudge = "+filepath.Join(host, "clean")+
 		"\n[include]\n\tpath = extra.config\n[extensions]\n\tzonewikiNever = true\n")
-	var out, errs bytes.Buffer
-	r, _ := adoptOptions([]string{"dev", "--dry-run"}, &out, &errs)
-	r.started, r.data = time.Now(), getenv("ZONE_DATA")
-	found, refused := adopt.Check(r.data, filepath.Join(r.data, "dev"))
-	if !slices.ContainsFunc(refused, func(f reformat.Refusal) bool { return f.Word == "config" }) {
-		t.Fatalf("A1 doesn't refuse the folder's config: %v", refused)
-	}
-	if err := exec.Command("git", "-C", filepath.Join(r.data, "dev"), "rev-parse", "HEAD").Run(); err == nil {
+	if err := exec.Command("git", "-C", filepath.Join(dir, "dev"), "rev-parse", "HEAD").Run(); err == nil {
 		t.Fatal("git opens the folder's repository despite its unknown extension")
 	}
-	r.found, r.key = found, "dev"
-	r.found.Branch, r.found.Head = "main", strings.TrimSpace(string(head)) // what A1 found had it passed
-	if err := errors.Join(headErr, r.newJournal(nil)); err != nil {
-		t.Fatal(err)
-	}
-	if code := r.stageMain(wiki.NewWiki()); code != 0 {
-		t.Fatalf("stage: %d %s %s", code, out.String(), errs.String())
+	if code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != 0 {
+		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
 	if left, _ := os.ReadDir(marks); len(left) > 0 {
 		t.Errorf("the stage ran the folder's or the host's commands: %v", left)
@@ -428,7 +414,7 @@ func TestAdoptSignalBeforeSwitch(t *testing.T) {
 // step it runs, so an adopt then is refused.
 func TestAdoptAndFormatExcludeEachOther(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
-	unlock, err := store.LockFileNow(adopt.LockPath(dir))
+	unlock, err := store.LockFileNow(store.AdoptLockPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +426,7 @@ func TestAdoptAndFormatExcludeEachOther(t *testing.T) {
 	steps := 0
 	code, out, errs := formatStageRun(t, getenv, func(step string) error {
 		steps++
-		if _, err := store.LockFileNow(adopt.LockPath(dir)); !errors.Is(err, store.ErrLockTaken) {
+		if _, err := store.LockFileNow(store.AdoptLockPath(dir)); !errors.Is(err, store.ErrLockTaken) {
 			t.Errorf("at the format's %s adopt's lock: %v, want taken", step, err)
 		}
 		if code, _, errs := adoptFrameRun(getenv, "--status"); code != formatExitRefused {
