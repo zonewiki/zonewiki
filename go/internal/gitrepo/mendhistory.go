@@ -82,6 +82,7 @@ type historyMend struct {
 	id      string // the branch's, "" where its file is torn
 	torn    bool
 	written time.Time // the branch's file; zero where only packed-refs has it
+	loss    bool      // something is shown to be lost
 }
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
@@ -101,12 +102,29 @@ func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings [
 	}
 	state, said, err := m.mend()
 	if err != nil {
-		return HistoryCantTell, fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v): saves there may not be committed; "+
-			"torn objects, if any, are in %s; where git fsck shows that the newest commits are lost, this goes back to a whole one: git -C %s update-ref %s COMMIT",
-			r.Dir, err, m.path(tornFolder), r.Dir, cmp.Or(m.ref, "HEAD"))
+		return HistoryCantTell, m.cantTell(err)
 	}
 	return state, said
 }
+
+// cantTell: the log's words for err, and what helps.
+func (m *historyMend) cantTell(err error) string {
+	risk, move := "", ""
+	if m.loss {
+		risk = ": saves there may not be committed"
+	}
+	if _, id := HeadID(m.path()); m.ref != "" && id == "" { // git can't write over a torn one
+		if _, err := os.Lstat(m.path(m.ref)); err == nil {
+			move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
+		}
+	}
+	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; "+
+		"where git fsck shows that the newest commits are lost, this goes back to a whole one: stop Zonewiki and any git there, then %sgit -C %s update-ref %s COMMIT",
+		m.Dir, err, risk, m.path(tornFolder), move, quoted(m.Dir), quoted(cmp.Or(m.ref, "HEAD")))
+}
+
+// quoted: s as one word for a shell.
+func quoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // path: a path in the repository's .git.
 func (m *historyMend) path(names ...string) string {
@@ -125,13 +143,13 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	if m.check("HEAD").Code == 0 {
+	if m.check("HEAD").Code == 0 || m.newBranch() {
 		return m.mendIndexed(torn)
 	}
 	if err := m.readBranch(); err != nil {
 		return 0, "", err
 	}
-	to, err := m.wayBack()
+	to, given, err := m.wayBack()
 	if err != nil {
 		return 0, "", err
 	}
@@ -141,30 +159,21 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	if m.check("HEAD").Code == 0 { // another git was at work, and is done
 		return m.mendIndexed(torn)
 	}
-	said, err := m.goBack(to)
+	said, err := m.goBack(to, given)
 	if err != nil {
 		return 0, "", err
 	}
-	was := "of the commits given up"
 	index := m.path("index")
-	b, err := os.ReadFile(index)
-	switch {
-	case err == nil:
-		said += "; " + m.buildIndex(m.ctx, m.timeout, index, was, keepDamagedAs(index, was, b))
-	case errors.Is(err, fs.ErrNotExist):
-		said += "; " + m.buildIndex(m.ctx, m.timeout, index, "missing", "")
-	default:
-		said += fmt.Sprintf("; git's index was left as it is: %v", err)
-	}
-	if m.check("HEAD").Code != 0 {
-		said += "; git fsck still finds a fault there"
+	if _, err := os.Lstat(index); !errors.Is(err, fs.ErrNotExist) { // a missing one is MendIndex's
+		said += "; " + m.buildIndex(m.ctx, m.timeout, index, "of the commits given up")
 	}
 	return HistoryBack, said, nil
 }
 
 // mendIndexed: mend where HEAD is whole without torn: the index is built
 // anew where it names an object that is lost, also one an earlier run set
-// aside or whose commit it gave up. Any other fault of it is MendIndex's.
+// aside or whose commit it gave up. In its own bytes: git's check reads the
+// linked worktrees' too. Any other fault of it is MendIndex's.
 func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 	state, said := HistoryWhole, []string(nil)
 	if len(torn) > 0 {
@@ -175,14 +184,14 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	if len(lost) > 0 {
-		index, was := m.path("index"), "naming a file whose text is lost"
-		b, err := os.ReadFile(index)
-		if err != nil {
-			return 0, "", err
-		}
+	index := m.path("index")
+	b, err := os.ReadFile(index)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, "", err
+	}
+	if slices.ContainsFunc(lost, func(id string) bool { return bytes.Contains(b, rawID(id)) }) {
 		state = HistoryMended
-		said = append(said, m.buildIndex(m.ctx, m.timeout, index, was, keepDamagedAs(index, was, b)))
+		said = append(said, m.buildIndex(m.ctx, m.timeout, index, "naming a file whose text is lost"))
 	}
 	return state, strings.Join(said, "; "), nil
 }
@@ -236,7 +245,7 @@ func (m *historyMend) plainLayout() error {
 	}
 	m.ref = ref
 	for _, odd := range []string{"reftable", "objects/info/alternates", "info/grafts", "shallow",
-		"index.lock", ref + ".lock", "packed-refs.lock"} {
+		"index.lock", "HEAD.lock", ref + ".lock", "packed-refs.lock"} {
 		if _, err := os.Lstat(m.path(odd)); !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("there is a %s, or that can't be told", m.path(odd))
 		}
@@ -340,16 +349,7 @@ func (m *historyMend) setAside(torn []string) error {
 		return err
 	}
 	for _, id := range torn {
-		to := m.path(tornFolder, id)
-		for n := 1; ; n++ {
-			if _, err := os.Lstat(to); errors.Is(err, fs.ErrNotExist) {
-				break
-			} else if err != nil {
-				return err
-			}
-			to = m.path(tornFolder, fmt.Sprintf("%s.%d", id, n))
-		}
-		if err := os.Rename(m.path("objects", id[:2], id[2:]), to); err != nil {
+		if _, err := renameFree(m.path("objects", id[:2], id[2:]), m.path(tornFolder, id)); err != nil {
 			return err
 		}
 		if err := m.stop("moved"); err != nil {
@@ -359,21 +359,23 @@ func (m *historyMend) setAside(torn []string) error {
 	return m.stop("aside")
 }
 
+// rawID: an id as an index holds it.
+func rawID(id string) []byte {
+	raw, _ := hex.DecodeString(id) // fullIDRe's
+	return raw
+}
+
 // lost: those of ids that are in no loose file and in no pack's index; an
 // error where one of these can't be read or isn't whole.
 func (m *historyMend) lost(ids []string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	left := map[string][]byte{}
+	var left []string
 	for _, id := range ids {
-		raw, err := hex.DecodeString(id)
-		if err != nil {
-			return nil, err
-		}
 		switch _, err := os.Lstat(m.path("objects", id[:2], id[2:])); {
 		case errors.Is(err, fs.ErrNotExist):
-			left[id] = raw
+			left = append(left, id)
 		case err != nil:
 			return nil, err
 		}
@@ -382,14 +384,10 @@ func (m *historyMend) lost(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	lost := make([]string, 0, len(left))
-	for id, raw := range left {
+	return slices.DeleteFunc(left, func(id string) bool {
 		// By chance too, across two ids: then it isn't called lost.
-		if !slices.ContainsFunc(indexes, func(index []byte) bool { return bytes.Contains(index, raw) }) {
-			lost = append(lost, id)
-		}
-	}
-	return lost, nil
+		return slices.ContainsFunc(indexes, func(index []byte) bool { return bytes.Contains(index, rawID(id)) })
+	}), nil
 }
 
 // packIndexes: the bytes of every pack's index; an error where one of them
@@ -413,6 +411,9 @@ func (m *historyMend) packIndexes() ([][]byte, error) {
 	}
 	indexes := make([][]byte, 0, len(has))
 	for stem, files := range has {
+		if files == 1 && strings.HasPrefix(stem, ".tmp-") {
+			continue // a repack's that was cut off: it took nothing away yet
+		}
 		if files != 3 {
 			return nil, fmt.Errorf("the pack %s lacks its index, or an index its pack", stem)
 		}
@@ -462,6 +463,30 @@ func wholePackIndex(stem string) ([]byte, error) {
 	return nil, fmt.Errorf("the pack %s or its index isn't whole", stem)
 }
 
+// newBranch: whether the branch has no commit yet: no file, no log, and
+// nothing in packed-refs, on a HEAD written since the last landing.
+func (m *historyMend) newBranch() bool {
+	for _, rel := range []string{m.ref, "logs/" + m.ref} {
+		if _, err := os.Lstat(m.path(rel)); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	if _, err := os.ReadFile(m.path("packed-refs")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	_, id := HeadID(m.path())
+	return id == "" && (len(m.landings) == 0 || m.switched())
+}
+
+// switched: whether HEAD may name another branch than at the last landing,
+// whose line doesn't say which: only a switch writes HEAD, no commit does.
+func (m *historyMend) switched() bool {
+	st, err := os.Lstat(m.path("HEAD"))
+	return err != nil || st.ModTime().Unix() >= m.last().At
+}
+
+func (m *historyMend) last() SavedLanding { return m.landings[len(m.landings)-1] }
+
 // readBranch reads the branch: its id, or that its file is torn (empty or
 // zeros), and when that was written. An error where it is gone, which no
 // cut does, or holds anything else.
@@ -480,6 +505,7 @@ func (m *historyMend) readBranch() error {
 	if _, m.id = HeadID(m.path()); m.id != "" {
 		return nil
 	}
+	m.loss = true
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return fmt.Errorf("the branch can't be read: %w", err)
@@ -492,38 +518,37 @@ func (m *historyMend) readBranch() error {
 }
 
 // wayBack: the newest whole commit, a step (before) at a time from the
-// branch's id, or where its file is torn from what the last landing left.
-// An error where a step isn't known, or the commits given up lie more than
-// lostSpan apart: no cut's.
-func (m *historyMend) wayBack() (string, error) {
-	x, at, err := m.id, int64(0), error(nil)
+// branch's id, or where its file is torn from what the last landing left,
+// and the ids given up ("": not known). An error where a step isn't known,
+// or the commits given up lie more than lostSpan apart: no cut's.
+func (m *historyMend) wayBack() (to string, given []string, err error) {
+	to = m.id
 	var times []int64
 	if m.torn {
-		if x, at, err = m.lastLanding(); err != nil {
-			return "", err
+		if to, err = m.lastLanding(); err != nil {
+			return "", nil, err
 		}
-		if at != 0 {
-			times = append(times, at)
+		if last := m.last(); to != last.Made && (last.Made != "" || !last.Closed) {
+			given, times = append(given, last.Made), append(times, last.At)
 		}
 	}
-	seen := map[string]bool{}
 	for {
-		if seen[x] {
-			return "", errors.New("the saved note leads round in a circle")
+		if slices.Contains(given, to) {
+			return "", nil, errors.New("the saved note leads round in a circle")
 		}
-		checked := m.check(x)
+		checked := m.check(to)
 		if checked.Code == 0 {
-			return x, nil
+			return to, given, nil
 		}
-		to, at, err := m.before(x, checked)
+		parent, at, err := m.before(to, checked)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		if times = append(times, at); slices.Max(times)-slices.Min(times) > lostSpan {
-			return "", errors.New("the commits that would be given up lie more than 10 minutes apart")
+		given, times = append(given, to), append(times, at)
+		if slices.Max(times)-slices.Min(times) > lostSpan {
+			return "", nil, errors.New("the commits that would be given up lie more than 10 minutes apart")
 		}
-		seen[x] = true
-		x = to
+		to = parent
 	}
 }
 
@@ -538,6 +563,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 	if len(lost) == 0 {
 		return "", 0, fmt.Errorf("git fsck ended with code %d for %s, and no object is shown to be lost: %s", checked.Code, x, strings.TrimSpace(checked.Stderr))
 	}
+	m.loss = true
 	if !slices.Contains(lost, x) {
 		read := m.ask("cat-file", "-p", x)
 		parents, at := commitHeader(read.Stdout)
@@ -555,14 +581,15 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		}
 	}
 	if n := len(m.landings); n > 0 && x == m.id && !m.landings[n-1].Closed && m.landings[n-1].Head != x {
-		return m.lastLanding()
+		to, err := m.lastLanding()
+		return to, m.last().At, err
 	}
 	return "", 0, fmt.Errorf("the lost commit %s isn't Zonewiki's, or not known to be", x)
 }
 
 // lastLanding: where the last landing says the branch was, whose file is
-// torn or names a lost commit no line of the note does; and its time where
-// a commit of its is given up so, else 0. The file's time tells which:
+// torn or names a lost commit no line of the note does. The file's time
+// tells which:
 //   - a torn one written before the landing held what that found, its Head,
 //     however it ended: what was written since never reached the disk.
 //     (Head is Made's parent: a person's commit made in between, then,
@@ -571,48 +598,49 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 //     known;
 //   - else, or once a landing made none, someone else wrote it: an error.
 //
-// An error too where something shows someone else's commit (othersWork).
-func (m *historyMend) lastLanding() (to string, at int64, err error) {
+// An error too where HEAD may name another branch since (switched), or
+// something shows someone else's commit (othersWork).
+func (m *historyMend) lastLanding() (to string, err error) {
 	if len(m.landings) == 0 {
-		return "", 0, errors.New("the branch's last commit is lost, and there is no saved note")
+		return "", errors.New("the branch's last commit is lost, and there is no saved note")
 	}
-	last := m.landings[len(m.landings)-1]
-	none := last.Closed && last.Made == ""
-	written := m.written.Unix()
+	last, written := m.last(), m.written.Unix()
 	switch {
 	case m.written.IsZero():
-		return "", 0, errors.New("the branch has no file of its own, so when it was written isn't known")
+		return "", errors.New("the branch has no file of its own, so when it was written isn't known")
 	case written < last.At && m.torn:
 		to = last.Head
 	case written < last.At || written > last.At+landingTakes:
-		return "", 0, errors.New("the branch wasn't written by the last save")
-	case none:
-		return "", 0, errors.New("the branch was written after the last save, which made no commit")
+		return "", errors.New("the branch wasn't written by the last save")
+	case last.Closed && last.Made == "":
+		return "", errors.New("the branch was written after the last save, which made no commit")
 	default:
 		to = cmp.Or(last.Made, last.Head)
 	}
+	if m.switched() {
+		return "", errors.New("HEAD was written since the last save, so the branch may be another")
+	}
 	if to == "" {
-		return "", 0, errors.New("the last save doesn't say where the branch was")
+		return "", errors.New("the last save doesn't say where the branch was")
 	}
-	if !none && to != last.Made {
-		at = last.At
-	}
-	return to, at, m.othersWork(last, to)
+	return to, m.othersWork(last)
 }
 
 var logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(\t.*)?\n$`)
 
-// othersWork: an error where something shows a commit since to that isn't
-// the landing last's: a whole loose one on to, or on the landing's own, or
-// the branch's log. The landing's own is Made, or where how it ended isn't
-// known the one on to. A log that only ends earlier lost its end in the cut.
-func (m *historyMend) othersWork(last SavedLanding, to string) error {
-	on, own := m.children[to], last.Made
-	if !last.Closed && len(on) == 1 {
+// othersWork: an error where something shows a commit beside or after the
+// landing last's own: a whole loose one on its Head or on its own, or the
+// branch's log. Its own is Made, or where how it ended isn't known the one
+// on Head. A log that only ends earlier lost its end in the cut.
+func (m *historyMend) othersWork(last SavedLanding) error {
+	own := last.Made
+	if on := m.children[last.Head]; !last.Closed && len(on) == 1 {
 		own = on[0]
 	}
-	if slices.ContainsFunc(on, func(c string) bool { return c != own }) || len(m.children[own]) > 0 {
-		return fmt.Errorf("someone else's commit stands on %s", to)
+	for _, id := range slices.Concat(m.children[last.Head], m.children[own]) {
+		if id != own {
+			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
+		}
 	}
 	end, after, err := m.logEnd(last.Made)
 	if err != nil {
@@ -641,11 +669,11 @@ func (m *historyMend) logEnd(made string) (end string, after bool, err error) {
 	return end, after, nil
 }
 
-// goBack puts the branch at to, on disk before it returns: torn by a
+// goBack puts the branch at to, the commits given given up, on disk before it returns: torn by a
 // second cut its file would have this run's time, which lastLanding
 // refuses. The commit-graph, which may name a lost commit, goes first, so
 // that a stop between them leaves none.
-func (m *historyMend) goBack(to string) (said string, err error) {
+func (m *historyMend) goBack(to string, given []string) (said string, err error) {
 	if m.HasGraph() {
 		said = m.removeGraph()
 	}
@@ -672,9 +700,24 @@ func (m *historyMend) goBack(to string) (said string, err error) {
 	if err != nil {
 		return "", err
 	}
-	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit; the files are as they were%s", m.Dir, m.ref, was, to, said)
+	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were%s",
+		m.Dir, m.ref, was, to, m.gaveUp(given), said)
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
 		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
 	}
 	return said, m.stop("ref")
+}
+
+// gaveUp: the commits given up in words, and the branch's log where it
+// names them all.
+func (m *historyMend) gaveUp(given []string) string {
+	if len(given) == 0 {
+		return ""
+	}
+	file := m.path("logs", m.ref)
+	log, _ := os.ReadFile(file)
+	if slices.ContainsFunc(given, func(id string) bool { return id == "" || !bytes.Contains(log, []byte(id)) }) {
+		return fmt.Sprintf("; commits given up: at most %d", len(given))
+	}
+	return fmt.Sprintf("; commits given up: %d, named in %s", len(given), file)
 }

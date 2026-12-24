@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -51,14 +52,31 @@ func (h *mendHist) copied(t *testing.T) *mendHist {
 		t.Fatal(err)
 	}
 	c.wrote(c.now)
+	head, err := os.Stat(h.path("HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.headAt(head.ModTime().Unix())
 	return &c
+}
+
+// headAt: .git/HEAD last written at at.
+func (h *mendHist) headAt(at int64) {
+	h.t.Helper()
+	if err := os.Chtimes(h.path("HEAD"), time.Unix(at, 0), time.Unix(at, 0)); err != nil {
+		h.t.Fatal(err)
+	}
 }
 
 func (h *mendHist) git(args ...string) string {
 	h.t.Helper()
 	date := fmt.Sprintf("%d +0000", h.now)
-	return strings.TrimSpace(must(h.t, h.r, Call{Env: []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.org", "GIT_AUTHOR_DATE=" + date,
-		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.org", "GIT_COMMITTER_DATE=" + date}}, args...))
+	out := must(h.t, h.r, Call{Env: []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.org", "GIT_AUTHOR_DATE=" + date,
+		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.org", "GIT_COMMITTER_DATE=" + date}}, args...)
+	if st, err := os.Stat(h.path("HEAD")); err == nil && st.ModTime().Nanosecond() != 0 { // this git wrote it
+		h.headAt(h.now)
+	}
+	return strings.TrimSpace(out)
 }
 
 // person: git by hand, a step later.
@@ -76,7 +94,21 @@ func (h *mendHist) pack() {
 }
 
 func (h *mendHist) path(rel string) string { return filepath.Join(h.r.Dir, ".git", rel) }
-func (h *mendHist) ref() string            { return h.path("refs/heads/m") }
+
+// ref: the file of the branch HEAD names.
+func (h *mendHist) ref() string {
+	ref, _ := HeadID(h.path(""))
+	return h.path(ref)
+}
+
+func (h *mendHist) log() string { return h.path("logs/refs/heads/m") }
+
+// tear: the branch's file emptied, last written at at.
+func (h *mendHist) tear(at int64) {
+	h.t.Helper()
+	mendIndexWrite(h.t, h.ref(), nil)
+	h.wrote(at)
+}
 
 // wrote: the branch's file last written at at.
 func (h *mendHist) wrote(at int64) {
@@ -217,11 +249,12 @@ func (h *mendHist) kept() string {
 		fmt.Fprintln(&b, p.Name(), info.Size())
 	}
 	ref, _ := os.ReadFile(h.ref())
-	return fmt.Sprintf("%q\n%q\n%x\n%s", ref, mendIndexRead(h.t, h.path("packed-refs")), mendIndexRead(h.t, h.path("index")), b.String())
+	packed, _ := os.ReadFile(h.path("packed-refs"))
+	return fmt.Sprintf("%q\n%q\n%x\n%s", ref, packed, mendIndexRead(h.t, h.path("index")), b.String())
 }
 
 // cantTell: MendHistory can't tell, says why with all of words, and changes nothing.
-func (h *mendHist) cantTell(words ...string) {
+func (h *mendHist) cantTell(words ...string) (said string) {
 	h.t.Helper()
 	was := h.kept()
 	state, said := h.mend()
@@ -236,6 +269,7 @@ func (h *mendHist) cantTell(words ...string) {
 	if h.kept() != was {
 		h.t.Errorf("the branch, the index or a pack was changed: %s", said)
 	}
+	return said
 }
 
 // saves: what the history holds after what is on disk was committed and
@@ -411,6 +445,13 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 		}, "permission denied"},
 		{"an old text gone, a save an hour", hourly, func(h *mendHist) { h.remove(h.object("HEAD~4:same.md")) }, "10 minutes"},
 		{"the branch gone", packed, func(h *mendHist) { h.remove(h.ref()) }, "can't be read"},
+		{"the branch gone with its log", packed, func(h *mendHist) { h.remove(h.ref()); h.remove(h.log()) }, "can't be read"},
+		{"the branch gone but for packed-refs, unreadable", packed, func(h *mendHist) {
+			h.git("pack-refs", "--all")
+			h.remove(h.log())
+			h.headAt(h.now)
+			h.unread(h.path("packed-refs"))
+		}, "can't be read"},
 		{"the branch cut short", packed, func(h *mendHist) { mendIndexWrite(t, h.ref(), []byte("abc123")) }, "no commit's id"},
 		{"HEAD detached", loose, func(h *mendHist) { id := h.git("rev-parse", "HEAD"); lose(h); h.put("HEAD", id+"\n") }, "names no branch"},
 		{"HEAD no branch", loose, func(h *mendHist) {
@@ -424,6 +465,8 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 		{"reftable", loose, put("reftable/tables.list"), "reftable"},
 		{"a partial clone", loose, put("objects/pack/pack-1.promisor"), "partial clone"},
 		{"index.lock", loose, put("index.lock"), "index.lock"},
+		{"HEAD.lock", loose, put("HEAD.lock"), "HEAD.lock"},
+		{"HEAD.lock, the branch torn", loose, func(h *mendHist) { h.put("HEAD.lock", ""); h.tear(h.now) }, "HEAD.lock"},
 		{"the branch's lock", loose, func(h *mendHist) { h.put("refs/heads/m.lock", ""); mendIndexWrite(t, h.ref(), nil); h.wrote(h.now) }, "m.lock"},
 		{"packed-refs.lock", loose, put("packed-refs.lock"), "packed-refs.lock"},
 		{".git a link", loose, func(h *mendHist) {
@@ -534,6 +577,7 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 	h.git("tag", "v1")
 	h.put("refs/tags/v1", "")
 	h.put("objects/pack/multi-pack-index", "torn")
+	h.put("objects/pack/.tmp-7-pack-1234.pack", "PACKhalf") // a repack's, cut off
 	h.empty("HEAD")
 	h.back(h.landings[4].Made)
 }
@@ -617,14 +661,10 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, ""},
 		{"a pull, packed", func(h *mendHist) { own(h); h.pack(); tear(h) }, ""},
 		{"a reset to a landing's", func(h *mendHist) { h.person("reset", "-q", "--soft", made(4)); tear(h) }, ""},
-		{"a switch to another branch", func(h *mendHist) {
-			h.person("checkout", "-q", "-b", "other", "HEAD~3")
-			own(h)
-			other := h.path("refs/heads/other")
-			mendIndexWrite(h.t, other, nil)
-			if err := os.Chtimes(other, time.Unix(h.now, 0), time.Unix(h.now, 0)); err != nil {
-				h.t.Fatal(err)
-			}
+		{"an amended one, not in the log", func(h *mendHist) {
+			h.person("commit", "-q", "--amend", "-m", "amended")
+			h.logCut(1)
+			tear(h)
 		}, ""},
 		{"the log unreadable", func(h *mendHist) { tear(h); h.unread(h.path("logs/refs/heads/m")) }, ""},
 		{"the log without its end", func(h *mendHist) { h.logCut(1); tear(h) }, made(6)},
@@ -690,6 +730,162 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.cantTell()
 		})
 	}
+}
+
+// The note doesn't say which branch a line is of: only a HEAD written before
+// the last line shows that nobody has switched since.
+func TestMendHistorySeesASwitch(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, since := range []int64{5, 0, -5, -3600} {
+		h := whole.copied(t)
+		h.git("branch", "other", "HEAD~3")
+		h.person("checkout", "-q", "other")
+		h.tear(whole.now + since)
+		h.cantTell("HEAD was written")
+	}
+	h := whole.copied(t) // a branch with an own whole commit
+	h.git("checkout", "-q", "-b", "other", "HEAD~3")
+	h.person("commit", "-q", "--allow-empty", "-m", "own")
+	h.remove(h.path("logs/refs/heads/other"))
+	h.tear(whole.now - 3)
+	h.cantTell("HEAD was written")
+
+	h = whole.copied(t) // the file whole, its commit lost
+	h.open()
+	h.git("checkout", "-q", "-b", "other", "HEAD~3")
+	h.person("commit", "-q", "--allow-empty", "-m", "own")
+	h.empty("HEAD")
+	h.remove(h.path("logs/refs/heads/other"))
+	h.cantTell("HEAD was written")
+
+	h = whole.copied(t)
+	h.tear(h.now)
+	h.headAt(h.now)
+	h.cantTell("HEAD was written")
+	h.headAt(h.now - 1)
+	h.back(whole.landings[5].Made)
+}
+
+// A branch without a commit yet is whole.
+func TestMendHistoryLeavesANewBranch(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.git("checkout", "-q", "--orphan", "new")
+	if state, said := h.mend(); state != HistoryWhole || said != "" {
+		t.Errorf("state %d: %s", state, said)
+	}
+}
+
+// Saves are said to be at risk only where something is shown to be lost.
+func TestMendHistoryAlarmsOnlyForALoss(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	must(t, h.r, Call{Input: "tree " + h.git("rev-parse", "HEAD^{tree}") + "\nauthor a a@e> 1 +0000\ncommitter a a@e> 1 +0000\n\nodd\n"},
+		"hash-object", "-t", "commit", "-w", "--literally", "--stdin")
+	risk := "saves there may not be committed"
+	if said := h.cantTell("no object is shown to be lost"); strings.Contains(said, risk) {
+		t.Errorf("nothing is lost, but it says %q", said)
+	}
+	h.empty("HEAD")
+	h.landings = nil
+	h.cantTell(risk)
+}
+
+// Where it can't tell, the line names what helps, and that does: here in a
+// folder whose name a shell would take apart.
+func TestMendHistorySaysWhatHelps(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, do := range map[string]func(h *mendHist){
+		"the commit lost":      func(h *mendHist) { h.empty("HEAD") },
+		"the branch torn":      func(h *mendHist) { h.tear(h.now) },
+		"the branch cut short": func(h *mendHist) { mendIndexWrite(t, h.ref(), []byte("abc123")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := whole.copied(t)
+			dir := filepath.Join(t.TempDir(), "a wiki's")
+			if err := os.Rename(h.r.Dir, dir); err != nil {
+				t.Fatal(err)
+			}
+			h.r.Dir, h.landings = dir, nil
+			do(h)
+			said := h.cantTell("stop Zonewiki and any git there")
+			sh := func(re, end string) {
+				if part := regexp.MustCompile(re).FindStringSubmatch(said); part == nil {
+					t.Errorf("no %s in %q", re, said)
+				} else if out, err := exec.Command("sh", "-c", part[1]+" "+end).CombinedOutput(); err != nil {
+					t.Errorf("%s %s: %v: %s", part[1], end, err, out)
+				}
+			}
+			if name != "the commit lost" {
+				sh("(mv .+) ELSEWHERE", t.TempDir())
+			}
+			sh("(git -C .+) COMMIT", whole.landings[4].Made)
+			if state, said := h.mend(); state != HistoryWhole && state != HistoryMended {
+				t.Errorf("then state %d: %s", state, said)
+			}
+			if _, id := HeadID(h.path("")); id != whole.landings[4].Made {
+				t.Errorf("then the branch is at %q", id)
+			}
+		})
+	}
+}
+
+// How many commits were given up is said, and where their ids are.
+func TestMendHistorySaysWhatItGaveUp(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, c := range map[string]struct {
+		do   func(h *mendHist)
+		want string // %s: the branch's log; "": nothing given up
+	}{
+		"two":                   {func(h *mendHist) { h.emptySince(2) }, "; commits given up: 2, named in %s"},
+		"two, no log":           {func(h *mendHist) { h.emptySince(2); h.remove(h.log()) }, "; commits given up: at most 2;"},
+		"torn, none":            {func(h *mendHist) { h.tear(h.now) }, ""},
+		"torn, from before":     {func(h *mendHist) { h.tear(h.now - 1) }, "; commits given up: 1, named in %s"},
+		"torn, one not known":   {func(h *mendHist) { h.open(); h.logCut(1); h.tear(h.now) }, "; commits given up: at most 1;"},
+		"torn, and one is lost": {func(h *mendHist) { h.emptySince(1); h.tear(h.now) }, "; commits given up: 1, named in %s"},
+	} {
+		h := whole.copied(t)
+		c.do(h)
+		_, said := h.mend()
+		if want := strings.Replace(c.want, "%s", h.log(), 1); !strings.Contains(said, want) || strings.Contains(said, "given up:") != (want != "") {
+			t.Errorf("%s: it says %q, not %q", name, said, want)
+		}
+	}
+}
+
+// An index is built anew only for a loss of its own: git's check reads
+// those of the linked worktrees too.
+func TestMendHistoryLeavesAnIndexForAnothersLoss(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	side := filepath.Join(t.TempDir(), "side")
+	h.git("worktree", "add", "-q", side, "-b", "side")
+	mendIndexWrite(t, filepath.Join(side, "s.md"), []byte("in the worktree\n"))
+	for _, args := range [][]string{{"add", "s.md"}, {"ls-files", "-s", "s.md"}} { // h.git knows only its own index
+		cmd := exec.Command("git", args...)
+		cmd.Dir = side
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", args, out)
+		}
+		if f := strings.Fields(string(out)); len(f) > 1 {
+			h.remove(h.object(f[1]))
+		}
+	}
+	if h.r.Run(context.Background(), Call{Timeout: time.Minute}, "fsck", "--cache").Code == 0 {
+		t.Fatal("git's check doesn't see the loss")
+	}
+	mendIndexWrite(t, filepath.Join(h.r.Dir, "mine.md"), []byte("staged\n"))
+	h.git("add", "mine.md")
+	was := h.kept()
+	if state, said := h.mend(); state != HistoryWhole || said != "" || h.kept() != was {
+		t.Errorf("state %d: %s", state, said)
+	}
+}
+
+// A commit's parent is its own, not one git replace gives it.
+func TestMendHistoryAsksForNoReplacedCommit(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.git("replace", "--graft", "HEAD", "HEAD~3")
+	h.empty("HEAD:same.md")
+	h.back(h.landings[4].Made)
 }
 
 // What a person did to the branch between two landings, or after the last,
@@ -885,8 +1081,13 @@ func TestMendHistoryKeepsWhatItSetsAside(t *testing.T) {
 			t.Errorf("%s holds %q", name, got)
 		}
 	}
-	if string(mendIndexRead(t, h.path("index.damaged"))) != string(index) {
-		t.Error("the old index isn't kept")
+	mendIndexWrite(t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n"))
+	h.git("add", "n.md")
+	h.empty(":n.md")
+	second := mendIndexRead(t, h.path("index"))
+	h.mend()
+	if string(mendIndexRead(t, h.path("index.damaged"))) != string(index) || string(mendIndexRead(t, h.path("index.damaged.1"))) != string(second) {
+		t.Error("the old indexes aren't kept")
 	}
 }
 

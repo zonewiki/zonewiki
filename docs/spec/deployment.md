@@ -1708,7 +1708,7 @@ Each start mends it, space by space, after the stale lock and before its first g
   For any other, `git fsck` is asked: every other command takes most indexes cut short for whole ones, and only the commit fails.
   One that ends in zeros instead was written without a checksum (`index.skipHash`), or is a new one cut short: `git ls-files -s` is asked, and a file without an object id in it is damage too.
 - git builds the new one from the last commit beside the old (`index.new`), then the damaged one is moved to `.git/index.damaged`, and the new one takes its name.
-  A later damaged one replaces the `index.damaged` kept before, which may list what was only staged, but not one that is empty, only zeros, or has a file without an object id (one the mending built itself, cut short): where there is an earlier one, that stays, and the log names none as kept.
+  One kept before, which may list what was only staged, is never written over: the next is kept as `index.damaged.1`, then `.2`; the log names it.
   A start stopped in between leaves a damaged index or none, which the next start mends.
 - No file of the wiki is touched: what was changed, added or deleted and not committed shows as uncommitted.
   What was only staged with git (`git add`, then changed or deleted on disk) has to be staged again: `GIT_INDEX_FILE=.git/index.damaged git ls-files -s` may still list it.

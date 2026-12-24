@@ -24,9 +24,8 @@ import (
 // is damaged (indexDamage), or where it is missing, and says what it did,
 // or why it couldn't, or that it left one that may be damaged; "" where
 // there was nothing to do. No file of the working tree is changed, so what
-// isn't committed yet shows as uncommitted. The damaged one is kept as
-// index.damaged (keepDamagedAs). Any other fault is left to whatever git
-// call meets it.
+// isn't committed yet shows as uncommitted. The damaged one is kept
+// (buildIndex). Any other fault is left to whatever git call meets it.
 // Nothing is done beside an index.lock: its git may be writing the index.
 // The new index is written whole beside the old one first, so a run
 // stopped anywhere here leaves a damaged or a missing one, which the next
@@ -36,23 +35,22 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 	if _, err := os.Lstat(index + ".lock"); !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	was, kept := "missing", ""
+	was := "missing"
 	if b, err := os.ReadFile(index); err == nil {
 		var left string
 		if was, left = r.indexDamage(ctx, timeout, b); was == "" {
 			return left
 		}
-		kept = keepDamagedAs(index, was, b)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	return r.buildIndex(ctx, timeout, index, was, kept)
+	return r.buildIndex(ctx, timeout, index, was)
 }
 
 // buildIndex: git's index at index built anew from the last commit, the old
-// one, which was was ("missing", or its damage), moved to kept ("": not
-// kept), and what it did in words, or why it couldn't.
-func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was, kept string) (said string) {
+// one, which was was ("missing", or its damage), kept as index.damaged, and
+// what it did in words, or why it couldn't.
+func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was string) (said string) {
 	made := index + ".new"
 	_ = os.Remove(made + ".lock") // a stopped run's: no other git writes this one
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C", "GIT_INDEX_FILE=.git/index.new"}}, "read-tree", "HEAD")
@@ -63,8 +61,11 @@ func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was,
 	if res.Code != 0 {
 		err = errors.New(strings.TrimSpace(res.Stderr))
 	}
-	if err == nil && kept != "" {
-		err = os.Rename(index, kept)
+	if err == nil && was != "missing" {
+		var kept string
+		if kept, err = renameFree(index, index+".damaged"); err == nil {
+			was += ", now kept as " + kept
+		}
 	}
 	if err == nil {
 		err = os.Rename(made, index)
@@ -73,25 +74,22 @@ func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was,
 		return fmt.Sprintf("git's index %s is %s and could not be built anew (%v): saves there may not be committed until it is; "+
 			"if nothing was ever committed there, stop Zonewiki and any git there, move that file away and start again, else mend what git names first", index, was, err)
 	}
-	if kept != "" {
-		was += ", now kept as " + kept
-	}
 	return fmt.Sprintf("built git's index %s anew from the last commit (it was %s): files changed since show as uncommitted, "+
 		"and what was only staged with git has to be staged again", index, was)
 }
 
-// keepDamagedAs: where the damaged index, its damage was and its bytes b,
-// is kept: index.damaged, also in place of one kept before; but that one,
-// which may list what was only staged, stays ("") where this one is empty,
-// only zeros or one the mending built itself, cut short (noObjectID).
-func keepDamagedAs(index, was string, b []byte) string {
-	kept := index + ".damaged"
-	if was == noObjectID || len(bytes.Trim(b, "\x00")) == 0 {
-		if _, err := os.Lstat(kept); !errors.Is(err, fs.ErrNotExist) {
-			return ""
+// renameFree renames from to to, or where that is taken to the first free
+// name of to.1, to.2 and so on: nothing kept before is written over.
+func renameFree(from, to string) (name string, err error) {
+	name = to
+	for n := 1; ; n++ {
+		if _, err := os.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+			return name, os.Rename(from, name)
+		} else if err != nil {
+			return "", err
 		}
+		name = fmt.Sprintf("%s.%d", to, n)
 	}
-	return kept
 }
 
 // noObjectID: indexDamage's word for an index cut short where it ends in
