@@ -62,7 +62,7 @@ function browserLines() {
   const lines = [
     `Page: ${withoutToken(location.pathname)}`,
     `Browser: ${navigator.userAgent}`,
-    `Screen: ${screen.width}×${screen.height}, window ${window.innerWidth}×${window.innerHeight}`,
+    `Screen: ${screen.width}x${screen.height}, window ${window.innerWidth}x${window.innerHeight}`,
     errors.length ? 'Errors on this page:' : 'Errors on this page: none',
   ];
   return [...lines, ...errors.map(e => `  ${e}`)].join('\n');

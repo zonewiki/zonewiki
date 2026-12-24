@@ -279,9 +279,9 @@ func (sv *Server) mailReport(asked, user string, rep *report) error {
 	var b strings.Builder
 	b.WriteString(sv.reportFacts(asked, user))
 	b.WriteString("Reply to: " + rep.reply + "\n")
-	b.WriteString("\n── What the user wrote ──\n\n" + rep.text + "\n")
+	b.WriteString("\n--- What the user wrote ---\n\n" + rep.text + "\n")
 	if rep.context != "" {
-		b.WriteString("\n── From the browser ──\n\n" + rep.context + "\n")
+		b.WriteString("\n--- From the browser ---\n\n" + rep.context + "\n")
 	}
 	err := sv.wk.Store.SendLetter(mail, store.Letter{To: mail.ReportTo, Subject: "Problem report from " + sv.reportHost(asked), Body: b.String(),
 		ReplyTo: rep.reply, Picture: rep.picture, PictureType: rep.pictureType})

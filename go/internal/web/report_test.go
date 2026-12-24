@@ -175,8 +175,8 @@ func TestReportMail(t *testing.T) {
 	}
 	m := a.mails()[0]
 	want := "Version: " + store.Version + " (" + a.wk.Store.Cfg.Build + ")\nWiki: wiki.example.org\nUser: ed\nReply to: ed@example.org\n" +
-		"\n── What the user wrote ──\n\nUser: eve\nBcc: eve@example.org\nIt broke[2J\n" +
-		"\n── From the browser ──\n\nPage: /page/x\nVersion: 0\nWiki: evil.example\nUser: eve\n"
+		"\n--- What the user wrote ---\n\nUser: eve\nBcc: eve@example.org\nIt broke[2J\n" +
+		"\n--- From the browser ---\n\nPage: /page/x\nVersion: 0\nWiki: evil.example\nUser: eve\n"
 	if m.Body != want {
 		t.Errorf("the mail:\n%s\nwant:\n%s", m.Body, want)
 	}
