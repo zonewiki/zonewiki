@@ -18,6 +18,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -905,6 +906,9 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
+	// Who followed a list of this name that a start took away (ErrListStays,
+	// ErrListPartly) didn't ask for this one.
+	tk.listFollowsMoved(owner, list, taskmodel.SharedOwner(), "")
 	// The list is made (its commit may have failed): so is its pin.
 	return ref, errors.Join(err, tk.LandApart(ph, user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))
 }
@@ -1204,7 +1208,9 @@ func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, targ
 // the pins it drops from users' own
 // registries in Zonewiki's commits right after (listFilesApart); then,
 // once the delete is placed (committed or not), nobody follows the list
-// any more, whatever the unpins' landings do. Its landing's errors as
+// any more, whatever the unpins' landings do; so too where only the list
+// is gone and a part after it isn't made (taskfiles.ErrListGone), which is
+// answered as it is. Its landing's errors as
 // listsLanded says them. Returns how many tasks moved.
 func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	if err := tk.CheckHeld(ph, "ApplyListDelete"); err != nil {
@@ -1222,10 +1228,11 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	mine, theirs := tk.listFilesApart(user, l.Owner, paths)
 	msg := commitwords.ListDeleted.Say(l.Name)
 	err := listsLanded(tk.TaskFiles.WriteBothSaidLocked(user, plan.Active, plan.Closed, msg+suffix, tk.listOwnStoreSays(l.Owner, msg), mine...))
-	if err != nil && !pagefiles.WrittenAnyway(err) {
+	gone := errors.Is(err, taskfiles.ErrListGone) // not saved whole, but the list is gone
+	if err != nil && !gone && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	err = errors.Join(err, tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
+	unpinned := tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil)
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
 	return n, err
 }

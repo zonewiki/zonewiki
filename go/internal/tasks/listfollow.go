@@ -163,17 +163,22 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 // is followed there only by who sees it there; anyone else lets go of it,
 // as of a page moved where they don't see it: under the old key it would
 // be a list made there later, under the new one of a place they aren't in.
+// Who still follows an earlier list of the new name lets go of it.
 func (tk *Tasks) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := shared.ListFollowKey(owner, name), shared.ListFollowKey(newOwner, newName)
 	seers := tk.PlaceSeers(tk.OwnerPlace(newOwner))
 	for _, user := range tk.Watchers() {
 		tk.ChangeWatches(user, func(w *shared.Watched) bool {
 			since, ok := w.Lists[from]
-			if !ok || from == to {
+			_, stale := w.Lists[to]
+			if from == to || !ok && (newName == "" || !stale) {
 				return false
 			}
 			delete(w.Lists, from)
-			if newName != "" && (newOwner == owner || slices.Contains(seers, user)) {
+			if newName != "" {
+				delete(w.Lists, to) // of an earlier list of that name
+			}
+			if ok && newName != "" && (newOwner == owner || slices.Contains(seers, user)) {
 				w.Lists[to] = since
 			}
 			return true

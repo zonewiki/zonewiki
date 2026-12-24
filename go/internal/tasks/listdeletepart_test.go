@@ -18,15 +18,15 @@ import (
 // due to its month's archive, which a write of alice's refiles beside its
 // own change; list then deleted, its tasks into to, do called as the part
 // writing hit (a rel, or its end) is about to land, its error failing it.
-// The delete's answer.
-func partDelete(t *testing.T, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
+// The delete's answer. before: done to the wiki before the delete.
+func partDelete(t *testing.T, list, to, hit string, do func(cn *Tasks) error, before ...func(cn *Tasks)) (cn *Tasks, ids map[string]string, err error) {
 	t.Helper()
-	return partDeleteOf(t, map[string]string{"Sow": list, "Weed": list, "Dig": "garden/beds", "Old": "later"}, list, to, hit, do)
+	return partDeleteOf(t, map[string]string{"Sow": list, "Weed": list, "Dig": "garden/beds", "Old": "later"}, list, to, hit, do, before...)
 }
 
 // partDeleteOf: partDelete with the tasks titled on the lists they name, Old
 // the closed one due to its archive.
-func partDeleteOf(t *testing.T, titled map[string]string, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
+func partDeleteOf(t *testing.T, titled map[string]string, list, to, hit string, do func(cn *Tasks) error, before ...func(cn *Tasks)) (cn *Tasks, ids map[string]string, err error) {
 	t.Helper()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	cn, ids = taskMoveWiki(t), map[string]string{}
@@ -48,6 +48,9 @@ func partDeleteOf(t *testing.T, titled map[string]string, list, to, hit string, 
 	}
 	tasks[0].ClosedAt = "2020-01-05T10:00:00"
 	storeTasksByHand(t, cn, closed, tasks...)
+	for _, b := range before {
+		b(cn)
+	}
 	reached := false
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepLand && !reached && strings.HasSuffix(l.Writes[len(l.Writes)-1].Rel, hit) {
