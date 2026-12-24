@@ -421,13 +421,16 @@ def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
 
 
 def test_new_task_is_the_same_on_every_page(page, wiki):
-    # c t presses no list's New task: on My tasks' Open tab, and on a list's own
+    # c t presses no list's New task: on My tasks' Open tab, on a wiki page that
+    # shows a list (whose readers would see the task), and on a list's own
     # page, it is still a task in the Inbox that starts today. (On a page
     # with My tasks it pressed that list's New task once, and what it made
     # depended on the tab.)
     page.request.post("/api/tasks/lists", data={"name": "shop"})
+    wiki.write("main/shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
     today = date.today().isoformat()
-    for url, title in (("/tasks?list=mine&view=open", "From my tasks"), ("/tasks?list=shop&view=open", "From the shop list")):
+    for url, title in (("/tasks?list=mine&view=open", "From my tasks"), ("/page/main/shopping", "From a page with the list"),
+                       ("/tasks?list=shop&view=open", "From the shop list")):
         page.goto(url)
         expect(page.locator(".tasks-app[data-ready]").first).to_be_visible()
         new_task(page)

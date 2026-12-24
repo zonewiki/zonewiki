@@ -273,9 +273,12 @@ def test_the_first_filter_tab_offers_delete_and_open_none(page, wiki):
 
 
 def test_the_last_filter_tab_is_deleted(page, wiki):
-    """Open alone is a set: Today, the only filter tab, goes, and stays
-    gone after a load."""
-    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}])
+    """Delete takes the tab whose menu it is in: Work, the second filter tab,
+    goes and Today stays. Open alone is a set: Today, the only filter tab
+    left, goes too, and stays gone after a load."""
+    tabs_edit_mine(page)
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Delete").click()
     expect(tabs_edit_names(page)).to_have_text(["Open"])
     # Its Opens on may still name it (mine's view, Today since the seed): it opens on the leftmost tab.
@@ -1221,12 +1224,14 @@ def day_number(days: int) -> str:
 @pytest.mark.parametrize("words,start,empty", [
     ("by:+2 #work", 0, rf"Nothing planned up to \D*\b{day_number(2)}\b"),
     ("start:>=+7 #work", 7, rf"Nothing planned from \D*\b{day_number(7)}\b"),
+    ("#work", None, r"^Nothing here\.$"),
 ])
 def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty):
     """A filter tab's rules go by the days its words cover (tabDays): what
-    it says empty (its day), Plan on a tab of several days, and a new task
-    made on it starts on its first day with its single tags. (A tab of one
-    day and an undated one: test_tasks_core.py's TestTabDays.)"""
+    it says empty (its day), Plan on a tab of several days (an undated one
+    covers every day, as Open), and a new task made on it starts on its first
+    day (none on an undated one) with its single tags. (A tab of one day:
+    test_tasks_core.py's TestTabDays.)"""
     save_mine_tabs(page, ("Work", words))
     page.goto("/tasks?list=mine&view=work")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
@@ -1236,8 +1241,9 @@ def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty):
     modal = page.locator("#task-edit-modal")
     modal.locator("#task-edit-title").fill("Made on the tab")
     modal.locator("#task-edit-title").press("Enter")
+    want = None if start is None else (date.today() + timedelta(days=start)).isoformat()
     wait_for_field(page, "Made on the tab", "tags", ["work"])
-    assert task_by_title(page, "Made on the tab")["start_date"] == (date.today() + timedelta(days=start)).isoformat()
+    assert task_by_title(page, "Made on the tab").get("start_date") == want
 
 
 def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
@@ -5572,6 +5578,12 @@ def test_board_drop_past_deadline_moves_deadline_too(page, wiki):
     wait_for_field(page, "Late task", "due_date", yesterday)
     assert task_by_title(page, "Late task")["start_date"] is None
 
+    # Dropped on Today it is caught up on: no question, the deadline stays.
+    card(page, "Late task").drag_to(page.locator(f".board-day-divider[data-drop-day='{today}']"))
+    wait_for_field(page, "Late task", "start_date", today)
+    expect(dialog).to_be_hidden()
+    assert task_by_title(page, "Late task")["due_date"] == yesterday
+
 
 def test_unplanned_overdue_count_lists_them_even_folded(page, wiki):
     page.request.post("/api/tasks", data={"title": "Late", "due_date": "2020-01-01"})
@@ -5741,8 +5753,14 @@ def test_quick_start_after_the_deadline_asks(page, wiki):
     page.wait_for_timeout(300)
     assert task_by_title(page, "Due today")["start_date"] is None
 
-    # F (start tomorrow) on the selected card: Move deadline moves both.
+    # A number key (5: four days ahead) on the selected card asks too.
     card(page, "Due today").locator(".task-title").click()
+    page.keyboard.press("5")
+    expect(dialog).to_be_visible()
+    page.locator("#task-deadline-cancel").click()
+    expect(dialog).to_be_hidden()
+
+    # F (start tomorrow): Move deadline moves both.
     page.keyboard.press("F")
     expect(dialog).to_be_visible()
     page.locator("#task-deadline-confirm").click()

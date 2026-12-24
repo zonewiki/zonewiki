@@ -97,6 +97,13 @@ def test_filter_field_clear_button(page, wiki):
     expect(page.locator(".task-item")).to_have_count(2)
 
 
+def test_embed_tag_param_lands_in_filter_field(page, wiki):
+    seed_tasks(page, wiki, "[[tasks: tag=home,work]]")
+    expect(filter_chips(page)).to_have_text(["#home", "#work"])
+    expect(page.locator("#task-filter-search")).to_have_value("")
+    expect(page.locator(".task-item .task-title")).to_have_text(["Fix fence"])
+
+
 def test_new_task_takes_tags_from_filter(page, wiki):
     seed_tasks(page, wiki)
     page.locator("#task-filter-search").fill("#work|home #urgent text")

@@ -633,7 +633,7 @@ class TestAssignee:
 
     def test_an_assignee_filter_counts_as_filtering(self):
         active = lambda q: run_core(f"TasksCore.filterActive(TasksCore.parseFilter({json.dumps(q)}, {self.PEOPLE}))")
-        assert active("@me") and active("-@bob") and active("list:shop") and not active("@") and not active("")
+        assert active("@me") and active("-@bob") and active("list:shop") and active("-list:shop") and not active("@") and not active("")
 
     def quick(self, title, people=PEOPLE):
         q = run_core(f"TasksCore.parseQuickAdd({json.dumps(title)}, '{TODAY}', {people})")
