@@ -13,6 +13,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/render"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // mdWalk: the text s and what was read of it. Asked of the "](" and "]:"
@@ -264,11 +267,37 @@ type uploadsThere struct{ exists, longer func(target string) bool }
 // goesOn: whether a longer name than target's may be there (longer).
 func (t uploadsThere) goesOn(target string) bool { return t.longer == nil || t.longer(target) }
 
-// uploadNames: names of files, sorted; nil: not known.
+// uploadNames: names of files as foldUploadName spells them, sorted so
+// (newUploadNames); nil: not known.
 type uploadNames []string
 
-// goOn: whether one of them begins with name and goes on.
+// newUploadNames: the uploadNames of names, none of them where nil.
+func newUploadNames(names []string) uploadNames {
+	folded := make(uploadNames, len(names))
+	for i, name := range names {
+		folded[i] = foldUploadName(name)
+	}
+	slices.Sort(folded)
+	return folded
+}
+
+// foldUploadName: name spelled so that two names a file system may take
+// for one (a Mac's: letter case, an accent as its own character or not)
+// are the same.
+func foldUploadName(name string) string {
+	return cases.Fold().String(norm.NFD.String(name))
+}
+
+// goOn: whether one of them may begin with name and go on, on any file
+// system: one too many only has a longer name asked for that isn't there.
+// name may stop within a letter, at a byte of its percent-encoding or
+// between two accents, which may come in another order in a file's: that
+// byte and the accents at its end are left out.
 func (n uploadNames) goOn(name string) bool {
+	if i := strings.IndexRune(name, utf8.RuneError); i >= 0 {
+		name = name[:i]
+	}
+	name = foldUploadName(strings.TrimRightFunc(norm.NFD.String(name), unicode.IsMark))
 	i := sort.Search(len(n), func(i int) bool { return n[i] > name })
 	return n == nil || i < len(n) && strings.HasPrefix(n[i], name)
 }

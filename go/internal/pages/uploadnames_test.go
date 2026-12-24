@@ -9,6 +9,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // uploadNamesFiles: files of dev's whose names begin as others' do.
@@ -346,7 +348,7 @@ func TestOnSQLiteAMoveFindsALongerNameWhereNoneCanBeListed(t *testing.T) {
 // follows; a name that is whole goes on to none.
 func TestALongerUploadNameIsAskedForWhereOneBeginsSo(t *testing.T) {
 	t.Parallel()
-	names := uploadNames{"My", "My Deck.pdf", "a%20b 5% x", "x"}
+	names := newUploadNames([]string{"x", "My", "My Deck.pdf", "a%20b 5% x"})
 	longer := longerNames("wiki.example.org", func(folder string) uploadNames {
 		if folder != "spaces/dev" {
 			return uploadNames{}
@@ -364,5 +366,44 @@ func TestALongerUploadNameIsAskedForWhereOneBeginsSo(t *testing.T) {
 	}
 	if !uploadNames(nil).goOn("x") {
 		t.Error("of names not known none goes on")
+	}
+}
+
+// On a file system that takes two spellings of a name for one (a Mac's: letter
+// case, an accent as its own character), an address still names the longest
+// file there is, not a shorter one of that name; one that only starts the same
+// isn't taken for it. The file system is one of the test's own, so this holds
+// on any.
+func TestAnUploadAddressNamesTheLongestFileWhereSpellingsAreOne(t *testing.T) {
+	t.Parallel()
+	files := []string{"zoo", "My", "my deck.pdf", "Über", "über Uns.pdf", "Caf\u00e9", "Caf\u00e9 Karte.pdf", "a", "a \u00c9t\u00e9.png", "Bob", "BOB'S LIST.pdf", "v", "v Vi\u1ec7t.pdf"}
+	spelled := func(name string) string { return strings.ToLower(norm.NFC.String(name)) }
+	there := uploadsThere{exists: func(target string) bool {
+		r, ok := ParseUploadRef(target, "")
+		return ok && slices.ContainsFunc(files, func(f string) bool { return spelled(f) == spelled(r.File) })
+	}, longer: longerNames("", func(string) uploadNames { return newUploadNames(files) })}
+	for text, want := range map[string]string{
+		"see /uploads/dev/my deck.pdf now":            "my deck.pdf", // as spelled
+		"see /uploads/dev/My Deck.pdf now":            "My Deck.pdf",
+		"see /uploads/dev/MY DECK.PDF, and":           "MY DECK.PDF",
+		"see /uploads/dev/My Decks.pdf now":           "My",
+		"see /uploads/dev/MY DECK.pdf.old now":        "MY DECK.pdf",
+		"see /uploads/dev/My Talk.pdf now":            "My",
+		"see /uploads/dev/bob's list.pdf now":         "bob's list.pdf",
+		"see /uploads/dev/ÜBER UNS.pdf now":           "ÜBER UNS.pdf",
+		"see /uploads/dev/%C3%9Cber %C3%9Cns.pdf now": "Über",
+		"see /uploads/dev/A %C3%89t%C3%A9.png now":    "A \u00c9t\u00e9.png",
+		"see /uploads/dev/Cafe\u0301 Karte.pdf now":   "Cafe\u0301 Karte.pdf",
+		"see /uploads/dev/A E\u0301te\u0301.png now":  "A E\u0301te\u0301.png",
+		"see /uploads/dev/a E%CC%81te%CC%81.png now":  "a E\u0301te\u0301.png",
+		"see /uploads/dev/v Vi\u00ea\u0323t.pdf now":  "v Vi\u00ea\u0323t.pdf", // its accents in another order
+	} {
+		var got []string
+		for _, r := range uploadRefs(text, "", there) {
+			got = append(got, r.File)
+		}
+		if strings.Join(got, "|") != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
 	}
 }

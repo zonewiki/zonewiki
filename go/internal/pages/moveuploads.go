@@ -335,16 +335,17 @@ func (l uploadLooks) names(p place.Place) uploadNames {
 	}
 	names = uploadNames{}
 	if folder, ok := l.pg.KeptFolder(p); ok {
+		var there []string
 		err := l.pg.FileStore().Entries(context.Background(), storage.Under(folder), func(e storage.Entry) bool {
 			name, _, _ := strings.Cut(strings.TrimPrefix(e.Rel, folder+"/"), "/")
-			names = append(names, name)
+			there = append(there, name)
 			return true
 		})
+		names = newUploadNames(there)
 		if err != nil {
 			oplog.Logf("a move can't list %s, so it looks each name up: %v", folder, err)
 			names = nil
 		}
-		slices.Sort(names)
 	}
 	l.listed[p] = names
 	return names
@@ -925,10 +926,14 @@ func walkUploadRefs(text string, refs func(masked string) []UploadRef, there fun
 // the page, names a file the plan takes along for it, so a spaced name
 // the text around it can't tell is read whole where uploadLinks read it so.
 func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
-	taken, names := plan.names[oldSlug], map[string]uploadNames{}
-	for _, key := range slices.Sorted(maps.Keys(taken)) {
+	taken, names := plan.names[oldSlug], map[string][]string{}
+	for key := range taken {
 		i := strings.LastIndexByte(key, '/')
 		names[key[:i]] = append(names[key[:i]], key[i+1:])
+	}
+	begun := map[string]uploadNames{}
+	for folder, files := range names {
+		begun[folder] = newUploadNames(files)
 	}
 	return uploadsThere{exists: func(target string) bool {
 		if r, ok := ParseUploadRef(target, plan.host); ok {
@@ -940,10 +945,10 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
 		_, in := taken[key]
 		return ok && keyed && in
 	}, longer: longerNames(plan.host, func(folder string) uploadNames {
-		if names[folder] == nil {
+		if begun[folder] == nil {
 			return uploadNames{} // none taken
 		}
-		return names[folder]
+		return begun[folder]
 	})}
 }
 
