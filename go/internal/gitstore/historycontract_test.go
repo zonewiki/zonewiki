@@ -168,6 +168,18 @@ func TestGitstoreHistoryWithoutItsRepositoryIsAnError(t *testing.T) {
 	if got, err := st.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()}); err == nil {
 		t.Errorf("Unversioned without .git: %v, want an error", got)
 	}
+	for _, ask := range []storage.DeletedAsk{{In: storage.Whole()}, {Rel: "main/a.md"}} {
+		if err := st.Deleted(ctx, ask, func(storage.Removal) bool { return true }); err == nil {
+			t.Errorf("Deleted(%+v) without .git: no error", ask)
+		}
+	}
+	head := storage.Version(historyGitRun(t, outer, "x", time.Now(), "rev-parse", "HEAD"))
+	if text, err := st.TextAt(ctx, head, "main/a.md"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("TextAt without .git: %q %v, want a failure", text, err)
+	}
+	if err := st.Changes(ctx, []storage.Version{head}, storage.ChangesAsk{}, func(storage.Change) bool { return true }); err == nil {
+		t.Error("Changes without .git: no error")
+	}
 }
 
 // A user's versions are found by their own name whatever the

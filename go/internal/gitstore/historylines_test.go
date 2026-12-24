@@ -35,11 +35,22 @@ func historyLinesRepo(t *testing.T) (string, storage.History, storage.Version) {
 
 // Log's Lines count a move to or from the asked file as git counts a
 // rename (the lines the move changed, not the whole file added), and the
-// files' own text whatever a committed .gitattributes or the config's
-// diff program says (a count of "-diff" was -1, binary).
+// files' own text whatever a committed .gitattributes, the config's diff
+// program or a text conversion .git/info/attributes names says (a count
+// of "-diff" was -1, binary).
 func TestGitstoreLogCountsAMoveAsARenameOfItsOwnText(t *testing.T) {
 	t.Parallel()
-	_, h, moved := historyLinesRepo(t)
+	dir, h, moved := historyLinesRepo(t)
+	historyLinesCounted(t, h, moved)
+	historyGitRun(t, dir, "x", time.Now(), "config", "diff.shout.textconv", "echo CONVERTED; :")
+	historyGitWrite(t, dir, ".git/info/attributes", "*.md diff=shout\n")
+	historyLinesCounted(t, h, moved)
+}
+
+// historyLinesCounted: the counts Log gives of historyLinesRepo's move
+// and of the change before it are those of the files' own text.
+func historyLinesCounted(t *testing.T, h storage.History, moved storage.Version) {
+	t.Helper()
 	var got []storage.FileChange
 	err := h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Max: 1, Files: true, Moves: true, Lines: true}, func(c storage.Change) bool {
 		if c.ID == moved {

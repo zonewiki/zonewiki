@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,8 @@ import (
 	"zonewiki/internal/storage/storagetest"
 )
 
-// What git says of the history that the store's old tests checked through
-// its own git (store/commits_test.go, deletedhistory_test.go), here of the
-// git store's History, which the store's methods now ask.
+// What git says of the history, asked of the git store's History: Head,
+// a log's folders and authors, and what the versions took away.
 
 // historyMovedRepo: a repository in a folder of its own with the files
 // committed, one commit each, by user; its folder and History.
@@ -51,6 +51,31 @@ func TestGitstoreHeadWhereHEADNamesNoCommitBesideOthers(t *testing.T) {
 	}
 	if v, err := h.Head(t.Context()); err == nil {
 		t.Errorf("detached at no commit: %q", v)
+	}
+	historyGitRun(t, dir, "x", time.Now(), "update-ref", "-d", "refs/heads/main")
+	if v, err := h.Head(t.Context()); err == nil {
+		t.Errorf("detached at no commit, with no ref: %q", v)
+	}
+}
+
+// Deleted after a commit that is there but not in HEAD's line (as after a
+// rewrite) is ErrNoVersion, never the removals of another line: the list
+// of deleted pages then reads the whole history anew.
+func TestGitstoreDeletedAfterACommitOffHEADsLineIsNoVersion(t *testing.T) {
+	t.Parallel()
+	dir, h := historyMovedRepo(t, "alice", "main/a.md")
+	off := historyGitRun(t, dir, "x", time.Now(), "commit-tree", "-m", "off", "HEAD^{tree}")
+	historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "main/a.md")
+	historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Delete a")
+	for _, ask := range []storage.DeletedAsk{{In: storage.Whole()}, {Rel: "main/a.md"}} {
+		ask.After = storage.Version(off)
+		err := h.Deleted(t.Context(), ask, func(rm storage.Removal) bool {
+			t.Errorf("handed out %+v", rm)
+			return true
+		})
+		if !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Deleted(%+v): %v, want ErrNoVersion", ask, err)
+		}
 	}
 }
 

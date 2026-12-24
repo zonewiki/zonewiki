@@ -96,6 +96,84 @@ func TestGitstoreHistoryReadWhoseLogFailsIsNoMissingVersion(t *testing.T) {
 	}
 }
 
+// Where git can't say whether a version has a file (its ls-tree fails,
+// every other git answers), reading the file is git's failure, never "not
+// in this version", which would read as the version having removed it.
+func TestGitstoreTextAtWhoseTreeCantBeListedIsAnError(t *testing.T) {
+	_, h, v := historyLinesRepo(t)
+	historyGitCounting(t, "ls-tree")
+	if text, err := h.TextAt(t.Context(), v, "main/a.md"); err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("TextAt: %q %v, want git's failure", text, err)
+	}
+}
+
+// Where the log of what was taken away fails while HEAD is read (a git
+// timed out on a long history, say), Deleted is git's failure, never
+// "nothing was removed".
+func TestGitstoreDeletedWhoseLogFailsIsAnError(t *testing.T) {
+	_, h, v := historyLinesRepo(t)
+	historyGitCounting(t, "--diff-filter=DR")
+	if head, err := h.Head(t.Context()); err != nil || head != v {
+		t.Fatalf("Head: %q %v, want %s", head, err, v)
+	}
+	for _, ask := range []storage.DeletedAsk{{In: storage.Whole()}, {In: storage.Whole(), After: v}, {Rel: "main/a.md"}} {
+		if err := h.Deleted(t.Context(), ask, func(storage.Removal) bool { return true }); err == nil || errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Deleted(%+v): %v, want git's failure", ask, err)
+		}
+	}
+}
+
+// Deleted reads the texts of many removals in one git, not one each:
+// three cost the gits that one does.
+func TestGitstoreDeletedReadsManyTextsInOneGit(t *testing.T) {
+	dir, h := historyMovedRepo(t, "alice", "main/a/p.md", "main/b/p.md", "main/c/p.md")
+	historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "-r", "main")
+	historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Delete them")
+	runs := historyGitCounting(t, "")
+	gits := func(in storage.Scope, want int) int {
+		t.Helper()
+		runs()
+		n := 0
+		if err := h.Deleted(t.Context(), storage.DeletedAsk{In: in, Texts: true}, func(rm storage.Removal) bool {
+			n++
+			if rm.TextErr != nil || rm.Text != "# "+rm.Rel+"\nsome text that stays the same\n" {
+				t.Errorf("%s: %q %v", rm.Rel, rm.Text, rm.TextErr)
+			}
+			return true
+		}); err != nil || n != want {
+			t.Fatalf("Deleted in %v: %d handed out, %v; want %d", in.Prefixes(), n, err, want)
+		}
+		return len(runs())
+	}
+	if one, three := gits(storage.Under("main/a"), 1), gits(storage.Whole(), 3); one != three {
+		t.Errorf("one removal's text: %d gits, three's: %d", one, three)
+	}
+}
+
+// A merge-base that fails with exit 1 and says why (as git's "no" never
+// does, and as gitrepo answers a git that couldn't start) isn't "not in
+// that line": the Log after a version says it couldn't, never
+// ErrNoVersion, so no caller takes it as sure.
+func TestGitstoreLogAfterWithAMergeBaseFailingWithOneIsNoAnswer(t *testing.T) {
+	dir, h, head := historyLinesRepo(t)
+	first := storage.Version(historyGitRun(t, dir, "x", time.Now(), "rev-parse", "HEAD~2"))
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in merge-base) echo 'fatal: failing on purpose' >&2; exit 1;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := 0
+	err = h.Log(t.Context(), storage.LogAsk{In: storage.Whole(), After: first, Upto: head, Max: 1}, func(storage.Change) bool { n++; return true })
+	if err == nil || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("a failing merge-base (exit 1, an error said) answered %d versions, %v as sure", n, err)
+	}
+}
+
 // A full id of a tree or a blob, handed git unresolved, is no version
 // (ErrNoVersion) to a log and to Change, never an empty log: git's log of
 // a tree walks no commit and exits 0.

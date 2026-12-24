@@ -125,6 +125,11 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		h, v := kit.Make(t, Rules(), historyTakenAgainSteps(), nil)
 		historyTakenAgain(t, h, v)
 	})
+	t.Run("DeletedTwice", func(t *testing.T) {
+		t.Parallel()
+		h, v := kit.Make(t, Rules(), historyDeletedTwiceSteps(), nil)
+		historyDeletedTwice(t, h, v)
+	})
 	t.Run("LogAuthorCoWrote", func(t *testing.T) {
 		t.Parallel()
 		h, v := kit.Make(t, Rules(), historyCoWroteSteps(), nil)
@@ -236,6 +241,42 @@ func historyTakenAgain(t *testing.T, h storage.History, v []storage.Version) {
 		if want := (storage.FileChange{Rel: "main/a.md", How: storage.Changed, Added: 1, Deleted: 3}); len(got) != 1 || got[0] != want {
 			t.Errorf("a.md's newest change (Moves %v): %+v, want %+v alone", moves, got, want)
 		}
+	}
+}
+
+// historyDeletedTwiceSteps: v0 p.md, v1 its removal, v2 p.md again with
+// another text, v3 its move to q.md.
+func historyDeletedTwiceSteps() []HistoryStep {
+	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
+	return []HistoryStep{
+		{User: "alice", Message: "a page", At: at(0), Put: map[string]string{"main/p.md": "# P\nfirst text\n"}},
+		{User: "alice", Message: "removed", At: at(1), Remove: []string{"main/p.md"}},
+		{User: "alice", Message: "again", At: at(2), Put: map[string]string{"main/p.md": "# P\nlater text\n"}},
+		{User: "alice", Message: "moved", At: at(3), Move: map[string]string{"main/q.md": "main/p.md"}},
+	}
+}
+
+// DeletedTwice: a file taken away twice is in Deleted twice, asked for by
+// itself or with the whole: newest first, each with where it went, its
+// parent and the text it had then; a file never there has none.
+func historyDeletedTwice(t *testing.T, h storage.History, v []storage.Version) {
+	want := []storage.Removal{
+		{Version: v[3], Parent: v[2], At: historyAt.Add(3 * time.Hour), Rel: "main/p.md", To: "main/q.md", Text: "# P\nlater text\n"},
+		{Version: v[1], Parent: v[0], At: historyAt.Add(time.Hour), Rel: "main/p.md", Text: "# P\nfirst text\n"},
+	}
+	for _, ask := range []storage.DeletedAsk{{Rel: "main/p.md", Texts: true}, {In: storage.Whole(), Texts: true}} {
+		got := historyRemovals(t, h, ask)
+		for i := range got {
+			if got[i].At.Equal(historyAt.Add(time.Duration(3-2*i) * time.Hour)) {
+				got[i].At = historyAt.Add(time.Duration(3-2*i) * time.Hour) // in UTC, to compare
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Deleted(%+v): %+v, want %+v", ask, got, want)
+		}
+	}
+	if got := historyRemovals(t, h, storage.DeletedAsk{Rel: "main/never.md"}); len(got) != 0 {
+		t.Errorf("Deleted of a file never there: %+v", got)
 	}
 }
 
@@ -360,6 +401,13 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 		{storage.LogAsk{In: storage.Whole(), Before: v[2]}, []int{1, 0}},
 		{storage.LogAsk{In: storage.Whole(), Before: v[0]}, nil},
 		{storage.LogAsk{In: storage.Whole(), After: v[1], Upto: v[3]}, []int{3, 2}},
+		{storage.LogAsk{In: storage.Whole(), After: v[4]}, nil},
+		{storage.LogAsk{In: storage.Whole(), After: v[2], Upto: v[2]}, nil},
+		{storage.LogAsk{In: storage.Under("main/other"), After: v[1]}, []int{4}},
+		{storage.LogAsk{In: storage.Under("main/_tasks"), After: v[1]}, nil},
+		{storage.LogAsk{In: storage.Under("main/other"), Max: 2}, []int{4, 1}},
+		{storage.LogAsk{In: storage.Under("main/notes").But("main/notes/a.md"), Max: 1}, []int{2}},
+		{storage.LogAsk{In: storage.Under("main/other", "main/_tasks")}, []int{4, 1, 0}},
 	} {
 		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
 			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
