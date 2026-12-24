@@ -127,7 +127,8 @@ func (o *Options) keptSynced() error {
 // the saved note, and synced side by side the note, rels' folders and the
 // files of l.Also, which are in place already, by whatever hand: git syncs
 // no text, and the texts l's own writes put are synced before they are
-// placed (stage). The note is handed back with an error too.
+// placed (stage). The disk's error names the one that failed. The note is
+// handed back with an error too.
 func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNote, error) {
 	if err := o.step(storage.StepSync, l); err != nil || !o.Sync {
 		return nil, err
@@ -148,7 +149,7 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 		}
 	}
 	if err := note.syncWith(root, files, paths); err != nil {
-		return note, fmt.Errorf("commit %q: the folders not synced: %w", l.Message, err)
+		return note, fmt.Errorf("commit %q: not synced: %w", l.Message, err)
 	}
 	return note, nil
 }

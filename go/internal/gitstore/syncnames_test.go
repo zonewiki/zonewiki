@@ -116,7 +116,7 @@ func TestGitstoreLandSyncsATextInPlace(t *testing.T) {
 				synced = headID(filepath.Join(st.root, ".git")) == head
 				return fails
 			}
-			if d, err := land(st); !errors.Is(err, broken) || d.Version != "" || syncNamesGit(t, st, "rev-parse", "HEAD") != head || gitstoreDraftWriter(drafts, st.root, "main/a.md") != "alice" {
+			if d, err := land(st); !errors.Is(err, broken) || strings.Contains(err.Error(), "folder") || d.Version != "" || syncNamesGit(t, st, "rev-parse", "HEAD") != head || gitstoreDraftWriter(drafts, st.root, "main/a.md") != "alice" {
 				t.Errorf("not synced: %+v, %v", d, err)
 			}
 			fails, synced = nil, false
@@ -124,6 +124,34 @@ func TestGitstoreLandSyncsATextInPlace(t *testing.T) {
 				t.Errorf("%+v, %v, synced before the commit %v", d, err, synced)
 			}
 		})
+	}
+}
+
+// An auto-save's text is on disk under its name when Land answers: its
+// folder and those above it are synced once it is in place, nothing of .git.
+func TestGitstoreDraftSyncsItsFolder(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+	st.opts.Sync = true
+	var mu sync.Mutex
+	folders := map[string]string{} // synced -> what the page held then
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	atomicfile.SyncFile = func(f *os.File) error {
+		if info, err := f.Stat(); err != nil || !info.IsDir() {
+			return err
+		}
+		b, _ := os.ReadFile(filepath.Join(st.root, "main", "a.md"))
+		rel, err := filepath.Rel(st.root, f.Name())
+		mu.Lock()
+		defer mu.Unlock()
+		folders[rel] = string(b)
+		return err
+	}
+	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "main/a.md", Text: storagetest.Text("# B\n")}}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(folders) != 2 || folders["main"] != "# B\n" || folders["."] != "# B\n" {
+		t.Errorf("synced %q", folders)
 	}
 }
 
