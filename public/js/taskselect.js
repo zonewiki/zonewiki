@@ -4,7 +4,7 @@
 // undo), and the Tags dialog for several tasks. What it uses of the app
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
-import { putTask } from './util.js';
+import { putTask, sendJson } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
@@ -431,11 +431,7 @@ async function bulkTag(ids, add, remove, label = '') {
   app.dismissUndo();
   let res;
   try {
-    res = await fetch('/api/tasks/batch-tag', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, add, remove }),
-    });
+    res = await sendJson('/api/tasks/batch-tag', { ids, add, remove });
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
   const updated = await res.json();
@@ -593,11 +589,8 @@ function runSelectionAction(action) {
 // each its own question (askedWrite). False if the server refused, or a
 // question wasn't said yes to.
 async function batchUpdate(changes) {
-  const res = await askedWrite(yes => fetch('/api/tasks/batch-update', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }),
-  }), app.confirmMove);
+  const res = await askedWrite(yes => sendJson('/api/tasks/batch-update',
+    { tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }), app.confirmMove);
   if (!res) return false;
   if (!res.ok) { await noticeFromResponse(res, 'Update rejected'); return false; }
   await app.afterBatchWrite();

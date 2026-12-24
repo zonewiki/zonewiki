@@ -8,6 +8,7 @@ import { html, putHtml, trusted } from './html.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 import { taskTextPage } from './completion.js';
 import { showNotice } from './taskutil.js';
+import { sendJson } from './util.js';
 
 // A click in the drawn description on one of these is theirs, no wish to edit.
 const OWN_CLICK = 'a, button, input, summary, label, audio, video, .enlargeable';
@@ -60,13 +61,10 @@ function drawNotes(rendered) {
 // The text as the server renders it: { html, marks (where its boxes are in the
 // text) }, null when it refused.
 async function renderNotes(text) {
-  const res = await fetch('/api/render-notes', {
-    // From the edited task's space (its id), or the space of the list it
-    // is going to (a new task's, one whose list was changed: listGoing).
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ notes: [text], note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''],
-      note_lists: [app.listGoing?.() ?? null] }),
-  });
+  // From the edited task's space (its id), or the space of the list it
+  // is going to (a new task's, one whose list was changed: listGoing).
+  const res = await sendJson('/api/render-notes', { notes: [text],
+    note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''], note_lists: [app.listGoing?.() ?? null] });
   const got = res.ok ? await res.json() : null;
   return got && { html: got.notes[0], marks: got.marks?.[0] || [] };
 }

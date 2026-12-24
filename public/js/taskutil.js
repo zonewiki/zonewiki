@@ -10,7 +10,7 @@ import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sharingOn } from './actions.js';
-import { toast } from './util.js';
+import { sendJson, toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -467,11 +467,7 @@ export function listForField(appEl, id, { preset = null, shared = false } = {}) 
 export async function makeList(nameInput, forField, error) {
   let why = 'The list couldn’t be made';
   try {
-    const res = await fetch('/api/tasks/lists', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: nameInput.value, for: forField?.value() || '' }),
-    });
+    const res = await sendJson('/api/tasks/lists', { name: nameInput.value, for: forField?.value() || '' });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.ref) {
       document.dispatchEvent(new CustomEvent('zone:list-made', { detail: data }));

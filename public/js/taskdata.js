@@ -9,7 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
-import { toast } from './util.js';
+import { putTask, sendJson, toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').News} News */
@@ -403,11 +403,7 @@ const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
 async function createTask(data, names = {}) {
   let res;
   try {
-    res = await fetch('/api/tasks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...names },
-      body: JSON.stringify(data),
-    });
+    res = await sendJson('/api/tasks', data, { headers: names });
   } catch (_) {
     if (data.id) unanswered.add(data.id);
     showNotice(NO_ANSWER);
@@ -470,8 +466,7 @@ function markUnseen(ids) {
 /** @param {string[]} ids @param {boolean} on */
 async function setSeen(ids, on) {
   if (!ids.length) return [];
-  const seen = await Promise.all(ids.map(id => fetch(`/api/tasks/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: on }) })
+  const seen = await Promise.all(ids.map(id => putTask(id, { seen: on })
     .then(res => res.ok ? res.json() : null).catch(() => null)));
   for (const t of seen) {
     const i = t ? st.tasks.findIndex(o => o.id === t.id) : -1;
@@ -499,11 +494,7 @@ const updateTask = async (id, data) => (await writeTask(id, data)).task;
 async function writeTask(id, data, { quiet = false } = {}) {
   let res;
   try {
-    res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
-    }), app.confirmMove);
+    res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (!res) return { task: null, why: 'no' };
   if (signedOut(res)) return { task: null, why: 'refused' };
@@ -618,11 +609,7 @@ function offerUndoLeave(msg, restores) {
   showUndo(msg, async () => {
     for (const [id, fields] of restores) {
       // Back to another space is a move there: asked first (askedWrite).
-      const res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(yes[''] ? { ...fields, confirm: yes[''] } : fields),
-      }), app.confirmMove);
+      const res = await askedWrite(yes => putTask(id, yes[''] ? { ...fields, confirm: yes[''] } : fields), app.confirmMove);
       if (!res) break;
       if (!res.ok) { await noticeFromResponse(res, 'Undo failed'); break; }
     }
@@ -751,11 +738,7 @@ function keepSnapshot(t) {
 
 // Complete the tasks `ids` (wontDo: close them undone instead), or reopen them.
 async function completeTasks(ids, completed, wontDo = false) {
-  const res = await fetch('/api/tasks/batch-complete', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(wontDo ? { ids, completed, wont_do: true } : { ids, completed }),
-  });
+  const res = await sendJson('/api/tasks/batch-complete', wontDo ? { ids, completed, wont_do: true } : { ids, completed });
   if (res.ok) {
     // Re-fetch to capture any spawned recurring tasks
     await fetchTasks();

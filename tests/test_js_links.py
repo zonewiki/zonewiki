@@ -23,6 +23,10 @@ TABLE = REPO / "go" / "internal" / "place" / "testdata" / "links.json"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 
+# What the files copied here take of util.js, which reaches the DOM on import.
+UTIL = "export const showToast = null; export const sendJson = (path, body) => fetch(path, { body: JSON.stringify(body) });\n"
+
+
 @functools.cache
 def _module() -> Path:
     # As .mjs files: an older Node only loads a file as an ES module by that
@@ -31,6 +35,7 @@ def _module() -> Path:
     js = REPO / "public" / "js"
     (work / "mdtext.mjs").write_text((js / "mdtext.js").read_text(encoding="utf-8").replace("./layout.js", "./layout.mjs"), encoding="utf-8")
     (work / "layout.mjs").write_text((js / "layout.js").read_text(encoding="utf-8"), encoding="utf-8")
+    (work / "util.mjs").write_text(UTIL, encoding="utf-8")
     return work / "mdtext.mjs"
 
 
@@ -142,7 +147,6 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
     src = src.replace("./html.js", "./html.mjs").replace("./icons.js", "./icons.mjs")
     (work / "discuss.mjs").write_text(src, encoding="utf-8")
     (work / "actions.mjs").write_text("export const sharingOn = () => false, openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
-    (work / "util.mjs").write_text("export const showToast = null;\n", encoding="utf-8")
     (work / "html.mjs").write_text("export const putHtml = null;\n", encoding="utf-8")
     (work / "icons.mjs").write_text("export const ICONS = {};\n", encoding="utf-8")
 
@@ -332,7 +336,7 @@ def _tasknotes() -> Path:
     work = _completion().parent
     js = REPO / "public" / "js"
     src = (js / "tasknotes.js").read_text(encoding="utf-8")
-    for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion", "taskutil"):
+    for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion", "taskutil", "util"):
         src = src.replace(f"./{name}.js", f"./{name}.mjs")
     (work / "tasknotes.mjs").write_text(src, encoding="utf-8")
     (work / "surface-markdown.mjs").write_text(

@@ -6,6 +6,7 @@
 
 import { HIGHLIGHT_CODE } from './figures.js';
 import { putHtml, trusted } from './html.js';
+import { sendJson } from './util.js';
 
 export const renderedHtml = { notes: new Map(), comments: new Map() };
 // Until its HTML is here, a text shows as it is (line breaks kept).
@@ -90,9 +91,7 @@ export async function renderTexts({ notes = [], comments = [] }) {
     };
     const req = (async () => {
       try {
-        const res = await fetch('/api/render-notes', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        });
+        const res = await sendJson('/api/render-notes', body);
         if (!res.ok) return false;
         const out = await res.json();
         for (const kind in want) [...want[kind].keys()].forEach((key, i) => renderedHtml[kind].set(key, String(out[kind][i])));

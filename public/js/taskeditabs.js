@@ -20,7 +20,7 @@
 // with its sets: shared the list's, changed by who manages it, own the
 // viewer's of it; its saves name the list ({list}), never All tasks'.
 import TasksCore from '../tasks-core.js';
-import { closeOnBackdropClick } from './util.js';
+import { closeOnBackdropClick, sendJson } from './util.js';
 import { showNotice } from './taskutil.js';
 import { sharingOn } from './actions.js';
 
@@ -142,7 +142,7 @@ async function save(which, after, view) {
     was_tabs: sets[which] || [], tabs: after.tabs };
   let res;
   try {
-    res = await fetch('/api/tasks/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
   if (res.status === 409) {
     // Saved elsewhere since this page was loaded: the page shows them as they are.

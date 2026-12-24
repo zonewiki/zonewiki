@@ -2,7 +2,7 @@
 // card's ⋯ menu (every card action in one place, by tap too), a Plan
 // header's menu of its due tasks, and the subtasks and deadline dialogs.
 // What it uses of the app comes in app (its state in app.st).
-import { copyText, openMenu } from './util.js';
+import { copyText, openMenu, sendJson } from './util.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml } from './html.js';
 import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
@@ -222,11 +222,7 @@ async function postReorder(body) {
   // kept as theirs (mine): no task is written.
   if (app.ownsOrder) app.setOwnOrder(body.order || []);
   body = { moves: body.moves || [], ...(app.ownsOrder ? { mine: true } : {}) };
-  await fetch('/api/tasks/reorder', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  await sendJson('/api/tasks/reorder', body);
   app.refreshOtherInstances(app.instanceId);
 }
 

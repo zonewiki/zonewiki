@@ -5,6 +5,7 @@ import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
+import { sendJson } from './util.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
@@ -202,10 +203,8 @@ async function commentWrite(taskId, method, text, cid) {
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
   let res;
   try {
-    res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(cid)}` : ''}`, {
-      method, headers: { 'Content-Type': 'application/json' },
-      body: text ? JSON.stringify({ text }) : undefined,
-    });
+    res = await sendJson(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(cid)}` : ''}`,
+      text ? { text } : undefined, { method });
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (signedOut(res)) return null;
   if (res.status >= 500) lost();

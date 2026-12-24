@@ -1,4 +1,4 @@
-import { whileUsed } from './util.js';
+import { sendJson, whileUsed } from './util.js';
 
 // ── Uncommitted changes badge ────────────────────────────────────────────────
 
@@ -52,11 +52,7 @@ document.addEventListener('submit', async (e) => {
 
   try {
     // The commit message is derived server-side from the filepath.
-    const res = await fetch('/api/commit-file', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filepath }),
-    });
+    const res = await sendJson('/api/commit-file', { filepath });
     if (res.ok) {
       if (then === 'reload') window.location.reload();
       else window.location.href = then;

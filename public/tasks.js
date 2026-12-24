@@ -16,7 +16,7 @@
 import TasksCore from './tasks-core.js';
 import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
-import { pasteUrlAsLink } from './js/util.js';
+import { pasteUrlAsLink, sendJson } from './js/util.js';
 import { HIDDEN_LIST, listHidden as hiddenAmong, people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';
@@ -323,9 +323,7 @@ async function planOnDay(id, day) {
 let noteCheckQueue = Promise.resolve();
 function toggleNoteCheck(id, idx) {
   noteCheckQueue = noteCheckQueue.then(async () => {
-    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idx }),
-    }).catch(() => null);
+    const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { idx }).catch(() => null);
     if (!res?.ok) { showNotice('Could not save the checkbox'); render(); return; }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
