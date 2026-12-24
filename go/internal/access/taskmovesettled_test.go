@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -26,8 +27,7 @@ func taskMoveSettledOps(t *testing.T) *Access {
 	withGroups(t, ac, nil, "alice:dev,ops", "bob:dev", "carol:ops", "root")
 	ac.Settings().Users["root"].Role = people.RoleAdmin
 	ac.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
-	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops"), 0o755))
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store)
 	dev, ops := taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
 	write := func(m1 Owner) error {
 		ac.TaskFiles.Lock()

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -103,8 +104,7 @@ func TestTaskMoveGoneShowsOnlyWhatIsLost(t *testing.T) {
 			ac := taskMove4g1Access(t)
 			withGroups(t, ac, nil, "alice:dev,ops", "bob")
 			ac.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
-			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops"), 0o755))
-			mustDo(t, ac.GitSetup())
+			storetest.GitOn(t, ac.Store)
 			shared, dev, ops := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
 			write := func(m1, m2 Owner) error {
 				ac.TaskFiles.Lock()

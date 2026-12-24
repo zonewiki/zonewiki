@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -115,8 +116,7 @@ func TestTaskMoveUnreadRefusesOneFile(t *testing.T) {
 	ac, _ := taskMoveUnread(t, false)
 	withGroups(t, ac, nil, "alice:dev", "bob:ops")
 	ac.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
-	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops"), 0o755))
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store)
 	path := taskMoveSettledFile(ac, "main", "tasks.json")
 	was, err := os.ReadFile(path)
 	mustDo(t, err)
