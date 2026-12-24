@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -31,7 +32,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		storeCommit(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
 	}
 	var files []string
-	for _, e := range must(cn.changesLog("", nil, []string{""}, 10, nil, nil)) {
+	for _, e := range plaintest.Must(cn.changesLog("", nil, []string{""}, 10, nil, nil)) {
 		files = append(files, e.Files...)
 	}
 	for _, name := range odd {
@@ -47,7 +48,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Rename", old, renamed)
-	entries := must(cn.GitLog(renamed, 0))
+	entries := plaintest.Must(cn.GitLog(renamed, 0))
 	if len(entries) != 2 || entries[0].Path != "main/notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("GitLog: %+v", entries)
 	}
@@ -55,7 +56,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
-	if deleted := must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
+	if deleted := plaintest.Must(cn.ListDeletedPages(plaintest.Must(cn.EveryPart()), plaintest.Must((&shared.Req{}).ListedStats(cn.Shared)))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
 }
@@ -80,7 +81,7 @@ func TestCommitDrafts(t *testing.T) {
 	if got := x1Last(t, cn, "main/p.md"); got != "alice: Save main/p" {
 		t.Errorf("alice's draft: %q", got)
 	}
-	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/p.md"))) || !must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/q.md"))) {
+	if plaintest.Must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/p.md"))) || !plaintest.Must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main/q.md"))) {
 		t.Error("the draft isn't committed, or a file nobody's draft is")
 	}
 	if draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "main/p.md")) != "" {
@@ -106,7 +107,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	realPath := os.Getenv("PATH")
-	failingGit(t, "commit")
+	plaintest.FailingGit(t, "commit")
 	if err := storeCommit(t, cn, "alice", "Upload x.png", path); err == nil {
 		t.Fatal("the commit didn't fail")
 	}

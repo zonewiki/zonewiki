@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -27,17 +28,17 @@ func TestRenderFrontmatterHTML(t *testing.T) {
 		`href="/search?q=%23work"`, `href="/search?q=%23urgent"`)
 	html = renderFrontmatterHTML(both, false, true)
 	wikitest.ExpectIn(t, html, `<p class="page-tldr">Summary here</p>`)
-	expectNot(t, html, "task-tag")
+	plaintest.ExpectNot(t, html, "task-tag")
 	html = renderFrontmatterHTML(both, true, false)
 	wikitest.ExpectIn(t, html, `class="task-tag page-tag"`)
-	expectNot(t, html, "page-tldr")
+	plaintest.ExpectNot(t, html, "page-tldr")
 	if renderFrontmatterHTML(mdtext.Frontmatter{Tags: []string{"work"}}, false, true) != "" ||
 		renderFrontmatterHTML(mdtext.Frontmatter{Tldr: "Summary"}, true, false) != "" {
 		t.Error("nothing left to show should render nothing")
 	}
 	html = renderFrontmatterHTML(mdtext.Frontmatter{Tldr: "<script>alert(1)</script>"}, true, true)
 	wikitest.ExpectIn(t, html, "&lt;script&gt;")
-	expectNot(t, html, "<script>")
+	plaintest.ExpectNot(t, html, "<script>")
 }
 func TestRenderTagsPills(t *testing.T) {
 	if renderTagsPillsHTML(nil) != "" {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 )
@@ -21,9 +22,9 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
 	writeTestPage(t, cn, "main/p.md")
-	failingGit(t, "status")
+	plaintest.FailingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.KeepPending(ph, path, "main/p") })
+	said := plaintest.StderrOf(t, func() { _, err = cn.KeepPending(ph, path, "main/p") })
 	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
 		t.Errorf("told %v, logged %q", err, said)
 	}
@@ -63,7 +64,7 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
 	writeTestPage(t, cn, "main/p.md")
 	cn.NoteDraft(path, "bob")
-	failingGit(t, "status")
+	plaintest.FailingGit(t, "status")
 	if err := cn.CommitOthersDraft(ph, access.AsUser("alice"), "main/p", path); err == nil {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
@@ -85,9 +86,9 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
 	writeTestPage(t, cn, "main/p.md")
 	storeCommit(t, cn, "bob", "Add p", path)
-	failingGit(t, "log")
+	plaintest.FailingGit(t, "log")
 	var author string
-	said := stderrOf(t, func() { author = cn.OtherAuthor(path, "alice") })
+	said := plaintest.StderrOf(t, func() { author = cn.OtherAuthor(path, "alice") })
 	if author != "" {
 		t.Errorf("told: author %q", author)
 	}

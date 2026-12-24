@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 )
 
@@ -29,7 +30,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 	cn := importOpContent(t)
 	var shas []string
 	for _, rel := range []string{"main/a.md", "main/b.md", "main/c.md"} {
-		id := storeLand(t, cn, "alice", "Save "+rel, map[string]*string{rel: storeText("# P\n")})
+		id := storeLand(t, cn, "alice", "Save "+rel, map[string]*string{rel: plaintest.TextPtr("# P\n")})
 		shas = append([]string{id}, shas...)
 	}
 	if got := latestVersionsOf(t, cn, 2); !slices.Equal(got, shas[:2]) {
@@ -54,7 +55,7 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing, .git taken away")
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		if vs, err := cn.LatestVersions(t.Context(), "main", 5); err == nil {
 			t.Errorf("no error: %+v", vs)
 		}
@@ -72,7 +73,7 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 // wiki kept whole, as asked of its own store alone.
 func TestLatestVersionsRecentOfEachStoreNamed(t *testing.T) {
 	cn := importOpContent(t)
-	id := storeLand(t, cn, "alice", "Save a", map[string]*string{"main/a.md": storeText("# A\n")})
+	id := storeLand(t, cn, "alice", "Save a", map[string]*string{"main/a.md": plaintest.TextPtr("# A\n")})
 	own := cn.RecentCommits([]storage.StoreKey{"main"})
 	v := storage.VersionAt{Store: "main", ID: storage.Version(id)}
 	if !own.Has(v) || !slices.Equal(own.Files["main/a.md"], []storage.VersionAt{v}) {

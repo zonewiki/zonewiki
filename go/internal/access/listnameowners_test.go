@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -424,13 +425,13 @@ func TestTheListNamesAreReadAgainWhenTheStoresChangeMeanwhile(t *testing.T) {
 // Why the names can't be told is said in the log once, with the folder to
 // mend, however many messages are read, and again when it comes back.
 func TestWhyTheListNamesArentKnownIsLoggedOnce(t *testing.T) {
-	ac := spaceListsWiki(t) // no t.Parallel: stderrOf swaps the process's
+	ac := spaceListsWiki(t) // no t.Parallel: plaintest.StderrOf swaps the process's
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
 	ac.TakeSpacesNow()
 	const said = "which lists the spaces have can't be told"
 	for _, when := range []string{"first", "again after it was mended"} {
 		putTestFile(t, ac, "frsh/_tasks/lists.json", "[]")
-		log := stderrOf(t, func() {
+		log := plaintest.StderrOf(t, func() {
 			for range 3 {
 				everMadeShown(t, ac, when, "nolist", false, AsUser("owner"), AsUser("outsider"))
 			}
@@ -439,7 +440,7 @@ func TestWhyTheListNamesArentKnownIsLoggedOnce(t *testing.T) {
 			t.Errorf("%s: the log says %q", when, log)
 		}
 		everMadeRegistry(t, ac, "frsh", "newplan")
-		if log := stderrOf(t, func() { everMadeShown(t, ac, when, "nolist", true, AsUser("outsider")) }); strings.Contains(log, said) {
+		if log := plaintest.StderrOf(t, func() { everMadeShown(t, ac, when, "nolist", true, AsUser("outsider")) }); strings.Contains(log, said) {
 			t.Errorf("%s, mended: the log says %q", when, log)
 		}
 	}
@@ -462,13 +463,13 @@ func TestTheLogSaysWhyARegistryCantBeRead(t *testing.T) {
 		{"no registry", "", func(t *testing.T, ac *Access) { putTestFile(t, ac, "shed/_tasks/lists.json", "[]") }, "isn't a list registry"},
 		{"no registry in a folder no store lists", "", func(t *testing.T, ac *Access) { putTestFile(t, ac, "lone/_tasks/lists.json", "[]") }, "isn't a list registry"},
 	} {
-		t.Run(c.name, func(t *testing.T) { // no t.Parallel: stderrOf swaps the process's
+		t.Run(c.name, func(t *testing.T) { // no t.Parallel: plaintest.StderrOf swaps the process's
 			if c.disk != "" {
 				accessOnDiskOnly(t, c.disk)
 			}
 			ac := everMadePrivate(t, "members = owner:owns\n")
 			c.harm(t, ac)
-			log := stderrOf(t, func() { everMadeShown(t, ac, "not told", "nolist", false, AsUser("owner"), AsUser("outsider")) })
+			log := plaintest.StderrOf(t, func() { everMadeShown(t, ac, "not told", "nolist", false, AsUser("owner"), AsUser("outsider")) })
 			if strings.Count(log, "can't be told") != 1 || !strings.Contains(log, c.want) || strings.Contains(log, "please retry") {
 				t.Errorf("the log says %q", log)
 			}

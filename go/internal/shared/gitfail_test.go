@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -15,9 +16,9 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
 	writeTestPage(t, cn, "main/p.md")
-	failingGit(t, "status")
+	plaintest.FailingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() {
+	said := plaintest.StderrOf(t, func() {
 		cn.WithPagesLocked(func(ph PagesHeld) { _, err = cn.KeepPendingPages(ph, []string{path}, "p") })
 	})
 	if err == nil {

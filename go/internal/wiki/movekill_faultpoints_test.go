@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -925,7 +926,7 @@ func moveKillSeeded(t *testing.T) string {
 	t.Helper()
 	wk := namingWiki(t, true)
 	wk.Settle()
-	users := fileText(t, wk.Store.ConfigPath())
+	users := plaintest.FileText(t, wk.Store.ConfigPath())
 	for _, name := range []string{"bob", "carol"} {
 		users += "\n[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}

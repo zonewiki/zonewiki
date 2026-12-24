@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -149,7 +150,7 @@ func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 			ph := sharedtest.HoldPages(t, cn)
 			var done *listRename
 			var err error
-			logged := stderrOf(t, func() { done, err = cn.RenameListOp(ph, access.AsUser("dana"), "main/hall", "plank", "") })
+			logged := plaintest.StderrOf(t, func() { done, err = cn.RenameListOp(ph, access.AsUser("dana"), "main/hall", "plank", "") })
 			if (err != nil) != sees {
 				t.Errorf("%+v, %v; refused wanted: %v", done, err, sees)
 			}

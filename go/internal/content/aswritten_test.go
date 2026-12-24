@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -86,7 +86,7 @@ func asWrittenFor(t *testing.T, cn *Content, user, msg, file string) {
 func asWrittenRows(t *testing.T, cn *Content, user string, of history.ChangesOf) map[string][2]string {
 	t.Helper()
 	rows := map[string][2]string{}
-	for _, e := range must(cn.WikiChanges(access.AsUser(user), of, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), of, 100)) {
 		if len(e.Files) > 0 {
 			rows[e.Files[0]] = [2]string{e.Msg, e.Source}
 		}
@@ -126,7 +126,7 @@ func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 		"main/a.md": {"Create main/a", "a private page"}, "main/b.md": {}})
 	asWrittenWant(t, cn, store.Visitor, history.ChangesOf{}, map[string][2]string{
 		"main/a.md": {hidden, asWrittenTold}, "main/b.md": {"Create main/b"}})
-	for _, e := range must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
 		for _, f := range e.Files {
 			if f == "main/.gitignore" {
 				t.Errorf("bob is listed %s of %q", f, e.Msg)
@@ -178,7 +178,7 @@ func TestEachRowIsAsWrittenByItsOwnStore(t *testing.T) {
 	main, dev := [2]string{asWrittenSubject}, [2]string{"Take ~/bob/home/x in"}
 	asWrittenWant(t, cn, "alice", history.ChangesOf{}, map[string][2]string{"main/a.md": main, "dev/a.md": dev})
 	asWrittenWant(t, cn, "bob", history.ChangesOf{}, map[string][2]string{"main/a.md": main, "dev/a.md": {}})
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice").WithSpaces([]string{"dev"}), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice").WithSpaces([]string{"dev"}), history.ChangesOf{}, 100)) {
 		if e.Sha.Store != "dev" || e.Files[0] == "dev/a.md" && e.Msg != dev[0] {
 			t.Errorf("a connection given dev reads %s's %q", e.Sha.Store, e.Msg)
 		}

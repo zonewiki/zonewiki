@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -23,8 +24,8 @@ func TestAStartTakesNoTasksOver(t *testing.T) {
 	head := git("rev-parse", "HEAD")
 	for range 2 {
 		cn.SetUpTasks()
-		if fileText(t, cn.SafePath("main/shop")) != page || fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != reg {
-			t.Errorf("taken over: page %q, registry %q", fileText(t, cn.SafePath("main/shop")), fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
+		if plaintest.FileText(t, cn.SafePath("main/shop")) != page || plaintest.FileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != reg {
+			t.Errorf("taken over: page %q, registry %q", plaintest.FileText(t, cn.SafePath("main/shop")), plaintest.FileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 		}
 		if head == "" || git("rev-parse", "HEAD") != head || git("status", "--porcelain", "--untracked-files=all") != "" {
 			t.Errorf("a start committed, or left something: %s %s", git("log", "--format=%s", "-3"), git("status", "--porcelain"))

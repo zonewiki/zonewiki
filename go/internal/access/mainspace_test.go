@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
 
@@ -331,11 +332,11 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 // space's while its everyone isn't in it; none while everyone is. A list
 // that can't be read is said as taking in no one, never everyone.
 func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
-	// Not parallel: stderrOf swaps the process's standard error.
+	// Not parallel: plaintest.StderrOf swaps the process's standard error.
 	ac := movedNarrowedMain(t)
 	writeSpace(t, ac, "dev", "title = Dev team\nmembers = alice, dana\n")
 	writeSpace(t, ac, "ops", "members = bob\n")
-	stderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
+	plaintest.StderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
 		"main/plans":      {Label: "Wiki", Href: "/", Title: "Wiki: alice and dana see this page"},
 		"dev/x":           {Label: "Dev team", Href: "/groups/dev", Title: "Dev team: alice and dana see this page"},
@@ -359,7 +360,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 	if got, want := ac.PageMark("main/plans", AsUser("alice")), (Mark{Label: "Home", Href: "/", Title: "Home: dana reads, alice writes"}); got != want {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
-	stderrOf(t, func() { writeSpace(t, ac, place.MainSpaceFile, "members alice\n") })
+	plaintest.StderrOf(t, func() { writeSpace(t, ac, place.MainSpaceFile, "members alice\n") })
 	if got := ac.pageMark("main/plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
 		t.Errorf("a main space whose file can't be read: %+v", got)
 	}

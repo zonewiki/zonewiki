@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -38,7 +39,7 @@ func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
 			t.Errorf("%o: the filing in #general: %v", mode, err)
 		}
 		relist()
-		if got := fileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, `"list": "work"`) || !strings.Contains(got, "urgent") {
+		if got := plaintest.FileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, `"list": "work"`) || !strings.Contains(got, "urgent") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}
 		if _, ok := cn.TaskLists(alice)["work"]; !ok {
@@ -166,7 +167,7 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 			t.Fatal(err)
 		}
 		relist()
-		if got := fileText(t, archive); !strings.Contains(got, "urgent") {
+		if got := plaintest.FileText(t, archive); !strings.Contains(got, "urgent") {
 			t.Errorf("%o: the archive: %s", mode, got)
 		}
 	}
@@ -201,7 +202,7 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(work, 0o755) })
 	err := cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "rewritten", "archived")
 	_ = os.Chmod(work, 0o755)
-	if got := fileText(t, archive); err == nil || !strings.Contains(got, "Archived one") {
+	if got := plaintest.FileText(t, archive); err == nil || !strings.Contains(got, "Archived one") {
 		t.Errorf("filing: %v; the archive: %s", err, got)
 	}
 }

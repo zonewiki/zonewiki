@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -20,7 +21,7 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
 	// still the 25th in New York.
 	at := time.Date(2026, 11, 25, 23, 30, 0, 0, time.UTC)
-	set(t, &cn.Clock, func() time.Time { return at.In(cn.Zone()) })
+	plaintest.Set(t, &cn.Clock, func() time.Time { return at.In(cn.Zone()) })
 	for name, day := range map[string]string{"Europe/Vienna": "2026-11-26", "Pacific/Kiritimati": "2026-11-26", "America/New_York": "2026-11-25", "UTC": "2026-11-25"} {
 		s, err := zoneSettings(t, "timezone = "+name+"\n")
 		if err != nil {

@@ -3,6 +3,7 @@ package content
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -17,7 +18,7 @@ func TestCommitDraftsRefusesAnotherWikisLock(t *testing.T) {
 	if err := cn.CommitDrafts(sharedtest.HoldPages(t, other)); err == nil || !strings.HasPrefix(err.Error(), "CommitDrafts: ") {
 		t.Errorf("committed under another wiki's lock, or not refused by its own first check: %v", err)
 	}
-	if !must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "alice" {
+	if !plaintest.Must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "alice" {
 		t.Errorf("CommitDrafts under another wiki's lock committed %s, or forgot its writer", rel)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -197,7 +198,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if subject, files := x5CommitIn(t, cn, "main", 0); subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "main/shopping.md") || slices.ContainsFunc(files, func(f string) bool { return strings.Contains(f, "bob") }) {
 		t.Errorf("the rename's commit: %q %v", subject, files)
 	}
-	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main", "shopping.md"))) {
+	if plaintest.Must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main", "shopping.md"))) {
 		t.Error("a page the rename wrote isn't committed")
 	}
 }
@@ -645,7 +646,7 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 func TestGeneralLogSaysOneTask(t *testing.T) {
 	cn := testTasks(t, nil)
 	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
-	out := stderrOf(t, func() {
+	out := plaintest.StderrOf(t, func() {
 		if err := cn.FileInGeneral(); err != nil {
 			t.Error(err)
 		}

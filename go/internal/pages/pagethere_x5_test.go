@@ -13,6 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -145,7 +146,7 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	writersLand(t, cn, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[/main/plan]].\n", false)
 	*slug = "main/plan"
 	var err error
-	said := stderrOf(t, func() {
+	said := plaintest.StderrOf(t, func() {
 		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "main/plan", layouttest.Space("garden", "plan"))
 	})
 	*slug = ""

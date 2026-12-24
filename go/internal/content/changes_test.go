@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -57,7 +58,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		{"Update p", "MCP token", "", "", true},
 		{"Update notes (MCP)", "", "", "", false},
 	}
-	entries := must(cn.changesLog("", nil, []string{""}, 4, nil, nil))
+	entries := plaintest.Must(cn.changesLog("", nil, []string{""}, 4, nil, nil))
 	if len(entries) != 4 {
 		t.Fatalf("%d commits", len(entries))
 	}
@@ -71,11 +72,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
 	// A page's own log reads it the same way, and so does CommitOf.
-	versions := must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/notes (MCP).md"), 0))
+	versions := plaintest.Must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/notes (MCP).md"), 0))
 	if len(versions) != 1 || versions[0].ByAssistant() || history.VersionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/p.md"), 0))
+	versions = plaintest.Must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/p.md"), 0))
 	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
@@ -130,7 +131,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 // pastContentChangesSay: the messages of user's Changes, one per line.
 func pastContentChangesSay(cn *Content, user string) string {
 	var out []string
-	for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
 		out = append(out, e.Msg)
 	}
 	return strings.Join(out, "\n")
@@ -152,7 +153,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	if storetest.KeptWhole() { // the files with the pages, in one version
 		var writes []storage.Write
 		for _, rel := range rels {
-			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
+			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr("# " + rel + "\n")})
 		}
 		storeLandByHand(t, cn, "alice", "Create pages", writes)
 		x5Moves(t, cn, "alice", "Move the secret and more", rels, func(rel string) string { return to[rel] })
@@ -585,16 +586,16 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 			}
 		}
 		for _, of := range []history.ChangesOf{{}, {Under: layouttest.Space("dev")}, {Under: layouttest.Space("ops")}, {Sharing: true}} {
-			if got, want := pastContentNoRel(must(cn.WikiChanges(a, of, 100))), pastContentNoRel(must(cn.ChangesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
+			if got, want := pastContentNoRel(plaintest.Must(cn.WikiChanges(a, of, 100))), pastContentNoRel(plaintest.Must(cn.ChangesSeen(each, of, 100))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, Changes of %+v:\n%+v\nwant\n%+v", name, of, got, want)
 			}
 		}
 		for _, page := range pages {
-			if got, want := pastContentNoRel(must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, page)))), pastContentNoRel(must(cn.PageLogSeen(each, false, filepath.Join(cn.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
+			if got, want := pastContentNoRel(plaintest.Must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, page)))), pastContentNoRel(plaintest.Must(cn.PageLogSeen(each, false, filepath.Join(cn.Cfg.Data, page)))); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s, History of %s:\n%+v\nwant\n%+v", name, page, got, want)
 			}
 		}
-		if listed := len(must(cn.WikiChanges(a, history.ChangesOf{}, 100))); seen == 0 || listed == 0 {
+		if listed := len(plaintest.Must(cn.WikiChanges(a, history.ChangesOf{}, 100))); seen == 0 || listed == 0 {
 			t.Errorf("%s sees %d files, %d commits listed", name, seen, listed)
 		}
 	}
@@ -653,8 +654,8 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	pastContentWriteWikiFiles(t, cn, "Write main/p from "+layouttest.Own("alice", "quokkasecret"), "main/p.md", "# P\n")
 	cn.Settings().Users = nil
 	for _, a := range []access.Asker{{}, access.AsUser("bob"), access.AsUser("alice")} {
-		log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "main/p.md")))
-		changes := must(cn.WikiChanges(a, history.ChangesOf{}, 10))
+		log := plaintest.Must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "main/p.md")))
+		changes := plaintest.Must(cn.WikiChanges(a, history.ChangesOf{}, 10))
 		if len(log) == 0 || len(changes) == 0 {
 			t.Errorf("%q is told no history of p, or no Changes: the test asks nothing", a.Name)
 		}
@@ -668,12 +669,12 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 				t.Errorf("%q reads Changes: %q of %q", a.Name, e.Msg, e.Files)
 			}
 		}
-		if log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, filepath.FromSlash(hers)))); len(log) != 0 {
+		if log := plaintest.Must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, filepath.FromSlash(hers)))); len(log) != 0 {
 			t.Errorf("%q reads the history of alice's page: %+v", a.Name, log)
 		}
 	}
 	// Zonewiki itself, which may see all, still reads the words: the test asks something.
-	log := must(cn.changesLog("", nil, []string{""}, 10, nil, nil))
+	log := plaintest.Must(cn.changesLog("", nil, []string{""}, 10, nil, nil))
 	if !slices.ContainsFunc(log, func(e history.LogEntry) bool { return e.Msg == "Write the quokkasecret plan" }) {
 		t.Fatalf("the commits: %+v", log)
 	}

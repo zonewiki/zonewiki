@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -169,13 +170,13 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 	storeOnDiskOnly(t, "git's reads failing (a failing git on PATH); SQLite's case: TestOnSQLiteUndoHistoryFailedReadRefuses")
 	t.Run("status", func(t *testing.T) {
 		cn, sha, rels := undoHistoryMany(t)
-		failingGit(t, "status")
+		plaintest.FailingGit(t, "status")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, rels...)
 	})
 	t.Run("batch log", func(t *testing.T) {
 		cn, sha, rels := undoHistoryMany(t)
-		failingGit(t, "--date-order")
+		plaintest.FailingGit(t, "--date-order")
 		if since, set, err := cn.UndoLookups("", []string{sha}, rels); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
@@ -184,7 +185,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		cn := importOpContent(t)
 		undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
-		failingGit(t, "--date-order")
+		plaintest.FailingGit(t, "--date-order")
 		ph := sharedtest.HoldPages(t, cn)
 		if err := undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(versionAtText(t, cn, "main/p.md", sha[:7]), "its space's", history.UndoWindow).String() {
 			t.Errorf("not refused as too old: %v", err)
@@ -194,7 +195,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		cn := importOpContent(t)
 		undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
-		failingGit(t, "p.md")
+		plaintest.FailingGit(t, "p.md")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "main/p.md")
 	})
@@ -202,7 +203,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		cn := importOpContent(t)
 		parent := undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
-		failingGit(t, parent+"^{commit}:p.md")
+		plaintest.FailingGit(t, parent+"^{commit}:p.md")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, "main/p.md")
 	})
@@ -212,7 +213,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		parent := undoHistoryCommit(t, cn, "Upload", map[string]string{rel: "one\r\n"})
 		sha := undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "two\r\n"})
 		_, inner := r5StoreOf(t, cn, rel)
-		failingGit(t, parent+"^{commit}:"+inner)
+		plaintest.FailingGit(t, parent+"^{commit}:"+inner)
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 	})
@@ -224,7 +225,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		second := newTestTask(t, ph, cn, "alice", "second", false)
 		sha := headSHA(t, cn)
 		inner := undoHistoryTaskFile(t, cn, sha, "second")
-		failingGit(t, parent+"^{commit}:"+inner)
+		plaintest.FailingGit(t, parent+"^{commit}:"+inner)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, place.MainSpaceName+"/"+inner)
 		if open := openByID(cn, "alice"); open[first.ID] == nil || open[second.ID] == nil {
 			t.Errorf("first open %v, second open %v", open[first.ID] != nil, open[second.ID] != nil)

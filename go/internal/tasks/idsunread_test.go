@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -200,7 +201,7 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 	putFile(t, cn, storeRel(cn, archive), broken)
 	putFile(t, cn, storeRel(cn, open), broken)
 	look := func() string {
-		return stderrOf(t, func() {
+		return plaintest.StderrOf(t, func() {
 			for range 3 {
 				cn.TaskRecords()
 			}

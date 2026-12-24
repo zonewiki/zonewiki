@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 )
@@ -22,7 +23,7 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	t.Run("failing", func(t *testing.T) {
-		failingGit(t, "rev-parse")
+		plaintest.FailingGit(t, "rev-parse")
 		for range 2 {
 			if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
 				t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
@@ -43,7 +44,7 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
 	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
-		failingGit(t, "rev-parse")
+		plaintest.FailingGit(t, "rev-parse")
 		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {
 			t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
 		}

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -109,24 +110,6 @@ func brokenWatchFile(t *testing.T, cn *Shared, user string) string {
 	return path
 }
 
-// failingGit: from here to the test's end git exits 1, saying nothing on
-// its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel().
-func failingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 // foldersOnStores: run on a content kept in git's store and, under the
 // tag sqlitestore, in the SQLite store (storetest.OpenerInUse() with
 // writersSQLiteOpen, put back after),
@@ -166,7 +149,7 @@ func importOpContent(t *testing.T) *Shared {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	storeByHand(t, cn, "main/index.md", storeText("# Home\n\nWelcome.\n"))
+	storeByHand(t, cn, "main/index.md", plaintest.TextPtr("# Home\n\nWelcome.\n"))
 	storetest.GitOn(t, cn.Store)
 	return cn
 }
@@ -261,28 +244,6 @@ func spacesWiki(t *testing.T) *Shared {
 	return cn
 }
 
-// stderrOf: what f writes on standard error, Zonewiki's log among it.
-// It swaps os.Stderr, the process's: never from a test that runs in parallel,
-// or the log of another test races with the swap.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
-}
-
 // storeByHand: text put at rel (nil: removed) as a hand does it, outside
 // Zonewiki: the file written in (or removed from) the wiki's folder on
 // git, or landed in the SQLite store's database by hand.
@@ -345,9 +306,6 @@ func storeOnDiskOnly(t testing.TB, why string) {
 	storetest.OnDiskOnly(t, why)
 }
 
-// storeText: the address of a copy of s, a text for storeLand.
-func storeText(s string) *string { return &s }
-
 // versionsTestWrite writes rel's text and, with a message, commits it; the
 // commit ("" without one).
 func versionsTestWrite(t *testing.T, cn *Shared, rel, text, message string) string {
@@ -369,7 +327,7 @@ func watchFileContent(t *testing.T) (*Shared, *time.Time) {
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
 	cn.Settings().ListedSpaces = true
 	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
-	set(t, &cn.Clock, func() time.Time { return clock })
+	plaintest.Set(t, &cn.Clock, func() time.Time { return clock })
 	return cn, &clock
 }
 
@@ -496,14 +454,7 @@ func membersWiki(t *testing.T) *Shared {
 // (storeByHand: on disk, or through the SQLite store's own handle).
 func movesPage(t *testing.T, cn *Shared, rel string) {
 	t.Helper()
-	storeByHand(t, cn, rel, storeText("# P\n"))
-}
-
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
+	storeByHand(t, cn, rel, plaintest.TextPtr("# P\n"))
 }
 
 // storeLandByHand: writes landed in the SQLite store's database through a
@@ -532,7 +483,7 @@ func storeMirror(t testing.TB, cn *Shared, rels ...string) {
 		}
 		w := storage.Write{Rel: rel}
 		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-			w.Text = storeText(string(b))
+			w.Text = plaintest.TextPtr(string(b))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}

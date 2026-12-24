@@ -55,6 +55,7 @@ type layerRow struct {
 var layers = []layerRow{
 	{dir: "internal/branchlocktest", level: 0, testsOnly: true},
 	{dir: "internal/modetest", level: 0, testsOnly: true},
+	{dir: "internal/plaintest", level: 0, testsOnly: true},
 
 	{dir: "internal/asker", level: 1},
 	{dir: "internal/atomicfile", level: 1},

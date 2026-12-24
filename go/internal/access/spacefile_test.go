@@ -3,7 +3,6 @@ package access
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/said"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -55,28 +55,6 @@ func writeSpaceFile(t *testing.T, ac *Access, name, text string) {
 		t.Fatal(err)
 	}
 	ac.TakeSpacesNow()
-}
-
-// stderrOf: what f writes on standard error, Zonewiki's log among it.
-// It swaps os.Stderr, the process's: never from a test that runs in parallel,
-// or the log of another test races with the swap.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
 }
 
 // spaceAskers: who asks, by a name for the tables.
@@ -179,7 +157,7 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 		"members = alice\narchived = maybe\n",
 		"members alice\n",
 	} {
-		log := stderrOf(t, func() { writeSpace(t, ac, "broken", text) })
+		log := plaintest.StderrOf(t, func() { writeSpace(t, ac, "broken", text) })
 		if got := inSpace(t, ac, "broken"); got != "" {
 			t.Errorf("%q: %q in it", text, got)
 		}
@@ -190,7 +168,7 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 			t.Errorf("%q: the log says %q", text, log)
 		}
 	}
-	log := stderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		writeSpace(t, ac, "some", "members = frank, bob:maybe, everyone:owns, @everyone, @admins, alice : owns, vera:reads\n")
 	})
 	if got := inSpace(t, ac, "some"); got != "frank vera" {
@@ -224,7 +202,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 	if err := ac.SetSpaceTitle("bob", "recipes", "Kitchen", nil); err != nil {
 		t.Fatal(err)
 	}
-	text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes"))
+	text := plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, "recipes"))
 	if want := "# Our recipes\ntitle = Kitchen\nmembers = frank:owns, @design:writes, bob:owns\narchived = no\nlisted = yes\n"; text != want {
 		t.Errorf("the file:\n%s\nwant\n%s", text, want)
 	}
@@ -236,7 +214,7 @@ func TestASpacesFileIsWrittenWhole(t *testing.T) {
 		t.Errorf("in it now: %q", got)
 	}
 	var lines []people.SpaceLogLine
-	for _, l := range strings.Split(strings.TrimSpace(fileText(t, ac.StatePath(people.SpacesLogName))), "\n") {
+	for _, l := range strings.Split(strings.TrimSpace(plaintest.FileText(t, ac.StatePath(people.SpacesLogName))), "\n") {
 		var line people.SpaceLogLine
 		if err := json.Unmarshal([]byte(l), &line); err != nil {
 			t.Fatalf("%q: %v", l, err)
@@ -289,8 +267,8 @@ func TestASpacesListIsRefused(t *testing.T) {
 			t.Errorf("%s %v: %v", c.name, c.entries, err)
 		}
 	}
-	if pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, "x")) || fileText(t, ac.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
-		strings.Contains(fileText(t, ac.StatePath(people.SpacesLogName)), `"space":"x"`) || strings.Contains(fileText(t, ac.StatePath(people.SpacesLogName)), `"space":"broken"`) {
+	if pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, "x")) || plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
+		strings.Contains(plaintest.FileText(t, ac.StatePath(people.SpacesLogName)), `"space":"x"`) || strings.Contains(plaintest.FileText(t, ac.StatePath(people.SpacesLogName)), `"space":"broken"`) {
 		t.Error("a refused list was written")
 	}
 }
@@ -478,7 +456,7 @@ func TestASpacesTitleTurnsNoText(t *testing.T) {
 	if err := ac.SetSpaceTitle("bob", "recipes", "Kit⁧chen", nil); err == nil {
 		t.Error("the title is set")
 	}
-	if text := fileText(t, ac.StatePath(people.SpaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
+	if text := plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, "recipes")); !strings.Contains(text, "title = Re‮cipes\n") {
 		t.Errorf("the file: %q", text)
 	}
 }

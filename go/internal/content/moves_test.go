@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -101,7 +102,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	mine := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))
-	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, mine), plaintest.TextPtr("See [[/main/x]].\n"))
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "See [[/main/x]]", true)
 	if _, _, err := cn.RenamePageOp(ph, alice, "main/x", "main/y", "", ""); err != nil {
@@ -202,7 +203,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Errorf("her task file: by %q, not Zonewiki's re-pointing after her change, committed first, after her task's creation", got)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+	for _, f := range plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
 		left[f.Rel] = true
 	}
 	if !left[layouttest.Own("alice", "other.md")] || !left[layouttest.Space("dev", "loose.md")] || len(left) != 2 {
@@ -269,7 +270,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 	}
 	msgs := func(user string, sharing bool) string {
 		var out []string
-		for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{Sharing: sharing}, 10)) {
+		for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{Sharing: sharing}, 10)) {
 			out = append(out, e.Msg+" "+strings.Join(e.Files, ","))
 		}
 		return strings.Join(out, " | ")
@@ -319,9 +320,9 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	cn, files := gitMoveWiki(t, "~alice")
 	dev := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))
 	ops := filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "links.md"))
-	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[/main/y]] and [[/main/x]].\n"))
-	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[/main/x]].\n"))
-	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[/main/y]] and [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, dev), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, ops), plaintest.TextPtr("See [[/main/x]].\n"))
+	storeByHand(t, cn, storeRel(cn, files["~alice"]), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
 	if storetest.KeptWhole() {
 		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[/main/y]] and [[/main/x]].\n", storeRel(cn, ops): "See [[/main/x]].\n", storeRel(cn, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
 	} else {
@@ -351,7 +352,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 		t.Errorf("y's links and x's, a commit per place: %d of Zonewiki's, not 2 and 3", n)
 	}
 	var got []string
-	for _, e := range must(cn.WikiChanges(carol, history.ChangesOf{Sharing: true}, 20)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(carol, history.ChangesOf{Sharing: true}, 20)) {
 		got = append(got, e.Msg)
 	}
 	if j := strings.Join(got, " | "); !strings.Contains(j, "Rename main/y to main/y2") || !strings.Contains(j, "Rename main/x to main/x2") || strings.Count(j, "Re-point") != 2 {
@@ -379,7 +380,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
 		if rel != "main/f/p.md" {
-			storeByHand(t, cn, storeRel(cn, path), storeText(links))
+			storeByHand(t, cn, storeRel(cn, path), plaintest.TextPtr(links))
 		}
 		if !storetest.KeptWhole() {
 			if err := cn.GitCommit("alice", "More links", path); err != nil { // a commit per space
@@ -483,7 +484,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 						locked = filepath.Join(dir, "sub")
 						_ = os.MkdirAll(locked, 0o777)
 						commit = append(commit, filepath.Join(locked, "links.md"))
-						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[/main/x]], [[/main/f/p]] and [[/"+note+"]].\n"))
+						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), plaintest.TextPtr("See [[/main/x]], [[/main/f/p]] and [[/"+note+"]].\n"))
 					case "task":
 						tasks := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Addressed(where))))
 						commit = append(commit, tasks)
@@ -729,7 +730,7 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		storeByHand(t, cn, storeRel(cn, p), storeText(files[i+1]))
+		storeByHand(t, cn, storeRel(cn, p), plaintest.TextPtr(files[i+1]))
 		paths = append(paths, p)
 	}
 	for _, p := range paths { // a commit per page: the pages may lie in several spaces, each its repository
@@ -778,7 +779,7 @@ func movesCommitOf(t *testing.T, cn *Content, user, key string) (string, []strin
 		slices.Sort(got)
 		return sha, got
 	}
-	for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 20)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 20)) {
 		if e.Author == user {
 			return string(e.Sha.ID), slices.Sorted(slices.Values(e.Files))
 		}
@@ -793,7 +794,7 @@ func movesCommitOf(t *testing.T, cn *Content, user, key string) (string, []strin
 func movesRepoints(t *testing.T, cn *Content) int {
 	t.Helper()
 	count := 0
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
 		if (e.Author == "" || e.Author == "Zonewiki") && strings.HasPrefix(e.Msg, "Re-point") {
 			count++
 		}
@@ -805,7 +806,7 @@ func movesRepoints(t *testing.T, cn *Content) int {
 // (storeByHand: on disk, or through the SQLite store's own handle).
 func movesPage(t *testing.T, cn *Content, rel string) {
 	t.Helper()
-	storeByHand(t, cn, rel, storeText("# P\n"))
+	storeByHand(t, cn, rel, plaintest.TextPtr("# P\n"))
 }
 
 // movesWiki: moveWiki, its pages x put by hand in the wiki's store too

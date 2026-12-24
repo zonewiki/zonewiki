@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -33,14 +34,14 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "-m", "Rename a"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if got := must(cn.GitLog(b, 0)); len(got) != 2 {
+	if got := plaintest.Must(cn.GitLog(b, 0)); len(got) != 2 {
 		t.Fatalf("across the rename: %d", len(got))
 	}
-	failingGit(t, "diff-tree")
+	plaintest.FailingGit(t, "diff-tree")
 	if got, err := cn.GitLog(b, 0); err == nil {
 		t.Errorf("a rename git couldn't tell: %d versions, no error", len(got))
 	}
-	failingGit(t, "log")
+	plaintest.FailingGit(t, "log")
 	if got, err := cn.changesLog("", nil, []string{""}, 10, nil, nil); err == nil {
 		t.Errorf("the wiki's log git couldn't give: %v, no error", got)
 	}

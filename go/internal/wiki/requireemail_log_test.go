@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -13,14 +14,14 @@ import (
 func TestRequireEmailIdleLoggedAsItsReasonChanges(t *testing.T) {
 	wk, path := configWiki(t, "require-email = yes\n")
 	const noUsers, noMail = "has none (zonewiki user add NAME)", "does nothing without mail"
-	if out := stderrOf(t, func() { wk.Store.WarnRequireEmailIdle(nil, wk.Store.Settings()) }); !strings.Contains(out, noUsers) {
+	if out := plaintest.StderrOf(t, func() { wk.Store.WarnRequireEmailIdle(nil, wk.Store.Settings()) }); !strings.Contains(out, noUsers) {
 		t.Errorf("start without users: %q", out)
 	}
 	reload := func(text string) string {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
 		}
-		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
+		return plaintest.StderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "require-email = yes\n[user bob]\npassword = " + people.HashPassword("p") + "\n"
 	if out := reload(users); !strings.Contains(out, noMail) || !wk.Store.Settings().RequireEmail || wk.Store.Settings().Users == nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -151,7 +152,7 @@ func TestAMoveLogsOnceWhatItLeavesInABrokenSpace(t *testing.T) {
 	brokenPartDamage(t, cn, "objects")
 	ph := sharedtest.HoldPages(t, cn)
 	var err error
-	logged := stderrOf(t, func() {
+	logged := plaintest.StderrOf(t, func() {
 		_, _, _, err = cn.MoveFolderOp(ph, access.AsUser("alice"), "main/f", "main/g", "", "yes")
 	})
 	if err != nil {

@@ -3,6 +3,7 @@ package pages
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 )
 
@@ -26,7 +27,7 @@ func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("failing", func(t *testing.T) {
-		failingGit(t, "cat-file") // the reads of the last texts (the walk's cat-file --batch, then each one's)
+		plaintest.FailingGit(t, "cat-file") // the reads of the last texts (the walk's cat-file --batch, then each one's)
 		if got := must(cn.ListDeletedPages(must(cn.EveryPart()), must((&shared.Req{}).ListedStats(cn.Shared)))); len(got) != 1 || got[0].Title != "Plan" {
 			t.Fatalf("while the texts can't be read: %+v", got)
 		}

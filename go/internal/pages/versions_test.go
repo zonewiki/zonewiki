@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -180,7 +181,7 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 		t.Fatalf("the deletion: %q deleted %v ok %v %v", text, deleted, ok, err)
 	}
 	t.Run("the change fails", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err == nil {
 			t.Errorf("read: %q deleted %v ok %v", text, deleted, ok)
 		}

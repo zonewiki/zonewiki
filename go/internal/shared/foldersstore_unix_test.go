@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -18,7 +19,7 @@ func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 	cn := testShared(t, map[string]string{"main/index": "# Home\n"})
 	withUsers(t, cn, "alice")
 	cn.PageStore()
-	storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), storeText("[]\n"))
+	storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), plaintest.TextPtr("[]\n"))
 	foldersStoresSplit(t, cn)
 	locked := filepath.Join(cn.Cfg.Data, "~", "alice", "locked")
 	if err := os.MkdirAll(filepath.Join(locked, "deep"), 0o755); err != nil {

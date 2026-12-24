@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -89,7 +90,7 @@ func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 	if !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")), "[[/main/x2]]") || !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Own("alice"), "own")), "[[/main/x2]]") {
 		t.Error("a task's link isn't re-pointed")
 	}
-	if left := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
+	if left := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
 		t.Errorf("left uncommitted: %+v", left)
 	}
 }

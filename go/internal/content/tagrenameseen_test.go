@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -29,9 +30,9 @@ func tagRenameSeenWiki(t *testing.T) *Content {
 func tagRenameSeenFiles(t *testing.T, cn *Content, key, page string) string {
 	t.Helper()
 	dir := filepath.Join(cn.Cfg.Data, key)
-	return fileText(t, filepath.Join(dir, page+".md")) + "|" +
-		fileText(t, filepath.Join(dir, "_tasks", "tasks.json")) + "|" +
-		fileText(t, filepath.Join(dir, "_tasks", "closed.json")) + "|" +
+	return plaintest.FileText(t, filepath.Join(dir, page+".md")) + "|" +
+		plaintest.FileText(t, filepath.Join(dir, "_tasks", "tasks.json")) + "|" +
+		plaintest.FileText(t, filepath.Join(dir, "_tasks", "closed.json")) + "|" +
 		tagRenameStoresHead(t, cn, storage.StoreKey(key))
 }
 

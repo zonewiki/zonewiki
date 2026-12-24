@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // Search ranking (search.go): stemming, folding, fuzzy matches, excerpts,
@@ -338,7 +339,7 @@ func TestExcerptCases(t *testing.T) {
 	in("see the findme_content marker here", "findme_content", "<mark>findme_content</mark>")
 	in("alpha beta gamma delta", "gamma epsilon", "<mark>gamma</mark>")
 	in("a <script> tag near findme here", "findme", "&lt;script&gt;")
-	expectNot(t, Excerpt("a <script> tag near findme here", "findme"), "<script>")
+	plaintest.ExpectNot(t, Excerpt("a <script> tag near findme here", "findme"), "<script>")
 	if got := Excerpt("some leading content", "nomatchword"); got != "some leading content" {
 		t.Errorf("no match: %q", got)
 	}
@@ -376,7 +377,7 @@ func TestStopwords(t *testing.T) {
 	expectRanked(t, []testDoc{{"filler", "Notes", "the the is to the in"}, {"car", "Car", "car repair"}}, "the car", "car")
 	out := Excerpt("Holiday plans in Italy, in August.", "holiday in august")
 	expectIn(t, out, "<mark>August</mark>")
-	expectNot(t, out, "<mark>in</mark>")
+	plaintest.ExpectNot(t, out, "<mark>in</mark>")
 	expectIn(t, Excerpt("Two weeks of holiday in Italy.", "holiday in italy"), "<mark>holiday in Italy</mark>")
 }
 
@@ -755,15 +756,6 @@ func expectIn(t *testing.T, html string, want ...string) {
 	for _, w := range want {
 		if !strings.Contains(html, w) {
 			t.Errorf("missing %q in\n%s", w, html)
-		}
-	}
-}
-
-func expectNot(t *testing.T, html string, unwanted ...string) {
-	t.Helper()
-	for _, u := range unwanted {
-		if strings.Contains(html, u) {
-			t.Errorf("unexpected %q in\n%s", u, html)
 		}
 	}
 }

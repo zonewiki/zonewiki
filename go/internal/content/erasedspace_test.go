@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -46,12 +47,12 @@ func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
 	read := func(at string) (authors []string) {
 		t.Helper()
 		var said []string
-		for _, e := range must(cn.WikiChanges(dan, history.ChangesOf{}, 50)) {
+		for _, e := range plaintest.Must(cn.WikiChanges(dan, history.ChangesOf{}, 50)) {
 			said = append(said, e.Msg+"|"+e.Source+"|"+e.Assistant)
 			authors = append(authors, e.Sha.String()+" "+e.Author+" "+e.Time)
 		}
 		for _, rel := range []string{"main/notes.md", "main/plan.md"} {
-			log := must(cn.PageLog(dan, false, filepath.Join(cn.Cfg.Data, rel)))
+			log := plaintest.Must(cn.PageLog(dan, false, filepath.Join(cn.Cfg.Data, rel)))
 			if len(log) == 0 {
 				t.Errorf("%s: %s has no history", at, rel)
 			}

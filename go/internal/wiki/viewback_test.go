@@ -4,21 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
-
-// viewBackWait: what ch gives within a while, or the test fails on what.
-func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
-	t.Helper()
-	select {
-	case v := <-ch:
-		return v
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s: still waiting after 10s", what)
-		panic("unreached")
-	}
-}
 
 // A commit's hook (Committed, under CommitMu) runs while a task write
 // holds the task files' view, and doesn't wait for it: were it to read a
@@ -37,7 +25,7 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Store.Cfg.Data, "main", "notes.md")}})
 		done <- err
 	}()
-	if err := viewBackWait(t, done, "a page's commit while the view is held"); err != nil {
+	if err := plaintest.WaitFor(t, done, "a page's commit while the view is held"); err != nil {
 		t.Fatal(err)
 	}
 	if w := wk.Shared.WatchesOf("bob"); len(w.Mentions) != 1 {

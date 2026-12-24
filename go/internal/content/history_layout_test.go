@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -96,7 +97,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			sha := c.do(t, ph, cn)
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
-			for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+			for _, f := range plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
 				if _, ok := left[f.Rel]; ok && !storetest.KeptWhole() {
 					t.Errorf("left uncommitted: %s", f.Rel)
 				}
@@ -105,7 +106,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			// alice, a member of the main space.
 			out := strings.Join(x3Files(t, cn, sha), "\n")
 			seen := map[string]bool{}
-			for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 5)) {
+			for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 5)) {
 				if string(e.Sha.ID) == setup {
 					break
 				}

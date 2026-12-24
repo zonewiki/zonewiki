@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -25,8 +26,8 @@ var r7kBadIDs = []string{"../../x", "a/b", "", ".", ".."}
 // refuse it. (R7k.)
 func TestR7kMayCarryTaskFilesLooksAtNoFolderForABadID(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		storeByHand(t, cn, "main/x/_assets/a.png", storeText("a page's upload"))
-		storeByHand(t, cn, "garden/x", storeText("in the way"))
+		storeByHand(t, cn, "main/x/_assets/a.png", plaintest.TextPtr("a page's upload"))
+		storeByHand(t, cn, "garden/x", plaintest.TextPtr("in the way"))
 		for _, id := range r7kBadIDs {
 			task := &access.Task{ID: id, Owner: taskmodel.SharedOwner()}
 			if err := cn.mayCarryTaskFiles(task, taskmodel.SpaceOwner("garden"), "beds"); err != nil {

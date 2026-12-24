@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -19,7 +20,7 @@ import (
 func TestGrepTimeout(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/a": "# A\n"})
 	cn.Cfg.Caps.History = true
-	set(t, &storage.GrepTimeout, time.Nanosecond)
+	plaintest.Set(t, &storage.GrepTimeout, time.Nanosecond)
 	if _, err := cn.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}

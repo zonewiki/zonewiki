@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -25,7 +26,7 @@ func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 	deletedB6Gone(t, cn, "main/two.md", "# Two\n")
 	for _, fails := range []string{"--diff-filter=DR", "HEAD^{commit}"} {
 		t.Run(fails, func(t *testing.T) {
-			failingGit(t, fails)
+			plaintest.FailingGit(t, fails)
 			if got, err := cn.ListDeletedPages(must(cn.EveryPart()), nil); err == nil || len(got) != 0 {
 				t.Errorf("listed while git fails: %v, no error", got)
 			}
@@ -50,7 +51,7 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 	}
 	for _, fails := range []string{"ls-tree", "--no-walk", "--date-order"} {
 		t.Run(fails, func(t *testing.T) {
-			failingGit(t, fails)
+			plaintest.FailingGit(t, fails)
 			if version, text, ok := cn.DeletedVersion(alice, "main/p", gone); ok {
 				t.Errorf("given %s: %q", version, text)
 			}
@@ -63,7 +64,7 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 		t.Fatal("no last deletion")
 	}
 	t.Run("deleted walk", func(t *testing.T) {
-		failingGit(t, "--diff-filter=DR")
+		plaintest.FailingGit(t, "--diff-filter=DR")
 		if sha, _, _, ok := cn.LastDeletion(alice, "main/p"); ok {
 			t.Errorf("last deletion %s", sha)
 		}
@@ -107,7 +108,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	}
 	t.Run("texts fail", func(t *testing.T) {
 		if *fail = "Deleted texts"; !storetest.KeptWhole() {
-			failingGit(t, "--batch")
+			plaintest.FailingGit(t, "--batch")
 		}
 		defer func() { *fail = "" }()
 		want := map[string]string{"main/v1/p.md": unread, "main/top.md": unread, "main/v1/_assets/a.bin": unread}

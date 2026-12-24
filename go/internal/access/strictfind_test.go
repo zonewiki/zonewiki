@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -450,7 +451,7 @@ func TestAnUnlistedTaskFolderIsLoggedOnce(t *testing.T) {
 	lists := filepath.Join(ac.Cfg.Data, "garden", "_tasks", "lists")
 	mustDo(t, os.MkdirAll(lists, 0o755))
 	ask := func() int {
-		return strings.Count(stderrOf(t, func() {
+		return strings.Count(plaintest.StderrOf(t, func() {
 			for range 3 {
 				ac.SeesTaskFiles(AsUser("frank"), "0a1b2c3d-0000-4000-8000-0000000000c3")
 			}
@@ -482,7 +483,7 @@ func TestBrokenClaimsFreeNothingOnSQLiteToo(t *testing.T) {
 	const broken = "{\"0a1b"
 	mustDo(t, os.WriteFile(path, []byte(broken), 0o600))
 	unsavedRestart(ac)
-	said := stderrOf(t, func() {
+	said := plaintest.StderrOf(t, func() {
 		for range 2 {
 			if _, err := ac.UnsavedBy(id); err == nil {
 				t.Error("no claims, not that they can't be read")

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -113,7 +114,7 @@ func TestLinkSharedTargetLogsAPageItCouldntLookAt(t *testing.T) {
 		pageThereBlocked(t, pg, "a socket by its name", blocked)
 		var target string
 		var err error
-		said := stderrOf(t, func() { target, err = pg.LinkSharedTarget(access.AsUser("alice"), on, "dev/idea") })
+		said := plaintest.StderrOf(t, func() { target, err = pg.LinkSharedTarget(access.AsUser("alice"), on, "dev/idea") })
 		if err == nil || target != "" || strings.Contains(err.Error(), "no file") {
 			t.Errorf("%s: %q, %v; want refused, in its own words", blocked, target, err)
 		}
@@ -122,7 +123,7 @@ func TestLinkSharedTargetLogsAPageItCouldntLookAt(t *testing.T) {
 		}
 	}
 	pg, _ := linkSharedWiki(t)
-	if said := stderrOf(t, func() { _, _ = pg.LinkSharedTarget(access.AsUser("alice"), "dev/notes", "dev/taken") }); said != "" {
+	if said := plaintest.StderrOf(t, func() { _, _ = pg.LinkSharedTarget(access.AsUser("alice"), "dev/notes", "dev/taken") }); said != "" {
 		t.Errorf("a shared page there already is logged: %q", said)
 	}
 }

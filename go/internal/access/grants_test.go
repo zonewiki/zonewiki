@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -362,7 +363,7 @@ func TestTheEndOfTheGoneUsersConnectionsLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stderrOf(t, func() { ac.EndGoneUsersGrants(nil, without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
+	if got := plaintest.StderrOf(t, func() { ac.EndGoneUsersGrants(nil, without) }); !strings.Contains(got, "ending the connections of who is no user any more: reading the connections:") {
 		t.Errorf("log: %q", got)
 	}
 }
@@ -377,7 +378,7 @@ func endingsRemovedWhileUnreadable(t *testing.T, path string, sweep func()) {
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	stderrOf(t, sweep)
+	plaintest.StderrOf(t, sweep)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

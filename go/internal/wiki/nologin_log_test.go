@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -15,7 +16,7 @@ import (
 func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 	const said = "has a no-login line, which is ignored"
 	wk, path := configWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
-	if out := stderrOf(t, func() { wk.Store.WarnNoLoginIgnored(nil, wk.Store.Settings()) }); !strings.Contains(out, said) ||
+	if out := plaintest.StderrOf(t, func() { wk.Store.WarnNoLoginIgnored(nil, wk.Store.Settings()) }); !strings.Contains(out, said) ||
 		!strings.Contains(out, "setup page") || !strings.Contains(out, "ZONE_PUBLIC") || strings.Contains(out, "without users") {
 		t.Errorf("start: %q", out)
 	}
@@ -27,7 +28,7 @@ func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
+		return plaintest.StderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "[user maria]\npassword = " + people.HashPassword("pw") + "\n"
 	if out := reload(users); strings.Contains(out, "no-login") || wk.Store.Settings().Users["maria"] == nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -197,7 +198,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	said := stderrOf(t, func() { err = cn.LeaveDraft(ph, "alice", path, "# P\n\nunsaved\n", "") })
+	said := plaintest.StderrOf(t, func() { err = cn.LeaveDraft(ph, "alice", path, "# P\n\nunsaved\n", "") })
 	if err == nil {
 		t.Error("a draft not kept said kept")
 	}
@@ -217,7 +218,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	if err := os.WriteFile(draft, cut, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	said = stderrOf(t, func() {
+	said = plaintest.StderrOf(t, func() {
 		if _, ok := cn.DraftLeft("alice", path); ok {
 			t.Error("a draft that doesn't parse is offered")
 		}

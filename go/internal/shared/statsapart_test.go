@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -172,7 +173,7 @@ func statsApartLogs(t *testing.T, sh *Shared) {
 	t.Helper()
 	statsApartShut(t, sh, "a")
 	said := func() int {
-		return strings.Count(stderrOf(t, func() { _, _, _ = (&Req{}).StatsApart(sh) }), "the pages of dev couldn't be listed")
+		return strings.Count(plaintest.StderrOf(t, func() { _, _, _ = (&Req{}).StatsApart(sh) }), "the pages of dev couldn't be listed")
 	}
 	if first, then := said(), said(); first != 1 || then != 0 {
 		t.Errorf("%d lines, then %d; want 1, then none", first, then)

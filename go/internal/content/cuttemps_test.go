@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -58,7 +59,7 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 		if err := os.Chmod(packs, mode); err != nil {
 			t.Fatal(err)
 		}
-		logged := stderrOf(t, func() { cn.SweepAtStart(time.Now().Add(-time.Hour)) })
+		logged := plaintest.StderrOf(t, func() { cn.SweepAtStart(time.Now().Add(-time.Hour)) })
 		if err := os.Chmod(packs, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +86,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	}
 	putFile(t, cn, ".zone/aside/kept-7/0", []byte("an old file's only copy"))
 	for range 2 {
-		logged := stderrOf(t, func() { cn.SweepAtStart(time.Now()) })
+		logged := plaintest.StderrOf(t, func() { cn.SweepAtStart(time.Now()) })
 		if b, err := os.ReadFile(filepath.Join(aside, "kept-7", "0")); err != nil || string(b) != "an old file's only copy" {
 			t.Errorf("a kept aside after a start: %q, %v", b, err)
 		}
@@ -108,7 +109,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(stuck, 0o755) })
-	logged := stderrOf(t, func() { cn.SweepAtStart(time.Now()) })
+	logged := plaintest.StderrOf(t, func() { cn.SweepAtStart(time.Now()) })
 	if want := "can't take away " + stuck; !strings.Contains(logged, want) {
 		t.Errorf("the log says %q, want %q", logged, want)
 	}

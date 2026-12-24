@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -92,7 +93,7 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	x4OnSQLite(t, "TestR5MarkHasALinePerStore")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
-	storeByHand(t, tk, "main/b.md", storeText("# B\n")) // a version, for the head
+	storeByHand(t, tk, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
 	tk.markTasksChecked(true, tk.filedOwners())
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {
@@ -104,11 +105,11 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	if !tasksAllChecked(tk) {
 		t.Error("the mark just written isn't taken")
 	}
-	storeByHand(t, tk, "main/c.md", storeText("# C\n"))
+	storeByHand(t, tk, "main/c.md", plaintest.TextPtr("# C\n"))
 	if !tasksAllChecked(tk) {
 		t.Error("a page written since: the mark isn't taken")
 	}
-	storeByHand(t, tk, "main/_tasks/tasks.json", storeText("[]\n"))
+	storeByHand(t, tk, "main/_tasks/tasks.json", plaintest.TextPtr("[]\n"))
 	if tasksAllChecked(tk) {
 		t.Error("a task file changed since: the mark is taken")
 	}
@@ -123,7 +124,7 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
 	withUsers(t, tk, "alice")
-	storeByHand(t, tk, "main/b.md", storeText("# B\n")) // a version, for the head
+	storeByHand(t, tk, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
 	x1LandDraft(t, tk, "main/_tasks/tasks.json", "alice", `[{"id": "2026-12-22_aaaa", "title": "left"}]`+"\n")
 	x1LandDraft(t, tk, "main/a.md", "alice", "# A draft\n")
 	tk.CommitLeftTaskFiles()

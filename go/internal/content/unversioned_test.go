@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -177,7 +178,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
-			said := stderrOf(t, func() { err = cn.CommitDrafts(ph) })
+			said := plaintest.StderrOf(t, func() { err = cn.CommitDrafts(ph) })
 			if !strings.Contains(said, "alice's draft of main/p.md") {
 				return said, nil
 			}

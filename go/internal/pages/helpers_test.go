@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -127,7 +128,7 @@ func changesLogGit(t *testing.T, cn *Pages, args ...string) string {
 func clock(t *testing.T, cn *Pages, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	set(t, &cn.Clock, func() time.Time { return cur })
+	plaintest.Set(t, &cn.Clock, func() time.Time { return cur })
 	return &cur
 }
 
@@ -274,33 +275,6 @@ var errPageWritesFailing = errors.New("the page can't be looked at")
 
 // errX5Failing: what x5Failing fails with.
 var errX5Failing = errors.New("the store can't look at it (x5)")
-
-// failingGit: from here to the test's end git exits 1, saying nothing on
-// its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel().
-func failingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
 
 // fillPageMetaAsking: a context whose first Err (git's walk asks it
 // between pages) puts an entry for slug in the meta cache, as a page asked
@@ -485,21 +459,6 @@ func importOpContent(t *testing.T) *Pages {
 // lineBreaks: the line breaks a heading or a name may hold, each of which
 // a reader of the page's lines (mdtext.SplitLines) ends a line at.
 var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\u0085", " ", " "}
-
-// listsContentUnreadable: path made listsContentUnreadable for the test (back at its end); skips
-// where the process reads it anyway (root keeping DAC_OVERRIDE).
-func listsContentUnreadable(t *testing.T, path string) {
-	t.Helper()
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
-	if _, err := os.ReadFile(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	} else if _, err := os.ReadDir(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	}
-}
 
 // metaStampEnding: a context that ends after its Err was asked left
 // times: a listing that hands out pages and then fails as a whole.
@@ -1203,13 +1162,6 @@ func putFile(t *testing.T, cn *Pages, rel string, data []byte) {
 	storeMirror(t, cn, rel) // and in the store, where it isn't git
 }
 
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
-}
-
 // spaceLinksFile: the text of the page slug in cn's wiki.
 func spaceLinksFile(t *testing.T, cn *Pages, slug string) string {
 	t.Helper()
@@ -1229,28 +1181,6 @@ func spacesWiki(t *testing.T) *Pages {
 	s.Users["frank"] = &people.User{Name: "frank"}
 	s.JoinGroups()
 	return cn
-}
-
-// stderrOf: what f writes on standard error, Zonewiki's log among it.
-// It swaps os.Stderr, the process's: never from a test that runs in parallel,
-// or the log of another test races with the swap.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
 }
 
 // storeByHand: text put at rel (nil: removed) as a hand does it, outside
@@ -1334,11 +1264,11 @@ func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string)
 }
 
 // storeFile: the text of the file at path (absolute) as the wiki's store
-// has it ("" where it has none): fileText's on git.
+// has it ("" where it has none): plaintest.FileText's on git.
 func storeFile(t *testing.T, cn *Pages, path string) string {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return fileText(t, path)
+		return plaintest.FileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
 }

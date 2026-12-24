@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -105,7 +106,7 @@ func TestR5SplitChangesShowNothingOfAStoreNotSeen(t *testing.T) {
 func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
 	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
-	before := must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100))
+	before := plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100))
 	objects := filepath.Join(cn.Cfg.Data, "dev", ".git", "objects")
 	if err := os.RemoveAll(objects); err != nil {
 		t.Fatal(err)

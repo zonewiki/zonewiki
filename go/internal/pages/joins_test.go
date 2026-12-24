@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -284,7 +285,7 @@ func TestJoinsAHashlessSaveWritesNothingWhileGitCantListDrafts(t *testing.T) {
 		bobs := "# P\n\nbob's\n"
 		joinsSave(t, cn, ph, "bob", "main/p", bobs, false)
 		s := draftSaveRead(cn, "main/p")
-		failingGit(t, "status")
+		plaintest.FailingGit(t, "status")
 		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, "# P\n\nalice's\n", false); err == nil {
 			t.Error("a hashless save while git can't list the drafts: written")
 		}

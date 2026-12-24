@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -110,7 +111,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"a task change": {"bob"},
 	}
 	for name, user := range askers {
-		entries := must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
+		entries := plaintest.Must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
 		offers := cn.UndoOffers(user, entries, cn.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
 			rel := cmp.Or(inStore[row], place.MainSpaceName+"/x.md")
@@ -131,7 +132,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	if err := cn.CheckUndo(alice, versionAtMain(t, cn, rows["past the 1,000"])); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
 		t.Errorf("an undo of a change past the 1,000: %v", err)
 	}
-	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, rows["a task file changed by hand"]), "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, rows["a task file changed by hand"]), "", nil); err != nil || !strings.Contains(plaintest.FileText(t, at(team)), `"Mow"`) {
 		t.Errorf("the undo of the task file changed by hand: %v", err)
 	}
 }

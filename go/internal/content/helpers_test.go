@@ -7,7 +7,6 @@ package content
 
 import (
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +20,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -217,13 +217,6 @@ func headSHA(t *testing.T, cn *Content) string {
 	return storetest.HeadSHA(t, cn.Store, "main")
 }
 
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
-}
-
 // openByID: the open tasks user sees, by id.
 func openByID(cn *Content, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
@@ -312,41 +305,6 @@ func newTestTask(t *testing.T, ph shared.PagesHeld, cn *Content, user, title str
 	return task
 }
 
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
-// must: v, where err is nil; a panic, failing the test, otherwise.
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
-// failingGit: from here to the test's end git exits 1, saying nothing on
-// its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel().
-func failingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 // The helpers of the wiki's other test files (moves_test.go, moveuploads_test.go,
 // spacefile_test.go, spacemoves_test.go, tasklists_test.go,
 // wikitest) the moved tests call, copied with a *Content.
@@ -416,7 +374,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))
+		storeByHand(t, cn, rel, plaintest.TextPtr("See [["+target+"]].\n"))
 	}
 	if _, err := cn.StartStores(cn.Settings()); err != nil { // a personal space's folder just made, its store
 		t.Fatal(err)
@@ -502,28 +460,6 @@ func writeSpace(t *testing.T, cn *Content, name, text string) {
 	cn.TakeSpacesNow()
 }
 
-// stderrOf: what f writes on standard error, Zonewiki's log among it.
-// It swaps os.Stderr, the process's: never from a test that runs in parallel,
-// or the log of another test races with the swap.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
-}
-
 // writePages: pages "# P" at these slugs.
 func writePages(t *testing.T, cn *Content, slugs ...string) {
 	t.Helper()
@@ -591,17 +527,4 @@ func whileTasksHeld(t *testing.T, cn *Content, members string, op func() error) 
 	writeSpace(t, cn, "garden", members)
 	cn.TaskFiles.Unlock()
 	return <-done
-}
-
-// viewBackWait: what ch gives within a while, or the test fails on what
-// (the wiki's, viewback_test.go).
-func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
-	t.Helper()
-	select {
-	case v := <-ch:
-		return v
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s: still waiting after 10s", what)
-		panic("unreached")
-	}
 }

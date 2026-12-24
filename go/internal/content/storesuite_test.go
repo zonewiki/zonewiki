@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -60,9 +61,6 @@ func storeLand[S string | *string](t testing.TB, cn *Content, user, message stri
 	return id
 }
 
-// storeText: the address of a copy of s, a text for storeLand.
-func storeText(s string) *string { return &s }
-
 // storeRel: path's path from the wiki's folder, as the store names it.
 func storeRel(cn *Content, path string) string {
 	rel, _ := filepath.Rel(cn.Cfg.Data, path)
@@ -95,11 +93,11 @@ func storePage(cn *Content, rel string) string {
 }
 
 // storeFile: the text of the file at path (absolute) as the wiki's store
-// has it ("" where it has none): fileText's on git.
+// has it ("" where it has none): plaintest.FileText's on git.
 func storeFile(t *testing.T, cn *Content, path string) string {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return fileText(t, path)
+		return plaintest.FileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
 }
@@ -235,7 +233,7 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 		}
 		w := storage.Write{Rel: rel}
 		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-			w.Text = storeText(string(b))
+			w.Text = plaintest.TextPtr(string(b))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
@@ -278,7 +276,7 @@ func storeCommit(t testing.TB, cn *Content, user, message string, paths ...strin
 				return nil
 			}
 			b, err := os.ReadFile(path)
-			writes = append(writes, storage.Write{Rel: rel, Text: storeText(string(b))})
+			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr(string(b))})
 			return err
 		})
 		if err != nil {

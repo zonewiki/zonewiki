@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 )
 
@@ -60,7 +61,7 @@ func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "main/p.md", "alice", "Update p")
-	failingGit(t, "log")
+	plaintest.FailingGit(t, "log")
 	if by := cn.WhoChanged(&shared.Req{User: access.AsUser("alice")}); by != nil {
 		t.Errorf("the scan failed: known, p %q", whoOfP(t, cn, by))
 	}
@@ -78,7 +79,7 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
 	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {
 			t.Errorf("the versions since failed: known, p %q", whoOfP(t, cn, by))
 		}
@@ -100,7 +101,7 @@ func TestPageLogFailIsAnError(t *testing.T) {
 		t.Fatal("no versions of c2")
 	}
 	t.Run("git log fails", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		if log, err := cn.PageLog(alice, false, c2); err == nil {
 			t.Errorf("no error: %+v", log)
 		}

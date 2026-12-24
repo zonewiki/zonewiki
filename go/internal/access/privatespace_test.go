@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
 
@@ -106,7 +107,7 @@ func TestAPrivateSpacesFileFailsClosed(t *testing.T) {
 		"~alice/_tasks":  "title = x\n",
 		"~Alice/upper":   "title = x\n",
 	} {
-		log := stderrOf(t, func() { writeSpace(t, ac, name, text) })
+		log := plaintest.StderrOf(t, func() { writeSpace(t, ac, name, text) })
 		folder := strings.ToLower(strings.TrimPrefix(name, "~alice/"))
 		if got := ac.PlaceOf("~/alice/home/" + folder + "/x"); got != alice {
 			t.Errorf("%s: %+v", name, got)
@@ -149,7 +150,7 @@ func TestAnUnreadSpaceBookLeavesPrivateSpacesFolders(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	log := stderrOf(t, ac.TakeSpacesNow)
+	log := plaintest.StderrOf(t, ac.TakeSpacesNow)
 	if got := ac.PlaceOf("~/alice/journal/x"); got != (place.Place{Kind: place.OfNoOne}) || ac.CanSee(AsUser("alice"), "~/alice/journal/x") { // its store is no space's: seen by no one
 		t.Errorf("%+v", got)
 	}
@@ -168,7 +169,7 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	if before == after {
 		t.Error("the key didn't change")
 	}
-	log := stderrOf(t, func() { writeSpace(t, ac, "~alice/journal", "title = My journal\n") })
+	log := plaintest.StderrOf(t, func() { writeSpace(t, ac, "~alice/journal", "title = My journal\n") })
 	if !strings.Contains(log, "spaces/: a private space's file") || strings.Contains(log, "journal") {
 		t.Errorf("the log says %q", log)
 	}
@@ -271,7 +272,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stderrOf(t, ac.TakeSpacesNow)
+	plaintest.StderrOf(t, ac.TakeSpacesNow)
 	if got := ac.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []place.Place{{Kind: place.OfUser, Name: "alice"}}) {
 		t.Errorf("the book unreadable: %+v", got)
 	}

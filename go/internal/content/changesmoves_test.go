@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -23,7 +23,7 @@ func changesMovesSaid(cn *Content, of history.ChangesOf, folders ...string) stri
 	s.NoshareFolder, s.NoshareTags = folders, nil
 	cn.Current.Store(&s)
 	var said []string
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), of, 50)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), of, 50)) {
 		said = append(said, e.Msg)
 	}
 	return strings.Join(said, "\n")
@@ -114,8 +114,8 @@ func TestChangesListALaterCommitWithAHiddenMovesID(t *testing.T) {
 	}
 	cn := changesMovesWiki(t)
 	var id string
-	for _, path := range must(filepath.Glob(cn.StatePath("moves", "*.json"))) {
-		b := must(os.ReadFile(path))
+	for _, path := range plaintest.Must(filepath.Glob(cn.StatePath("moves", "*.json"))) {
+		b := plaintest.Must(os.ReadFile(path))
 		if !strings.Contains(string(b), `"main/in.md"`) {
 			continue
 		}
@@ -125,7 +125,7 @@ func TestChangesListALaterCommitWithAHiddenMovesID(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.To.Version = ""
-		if err := os.WriteFile(path, must(json.Marshal(p)), 0o600); err != nil {
+		if err := os.WriteFile(path, plaintest.Must(json.Marshal(p)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -24,7 +25,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	moveCommitText(t, cn, "alice", "main/f/a.md", "# A\n", "Create a")
 	pageThereSocket(t, cn, "main/f/m.md")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.checkFolderPages(alice, "main/f", "main/g", "") })
+	said := plaintest.StderrOf(t, func() { _, err = cn.checkFolderPages(alice, "main/f", "main/g", "") })
 	if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "m.md") || !strings.Contains(said, "m.md") {
 		t.Errorf("the check of a folder that skipped one: told %v, logged %q", err, said)
 	}
@@ -126,10 +127,10 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	writePages(t, cn, layouttest.Space("dev", "plan"))
 	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "/main/plan")
-	was := fileText(t, own)
+	was := plaintest.FileText(t, own)
 	pageThereBlocked(t, cn, "a socket by its name", "main/plan")
 	var err error
-	said := stderrOf(t, func() {
+	said := plaintest.StderrOf(t, func() {
 		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "main/plan", layouttest.Space("dev", "plan"))
 	})
 	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("dev", "plan"), "main/plan").String() || strings.Contains(err.Error(), "no file") {
@@ -138,8 +139,8 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	if !strings.Contains(said, "relink: main/plan couldn't be looked up") {
 		t.Errorf("the log: %q", said)
 	}
-	if fileText(t, own) != was {
-		t.Errorf("the page changed: %q", fileText(t, own))
+	if plaintest.FileText(t, own) != was {
+		t.Errorf("the page changed: %q", plaintest.FileText(t, own))
 	}
 }
 

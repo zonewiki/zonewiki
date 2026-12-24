@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -57,7 +58,7 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 	synced, named := map[string]bool{}, []string{}
 	inFlight, most := 0, 0
 	was := atomicfile.SyncFile
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	plaintest.Set(t, &atomicfile.SyncFile, func(f *os.File) error {
 		if f == nil {
 			return was(f)
 		}
@@ -119,7 +120,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 			var mu sync.Mutex
 			seen := 0
 			was := atomicfile.SyncFile
-			set(t, &atomicfile.SyncFile, func(f *os.File) error {
+			plaintest.Set(t, &atomicfile.SyncFile, func(f *os.File) error {
 				if f != nil && strings.Contains(filepath.Base(f.Name()), ".tmp-") {
 					mu.Lock()
 					seen++

@@ -7,6 +7,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 )
 
@@ -27,7 +28,7 @@ func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 		t.Fatal("NewWiki's TaskWritten is not start's taskWritten, which hands it to news: a task write would tell no one")
 	}
 	smtp := startSMTP(t, false)
-	set(t, &wk.Store.Cfg.Mail, smtp.config("none"))
+	plaintest.Set(t, &wk.Store.Cfg.Mail, smtp.config("none"))
 	wk.News.SetMails(wk.Store.Settings(), "bob", []string{"assigned"})
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "team", false, false, "", ""); err != nil {

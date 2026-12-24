@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -47,7 +48,7 @@ func namingOpen(t *testing.T, dir, text string) *Wiki {
 func namingNext(t *testing.T, wk *Wiki) *Wiki {
 	t.Helper()
 	wk.Settle()
-	return namingOpen(t, wk.Store.Cfg.Data, fileText(t, wk.Store.ConfigPath()))
+	return namingOpen(t, wk.Store.Cfg.Data, plaintest.FileText(t, wk.Store.ConfigPath()))
 }
 
 // namingStart: wk's start as main makes it after its folder is opened;
@@ -70,7 +71,7 @@ func namingThere(path string) bool { _, err := os.Lstat(path); return err == nil
 // space's first list in effect.
 func namingNamed(t *testing.T, wk *Wiki) {
 	t.Helper()
-	if got := fileText(t, wk.Store.FormatPath()); got != "4\n" {
+	if got := plaintest.FileText(t, wk.Store.FormatPath()); got != "4\n" {
 		t.Errorf("the format file: %q, want 4", got)
 	}
 	if !namingThere(namingMain(wk)) {
@@ -92,7 +93,7 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 		if kind := namingStart(wk); kind != store.NotNamed {
 			t.Fatalf("%s: %v", start, kind)
 		}
-		if got := fileText(t, wk.Store.FormatPath()); got != "4 unnamed\n" || namingThere(namingMain(wk)) {
+		if got := plaintest.FileText(t, wk.Store.FormatPath()); got != "4 unnamed\n" || namingThere(namingMain(wk)) {
 			t.Errorf("%s: the format file %q, the main space's file there: %v", start, got, namingThere(namingMain(wk)))
 		}
 		now := storetest.HeadSHA(t, wk.Store, "main")
@@ -127,14 +128,14 @@ func TestNamingIsFoundDoneByTheNextStart(t *testing.T) {
 	for _, key := range []string{"main", "~/alice/home"} {
 		heads[key] = storetest.HeadSHA(t, wk.Store, key)
 	}
-	list := fileText(t, namingMain(wk))
+	list := plaintest.FileText(t, namingMain(wk))
 	for _, start := range []string{"the next start", "the one after"} {
 		wk = namingNext(t, wk)
 		if kind := namingStart(wk); kind != store.Named {
 			t.Errorf("%s: %v, want the wiki named", start, kind)
 		}
 		namingNamed(t, wk)
-		if got := fileText(t, namingMain(wk)); got != list {
+		if got := plaintest.FileText(t, namingMain(wk)); got != list {
 			t.Errorf("%s: the main space's file %q, was %q", start, got, list)
 		}
 		for key, head := range heads {
@@ -228,7 +229,7 @@ func TestNamingAtStartMendsAnEmptyMainSpaceAlone(t *testing.T) {
 			t.Fatalf("the main space's file %q: %v", was, kind)
 		}
 		namingNamed(t, wk)
-		if got := fileText(t, namingMain(wk)); was != "" && got != was {
+		if got := plaintest.FileText(t, namingMain(wk)); was != "" && got != was {
 			t.Errorf("the main space's file %q became %q", was, got)
 		}
 	}

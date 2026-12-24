@@ -7,6 +7,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -39,7 +40,7 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 		t.Fatal("p noshare under the old tags")
 	}
 	asked, shown := 0, 0
-	set(t, &wk.Store.Clock, func() time.Time {
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time {
 		if wk.Store.Settings().NoshareTags["hush"] {
 			asked++
 			if !wk.Pages.IsNoshare("main/p") {
@@ -75,7 +76,7 @@ func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
 		t.Fatal("p noshare under the old tags")
 	}
 	taken, asked, shown := wk.Store.SettingsTaken, 0, 0
-	set(t, &wk.Store.SettingsTaken, func(old, s *Settings) {
+	plaintest.Set(t, &wk.Store.SettingsTaken, func(old, s *Settings) {
 		if s.NoshareTags["hush"] {
 			asked++
 			if !wk.Pages.IsNoshare("main/p") {

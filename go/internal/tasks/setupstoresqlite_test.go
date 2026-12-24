@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -72,7 +73,7 @@ func TestOnGitAStartFilesATaskWithoutAList(t *testing.T) {
 func TestOnSQLiteAStartLeavesNoMarkOverAnUnreadableTaskFile(t *testing.T) {
 	cn, open := setupStoreWiki(t)
 	storeByHandAt(t, cn, open, "{not json")
-	log := stderrOf(t, func() { cn.SetUpTasks() })
+	log := plaintest.StderrOf(t, func() { cn.SetUpTasks() })
 	if !strings.Contains(log, "tasks.json") {
 		t.Errorf("the log doesn't name the file: %q", log)
 	}

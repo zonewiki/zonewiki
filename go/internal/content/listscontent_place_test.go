@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -43,7 +44,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if l, ok := cn.TaskLists(access.AsUser("alice"))["dev/general"]; !ok || l.Owner != dev {
 		t.Errorf("alice's general: %+v", l)
 	}
-	for _, e := range must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
 		if strings.Contains(e.Msg, "devplans") || strings.Contains(e.Msg, "quokkazeph") {
 			t.Errorf("bob's Changes say %q", e.Msg)
 		}
@@ -71,7 +72,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 		t.Fatalf("the task in board: %+v", got)
 	}
 	seen := false
-	for _, e := range must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
 		if strings.Contains(e.Msg, "devplans") {
 			t.Errorf("bob's Changes say %q", e.Msg)
 		}
@@ -81,7 +82,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 		t.Error("bob's Changes have no word of the list")
 	}
 	found := false
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
 		found = found || strings.Contains(e.Msg, "Delete list #devplans")
 	}
 	if !found {

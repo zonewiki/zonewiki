@@ -3,6 +3,7 @@ package tasks
 import (
 	"testing"
 	"time"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -23,7 +24,7 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	}
 	for _, fails := range []string{"status", "--date-order"} {
 		t.Run(fails, func(t *testing.T) {
-			failingGit(t, fails)
+			plaintest.FailingGit(t, fails)
 			if tasksAllChecked(cn) {
 				t.Error("checked")
 			}

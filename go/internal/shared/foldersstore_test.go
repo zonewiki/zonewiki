@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -15,7 +16,7 @@ import (
 // files of every owner alone.
 func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Shared) {
-		storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), storeText("[]\n"))
+		storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), plaintest.TextPtr("[]\n"))
 		foldersStoresSplit(t, cn)
 		got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
 		if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
@@ -30,9 +31,9 @@ func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {
 func foldersStoresSplit(t *testing.T, cn *Shared) {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		storeByHand(t, cn, layouttest.Private("alice", "old", "a.md"), storeText("# A\n")) // the router lists a store below ~/alice by what its top holds
-		storeByHand(t, cn, layouttest.Private("alice", "bare", "a.md"), storeText("# A\n"))
-		storeByHand(t, cn, layouttest.Own("alice", "_tasks/tasks.json"), storeText("[]\n"))
+		storeByHand(t, cn, layouttest.Private("alice", "old", "a.md"), plaintest.TextPtr("# A\n")) // the router lists a store below ~/alice by what its top holds
+		storeByHand(t, cn, layouttest.Private("alice", "bare", "a.md"), plaintest.TextPtr("# A\n"))
+		storeByHand(t, cn, layouttest.Own("alice", "_tasks/tasks.json"), plaintest.TextPtr("[]\n"))
 		cn.SplitStores([]storage.StoreKey{"main", "~/alice/home", "~/alice/old", "~/alice/bare"})
 	}
 }

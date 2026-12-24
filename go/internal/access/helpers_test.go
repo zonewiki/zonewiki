@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
@@ -97,15 +98,6 @@ func settleAccess(ac *Access) {
 	}
 }
 
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
 	t.Helper()
@@ -121,7 +113,7 @@ func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := fileText(t, path)
+		text := plaintest.FileText(t, path)
 		accessByHand(t, ac, filepath.ToSlash(rel), &text)
 	}
 }
@@ -243,13 +235,6 @@ func opsAccess(t *testing.T) *Access {
 func clock(t *testing.T, ac *Access, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	set(t, &ac.Clock, func() time.Time { return cur })
+	plaintest.Set(t, &ac.Clock, func() time.Time { return cur })
 	return &cur
-}
-
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
 }

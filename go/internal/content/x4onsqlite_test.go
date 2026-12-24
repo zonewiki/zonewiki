@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -120,7 +121,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
-			said := stderrOf(t, func() { err = cn.CommitDrafts(ph) })
+			said := plaintest.StderrOf(t, func() { err = cn.CommitDrafts(ph) })
 			if !strings.Contains(said, "aren't committed") {
 				return said, nil // the exit didn't say why it left the drafts
 			}

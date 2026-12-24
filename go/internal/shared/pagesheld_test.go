@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
 
@@ -85,14 +86,14 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := headSHA(t, sh)
 	landA := func(ph PagesHeld) ([]string, error) {
-		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: storeText("# A\n")}},
+		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: plaintest.TextPtr("# A\n")}},
 			FileWrites{Asked: true}, store.Landing{User: "alice", Message: "Add a"})
 		return written, err
 	}
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
 		var written []string
 		var err error
-		log := stderrOf(t, func() { written, err = landA(ph) })
+		log := plaintest.StderrOf(t, func() { written, err = landA(ph) })
 		if err == nil || written != nil {
 			t.Errorf("%s: LandFiles landed (%v, %v)", what, written, err)
 		}
@@ -115,7 +116,7 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := headSHA(t, sh)
-	storeByHand(t, sh, "main/b.md", storeText("# B\n"))
+	storeByHand(t, sh, "main/b.md", plaintest.TextPtr("# B\n"))
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
 		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
 			t.Errorf("%s: CommitThere committed", what)

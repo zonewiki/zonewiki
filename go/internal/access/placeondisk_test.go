@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -110,7 +111,7 @@ func TestPlaceOnDiskUnlistedIsTaken(t *testing.T) {
 	for folder, dir := range map[string]string{"loft": "", "~/alice/loft": "~/alice"} {
 		dir = filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir))
 		mustDo(t, os.Chmod(dir, 0o311))
-		log := stderrOf(t, func() { placeOnDiskCheck(t, ac, folder, true, true, false, true) })
+		log := plaintest.StderrOf(t, func() { placeOnDiskCheck(t, ac, folder, true, true, false, true) })
 		mustDo(t, os.Chmod(dir, 0o755))
 		if !strings.Contains(log, folder+" counts as taken") || !strings.Contains(log, dir+": permission denied") {
 			t.Errorf("%s: the log doesn't say which folder and why: %q", folder, log)
@@ -166,7 +167,7 @@ func TestPlaceLeftRefusesWhatNoStoreKeeps(t *testing.T) {
 	refused := func(folder, why string) {
 		t.Helper()
 		var err error
-		log := stderrOf(t, func() { err = ac.PlaceLeftRefused(folder) })
+		log := plaintest.StderrOf(t, func() { err = ac.PlaceLeftRefused(folder) })
 		if err == nil || err.Error() != msgPlaceFolderUnread.With(folder).String() {
 			t.Errorf("%s: %v, want it refused as unread", folder, err)
 		}

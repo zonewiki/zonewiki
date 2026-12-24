@@ -3,7 +3,7 @@ package wiki
 import (
 	"os"
 	"testing"
-
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
 
@@ -15,7 +15,7 @@ func TestAStartWritesZoneIgnore(t *testing.T) {
 	ignore := wk.Store.StatePath(store.StateIgnoreName)
 	for _, start := range []string{"the first", "the next"} {
 		namingStart(wk)
-		if got := fileText(t, ignore); got != "*\n" {
+		if got := plaintest.FileText(t, ignore); got != "*\n" {
 			t.Errorf("%s start: %q, want *", start, got)
 		}
 		if err := os.Remove(ignore); err != nil {

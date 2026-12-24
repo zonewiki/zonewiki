@@ -4,9 +4,9 @@ import (
 	"os"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/textsearch"
 )
 
@@ -46,13 +46,13 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 // in, a group of one too; a list that takes in someone else, or that
 // can't be read, says who sees as before.
 func TestAMadeSpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
-	// Not parallel: stderrOf swaps the process's standard error.
+	// Not parallel: plaintest.StderrOf swaps the process's standard error.
 	ac := spacesWiki(t)
 	withGroups(t, ac, map[string][]string{"me": {"alice"}}, "alice", "bob")
 	writeSpace(t, ac, "solo", "title = Recipes\nmembers = alice:owns\n")
 	writeSpace(t, ac, "mine", "members = @me, alice:owns\n")
 	writeSpace(t, ac, "two", "members = alice:owns, bob\n")
-	stderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
+	plaintest.StderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
 		"solo/x": {Label: "Recipes", Href: "/groups/solo", Title: "Recipes: only you so far"},
 		"mine/x": {Label: "mine", Href: "/groups/mine", Title: "mine: only you so far"},

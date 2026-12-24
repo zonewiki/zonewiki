@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -107,7 +108,7 @@ func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
 		}
 	}
 	opens("after it")
-	if got := fileText(t, note("Sow", "note-2.txt")); got != "the copy" {
+	if got := plaintest.FileText(t, note("Sow", "note-2.txt")); got != "the copy" {
 		t.Errorf("the copy with other bytes, kept beside: %q", got)
 	}
 	if pagefiles.Exists(note("Reap", "note-2.txt")) {
@@ -133,7 +134,7 @@ func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
 			}
 		}
 	}
-	text := fileText(t, file) + "\n"
+	text := plaintest.FileText(t, file) + "\n"
 	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}

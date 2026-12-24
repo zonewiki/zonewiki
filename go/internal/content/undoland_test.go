@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -75,7 +76,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# N\n\nTyped by hand meanwhile.\n"
-	storeByHand(t, cn, "main/b/two.md", storeText(hand))
+	storeByHand(t, cn, "main/b/two.md", plaintest.TextPtr(hand))
 	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
 	ph := sharedtest.HoldPages(t, cn)
 	_, err = cn.ApplyUndo(ph, alice, plan, "")
@@ -95,7 +96,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	storeLand(t, cn, "alice", "Create gone", map[string]*string{"main/gone.md": storeText("# Gone\n\nA page that was deleted.\n")})
+	storeLand(t, cn, "alice", "Create gone", map[string]*string{"main/gone.md": plaintest.TextPtr("# Gone\n\nA page that was deleted.\n")})
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "main/gone", ""); err != nil {
 		t.Fatal(err)

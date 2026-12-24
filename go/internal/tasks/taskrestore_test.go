@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -39,9 +40,9 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
 	shared, own := cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
-	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, cn, "main", "~/alice/home")
+	before, ownBefore, sha := plaintest.FileText(t, shared), "", headSHA(t, cn, "main", "~/alice/home")
 	if _, err := os.Stat(own); err == nil {
-		ownBefore = fileText(t, own)
+		ownBefore = plaintest.FileText(t, own)
 	}
 
 	cn.TaskFiles.Lock()
@@ -75,9 +76,9 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	// Nothing is written yet.
 	ownAfter := ""
 	if _, err := os.Stat(own); err == nil {
-		ownAfter = fileText(t, own)
+		ownAfter = plaintest.FileText(t, own)
 	}
-	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, cn, "main", "~/alice/home") != sha {
+	if plaintest.FileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, cn, "main", "~/alice/home") != sha {
 		t.Error("planning the import wrote something")
 	}
 }
@@ -238,7 +239,7 @@ func TestAnImportCountsATaskWithFilesElsewhereApart(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	left := tasklogic.UUID4()
-	storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("dev")), left), "x.png"), storeText("x"))
+	storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("dev")), left), "x.png"), plaintest.TextPtr("x"))
 	file := json.RawMessage(`[{"id": "` + milk.ID + `", "title": "Milk"}, {"id": "` + left + `", "title": "Bread"}, {"title": "Jam"}]`)
 	got, err := cn.ImportTasksOp(ph, access.AsUser("alice"), file, "shop", "", "", "")
 	if err != nil || len(got.IDs) != 1 || got.Skipped != 1 || got.Elsewhere != 1 {

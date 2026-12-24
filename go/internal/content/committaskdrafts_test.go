@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -29,7 +30,7 @@ func taskDraftCreate(cn *Content, user, title string) (*access.Task, error) {
 // taskDraftID: the id of the task of title in the task file at path.
 func taskDraftID(t *testing.T, path, title string) string {
 	t.Helper()
-	list, _ := taskmodel.Parse(must(os.ReadFile(path)))
+	list, _ := taskmodel.Parse(plaintest.Must(os.ReadFile(path)))
 	for _, task := range list {
 		if task.Title == title {
 			return task.ID
@@ -55,7 +56,7 @@ func taskDraftOfAlice(t *testing.T, cn *Content) (rel, path string) {
 	if path == "" {
 		t.Fatal("no task file left uncommitted as alice's")
 	}
-	return filepath.ToSlash(must(filepath.Rel(cn.Cfg.Data, path))), path
+	return filepath.ToSlash(plaintest.Must(filepath.Rel(cn.Cfg.Data, path))), path
 }
 
 // A task write placed and not committed is committed by the exit's
@@ -70,7 +71,7 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	beans := taskDraftID(t, path, "Sow the beans")
 	ph := sharedtest.HoldPages(t, cn)
 	cn.CommitDrafts(ph)
-	if must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
+	if plaintest.Must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
 		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
 	got := taskDraftLog(t, cn, "%an%n%B", rel)
@@ -157,7 +158,7 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 	}
 	for user, path := range map[string]string{"alice": alicePath, "bob": bobPath} {
 		rel, _ := cn.WikiRel(path)
-		if must(cn.IsUncommitted(path)) {
+		if plaintest.Must(cn.IsUncommitted(path)) {
 			t.Fatalf("%s's task draft %s left uncommitted", user, rel)
 		}
 		got := taskDraftLog(t, cn, "%an%n%B", rel)
@@ -189,7 +190,7 @@ func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if must(cn.IsUncommitted(path)) {
+	if plaintest.Must(cn.IsUncommitted(path)) {
 		t.Fatalf("Zonewiki's task draft %s left uncommitted at the exit", rel)
 	}
 	zonewiki := taskDraftLog(t, cn, "%an", "main/index.md")

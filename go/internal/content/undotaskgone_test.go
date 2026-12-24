@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 )
 
 // The files of a task that isn't there (deleted for good, or never made)
@@ -15,7 +16,7 @@ func TestUndoOfAGoneTasksFilesSaysTheTaskIsGone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	rel := layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt")
-	sha := storeLand(t, cn, "alice", "Attach g.txt", map[string]*string{rel: storeText("g\n")})
+	sha := storeLand(t, cn, "alice", "Attach g.txt", map[string]*string{rel: plaintest.TextPtr("g\n")})
 	alice := access.AsUser("alice")
 	if cn.CanSeePath(alice, rel) || !cn.CanSeeInHistoryAt(alice, rel, sha) {
 		t.Fatalf("alice should read %s in its past alone", rel)

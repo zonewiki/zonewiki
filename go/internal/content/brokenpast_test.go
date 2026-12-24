@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -249,7 +250,7 @@ func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
 	text, alice := "# L\n", access.AsUser("alice")
 	storeLand(t, cn, "bob", "Rename list #hall to #plank", map[string]*string{"zeta/l.md": &text})
 	named := func() (rows int, hall bool) {
-		log := must(cn.WikiChanges(alice, history.ChangesOf{}, 100))
+		log := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 100))
 		for _, e := range log {
 			hall = hall || strings.Contains(e.Msg, "hall")
 		}

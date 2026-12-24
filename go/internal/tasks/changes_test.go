@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -50,7 +51,7 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 // be read from: a failing git is never read as "no lists there". The
 // commit read is the delete's in dev's store, the list's own and the one
 // part of the delete that names it (main's names no list). Not
-// parallel: failingGit changes PATH.
+// parallel: plaintest.FailingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	storeOnDiskOnly(t, "git show failing")
 	cn, sha, files, msg := registryFailopenContent(t)
@@ -61,14 +62,14 @@ func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != msg {
 		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
 	}
-	failingGit(t, "show")
+	plaintest.FailingGit(t, "show")
 	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
 		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
 	}
 	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != msg {
 		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
 	}
-	failingGit(t, "")
+	plaintest.FailingGit(t, "")
 	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
 		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
 	}

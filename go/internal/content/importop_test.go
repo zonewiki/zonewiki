@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -56,7 +57,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	cn := importOpContent(t)
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "main/index.md", storeText("# Home\n\nWelcome.\n\n- [[garden]]\n"))
+	storeByHand(t, cn, "main/index.md", plaintest.TextPtr("# Home\n\nWelcome.\n\n- [[garden]]\n"))
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 

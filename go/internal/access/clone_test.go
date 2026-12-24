@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -226,7 +227,7 @@ func TestClonesStoreUnreadableSpaceFiles(t *testing.T) {
 	dir := ac.StatePath(people.SpaceFilesDir)
 	mustDo(t, os.Rename(dir, dir+".aside"))
 	mustDo(t, os.WriteFile(dir, []byte("not a folder"), 0o600))
-	_ = stderrOf(t, ac.TakeSpacesNow)
+	_ = plaintest.StderrOf(t, ac.TakeSpacesNow)
 	for _, c := range []cloneJudgeCase{
 		{"outside the narrowed list", AsUser("bob"), "main", cloneNo},
 		{"the owner of dev", AsUser("alice"), "dev", cloneNo},

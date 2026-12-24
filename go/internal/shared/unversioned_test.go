@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // A page's uncommitted change as a patch: all of a file git never saw, a
@@ -30,7 +31,7 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 	if d, err := cn.UncommittedDiff(ctx, filepath.Join(t.TempDir(), "x.md")); err == nil {
 		t.Errorf("outside the wiki: %q, no error", d)
 	}
-	failingGit(t, "status")
+	plaintest.FailingGit(t, "status")
 	if d, err := cn.UncommittedDiff(ctx, path); err == nil {
 		t.Errorf("status failed: %q, no error", d)
 	}
@@ -61,7 +62,7 @@ func TestPageChangeOfAPage(t *testing.T) {
 	versionsTestWrite(t, cn, "main/a.md", "# A\n", "")
 	real := os.Getenv("PATH")
 	for _, sub := range []string{"status", "log"} {
-		failingGit(t, sub)
+		plaintest.FailingGit(t, sub)
 		if _, _, ok := cn.PageChange("main/a.md", path); ok {
 			t.Errorf("%s failing: ok", sub)
 		}

@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -412,7 +412,7 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	var err error
-	if log := stderrOf(t, func() { err = listMove4g2Move(t, tk, ph) }); strings.Contains(log, "registry dev/_tasks/lists.json written, not landed") { // dev's registry, written, counted landed
+	if log := plaintest.StderrOf(t, func() { err = listMove4g2Move(t, tk, ph) }); strings.Contains(log, "registry dev/_tasks/lists.json written, not landed") { // dev's registry, written, counted landed
 		t.Errorf("dev's registry written, dropped as not landed:\n%s", log)
 	}
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart).Error() || pagefiles.WrittenAnyway(err) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -99,7 +100,7 @@ func TestNoConnectionsAreWrittenAsAnEmptyList(t *testing.T) {
 	if err := ac.ChangeGrants(func([]Grant) ([]Grant, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(fileText(t, ac.GrantsPath())); got != "[]" {
+	if got := strings.TrimSpace(plaintest.FileText(t, ac.GrantsPath())); got != "[]" {
 		t.Errorf("file: %q", got)
 	}
 	if got := grantsCoverClients(t, ac); got != "" {
@@ -128,7 +129,7 @@ func TestAnEndThatCantBeWrittenIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var endErr error
-	stderrOf(t, func() { endErr = ac.EndGoneUsersGrants(nil, without) })
+	plaintest.StderrOf(t, func() { endErr = ac.EndGoneUsersGrants(nil, without) })
 	if endErr == nil {
 		t.Error("a gone user's end: no error")
 	}

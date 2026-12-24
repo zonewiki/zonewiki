@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -64,7 +65,7 @@ func idleSavesUncommitted(t *testing.T, wk *Wiki, path string) bool {
 
 // A draft whose save fails is tried again after a minute, then after
 // twice the wait each time, not at every look; its failure is logged
-// once, and once more when it goes through. Not parallel: stderrOf
+// once, and once more when it goes through. Not parallel: plaintest.StderrOf
 // swaps the process's standard error.
 func TestAFailingIdleSaveBacksOff(t *testing.T) {
 	wk := importOpWiki(t)
@@ -85,7 +86,7 @@ func TestAFailingIdleSaveBacksOff(t *testing.T) {
 	at := time.Now().Add(time.Hour)
 	never := make(chan struct{})
 	look := func(after time.Duration) string {
-		return stderrOf(t, func() { wk.saveIdleDrafts(at.Add(after), never) })
+		return plaintest.StderrOf(t, func() { wk.saveIdleDrafts(at.Add(after), never) })
 	}
 	first, second := look(0), look(30*time.Second)
 	if tries != 1 || strings.Count(first+second, "couldn't be saved") != 1 || second != "" {
@@ -108,14 +109,14 @@ func TestAFailingIdleSaveBacksOff(t *testing.T) {
 
 // A draft written again after its save failed (its Since moved) is tried
 // at once and its failure logged anew, its wait back at a minute; the
-// wait doubles up to an hour and stays there. Not parallel: stderrOf
+// wait doubles up to an hour and stays there. Not parallel: plaintest.StderrOf
 // swaps the process's standard error.
 func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
 	wk := &Wiki{}
 	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	d := storage.Unversioned{Rel: "p.md", Writers: []string{"alice"}, Since: at.Add(-time.Hour)}
 	failed := errors.New("the commit refused")
-	if said := stderrOf(t, func() { wk.idleSaveTried(d, at, failed) }); !strings.Contains(said, "couldn't be saved") {
+	if said := plaintest.StderrOf(t, func() { wk.idleSaveTried(d, at, failed) }); !strings.Contains(said, "couldn't be saved") {
 		t.Errorf("the first failure said %q", said)
 	}
 	again := d
@@ -123,7 +124,7 @@ func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
 	if !wk.idleSaveDue(again, at.Add(20*time.Second)) || wk.idleSaveDue(d, at.Add(20*time.Second)) {
 		t.Error("written again: not tried at once, or the old draft tried before its minute")
 	}
-	if said := stderrOf(t, func() { wk.idleSaveTried(again, at.Add(20*time.Second), failed) }); !strings.Contains(said, "couldn't be saved") ||
+	if said := plaintest.StderrOf(t, func() { wk.idleSaveTried(again, at.Add(20*time.Second), failed) }); !strings.Contains(said, "couldn't be saved") ||
 		wk.idleSaves.failed["p.md"].wait != time.Minute {
 		t.Errorf("written again and failed: said %q, wait %v; want logged anew, a minute", said, wk.idleSaves.failed["p.md"].wait)
 	}

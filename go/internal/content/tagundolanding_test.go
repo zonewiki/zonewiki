@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -23,8 +24,8 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 		newTestTask(t, ph, cn, "alice", "Do it #old", false, "tags", "old")
 	})
 	storeLand(t, cn, "alice", "The pages", map[string]*string{
-		"main/a.md": storeText("# A\n\n[[tasks: tag=old]]\n"),
-		"main/b.md": storeText("# B\n\n[[tasks: tag=old]]\n"),
+		"main/a.md": plaintest.TextPtr("# A\n\n[[tasks: tag=old]]\n"),
+		"main/b.md": plaintest.TextPtr("# B\n\n[[tasks: tag=old]]\n"),
 	})
 	return cn, filepath.Join(cn.Cfg.Data, "main", "a.md"), filepath.Join(cn.Cfg.Data, "main", "b.md")
 }
@@ -48,10 +49,10 @@ func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "b") {
 		t.Errorf("the rename: %v", err)
 	}
-	if got := fileText(t, b); got != hand {
+	if got := plaintest.FileText(t, b); got != hand {
 		t.Errorf("the rename wrote over the hand edit: %q", got)
 	}
-	if got := fileText(t, a); !strings.Contains(got, "tag=old") {
+	if got := plaintest.FileText(t, a); !strings.Contains(got, "tag=old") {
 		t.Errorf("a was renamed, the rename refused: %q", got)
 	}
 }
@@ -98,7 +99,7 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
 	_, err = cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", func([]string) error {
-		storeByHand(t, cn, "main/b.md", storeText(hand))
+		storeByHand(t, cn, "main/b.md", plaintest.TextPtr(hand))
 		return nil
 	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {

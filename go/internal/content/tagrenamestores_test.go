@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -67,8 +68,8 @@ func tagRenameStoresHead(t *testing.T, cn *Content, key storage.StoreKey) string
 // key hold the new tag, and no longer the old.
 func tagRenameStoresRenamed(t *testing.T, cn *Content, key, page string) bool {
 	t.Helper()
-	text := fileText(t, filepath.Join(cn.Cfg.Data, key, page+".md"))
-	tasks := fileText(t, filepath.Join(cn.Cfg.Data, key, "_tasks", "tasks.json"))
+	text := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, key, page+".md"))
+	tasks := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, key, "_tasks", "tasks.json"))
 	return strings.Contains(text, "tag=new") && !strings.Contains(text, "tag=old") &&
 		strings.Contains(tasks, `"new"`) && !strings.Contains(tasks, `"old"`)
 }
@@ -180,7 +181,7 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 			return nil
 		}
 		for key, page := range map[string]string{"main": "a", "dev": "b"} {
-			if p := filepath.Join(cn.Cfg.Data, key, page+".md"); strings.Contains(fileText(t, p), "tag=old") {
+			if p := filepath.Join(cn.Cfg.Data, key, page+".md"); strings.Contains(plaintest.FileText(t, p), "tag=old") {
 				edited = p
 				if err := os.WriteFile(p, []byte("# By hand\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
 					t.Fatal(err)
@@ -194,7 +195,7 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	if err != nil || done == nil || done.InPart != "left" {
 		t.Fatalf("the rename, its second part refused: %+v, %v", done, err)
 	}
-	if edited == "" || !strings.HasPrefix(fileText(t, edited), "# By hand") {
+	if edited == "" || !strings.HasPrefix(plaintest.FileText(t, edited), "# By hand") {
 		t.Errorf("the hand edit of %q isn't kept", edited)
 	}
 }

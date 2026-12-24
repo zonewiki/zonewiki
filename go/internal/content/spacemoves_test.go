@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -36,7 +37,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		refused = "was in another space: move it back instead"
 	}
 	offered := func(sha string) bool {
-		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
+		entries := plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
 		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[versionAtMain(t, cn, sha)[0]].Undo.ID) != ""
 	}
 	if offered(storeHead(t, cn)) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 )
@@ -28,7 +29,7 @@ func spacesPastWrite(t *testing.T, cn *Content, rel, text string) string {
 // them.
 func sharingChanges(cn *Content) string {
 	var msgs []string
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{Sharing: true}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{Sharing: true}, 100)) {
 		msgs = append(msgs, e.Msg)
 	}
 	return strings.Join(msgs, "|")
@@ -110,7 +111,7 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 // reads them.
 func aliceChanges(cn *Content) string {
 	var msgs []string
-	for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 100)) {
 		msgs = append(msgs, e.Msg)
 	}
 	return strings.Join(msgs, "|")

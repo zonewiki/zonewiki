@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -138,14 +139,14 @@ func b3cTaskFilesWiki(t *testing.T) *Tasks {
 	storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // the stores the landing writes into, each with a repository
 	// One landing per store: a landing reaches one space's store.
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
-		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): storeText("PNG"),
+		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): plaintest.TextPtr("PNG"),
 	})
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
-		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"): storeText("spec"),
+		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"): plaintest.TextPtr("spec"),
 	})
 	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
-		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"): storeText("s"),
-		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):   storeText("g"),
+		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"): plaintest.TextPtr("s"),
+		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):   plaintest.TextPtr("g"),
 	})
 	return cn
 }
@@ -193,7 +194,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Tasks) (*access.Task
 		t.Fatalf("the refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	files := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))
+	files := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Rel)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
@@ -204,7 +205,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Tasks) (*access.Task
 func clock(t *testing.T, cn *Tasks, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	set(t, &cn.Clock, func() time.Time { return cur })
+	plaintest.Set(t, &cn.Clock, func() time.Time { return cur })
 	return &cur
 }
 
@@ -240,33 +241,6 @@ func draftWriterOf(cn *Tasks, path string) string {
 // entriesUser: a user's section of a settings file, with more lines.
 func entriesUser(name, more string) string {
 	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-}
-
-// failingGit: from here to the test's end git exits 1, saying nothing on
-// its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel().
-func failingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
 }
 
 // onEachStore: run with git's store in use and, under the tag sqlitestore,
@@ -488,17 +462,17 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		case "unparsable":
 			writeSpace(t, cn, "~alice/journal", "[[[\n")
 		case "file unreadable":
-			listsContentUnreadable(t, file)
+			plaintest.MakeUnreadable(t, file)
 		case "folder unreadable":
-			listsContentUnreadable(t, filepath.Dir(file))
+			plaintest.MakeUnreadable(t, filepath.Dir(file))
 		case "empty folder made unreadable": // as read before, empty: the same count
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}
 			cn.TakeSpacesNow()
-			listsContentUnreadable(t, filepath.Dir(file))
+			plaintest.MakeUnreadable(t, filepath.Dir(file))
 		case "spaces' folder unreadable":
-			listsContentUnreadable(t, cn.StatePath(people.SpaceFilesDir))
+			plaintest.MakeUnreadable(t, cn.StatePath(people.SpaceFilesDir))
 		}
 		cn.TakeSpacesNow()
 		alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
@@ -567,21 +541,6 @@ func listsContentTitles(tasks []*access.Task) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// listsContentUnreadable: path made listsContentUnreadable for the test (back at its end); skips
-// where the process reads it anyway (root keeping DAC_OVERRIDE).
-func listsContentUnreadable(t *testing.T, path string) {
-	t.Helper()
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
-	if _, err := os.ReadFile(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	} else if _, err := os.ReadDir(path); err == nil {
-		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
-	}
 }
 
 // listsContentWriteTasks writes owner's open tasks as a file edited by hand has them.
@@ -653,15 +612,7 @@ func moveTask(cn *Tasks, user, id, to, confirm string) error {
 // movesPutFile: data at rel in cn's wiki, put there by hand.
 func movesPutFile(t *testing.T, cn *Tasks, rel string, data []byte) {
 	t.Helper()
-	storeByHand(t, cn, rel, storeText(string(data)))
-}
-
-// must: v, where err is nil; a panic, failing the test, otherwise.
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
+	storeByHand(t, cn, rel, plaintest.TextPtr(string(data)))
 }
 
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
@@ -891,28 +842,6 @@ func spacesWiki(t *testing.T) *Tasks {
 	return cn
 }
 
-// stderrOf: what f writes on standard error, Zonewiki's log among it.
-// It swaps os.Stderr, the process's: never from a test that runs in parallel,
-// or the log of another test races with the swap.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
-}
-
 // storeByHand: text put at rel (nil: removed) as a hand does it, outside
 // Zonewiki: the file written in (or removed from) the wiki's folder on
 // git, or landed in the SQLite store's database by hand.
@@ -995,7 +924,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 				return nil
 			}
 			b, err := os.ReadFile(path)
-			writes = append(writes, storage.Write{Rel: rel, Text: storeText(string(b))})
+			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr(string(b))})
 			return err
 		})
 		if err != nil {
@@ -1012,11 +941,11 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 }
 
 // storeFile: the text of the file at path (absolute) as the wiki's store
-// has it ("" where it has none): fileText's on git.
+// has it ("" where it has none): plaintest.FileText's on git.
 func storeFile(t *testing.T, cn *Tasks, path string) string {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return fileText(t, path)
+		return plaintest.FileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
 }
@@ -1141,7 +1070,7 @@ func storeMirror(t testing.TB, cn *Tasks, rels ...string) {
 		}
 		w := storage.Write{Rel: rel}
 		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-			w.Text = storeText(string(b))
+			w.Text = plaintest.TextPtr(string(b))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
@@ -1203,9 +1132,6 @@ func storeTasksByHand(t testing.TB, cn *Tasks, path string, tasks ...*access.Tas
 	storeByHandAt(t, cn, path, text)
 }
 
-// storeText: the address of a copy of s, a text for storeLand.
-func storeText(s string) *string { return &s }
-
 const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
 
 // taskMoveWiki: alice (in dev), bob and carol, editors, and vera, a viewer;
@@ -1251,7 +1177,7 @@ func taskStampsRewrite(t *testing.T, p, old, new string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := fileText(t, p)
+	text := plaintest.FileText(t, p)
 	if !strings.Contains(text, old) || len(old) != len(new) {
 		t.Fatalf("%s: no %q in %s", p, old, text)
 	}
@@ -1906,7 +1832,7 @@ func listsContentOnDisk(t *testing.T, cn *Tasks) map[string]string {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() {
-			files[path] = fileText(t, path)
+			files[path] = plaintest.FileText(t, path)
 		}
 		return nil
 	})
@@ -1922,7 +1848,7 @@ func listsContentTaskFilesText(t *testing.T, cn *Tasks) string {
 	t.Helper()
 	out := ""
 	for _, o := range cn.TaskFiles.EveryOwner() {
-		out += fileText(t, cn.TaskFiles.OpenPath(o)) + fileText(t, cn.TaskFiles.ClosedPath(o)) + fileText(t, cn.TaskFiles.ListsPath(o))
+		out += plaintest.FileText(t, cn.TaskFiles.OpenPath(o)) + plaintest.FileText(t, cn.TaskFiles.ClosedPath(o)) + plaintest.FileText(t, cn.TaskFiles.ListsPath(o))
 	}
 	return out
 }
@@ -1959,13 +1885,6 @@ func pastContentWriteRel(t *testing.T, cn *Tasks, rel, text string) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
 		t.Fatal("can't write", rel)
 	}
-}
-
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
 }
 
 // storeLandByHand: writes landed in the SQLite store's database through a

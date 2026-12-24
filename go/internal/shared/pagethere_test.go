@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // An entry a listing of the pages skips is named in the log once, not on
@@ -12,8 +13,8 @@ func TestPageThereSkipIsLoggedOnce(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := testShared(t, map[string]string{"main/a": "# A\n"})
 	pageThereSocket(t, cn, "main/pagethere-once.md")
-	first := stderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
-	again := stderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
+	first := plaintest.StderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
+	again := plaintest.StderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
 	if strings.Count(first, "pagethere-once.md") != 1 || strings.Contains(again, "pagethere-once.md") {
 		t.Errorf("logged first %q, then %q", first, again)
 	}

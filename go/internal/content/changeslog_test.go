@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -268,7 +269,7 @@ func changesLogGit(t *testing.T, cn *Content, args ...string) string {
 // where it isn't listed.
 func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesOf, sha string) (history.LogEntry, bool) {
 	t.Helper()
-	for _, e := range must(cn.WikiChanges(access.AsUser(user), of, 50)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), of, 50)) {
 		if string(e.Sha.ID) == sha {
 			return e, true
 		}
@@ -335,7 +336,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	alice := access.AsUser("alice")
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
 	edit := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nsecond\n", "Save p")
-	listed := must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
+	listed := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
 	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[storage.VersionAt{Store: "main", ID: storage.Version(edit)}]; !offered {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
 	}
@@ -348,9 +349,9 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	if cn.UndoneSaid(alice, "", undo) == "" {
 		t.Fatal("nothing said of the undo")
 	}
-	listed = must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
+	listed = plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
 	t.Run("git fails", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		for _, of := range []history.ChangesOf{{}, {Under: "main/x"}, {Since: "2020-01-01"}} {
 			if entries, err := cn.WikiChanges(alice, of, 10); err == nil {
 				t.Errorf("%+v: no error: %+v", of, entries)
@@ -363,13 +364,13 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	// A full id goes to git's log unresolved (one git), a short one is
 	// resolved first: a failure of either is nothing said, never a change.
 	t.Run("git can't read the undo", func(t *testing.T) {
-		failingGit(t, "log")
+		plaintest.FailingGit(t, "log")
 		if said := cn.UndoneSaid(alice, "", undo); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
 	})
 	t.Run("git can't resolve", func(t *testing.T) {
-		failingGit(t, "rev-parse")
+		plaintest.FailingGit(t, "rev-parse")
 		if said := cn.UndoneSaid(alice, "", head[:7]+"@main"); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
@@ -392,7 +393,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
 	empty := headSHA(t, cn)
-	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{Store: "main", ID: storage.Version(empty)}) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
+	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{Store: "main", ID: storage.Version(empty)}) || !latest.Has(plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
 		t.Errorf("the latest: %+v", latest)
 	}
 	ph := sharedtest.HoldPages(t, cn)
@@ -473,7 +474,7 @@ func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
 			t.Skip("no zone database:", err)
 		}
 		// A wiki's own zone (the setting timezone) is its day's.
-		if got, _ := dayStart("2026-03-01", must(time.LoadLocation("Pacific/Kiritimati"))); !got.Equal(time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC)) {
+		if got, _ := dayStart("2026-03-01", plaintest.Must(time.LoadLocation("Pacific/Kiritimati"))); !got.Equal(time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC)) {
 			t.Errorf("dayStart(2026-03-01) in the wiki's zone: %v", got)
 		}
 		cmd := exec.Command(os.Args[0], "-test.run=^TestChangesLogDayStartsInTheServersZone$", "-test.count=1", "-test.v")

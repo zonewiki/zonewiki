@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -69,7 +70,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Ta
 		t.Fatalf("the refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	files := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))
+	files := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Rel)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
@@ -176,7 +177,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Water", false)
 	tagged := newTestTask(t, ph, cn, "alice", "Sow #later", false, "tags", "later")
-	storeByHand(t, cn, "main/notes.md", storeText("# Notes\n\n[[tasks: tag=old]]\n"))
+	storeByHand(t, cn, "main/notes.md", plaintest.TextPtr("# Notes\n\n[[tasks: tag=old]]\n"))
 	var asked [][]string
 	cn.TaskFiles.CatchUp = func(paths []string) error {
 		asked = append(asked, paths)

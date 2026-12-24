@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -18,10 +19,10 @@ import (
 func sharingListsSaid(t *testing.T, cn *Content, sharing bool) (changes, log string) {
 	t.Helper()
 	alice := access.AsUser("alice")
-	for _, e := range must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 100)) {
 		changes += e.Msg + " | " + e.Source + "\n"
 	}
-	for _, e := range must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", "plan.md"))) {
+	for _, e := range plaintest.Must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", "plan.md"))) {
 		log += e.Msg + " | " + e.Source + "\n"
 	}
 	return changes, log
@@ -111,11 +112,11 @@ func TestSharingTellsARenameWithoutItsSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for sharing, want := range map[bool]string{false: "Rename main/one to main/two: as ticket #12 says", true: "Rename main/one to main/two"} {
-		if got := must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 1)); len(got) != 1 || got[0].Msg != want {
+		if got := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 1)); len(got) != 1 || got[0].Msg != want {
 			t.Errorf("sharing %v, Changes: %+v, want %q", sharing, got, want)
 		}
 		for _, page := range []string{"one.md", "two.md"} {
-			if got := must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", page))); len(got) == 0 || got[0].Msg != want {
+			if got := plaintest.Must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", page))); len(got) == 0 || got[0].Msg != want {
 				t.Errorf("sharing %v, the history of %s: %+v, want %q", sharing, page, got, want)
 			}
 		}

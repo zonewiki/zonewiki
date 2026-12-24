@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -44,7 +45,7 @@ func TestOnSQLiteChangesHideWhatTheReaderDoesntSee(t *testing.T) {
 	cn, said := sqlMsgWiki(t)
 	msgs := func(user string) string {
 		var all []string
-		for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 20)) {
+		for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 20)) {
 			all = append(all, e.Msg)
 		}
 		return strings.Join(all, "\n")

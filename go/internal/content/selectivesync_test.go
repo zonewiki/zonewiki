@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -138,7 +139,7 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error { steps = append(steps, step); return nil }
 	for i, refused := range []error{syscall.EIO, syscall.EINVAL, syscall.ENOTSUP} {
-		set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		plaintest.Set(t, &atomicfile.SyncFile, func(f *os.File) error {
 			if st, err := f.Stat(); err == nil && st.IsDir() {
 				return refused
 			}

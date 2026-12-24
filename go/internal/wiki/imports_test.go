@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 )
 
 // SweepImports removes an import past its hour and an upload cut off long
@@ -19,7 +20,7 @@ func TestSweepImports(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.Store.Clock, func() time.Time { return at })
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	put := func(id string, uploaded time.Time, meta bool) {
 		t.Helper()
 		dir := filepath.Join(wk.importsDir(), id)
@@ -76,7 +77,7 @@ func TestSweepImports(t *testing.T) {
 func TestSweepImportsKeepsAnUnreadableImportForItsHour(t *testing.T) {
 	wk := testWiki(t, nil)
 	at := time.Now()
-	set(t, &wk.Store.Clock, func() time.Time { return at })
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	young, old := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	for id, age := range map[string]time.Duration{young: 59 * time.Minute, old: 61 * time.Minute} {
 		dir := filepath.Join(wk.importsDir(), id)
@@ -92,7 +93,7 @@ func TestSweepImportsKeepsAnUnreadableImportForItsHour(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out := stderrOf(t, wk.SweepImports)
+	out := plaintest.StderrOf(t, wk.SweepImports)
 	if _, err := os.Stat(filepath.Join(wk.importsDir(), young)); err != nil {
 		t.Errorf("the import within its folder's hour: %v", err)
 	}

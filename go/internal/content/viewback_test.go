@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -91,13 +92,13 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 				if part > 1 {
 					goOn <- true
 				}
-				l := viewBackWait(t, reached, "the rename's commit")
+				l := plaintest.WaitFor(t, reached, "the rename's commit")
 				for _, w := range l.Writes {
 					placed[strings.HasPrefix(w.Rel, "garden/")] = true
 				}
 				read := make(chan []*access.Task, 1)
 				go func() { read <- cn.TaskFiles.All(alice) }()
-				tasks := viewBackWait(t, read, "a task read during the rename's commit")
+				tasks := plaintest.WaitFor(t, read, "a task read during the rename's commit")
 				if len(tasks) != 3 {
 					t.Errorf("read %d tasks, want 3", len(tasks))
 				}
@@ -114,7 +115,7 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 				lists := make(chan map[string]tasksyntax.ListInfo, 1)
 				go func() { lists <- cn.TaskLists(alice) }()
 				named := false
-				for r, l := range viewBackWait(t, lists, "the lists read during the rename's commit") {
+				for r, l := range plaintest.WaitFor(t, lists, "the lists read during the rename's commit") {
 					named = named || r != ref && strings.Contains(r+" "+l.Name, "flowers")
 				}
 				if !named {
@@ -122,7 +123,7 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 				}
 			}
 			endOnce()
-			if err := viewBackWait(t, renamed, "the rename"); err != nil {
+			if err := plaintest.WaitFor(t, renamed, "the rename"); err != nil {
 				t.Fatal(err)
 			}
 			for _, task := range cn.TaskFiles.All(alice) {

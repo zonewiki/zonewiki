@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -29,13 +30,13 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
 	t.Run("log", func(t *testing.T) {
-		failingGit(t, "--date-order")
+		plaintest.FailingGit(t, "--date-order")
 		if at, err := cn.undoOrder("main"); err == nil {
 			t.Errorf("no error: %v", at)
 		}
 	})
 	t.Run("text", func(t *testing.T) {
-		failingGit(t, "cat-file")
+		plaintest.FailingGit(t, "cat-file")
 		if text, ok := cn.taskFileAtHead(rel); ok {
 			t.Errorf("read: %q", text)
 		}

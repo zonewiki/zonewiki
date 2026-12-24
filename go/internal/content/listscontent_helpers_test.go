@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -27,7 +28,7 @@ import (
 // listsContentChangesSay: the messages of user's Changes, one per line.
 func listsContentChangesSay(cn *Content, user string) string {
 	var out []string
-	for _, e := range must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
+	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
 		out = append(out, e.Msg)
 	}
 	return strings.Join(out, "\n")

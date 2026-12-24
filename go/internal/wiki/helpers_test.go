@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -108,13 +109,6 @@ func importOpWiki(t *testing.T) *Wiki {
 	return wk
 }
 
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
-}
-
 // testWiki gives the test a wiki of its own: a fresh folder with these pages
 // (wiki rel → text; pages under main/secret/ are not for sharing), and a new Wiki
 // with its config pointed at it and its settings, which it returns
@@ -139,7 +133,7 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	set(t, &wk.Store.Clock, func() time.Time { return cur })
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return cur })
 	return &cur
 }
 
@@ -225,41 +219,6 @@ func newTestTask(ph shared.PagesHeld, t *testing.T, wk *Wiki, user, title string
 	return task
 }
 
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
-// must: v, where err is nil; a panic, failing the test, otherwise.
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
-// failingGit: from here to the test's end git exits 1, saying nothing on
-// its standard output, when one of its arguments is sub, and is itself
-// otherwise ("": it always fails). It changes PATH: no t.Parallel().
-func failingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 // newIn: testWiki's wiki of the folder dir (wikitest's newIn).
 func newIn(t testing.TB) *Wiki {
 	t.Helper()
@@ -300,7 +259,7 @@ func configWikiOn(t *testing.T, wk *Wiki, text string) (*Wiki, string) {
 		t.Fatal(err)
 	}
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		set(t, &people.ReloadEvery, 0)
+		plaintest.Set(t, &people.ReloadEvery, 0)
 	}
 	if _, err := wk.Store.StartStores(s); err != nil {
 		t.Fatal(err)

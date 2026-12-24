@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
@@ -13,15 +14,6 @@ import (
 // The renderer as the wiki hands it what it needs (Server.markdown, renderMd
 // in render.go): the external-content setting's image policy, a page's
 // boxes. The renderer's own tests are go/internal/render's.
-
-func expectNot(t *testing.T, html string, unwanted ...string) {
-	t.Helper()
-	for _, u := range unwanted {
-		if strings.Contains(html, u) {
-			t.Errorf("unexpected %q in\n%s", u, html)
-		}
-	}
-}
 
 // An image on another site isn't loaded (the page policy): it is a link to
 // it, unless the external-content setting names its host.
@@ -33,7 +25,7 @@ func TestExternalImages(t *testing.T) {
 	wikitest.ExpectIn(t, html, `<a href="https://elsewhere.example/cat.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">cat</a>`,
 		`>HTTP://user@Elsewhere.example:8080/x.png</a>`, `<img src="https://img.example.org/a.png"`,
 		`<img src="//upload.wikimedia.org/b.png"`, `<img src="https://wiki.test/c.png"`, `<img src="d.png"`)
-	expectNot(t, html, `<img src="https://elsewhere`, "img-block")
+	plaintest.ExpectNot(t, html, `<img src="https://elsewhere`, "img-block")
 	for host, want := range map[string]bool{"img.example.org": true, "IMG.example.org:443": true, "example.org": false,
 		"a.b.wikimedia.org": true, "wikimedia.org": false, "evilwikimedia.org": false, "elsewhere.example": false} {
 		if got := wk.Store.Settings().LoadsFrom(host); got != want {

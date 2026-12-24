@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -34,7 +35,7 @@ func TestACommitOfHiddenFilesAloneIsLeftOut(t *testing.T) {
 			withUsers(t, cn, "alice")
 		}
 		for _, user := range []access.Asker{access.AsUser(""), access.AsUser("alice")} {
-			entries := must(cn.WikiChanges(user, history.ChangesOf{}, 10))
+			entries := plaintest.Must(cn.WikiChanges(user, history.ChangesOf{}, 10))
 			if len(entries) == 0 || string(entries[0].Sha.ID) != r5GitOut(t, cn, "rev-parse", "HEAD") {
 				t.Fatalf("users %v, %v: the commit of a page isn't listed: %+v", users, user, entries)
 			}

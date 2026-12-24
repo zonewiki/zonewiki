@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -70,7 +71,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 			strings.ReplaceAll(unknown.Error(), storage.ShortVersion(storage.Version(never)), "?") {
 		t.Errorf("a version from before the move restored: %v; one it never had: %v", before, unknown)
 	}
-	if text := fileText(t, filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "p.md"))); strings.Contains(text, "first dev words") {
+	if text := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "p.md"))); strings.Contains(text, "first dev words") {
 		t.Errorf("dev's past restored into ops: %q", text)
 	}
 	if _, _, ok, err := cn.VersionText(t.Context(), filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "p.md")), alices, first); ok || err != nil {

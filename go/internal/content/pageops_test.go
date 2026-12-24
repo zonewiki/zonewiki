@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	pagespkg "zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -61,7 +62,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	commitPage(t, cn, "main/a.md", "bob", "Update a")
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
+	storeByHand(t, cn, "main/a.md", plaintest.TextPtr("# P\n\ntyped, not saved\n"))
 	commitPage(t, cn, "main/b.md", "bob", "Update b")
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
@@ -178,7 +179,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "main/made.md"); !there || storeHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
+	if _, there := moveDataFile(t, cn, "main/made.md"); !there || storeHead(t, cn) != sha || plaintest.Must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 

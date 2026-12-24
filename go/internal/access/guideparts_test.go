@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -347,7 +348,7 @@ func TestReadOnlyWhyTellsAGuidesOwnerItIsUnread(t *testing.T) {
 func TestGuidePartsLogsAChangeAlone(t *testing.T) {
 	ac := guidePartsWiki(t)
 	said := func() []string {
-		return slices.DeleteFunc(strings.Split(stderrOf(t, func() { guidePartsWrites(ac) }), "\n"), func(line string) bool { return !strings.Contains(line, "the guides ") })
+		return slices.DeleteFunc(strings.Split(plaintest.StderrOf(t, func() { guidePartsWrites(ac) }), "\n"), func(line string) bool { return !strings.Contains(line, "the guides ") })
 	}
 	if got := said(); len(got) != 0 {
 		t.Errorf("all listed: %q", got)
@@ -468,7 +469,7 @@ func TestASkippedGuidesFolderIsLoggedOnce(t *testing.T) {
 	accessOnDiskOnly(t, "a folder a listing skips")
 	ac := guidePartsWiki(t)
 	said := func() int {
-		return strings.Count(stderrOf(t, func() { guidePartsWrites(ac) }), "the guides ")
+		return strings.Count(plaintest.StderrOf(t, func() { guidePartsWrites(ac) }), "the guides ")
 	}
 	guidePartsUnlisted(t, ac, "main/notes")
 	if first, then := said(), said(); first != 1 || then != 0 {

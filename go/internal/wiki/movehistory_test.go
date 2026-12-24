@@ -10,14 +10,14 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-
-	"zonewiki/internal/commitwords"
 )
 
 // historyWiki: a wiki with git and users: alice in dev and ops, carol in
@@ -54,7 +54,7 @@ func movePageTo(t *testing.T, wk *Wiki, user access.Asker, slug, newSlug string)
 
 // logOf: the page rel's versions as user reads them.
 func logOf(wk *Wiki, user access.Asker, rel string) []GitEntry {
-	return must(wk.Pages.PageLog(user, false, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))))
+	return plaintest.Must(wk.Pages.PageLog(user, false, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))))
 }
 
 // Every kind of move starts the history in the space the page enters: a
