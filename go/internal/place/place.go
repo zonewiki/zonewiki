@@ -95,6 +95,11 @@ const TaskFilesDir = taskfiles.DirName + "/files"
 // PlaceOfTask: the place of the files of the task id.
 func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
 
+// ATasks: p is a task's place (PlaceOfTask): the folder its uploads are
+// kept in is its space's, so it changes as the task moves, under the task
+// files' lock.
+func (p Place) ATasks() bool { return p.Kind == OfTask }
+
 // SpaceName: name can be a made space's, the name of its folder
 // and of its file in .zone/spaces/: as a group's may be
 // (GroupNameRE), but none of the words that stand for a place or an entry

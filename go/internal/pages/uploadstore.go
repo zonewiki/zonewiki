@@ -33,11 +33,44 @@ import (
 // seen (one put there since, or any where seen is UploadSeen{}) refuses
 // it as uploaded meanwhile (UploadedMeanwhile), nothing written. What the
 // store can't look at at its name refuses it too (MsgUploadUnwritable),
-// never read as nothing there.
+// never read as nothing there. An upload to a task waits for a move or a
+// delete of the task and is asked again after it (holdTaskUploads).
 func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
 	if err := pg.CheckHeld(ph, "StoreUpload"); err != nil {
 		return err
 	}
+	release, err := pg.holdTaskUploads(user, owner)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return pg.landUpload(ph, user, owner, filename, src, via, seen)
+}
+
+// holdTaskUploads: for a task's place (PlaceOfTask), the task files' lock
+// taken, until release: a task's move, which takes its files along, and
+// its delete hold it from their read to their commit, so the folder the
+// task's files are kept in (KeptFolder: its space's as it is now) stays
+// the one an upload lands in. The door asked before it waited
+// (TaskUploadPlace), so whether user sees the task is asked again here: no
+// more (moved to a space they aren't in, deleted, in a file that can't be
+// read) refuses as not found, the lock let go. Any other place: nothing
+// taken, as the page lock the caller holds keeps it. The lock order's: the
+// page lock, then this, then the store's.
+func (pg *Pages) holdTaskUploads(user access.Asker, owner place.Place) (release func(), err error) {
+	if !owner.ATasks() {
+		return func() {}, nil
+	}
+	pg.TaskFiles.Lock()
+	if !pg.Sees(owner, user) {
+		pg.TaskFiles.Unlock()
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+	}
+	return pg.TaskFiles.Unlock, nil
+}
+
+// landUpload: StoreUpload, its place held (holdTaskUploads).
+func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
 	if err := pg.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -127,17 +160,23 @@ func uploadRefusal(rel, filename string, err error) error {
 // StoreFreeUpload: StoreUpload of an upload that asks nobody (an
 // assistant's, by its token or upload_file) at a free name
 // (FreeUploadName), never over a file: one put at that name meanwhile
-// gets the next free name once, then refuses. The name it was stored as.
+// gets the next free name once, then refuses. A task's is looked for and
+// landed under one hold (holdTaskUploads). The name it was stored as.
 func (pg *Pages) StoreFreeUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
 	if err := pg.CheckHeld(ph, "StoreFreeUpload"); err != nil {
 		return "", err
 	}
+	release, err := pg.holdTaskUploads(user, owner)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	for try := 1; ; try++ {
 		name, err := pg.freeUploadName(owner, filename)
 		if err != nil {
 			return "", err // SeeUpload's refusal
 		}
-		err = pg.StoreUpload(ph, user, owner, name, src, via, shared.UploadSeen{})
+		err = pg.landUpload(ph, user, owner, name, src, via, shared.UploadSeen{})
 		if try == 2 || !UploadedMeanwhile(err) {
 			return name, err
 		}

@@ -236,6 +236,7 @@ const (
 	msgUploadBadName     message = "%q can't be an upload's name there"
 	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
+	msgUploadNoTask      message = "No such task"
 )
 
 // msgNameUnusable: a typed page's or folder's name that slugs to nothing

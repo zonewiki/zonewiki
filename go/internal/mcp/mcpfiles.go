@@ -23,6 +23,7 @@ import (
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -42,6 +43,10 @@ func fileRoutesHint(base string) string {
 	return "With a shell, a file of any size comes over HTTP with your MCP token: " +
 		"`curl -H 'Authorization: Bearer <token>' -o NAME " + base + "<url>`."
 }
+
+// noTaskWithID: upload_file's answer for a task its user doesn't see, also
+// one moved out of their sight or deleted while the upload waited.
+const noTaskWithID = "No task with this id"
 
 // ticketHint: how an assistant with a shell sends a file of any size.
 const ticketHint = "With a shell, call upload_file with the filename (and page) alone: " +
@@ -89,7 +94,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	} else if isTask {
 		var ok bool
 		if owner, ok = tl.wk.Shared.TaskUploadPlace(user, task); !ok {
-			return "", ToolErr("No task with this id")
+			return "", ToolErr(noTaskWithID)
 		}
 	} else if !ours {
 		return "", tl.orPageNow(ToolErr("Nothing uploaded: "+tl.NotYours(strings.Trim(page, "/"), user)), page, user)
@@ -111,10 +116,20 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	}
 	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
-		return "", err
+		return "", uploadToolErr(err)
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name), nil
+}
+
+// uploadToolErr: err, StoreFreeUpload's, as upload_file answers it: its
+// refusal of a task its user doesn't see (any more) in the words
+// upload_file has for one (noTaskWithID), any other as it is.
+func uploadToolErr(err error) error {
+	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind == refusal.RefusedNotFound {
+		return ToolErr(noTaskWithID)
+	}
+	return err
 }
 
 // uploadData: the bytes upload_file was given, as text or as base64;

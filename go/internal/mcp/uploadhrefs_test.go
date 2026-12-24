@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -107,5 +108,25 @@ func TestARefusedUploadFileClaimsNoId(t *testing.T) {
 	}
 	if _, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "b.txt", "text", "x", "page", id), "", access.AsUser("bob")); err != nil {
 		t.Errorf("the id is alice's after a refused upload: %v", err)
+	}
+}
+
+// An upload the store refuses as its task is one its user doesn't see
+// (moved or deleted while it waited) is answered by upload_file as one for
+// a task never seen; another refusal in its own words.
+func TestUploadFileToATaskGoneMeanwhileSaysNoTask(t *testing.T) {
+	t.Parallel()
+	tl := uploadHrefsWiki(t)
+	alice := access.AsUser("alice")
+	var gone, other error
+	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, gone = tl.wk.Pages.StoreFreeUpload(ph, alice, place.PlaceOfTask("t-gone"), "a.txt", strings.NewReader("x"), "")
+		_, other = tl.wk.Pages.StoreFreeUpload(ph, alice, tl.wk.Shared.PlaceOf("main/a"), ".git", strings.NewReader("x"), "")
+	})
+	if got := uploadToolErr(gone); gone == nil || got.Error() != noTaskWithID {
+		t.Errorf("a task gone: %v, answered %v", gone, got)
+	}
+	if got := uploadToolErr(other); other == nil || got != other {
+		t.Errorf("a bad name: %v, answered %v", other, got)
 	}
 }
