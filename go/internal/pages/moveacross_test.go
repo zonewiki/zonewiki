@@ -109,6 +109,7 @@ func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
 	withGroups(t, pg, nil, "alice:dev", "bob")
 	movesHistoryOn(t, pg)
 	writeSpace(t, pg, "later", "members = alice:owns\n") // listed since the stores were read: not made
+	storetest.Unmade(t, pg.Store, "later")               // the test wiki makes it at once
 	at := func(rel string) string { return filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)) }
 	if err := os.MkdirAll(at("dev/_assets"), 0o777); err != nil {
 		t.Fatal(err)
