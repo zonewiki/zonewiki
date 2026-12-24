@@ -249,3 +249,23 @@ func TestIntentNotYetWrittenIsNone(t *testing.T) {
 		t.Errorf("after the start: %v, want it removed", err)
 	}
 }
+
+// A sequence that ends, a part of it left to land, while OpenSequences
+// reads its record isn't listed as the record was before: whether it is
+// landing is asked before the read, not after.
+func TestIntentLandingAskedBeforeTheRead(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	const id = "00000000000000aa"
+	path := filepath.Join(openSequenceWrite(t, st, id, [2]string{partLanded, partPending}), "part-2.json")
+	st.sequenceLanding(id, true)
+	ended := intentPipe(t, path, func() error {
+		st.sequenceLanding(id, false)
+		return errors.Join(os.Remove(path), os.WriteFile(path, []byte(openSequencesStuckParts["part-2.json"]), 0o600))
+	})
+	if open, err := st.OpenSequences(); err != nil || len(open) != 0 {
+		t.Errorf("listed %+v, %v, want none", open, err)
+	}
+	if err := ended(); err != nil {
+		t.Fatal(err)
+	}
+}
