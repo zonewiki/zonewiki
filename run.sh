@@ -586,6 +586,9 @@ case "${1:-up}" in
     # adopt) run at the join unless it is named or changed. -noguards, only
     # with -run and not with the root package named, leaves the guards out,
     # but what -run names of the root where a guard itself changed.
+    # The fault points' tests (-tags faultpoints) of the packages tested
+    # run too, and with nothing named those of a package that covers a
+    # changed one (scripts/faultpointtests.sh finds both), narrowed by -run.
     # No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
@@ -707,7 +710,7 @@ case "${1:-up}" in
     fuzz=()
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS ZONE_PROBE; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_TAGGED=$tagged" -e "QUICK_RUN=$gorun" \
-      -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" \
+      -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" -e "QUICK_NAMED=$named" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
       -e "QUICK_GUARDS=$guards" -e "QUICK_NOGUARDS=$noguards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
       'failed=
@@ -720,6 +723,22 @@ case "${1:-up}" in
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || note "go test $QUICK_PKGS"
+       fi
+       if [ -n "$QUICK_PKGS" ]; then
+         covering=--covering
+         [ -z "$QUICK_NAMED" ] || covering=
+         if faults=$(scripts/faultpointtests.sh --of "$QUICK_PKGS" $covering --run "$QUICK_RUN"); then
+           if [ -n "$faults" ]; then
+             pkgs=${faults#* } run=${faults%% *}
+             run=${run#-run=}
+             case $QUICK_RUN in */*) run=$QUICK_RUN ;; esac
+             echo "==> go vet, go test -tags faultpoints -run $run $pkgs (without -race)" >&2
+             (cd go && go vet -tags faultpoints $pkgs &&
+               setpriv --bounding-set=-dac_override,-dac_read_search go test -tags faultpoints -run "$run" ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $pkgs) || note "go test -tags faultpoints $pkgs"
+           fi
+         else
+           note "scripts/faultpointtests.sh (which fault point tests to run)"
+         fi
        fi
        if [ -n "$QUICK_TAGGED" ]; then
          echo "==> gofmt, go vet, go test -tags sqlitestore $QUICK_TAGGED (without -race)" >&2

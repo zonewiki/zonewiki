@@ -491,9 +491,9 @@ def _test_stubs(sandbox, tmp_path, go_files):
     """test's commands run for real on stub tools, over a go/ of go_files."""
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
-    for name in ("faultpointtests.sh", "racetests.sh"):
-        shutil.copy(REPO / "scripts" / name, repo / "scripts")
+    shutil.copy(REPO / "scripts" / "racetests.sh", repo / "scripts")
     (repo / "go" / "a_guard_test.go").unlink()
+    shutil.rmtree(repo / "go" / "internal")
     for name in ("owncoverage.sh", "released-modules.sh"):
         (repo / "scripts" / name).write_text("#!/bin/sh\nexit 0\n")
         (repo / "scripts" / name).chmod(0o755)
@@ -596,6 +596,59 @@ def test_every_fault_point_test_is_run(tmp_path):
     (tmp_path / "x" / "x_test.go").unlink()
     r = _faultpointtests(tmp_path)
     assert r.returncode == 1 and r.stdout == "" and "no test file" in r.stderr, r
+
+
+@pytest.mark.skipif(not shutil.which("go"), reason="no go")
+@pytest.mark.parametrize("changed, packages", [
+    ("./internal/store", "./internal/content ./internal/store ./internal/wiki"),
+    ("./internal/atomicfile", "./internal/atomicfile ./internal/content ./internal/gitstore ./internal/store"
+                              " ./internal/taskfiles ./internal/wiki"),
+    (". ./internal/news", ". ./internal/wiki"),
+    # Writes nothing itself; reached by the root's tests alone.
+    ("./internal/mdtext", ""), ("./internal/mcp", ""), ("./internal/web", "")])
+def test_the_fault_point_tests_that_cover_a_package(changed, packages):
+    # On the source itself: told by who imports whom, no list.
+    r = _faultpointtests("--of", changed, "--covering")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.partition(")$ ")[2].strip() == packages, r.stdout
+
+
+@pytest.mark.skipif(not shutil.which("go"), reason="no go")
+def test_the_fault_point_tests_are_found_where_git_answers_nothing(tmp_path):
+    # Regression: go asked git for the version to stamp on the root's binary,
+    # and failed in a checkout whose repository isn't all in the container.
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("no repository\n")
+    (tmp_path / "go.mod").write_text("module zonewiki\n")
+    (tmp_path / "main.go").write_text("package main\n\nfunc main() {}\n")
+    (tmp_path / "x_test.go").write_text("//go:build faultpoints\n\npackage main\n\nfunc TestRoot(t *testing.T) {\n}\n")
+    for name, text in {"atomicfile/a.go": "package atomicfile\n",
+                       "kept/kept.go": 'package kept\n\nimport _ "zonewiki/internal/atomicfile"\n',
+                       "cut/x_test.go": '//go:build faultpoints\n\npackage cut\n\nimport (\n\t"testing"\n\t_ "zonewiki/internal/kept"\n)\n\n'
+                                        "func TestCut(t *testing.T) {\n}\n"}.items():
+        (tmp_path / "internal" / name).parent.mkdir(parents=True)
+        (tmp_path / "internal" / name).write_text(text)
+    r = _faultpointtests("--of", "./internal/kept", "--covering", tmp_path)
+    assert (r.returncode, r.stdout) == (0, "-run=^(TestCut)$ ./internal/cut\n"), r
+
+
+def test_the_fault_point_tests_of_the_packages_named(tmp_path):
+    for name, tests in (("a", "TestOne TestTwo"), ("a/b", "TestTwoMore"), ("c", "TestThree")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "x_test.go").write_text(
+            "//go:build faultpoints\n\n" + "".join(f"func {t}(t *testing.T) {{\n}}\n" for t in tests.split()))
+    for args, said in [
+            (["--of", "./a"], "-run=^(TestOne|TestTwo)$ ./a\n"), (["--of", "./a/..."], "-run=^(TestOne|TestTwo|TestTwoMore)$ ./a ./a/b\n"),
+            (["--of", "./..."], "-run=^(TestOne|TestThree|TestTwo|TestTwoMore)$ ./a ./a/b ./c\n"), (["--of", ". ./d"], ""),
+            (["--of", "./...", "--run", "Two"], "-run=^(TestTwo|TestTwoMore)$ ./a ./a/b\n"),
+            (["--of", "./...", "--run", "(?i)three$"], "-run=^(TestThree)$ ./c\n"), (["--of", "./c", "--run", "Two"], ""),
+            # A subtest's pattern is go test's to match: every test of the package.
+            (["--of", "./a", "--run", "Two/x"], "-run=^(TestOne|TestTwo)$ ./a\n")]:
+        r = _faultpointtests(*args, tmp_path)
+        assert (r.returncode, r.stdout) == (0, said), (args, r)
+    # A pattern grep can't read is an error, never "no test of that name".
+    r = _faultpointtests("--of", "./a", "--run", "Two(", tmp_path)
+    assert r.returncode == 1 and r.stdout == "" and "can't read the pattern" in r.stderr, r
 
 
 def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):
@@ -826,9 +879,12 @@ def _noguards_stubs(repo, env, tmp_path):
     (tmp_path / "bin" / "podman").write_text(RUNNING_ENGINE)
     (repo / "go").mkdir()
     (repo / "scripts").mkdir(exist_ok=True)
-    for name in ("gocache.sh", "guardnames.sh"):
+    for name in ("gocache.sh", "guardnames.sh", "faultpointtests.sh"):
         shutil.copy(REPO / "scripts" / name, repo / "scripts")
     (repo / "go" / "a_guard_test.go").write_text("package main\n\nfunc TestHeld(t *testing.T) {\n}\n")
+    (repo / "go" / "internal" / "cut").mkdir(parents=True)
+    (repo / "go" / "internal" / "cut" / "x_faultpoints_test.go").write_text(
+        "//go:build faultpoints\n\npackage cut\n\nfunc TestCut(t *testing.T) {\n}\n\nfunc TestKilled(t *testing.T) {\n}\n")
     stub_log = tmp_path / "stub.log"
     return {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": "nothing fails",
             "GOCACHE": str(tmp_path / "gocache")}, stub_log
@@ -855,6 +911,57 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     env["GO_FAILS"] = "nothing fails"
     r = subprocess.run(["./run.sh", "quick", "go/internal/pages"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and "==> failed" not in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize("args, run", [
+    ([], "^(TestCut|TestKilled)$"), (["-run", "Cut"], "^(TestCut)$"), (["-run", "Cut", "-noguards"], "^(TestCut)$"),
+    (["-run", "Cut/a b"], "Cut/a b"), (["-count", "2"], "^(TestCut|TestKilled)$ -count 2"), (["-run", "Move"], None)])
+def test_quick_runs_the_fault_point_tests_of_a_package_it_tests(sandbox, tmp_path, args, run):
+    repo, env, _ = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    for package, has in (("cut", run is not None), ("wiki", False)):
+        stub_log.unlink(missing_ok=True)
+        r = subprocess.run(["./run.sh", "quick", f"go/internal/{package}", *args], cwd=repo, env=env,
+                           capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr
+        calls = [c for c in stub_log.read_text().splitlines() if "faultpoints" in c]
+        assert calls == (["go vet -tags faultpoints ./internal/cut", f"go test -tags faultpoints -run {run} ./internal/cut"]
+                         if has else []), calls
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_quick_runs_the_fault_point_tests_that_cover_a_changed_package(sandbox, tmp_path, named):
+    # Where nothing is named; a package named is tested alone.
+    repo, env, _ = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    stub = tmp_path / "stubs" / "go"
+    stub.write_text("""#!/bin/sh
+echo "go $*" >> "$STUB_LOG"
+case "$*" in
+  "list -m") echo zonewiki ;;
+  "list "*" -test "*) echo "zonewiki/internal/cut.test fmt zonewiki/internal/kept" ;;
+  "list "*) [ -z "$GO_LIST_FAILS" ] || exit 1; echo "zonewiki/internal/kept fmt zonewiki/internal/atomicfile" ;;
+  "test "*" ./internal/cut") [ -z "$CUT_FAILS" ] || exit 1 ;;
+esac
+""")
+    _git(repo, "branch", "-M", "main")
+    (repo / "go/internal/kept").mkdir()
+    (repo / "go/internal/kept/kept.go").write_text("package kept\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    (repo / "go/internal/kept/kept.go").write_text("package kept // changed\n")
+    args = ["./run.sh", "quick", *(["go/internal/kept"] if named else [])]
+    quick = lambda **more: subprocess.run(args, cwd=repo, env={**env, **more}, capture_output=True, text=True, timeout=30)
+    r = quick()
+    assert r.returncode == 0, r.stderr
+    calls = stub_log.read_text().splitlines()
+    assert "go test ./internal/kept" in calls and GUARDS_RUN in calls, calls
+    assert ("go test -tags faultpoints -run ^(TestCut|TestKilled)$ ./internal/cut" in calls) == (not named), calls
+    if not named:
+        # Red where one of them is, and where they can't be found.
+        for var, said in (("CUT_FAILS", "\n  go test -tags faultpoints ./internal/cut\n"), ("GO_LIST_FAILS", "\n  scripts/faultpointtests.sh ")):
+            r = quick(**{var: "1"})
+            assert r.returncode == 1 and said in r.stderr, r.stderr
 
 
 def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path):
@@ -886,7 +993,7 @@ def test_quick_noguards_runs_a_changed_guard_by_run(sandbox, tmp_path, changed, 
     repo, env, log = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
     _git(repo, "branch", "-M", "main")
-    (repo / "go/internal/wiki").mkdir(parents=True)
+    (repo / "go/internal/wiki").mkdir()
     (repo / "go/internal/wiki/wiki.go").write_text("package wiki\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "--no-verify", "-m", "main")

@@ -94,7 +94,7 @@ Read it before looking for where something lives.
 ./run.sh            # build the image from the checkout and start Zonewiki (default: "up")
 ./run.sh test       # gofmt + go vet + go test -race and the unit/API tests, in the tools image (extra args go to pytest)
 ./run.sh api        # the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file)
-./run.sh quick      # while building: gofmt, vet and go test (no -race) of the changed packages and the guards, pytest of the changed test files
+./run.sh quick      # while building: gofmt, vet, go test (no -race) of changed packages, their fault tests and guards, pytest of changed test files
 ./run.sh e2e        # browser tests + tasks-core.js (Node) tests in the tools image
 ./run.sh ask CMD…   # gopls, ast-grep, a quick go build or go vet in one long-running tools container (ask-stop stops it)
 ```
