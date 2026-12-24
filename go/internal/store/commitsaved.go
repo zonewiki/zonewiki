@@ -124,7 +124,8 @@ func (st *Store) markChecked(m *startMend, failed []storage.StoreKey) {
 // Zonewiki's own, told to nobody; then all of its .git on disk, and only
 // then its saved note removed. The .git is synced where nothing was
 // committed too: a run stopped here may have made the commit. The note
-// stays, with an error, while a file is held back.
+// stays, with an error, while a file is held back, or is still not as
+// committed after that.
 func (r *repo) commitSaved() error {
 	lines, err := gitstore.SavedLines(r.dir())
 	if err != nil || len(lines) == 0 {
@@ -137,6 +138,13 @@ func (r *repo) commitSaved() error {
 	if len(left.paths) > 0 {
 		if _, err := r.st.Land(Landing{Message: commitwords.SavedRepaired.Say(), Quiet: true, Also: left.paths}); err != nil {
 			return err
+		}
+		again, err := r.savedLeft(lines)
+		if err != nil {
+			return err
+		}
+		if len(again.paths) > 0 {
+			return fmt.Errorf("files that aren't committed though git said so: %q", again.paths)
 		}
 		oplog.Logf("git: committed what was saved in %s and lost its commit in a power cut (files: %d)", r.dir(), len(left.paths))
 	}

@@ -157,11 +157,11 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // lock (held: another's add between this add and its commit would go into
 // this commit); nothing to commit is no error and no version.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string) (storage.Landed, error) {
-	candidates, err := commitCandidates(o.Git, rules, root, l.Message, rels)
-	if err != nil || len(candidates) == 0 {
+	candidates, lost, err := commitCandidates(o.Git, rules, root, l.Message, rels)
+	if err != nil || len(candidates)+len(lost) == 0 {
 		return storage.Landed{}, err
 	}
-	changed, err := stageCandidates(o.Git, l.Message, candidates)
+	changed, err := stageCandidates(o.Git, l.Message, candidates, lost)
 	if err != nil || len(changed) == 0 {
 		return storage.Landed{}, err
 	}
@@ -182,14 +182,15 @@ func committed(o *Options, l storage.Landing, rels []string, d storage.Landed) {
 
 // commitCandidates: those of rels (under root; "." the whole wiki) a
 // commit may take: those on disk, and those gone that git has (a
-// deletion), less what .gitignore leaves out. An error where one can't be looked at, or git ls-files or
-// check-ignore fails: a file or a deletion that can't be told is never
+// deletion), less what .gitignore leaves out; lost: those git add can't
+// take, gone from the index too (tracked). An error where one can't be looked at, or git ls-files,
+// diff or check-ignore fails: a file or a deletion that can't be told is never
 // "nothing to commit".
-func commitCandidates(git Git, rules storage.NameRules, root, message string, rels []string) ([]string, error) {
-	var candidates, missing []string
+func commitCandidates(git Git, rules storage.NameRules, root, message string, rels []string) (candidates, lost []string, err error) {
+	var missing []string
 	for _, rel := range rels {
 		if rel != "." && !rules.CleanRel(rel) { // ".": the whole wiki
-			return nil, fmt.Errorf("commit %q: %s is outside the wiki", message, rel)
+			return nil, nil, fmt.Errorf("commit %q: %s is outside the wiki", message, rel)
 		}
 		switch _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); {
 		case err == nil:
@@ -197,12 +198,12 @@ func commitCandidates(git Git, rules storage.NameRules, root, message string, re
 		case notThere(err):
 			missing = append(missing, rel)
 		default:
-			return nil, fmt.Errorf("commit %q: %w", message, err)
+			return nil, nil, fmt.Errorf("commit %q: %w", message, err)
 		}
 	}
-	gone, err := tracked(git, message, missing)
+	gone, lost, err := tracked(git, message, missing)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	candidates = append(candidates, gone...)
 	if len(candidates) > 0 {
@@ -212,7 +213,7 @@ func commitCandidates(git Git, rules storage.NameRules, root, message string, re
 		r := git.RunGitEnv(checkIgnoreTimeout, strings.Join(candidates, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
 			"check-ignore", "-z", "--stdin")
 		if r.Code > 1 {
-			return nil, commitFailed(message, "check-ignore", r)
+			return nil, nil, commitFailed(message, "check-ignore", r)
 		}
 		ignored := map[string]bool{}
 		for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -220,26 +221,48 @@ func commitCandidates(git Git, rules storage.NameRules, root, message string, re
 		}
 		candidates = slices.DeleteFunc(candidates, func(rel string) bool { return ignored[rel] })
 	}
-	return candidates, nil
+	return candidates, lost, nil
 }
 
 // tracked: those of missing that git has (a deletion: a file, or a
-// folder's files); an error where git ls-files fails.
-func tracked(git Git, message string, missing []string) ([]string, error) {
-	if len(missing) == 0 {
-		return nil, nil
+// folder's files), in its index (has) or, gone from there, only in the
+// newest version (lost: a power cut kept the index and took the commit; a
+// branch without a commit has none); an error where git fails.
+func tracked(git Git, message string, missing []string) (has, lost []string, err error) {
+	has, rest, err := named(git, message, missing, "ls-files", "-z")
+	if err == nil {
+		lost, _, err = named(git, message, rest, "diff", "--cached", "--no-renames", "--diff-filter=D", "--name-only", "-z")
 	}
-	r := git.RunGitShares(missing, "--literal-pathspecs", "ls-files", "-z")
+	if err != nil {
+		return nil, nil, err
+	}
+	return has, lost, nil
+}
+
+// named: those of rels git's answer to args names, as a file or a folder of
+// one, and the rest; nothing asked for none.
+func named(git Git, message string, rels []string, args ...string) (has, rest []string, err error) {
+	if len(rels) == 0 {
+		return nil, nil, nil
+	}
+	r := git.RunGitShares(rels, append([]string{"--literal-pathspecs"}, args...)...)
 	if r.Code != 0 {
-		return nil, commitFailed(message, "ls-files", r)
+		return nil, nil, commitFailed(message, args[0], r)
 	}
-	has := map[string]bool{} // its files and their folders
+	names := map[string]bool{} // the files and their folders
 	for _, f := range strings.Split(r.Stdout, "\x00") {
-		for ; f != "" && f != "." && !has[f]; f = path.Dir(f) {
-			has[f] = true
+		for ; f != "" && f != "." && !names[f]; f = path.Dir(f) {
+			names[f] = true
 		}
 	}
-	return slices.DeleteFunc(missing, func(rel string) bool { return !has[rel] }), nil
+	for _, rel := range rels {
+		if names[rel] {
+			has = append(has, rel)
+		} else {
+			rest = append(rest, rel)
+		}
+	}
+	return has, rest, nil
 }
 
 // commitFailed: git's what for message failed, as r says.
@@ -248,12 +271,15 @@ func commitFailed(message, what string, r gitrepo.Result) error {
 }
 
 // stageCandidates stages the candidates (git add) and says which of them
-// changed: the commit's paths, none when the files are as committed.
-func stageCandidates(git Git, message string, candidates []string) ([]string, error) {
-	if r := git.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
-		return nil, commitFailed(message, "add", r)
+// and of lost, whose removal is staged already (git add knows no such
+// file), changed: the commit's paths, none when the files are as committed.
+func stageCandidates(git Git, message string, candidates, lost []string) ([]string, error) {
+	if len(candidates) > 0 {
+		if r := git.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
+			return nil, commitFailed(message, "add", r)
+		}
 	}
-	r := git.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
+	r := git.RunGitShares(slices.Concat(candidates, lost), "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
 		return nil, commitFailed(message, "diff", r)
 	}

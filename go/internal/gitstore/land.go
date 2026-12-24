@@ -577,7 +577,7 @@ func (p *landPlan) removalsTracked() error {
 	if p.s.opts.Git == nil || len(rels) == 0 {
 		return nil
 	}
-	_, err := tracked(p.s.opts.Git, p.l.Message, rels)
+	_, _, err := named(p.s.opts.Git, p.l.Message, rels, "ls-files", "-z")
 	return err
 }
 
