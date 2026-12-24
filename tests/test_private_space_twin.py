@@ -57,11 +57,12 @@ def _opens(at, who, path):
     return client.get(path, headers=HOST).status_code
 
 
-@pytest.mark.parametrize(("table", "probes"), [pytest.param("reads", ROUTES, id="routes"),
-                                               pytest.param("mcp_reads", [p for p in TOOLS if p not in OWN_WRITES], id="tools")])
+@pytest.mark.parametrize(("table", "probes"), [pytest.param("writes", ROUTES, id="routes"),
+                                               pytest.param("mcp_writes", [p for p in TOOLS if p not in OWN_WRITES], id="tools")])
 def test_another_users_private_space_answers_as_a_folder_without_its_file(tmp_path, table, probes):
     """Every probe asked twice with the file, then, after one wait, all
-    again without it. Each that fails is named."""
+    again without it. Each that fails is named. The tables are those with
+    bob's own note, which some probes file into the space."""
     failed, probes = [], {f"{' '.join(map(str, probe[:-1]))} {i}": probe for i, probe in enumerate(probes)}
     with asked_wiki(PLACE, "bob", table, tmp_path / "wiki") as at:
         there = _ask_each(at, probes, 2, failed)
@@ -70,7 +71,7 @@ def test_another_users_private_space_answers_as_a_folder_without_its_file(tmp_pa
         time.sleep(RELOAD)
         gone = _ask_each(at, probes, 1, failed)
         seen.append(_opens(at, "alice", f"/page/{PLACE.diary}"))
-        if table == "reads":   # with the cookies the routes were asked with
+        if table == "writes":   # with the cookies the routes were asked with
             seen.append(at.open("GET", "/tasks", {}).status_code)
     for name in [name for name in probes if name in there and name in gone]:
         first, again, without = *there[name], *gone[name]
