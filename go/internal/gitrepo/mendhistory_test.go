@@ -531,6 +531,13 @@ func TestMendHistoryTakesNoGitsWord(t *testing.T) {
 			t.Errorf("%s: state %d: %s", name, state, said)
 		}
 	}
+	index := whole.copied(t)
+	t.Run("no time for the index", func(t *testing.T) {
+		mendIndexGitScript(t, `case " $* " in *" --cache "*) exit 124;; esac`)
+		if state, done, said := index.r.MendHistory(context.Background(), time.Minute, index.landings); state != HistoryCantTell || done {
+			t.Errorf("state %d, done %v: %s", state, done, said)
+		}
+	})
 	for name, body := range map[string]string{
 		"fails":                    `exit 1`,
 		"calls a text lost":        `echo "missing blob ` + whole.git("rev-parse", "HEAD:same.md") + `"; exit 2`,
