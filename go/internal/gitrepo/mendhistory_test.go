@@ -437,6 +437,18 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 			h.put("objects/pack/.tmp-7-pack-1234.pack", "PACKhalf")
 			h.put("objects/pack/.tmp-7-pack-1234.idx", "torn")
 		}, "or its index isn't"},
+		{"a cut off repack's index, no pack", loose, func(h *mendHist) {
+			lose(h)
+			h.put("objects/pack/.tmp-7-pack-1234.idx", "of no pack")
+		}, "no such file"},
+		{"a cut off repack's index, its pack without one", packed, func(h *mendHist) {
+			idx := h.newestPack(".idx")
+			h.save(8)
+			lose(h)
+			if err := os.Rename(idx, filepath.Join(filepath.Dir(idx), ".tmp-7-"+filepath.Base(idx))); err != nil {
+				h.t.Fatal(err)
+			}
+		}, ".idx: no such file"},
 		{"a pack torn", packed, tear(".pack", 1), "or its index isn't"},
 		{"a pack's index torn", packed, tear(".idx", 60), "or its index isn't"},
 		{"the packs' folder unreadable", packed, func(h *mendHist) { lose(h); h.unread(h.r.packDir()) }, "permission denied"},
@@ -596,7 +608,9 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 	h.git("tag", "v1")
 	h.put("refs/tags/v1", "")
 	h.put("objects/pack/multi-pack-index", "torn")
-	h.put("objects/pack/.tmp-7-pack-1234.pack", "PACKhalf") // a repack's, cut off
+	idx := strings.TrimSuffix(h.r.packs()[0], ".pack") + ".idx"
+	h.put("objects/pack/.tmp-7-"+filepath.Base(idx), string(mendIndexRead(t, idx))) // cut off between its renames
+	h.put("objects/pack/.tmp-7-pack-1234.pack", "PACKhalf")                         // a repack's, cut off
 	h.empty("HEAD")
 	h.back(h.landings[4].Made)
 }
@@ -673,6 +687,29 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 	}
 	none := func(h *mendHist) { // a last landing without a commit, the branch's file from before it
 		h.landings = append(h.landings, SavedLanding{At: h.now + 5, Head: made(6), Closed: true})
+	}
+	lostUnder := func(h *mendHist, on string) { // the last one's commit lost, a person's on another made after the branch's file
+		h.now++
+		h.git("commit-tree", "HEAD^{tree}", "-p", on, "-m", "own")
+		h.empty("HEAD")
+	}
+	cutLine := func(h *mendHist, n int) { // a person's commit lost, the last n bytes of its line in the log too
+		own(h)
+		h.empty("HEAD")
+		b := mendIndexRead(h.t, h.log())
+		mendIndexWrite(h.t, h.log(), b[:len(b)-n])
+		tear(h)
+	}
+	beside5 := func(h *mendHist, branch string) string { // a person's commit beside the last one's, lost and not closed; torn, no log
+		h.open()
+		id := h.git("commit-tree", "HEAD^{tree}", "-p", made(5), "-m", "side")
+		if branch != "" {
+			h.git("branch", branch, id)
+		}
+		h.empty("HEAD")
+		noLog(h)
+		tear(h)
+		return id
 	}
 	killed := func(h *mendHist) { // a save stopped before its commit
 		h.now += h.step
@@ -813,6 +850,62 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.remove(first)
 			noLog(h)
 		}, ""},
+		{"the last lost, the branch at it, a commit elsewhere, the log without its end", func(h *mendHist) { lostUnder(h, made(3)) }, ""},
+		{"the last lost, the branch at it, a commit on it, the log without its end", func(h *mendHist) { lostUnder(h, made(6)) }, ""},
+		{"not closed, lost, the branch at it, a commit elsewhere, the log without its end", func(h *mendHist) {
+			h.open()
+			lostUnder(h, made(3))
+		}, ""},
+		{"not closed, lost, the branch at it, a commit on it, the log without its end", func(h *mendHist) {
+			h.open()
+			lostUnder(h, made(6))
+		}, ""},
+		{"the last lost, the branch at it, a history made one commit, the log without its end", func(h *mendHist) {
+			h.now++
+			h.git("commit-tree", "HEAD^{tree}", "-m", "all")
+			h.empty("HEAD")
+		}, ""},
+		{"a commit packed, one on it lost, the log without its end", func(h *mendHist) {
+			own(h)
+			h.pack()
+			own(h)
+			h.empty("HEAD")
+			h.logCut(2)
+			tear(h)
+		}, ""},
+		{"a commit on the last one's dated before it, no log", func(h *mendHist) {
+			h.now -= 100
+			h.git("commit", "-q", "--allow-empty", "-m", "own")
+			h.now += 100
+			noLog(h)
+			tear(h)
+		}, ""},
+		{"two commits lost, in the last one's second, only the second in the log", func(h *mendHist) {
+			h.step = 0
+			own(h)
+			own(h)
+			lines := strings.SplitAfter(string(mendIndexRead(h.t, h.log())), "\n")
+			mendIndexWrite(h.t, h.log(), []byte(lines[len(lines)-2]))
+			h.empty("HEAD", "HEAD~1")
+			tear(h)
+		}, ""},
+		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, ""},
+		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, ""},
+		{"a log line in a save's words", func(h *mendHist) {
+			h.save(7)
+			h.git("commit", "-q", "--amend", "-m", "see "+strings.Repeat("a", 40)+" "+strings.Repeat("b", 40)+" A <a@example.org> 17 +0000")
+			h.remove(h.object(h.last().Made))
+			h.last().Made = h.git("rev-parse", "HEAD")
+			tear(h)
+		}, "made"},
+		{"two commits in the last one's second, under it", func(h *mendHist) {
+			h.step = 0
+			own(h)
+			own(h)
+			h.save(7)
+			h.empty("HEAD")
+			tear(h)
+		}, "found"},
 		{"a commit in the last one's second, under it", func(h *mendHist) {
 			h.step = 0
 			own(h)
@@ -888,6 +981,35 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			noLog(h)
 			tear(h)
 		}, ""},
+		{"not closed and lost, beside it another branch's commit, its file torn, no log", func(h *mendHist) {
+			beside5(h, "side")
+			h.remove(h.path("logs/refs/heads/side"))
+			h.put("refs/heads/side", "")
+		}, ""},
+		{"not closed and lost, beside it another branch's commit, its file lost, no log", func(h *mendHist) {
+			beside5(h, "side")
+			h.remove(h.path("refs/heads/side"))
+		}, ""},
+		{"not closed and lost, beside it a commit no branch has, another's log empty, no log", func(h *mendHist) {
+			beside5(h, "side")
+			h.put("refs/heads/side", made(1)+"\n")
+			h.put("logs/refs/heads/side", "")
+		}, ""},
+		{"not closed and lost, beside it a linked worktree's commit, no log", func(h *mendHist) {
+			h.git("worktree", "add", "-q", "--detach", filepath.Join(h.t.TempDir(), "w"), beside5(h, ""))
+		}, ""},
+		{"not closed and lost, beside it a linked worktree's commit, its HEAD torn, no log", func(h *mendHist) {
+			h.git("worktree", "add", "-q", "--detach", filepath.Join(h.t.TempDir(), "w"), beside5(h, ""))
+			h.put("worktrees/w/HEAD", "")
+			h.remove(h.path("worktrees/w/logs/HEAD"))
+		}, ""},
+		{"not closed, its commit in the log cut in its words", func(h *mendHist) {
+			h.open()
+			h.emptySince(1)
+			b := mendIndexRead(h.t, h.log())
+			mendIndexWrite(h.t, h.log(), b[:len(b)-5])
+			tear(h)
+		}, made(5)},
 		{"not closed, commits packed, one on them lost, no log", func(h *mendHist) {
 			h.open()
 			own(h)
@@ -913,7 +1035,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			killed(h)
 			noLog(h)
 			tear(h)
-		}, ""},
+		}, made(6)},
 		{"no commit made, a save on the same, no log", func(h *mendHist) {
 			killed(h)
 			h.save(7)
@@ -991,10 +1113,10 @@ func TestMendHistoryOwnCommitsMinute(t *testing.T) {
 			h.cantTell(id)
 		}
 	}
-	for _, git := range []string{"for-each-ref", "verify-pack", "rev-list"} {
-		t.Run("no "+git, func(t *testing.T) {
+	for _, git := range []string{"for-each-ref *) exit 1", "cat-file *) exit 1", "cat-file *) exit 0", "rev-list *) exit 1", "rev-list *) exit 0"} {
+		t.Run(git, func(t *testing.T) {
 			h, _ := made(t, 0)
-			mendIndexGitScript(t, `case " $* " in *" `+git+` "*) exit 1;; esac`)
+			mendIndexGitScript(t, `case " $* " in *" `+strings.Replace(git, " ", ` "`, 1)+`;; esac`)
 			h.cantTell()
 		})
 	}
@@ -1202,12 +1324,20 @@ func TestMendHistoryLeavesAnIndexForAnothersLoss(t *testing.T) {
 	}
 }
 
-// A commit's parent is its own, not one git replace gives it.
+// A commit's parent is its own, not one git replace gives it. The commit it
+// makes for that is a person's, and like any other stops the repair where it
+// is no older than the last save.
 func TestMendHistoryAsksForNoReplacedCommit(t *testing.T) {
-	h := mendHistRepo(t, 0, 1)
+	whole := mendHistRepo(t, 0, 1)
+	h := whole.copied(t)
+	h.git("replace", "--graft", "HEAD~1", "HEAD~4")
+	h.empty("HEAD:same.md", "HEAD~1:same.md")
+	h.back(h.landings[3].Made)
+
+	h = whole.copied(t)
 	h.git("replace", "--graft", "HEAD", "HEAD~3")
 	h.empty("HEAD:same.md")
-	h.back(h.landings[4].Made)
+	h.cantTell("is newer")
 }
 
 // What a person did to the branch between two landings, or after the last,

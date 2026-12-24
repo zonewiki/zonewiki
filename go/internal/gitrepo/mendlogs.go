@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/atomicfile"
 )
 
-// logLine: a whole line of a log: the ids it took the branch from (of a
+// logLine: a line of a log: the ids it took the branch from (of a
 // SHA-256 one its end) and to, when, and
 // what git says of it.
 type logLine struct {
@@ -24,11 +24,16 @@ type logLine struct {
 }
 
 // logLineRe finds one also behind the zeros or the part of a line that an
-// earlier cut left, whose ids it passes over; ids in the words after the
-// tab, as a person wrote them, are none of the log's.
-var logLineRe = regexp.MustCompile(`.*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t(.*))?\n`)
+// earlier cut left, whose ids it passes over, and one cut only in its words.
+// Ids in the words, as a person wrote them, are none of the log's: git puts
+// no tab in there, so one behind them says that a line begins in between.
+// idsRe: the ids of a line that a cut left less of.
+var (
+	logLineRe = regexp.MustCompile(`[^\t\n]*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t([^\t\n]*))?(?:\n|$)`)
+	idsRe     = regexp.MustCompile(`[0-9a-f]{40} ([0-9a-f]{40,64})`)
+)
 
-// logLines: the whole lines of a log.
+// logLines: the lines of a log.
 func logLines(log string) (lines []logLine) {
 	for _, l := range logLineRe.FindAllStringSubmatch(log, -1) {
 		at, _ := strconv.ParseInt(l[3], 10, 64)
