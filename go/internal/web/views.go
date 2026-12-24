@@ -1655,7 +1655,7 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 // the question is of, and the yes (shared.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
 func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, ask, confirm, refused string) {
-	newSlug := sv.typedSlug(name)
+	newSlug := sv.typedNewSlug(slug, name)
 	if newSlug == "" && strings.TrimSpace(name) != "" {
 		return name, "", "", pages.NameUnusable(name).Error() // a climb, "!!!": said, never slugged into another name
 	}

@@ -129,6 +129,28 @@ func (sv *Server) typedSlug(typed string) string {
 	return slug
 }
 
+// typedNewSlug: the slug the name typed into the rename dialog of the page
+// slug says: a name alone, without a slash, is one in the page's own
+// folder, so it leads to no other space; any other is a full address as
+// typed (typedSlug, "" too for what it can't name).
+func (sv *Server) typedNewSlug(slug, typed string) string {
+	name := sv.typedSlug(typed)
+	if name == "" || strings.Contains(typed, "/") {
+		return name
+	}
+	return slug[:strings.LastIndex(slug, "/")+1] + name
+}
+
+// refusedName: the name a refused rename to newSlug goes back to its
+// dialog with: as typed where the slug lost the slash ("/x", "main/") that
+// told it from a name alone, so the dialog refuses the same name again.
+func refusedName(newSlug, typed string) string {
+	if strings.Contains(newSlug, "/") {
+		return newSlug
+	}
+	return typed
+}
+
 // nameUnusablePage: 400 for a typed name the layout slugs to nothing (a
 // climb, "!!!"), saying so quoting it (pages.NameUnusable), never slugged
 // into another name; a bare Bad Request where nothing was typed.

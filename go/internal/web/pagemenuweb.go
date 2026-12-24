@@ -128,7 +128,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		raw, _ = shared.SplitConfirm(shareTo)
 	}
 	// Slug (mdtext.ToSlug) keeps underscores, so note timestamps survive a rename.
-	newSlug := sv.typedSlug(raw)
+	newSlug := sv.typedNewSlug(slug, raw)
 	if newSlug == "" && strings.TrimSpace(raw) != "" {
 		// A name the layout slugs to nothing (a climb, "!!!"): back to the
 		// dialog, which says why from the name (renameAsk), nothing renamed.
@@ -168,7 +168,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 			// The name alone here too: the dialog says the refusal again
 			// from it (renameAsk), so no words of a request are shown, or
 			// one the landing alone knows by its code (landingRefusedArg).
-			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+landingRefusedArg(err), http.StatusFound)
+			http.Redirect(w, r, back+"?rename_name="+quote(refusedName(newSlug, raw))+landingRefusedArg(err), http.StatusFound)
 		}
 		return
 	}

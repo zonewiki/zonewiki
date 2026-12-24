@@ -175,9 +175,11 @@ The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-lin
 ## Renaming a page
 
 Choose **Rename…** in the page's ⋯ menu (or **Rename…** in the editor's toolbar), type the new name and click **Rename**.
-You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name.
+You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name, and the page stays in its folder.
 
 Every link to the page in its space follows, keeping its label and anchor.
+A link without a label shows the new name: `[[Garden shed]]` becomes `[[garden-shed-2027]]`.
+Give a link a label (`[[Garden shed|the shed]]`) to keep its words.
 The page's history follows it to its new name.
 Moved to another space, its history there starts with the move; the earlier versions stay in the old space.
 Rarely, the old copy can't be taken away at once: a line above the moved page then says where it still is, and whether to remove it there yourself or Zonewiki takes it away at its next start.
@@ -188,8 +190,8 @@ The home page can't be renamed.
 
 ## Moving a page into a folder
 
-A move is a rename with a folder in the name.
-Rename `garden-shed` to `projects/garden-shed` and the page is in the folder `projects`, which is made if needed.
+A move is a rename with the whole address, from the space on.
+Rename `main/garden-shed` to `main/projects/garden-shed` and the page is in the folder `projects`, which is made if needed.
 Links to it follow, and the page's own relative links are adjusted so they still lead to the same places.
 
 A whole folder moves from its page list (click a folder in the breadcrumb): **Move folder…** takes the space to move it to and the folder's name there.
