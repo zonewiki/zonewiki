@@ -959,6 +959,7 @@ Uploaded image URLs use `/_assets/<filename>` for the main space's files (served
 Zonewiki's own state, in no repository (the root is none, and no space's folder holds it; Kept out of git in `docs/spec/users.md`; each file's name is `StatePath(…)` in the code):
 
 - `config` — the settings file: the wiki's settings and users, password and token hashes (`docs/spec/users.md`)
+- `.gitignore` — `*`, written by a start where it is missing: a git repository around the wiki passes over all of `.zone/` (Kept out of git in `docs/spec/users.md`); in no export, as the next start writes it
 - `secret_key` — the key that signs the session cookies (0600; `SecretKey`)
 - `signed-out` — the ids of sessions signed out, until their cookies expire (`docs/spec/security.md`)
 - `links` — the open invite, reset and sign-up links, their tokens as hashes (`docs/spec/users.md`)

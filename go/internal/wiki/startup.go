@@ -214,7 +214,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 	wk.News.TaskWritten(w)
 }
 
-// MakeReady: the wiki made ready to serve: the session key, the store's
+// MakeReady: the wiki made ready to serve: .zone kept out of a repository
+// around the wiki (IgnoreState), the session key, the store's
 // own start (Upkeep's AtStart: the git store's repositories; then the
 // sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
@@ -226,6 +227,7 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // of "~" in names), then My tasks' tabs (SeedMineTabs), the task files and
 // the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
+	wk.Store.IgnoreState()
 	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
 	up, err := wk.upkeep()
 	if err != nil {

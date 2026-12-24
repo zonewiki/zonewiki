@@ -253,6 +253,8 @@ A plain token in the file is an error.
 
 The file is kept out of git, as all of `.zone/` is (the session key, caches, the query log): it lies at the top of the wiki's folder, beside the spaces' repositories and in none of them.
 A git repository at the top itself, which could take it in, stops the start (`RootRepoError`); `zonewiki format` refuses an older wiki whose git keeps a file of `.zone/`, and says how to take it out (`checkStateTracked`).
+A repository made in that folder or above it later, while Zonewiki runs, passes over `.zone/` too: each start writes `.zone/.gitignore` (`*`) where it is missing, and leaves one that is there as it is (`IgnoreState`).
+That doesn't help where `.zone/` was added to that repository already, nor against `git add -f`.
 A `.zone/` inside a repository an import, an export or `zonewiki space adopt` makes is excluded there too (`/.zone/*` in its `.git/info/exclude`: `ExcludeState`).
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 

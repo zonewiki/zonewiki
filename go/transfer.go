@@ -1323,8 +1323,9 @@ func moveOrder(entries []os.DirEntry) []string {
 	return append(names, last...)
 }
 
-// writtenBeside: what the folder holds besides the stage and the lock
-// files in its .zone: what a command wrote during the import, which
+// writtenBeside: what the folder holds besides the stage and, in its
+// .zone, the lock files and the start's .gitignore (store.StateIgnoreName,
+// which no stage has): what a command wrote during the import, which
 // moving in would silently replace; and whether a stage is there. An error
 // where the folder or its .zone can't be listed, never read as empty.
 func writtenBeside(data string) (others []string, stage bool, err error) {
@@ -1342,7 +1343,7 @@ func writtenBeside(data string) (others []string, stage bool, err error) {
 				return nil, false, err
 			}
 			for _, f := range inner {
-				if !strings.HasSuffix(f.Name(), ".lock") {
+				if !strings.HasSuffix(f.Name(), ".lock") && f.Name() != store.StateIgnoreName {
 					others = append(others, e.Name()+"/"+f.Name())
 				}
 			}

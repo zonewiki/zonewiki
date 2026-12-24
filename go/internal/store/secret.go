@@ -1,18 +1,22 @@
 // Secrets: a new one, random (a token, a link's, a session's id), one that
-// is given compared with the one kept, in constant time, and the key the
-// session cookies are signed with, kept in the wiki's folder.
+// is given compared with the one kept, in constant time, the key the
+// session cookies are signed with, kept in the wiki's folder, and what keeps
+// that folder's secrets out of a git repository around it (IgnoreState).
 
 package store
 
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 )
 
 // NewToken: an MCP token, 32 random bytes as hex.
@@ -20,6 +24,29 @@ func NewToken() string {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	return hex.EncodeToString(raw)
+}
+
+// StateIgnoreName: the file in .zone/ that keeps it out of a repository
+// around the wiki (IgnoreState).
+const StateIgnoreName = ".gitignore"
+
+// IgnoreState: StateIgnoreName, which has git pass over all of .zone/,
+// itself too, written where nothing of the name is there: a repository
+// somebody makes in the wiki's folder or above it then takes no session key
+// or password hash with a git add. What is there stays, whatever it says; a
+// link is neither followed nor replaced. One that can't be written is logged
+// and stops nothing. For the start, once nothing refuses the folder and
+// before it writes a secret; Zonewiki itself never reads the file.
+func (st *Store) IgnoreState() {
+	path := st.StatePath(StateIgnoreName)
+	_, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		_, err = atomicfile.CreateFrom(path, strings.NewReader("*\n"), 0o644, st.Cfg.Sync)
+	}
+	if err != nil {
+		oplog.Logf("%s can't be written (%v): a git repository made around the wiki would take the files of %s/, the session key "+
+			"and the password hashes among them, with git add. Mend that and start again", path, err, people.StateDirName)
+	}
 }
 
 // SecretKey signs session cookies: one Zonewiki made once and keeps in

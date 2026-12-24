@@ -105,7 +105,8 @@ func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
 // An import starts over only what an import left: what somebody wrote
 // beside a stage from before anything was moved, or at a name the cut-off
 // move hadn't got to, or a wiki of theirs, is refused and stays, the stage
-// too, on which no Zonewiki starts. A lock's file alone is no one's.
+// too, on which no Zonewiki starts. A lock's file alone is no one's, nor is
+// a start's .zone/.gitignore.
 func TestImportStartingOverKeepsWhatSomebodyWrote(t *testing.T) {
 	const stage = store.ImportDirName
 	for name, tc := range map[string]struct {
@@ -135,7 +136,7 @@ func TestImportStartingOverKeepsWhatSomebodyWrote(t *testing.T) {
 			}
 		})
 	}
-	for _, holds := range [][]string{{".zone/config.lock"}, {".zone/config.lock", stage + "/archive/"}} {
+	for _, holds := range [][]string{{".zone/config.lock"}, {".zone/config.lock", stage + "/archive/"}, {".zone/" + store.StateIgnoreName}} {
 		if err := (&importRun{stderr: &bytes.Buffer{}}).makeStage(importFolder(t, holds...)); err != nil {
 			t.Errorf("%q: %v", holds, err)
 		}

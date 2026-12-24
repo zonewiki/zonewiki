@@ -90,6 +90,9 @@ var storeNotForDoors = []string{
 	"SettingsIn", "SettingsAt",
 	// A folder that is no wiki yet asked for a .zone (storeForMain: eval --sample).
 	"HasStateDir",
+	// What the start keeps .zone out of git with, no file of a wiki an
+	// import would write over (storeForMain).
+	"StateIgnoreName",
 	// A stopped wiki's folder checked with no Store (its owner, its file
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
@@ -163,13 +166,14 @@ var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat), and the old history (LogAtRoot).
 // eval --sample asks a folder that is no wiki yet whether it holds a .zone
-// (HasStateDir).
+// (HasStateDir), and import passes over the start's .zone/.gitignore in a
+// folder it wants empty (StateIgnoreName).
 // Not SettingsLock: adopt builds the space's file's write on
 // the lock it took (wk.Store.LockSettings) where it took it, so main
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot"}
+	"FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot", "StateIgnoreName"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the
