@@ -11,7 +11,7 @@
 // a direction or a format not known, as the "share" and "private" of an
 // older version that moved a space to another key, or its "erase", which
 // named two), every landing (never read as "none"); an entry of the folder
-// that is no folder is no sequence, skipped. The start of the sequences (FinishSequences) skips it
+// that is no folder, nor a link to one, is no sequence, skipped. The start of the sequences (FinishSequences) skips it
 // and the spaces' start says it (the spaces' FinishSpaceMove): both keep it.
 
 package store
@@ -250,7 +250,7 @@ func (st *Store) SpaceUnderway() (bool, error) {
 }
 
 // sayStray: the entry name of the sequences' folder top, no folder and so
-// no sequence (an editor's backup, a .DS_Store), said in the log to be
+// no sequence (an editor's backup, a .DS_Store, a link that leads to none), said in the log to be
 // skipped, once since the start or the last reload (strays), not at every
 // landing.
 func (st *Store) sayStray(top, name string) {

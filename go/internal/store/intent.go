@@ -1100,8 +1100,8 @@ type sequenceEntry struct {
 	err   error
 }
 
-// sequenceEntries: the one reader of .zone/sequences: each folder in it
-// by name, read as the caller comes to it, an error of its own beside it
+// sequenceEntries: the one reader of .zone/sequences: each folder in it,
+// one a link leads to as well, by name, read as the caller comes to it, an error of its own beside it
 // (errNoIntent too): what one means is the caller's to decide. None where
 // .zone/sequences isn't there; its error, as it is, where it can't be
 // listed. A stray entry is passed over, said in the log where say.
@@ -1113,7 +1113,7 @@ func (st *Store) sequenceEntries(say bool) (iter.Seq[sequenceEntry], error) {
 	}
 	return func(yield func(sequenceEntry) bool) {
 		for _, d := range es {
-			if !d.IsDir() {
+			if fi, err := os.Stat(filepath.Join(top, d.Name())); !d.IsDir() && (err != nil || !fi.IsDir()) {
 				if say {
 					st.sayStray(top, d.Name())
 				}

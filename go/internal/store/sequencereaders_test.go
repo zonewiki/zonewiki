@@ -297,6 +297,20 @@ FinishSequences: [a.tx, cccc, dddd]
 				t.Fatal(err)
 			}
 		}, `
+OpenSequences: [bbbb dev landed main pending, cccc erases dev, dddd dev landed main left]
+LostErasures: []
+openLosses: [dddd main left true [main/a.md]]
+openSpaceIntents: [cccc dev]
+SequencesNaming main: [] error: the store "main", in the open sequence bbbbbbbbbbbbbbbb: a store it takes files from has a part of an earlier change to land at the next start: refused
+SequencesNaming plans: []
+FinishSequences: [cccc, dddd]
+  log: Zonewiki: A sequence dddddddddddddddd has its part in the store "main" left (no reason noted: a file not as recorded or a write that failed, never tried again), kept for an admin (check both stores before taking anything away): main/a.md
+`},
+		{"a link that leads nowhere", func(t *testing.T, _ *Store, top string) {
+			if err := os.Symlink("nowhere", filepath.Join(top, sequenceReadersBad)); err != nil {
+				t.Fatal(err)
+			}
+		}, `
 OpenSequences: [cccc erases dev, dddd dev landed main left]
   log: Zonewiki: the sequences' folder TOP: bbbbbbbbbbbbbbbb is no folder, so no sequence: skipped
 LostErasures: []
@@ -341,6 +355,55 @@ FinishSequences: [] error: the open sequences in TOP can't be listed, so none is
 			c.make(t, st, st.StatePath(sequencesFolder))
 			if got := sequenceReadersAnswers(t, st); got != strings.TrimPrefix(c.want, "\n") {
 				t.Errorf("got:\n%s\nwant:%s", got, c.want)
+			}
+		})
+	}
+}
+
+// A record behind a link in .zone/sequences is finished as any other, and
+// the start takes the link away only where nothing of the record is left
+// to land, never the folder it leads to; one with a part left keeps both,
+// as it is.
+func TestSequenceReadersFinishBehindALink(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		states [2]string
+		intent bool // the folder has its intent.json
+		kept   bool // the link and the intent are there after the start
+	}{
+		{"a part to land", [2]string{partLanded, partPending}, true, false},
+		{"a part left", [2]string{partLeft, partPending}, true, true},
+		{"no intent.json", [2]string{partPending, partPending}, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, main, _, _ := routedStore(t)
+			link := openSequenceWrite(t, st, sequenceReadersBad, c.states)
+			to := filepath.Join(t.TempDir(), "aside")
+			if err := errors.Join(os.Rename(link, to), os.Symlink(to, link)); err != nil {
+				t.Fatal(err)
+			}
+			if !c.intent {
+				if err := os.Remove(filepath.Join(to, "intent.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(link); (err == nil) != c.kept {
+				t.Errorf("the link after the start: %v, want it kept: %v", err, c.kept)
+			}
+			if _, err := os.Stat(filepath.Join(to, "intent.json")); (err == nil) != c.kept {
+				t.Errorf("the intent after the start: %v, want it kept: %v", err, c.kept)
+			}
+			for name := range openSequencesStuckParts {
+				if _, err := os.Stat(filepath.Join(to, name)); err != nil {
+					t.Errorf("a part file behind the link: %v", err)
+				}
+			}
+			_, err := os.Stat(filepath.Join(main.dir(), "b.md"))
+			if landed := err == nil; landed != (c.states[0] == partLanded) {
+				t.Errorf("main/b.md after the start: %v", err)
 			}
 		})
 	}
