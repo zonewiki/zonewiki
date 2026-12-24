@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -269,6 +270,15 @@ func TestListSettings(t *testing.T) {
 	l := cn.TaskLists(alice)["shop"]
 	if l.Params.Get("group") != "day" || l.Params.Get("keep") != "1" || l.Params.Get("new") != "food" || !l.NoShare {
 		t.Errorf("settings %v noshare %v", l.Params.M, l.NoShare)
+	}
+	for _, sharing := range []bool{false, true} {
+		rq := &shared.Req{User: alice, Sharing: sharing}
+		if _, named := cn.NamedListsFor(rq)["shop"]; named == sharing {
+			t.Errorf("sharing %v: a list not for sharing is named: %v", sharing, named)
+		}
+		if _, there := cn.TaskListsFor(rq)["shop"]; !there {
+			t.Errorf("sharing %v: naming the lists took shop off the request's own", sharing)
+		}
 	}
 	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"group": "", "noshare": ""}); err != nil {
 		t.Fatal(err)

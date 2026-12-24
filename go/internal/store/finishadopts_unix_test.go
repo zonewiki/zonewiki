@@ -194,3 +194,39 @@ func TestFinishAdoptsThroughNoLink(t *testing.T) {
 		t.Error("a stage outside the wiki was removed")
 	}
 }
+
+// TestAdoptTempIsPlacedOnce: what an adopt staged in its temp folder and
+// marked ready lies at its key's place after Place, on the list by its own
+// line, and nothing stays in .zone/tmp; a second one of the same key is
+// refused and leaves the first as it is; one removed unplaced leaves nothing.
+func TestAdoptTempIsPlacedOnce(t *testing.T) {
+	st := finishTempsStore(t, true)
+	stage := func() (*AdoptTemp, RepoMade) {
+		t.Helper()
+		tmp, err := st.NewAdoptTemp()
+		lostStoreMust(t, err)
+		if filepath.Dir(tmp.Repo()) != filepath.Dir(tmp.Skeleton()) || tmp.Repo() == tmp.Skeleton() {
+			t.Fatalf("the repository at %s, the skeleton at %s: want two in one folder", tmp.Repo(), tmp.Skeleton())
+		}
+		made, m, err := st.storeMadeIn("dev", RepoByAdopt, Landing{})
+		lostStoreMust(t, err)
+		lostStoreMust(t, os.Rename(filepath.Join(made, storeTempRepo), tmp.Repo()))
+		lostStoreMust(t, dropStoreTemp(made))
+		lostStoreMust(t, tmp.Ready(m))
+		return tmp, m
+	}
+	first, m := stage()
+	lostStoreMust(t, first.Place(nil, m))
+	firstWriteTmpEmpty(t, st)
+	second, other := stage()
+	other.Sha = strings.Repeat("ab", 20)
+	if err := second.Place(nil, other); err == nil {
+		t.Error("a second adopt was put in the first one's place")
+	}
+	third, _ := stage()
+	lostStoreMust(t, third.Remove())
+	firstWriteTmpEmpty(t, st)
+	if got := reposListOf(t, st)["dev"]; got != m || !finishAdoptsThere(t, filepath.Join(st.Cfg.Data, "dev", ".git")) {
+		t.Errorf("dev is listed as %+v, want %+v and its repository in place", got, m)
+	}
+}

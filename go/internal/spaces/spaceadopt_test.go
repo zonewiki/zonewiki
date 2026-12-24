@@ -173,6 +173,10 @@ func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 			if placed && (len(refused) > 0 || cut.Key != key) || !placed && (len(refused) != 1 || cut.Key != "") {
 				t.Errorf("%s, in place %v: cut %+v, refused %v", key, placed, cut, refused)
 			}
+			const finishes = "a run without --dry-run finishes it"
+			if _, dry := wk.AdoptSpaceChecks(key, "", given, true); !placed && (len(dry) != 1 || !strings.Contains(dry[0].Text, finishes) || strings.Contains(refused[0].Text, finishes)) {
+				t.Errorf("%s, not in place: a dry run says %v, a run %v; want %q in the first alone", key, dry, refused, finishes)
+			}
 			for _, says := range []string{"if its disk isn't mounted, mount it", "only if you moved the folder away on purpose, stop Zonewiki, take its line out of .zone/repos, then adopt again"} {
 				if !placed && (len(refused) != 1 || !strings.Contains(refused[0].Text, says)) {
 					t.Errorf("%s, not in place: %v, want %q", key, refused, says)
@@ -351,7 +355,8 @@ func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
 
 // S4's check fails closed: a .git that can't be looked at (a symlink to
 // nothing), or a list of repositories that can't be read beside a .git,
-// counts as another's repository.
+// counts as another's repository. The host makes no space on such a folder,
+// and the start's line says to adopt it from outside the wiki.
 func TestAdoptFolderGitFailsClosed(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
@@ -363,6 +368,12 @@ func TestAdoptFolderGitFailsClosed(t *testing.T) {
 	}
 	if !wk.folderHoldsOthersGit("barn") {
 		t.Error("a .git that can't be looked at: barn free")
+	}
+	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), true); err == nil || !strings.Contains(err.Error(), "holds a git repository Zonewiki didn't make") {
+		t.Errorf("a space made on another's repository: %v", err)
+	}
+	if lines := strings.Join(wk.SpacesStartLines(), "\n"); !strings.Contains(lines, "barn") || !strings.Contains(lines, "zonewiki space adopt THAT-FOLDER NAME") {
+		t.Errorf("the start says %q, want barn and its adopt", lines)
 	}
 	adoptPut(t, wk, "loft/.git/HEAD", "ref: refs/heads/main\n")
 	adoptList(t, wk, "loft")
