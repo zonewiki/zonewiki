@@ -24,7 +24,7 @@ const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
 
 // strictFindWiki: membersWiki; on the SQLite store, which has no file
 // mode, its members on a store whose Open of bob's private task file
-// fails (x3Failing), as strictFindHidden makes it.
+// fails (storetest.FailingStore), as strictFindHidden makes it.
 func strictFindWiki(t *testing.T) *Content {
 	t.Helper()
 	if !storetest.KeptWhole() {

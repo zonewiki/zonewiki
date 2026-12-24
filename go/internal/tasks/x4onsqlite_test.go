@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -28,7 +29,7 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 		w.Unfollowed = append(w.Unfollowed, strictFindID)
 		return true
 	})
-	*fault = x4Unreadable(storeRel(cn, bob))
+	*fault = storetest.FailUnreadable(storeRel(cn, bob))
 	if _, err := cn.FollowListOp(access.AsUser("alice"), "team", true); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
 	before, _ := cn.TasksMtimes()
-	*fault = x4Unreadable(storeRel(cn, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
+	*fault = storetest.FailUnreadable(storeRel(cn, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
 	a, unread := cn.TasksMtimes()
 	if b, _ := cn.TasksMtimes(); a != b || a == before || len(unread) != 1 || unread[0] != taskmodel.UserOwner("alice") {
 		t.Errorf("while alice's folder can't be read: one key %v, the one before %v, unread %v", a == b, a == before, unread)
@@ -64,7 +65,7 @@ func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 	cn.TaskFiles.ForgetParsed()
 	*fault = func(op, arg string) error {
 		if op == "Files.Open" && strings.HasSuffix(arg, "/tasks.json") {
-			return errX4Unreadable
+			return storetest.ErrFault
 		}
 		return nil
 	}
@@ -96,7 +97,7 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	saved := x4ReadDisk(t, cn.ArchiveDocsPath(archive))
 	*fault = func(op, arg string) error {
 		if op == "Files.Entries" {
-			return x4Unreadable(storeRel(cn, filepath.Dir(archive)))(op, arg)
+			return storetest.FailUnreadable(storeRel(cn, filepath.Dir(archive)))(op, arg)
 		}
 		return nil
 	}
@@ -121,7 +122,7 @@ func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) 
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SpaceOwner("dev")) == false {
 		t.Fatal("to start with: a task restored into dev takes up alice's files")
 	}
-	*fault = x4Unreadable("~")
+	*fault = storetest.FailUnreadable("~")
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
 		t.Error("a task restored into the main space under t-alice takes up alice's files while ~/ can't be listed")
 	}
@@ -136,7 +137,7 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
 		t.Fatal("alice doesn't claim a new id")
 	}
-	*fault = x4Unreadable(layouttest.Tasks(layouttest.Main, "files"))
+	*fault = storetest.FailUnreadable(layouttest.Tasks(layouttest.Main, "files"))
 	if cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
 		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
 	}
@@ -167,11 +168,11 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	if text, ok := cn.taskFileAtHead(layouttest.Tasks(layouttest.Main, "none.json")); !ok || text != "" {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
-	*fault = x4Failing("Log", "Changes")
+	*fault = storetest.FailOps("Log", "Changes")
 	if at, err := cn.undoOrder(""); err == nil {
 		t.Errorf("the log failing, no error: %v", at)
 	}
-	*fault = x4FailingAtRel(rel)
+	*fault = storetest.FailAtRel(rel)
 	if text, ok := cn.taskFileAtHead(rel); ok {
 		t.Errorf("the text failing, read: %q", text)
 	}

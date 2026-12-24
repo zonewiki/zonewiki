@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/store/storetest"
 )
 
 // An entry a listing of the pages can't read (a socket by a page's name)
@@ -14,7 +15,7 @@ import (
 // beside it are listed; a listing that fails as a whole (the request's
 // context ended) is an error, never a list of none.
 func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
-	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
+	storetest.OnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
 	cn := testShared(t, map[string]string{"main/a": "# A\n", "main/z": "# Z\n"})
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(cn.Cfg.Data, "main", "m.md"), Net: "unix"})
 	if err != nil {

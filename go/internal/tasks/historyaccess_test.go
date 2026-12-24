@@ -72,7 +72,7 @@ func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 // nothing here: no space's store holds a registry its reader sees beside
 // one he doesn't. This test stays green without that check.
 func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
-	storeOnDiskOnly(t, "a merge, made with git; the SQLite store's versions have one parent")
+	storetest.OnDiskOnly(t, "a merge, made with git; the SQLite store's versions have one parent")
 	t.Parallel()
 	cn := importOpContent(t)
 	hidden := access.MsgListChangedHidden.With().String()

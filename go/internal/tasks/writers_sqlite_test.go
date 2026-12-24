@@ -4,7 +4,7 @@ package tasks
 
 // The tasks tests on the SQLite store, in the build with the tag
 // sqlitestore: its opener, writersSQLiteOpen (foldersOnStores' sqlite
-// case, x4WrapStores).
+// case, storetest.WrapStores).
 
 import (
 	"context"

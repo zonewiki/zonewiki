@@ -342,7 +342,7 @@ exec '` + real + `' "$@"
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		var armed *Pages
-		x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store {
+		storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store {
 			return lastHeadHook{Store: s, before: func() {
 				if pg := armed; pg != nil {
 					armed = nil

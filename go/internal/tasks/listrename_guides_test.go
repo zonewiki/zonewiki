@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // listRenameGuidesWiki: alice's main-space list #board, the space dev
@@ -113,7 +114,7 @@ func TestAListRenameAsNoUserSkipsGuides(t *testing.T) {
 // guide, or of a page it pulls in, while its reading failed, never read as
 // nothing there.
 func TestZonewikiMayNotMakeTheGuidePullInAPage(t *testing.T) {
-	storeOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
+	storetest.OnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
 	t.Parallel()
 	cn := listRenameGuidesWiki(t, "main/wiki-guide.md", "# Guide\n\n@notes/loop.md\n@notes/style.md\n",
 		"main/notes/style.md", "# S\n", "main/notes/x.md", "# X\n")

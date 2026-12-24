@@ -21,12 +21,12 @@ import (
 // only). Each answers how it is mended.
 var idsUnreadCases = map[string]struct {
 	folder, disk bool
-	shut         func(t *testing.T, cn *Tasks, file string, fault *x4Fault) (mend func())
+	shut         func(t *testing.T, cn *Tasks, file string, fault *storetest.Fault) (mend func())
 }{
-	"the folder": {folder: true, shut: func(t *testing.T, cn *Tasks, file string, fault *x4Fault) func() {
+	"the folder": {folder: true, shut: func(t *testing.T, cn *Tasks, file string, fault *storetest.Fault) func() {
 		dir := filepath.Dir(filepath.Dir(filepath.Dir(file)))
 		if fault != nil {
-			*fault = x4Unreadable(storeRel(cn, dir))
+			*fault = storetest.FailUnreadable(storeRel(cn, dir))
 			return func() { *fault = nil }
 		}
 		if err := os.Chmod(dir, 0); err != nil {
@@ -36,17 +36,17 @@ var idsUnreadCases = map[string]struct {
 		t.Cleanup(mend)
 		return mend
 	}},
-	"no tasks in the file": {shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+	"no tasks in the file": {shut: func(t *testing.T, cn *Tasks, file string, _ *storetest.Fault) func() {
 		return idsUnreadPut(t, cn, file, func() { putFile(t, cn, storeRel(cn, file), []byte("{not tasks")) })
 	}},
-	"a link": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+	"a link": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *storetest.Fault) func() {
 		return idsUnreadPut(t, cn, file, func() {
 			if err := os.Symlink("elsewhere.json", file); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}},
-	"a folder": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+	"a folder": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *storetest.Fault) func() {
 		return idsUnreadPut(t, cn, file, func() {
 			if err := os.Mkdir(file, 0o777); err != nil {
 				t.Fatal(err)
@@ -86,7 +86,7 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 	for name, c := range idsUnreadCases {
 		for _, archived := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, an archive %v", name, archived), func(t *testing.T) {
-				var fault *x4Fault
+				var fault *storetest.Fault
 				if writersSQLiteOpen != nil { // the build with that store
 					if c.disk {
 						t.Skip("only a disk holds it")

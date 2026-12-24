@@ -53,7 +53,7 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 // part of the delete that names it (main's names no list). Not
 // parallel: plaintest.FailingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
-	storeOnDiskOnly(t, "git show failing")
+	storetest.OnDiskOnly(t, "git show failing")
 	cn, sha, files, msg := registryFailopenContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
 	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
@@ -79,7 +79,7 @@ func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 // of its folder, or the commit before) hides the list's name too: git
 // answers each differently, none as "the commit has no registry".
 func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
-	storeOnDiskOnly(t, "a registry damaged in git's objects")
+	storetest.OnDiskOnly(t, "a registry damaged in git's objects")
 	for name, object := range map[string]func(sha, rel string) string{
 		"blob":   func(sha, rel string) string { return sha + "^:" + rel },
 		"tree":   func(sha, rel string) string { return sha + "^:" + path.Dir(rel) },

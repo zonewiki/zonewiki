@@ -21,7 +21,7 @@ import (
 // that gains the task (its list's closed.json) is written before the one
 // that loses it (its open file), inside one space as between two.
 func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
-	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
+	storetest.OnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -44,7 +44,7 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 // (it took another task in the same write): they stay with the task, in
 // the space it is still in, and nobody of the other space sees them.
 func TestAFailedMoveCarriesNoFiles(t *testing.T) {
-	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
+	storetest.OnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
@@ -160,7 +160,7 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 // the main space's, written first, where something is in the way), leaves
 // the task where it was.
 func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
-	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
+	storetest.OnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -203,7 +203,7 @@ func blockList(t *testing.T, cn *Tasks, owner access.Owner, list string) {
 // is still in the space it left. An open task, a closed one, a list moved
 // whole.
 func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
-	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
+	storetest.OnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	garden := taskmodel.SpaceOwner("garden")
 	for _, c := range []struct {
@@ -269,7 +269,7 @@ func inNoFile(cn *Tasks, id string) bool {
 // file) whose move's target fails; two tasks that swap spaces in one
 // write, where every space both gains and loses one.
 func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
-	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
+	storetest.OnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	garden := taskmodel.SpaceOwner("garden")
 	t.Run("an archived task", func(t *testing.T) {

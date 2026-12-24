@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // With ZONE_SYNC on, a task that makes its file new (a private one, the
 // first in alice's own list, made before) syncs each folder once: the write's Land
 // syncs the file's folder, the write itself doesn't as well.
 func TestATaskFolderIsSyncedOnceWithZoneSync(t *testing.T) {
-	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
+	storetest.OnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
 	ph := sharedtest.HoldPages(t, cn)
 	ownList(t, ph, cn, "alice") // its registry is written durably, on its own

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // TestUploadLandingRefusesWhatItCantLookAt on SQLite: the upload's rows
@@ -24,7 +25,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
-	*fault = x4Unreadable(layouttest.Uploads(layouttest.Main))
+	*fault = storetest.FailUnreadable(layouttest.Uploads(layouttest.Main))
 	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)

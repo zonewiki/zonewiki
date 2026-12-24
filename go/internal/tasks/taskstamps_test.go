@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -15,7 +16,7 @@ import (
 // of TasksMtimes, and its records are made anew: the files' stamps carry
 // the change time, which can't be set back.
 func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
-	storeOnDiskOnly(t, "a task file's mtime set back by hand")
+	storetest.OnDiskOnly(t, "a task file's mtime set back by hand")
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")

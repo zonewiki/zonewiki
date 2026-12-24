@@ -43,7 +43,7 @@ func TestOnSQLiteAStartFilesATaskWithoutAList(t *testing.T) {
 // general at the start, in a commit of its own by Zonewiki, nothing left
 // uncommitted.
 func TestOnGitAStartFilesATaskWithoutAList(t *testing.T) {
-	storeOnDiskOnly(t, "a commit made by hand")
+	storetest.OnDiskOnly(t, "a commit made by hand")
 	cn := importOpContent(t)
 	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), &access.Task{ID: "loose1", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"})
 	r6TasksGit(t, cn, "main", "add", "-A")

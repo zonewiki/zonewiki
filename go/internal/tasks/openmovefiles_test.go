@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -42,7 +43,7 @@ func openMoveDeleted(t *testing.T, part int, after func(cn *Tasks) error) (*Task
 // openMoveDeletedAt: openMoveDeleted, after called at the n-th step at.
 func openMoveDeletedAt(t *testing.T, at store.Step, n int, after func(cn *Tasks) error) (*Tasks, map[string]string, error) {
 	t.Helper()
-	storeOnDiskOnly(t, "a change across spaces landed part by part")
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	cn, ids := partContent(t)
 	door := partDoors[slices.IndexFunc(partDoors, func(d partDoor) bool { return d.name == "a list deleted into another space" })]
 	landed := 0
@@ -65,7 +66,7 @@ func openMoveDeletedAt(t *testing.T, at store.Step, n int, after func(cn *Tasks)
 // files are its own space's alone, and where a task moves after all its
 // copy is kept beside, or once where the bytes are the same.
 func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
-	storeOnDiskOnly(t, "files put in a space's folder by hand")
+	storetest.OnDiskOnly(t, "files put in a space's folder by hand")
 	cn, ids := partContent(t)
 	garden := taskmodel.SpaceOwner("garden")
 	note := func(title, name string) string {
@@ -218,7 +219,7 @@ func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 	edit := func(rel func(cn *Tasks) string) func(cn *Tasks) error {
 		return func(cn *Tasks) error {
 			path := rel(cn)
-			return os.WriteFile(path, []byte(fileText(t, path)+"\n"), 0o644)
+			return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
 		}
 	}
 	gains := func(cn *Tasks) string {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/store/storetest"
 )
 
 // A page's uncommitted change as a patch: all of a file git never saw, a
@@ -13,7 +14,7 @@ import (
 // "", where the history couldn't say (a broken repository, a status that
 // failed) or the file isn't the wiki's.
 func TestUncommittedDiffOfAPage(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
+	storetest.OnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
 	path, ctx := filepath.Join(cn.Cfg.Data, "main/a.md"), t.Context()
 	versionsTestWrite(t, cn, "main/a.md", "# A\nnew\n", "")
@@ -41,7 +42,7 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 // last under its name; where git fails (its status, its log), ok false,
 // so that the answer is not kept as the page's.
 func TestPageChangeOfAPage(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
+	storetest.OnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
 	path := filepath.Join(cn.Cfg.Data, "main/a.md")
 	versionsTestWrite(t, cn, "main/a.md", "# A\n", "")

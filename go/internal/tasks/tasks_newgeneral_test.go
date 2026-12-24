@@ -109,7 +109,7 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 			path := cn.TaskFiles.ListsPath(garden)
 			storeByHandAt(t, cn, path, "{not json")
 			if broken == "unreadable" {
-				storeOnDiskOnly(t, "a registry its mode makes unreadable (not json: the case on every store)")
+				storetest.OnDiskOnly(t, "a registry its mode makes unreadable (not json: the case on every store)")
 				storeByHandAt(t, cn, path, `{"lists": []}`)
 				plaintest.MakeUnreadable(t, path)
 			}

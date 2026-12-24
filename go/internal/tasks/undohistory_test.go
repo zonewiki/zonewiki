@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // The task undo's order of the latest versions, and a task file as the
@@ -14,7 +15,7 @@ import (
 // (never no versions, never a file new since); a task file not in the
 // newest version is "" and ok. It changes PATH: no t.Parallel().
 func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
-	storeOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing; SQLite's case: TestOnSQLiteUndoHistoryTaskReadsFailClosed")
+	storetest.OnDiskOnly(t, "the task file at git's HEAD, and git's reads failing; SQLite's case: TestOnSQLiteUndoHistoryTaskReadsFailClosed")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)

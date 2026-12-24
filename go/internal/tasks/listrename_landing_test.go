@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -279,7 +280,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 // plan (ScanPages), never read as no more pages to re-point.
 func TestARenameRefusesPagesItCantList(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "the wiki's folder its mode makes unlistable")
+	storetest.OnDiskOnly(t, "the wiki's folder its mode makes unlistable")
 	cn := listRenameLandingWiki(t)
 	alice := access.AsUser("alice")
 	cn.TaskFiles.Lock()
@@ -310,7 +311,7 @@ func TestARenameRefusesPagesItCantList(t *testing.T) {
 // A page that can't be read refuses the rename, nothing written.
 func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a page its mode makes unreadable")
+	storetest.OnDiskOnly(t, "a page its mode makes unreadable")
 	cn := listRenameLandingWiki(t)
 	path := filepath.Join(cn.Cfg.Data, "main", "plans.md")
 	if err := os.Chmod(path, 0); err != nil {
@@ -333,7 +334,7 @@ func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 // pages there left naming the old address.
 func TestARenameRefusesAFolderItCantList(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a folder its mode makes unlistable")
+	storetest.OnDiskOnly(t, "a folder its mode makes unlistable")
 	cn := listRenameLandingWiki(t)
 	listsContentWriteWikiFiles(t, cn, "Notes", "main/notes/n.md", "# N\n\n[[tasks: list=board]]\n")
 	plans := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md"))

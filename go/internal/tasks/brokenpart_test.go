@@ -32,7 +32,7 @@ func brokenListWiki(t *testing.T, how string) *Tasks {
 	pages := map[string]string{"dev/b": "# B\n", "dev/n": "# N\n", "zeta/p": "# P\n\n[[tasks: list=zeta/board]]\n", "main/p": "# P\n\n[[tasks: list=main/hall]]\n"}
 	var cn *Tasks
 	if how == "stamp" || how == "modified" {
-		x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
+		storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 		cn = testTasks(t, nil)
 		for slug, text := range pages {
 			movesPutFile(t, cn, slug+".md", []byte(text))

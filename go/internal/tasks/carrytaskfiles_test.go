@@ -117,7 +117,7 @@ func carryOntoAFileThere(t *testing.T) {
 // and one whose suffix is nearly all of its name loses its end.
 func TestACarryOntoALongNamedFileKeepsBoth(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a file system's longest name")
+	storetest.OnDiskOnly(t, "a file system's longest name")
 	cn, id, folder := carryTaskWiki(t)
 	from, to := filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads("")), filepath.Join(folder(taskmodel.SpaceOwner("garden")), layouttest.Uploads(""))
 	if err := os.MkdirAll(to, 0o755); err != nil {
@@ -154,7 +154,7 @@ func TestACarryOntoALongNamedFileKeepsBoth(t *testing.T) {
 // before anything moves: never read as "no files".
 func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a folder its mode makes unlistable")
+	storetest.OnDiskOnly(t, "a folder its mode makes unlistable")
 	cn, id, folder := carryTaskWiki(t)
 	assets := filepath.Join(folder(taskmodel.SharedOwner()), layouttest.Uploads(""))
 	if err := os.Chmod(assets, 0); err != nil {

@@ -12,7 +12,7 @@ import (
 // one in the form the store doesn't have names no commit (CommitOf),
 // never the newest.
 func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
-	storeOnDiskOnly(t, "git commit ids and refs")
+	storetest.OnDiskOnly(t, "git commit ids and refs")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

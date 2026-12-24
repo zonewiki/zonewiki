@@ -72,7 +72,7 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 // a hook that rejects the leftover's content doesn't keep its writer from
 // fixing it, the fix's commit taking the leftover in, as it always did.
 func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
-	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
+	storetest.OnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)

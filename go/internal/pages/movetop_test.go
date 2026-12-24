@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -37,7 +36,7 @@ func moveTopOnEveryStore(t *testing.T, run func(t *testing.T, wiki func(t *testi
 	t.Run("git", func(t *testing.T) { run(t, moveTopOnGit) })
 	t.Run("sqlite", func(t *testing.T) {
 		run(t, func(t *testing.T, pages map[string]string) *Pages {
-			x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
+			storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 			pg := testPages(t, nil)
 			pg.Cfg.Caps = storetest.OpenerInUse().Caps
 			withGroups(t, pg, nil, "alice:dev", "bob")

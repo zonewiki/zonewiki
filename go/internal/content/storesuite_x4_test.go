@@ -1,10 +1,6 @@
 package content
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"io"
 	"slices"
 	"sync"
 	"testing"
@@ -22,28 +18,16 @@ import (
 // Taken pass through unfailed, so a page read through them is read even
 // where x4Unreadable names it (pageWritesFailing fails a page's Stat).
 
-// x4Fault: the double's answer to op on arg, in place of the store's: an
-// error fails it, nil lets the store answer (the fault may act first, as
-// a writer landing meanwhile). op: "Files.Stat", "Files.Open" (arg: the
-// rel), "Files.List" (arg: the folder), "Files.Entries" (arg: each of
-// the scope's prefixes, the walk failing; then each entry's rel, a failed
-// one skipped as an entry the store can't read, storage.Skipped.Files),
-// "Unversioned" (arg: the ask's Rel), "At" (TextAt, OpenAt, CopyAt,
-// SizeAt, SameAt; arg: "version:rel"), "Log" (arg: the ask's Rel),
-// "Change" (arg: the version), "Changes", "Head", "Diff" (arg: the ask's
-// FromRel), "Land" (arg: the landing's message).
-type x4Fault func(op, arg string) error
-
 // x4OnSQLite: storetest.OpenerInUse() wrapped for the rest of the test
-// (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
+// (x4WrapStores), each store it opens an storetest.FaultStore asking *fault (nil: none
 // fails); skipped on git's store, whose tests are the disk's (of:
 // which). inner: the store under the double opened last and still open,
 // to land on beside the wiki's own landings.
-func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.Store) {
+func x4OnSQLite(t *testing.T, of string) (fault *storetest.Fault, inner func() storage.Store) {
 	t.Helper()
-	fault = new(x4Fault)
+	fault = new(storetest.Fault)
 	inner = x4WrapStores(t, "the SQLite store's case of "+of+", which is git's", func(s storage.Store) storage.Store {
-		return x4Store{Store: s, fault: fault}
+		return storetest.FaultStore{Store: s, Fault: fault}
 	})
 	return fault, inner
 }
@@ -77,7 +61,7 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 		mu.Lock()
 		defer mu.Unlock()
 		open = append(open, s)
-		return x4Closing{Store: wrap(s), close: func() error {
+		return storetest.ClosingStore{Store: wrap(s), Closer: func() error {
 			closed(s)
 			return s.(interface{ Close() error }).Close()
 		}}, nil
@@ -102,189 +86,12 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 	}
 }
 
-// x4Closing: a wrapped store whose Close closes the store under it, once
-// noted as closed (x4WrapStores).
-type x4Closing struct {
-	storage.Store
-	close func() error
-}
-
-func (c x4Closing) Close() error { return c.close() }
-
-// x4Store: a store whose answers *fault may fail.
-type x4Store struct {
-	storage.Store
-	fault *x4Fault
-}
-
-// x4Ask: the fault's answer to op on arg; nil without a fault.
-func x4Ask(fault *x4Fault, op, arg string) error {
-	if f := *fault; f != nil {
-		return f(op, arg)
-	}
-	return nil
-}
-
-// x4At: arg of an "At" op.
-func x4At(v storage.Version, rel string) string { return string(v) + ":" + rel }
-
-func (s x4Store) Files() storage.Files { return x4Files{Files: s.Store.Files(), fault: s.fault} }
-
-func (s x4Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
-	if err := x4Ask(s.fault, "Unversioned", ask.Rel); err != nil {
-		return nil, err
-	}
-	return s.Store.Unversioned(ctx, ask)
-}
-
-func (s x4Store) TextAt(ctx context.Context, v storage.Version, rel string) (string, error) {
-	if err := x4Ask(s.fault, "At", x4At(v, rel)); err != nil {
-		return "", err
-	}
-	return s.Store.TextAt(ctx, v, rel)
-}
-
-func (s x4Store) OpenAt(ctx context.Context, v storage.Version, rel string) (io.ReadCloser, error) {
-	if err := x4Ask(s.fault, "At", x4At(v, rel)); err != nil {
-		return nil, err
-	}
-	return s.Store.OpenAt(ctx, v, rel)
-}
-
-func (s x4Store) CopyAt(ctx context.Context, v storage.Version, rel string, w io.Writer) error {
-	if err := x4Ask(s.fault, "At", x4At(v, rel)); err != nil {
-		return err
-	}
-	return s.Store.CopyAt(ctx, v, rel, w)
-}
-
-func (s x4Store) SizeAt(ctx context.Context, v storage.Version, rel string) (int64, error) {
-	if err := x4Ask(s.fault, "At", x4At(v, rel)); err != nil {
-		return 0, err
-	}
-	return s.Store.SizeAt(ctx, v, rel)
-}
-
-func (s x4Store) SameAt(ctx context.Context, v storage.Version, rel string) (bool, error) {
-	if err := x4Ask(s.fault, "At", x4At(v, rel)); err != nil {
-		return false, err
-	}
-	return s.Store.SameAt(ctx, v, rel)
-}
-
-func (s x4Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Change) bool) error {
-	if err := x4Ask(s.fault, "Log", ask.Rel); err != nil {
-		return err
-	}
-	return s.Store.Log(ctx, ask, see)
-}
-
-func (s x4Store) Change(ctx context.Context, v storage.Version) (storage.Change, error) {
-	if err := x4Ask(s.fault, "Change", string(v)); err != nil {
-		return storage.Change{}, err
-	}
-	return s.Store.Change(ctx, v)
-}
-
-func (s x4Store) Changes(ctx context.Context, ids []storage.Version, ask storage.ChangesAsk, see func(storage.Change) bool) error {
-	if err := x4Ask(s.fault, "Changes", ""); err != nil {
-		return err
-	}
-	return s.Store.Changes(ctx, ids, ask, see)
-}
-
-func (s x4Store) Head(ctx context.Context) (storage.Version, error) {
-	if err := x4Ask(s.fault, "Head", ""); err != nil {
-		return "", err
-	}
-	return s.Store.Head(ctx)
-}
-
-func (s x4Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
-	if err := x4Ask(s.fault, "Diff", ask.FromRel); err != nil {
-		return "", err
-	}
-	return s.Store.Diff(ctx, ask)
-}
-
-func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
-	if err := x4Ask(s.fault, "Land", l.Message); err != nil {
-		return storage.Landed{}, err
-	}
-	return s.Store.Land(ctx, l)
-}
-
-// x4Files: a store's files whose answers *fault may fail.
-type x4Files struct {
-	storage.Files
-	fault *x4Fault
-}
-
-func (f x4Files) Stat(ctx context.Context, rel string) (storage.FileInfo, error) {
-	if err := x4Ask(f.fault, "Files.Stat", rel); err != nil {
-		return storage.FileInfo{}, err
-	}
-	return f.Files.Stat(ctx, rel)
-}
-
-func (f x4Files) List(ctx context.Context, folder string) ([]storage.FileInfo, error) {
-	if err := x4Ask(f.fault, "Files.List", folder); err != nil {
-		return nil, err
-	}
-	return f.Files.List(ctx, folder)
-}
-
-func (f x4Files) Open(ctx context.Context, rel string) (storage.File, error) {
-	if err := x4Ask(f.fault, "Files.Open", rel); err != nil {
-		return nil, err
-	}
-	return f.Files.Open(ctx, rel)
-}
-
-// Entries: the store's; its error where the fault fails one of the
-// scope's prefixes (the walk itself failing), an entry the fault fails
-// skipped as the SQLite store skips a row it can't read (Skipped.Files,
-// by its rel).
-func (f x4Files) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
-	for _, pre := range in.Prefixes() {
-		if err := x4Ask(f.fault, "Files.Entries", pre); err != nil {
-			return err
-		}
-	}
-	var skipped storage.Skipped
-	err := f.Files.Entries(ctx, in, func(e storage.Entry) bool {
-		if err := x4Ask(f.fault, "Files.Entries", e.Rel); err != nil {
-			skipped.Entries = append(skipped.Entries, fmt.Sprintf("%s: %v", e.Rel, err))
-			skipped.Files = append(skipped.Files, e.Rel)
-			return true
-		}
-		return see(e)
-	})
-	if err == nil && skipped.Entries != nil {
-		return &skipped
-	}
-	return err
-}
-
-// x4Failing: a fault failing each op of ops whatever its arg.
-func x4Failing(ops ...string) x4Fault {
-	return func(op, _ string) error {
-		if slices.Contains(ops, op) {
-			return errX4Unreadable
-		}
-		return nil
-	}
-}
-
 // x4FailingOn: a fault failing op on arg alone.
-func x4FailingOn(op, arg string) x4Fault {
+func x4FailingOn(op, arg string) storetest.Fault {
 	return func(o, a string) error {
 		if o == op && a == arg {
-			return errX4Unreadable
+			return storetest.ErrFault
 		}
 		return nil
 	}
 }
-
-// errX4Unreadable: what the double fails with.
-var errX4Unreadable = errors.New("the store can't read it (a test's double)")

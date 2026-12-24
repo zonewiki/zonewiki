@@ -22,7 +22,7 @@ import (
 func brokenPartOnStores(t *testing.T, run func(t *testing.T)) {
 	t.Run("git", run)
 	t.Run("sqlite", func(t *testing.T) {
-		x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
+		storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 		run(t)
 	})
 }

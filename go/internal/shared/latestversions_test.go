@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // latestVersionsOf: the ids of the versions LatestVersions gives for n,
@@ -52,7 +53,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 // wiki, or every git failing), LatestVersions is an error, never "no
 // versions".
 func TestLatestVersionsFailIsAnError(t *testing.T) {
-	storeOnDiskOnly(t, "git log failing, .git taken away")
+	storetest.OnDiskOnly(t, "git log failing, .git taken away")
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
 		plaintest.FailingGit(t, "log")

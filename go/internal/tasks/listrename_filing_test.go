@@ -17,7 +17,7 @@ import (
 // taking it in would carry someone else's name.
 func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a landing placed and not committed: SQLite's landing is all or nothing, with no sync step")
+	storetest.OnDiskOnly(t, "a landing placed and not committed: SQLite's landing is all or nothing, with no sync step")
 	for _, step := range []store.Step{store.StepSync, store.StepCommit} {
 		t.Run(string(step), func(t *testing.T) {
 			t.Parallel()

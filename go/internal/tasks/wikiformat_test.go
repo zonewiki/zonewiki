@@ -11,7 +11,7 @@ import (
 // were places, its view=focus and a registry's version stay as written,
 // and no commit is made, however often it starts.
 func TestAStartTakesNoTasksOver(t *testing.T) {
-	storeOnDiskOnly(t, "the wiki's files committed by git commands, git's log and git's status")
+	storetest.OnDiskOnly(t, "the wiki's files committed by git commands, git's log and git's status")
 	t.Parallel()
 	page := "# Shop\n\n[[tasks: list=shop view=focus pin=1]]\n"
 	cn := testTasks(t, map[string]string{"main/shop": page})

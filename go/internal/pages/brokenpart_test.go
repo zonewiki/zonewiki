@@ -30,7 +30,7 @@ func brokenPartWiki(t *testing.T, how string, solo bool) *Pages {
 	}
 	var cn *Pages
 	if how == "stamp" || how == "modified" {
-		x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
+		storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 		cn = testPages(t, nil)
 		for slug, text := range pages {
 			movesPutFile(t, cn, slug+".md", []byte(text))

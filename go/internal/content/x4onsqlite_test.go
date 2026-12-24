@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten on SQLite: the undo's
@@ -30,7 +31,7 @@ import (
 func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten")
 	cn, sha := undoLandPages(t)
-	*fault = x4Failing("Land")
+	*fault = storetest.FailOps("Land")
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the landing's error, nothing written", err)
@@ -53,7 +54,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	first := newTestTask(t, ph, cn, "alice", "first", false)
 	head := storeHead(t, cn)
-	*fault = x4Failing("Land")
+	*fault = storetest.FailOps("Land")
 	data := jsonobj.Obj{}
 	data.Set("title", "second")
 	data.Set("list", "team")
@@ -132,7 +133,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			*fault = nil
 			cn := x4UnversionedWiki(t)
 			head := storeHead(t, cn)
-			*fault = x4Failing("Unversioned")
+			*fault = storetest.FailOps("Unversioned")
 			ph := sharedtest.HoldPages(t, cn)
 			if said, err := read(ph, cn); err == nil {
 				t.Errorf("the history failed, and %s went on as if nothing were uncommitted (said %q)", name, said)
@@ -145,16 +146,6 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	}
 }
 
-// x4FailingAtRel: a fault failing the "At" reads of rel, any version's.
-func x4FailingAtRel(rel string) x4Fault {
-	return func(op, arg string) error {
-		if op == "At" && strings.HasSuffix(arg, ":"+rel) {
-			return errX4Unreadable
-		}
-		return nil
-	}
-}
-
 // TestUndoHistoryFailedReadRefuses on SQLite: the store's reads failing;
 // the undo refused, nothing written.
 func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
@@ -162,14 +153,14 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 	t.Run("unversioned", func(t *testing.T) {
 		*fault = nil
 		cn, sha, rels := undoHistoryMany(t)
-		*fault = x4Failing("Unversioned")
+		*fault = storetest.FailOps("Unversioned")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, rels...)
 	})
 	t.Run("batch log", func(t *testing.T) {
 		*fault = nil
 		cn, sha, rels := undoHistoryMany(t)
-		*fault = x4Failing("Log", "Changes")
+		*fault = storetest.FailOps("Log", "Changes")
 		if since, set, err := cn.UndoLookups("", []string{sha}, rels); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
@@ -198,7 +189,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 			cn := importOpContent(t)
 			undoHistoryCommit(t, cn, "Create", map[string]string{rel: "one\r\n"})
 			sha := undoHistoryCommit(t, cn, "Save", map[string]string{rel: "two\r\n"})
-			*fault = x4FailingAtRel(rel)
+			*fault = storetest.FailAtRel(rel)
 			ph := sharedtest.HoldPages(t, cn)
 			undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 		})
@@ -210,7 +201,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		first := newTestTask(t, ph, cn, "alice", "first", false)
 		second := newTestTask(t, ph, cn, "alice", "second", false)
 		sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "second")
-		*fault = x4FailingAtRel(rel)
+		*fault = storetest.FailAtRel(rel)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 		*fault = nil
 		if open := openByID(cn, "alice"); open[first.ID] == nil || open[second.ID] == nil {
