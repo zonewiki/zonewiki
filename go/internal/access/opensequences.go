@@ -102,23 +102,37 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 				m.Open = append(m.Open, p.Rels...)
 			}
 		}
-		put := movedIDs(o.Parts)
-		for _, id := range slices.Sorted(maps.Keys(put)) {
-			there, noted := o.Copies[id]
-			switch {
-			case slices.Contains(o.Back, id):
-			case noted && !there:
-				m.Shown = append(m.Shown, id)
-			default:
-				m.Moved, m.Unsettled = append(m.Moved, id), m.Unsettled || !noted
-			}
-		}
+		movedCopies(o, &m)
 		moves = append(moves, m)
 	}
 	if len(unreadable) > 0 {
 		return nil, pagefiles.SequenceUnread(fmt.Errorf("the open sequences %v can't be read: %w", unreadable, storage.ErrSequenceUnread))
 	}
 	return moves, nil
+}
+
+// movedCopies: the tasks o moved filed in m by what its record says of their
+// copies: Moved, of these Unsettled and Lost, or Shown (openTaskMoves).
+func movedCopies(o store.OpenSequence, m *taskfiles.OpenMove) {
+	put := movedIDs(o.Parts)
+	for _, id := range slices.Sorted(maps.Keys(put)) {
+		there, noted := o.Copies[id]
+		switch {
+		case slices.Contains(o.Back, id):
+			continue
+		case noted && !there:
+			m.Shown = append(m.Shown, id)
+			continue
+		}
+		m.Moved = append(m.Moved, id)
+		if noted {
+			continue
+		}
+		m.Unsettled = append(m.Unsettled, id)
+		if gone, _ := put[id].CopyLost(); gone {
+			m.Lost = append(m.Lost, id)
+		}
+	}
 }
 
 // movedIDs: the tasks the parts of a sequence moved, by id the part that put

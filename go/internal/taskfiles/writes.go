@@ -228,6 +228,13 @@ func (s *Store) writeLocked(user asker.Asker, of []Owner, active, closed []*Task
 	if err != nil {
 		return nil, err
 	}
+	// A file left as it lies, for an old copy in it, is caught up neither.
+	if files, err = s.keepOldCopies(files); err != nil {
+		return nil, err
+	}
+	writes = slices.DeleteFunc(writes, func(p string) bool {
+		return !slices.ContainsFunc(files, func(f planned) bool { return f.path == p })
+	})
 	// The leftovers of the files it writes caught up first (CatchUp). Not
 	// when the write in progress holds view already (an operation that
 	// wrote a registry or re-pointed links first): readers would wait for
@@ -329,7 +336,8 @@ func (tl *taskLanding) rels() []string {
 // where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
 // crash left empty is refused by every write after (peekFile).
 // Where a task goes into a file where an open move superseded it, it
-// is given back as the landing lands, or refused (givenBack).
+// is given back as the landing lands, or refused (givenBack). The old copies
+// its files hold are the caller's to settle first (keepOldCopies, mayDrop).
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
 	back, err := s.givenBack(files)
 	if err != nil {

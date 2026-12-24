@@ -29,12 +29,13 @@ import (
 // or moved on from its new file doesn't bring its old copy back; but none a
 // later write put back (GiveBack). Shown: those it moved whose old copies are
 // read again, as a start didn't find the new ones or found their space closed,
-// so only an admin closes the move (closeGivenBack). Unsettled: no start has
-// found the new copy of one of Moved yet.
+// so only an admin closes the move (closeGivenBack). Unsettled: those of Moved
+// whose new copies no start has found yet; Lost: of these, those whose new file
+// a start found gone, and couldn't tell why (mayDrop).
 type OpenMove struct {
 	ID                                  string
 	Placed, Open, Pending, Moved, Shown []string
-	Unsettled                           bool
+	Unsettled, Lost                     []string
 }
 
 // openMoves: OpenMoves' answer, kept while a write is in progress
@@ -225,8 +226,9 @@ func (s *Store) superseded(rel string) (map[string]bool, error) {
 // HoldsTask: whether a task file, any, of the space the task files among rels
 // are of holds the task id now; told false where it isn't found and not all of
 // them can be read or listed, or the space is no one's now: never "not there".
-// Asked by a start alone, of the space a stopped move went into, under Lock
-// (access.settleCopies).
+// Asked under Lock of the space a stopped move went into: by a start, which
+// settles by it what is hidden (access.settleCopies), and by a write about to
+// drop an old copy no start has settled (mayDrop), which hides nothing by it.
 func (s *Store) HoldsTask(rels []string, id string) (there, told bool) {
 	var owners []Owner
 	for _, rel := range rels {
@@ -391,7 +393,7 @@ func (s *Store) closeGivenBack(l storage.Landing) {
 		took[e.Rel] = true
 	}
 	for _, m := range moves {
-		if len(m.Shown) > 0 || m.Unsettled || len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
+		if len(m.Shown) > 0 || len(m.Unsettled) > 0 || len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
 			continue
 		}
 		if hides, err := s.stillHides(m); hides || err != nil {
@@ -485,6 +487,81 @@ func (s *Store) withoutSuperseded(path string, tasks []*Task) ([]*Task, error) {
 		return tasks, err
 	}
 	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool { return gone[t.ID] }), err
+}
+
+// keepOldCopies: files, planned, as a write may write them where they hold old
+// copies an open move hides, which it drops: each such file's copies first
+// settled (mayDrop). Where that fails, a file that changes in nothing else is
+// left as it lies, out of the files returned, logged; any other refuses the
+// write. Asked by every caller of writePlanned, under Lock, the stamp the
+// landing expects taken before (basisPeek): a hand edit after it refuses the
+// landing.
+func (s *Store) keepOldCopies(files []planned) ([]planned, error) {
+	if moves, err := s.moving(); err != nil {
+		return nil, untold(err)
+	} else if len(moves) == 0 {
+		return files, nil
+	}
+	var out []planned
+	for _, f := range files {
+		old, err := s.basisPeek(f.path)
+		if err != nil {
+			return nil, err
+		}
+		seen, err := s.withoutSuperseded(f.path, old)
+		if err != nil {
+			return nil, untold(err)
+		}
+		if err := s.mayDrop(f.path, old, seen); err != nil {
+			if !slices.EqualFunc(seen, f.tasks, (*Task).Same) {
+				return nil, err
+			}
+			oplog.Logf("task files: %s keeps a moved task's old copy, no other write of it is due: %v", f.path, err)
+			continue
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// mayDrop: a write may drop from the file path, which holds old, the copies an
+// open move hides (all but seen): nil where there are none. ErrCorrupt, logged,
+// where one may be the only copy: no start has found the new one (Unsettled),
+// and the new space doesn't hold it now for certain (HoldsTask), or not at all
+// though a start found its file gone (Lost). Then what the history lacks of
+// them is committed (CatchUp), whose error refuses the write; a view held is
+// given back before, as landTasks does.
+func (s *Store) mayDrop(path string, old, seen []*Task) error {
+	if len(seen) == len(old) {
+		return nil
+	}
+	s.Release()
+	rel, err := s.relOf(path)
+	if err != nil {
+		return err
+	}
+	moves, err := s.moving()
+	if err != nil {
+		return untold(err)
+	}
+	for _, m := range moves {
+		if !m.supersedes(rel) {
+			continue
+		}
+		for _, t := range old {
+			if !slices.Contains(m.Unsettled, t.ID) {
+				continue
+			}
+			if there, told := s.HoldsTask(m.Placed, t.ID); !there && (!told || slices.Contains(m.Lost, t.ID)) {
+				oplog.Logf("task files: the old copy of the task %s in %s may be the only one, as its new one isn't found: no write drops it until the new space can be read, a start has settled the move %s, or an admin removes it", t.ID, rel, m.ID)
+				return ErrCorrupt
+			}
+		}
+	}
+	if s.CatchUp == nil {
+		return nil
+	}
+	return s.CatchUp([]string{path})
 }
 
 // MovesUntold: MovesWord's word where the open moves can't be told.

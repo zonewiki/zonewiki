@@ -145,7 +145,9 @@ type Store struct {
 	// left uncommitted (its commit failed), before a write that changes
 	// them writes them, as well as it can: the write goes on where that
 	// commit fails, and is refused with CatchUp's error, where it can't
-	// be told whose a leftover is. nil: none.
+	// be told whose a leftover is, or where a file holds an old copy an open
+	// move hides that no version has, committed too, and still none has it
+	// (keepOldCopies). nil: none.
 	CatchUp func(paths []string) error
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved): a task's files,

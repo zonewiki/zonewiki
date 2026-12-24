@@ -100,9 +100,12 @@ func (p OpenPart) Placed() bool { return intentPart{State: p.State}.placed() }
 // Pending: whether the start may still land p: pending, not Kept.
 func (p OpenPart) Pending() bool { return p.State == partPending && !p.Kept }
 
+// Left: whether p is left (never tried again, for an admin).
+func (p OpenPart) Left() bool { return p.State == partLeft }
+
 // Left: whether a part of o is left (never tried again, for an admin).
 func (o OpenSequence) Left() bool {
-	return slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return p.State == partLeft })
+	return slices.ContainsFunc(o.Parts, OpenPart.Left)
 }
 
 // OpenSequences: the intents in .zone/sequences in the order of their

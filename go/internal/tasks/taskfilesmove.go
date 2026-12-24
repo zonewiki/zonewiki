@@ -89,8 +89,8 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 }
 
 // openSequenceRels: every file the open sequences name (OpenSequences)
-// in the parts not in place, which may be half of a change, for
-// CommitLeftTaskFiles to leave alone; an error where they can't be listed
+// in the parts not in place that may be yet, which may be half of a
+// change, for CommitLeftTaskFiles to leave alone; an error where they can't be listed
 // or one can't be read: never "none open".
 func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
 	open, err := tk.OpenSequences()
@@ -103,7 +103,7 @@ func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
 			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
 		}
 		for _, p := range o.Parts {
-			if p.Placed() {
+			if p.Placed() || p.Left() {
 				continue
 			}
 			for _, rel := range p.Rels {

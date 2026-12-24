@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -41,27 +42,70 @@ import (
 // whose leftover a hook rejects written by nobody again, not even to
 // fix it. Where the writers can't be read, though, the write is refused
 // (PendingUnknown): it would land another's leftover in its own
-// writer's name.
+// writer's name. So it is where a file holds a moved task's old copy, which the
+// write drops, that the history lacks (oldCopyUnkept): that file is committed
+// too, by hand edited in Zonewiki's name, and the write refused where the
+// history lacks the copy still, as the text would be nowhere then.
 func (tk *Tasks) CatchUpTasks(paths []string) error {
 	if !tk.Cfg.Caps.History {
 		return nil // no version to commit a leftover to, no draft noted
 	}
 	byAuthor := map[string][]string{}
+	unkept := map[string]string{} // path -> rel
 	for _, path := range paths {
 		rel, ok := tk.WikiRel(path)
 		if !ok {
 			continue
 		}
+		lacks := tk.oldCopyUnkept(rel, path)
+		if lacks {
+			unkept[path] = rel
+		}
 		d, err := tk.Draft(rel)
 		if err != nil {
 			return shared.PendingUnknown(err)
 		}
-		if len(d.Writers) > 0 || !d.Since.IsZero() { // noted; no writer: Zonewiki's own
+		if lacks || len(d.Writers) > 0 || !d.Since.IsZero() { // noted; no writer: Zonewiki's own
 			byAuthor[d.Writer()] = append(byAuthor[d.Writer()], path)
 		}
 	}
 	tk.LandTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
+	for path, rel := range unkept {
+		if tk.oldCopyUnkept(rel, path) {
+			oplog.Logf("%s holds a moved task's old copy the history lacks, and couldn't be committed: a write that would drop it is refused", rel)
+			return pagefiles.NotCommittedFirst("a task file changed by hand", nil, errors.New("see Zonewiki's log"))
+		}
+	}
 	return nil
+}
+
+// oldCopyUnkept: whether the task file rel (at path) holds the old copy of a
+// task an open move hides (taskfiles.OpenMove) otherwise than the newest
+// version has it, or that can't be told: then a write that drops it would lose
+// text no version has.
+func (tk *Tasks) oldCopyUnkept(rel, path string) bool {
+	if open, _, err := tk.TaskFiles.OldCopyAt(rel); err != nil || !open {
+		return err != nil
+	}
+	seen, err := tk.TaskFiles.ReadStrict(path)
+	now, okNow := parseTaskText(tk.taskFileNow(rel))
+	if err != nil || !okNow {
+		return true
+	}
+	head, okHead := parseTaskText(tk.taskFileAtHead(rel))
+	return slices.ContainsFunc(now, func(t *access.Task) bool {
+		hidden := !slices.ContainsFunc(seen, func(x *access.Task) bool { return x.ID == t.ID })
+		return hidden && (!okHead || !slices.ContainsFunc(head, t.Same))
+	})
+}
+
+// parseTaskText: the tasks of a task file's text, none of an empty one; false
+// where ok is (the text couldn't be read) or it is no task list.
+func parseTaskText(text string, ok bool) ([]*access.Task, bool) {
+	if !ok || strings.TrimSpace(text) == "" {
+		return nil, ok
+	}
+	return taskmodel.Parse([]byte(text))
 }
 
 // LandTaskDrafts: the task files of byAuthor (a writer, "" for Zonewiki
@@ -160,10 +204,7 @@ func (tk *Tasks) taskFileNow(rel string) (text string, ok bool) {
 func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*access.Task, bool) {
 		tasks := map[string]*access.Task{}
-		if !ok || strings.TrimSpace(text) == "" {
-			return tasks, ok
-		}
-		list, ok := taskmodel.Parse([]byte(text))
+		list, ok := parseTaskText(text, ok)
 		for _, t := range list {
 			tasks[t.ID] = t
 		}

@@ -67,10 +67,12 @@ func (tk *Tasks) SetUpTasks() {
 // Without git it does nothing; where git can't say what is uncommitted in
 // a store it logs that and commits nothing there (the leftover then stays
 // for the next task write's commit, as before this step); one store's
-// failure stops no other's. Never a file of an open sequence's part not
-// in place (openSequenceRels): FinishSequences ran before and couldn't
-// land it, and committed alone it would be half of a change; where the
-// open ones can't be read it logs that and commits nothing. Before the start's other landings of task
+// failure stops no other's. Never a file of an open sequence's part that
+// may still land (openSequenceRels): FinishSequences ran before and couldn't
+// land it, and committed alone it would be half of a change; one of a part left
+// is committed as it lies, a moved task's old copy edited by hand with it, which
+// a later write drops (taskfiles' keepOldCopies). Where the open ones can't be
+// read it logs that and commits nothing. Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
 	if !tk.Cfg.Caps.History {

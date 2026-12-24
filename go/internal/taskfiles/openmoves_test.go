@@ -149,7 +149,7 @@ func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 
 // Nor is one closed no start has found the new copies of, or found one gone.
 func TestOpenMovesUnsettledOrShownStaysOpen(t *testing.T) {
-	for want, m := range []OpenMove{{Moved: []string{"x"}, Unsettled: true}, {Shown: []string{"x"}}, {Moved: []string{"x"}}} {
+	for want, m := range []OpenMove{{Moved: []string{"x"}, Unsettled: []string{"x"}}, {Shown: []string{"x"}}, {Moved: []string{"x"}}} {
 		f := newStore(t, "alice")
 		f.put(t, "main/_tasks/tasks.json", `[{"id":"a","title":"A"}]`)
 		m.ID, m.Open = "s1", []string{"main/_tasks/tasks.json"}

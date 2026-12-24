@@ -132,7 +132,8 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 // edit after this read refuses it), only those whose tasks change
 // written, no task moved to another file. A file that can't be read is
 // left as it lies, never read as no tasks: unread names each (its path),
-// the others planned all the same. err: a plan that failed, nothing
+// the others planned all the same; so is one whose old copies of moved tasks
+// can't be dropped now (mayDrop). err: a plan that failed, nothing
 // planned. The caller lands, Placing and Settle as for PlanLocked,
 // under Lock.
 func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (tl TaskLanding, unread, err error) {
@@ -140,9 +141,10 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	var all []*Task
 	var errs []error
 	for _, f := range files {
-		old, err := s.basisPeek(f.Path)
+		held, err := s.basisPeek(f.Path)
+		old := held
 		if err == nil {
-			old, err = s.withoutSuperseded(f.Path, old) // an old copy is no one's to rewrite
+			old, err = s.withoutSuperseded(f.Path, held) // an old copy is no one's to rewrite
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
@@ -154,6 +156,10 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 			changed = change(f.Owner, tasks[i]) || changed
 		}
 		if changed {
+			if err := s.mayDrop(f.Path, held, old); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
+				continue
+			}
 			plan, all = append(plan, planned{path: f.Path, owner: f.Owner, tasks: tasks, stays: true}), append(all, tasks...)
 		}
 	}

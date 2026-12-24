@@ -516,6 +516,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
 		"internal/tasks/tasks.go dialogIDLocked":                1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
 		"internal/tasks/tasks.go taskUndoBackIDs":               1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
+		"internal/tasks/tasklogic.go oldCopyUnkept":             1, // whether a file about to be written holds a hidden old copy no version has: a yes or no; nothing of a task is handed on
 		"internal/tasks/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
 		"internal/tasks/tasksetup.go filedOwners":               1, // the owners a start files; no reader
 		"internal/tasks/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader

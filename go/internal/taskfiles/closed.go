@@ -140,7 +140,11 @@ func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look fun
 	if err != nil {
 		return nil, err
 	}
-	return s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
+	files, err := s.keepOldCopies(append(s.planOpen(Everyone, owner, active, false), more...))
+	if err != nil {
+		return nil, err
+	}
+	return s.writePlanned(files, slices.Concat(active, closed), reformat, false)
 }
 
 // join: o's writes after tl's, in one landing; their rels are another
