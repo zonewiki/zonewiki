@@ -123,6 +123,22 @@ func TestGitstoreDeletedWhoseLogFailsIsAnError(t *testing.T) {
 	}
 }
 
+// Where the one git that reads the removals' texts fails, Deleted is git's
+// failure and hands out none, never removals each without its text, which a
+// caller would keep as what they are.
+func TestGitstoreDeletedWhoseTextsCantBeReadIsAnError(t *testing.T) {
+	dir, h := historyMovedRepo(t, "alice", "main/p.md")
+	historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "main/p.md")
+	historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Delete it")
+	historyGitCounting(t, "--batch")
+	if err := h.Deleted(t.Context(), storage.DeletedAsk{In: storage.Whole(), Texts: true}, func(rm storage.Removal) bool {
+		t.Errorf("handed out %s: %q %v", rm.Rel, rm.Text, rm.TextErr)
+		return true
+	}); err == nil || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("Deleted: %v, want git's failure", err)
+	}
+}
+
 // Deleted reads the texts of many removals in one git, not one each:
 // three cost the gits that one does.
 func TestGitstoreDeletedReadsManyTextsInOneGit(t *testing.T) {
