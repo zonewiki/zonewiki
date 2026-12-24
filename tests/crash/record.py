@@ -7,12 +7,11 @@ import json
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 
 from tests.crash import trace
-from tests.crash.fsmodel import Log, state, whole
+from tests.crash.fsmodel import Log, durable_from, state, whole
 from tests.crash.image import differences, snapshot, write
 from tests.crash.trace import HarnessError, Trace
 from tests.goserver import REPO, GoClient, binary, _flags, _settings, config_text
@@ -154,22 +153,44 @@ def record(wiki: Path, out: Path, plan: Callable[[Session], None]) -> Recording:
 def self_check(rec: Recording, wiki: Path) -> Recording:
     """rec with its log, once that, with nothing lost, is the folder wiki as
     the run left it, byte for byte; else a HarnessError. A call a kill cut
-    may have taken effect or not: the folder says which."""
-    got = rec.read()
-    if got.unsure > UNSURE_MAX:
-        raise HarnessError(f"{got.unsure} calls were cut by a kill: too many to try")
-    first = None
-    for many in range(got.unsure + 1):
-        for landed in combinations(range(got.unsure), many):
-            if landed:
-                try:
-                    got = rec.read(frozenset(landed))
-                except HarnessError:    # it can't have taken effect
-                    continue
-            wrong = differences(state(got.log, whole(got.log)), wiki)
-            if not wrong:
-                rec.log, rec.odd = got.log, got.odd
-                rec.save(frozenset(landed))
-                return rec
-            first = first or wrong
-    raise HarnessError("the log, replayed with nothing lost, isn't the folder:\n  " + "\n  ".join(first[:20]))
+    may have taken effect or not: the later calls and the folder say which.
+    Where they leave it open, and a cut could show the difference, that is a
+    HarnessError too."""
+    first, equal = None, []
+    tries: list[frozenset[int]] = [frozenset()]
+    for landed in tries:    # grows: the calls cut are met only as the log is read
+        try:
+            got = rec.read(landed)
+            unsure, wrong = got.unsure, differences(state(got.log, whole(got.log)), wiki)
+        except HarnessError as e:   # these can't have taken effect, or others must have
+            unsure, wrong = e.unsure, [str(e)]
+        if unsure > UNSURE_MAX:
+            raise HarnessError(f"{unsure} calls were cut by a kill: too many to try")
+        tries += [landed | {n} for n in range(max(landed, default=-1) + 1, unsure)]
+        if not wrong:
+            equal.append((landed, got))
+        first = first or wrong
+    if not equal:
+        raise HarnessError("the log, replayed with nothing lost, isn't the folder:\n  " + "\n  ".join(first[:20]))
+    for landed, got in equal:
+        if got.unplaced:
+            raise HarnessError(f"a call cut by a kill took effect before or after a sync, nothing says which: {got.unplaced[0]}")
+    chosen, best = equal[0]
+    for landed, got in equal[1:]:
+        for n in chosen ^ landed:
+            one, other = (got, best) if n in landed else (best, got)
+            if differ_once_durable(one.log, other.log, one.landed[n]):
+                raise HarnessError(f"nothing says whether a call cut by a kill took effect (the {n + 1}. of them), and a sync covered it")
+    rec.log, rec.odd = best.log, best.odd
+    rec.save(chosen)
+    return rec
+
+
+def differ_once_durable(one: Log, other: Log, ops: range) -> bool:
+    """Whether two readings of one trace differ at a moment from which one's
+    ops can't be lost any more. Before it a cut may lose them, so that they
+    weren't there is among its states."""
+    def there(log: Log, at: int) -> dict:
+        return {p: (n.kind, n.mode, n.data) for p, n in state(log, whole(log, at)).items()}
+
+    return any(there(one, at) != there(other, other.at_line(one.ops[at - 1].end)) for i in ops for at in durable_from(one, i))

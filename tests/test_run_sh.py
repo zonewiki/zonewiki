@@ -1350,6 +1350,31 @@ def test_crash_records_with_limits_where_the_engine_can_set_them(sandbox, limits
     assert subprocess.run(["./run.sh", "crash"], cwd=repo, env=env, capture_output=True).returncode == 2
 
 
+def test_crash_passes_sigterm_on_to_its_container_and_waits_for_it(sandbox, tmp_path):
+    repo, env, log = sandbox
+    engine = tmp_path / "bin" / "podman"
+    # A run goes on until its container is sent the signal, then ends as the harness does.
+    engine.write_text(FAKE_ENGINE.replace("  run|start)\n", """  kill) touch "$FAKE_LOG.told" ;;
+  run)
+    case "$*" in *tests.crash*) ;; *) exit 0 ;; esac
+    i=0; while [ ! -e "$FAKE_LOG.told" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    [ $i -lt 100 ] || exit 0
+    echo cleaned >> "$FAKE_LOG"; exit 143 ;;
+  start)
+"""))
+    p = subprocess.Popen(["./run.sh", "crash"], cwd=repo, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if log.exists() and "tests.crash" in log.read_text():
+            break
+        time.sleep(0.1)
+    p.terminate()
+    assert p.wait(20) == 143
+    (killed,) = _engine_calls(log, "kill")
+    (_, run) = _engine_calls(log, "run")
+    assert re.fullmatch(r"kill -s TERM zonewiki-crash-\d+", killed) and f" --name {killed.split()[-1]} " in run
+    assert log.read_text().endswith("cleaned\n")
+
+
 def test_a_failed_build_shows_its_output_and_runs_nothing(sandbox):
     repo, env, log = sandbox
     env["FAKE_BUILD_FAILS"] = "1"

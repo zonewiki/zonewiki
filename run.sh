@@ -938,9 +938,20 @@ case "${1:-up}" in
       limits=()
     fi
     say "Recording a server under strace in the tools image (tests/crash)…"
-    in_image "$image" ${limits[@]+"${limits[@]}"} --tmpfs /work:rw,exec,size=3g -v zt-gocache:/root/.cache/go-build \
+    # In the background, so that this shell hears SIGTERM and Ctrl+C at once
+    # and passes them on: the harness then stops its server and ends.
+    name=zonewiki-crash-$$
+    trap '$ENGINE kill -s TERM "$name" >/dev/null 2>&1 || true' TERM INT
+    in_image "$image" --name "$name" ${limits[@]+"${limits[@]}"} --tmpfs /work:rw,exec,size=3g -v zt-gocache:/root/.cache/go-build \
       -e ZONE_CRASH_DIR=/work -e PYTHONDONTWRITEBYTECODE=1 -- \
-      sh scripts/gocache.sh nice -n 10 python3 -m tests.crash "${@:2}"
+      sh scripts/gocache.sh nice -n 10 python3 -m tests.crash "${@:2}" &
+    run=$!
+    while :; do
+      code=0
+      wait "$run" || code=$?
+      kill -0 "$run" 2>/dev/null || break     # else a signal ended the wait, not the run
+    done
+    exit "$code"
     ;;
   binaries)
     needs_checkout binaries

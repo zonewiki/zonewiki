@@ -7,6 +7,11 @@ may be logged in the other order than they took effect: where a name is missing,
 or there against what a call says, the unfinished call that explains it is
 taken first (_Reader.need).
 
+A call its process was killed in never says whether it took effect. The reader
+is told which did (read's landed), and takes each where its process ended, or
+earlier where a later call shows it done. Nothing else is known of its place:
+where a sync that would cover it began meanwhile, Trace.unplaced names it.
+
 What can't be told from the log (data copied inside the kernel, a shared
 writable mapping, a call not known here) is a HarnessError, never guessed."""
 
@@ -15,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tests.crash.fsmodel import FILE, FOLDER, LINK, Log
+from tests.crash.fsmodel import FILE, FOLDER, LINK, Log, touches
 
 STRING_MAX = 8 << 20    # no write is longer; a cut string is a HarnessError
 
@@ -28,33 +33,42 @@ _STATS = {"stat", "lstat", "fstat", "newfstatat", "statx"}
 _PROCESS = {"clone", "clone3", "fork", "vfork", "chdir", "fchdir", "umask", "dup", "dup2", "dup3", "fcntl", "lseek"}
 # Not replayed: an error where one succeeds on a file of the wiki.
 _UNKNOWN = {"copy_file_range", "sendfile", "splice", "ioctl", "mmap", "fallocate", "mknod", "mknodat", "io_uring_setup",
-            "utime", "utimes", "futimesat"}
+            "io_setup", "sync_file_range", "msync", "utime", "utimes", "futimesat"}
 _CLONES = {"clone", "clone3", "fork", "vfork"}
 
 
 class HarnessError(Exception):
-    """The harness can't tell what happened: never a finding about Zonewiki."""
+    """The harness can't tell what happened: never a finding about Zonewiki.
+    unsure: the calls cut by a kill that a reader had met by then."""
+
+    def __init__(self, said: str, unsure: int = 0):
+        super().__init__(said)
+        self.unsure = unsure
 
 
 def command(log: Path) -> list[str]:
     """strace with its options, the command to trace still to come. read and
     close aren't traced (half the log): a descriptor counts only while the name
     strace gives it lies in the wiki. A copy inside the kernel is refused, so
-    that Go and cp read and write instead."""
+    that Go and cp read and write instead. Signals are logged for the line that
+    says which one a process died of: strace leaves it out with the signal. Go
+    sends itself URG all the time."""
     calls = sorted(_NAMES | _WRITES | _MODES | _SYNCS | _STATS | _PROCESS | _UNKNOWN)
     # "?": a call this processor doesn't have (open, on arm64) isn't an error.
-    return ["strace", "-f", "-y", "-v", "-ttt", "-xx", "-s", str(STRING_MAX), "-e", "signal=none", "--seccomp-bpf",
+    return ["strace", "-f", "-y", "-v", "-ttt", "-xx", "-s", str(STRING_MAX), "-e", "signal=!URG,CHLD", "--seccomp-bpf",
             "-e", "trace=" + ",".join("?" + c for c in calls), "--inject=copy_file_range:error=ENOSYS", "-o", str(log)]
 
 
 # Lines to calls.
 
 _LINE = re.compile(rb"(\d+) +(\d+\.\d+) (.*)", re.S)
-_RESUMED = re.compile(rb"<\.\.\. (\w+) resumed>(.*)", re.S)
+_RESUMED = re.compile(rb"<\.\.\. (\w+|\?\?\?) resumed>(.*)", re.S)
 _CALL = re.compile(rb"(\w+)\((.*)", re.S)
 _RETURN = re.compile(rb"(.*)\)\s+= (-?\d+|0x[0-9a-f]+|\?)(.*)", re.S)
 _UNFINISHED = b" <unfinished ...>"
 _DETACHED = b" <detached ...>"      # as unfinished: the process was gone before strace could ask
+_GONE = re.compile(rb"\(errno \d{10,}\)")     # so was the answer: no error has such a number
+_NO_NAME = (b"???(", b"<... ??? resumed>")
 _FD = re.compile(rb"(AT_FDCWD|-?\d+)(?:<(.*)>)?(?:\(deleted\))?", re.S)
 
 
@@ -69,6 +83,7 @@ class Call:
     end: int = 0
     t: float = 0.0
     failed: bool = False
+    landed: bool = False        # never answered, but took effect
     done: bool = False          # taken before its end (_Reader.need)
     began: int = 0              # the ops there were when it began
     process: "_Process | None" = None   # who made it
@@ -78,6 +93,7 @@ def _calls(text) -> list[tuple[str, int, Call | None]]:
     """The log's events in order: ("begin" | "end" | "both", pid, call), and
     ("gone", pid, None) where a process ended."""
     events, open_calls, pos = [], {}, 0
+    killed = set()      # processes with a call never answered: they make no other
     for raw in text:
         start, pos = pos, pos + len(raw)
         m = _LINE.fullmatch(raw.rstrip(b"\n"))
@@ -89,15 +105,23 @@ def _calls(text) -> list[tuple[str, int, Call | None]]:
                 call.end, call.t = pos, t
                 events.append(("end", pid, call))
             events.append(("gone", pid, None))
+            killed.discard(pid)
             continue
-        if rest.startswith((b"---", b"???(")):   # a signal; a call of a process killed before strace knew which
+        if rest.startswith(b"---"):     # a signal
+            continue
+        if rest.startswith(_NO_NAME) and pid not in open_calls:
+            # Killed as it began a call, before strace knew which: the system
+            # doesn't begin it any more. If it did, the self-check says so.
+            killed.add(pid)
             continue
         if r := _RESUMED.fullmatch(rest):
             call = open_calls.pop(pid, None)
-            if call is None or call.name != r[1].decode():
+            if call is None or r[1] not in (call.name.encode(), b"???"):
                 raise HarnessError(f"a call resumed that never began, at {start}: {raw[:80]!r}")
             body, kind = call.args + r[2], "end"
         elif c := _CALL.fullmatch(rest):
+            if pid in open_calls or pid in killed:
+                raise HarnessError(f"a call after a call that never ended, at {start}: {raw[:80]!r}")
             call, body, kind = Call(pid, c[1].decode(), start, t), c[2], "both"
             if body.endswith((_UNFINISHED, _DETACHED)):
                 call.args = body.removesuffix(_UNFINISHED).removesuffix(_DETACHED)
@@ -110,16 +134,18 @@ def _calls(text) -> list[tuple[str, int, Call | None]]:
         if not r:
             raise HarnessError(f"a call without its answer, at {start}: {raw[:80]!r}")
         call.args, call.end, call.t = r[1].removesuffix(_UNFINISHED), pos, t
-        if r[2] == b"?":
-            # Interrupted, to be made again (ERESTARTSYS …), or killed in it.
-            call.failed = bool(r[3].strip())
+        if r[2] == b"?" and r[3].strip().startswith(b"ERESTART"):
+            call.failed = True      # interrupted, to be made again
+        elif r[2] == b"?" and r[3].strip() in (b"", b"<unavailable>") or _GONE.fullmatch(r[3].strip()):
+            killed.add(pid)
+        elif r[2] == b"?":
+            raise HarnessError(f"an answer not known here, at {start}: {raw[-80:]!r}")
         else:
             call.ret = int(r[2], 16 if r[2].startswith(b"0x") else 10)      # umask gives 022
             call.failed = call.ret < 0
         events.append((kind, pid, call))
-    for pid, call in open_calls.items():
-        call.end, call.t = pos, call.t0
-        events.append(("end", pid, call))
+    for call in open_calls.values():
+        raise HarnessError(f"a call never ended, nor did its process, at {call.start}: {call.name}")
     return events
 
 
@@ -177,6 +203,8 @@ class Trace:
     log: Log
     unsure: int                                 # calls on the wiki whose process was killed in them
     odd: dict[str, int] = field(default_factory=dict)   # what was left out, how often
+    landed: dict[int, range] = field(default_factory=dict)      # those of them that took effect: their ops
+    unplaced: list[str] = field(default_factory=list)   # those that may lie before or after a sync that began meanwhile
 
 
 class _Reader:
@@ -186,6 +214,9 @@ class _Reader:
         self.pending: dict[int, Call] = {}
         self.unsure = 0
         self.odd: dict[str, int] = {}
+        self.took: dict[int, tuple[Call, range]] = {}   # of landed: the call and its ops
+        self.numbers: dict[Call, int] = {}      # each unsure call's, in landed
+        self.first = True
         self.now: Call | None = None    # the call being taken: its end is the ops' moment
 
     # Processes.
@@ -201,10 +232,11 @@ class _Reader:
             if maker:
                 maker.ret = pid
                 self.child(maker)
-            elif self.processes:
+            elif not self.first:
                 raise HarnessError(f"process {pid} came from nowhere")
             else:
                 self.processes[pid] = _Process({}, _Where(self.cwd))
+            self.first = False
         return self.processes[pid]
 
     def child(self, clone: Call) -> None:
@@ -255,10 +287,11 @@ class _Reader:
         return [p for i, at in where if (p := self.path(call, args, i, at)) is not None]
 
     def waiting(self, parts: list[str]) -> Call | None:
-        """A call that has begun, not ended and will succeed, on this name or
+        """A call that has begun, not ended and succeeds, on this name or
         on a folder over it."""
         for call in self.pending.values():
-            if call.name in _NAMES and not call.done and not call.failed and call.ret is not None and call is not self.now:
+            if call.name in _NAMES and not call.done and not call.failed and (call.ret is not None or call.landed) \
+                    and call is not self.now:
                 if call.name in ("open", "openat", "openat2") and b"O_CREAT" not in call.args:
                     continue
                 if any(p == parts[:len(p)] for p in self.names(call)):
@@ -288,6 +321,8 @@ class _Reader:
         fds = self.processes[call.pid].fds
         if not m or m[1] == b"AT_FDCWD":
             return None
+        if m[2] is None and call.name in _SYNCS | _WRITES | _MODES:
+            raise HarnessError(f"{call.name} on a descriptor without a name")
         if m[2] is None or self.parts(os.fsdecode(_unhex(m[2]))) is None:
             # Another file's number by now: its close isn't in the log.
             fds.pop(int(m[1]), None)
@@ -312,38 +347,52 @@ class _Reader:
         call.began = len(self.log.ops)
         call.process = self.processes[call.pid]
         self.pending[call.pid] = call
+        if call.ret is None and not call.failed and self.changes(call):
+            self.numbers[call] = self.unsure
+            call.landed = self.unsure in self.landed
+            self.unsure += 1
 
     def end(self, call: Call) -> None:
         self.pending.pop(call.pid, None)
         if call.done or call.failed:
             return
         self.now = call
-        if call.ret is None:
-            self.killed(call)
-        else:
+        if call.ret is not None or call.landed:
             self.take(call)
         self.now = None
 
-    def killed(self, call: Call) -> None:
-        """A call its process was killed in: it took effect or not."""
+    def changes(self, call: Call) -> bool:
+        """Whether call, had it succeeded, changed the wiki."""
         if call.name not in _NAMES | _WRITES | _MODES:
-            return
+            return False
         args = _split(call.args)
         if call.name in _NAMES:
-            on_wiki = bool(self.names(call)) and not (call.name.startswith("open") and b"O_CREAT" not in call.args
-                                                      and b"O_TRUNC" not in call.args)
-        elif args[0].startswith(b'"'):
-            on_wiki = self.path(call, args, 0, None) is not None
-        elif len(args) > 1 and call.name in ("fchmodat", "fchmodat2", "utimensat") and args[1].startswith(b'"'):
-            on_wiki = self.path(call, args, 1, 0) is not None
-        else:
-            on_wiki = self.file(call, args[0]) is not None
-        if on_wiki:
-            self.unsure += 1
-            if self.unsure - 1 in self.landed:
-                self.take(call)
+            return bool(self.names(call)) and not (call.name.startswith("open") and b"O_CREAT" not in call.args
+                                                   and b"O_TRUNC" not in call.args)
+        if args[0].startswith(b'"'):
+            return self.path(call, args, 0, None) is not None
+        if len(args) > 1 and call.name in ("fchmodat", "fchmodat2", "utimensat") and args[1].startswith(b'"'):
+            return self.path(call, args, 1, 0) is not None
+        return self.file(call, args[0]) is not None
 
     def take(self, call: Call) -> None:
+        before = len(self.log.ops)
+        self.replay(call)
+        if call.landed:
+            self.took[self.numbers[call]] = call, range(before, len(self.log.ops))
+
+    def unplaced(self) -> list[str]:
+        """The killed calls beside which a sync began that covers what they
+        changed: it did, or came too early, and nothing says which."""
+        ops, out = self.log.ops, []
+        for call, own in self.took.values():
+            for i in own:
+                if any(call.start < s.start < ops[i].end and touches(ops[i], s) for s in ops):
+                    out.append(f"{call.name}, at {call.start} in the log")
+                    break
+        return out
+
+    def replay(self, call: Call) -> None:
         args, name = _split(call.args), call.name
         if name in _NAMES:
             {"o": self.open, "c": self.open, "r": self.rename, "l": self.link, "s": self.symlink, "u": self.remove,
@@ -574,9 +623,9 @@ class _Reader:
             on = self.path(call, args, 0, None) is not None
         elif name in ("mknodat", "futimesat"):
             on = self.path(call, args, 1, 0) is not None
-        elif name == "io_uring_setup":
-            on = True
-        else:   # sendfile, fallocate
+        elif name in ("io_uring_setup", "io_setup", "msync"):
+            on = True       # nothing in them says which file
+        else:   # sendfile, fallocate, sync_file_range
             on = self.file(call, args[0]) is not None
         if on:
             raise HarnessError(f"{name} on a file of the wiki isn't replayed")
@@ -609,12 +658,12 @@ def read(text, base: Log, top: str, cwd: str = "/", landed: frozenset[int] = fro
             if kind != "begin":
                 r.end(call)
         except HarnessError as e:
-            raise HarnessError(f"{e} ({_where(pid, call)})") from None
+            raise HarnessError(f"{e} ({_where(pid, call)})", r.unsure) from None
         except (AssertionError, AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
-            raise HarnessError(f"not understood: {e!r} ({_where(pid, call)})") from e
+            raise HarnessError(f"not understood: {e!r} ({_where(pid, call)})", r.unsure) from e
     if events:
         base.ended = max(c.t for _, _, c in events if c) if any(c for _, _, c in events) else None
-    return Trace(base, r.unsure, r.odd)
+    return Trace(base, r.unsure, r.odd, {n: own for n, (_, own) in r.took.items()}, r.unplaced())
 
 
 def _where(pid: int, call: Call | None) -> str:

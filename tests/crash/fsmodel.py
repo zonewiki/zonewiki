@@ -10,7 +10,8 @@ What survives a cut before op `at`:
 1. Names and modes: every op before `commit`, the last commit of the file
    system's journal or transaction.
 2. What a sync that had finished made durable, as it was when the sync began:
-   a folder's entries; a file's data, its mode and the names it had.
+   a folder's entries, its mode and its own name; a file's data, its mode and
+   the names it had.
 3. With each op kept, what it rests on: the earlier ops on the same name and on
    the same inode, and the making of its folder. A rename is one op: whole on
    both sides or not there at all. A folder's removal rests on all that was
@@ -25,10 +26,18 @@ the transaction.
 
 A file's data goes its own way, whatever `commit` is: what was written since its
 last sync is there whole, not at all, or up to a 4 KiB step (WHOLE, SYNCED,
-EMPTY, CUT). What a sync covered is never touched.
+COMMITTED, EMPTY, CUT). What a sync covered is never touched, and a truncation
+the commit has is never undone.
 
 Not modelled: disks that lie about a flush, damaged journals, file systems
-that lose the name of a synced file."""
+that lose the name of a synced file.
+
+States a real cut may leave that are never drawn:
+- zeros where data hadn't landed yet, in a file of its full length;
+- what an earlier write left where a later one not synced either followed (an
+  earlier cut draws it);
+- the old text under the new time, in a file written over in place (SYNCED
+  gives the old time with it)."""
 
 import random
 from dataclasses import dataclass, field
@@ -42,6 +51,7 @@ PROFILES = (JOURNAL, TREE)
 WHOLE = "whole"     # all that was written
 SYNCED = "synced"   # as last synced, or as it was when the log began; empty for a new file
 EMPTY = "empty"     # as its last truncation left it, nothing written since
+COMMITTED = "committed"     # as the last truncation before the commit left it, where another followed
 CUT = "cut"         # what was written since lands only up to an offset
 
 FILE, FOLDER, LINK = "file", "folder", "link"
@@ -285,6 +295,20 @@ def _durable(log: Log, at: int, profile: str, time: float | None) -> _Durable:
     return _Durable(synced, whole, commit)
 
 
+def durable_from(log: Log, i: int) -> list[int]:
+    """The moments (as Cut.at) at which op i became durable by itself: the end
+    of each sync that covered it, and its age."""
+    op = log.ops[i]
+    out = [j + 1 for j, s in enumerate(log.ops) if s.began > i and touches(op, s)]
+    out += [j for j, later in enumerate(log.ops) if later.t > op.t + AGE][:1]
+    return out
+
+
+def touches(op: Op, sync: Op) -> bool:
+    """Whether sync, where it began after op, covers it."""
+    return sync.kind == "syncall" or sync.kind == "sync" and sync.inodes[0] in _touched(op)
+
+
 def earliest_commit(log: Log, at: int, profile: str, time: float | None = None) -> int:
     """The earliest commit a cut before op `at` may have: what loses most."""
     return _durable(log, at, profile, time).commit
@@ -303,7 +327,7 @@ def kept(log: Log, cut: Cut) -> list[int]:
             continue
         if not (i < cut.commit
                 or any(i < d.synced.get(f, 0) for f, _, _ in op.slots)
-                or any(i < d.synced.get(n, 0) and (op.kind != "name" or log.inodes[n].kind != FOLDER) for n in op.inodes)
+                or any(i < d.synced.get(n, 0) for n in op.inodes)
                 or op.made in makings
                 or any((f, name) in names or f in folders for f, name, _ in op.slots)
                 or any(n in inodes for n in op.inodes)):
@@ -340,45 +364,57 @@ def _apply(data: bytearray, op: Op) -> None:
 
 @dataclass(slots=True)
 class _Data:
-    """One file's data at a cut: as last synced, as its last truncation since
-    then left it (None: there was none), and all that was written, each with
-    the op that made it so (None: as the log began)."""
+    """One file's data at a cut: as last synced, as each truncation since then
+    left it, and all that was written, each with the op that made it so (None:
+    as the log began)."""
     synced: tuple[bytes, int | None]
-    emptied: tuple[bytes, int | None] | None
+    emptied: list[tuple[bytes, int]]
     whole: tuple[bytes, int | None]
+
+    def start(self) -> tuple[bytes, int | None]:
+        """What the writes not synced yet land on."""
+        return self.emptied[-1] if self.emptied else self.synced
+
+    def committed(self, commit: int) -> tuple[bytes, int] | None:
+        """What the last truncation before the commit left. A truncation is a
+        change of the inode, so the commit has it."""
+        return next((e for e in reversed(self.emptied) if e[1] < commit), None)
 
 
 def _data(log: Log, n: int, ops: list[int], floor: int) -> _Data:
     data, last = bytearray(log.inodes[n].data), None
-    synced, emptied = (bytes(data), None), None
+    synced, emptied = (bytes(data), None), []
     for i in ops:
         _apply(data, log.ops[i])
         last = i
         if i < floor:
             synced = (bytes(data), i)
         elif log.ops[i].kind == "resize":
-            emptied = (bytes(data), i)
+            emptied.append((bytes(data), i))
     return _Data(synced, emptied, (bytes(data), last))
 
 
 def _left(d: _Data, keep: Keep, commit: int) -> tuple[bytes, int | None]:
     """The data keep leaves, and the op its time is of."""
-    start = d.emptied or d.synced
+    committed = d.committed(commit)
     if keep.how == WHOLE:
         return d.whole
     if keep.how == SYNCED:
-        # A truncation is a change of the inode: the commit has it.
-        if d.emptied and d.emptied[1] < commit:
+        if committed:
             raise ValueError("a truncation before the commit can't be undone")
         return d.synced
+    if keep.how == COMMITTED:
+        if not committed or committed == d.emptied[-1]:
+            raise ValueError("no other truncation followed a committed one")
+        return committed
     if keep.how == EMPTY:
         if not d.emptied:
             raise ValueError("this file wasn't truncated since its last sync")
-        return d.emptied
+        return d.emptied[-1]
     if keep.how == CUT:
         if keep.offset % STEP:
             raise ValueError(f"a file is cut at a step of {STEP}")
-        return d.whole[0][:keep.offset] + start[0][keep.offset:], d.whole[1]
+        return d.whole[0][:keep.offset] + d.start()[0][keep.offset:], d.whole[1]
     raise ValueError(f"no data is left {keep.how!r}")
 
 
@@ -399,11 +435,14 @@ def choices(log: Log, at: int, profile: str, commit: int, time: float | None = N
     out = {}
     for n, d in _files(log, at, profile, time).items():
         ways = []
-        if not (d.emptied and d.emptied[1] < commit):
+        committed = d.committed(commit)
+        if not committed:
             ways.append(Keep(SYNCED))
+        elif committed != d.emptied[-1]:
+            ways.append(Keep(COMMITTED))
         if d.emptied:
             ways.append(Keep(EMPTY))
-        start, whole = (d.emptied or d.synced)[0], d.whole[0]
+        start, whole = d.start()[0], d.whole[0]
         for offset in range(STEP, len(whole), STEP):
             left = whole[:offset] + start[offset:]
             if left != whole and left != start:

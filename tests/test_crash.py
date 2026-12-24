@@ -6,14 +6,15 @@ import json
 import os
 import random
 import re
+import signal
 import time
 
 import pytest
 
-from tests.crash import record, trace
-from tests.crash.__main__ import note_times
-from tests.crash.fsmodel import (AGE, CUT, EMPTY, FILE, FOLDER, JOURNAL, PROFILES, STEP, SYNCED, TREE, Cut, Inode, Keep, Log, choices,
-                                 draw, earliest_commit, state, whole)
+from tests.crash import __main__ as main
+from tests.crash import check, record, trace
+from tests.crash.fsmodel import (AGE, COMMITTED, CUT, EMPTY, FILE, FOLDER, JOURNAL, PROFILES, STEP, SYNCED, TREE, Cut, Inode, Keep, Log,
+                                 choices, draw, earliest_commit, state, whole)
 from tests.crash.image import OTHER_BOOT, differences, image, snapshot
 from tests.crash.trace import HarnessError
 
@@ -99,6 +100,36 @@ def test_a_folders_entries_are_kept_once_it_is_synced():
     assert "d/later" not in t.left()
 
 
+def test_a_synced_folder_keeps_its_own_name_and_mode():
+    """New and empty, or renamed: its sync logs the inode with its name."""
+    t = Told(start={"old/": b""})
+    t.mkdir("new")
+    t.log.chmod(t.when(), t["new"], 0o700)
+    t.sync("new")
+    assert t.left() == {"new": b"", "old": b""}
+    assert state(t.log, Cut(len(t.log.ops), TREE, 0))["new"].mode == 0o700
+    t.rename("old", "moved")
+    assert t.left() == {"new": b"", "old": b""}
+    t.sync("moved")
+    assert t.left() == {"moved": b"", "new": b""}
+
+
+def test_a_later_sync_that_began_earlier_takes_nothing_back():
+    t = Told(start={"d/": b""})
+    t.new("d/x")
+    t.sync("d")
+    t.sync("d", 0)      # begun before x was made, ended last
+    assert t.left() == {"d": b"", "d/x": b""}
+
+
+def test_a_rename_between_two_names_of_one_file_does_nothing():
+    t = Told(start={"x": b"text"})
+    t.log.link(t.when(), t["x"], 0, "y")
+    ops = len(t.log.ops)
+    t.rename("x", "y")
+    assert len(t.log.ops) == ops and t.left(commit=ops) == {"x": b"text", "y": b"text"}
+
+
 def test_a_name_made_while_a_folders_sync_ran_isnt_kept():
     t = Told(start={"d/": b""})
     t.new("d/before")
@@ -152,11 +183,12 @@ def test_a_folder_gone_takes_nothing_moved_out_of_it_along():
 
 
 def test_a_folder_moved_into_one_that_left_it_stays_in_reach():
-    t = Told(start={"d/": b"", "d/e/": b"", "d/e/x": b"text"})
-    t.rename("d/e", "e")
-    t.rename("d", "e/d")
-    t.sync("e")
-    assert t.left() == {"e": b"", "e/d": b"", "e/x": b"text"}
+    """Without the first move the second would hang d below itself."""
+    t = Told(start={"d/": b"", "d/m/": b"", "d/m/e/": b"", "d/m/e/k/": b"", "d/m/e/k/x": b"text", "p/": b""})
+    t.rename("d/m/e", "p/e")
+    t.rename("d", "p/e/k/d")
+    t.sync("p/e/k/d")
+    assert t.left() == {"p": b"", "p/e": b"", "p/e/k": b"", "p/e/k/d": b"", "p/e/k/d/m": b"", "p/e/k/x": b"text"}
 
 
 # The commit.
@@ -171,6 +203,15 @@ def test_the_journal_goes_as_far_as_what_a_sync_covered():
     t.sync("d")
     assert t.left(JOURNAL) == {"d": b"", "e": b"", "e/before": b"", "d/new": b""}
     assert t.left(TREE) == {"d": b"", "e": b"", "d/new": b""}
+
+
+def test_a_files_sync_moves_the_journal_too():
+    t = Told(start={"x": b"old"})
+    t.new("before")
+    t.write("x", b"new")
+    t.sync("x")
+    assert t.left(JOURNAL) == {"before": b"", "x": b"new"}
+    assert t.left(TREE) == {"x": b"new"}
 
 
 def test_a_sync_of_what_hasnt_changed_moves_nothing_in_the_journal():
@@ -286,6 +327,39 @@ def test_a_file_written_anew_in_place_may_be_empty_or_as_it_was():
         t.left(commit=done, data={n: Keep(SYNCED)})
 
 
+def test_no_committed_truncation_is_undone_where_another_follows():
+    t = Told(start={"x": b"first"})
+    t.empty("x")
+    t.write("x", b"second")
+    between = len(t.log.ops)
+    t.empty("x")
+    t.write("x", b"third")
+    n = t["x"]
+    assert ways(t, "x", 0) == [(SYNCED, 0), (EMPTY, 0)]
+    assert ways(t, "x", between) == [(COMMITTED, 0), (EMPTY, 0)]
+    with pytest.raises(ValueError, match="can't be undone"):
+        t.left(commit=between, data={n: Keep(SYNCED)})
+    assert ways(t, "x", len(t.log.ops)) == [(EMPTY, 0)]
+    with pytest.raises(ValueError, match="no other truncation"):
+        t.left(commit=0, data={n: Keep(COMMITTED)})
+
+
+def test_the_committed_truncation_leaves_what_it_left():
+    t = Told(start={"x": b"first"})
+    t.log.resize(t.when(), t["x"], 3)
+    t.write("x", b"more", 3)
+    between = len(t.log.ops)
+    t.empty("x")
+    assert t.left(commit=between, data={t["x"]: Keep(COMMITTED)}) == {"x": b"fir"}
+
+
+def test_what_is_cut_lands_over_the_truncated_file():
+    t = Told(start={"x": b"o" * 3 * STEP})
+    t.empty("x")
+    t.write("x", b"n" * 2 * STEP)
+    assert t.left(data={t["x"]: Keep(CUT, STEP)}) == {"x": b"n" * STEP}
+
+
 # Times.
 
 def test_a_files_time_is_the_last_stats_after_its_last_write():
@@ -351,6 +425,18 @@ def test_draws_are_possible_and_lose_no_file_that_was_only_moved(seed):
         assert state(t.log, cut) == nodes
 
 
+def test_draws_lose_data_and_commits():
+    rng = random.Random(1)
+    t = Told()
+    for name in "abc":
+        t.new(name, b"x" * 9000)
+    done = len(t.log.ops)
+    cuts = [draw(t.log, done, TREE, rng) for _ in range(100)]
+    assert {c.commit for c in cuts} == set(range(done + 1))
+    assert {k.how for c in cuts for k in c.data.values()} == {SYNCED, CUT}
+    assert {c.young_locks for c in cuts} == {True, False}
+
+
 def t_c(t):
     return "a/c" if "c" in t.log.live[t["a"]] else "b/c"
 
@@ -407,10 +493,13 @@ def test_a_git_outlives_the_server_killed_while_it_started_it():
     got = told("1 chdir(\"‹/w/d›\") = 0",
                "1 clone3({flags=CLONE_VM|CLONE_VFORK, exit_signal=SIGCHLD}, 88 <unfinished ...>",
                "3 ???( <detached ...>",
+               "4 ???( <unfinished ...>",
+               "4 <... ??? resumed>) = ?",
                "1 <... clone3 resumed> <unfinished ...>) = ?",
                "1 +++ killed by SIGKILL +++",
                "2 mkdir(\"‹new›\", 0777) = 0",
-               "2 mkdir(\"‹never›\", 0777 <detached ...>", start={"d/": b""})
+               "2 mkdir(\"‹never›\", 0777 <detached ...>",
+               "2 +++ killed by SIGKILL +++", start={"d/": b""})
     assert files(got) == {"d": b"", "d/new": b""}
     assert got.unsure == 1
 
@@ -428,6 +517,37 @@ def test_descriptors_move_as_the_system_moves_them():
                "1 write(4<‹/w/x›>, \"‹g›\", 1) = 1",
                "1 openat(AT_FDCWD<‹/›>, \"‹/w/y›\", O_WRONLY|O_CREAT|O_TRUNC, 0644) = -1 EACCES (Permission denied)")
     assert files(got) == {"x": b"aBCDEFg"}
+
+
+def test_sizes_modes_and_links_are_replayed():
+    got = told("1 truncate(\"‹/w/a›\", 2) = 0",
+               "1 openat(AT_FDCWD<‹/w›>, \"‹b›\", O_RDWR) = 3<‹/w/b›>",
+               "1 ftruncate(3<‹/w/b›>, 4) = 0",
+               "1 fchmod(3<‹/w/b›>, 0600) = 0",
+               "1 chmod(\"‹/w/a›\", 0100640) = 0",
+               "1 openat(AT_FDCWD<‹/w›>, \"‹c›\", O_WRONLY|O_TRUNC) = 4<‹/w/c›>",
+               "1 fcntl(3<‹/w/b›>, F_SETFL, O_RDWR|O_APPEND) = 0",
+               "1 write(3<‹/w/b›>, \"‹!›\", 1) = 1",
+               "1 symlink(\"‹a›\", \"‹/w/l›\") = 0", start={"a": b"one", "b": b"two", "c": b"three"})
+    nodes = state(got.log, whole(got.log))
+    assert {p: (n.kind, n.mode, n.data) for p, n in nodes.items() if p} == {
+        "a": (FILE, 0o640, b"on"), "b": (FILE, 0o600, b"two\0!"), "c": (FILE, 0o644, b""), "l": ("link", 0o777, b"a")}
+
+
+def test_threads_share_their_folder_and_descriptors_and_a_child_has_its_own():
+    got = told("1 clone(child_stack=0x1, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_THREAD) = 2",
+               "1 clone(child_stack=NULL, flags=SIGCHLD) = 3",
+               "2 chdir(\"‹/w/d›\") = 0",
+               "2 openat(AT_FDCWD<‹/w/d›>, \"‹x›\", O_RDWR|O_CREAT, 0644) = 3<‹/w/d/x›>",
+               "1 write(3<‹/w/d/x›>, \"‹one›\", 3) = 3",
+               "1 mkdir(\"‹in-d›\", 0777) = 0",
+               "3 mkdir(\"‹w/beside›\", 0777) = 0", start={"d/": b""})
+    assert files(got) == {"beside": b"", "d": b"", "d/in-d": b"", "d/x": b"one"}
+
+
+def test_a_folder_that_isnt_empty_cant_be_removed():
+    with pytest.raises(HarnessError, match="isn't empty"):
+        told("1 rmdir(\"‹/w/d›\") = 0", start={"d/": b"", "d/x": b""})
 
 
 def test_a_write_that_ends_after_the_sync_began_comes_after_it():
@@ -501,10 +621,70 @@ def test_stats_and_utimensat_give_the_times():
     ("2 chdir(\"‹/w›\") = 0", "came from nowhere"),
     ("1 swapon(\"‹/w/x›\") = 0", "not known"),
     ("1 what strace never says", "not a line of strace"),
+    ("1 openat(AT_FDCWD<‹/w›>, \"‹›\", O_RDWR|O_TMPFILE, 0644) = 5<‹/w/#1›>", "O_TMPFILE"),
+    ("1 renameat2(AT_FDCWD<‹/w›>, \"‹x›\", AT_FDCWD<‹/w›>, \"‹y›\", RENAME_WHITEOUT) = 0", "RENAME_WHITEOUT"),
+    ("1 copy_file_range(4<‹/t›>, NULL, 3<‹/w/x›>, NULL, 9, 0) = 9", "copy_file_range"),
+    ("1 splice(4<‹pipe:[1]›>, NULL, 3<‹/w/x›>, NULL, 9, 0) = 9", "splice"),
+    ("1 fallocate(3<‹/w/x›>, 0, 0, 9) = 0", "fallocate"),
+    ("1 io_uring_setup(8, {flags=0}) = 5", "io_uring_setup"),
+    ("1 io_setup(8, [0x7f00]) = 0", "io_setup"),
+    ("1 sync_file_range(3<‹/w/x›>, 0, 0, SYNC_FILE_RANGE_WRITE) = 0", "sync_file_range"),
+    ("1 msync(0x7f00, 4096, MS_SYNC) = 0", "msync"),
+    ("1 fsync(3) = 0", "without a name"),
+    ("1 fsync(9<‹/w/x›>) = 0", "opening isn't in the log"),
+    ("1 fsync(3<‹/w/x›>) = ? <what>", "an answer not known"),
+    ("1 mkdir(\"‹/w/d›\", 0777 <unfinished ...>", "never ended"),
 ])
 def test_what_a_trace_cant_tell_is_a_harness_error(said, why):
     with pytest.raises(HarnessError, match=why):
         told("1 openat(AT_FDCWD<‹/w›>, \"‹x›\", O_RDWR|O_CREAT, 0644) = 3<‹/w/x›>", said)
+
+
+def test_a_call_begun_in_another_is_a_harness_error():
+    for first in ("1 unlink(\"‹/w/a›\" <unfinished ...>", "1 unlink(\"‹/w/a›\") = ?"):
+        with pytest.raises(HarnessError, match="after a call"):
+            told(first, "1 mkdir(\"‹/w/d›\", 0777) = 0", "1 +++ exited with 0 +++", start={"a": b""})
+
+
+def test_only_the_first_process_comes_from_nowhere():
+    with pytest.raises(HarnessError, match="came from nowhere"):
+        told("1 mkdir(\"‹/w/d›\", 0777) = 0", "1 +++ exited with 0 +++", "2 mkdir(\"‹/w/e›\", 0777) = 0")
+
+
+@pytest.mark.parametrize("call, kept", [
+    ("fsync(3<‹/w/x›>) = 0", True), ("fdatasync(3<‹/w/x›>) = 0", True), ("syncfs(3<‹/w/x›>) = 0", True), ("sync() = 0", True),
+    ("fsync(3<‹/w/x›>) = -1 EIO (Input/output error)", False), ("fsync(3<‹/w/x›>) = ? ERESTARTSYS (To be restarted)", False),
+    ("fsync(3<‹/w/x›>) = ?", False), ("syncfs(5<‹/t›>) = 0", False), ("fsync(5<‹/t›>) = 0", False)])
+def test_a_sync_counts_only_where_it_was_done(call, kept):
+    """Nothing in the folder shows a sync, so the self-check can't see one read
+    wrong."""
+    got = told("1 openat(AT_FDCWD<‹/w›>, \"‹x›\", O_RDWR|O_CREAT, 0644) = 3<‹/w/x›>",
+               "1 write(3<‹/w/x›>, \"‹one›\", 3) = 3", "1 " + call, "1 +++ exited with 0 +++")
+    ops = len(got.log.ops)
+    assert ("x" in state(got.log, Cut(ops, TREE, earliest_commit(got.log, ops, TREE)))) == kept
+    assert (choices(got.log, ops, TREE, ops) == {}) == kept
+
+
+@pytest.mark.parametrize("call, everything", [("sync() = 0", True), ("syncfs(3<‹/w/x›>) = 0", True), ("fsync(3<‹/w/x›>) = 0", False)])
+def test_sync_and_syncfs_cover_the_other_files_too(call, everything):
+    got = told("1 openat(AT_FDCWD<‹/w›>, \"‹x›\", O_RDWR|O_CREAT, 0644) = 3<‹/w/x›>", "1 mkdir(\"‹/w/other›\", 0777) = 0", "1 " + call)
+    ops = len(got.log.ops)
+    assert ("other" in state(got.log, Cut(ops, TREE, earliest_commit(got.log, ops, TREE)))) == everything
+
+
+def test_every_call_the_reader_knows_is_traced(tmp_path):
+    """One left out of strace's list would never be missed: nor would a sync,
+    nor a copy the reader refuses."""
+    said = trace.command(tmp_path / "log")
+    traced = set(next(a for a in said if a.startswith("trace=")).removeprefix("trace=").replace("?", "").split(","))
+    assert traced >= {"fsync", "fdatasync", "syncfs", "sync", "sync_file_range", "msync", "io_uring_setup", "io_setup", "copy_file_range",
+                      "sendfile", "splice", "ioctl", "mmap", "fallocate", "mknod", "mknodat", "utime", "utimes", "futimesat",
+                      "write", "pwrite64", "writev", "pwritev", "pwritev2", "ftruncate", "truncate", "open", "openat", "openat2", "creat",
+                      "rename", "renameat", "renameat2", "link", "linkat", "unlink", "unlinkat", "rmdir", "mkdir", "mkdirat", "symlink",
+                      "symlinkat", "chmod", "fchmod", "fchmodat", "fchmodat2", "utimensat", "stat", "lstat", "fstat", "newfstatat",
+                      "statx", "clone", "clone3", "fork", "vfork", "chdir", "fchdir", "umask", "dup", "dup2", "dup3", "fcntl", "lseek"}
+    # Every process's death is in the log, whatever signal it died of.
+    assert "signal=!URG,CHLD" in said
 
 
 def test_the_same_calls_outside_the_wiki_are_nothing():
@@ -545,20 +725,117 @@ def test_the_self_check_wants_the_folder_byte_for_byte(tmp_path):
             record.self_check(rec, wiki)
 
 
-@pytest.mark.parametrize("landed", [False, True])
-def test_the_folder_says_whether_a_call_cut_by_a_kill_took_effect(tmp_path, landed):
-    rec = a_recording(tmp_path,
-                      # One that can't have taken effect, tried first.
-                      "1 rename(\"‹/w/gone›\", \"‹/w/c›\") = ?", "1 +++ killed by SIGKILL +++",
-                      "2 rename(\"‹/w/a›\", \"‹/w/b›\" <unfinished ...>",
-                      "2 <... rename resumed> <unfinished ...>) = ?", "2 +++ killed by SIGKILL +++", start={"a": b"text"})
+def a_wiki(tmp_path, **there):
     wiki = tmp_path / "wiki"
     wiki.mkdir(mode=0o755)
-    name = "b" if landed else "a"
-    (wiki / name).write_bytes(b"text")
-    (wiki / name).chmod(0o644)
+    for name, text in there.items():
+        (wiki / name).write_bytes(text)
+        (wiki / name).chmod(0o644)
+    return wiki
+
+
+KILLED = "1 +++ killed by SIGKILL +++"
+
+
+@pytest.mark.parametrize("name", ["a", "b"])
+@pytest.mark.parametrize("answer", [
+    [" <unfinished ...>"], [" <unfinished ...>", "1 <... rename resumed> <unfinished ...>) = ?"], [") = ?"],
+    [" <unfinished ...>", "1 <... ??? resumed>) = ?"], [") = ? <unavailable>"], [") = -1 (errno 18446744073709551615)"],
+    [" <unfinished ...>", "1 <... rename resumed>) = -1 (errno 18446744073709551534)"]])
+def test_the_folder_says_whether_a_call_cut_by_a_kill_took_effect(tmp_path, name, answer):
+    """Every way strace has of saying that it never heard the answer."""
+    rec = a_recording(tmp_path, "1 rename(\"‹/w/a›\", \"‹/w/b›\"" + answer[0], *answer[1:], KILLED, start={"a": b"text"})
+    wiki = a_wiki(tmp_path, **{name: b"text"})
     assert files(record.self_check(rec, wiki)) == {name: b"text"}
     assert files(record.load(rec.folder)) == {name: b"text"}
+
+
+def test_a_killed_call_that_cant_have_taken_effect_is_tried_and_left(tmp_path):
+    rec = a_recording(tmp_path, "1 clone(child_stack=NULL, flags=SIGCHLD) = 2",
+                      "1 rename(\"‹/w/gone›\", \"‹/w/c›\") = ?", KILLED,
+                      "2 rename(\"‹/w/a›\", \"‹/w/b›\") = ?", "2 +++ killed by SIGKILL +++", start={"a": b"text"})
+    assert files(record.self_check(rec, a_wiki(tmp_path, b=b"text"))) == {"b": b"text"}
+
+
+def test_a_later_call_shows_that_a_killed_one_took_effect(tmp_path):
+    """A lock a killed git made, removed by the next start: without the first
+    the second can't be."""
+    rec = a_recording(tmp_path, "1 clone(child_stack=NULL, flags=SIGCHLD) = 2",
+                      "2 openat(AT_FDCWD<‹/w›>, \"‹lock›\", O_WRONLY|O_CREAT|O_EXCL, 0644) = ?", "2 +++ killed by SIGKILL +++",
+                      "1 unlink(\"‹/w/lock›\") = 0", "1 +++ exited with 0 +++", start={"a": b"text"})
+    record.self_check(rec, a_wiki(tmp_path, a=b"text"))
+    assert [op.kind for op in rec.log.ops] == ["name", "name"]
+
+
+FSYNC = ["1 openat(AT_FDCWD<‹/›>, \"‹/w›\", O_RDONLY|O_DIRECTORY) = 3<‹/w›>", "1 fsync(3<‹/w›>) = 0"]
+
+
+def killed_rename(tmp_path, *between, after=()):
+    return a_recording(tmp_path, "1 clone(child_stack=NULL, flags=SIGCHLD) = 2", "2 rename(\"‹/w/a›\", \"‹/w/b›\" <unfinished ...>",
+                       *between, "2 +++ killed by SIGKILL +++", *after, "1 +++ exited with 0 +++", start={"a": b"text"})
+
+
+def test_a_killed_call_lies_where_its_process_ended(tmp_path):
+    """The next one's sync of the folder covers it."""
+    rec = killed_rename(tmp_path, after=FSYNC)
+    record.self_check(rec, a_wiki(tmp_path, b=b"text"))
+    assert [op.kind for op in rec.log.ops] == ["name", "sync"]
+    assert earliest_commit(rec.log, 2, JOURNAL) == 1
+    assert "b" in state(rec.log, Cut(2, TREE, 0))
+
+
+def test_a_killed_call_that_may_lie_before_or_after_a_sync_is_a_harness_error(tmp_path):
+    with pytest.raises(HarnessError, match="before or after"):
+        record.self_check(killed_rename(tmp_path, *FSYNC), a_wiki(tmp_path, b=b"text"))
+
+
+def test_what_a_later_call_shows_done_doesnt_place_it_against_an_earlier_sync(tmp_path):
+    rec = killed_rename(tmp_path, *FSYNC, "1 rename(\"‹/w/b›\", \"‹/w/c›\") = 0")
+    with pytest.raises(HarnessError, match="before or after"):
+        record.self_check(rec, a_wiki(tmp_path, c=b"text"))
+
+
+def test_a_killed_call_with_a_sync_of_something_else_beside_it_is_placed(tmp_path):
+    rec = killed_rename(tmp_path, "1 openat(AT_FDCWD<‹/w›>, \"‹other›\", O_WRONLY|O_CREAT, 0644) = 3<‹/w/other›>", "1 fsync(3<‹/w/other›>) = 0")
+    assert files(record.self_check(rec, a_wiki(tmp_path, b=b"text", other=b""))) == {"b": b"text", "other": b""}
+
+
+@pytest.mark.parametrize("synced", [False, True])
+def test_a_killed_write_the_folder_no_longer_shows(tmp_path, synced):
+    """The file was removed later: harmless, as the write may be lost anyway;
+    not where a sync had made it, whatever it was, durable."""
+    sync = ["1 openat(AT_FDCWD<‹/w›>, \"‹x›\", O_RDONLY) = 4<‹/w/x›>", "1 fsync(4<‹/w/x›>) = 0"] if synced else []
+    rec = a_recording(tmp_path, "1 clone(child_stack=NULL, flags=SIGCHLD) = 2",
+                      "2 openat(AT_FDCWD<‹/w›>, \"‹x›\", O_WRONLY|O_CREAT, 0644) = 3<‹/w/x›>",
+                      "2 write(3<‹/w/x›>, \"‹one›\", 3) = ?", "2 +++ killed by SIGKILL +++", *sync,
+                      "1 unlink(\"‹/w/x›\") = 0", "1 +++ exited with 0 +++", start={})
+    wiki = a_wiki(tmp_path)
+    if synced:
+        with pytest.raises(HarnessError, match="took effect"):
+            record.self_check(rec, wiki)
+    else:
+        record.self_check(rec, wiki)
+
+
+def test_a_killed_write_older_than_the_age_limit_must_be_known():
+    """What time alone makes durable counts as a sync does."""
+    t, u = Told(start={"x": b""}), Told(start={"x": b""})
+    t.write("x", b"one")
+    for told_ in (t, u):
+        told_.new("later")
+    assert record.differ_once_durable(t.log, u.log, range(0, 1)) is False
+    for told_ in (t, u):
+        told_.t += AGE + 1
+        told_.new("much later")
+    assert record.differ_once_durable(t.log, u.log, range(0, 1)) is True
+
+
+def test_too_many_calls_cut_by_kills_are_not_tried(tmp_path):
+    many = [f"1 clone(child_stack=NULL, flags=SIGCHLD) = {pid}" for pid in range(2, 4 + record.UNSURE_MAX)]
+    cut = [line for pid in range(2, 4 + record.UNSURE_MAX)
+           for line in (f"{pid} mkdir(\"‹/w/{pid}›\", 0777) = ?", f"{pid} +++ killed by SIGKILL +++")]
+    with pytest.raises(HarnessError, match="too many"):
+        record.self_check(a_recording(tmp_path, *many, *cut, start={"a": b"text"}), a_wiki(tmp_path, a=b"text"))
 
 
 def test_a_saved_notes_times_are_the_models():
@@ -570,31 +847,35 @@ def test_a_saved_notes_times_are_the_models():
                     "1 openat(AT_FDCWD<‹/w›>, \"‹.git/zonewiki-saved›\", O_WRONLY|O_CREAT, 0644) = 4<‹/w/.git/zonewiki-saved›>",
                     f"1 write(4<‹/w/.git/zonewiki-saved›>, \"‹{note}›\", {len(note)}) = {len(note)}", start={".git/": b""}).log
 
-    assert note_times(noted(9_000_000_007)) == 2
+    assert check.note_times(noted(9_000_000_007)) == 2
     with pytest.raises(HarnessError, match="names x as"):
-        note_times(noted(9_000_000_008))
+        check.note_times(noted(9_000_000_008))
 
 
 def test_an_image_is_the_state_as_the_next_boot_finds_it(tmp_path):
     mark = {"boot": "this-one", "folder": "1:2", "whole": {"main": "ü"}}
     t = Told(start={".zone/": b"", ".zone/booted": json.dumps(mark).encode(), "r/": b"", "r/.git/": b"", "r/.git/index.lock": b"",
+                    "r/.git/HEAD.lock": b"", "r/.git/packed-refs.lock": b"",
                     "r/.git/refs/": b"", "r/.git/refs/heads/": b"", "r/.git/refs/heads/main.lock": b"", "page.lock": b"p"})
     t.log.link(t.when(), t["page.lock"], 0, "second")
     t.log.chmod(t.when(), t["page.lock"], 0o600)
     now = 2_000_000_000 * 10**9     # ahead of any clock: young
-    for path in ("page.lock", "r/.git/index.lock", "r/.git/refs/heads/main.lock"):
+    locks = ("index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock")
+    for path in ("page.lock", *(f"r/.git/{lock}" for lock in locks)):
         t.log.utime(t.when(), t[path], now)
     cut = whole(t.log)
     made = image(t.log, cut, tmp_path / "old")
     assert json.loads((made / ".zone" / "booted").read_text()) == {**mark, "boot": OTHER_BOOT}
+    assert (made / ".zone" / "booted").stat().st_mtime_ns == state(t.log, cut)[".zone/booted"].mtime
     assert (made / "second").samefile(made / "page.lock")
     assert (made / "page.lock").stat().st_mode & 0o7777 == 0o600
     assert (made / "page.lock").stat().st_mtime_ns == now
-    for lock in ("index.lock", "refs/heads/main.lock"):
+    for lock in locks:
         assert 60 < time.time() - (made / "r" / ".git" / lock).stat().st_mtime < 600
     cut.young_locks = True
     made = image(t.log, cut, tmp_path / "young")
-    assert (made / "r" / ".git" / "index.lock").stat().st_mtime_ns == now
+    for lock in locks:  # young now, whenever it was written
+        assert abs(time.time() - (made / "r" / ".git" / lock).stat().st_mtime) < 60
     (wrong,) = differences(state(t.log, cut), made)
     assert wrong.startswith(".zone/booted: other contents")
 
@@ -620,3 +901,67 @@ def test_a_snapshot_is_the_folder(tmp_path):
     (again / "y").write_bytes(b"one")
     (again / "y").chmod(nodes["y"].mode)
     assert differences(nodes, again) == ["one file in the log, not in the folder: d/x, y"]
+    (again / "l").unlink()
+    (again / "l").mkdir()
+    assert "l: a folder, a link in the log" in differences(nodes, again)
+    (again / "l").rmdir()
+    os.symlink("d/x", again / "l")
+    two = snapshot(again)
+    assert differences(state(two, whole(two)), folder) == ["one file in the folder, not in the log: d/x, y"]
+
+
+def test_a_folders_time_isnt_that_of_its_files_writing(tmp_path):
+    log = Told(start={"d/": b"", "d/x": b"one"}).log
+    log.inodes[1].mtime = 7
+    assert (image(log, whole(log), tmp_path / "i") / "d").stat().st_mtime_ns == 7
+
+
+# ./run.sh crash itself.
+
+@pytest.mark.parametrize("ends, code", [
+    (lambda: None, 0), (HarnessError("why"), 2), (ValueError("a pipe"), 2), (OSError("no space"), 2), (ConnectionResetError(), 2)])
+def test_only_a_finding_may_end_with_1(monkeypatch, capsys, ends, code):
+    def run(args):
+        if isinstance(ends, Exception):
+            raise ends
+        return 0
+
+    monkeypatch.setattr(check, "run", run)
+    assert main.main([]) == code
+    assert ("HARNESS ERROR" in capsys.readouterr().err) == bool(code)
+
+
+def test_sigterm_ends_a_run_by_its_own_cleaning_up(monkeypatch):
+    cleaned = []
+
+    def run(args):
+        try:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)
+        finally:
+            os.kill(os.getpid(), signal.SIGTERM)    # a second one doesn't cut that short
+            cleaned.append(True)
+
+    was = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(check, "run", run)
+    try:
+        assert main.main([]) == 143
+    finally:
+        signal.signal(signal.SIGTERM, was)
+    assert cleaned == [True]
+
+
+def test_a_recording_that_shows_nothing_is_no_pass():
+    """No saved note compared, no sync seen, nothing lost by any cut."""
+    with pytest.raises(HarnessError, match="no saved note"):
+        check.note_times(told("1 mkdir(\"‹/w/d›\", 0777) = 0").log)
+    t = Told(start={"d/": b""})
+    t.new("x")
+    for path in ("x", "d"):
+        with pytest.raises(HarnessError, match="no sync of a f"):
+            check.syncs(t.log)
+        t.sync(path)
+    assert check.syncs(t.log) == (1, 1)
+    with pytest.raises(HarnessError, match="another inode"):
+        check.nothing_odd({"calls taken before their end": 3, "stats of another inode": 1})
+    check.nothing_odd({"calls taken before their end": 3})

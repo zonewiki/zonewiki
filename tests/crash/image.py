@@ -22,8 +22,8 @@ _LOCK = re.compile(r"(?:.*/)?\.git/(?:(?:index|HEAD|packed-refs)|refs/heads/.+)\
 def image(log: Log, cut: Cut, folder: Path) -> Path:
     """Writes what cut leaves of log's folder to folder, which must not be
     there, as the machine finds it when it comes up again: the mark of the
-    last boot names another one, and the locks a git left are old (young only
-    where the cut says so)."""
+    last boot names another one, and the locks a git left are old, or just made
+    where the cut says so."""
     nodes = state(log, cut)
     write(nodes, folder)
     booted = folder / ".zone" / "booted"
@@ -36,11 +36,10 @@ def image(log: Log, cut: Cut, folder: Path) -> Path:
             mark["boot"] = OTHER_BOOT
             booted.write_text(json.dumps(mark, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
             os.utime(booted, ns=(nodes[".zone/booted"].mtime,) * 2)
-    if not cut.young_locks:
-        old = time.time_ns() - LOCK_AGE * 10**9
-        for path, node in nodes.items():
-            if node.kind == FILE and _LOCK.fullmatch(path):
-                os.utime(folder / path, ns=(min(old, node.mtime),) * 2)
+    made = time.time_ns() - (0 if cut.young_locks else LOCK_AGE * 10**9)
+    for path, node in nodes.items():
+        if node.kind == FILE and _LOCK.fullmatch(path):
+            os.utime(folder / path, ns=(made, made))
     return folder
 
 
@@ -104,9 +103,7 @@ def differences(nodes: dict[str, Node], folder: Path) -> list[str]:
     assert not real.ops
     out = [f"only in the folder: {p}" for p in there.keys() - nodes.keys()]
     out += [f"only in the log: {p}" for p in nodes.keys() - there.keys()]
-    names: dict[int, list[str]] = {}
     for path, node in nodes.items():
-        names.setdefault(node.inode, []).append(path)
         if not (got := there.get(path)):
             continue
         if got.kind != node.kind:
@@ -115,7 +112,9 @@ def differences(nodes: dict[str, Node], folder: Path) -> list[str]:
             out.append(f"{path}: mode {got.mode:o}, {node.mode:o} in the log")
         elif got.data != node.data:
             out.append(f"{path}: other contents ({len(got.data)} bytes, {len(node.data)} in the log)")
-    for paths in names.values():
-        if len({there[p].inode for p in paths if p in there}) > 1:
-            out.append(f"one file in the log, not in the folder: {', '.join(paths)}")
+    for here, other, said in ((nodes, there, "one file in the log, not in the folder"), (there, nodes, "one file in the folder, not in the log")):
+        names: dict[int, list[str]] = {}
+        for path, node in here.items():
+            names.setdefault(node.inode, []).append(path)
+        out += [f"{said}: {', '.join(paths)}" for paths in names.values() if len({other[p].inode for p in paths if p in other}) > 1]
     return sorted(out)
