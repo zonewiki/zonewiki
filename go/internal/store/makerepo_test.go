@@ -167,6 +167,27 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 	}
 }
 
+// Git's template is left out: no sample hooks and no description beside
+// the repository's own files, whose exclude rules and attributes are
+// written still.
+func TestMakeSpaceRepoLeavesTheTemplateOut(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if _, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"hooks", "description"} {
+		if _, err := os.Lstat(filepath.Join(dir, ".git", name)); !os.IsNotExist(err) {
+			t.Errorf(".git/%s of a new repository: %v, want none", name, err)
+		}
+	}
+	for _, name := range []string{"exclude", "attributes"} {
+		if b, err := os.ReadFile(filepath.Join(dir, ".git", "info", name)); err != nil || len(b) == 0 {
+			t.Errorf(".git/info/%s: %q, %v", name, b, err)
+		}
+	}
+}
+
 // The repository's config names Zonewiki as its committer, and no hook
 // (from the host's git template) runs at its first commit.
 func TestMakeSpaceRepoConfigAndNoHooks(t *testing.T) {
