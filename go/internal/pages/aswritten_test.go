@@ -111,7 +111,7 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 		{"alice", false, "a.md", asWrittenSubject, asWrittenSource},
 		{"bob", false, "a.md", asWrittenSubject, asWrittenSource},
 		{"bob", false, "b.md", asWrittenSubject, asWrittenSource},
-		{"bob", true, "a.md", hidden, asWrittenTold},
+		{"bob", true, "a.md", "Create main/a", "a private page"},
 		{"bob", true, "b.md", "Create main/b", ""},
 		{store.Visitor, false, "a.md", hidden, asWrittenTold},
 		{store.Visitor, false, "b.md", "Create main/b", ""},

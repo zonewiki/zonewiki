@@ -123,7 +123,7 @@ func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 	asWrittenWant(t, cn, "alice", history.ChangesOf{}, map[string][2]string{
 		"main/a.md": written, "main/c.md": {"Update main/c for #hiring"}})
 	asWrittenWant(t, cn, "bob", history.ChangesOf{Sharing: true}, map[string][2]string{
-		"main/a.md": {hidden, asWrittenTold}, "main/b.md": {}})
+		"main/a.md": {"Create main/a", "a private page"}, "main/b.md": {}})
 	asWrittenWant(t, cn, store.Visitor, history.ChangesOf{}, map[string][2]string{
 		"main/a.md": {hidden, asWrittenTold}, "main/b.md": {"Create main/b"}})
 	for _, e := range must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {

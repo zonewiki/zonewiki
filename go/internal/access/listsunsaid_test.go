@@ -21,7 +21,7 @@ func listsUnsaidAccess(t *testing.T) *Access {
 func TestListsUnsaidInSharingMode(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)
-	alice, off := ac.ListsUnsaid(AsUser("alice"), true), ac.ListsUnsaid(AsUser("alice"), false)
+	alice, off := ac.ListsUnsaid(AsUser("alice"), true).Text, ac.ListsUnsaid(AsUser("alice"), false).Text
 	for text, want := range map[string]bool{
 		"Update main/plan":                    false,
 		"Heading # 2":                         false,
@@ -62,7 +62,7 @@ func TestListsUnsaidInSharingMode(t *testing.T) {
 			t.Errorf("%q is unsaid out of sharing mode", text)
 		}
 	}
-	if !ac.ListsUnsaid(AsUser("bob"), true)("Create list #crew") {
+	if !ac.ListsUnsaid(AsUser("bob"), true).Text("Create list #crew") {
 		t.Error("bob is told of a list of dev in sharing mode")
 	}
 }
@@ -74,7 +74,7 @@ func TestListsUnsaidOfASpaceUnseen(t *testing.T) {
 	ac := listsUnsaidAccess(t)
 	groups := ac.TaskFiles.Groups
 	ac.TaskFiles.Groups = func(user Asker) []string { return append(groups(user), "dev") }
-	if unsaid := ac.ListsUnsaid(AsUser("bob"), true); !unsaid("Create list #crew") || unsaid("Create list #hr") {
+	if unsaid := ac.ListsUnsaid(AsUser("bob"), true).Text; !unsaid("Create list #crew") || unsaid("Create list #hr") {
 		t.Error("bob is told of dev's list, or not of main's")
 	}
 }
@@ -85,11 +85,11 @@ func TestListsUnsaidWithARegistryUnread(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)
 	putTestFile(t, ac, "dev/_tasks/lists.json", "{not a registry")
-	unsaid := ac.ListsUnsaid(AsUser("alice"), true)
+	unsaid := ac.ListsUnsaid(AsUser("alice"), true).Text
 	if !unsaid("Create list #board") || unsaid("Update main/plan") {
 		t.Error("a list is named while a registry can't be read, or a text that names none isn't told")
 	}
-	if ac.ListsUnsaid(AsUser("alice"), false)("Create list #board") {
+	if ac.ListsUnsaid(AsUser("alice"), false).Text("Create list #board") {
 		t.Error("out of sharing mode a list isn't named")
 	}
 }

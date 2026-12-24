@@ -1095,10 +1095,11 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     """Hand-made commits move run from ops to dev (one in each space's
     repository) and change plans in the main space's, whose message names
     the move. erin, in neither space, reads the main space's whole
-    repository, so she reads its commit as it was written; in sharing mode,
-    and of a commit Zonewiki wrote for alice, she reads neither page's
-    name, in Changes and in the page's history, nor does a public wiki's
-    visitor; of ops' and dev's commits she reads nothing."""
+    repository, so she reads its commit as it was written; of a commit
+    Zonewiki wrote for alice she reads neither page's name, in Changes and
+    in the page's history, nor does a public wiki's visitor; in sharing
+    mode, where a message naming a page not shown isn't told, she reads
+    Zonewiki's words; of ops' and dev's commits she reads nothing."""
     ops, dev = layout.space("ops"), layout.space("dev")
     (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
     git(wiki, "rm", "-q", "run.md", space=ops)
@@ -1126,8 +1127,9 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     assert newest("main/notes/a") == f"Tidy more: {hidden}"
     client.set_cookie("zone-sharing", "1")
     shared = changes_what(client.get("/changes", headers=HOST).get_data(as_text=True))
-    assert f"Tidy up: {hidden}" in shared and not [w for w in shared if f"{ops}/run" in w], shared
-    assert newest("main/plans") == f"Tidy up: {hidden}"
+    assert {"Update main/plans", "Update main/notes/a"} <= set(shared), shared
+    assert not [w for w in shared if f"{ops}/run" in w or f"{dev}/run" in w or "Tidy" in w], shared
+    assert newest("main/plans") == "Edited"
     client.delete_cookie("zone-sharing")
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
     client.post("/logout", headers=HOST)

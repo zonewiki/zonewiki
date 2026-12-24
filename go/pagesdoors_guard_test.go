@@ -52,7 +52,7 @@ var pagesNotForDoors = []string{
 	"ImportInto", "ImportLine", "PageWrite", "PagesWrite", "WithLineAdded",
 	// An undo's plan, batch and question, the changes' renames and what a
 	// reader saw of them, the uncommitted pages, the links a move left.
-	"AsWritten", "LinksLeft", "Renames", "SplitSeen", "Uncommitted", "UndoAsk", "UndoBatch", "UndoPlan",
+	"AskedOnce", "AsWritten", "LinksLeft", "Renames", "SplitSeen", "Uncommitted", "UndoAsk", "UndoBatch", "UndoPlan",
 	// A move's uploads: its plan, a page's text with them taken along, the
 	// references in a text, the staging folder's prefix.
 	"StagingPrefix", "TakenText", "UploadPlan", "UploadRefs",
@@ -87,7 +87,7 @@ var pagesNotForDoors = []string{
 // writes and moves a space's pages through it; the wiki holds the same
 // Pages as its field and writes the getting started pages.
 var pagesForLayers = map[string][]string{
-	"internal/content": {"New", "Pages", "AsWritten", "LinksLeft", "PageWrite", "PagesWrite", "Renames", "SplitSeen", "Uncommitted",
+	"internal/content": {"New", "Pages", "AskedOnce", "AsWritten", "LinksLeft", "PageWrite", "PagesWrite", "Renames", "SplitSeen", "Uncommitted",
 		"UndoAsk", "UndoBatch", "UndoPlan", "UploadPlan", "MsgPageChangedMeanwhile", "MsgPageNoHistory", "MsgTagRenameBadName",
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",

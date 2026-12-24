@@ -86,8 +86,9 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 	if err != nil {
 		return nil, err
 	}
+	shown = pages.AskedOnce(shown)
 	unsaid := cn.ListsUnsaid(user, of.Sharing)
-	splits, asks := changesSplits(past, entries, of, unsaid)
+	splits, asks := changesSplits(past, entries, of, shown, unsaid)
 	rn := cn.renamesOf(asks)
 	for i := range entries {
 		e := &entries[i]
@@ -116,10 +117,11 @@ func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, p
 
 // changesSplits: each listed commit's files split by what the reader of
 // past sees, and the commits whose renames are asked (history.AsksRenames,
-// and those whose message isn't told: unsaid, ListsUnsaid).
-func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf, unsaid func(text string) bool) ([]history.CommitSplit, []storage.VersionAt) {
+// and those whose message isn't told, as CommitSaid asks: unsaid, shown).
+func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf, shown func(sha, path string) bool, unsaid access.Unsaid) ([]history.CommitSplit, []storage.VersionAt) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []storage.VersionAt
+	now := func(rel string) bool { return shown("", rel) }
 	for i, e := range entries {
 		// What the log asked already isn't asked again: a listed file is
 		// one user sees, and one the log's see didn't take is one they
@@ -133,7 +135,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid(e.Msg) {
+		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid.Text(e.Msg) || unsaid.Page(e.Msg, splits[i].Seen, now) {
 			asks = append(asks, e.Sha)
 		}
 	}

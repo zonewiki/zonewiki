@@ -748,6 +748,7 @@ No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOff
 The page on screen still names its own space: the row above its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 A task list set to Hide when sharing isn't named there either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).
+Nor is a page not for sharing named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.
 

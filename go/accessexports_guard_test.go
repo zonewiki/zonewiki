@@ -76,7 +76,7 @@ var accessExports = []string{
 	"AccountGone", "Deref", "EntryWords", "GroupSpaceEntries", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceSign", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
-	"UnreadableTasks", "UploadedBy", "UsersNamed",
+	"UnreadableTasks", "Unsaid", "Unsaid.Page", "Unsaid.Source", "Unsaid.Text", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
