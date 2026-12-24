@@ -27,10 +27,10 @@ type logLine struct {
 // earlier cut left, whose ids it passes over, and one cut only in its words.
 // Ids in the words, as a person wrote them, are none of the log's: git puts
 // no tab in there, so one behind them says that a line begins in between.
-// idsRe: the ids of a line that a cut left less of.
+// idsRe: the ids of a line that a cut left less of, the second maybe cut.
 var (
 	logLineRe = regexp.MustCompile(`[^\t\n]*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t([^\t\n]*))?(?:\n|$)`)
-	idsRe     = regexp.MustCompile(`[0-9a-f]{40} ([0-9a-f]{40,64})`)
+	idsRe     = regexp.MustCompile(`([0-9a-f]{40}) ([0-9a-f]{0,64})`)
 )
 
 // logLines: the lines of a log.
