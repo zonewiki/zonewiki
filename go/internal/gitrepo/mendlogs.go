@@ -7,10 +7,33 @@ package gitrepo
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
 )
+
+// logLine: a whole line of a log: the ids it took the branch from (of a
+// SHA-256 one its end) and to, and when.
+type logLine struct {
+	from, to string
+	at       int64
+}
+
+// logLineRe finds one also behind the zeros or the part of a line that an
+// earlier cut left, whose ids it passes over; ids in the words after the
+// tab, as a person wrote them, are none of the log's.
+var logLineRe = regexp.MustCompile(`.*([0-9a-f]{40}) ([0-9a-f]{40,64}) [^\t\n]*> (\d+) [+-]\d{4}(?:\t.*)?\n`)
+
+// logLines: the whole lines of a log.
+func logLines(log string) (lines []logLine) {
+	for _, l := range logLineRe.FindAllStringSubmatch(log, -1) {
+		at, _ := strconv.ParseInt(l[3], 10, 64)
+		lines = append(lines, logLine{l[1], l[2], at})
+	}
+	return lines
+}
 
 // logTail: how much of a log's end is read for its last line.
 const logTail = 64 << 10
@@ -67,22 +90,18 @@ func (m *historyMend) logs() (logs []string) {
 func (m *historyMend) logsAhead() bool {
 	_, head := HeadID(m.path())
 	return head != "" && slices.ContainsFunc(m.logs(), func(log string) bool {
-		lines := logLineRe.FindAllString(log[max(0, len(log)-logTail):], -1)
-		if len(lines) == 0 {
-			return false
-		}
-		sets := logSetRe.FindAllStringSubmatch(lines[len(lines)-1], -1)
-		return sets[len(sets)-1][1] != head || strings.Contains(log, wentBack)
+		lines := logLines(log[max(0, len(log)-logTail):])
+		return len(lines) > 0 && (lines[len(lines)-1].to != head || strings.Contains(log, wentBack))
 	})
 }
 
 // logged: the ids the logs' lines set, each once.
 func (m *historyMend) logged() (ids []string) {
 	seen := map[string]bool{}
-	for _, set := range logSetRe.FindAllStringSubmatch(strings.Join(m.logs(), ""), -1) {
-		if !seen[set[1]] {
-			seen[set[1]] = true
-			ids = append(ids, set[1])
+	for _, line := range logLines(strings.Join(m.logs(), "")) {
+		if !seen[line.to] {
+			seen[line.to] = true
+			ids = append(ids, line.to)
 		}
 	}
 	return ids

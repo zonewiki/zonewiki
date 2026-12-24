@@ -69,8 +69,8 @@ type historyMend struct {
 	timeout  time.Duration
 	landings []SavedLanding          // the oldest first
 	stop     func(step string) error // a test's stop after a step
-	children map[string][]string     // the whole loose commits that name an id as a parent
-	commits  map[string]int64        // the whole loose commits, and their committers' times
+	commits  map[string]commit       // the whole loose commits
+	begun    []string                // those without a parent that othersWork left out
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -78,6 +78,13 @@ type historyMend struct {
 	written time.Time // the branch's file; zero where only packed-refs has it
 	loss    bool      // something is shown to be lost
 	undone  bool      // something of the repair is left, as its words say
+}
+
+// commit: a commit's parents and its committer's time, 0 where it has none
+// that can be read.
+type commit struct {
+	parents []string
+	at      int64
 }
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
@@ -278,11 +285,10 @@ func (m *historyMend) loose(id string) string { return m.path("objects", id[:2],
 
 // tornAside moves the loose objects whose bytes aren't their name's to
 // .git/zonewiki-torn, and gives their ids: left in place, the same text
-// saved again would be taken for them. Counts the whole commits' parents
-// (children). An error, and none moved, where a folder or file can't be
-// read.
+// saved again would be taken for them. Keeps what the whole commits say
+// (commits). An error, and none moved, where a folder or file can't be read.
 func (m *historyMend) tornAside() (torn []string, err error) {
-	m.children, m.commits = map[string][]string{}, map[string]int64{}
+	m.commits = map[string]commit{}
 	err = filepath.WalkDir(m.path("objects"), func(file string, f fs.DirEntry, err error) error {
 		if err = cmp.Or(err, m.ctx.Err()); err != nil {
 			return err
@@ -295,14 +301,11 @@ func (m *historyMend) tornAside() (torn []string, err error) {
 		if err != nil {
 			return err
 		}
-		parents, at, whole := readObject(id, b)
+		c, whole := readObject(id, b)
 		if !whole {
 			torn = append(torn, id)
-		} else if at != 0 {
-			m.commits[id] = at
-		}
-		for _, p := range parents {
-			m.children[p] = append(m.children[p], id)
+		} else if c.at != 0 || len(c.parents) > 0 {
+			m.commits[id] = c
 		}
 		return nil
 	})
@@ -323,12 +326,12 @@ func (m *historyMend) tornAside() (torn []string, err error) {
 	return torn, m.stop("aside")
 }
 
-// readObject: whether b is the loose object id, and a commit's parents and
-// time (commitHeader).
-func readObject(id string, b []byte) (parents []string, at int64, whole bool) {
+// readObject: whether b is the loose object id, and what a commit's header
+// says.
+func readObject(id string, b []byte) (c commit, whole bool) {
 	z, err := zlib.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return nil, 0, false
+		return c, false
 	}
 	h := hash.Hash(sha1.New())
 	if len(id) == 2*sha256.Size {
@@ -336,33 +339,31 @@ func readObject(id string, b []byte) (parents []string, at int64, whole bool) {
 	}
 	text := bufio.NewReader(io.TeeReader(z, h))
 	kind, err := text.ReadString(0)
-	var commit []byte
+	var body []byte
 	if err == nil && strings.HasPrefix(kind, "commit ") {
-		commit, err = io.ReadAll(text)
+		body, err = io.ReadAll(text)
 	} else if err == nil {
 		_, err = io.Copy(io.Discard, text)
 	}
 	if err != nil || hex.EncodeToString(h.Sum(nil)) != id {
-		return nil, 0, false
+		return c, false
 	}
-	parents, at = commitHeader(string(commit))
-	return parents, at, true
+	return commitHeader(string(body)), true
 }
 
 var committerRe = regexp.MustCompile(`^committer .* (\d+) [+-]\d+$`)
 
-// commitHeader: a commit's parents and its committer's time, 0 where it
-// has none that can be read.
-func commitHeader(commit string) (parents []string, at int64) {
-	head, _, _ := strings.Cut(commit, "\n\n")
+// commitHeader: what a commit's text says in its header.
+func commitHeader(text string) (c commit) {
+	head, _, _ := strings.Cut(text, "\n\n")
 	for line := range strings.SplitSeq(head, "\n") {
 		if p, ok := strings.CutPrefix(line, "parent "); ok {
-			parents = append(parents, p)
-		} else if c := committerRe.FindStringSubmatch(line); c != nil {
-			at, _ = strconv.ParseInt(c[1], 10, 64)
+			c.parents = append(c.parents, p)
+		} else if by := committerRe.FindStringSubmatch(line); by != nil {
+			c.at, _ = strconv.ParseInt(by[1], 10, 64)
 		}
 	}
-	return parents, at
+	return c
 }
 
 // missingRe: an object missing for what was checked, or for the index's cache-tree.
@@ -555,11 +556,11 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 	m.loss = true
 	if !slices.Contains(lost, x) {
 		read := m.ask("cat-file", "-p", x)
-		parents, at := commitHeader(read.Stdout)
-		if read.Code != 0 || at == 0 || len(parents) == 0 {
+		c := commitHeader(read.Stdout)
+		if read.Code != 0 || c.at == 0 || len(c.parents) == 0 {
 			return "", 0, fmt.Errorf("the commit %s has no parent, or can't be read: %s", x, strings.TrimSpace(read.Stderr))
 		}
-		return parents[0], at, nil
+		return c.parents[0], c.at, nil
 	}
 	for _, l := range slices.Backward(m.landings) {
 		if l.Made == x {
@@ -608,56 +609,79 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	return to, m.othersWork(last)
 }
 
-// logLineRe: a whole line of a branch's log, also behind the zeros or the
-// part of a line that an earlier cut left. logSetRe: an id it was set to in
-// such a line, which may hold that part's too.
-var (
-	logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} [0-9a-f]{40,64} .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
-	logSetRe  = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) `)
-)
-
 // othersWork: an error where something shows a commit beside or after the
 // landing last's own: a whole loose one on its Head or on its own, or
-// anywhere else but no older than last (on a lost one, say), or the branch's
-// log. Its own is Made, or where how it ended isn't known the one on Head.
+// anywhere else, not known and no older than last (on a lost one, say), or
+// the branch's log. Its own is Made, or where how it ended isn't known the
+// one on Head. One without a parent, newer than the torn file, was never the
+// branch's: git can't write over that, so each save tried there begins anew.
 func (m *historyMend) othersWork(last SavedLanding) error {
 	own := last.Made
-	if on := m.children[last.Head]; !last.Closed && len(on) == 1 {
-		own = on[0]
-	}
-	for _, id := range slices.Concat(m.children[last.Head], m.children[own]) {
-		if id != own {
-			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
+	if !last.Closed {
+		on := maps.Clone(m.commits)
+		maps.DeleteFunc(on, func(_ string, c commit) bool { return !slices.Contains(c.parents, last.Head) })
+		if len(on) == 1 {
+			own = slices.Collect(maps.Keys(on))[0]
 		}
 	}
-	for id, at := range m.commits {
-		if at >= last.At && id != own && !slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == id }) {
+	known := m.known()
+	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
+		c := m.commits[id]
+		switch {
+		case id == own:
+		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, own):
+			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
+		case c.at < last.At || known[id]:
+		case len(c.parents) == 0 && m.torn && c.at > m.written.Unix():
+			m.begun = append(m.begun, id)
+		default:
 			return fmt.Errorf("someone else's commit %s is newer than the last save", id)
 		}
 	}
 	return m.othersInLog(last)
 }
 
-// othersInLog: othersWork by the branch's log, each id its last line names.
-// One that only ends earlier lost its end in the cut.
+// known: the commits the note names, and what they stand on as far as whole
+// loose commits lead: the branch had them by the last landing.
+func (m *historyMend) known() map[string]bool {
+	known, next := map[string]bool{}, []string(nil)
+	for _, l := range m.landings {
+		next = append(next, l.Made, l.Head)
+	}
+	for len(next) > 0 {
+		id := next[0]
+		next = next[1:]
+		if !known[id] {
+			known[id] = true
+			next = append(next, m.commits[id].parents...)
+		}
+	}
+	return known
+}
+
+// othersInLog: othersWork by the branch's log, which ends at a commit the
+// note doesn't name, or goes on after last's. One that only ends earlier
+// lost its end in the cut: older than last, and naming neither its commit
+// nor the one it found.
 func (m *historyMend) othersInLog(last SavedLanding) error {
 	log, err := os.ReadFile(m.path("logs", m.ref))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	lines, end, made := logLineRe.FindAllString(string(log), -1), "", false
-	for i, line := range lines {
-		for _, set := range logSetRe.FindAllStringSubmatch(line, -1) {
-			end = set[1]
-			made = made || end == last.Made
-			known := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end == l.Made || end == l.Head })
-			if i == len(lines)-1 && !known {
-				return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end)
-			}
-		}
+	lines := logLines(string(log))
+	if len(lines) == 0 {
+		return nil
 	}
-	if made && end != last.Made {
-		return fmt.Errorf("the branch's log ends at %s, not at the last save's commit", end)
+	names := func(id string) bool {
+		return id != "" && slices.ContainsFunc(lines, func(l logLine) bool { return l.to == id || strings.HasSuffix(id, l.from) })
+	}
+	end := lines[len(lines)-1]
+	noted := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end.to == l.Made || end.to == l.Head })
+	switch {
+	case !noted && (end.at >= last.At || names(last.Head)):
+		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end.to)
+	case end.to != last.Made && names(last.Made):
+		return fmt.Errorf("the branch's log ends at %s, not at the last save's commit", end.to)
 	}
 	return nil
 }
@@ -689,6 +713,9 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	}
 	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were%s",
 		m.Dir, m.ref, was, to, m.gaveUp(given), said)
+	if len(m.begun) > 0 {
+		said += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
+	}
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
 		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
 		m.undone = true

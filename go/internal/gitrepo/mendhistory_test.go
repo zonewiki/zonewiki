@@ -663,10 +663,20 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		h.git("commit", "-q", "--amend", "-m", "own")
 		h.tear(h.now - 1)
 	}
+	dated := func(h *mendHist, by int64) { // a person's, lost, by a clock set by by
+		h.now += by
+		h.git("commit", "-q", "--allow-empty", "-m", "own")
+		h.now -= by
+		h.remove(h.object("HEAD"))
+		tear(h)
+	}
+	none := func(h *mendHist) { // a last landing without a commit, the branch's file from before it
+		h.landings = append(h.landings, SavedLanding{At: h.now + 5, Head: made(6), Closed: true})
+	}
 	for _, c := range []struct {
 		name string
 		do   func(h *mendHist)
-		back string // "": can't be told
+		back string // "": can't be told; "found", "made": the last landing's
 	}{
 		{"a commit, no log", func(h *mendHist) { own(h); noLog(h); tear(h) }, ""},
 		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, ""},
@@ -763,7 +773,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.tear(h.now - 2)
 		}, ""},
 		{"written before, none made, a commit there, no log", func(h *mendHist) {
-			h.landings = append(h.landings, SavedLanding{At: h.now + 5, Head: made(6), Closed: true})
+			none(h)
 			own(h)
 			noLog(h)
 			tear(h)
@@ -786,18 +796,95 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.remove(first)
 			noLog(h)
 		}, ""},
+		{"a commit in the last one's second, under it", func(h *mendHist) {
+			h.step = 0
+			own(h)
+			h.save(7)
+			h.empty("HEAD")
+			tear(h)
+		}, "found"},
+		{"the note's last line alone, the log without its end", func(h *mendHist) {
+			h.landings = h.landings[5:]
+			h.logCut(2)
+			tear(h)
+		}, made(6)},
+		{"a commit lost, in the log dated before", func(h *mendHist) { dated(h, -100) }, ""},
+		{"a commit lost, in the log dated before, its only line", func(h *mendHist) {
+			noLog(h)
+			dated(h, -100)
+		}, ""},
+		{"a commit lost, in the log dated before, the last save made none", func(h *mendHist) {
+			none(h)
+			dated(h, -100)
+		}, ""},
+		{"a reset to a commit no line names, the last save made none", func(h *mendHist) {
+			h.landings = h.landings[4:]
+			none(h)
+			h.git("reset", "-q", "--soft", made(2))
+			tear(h)
+		}, ""},
+		{"ids in a save's words", func(h *mendHist) {
+			h.save(7)
+			h.git("commit", "-q", "--amend", "-m", "compare "+strings.Repeat("a", 40)+" "+strings.Repeat("b", 40)+" x")
+			h.remove(h.object(h.last().Made))
+			h.last().Made = h.git("rev-parse", "HEAD")
+			tear(h)
+		}, "made"},
+		{"a history made one commit, the log without its end", func(h *mendHist) {
+			h.now++
+			h.git("reset", "-q", "--soft", h.git("commit-tree", "HEAD^{tree}", "-m", "all"))
+			h.logCut(1)
+			tear(h)
+		}, ""},
 		// The landing's own commit in the log can't be told from a person's.
 		{"not closed, its commit in the log", func(h *mendHist) { h.open(); h.emptySince(1) }, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := whole.copied(t)
 			c.do(h)
-			if c.back != "" {
+			switch c.back {
+			case "":
+				h.cantTell()
+			case "found":
+				h.back(h.last().Head)
+			case "made":
+				h.back(h.last().Made)
+			default:
 				h.back(c.back)
-				return
 			}
-			h.cantTell()
 		})
+	}
+}
+
+// What a save tried on the torn branch left, a commit without a parent,
+// doesn't keep the branch from being put back, and is named.
+func TestMendHistoryLeavesOutWhatBeganAnew(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	tree := h.git("rev-parse", "HEAD^{tree}")
+	h.tear(h.now)
+	h.now += 3600
+	id := h.git("commit-tree", tree, "-m", "save 7")
+	state, said := h.mend()
+	if _, at := HeadID(h.path("")); state != HistoryBack || at != h.last().Made || !strings.Contains(said, id) {
+		t.Errorf("state %d, at %s: %s", state, at, said)
+	}
+}
+
+// Each start says the same of a history that can't be told, and leaves its log.
+func TestMendHistorySaysTheSameAgain(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	for range 4 {
+		h.person("commit", "-q", "--allow-empty", "-m", "own")
+	}
+	h.remove(h.object("HEAD~3"))
+	h.logCut(4)
+	h.tear(h.now)
+	log, said := string(mendIndexRead(t, h.log())), h.cantTell("is newer")
+	for range 5 {
+		h.cantTell(said)
+	}
+	if string(mendIndexRead(t, h.log())) != log {
+		t.Error("the log was changed")
 	}
 }
 
