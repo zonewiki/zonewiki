@@ -1292,6 +1292,23 @@ def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
     assert visual_links_text(page) == "# Notes\n\nSome words here.garden-plan\n"
 
 
+def test_visual_link_dialog_goes_on_to_the_label_with_tab(page, wiki):
+    # Past a list long enough to scroll, picking nothing from it.
+    for i in range(8):
+        wiki.write(f"main/idea-{i}", f"# Idea {i}\n")
+    visual_links_open(page, wiki)
+    page.keyboard.press("Control+k")
+    dialog = page.get_by_role("dialog", name="Link")
+    field = dialog.get_by_role("combobox", name="Page or web address")
+    expect(field).to_have_attribute("aria-expanded", "false")
+    field.press_sequentially("idea")
+    expect(dialog.get_by_role("option")).to_have_count(8)
+    expect(field).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Tab")
+    expect(field).to_have_value("idea")
+    expect(dialog.get_by_label("Label (optional)")).to_be_focused()
+
+
 def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page, wiki):
     """Sharing mode: as completion, no page list for one letter."""
     page.goto("/page/main/index")
@@ -1802,7 +1819,10 @@ def test_the_toolbars_buttons_follow_the_selection(page, wiki):
     bar, box = visual_toolbar_open(page, wiki)
     bold = bar.get_by_role("button", name="Bold (Ctrl+B)")
     bullets = bar.get_by_role("button", name="Bulleted list")
-    expect(bold.locator("svg path")).to_have_count(2)
+    # Each drawing is the formatting bar's for its construct, but of what that bar hasn't.
+    assert page.evaluate("""() => [...document.querySelectorAll('.zv-toolbar button:has(svg)')].filter(b => b.querySelector('svg').outerHTML
+        !== document.querySelector(`#format-bar [title^="${b.title}"] svg`)?.outerHTML).map(b => b.title)""") == [
+        "More formatting", "Undo (Ctrl+Z)", "Redo (Ctrl+Shift+Z)"]
     box.locator("strong").click()
     expect(bold).to_have_attribute("aria-pressed", "true")
     expect(bar.get_by_role("button", name="Italic (Ctrl+I)")).to_have_attribute("aria-pressed", "false")

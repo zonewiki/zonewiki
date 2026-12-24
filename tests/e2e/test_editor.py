@@ -1007,6 +1007,9 @@ def test_completion_leaves_a_compositions_keys_alone(page, wiki):
     editor.expect_text("x\n[[idea")
     cdp.send("Input.insertText", {"text": "[[ideas"})
     expect(items).to_have_count(1)
+    # Safari's Enter that ends one comes after it, told by its keyCode alone.
+    editor.locator.dispatch_event("keydown", {"key": "Enter", "keyCode": 229, "bubbles": True, "cancelable": True})
+    editor.expect_text("x\n[[ideas")
     page.keyboard.press("Enter")
     editor.expect_text("x\n[[ideas]]")
 

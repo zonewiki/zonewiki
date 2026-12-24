@@ -325,6 +325,7 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
   el.id = id;
   el.setAttribute('role', 'listbox');
   el.setAttribute('aria-label', label);
+  el.tabIndex = -1;   // a box that scrolls is a Tab stop otherwise
   if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
   // moved: the selection was moved by the arrows, so it is kept while
   // listed; else each update selects the first match (a narrower query's).
@@ -381,9 +382,10 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
 
   // A keydown while it is open: the arrows move, Enter picks (Tab too, but
   // in place, where it goes on to the next field), Esc closes it and no
-  // more. Whether the key was the list's; an input method's never is.
+  // more. Whether the key was the list's; an input method's never is (229:
+  // Safari's Enter that ends a composition, sent after it).
   function key(e) {
-    if (!el.isConnected || e.isComposing) return false;
+    if (!el.isConnected || e.isComposing || e.keyCode === 229) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       moved = true;
       select((index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
