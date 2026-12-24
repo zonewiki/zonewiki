@@ -140,6 +140,9 @@
 <div class="users-done" role="status">
   <p>{{if eq $.LinkKind "reset"}}A link for {{$.LinkUser}} to set a new password, for 24 hours{{else}}An invite for {{$.LinkUser}}, for 7 days{{end}}. Copy it and send it to them: it is shown only now, and works once.</p>
   <div class="copy-line"><code class="users-link">{{.}}</code><button type="button" class="btn btn-sm copy-btn" hidden>Copy</button></div>
+  {{- if $.LinkHere}}
+  <p class="users-help">This link works on this computer only. For someone on another, <a href="/help/self-hosting#reaching-it-from-other-devices">open Zonewiki to other devices</a> first, then make the link at the address they use.</p>
+  {{- end}}
 </div>
 {{- end}}
 {{- if .Signup}}

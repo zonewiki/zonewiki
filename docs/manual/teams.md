@@ -440,6 +440,8 @@ There is no field for typing someone else's password: you never know it.
 
 On the Admin page's **Users** tab, click **Invite user**, type a user name, pick a role, and click **Make an invite link**.
 Copy the link and send it any way you like: Zonewiki doesn't mail it, and shows it only once.
+A link made while you have Zonewiki open at `localhost` works on that computer only, and a line beside it says so.
+To send one to someone else, [open Zonewiki to other devices](self-hosting.md#reaching-it-from-other-devices) first, then make it at the address they use.
 
 The link works once, within 7 days.
 It opens a page that greets them by name and asks for a password twice; **Join** makes the account and signs them in.
@@ -467,6 +469,7 @@ To turn someone down, remove them.
 ### Reset links
 
 Click **Reset password** under a user's **Manage…**, **Copy** the link and send it to them; it works once, within 24 hours.
+As with an invite, a link made at `localhost` works on that computer only ([Invite links](#invite-links)).
 Setting a new password with it signs them out everywhere and ends their assistants' connections.
 If their password changes in the meantime, the link stops working.
 Where the wiki sends mail, users with a confirmed address can get a link themselves (**Forgot your password?**); a mailed link replaces one you made.

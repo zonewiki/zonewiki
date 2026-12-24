@@ -137,6 +137,7 @@ type usersView struct {
 	RowOpen          bool // a user's row says why instead (openRow)
 	// A link just made, shown once: its address, for whom, which kind.
 	Link, LinkUser, LinkKind string
+	LinkHere                 bool // it leads to this computer alone (thisComputerOnly)
 }
 
 // userRow: a user as the Users tab lists them.

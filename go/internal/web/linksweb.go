@@ -8,6 +8,8 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -80,7 +82,21 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 		return
 	}
 	v.Link, v.LinkUser, v.LinkKind = spaces.LinkURL(siteURL(sv.wk.Store.Settings().BaseURL, r, ""), token), name, kind
+	v.LinkHere = thisComputerOnly(v.Link)
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
+}
+
+// thisComputerOnly: the address link leads to the computer it is opened
+// on, whichever that is (localhost, a loopback address), so it is no use
+// on another.
+func thisComputerOnly(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || err == nil && ip.Unmap().IsLoopback()
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.

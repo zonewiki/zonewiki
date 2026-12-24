@@ -862,6 +862,7 @@ It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), whi
 The top row is every view's: `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
 **Invite user**, at the heading's right end, opens the form that makes an invite link (`.settings-new`, `#new`: New … there); an invite refused brings the page back with the form open, why above it, and the name and role as they were sent.
 A link just made stands above the list, a line to copy.
+Where its host is `localhost` or a loopback address (`thisComputerOnly`), an invite's or a reset's, a line under it says that it works on this computer only, with a link to the manual's page on opening Zonewiki to other devices.
 Where sign-up is on, a line says who can sign up, and as what.
 Then the list, a row a user (`.users-list`, the rows of Spaces): their name and "(you)", their role, their groups.
 A row says besides only what is out of the ordinary: **Disabled**, **Waiting for approval** or **shared** as a badge ("Active" isn't said, as most users are),
