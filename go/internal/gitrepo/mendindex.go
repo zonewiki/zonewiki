@@ -92,11 +92,18 @@ func renameFree(from, to string) (name string, err error) {
 	}
 }
 
-// noObjectID: indexDamage's word for an index cut short where it ends in
-// zeros. Only one that holds no file times does, as the mending builds it;
-// it lists what was only staged just where that was after the mending and
-// before the next save.
-const noObjectID = "damaged: a file without an object id"
+// ownSum: the length of the checksum of its own that b, an index of git's,
+// ends in; 0 where it doesn't.
+func ownSum(b []byte) int {
+	for _, h := range []hash.Hash{sha1.New(), sha256.New()} {
+		end := max(len(b)-h.Size(), 0)
+		h.Write(b[:end])
+		if bytes.Equal(b[end:], h.Sum(nil)) {
+			return h.Size()
+		}
+	}
+	return 0
+}
 
 // indexDamage: git's words for why it can't read its index, whose bytes
 // are b; "" where it can. Where git fails without saying that (a timeout,
@@ -110,16 +117,12 @@ const noObjectID = "damaged: a file without an object id"
 // mending built, which holds no file times, can end in zeros too where it
 // is cut short, and git then reads files without an object id out of it.
 func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) (damage, left string) {
+	if ownSum(b) > 0 {
+		return "", ""
+	}
 	ask := []string{"fsck", "--cache", "--connectivity-only", "--no-dangling", "--no-reflogs", "--no-progress", "HEAD^{tree}"}
-	for _, h := range []hash.Hash{sha1.New(), sha256.New()} {
-		end := max(len(b)-h.Size(), 0)
-		h.Write(b[:end])
-		if bytes.Equal(b[end:], h.Sum(nil)) {
-			return "", ""
-		}
-		if bytes.Equal(b[end:], make([]byte, h.Size())) {
-			ask = []string{"ls-files", "-s"}
-		}
+	if bytes.HasSuffix(b, make([]byte, sha1.Size)) {
+		ask = []string{"ls-files", "-s"}
 	}
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}, ask...)
 	for _, words := range []string{"index file corrupt", "index file smaller than expected"} {
@@ -130,7 +133,7 @@ func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) 
 	if res.Code == 0 {
 		for line := range strings.Lines(res.Stdout) { // of ls-files alone: "mode id stage\tpath"
 			if f := strings.Fields(line); len(f) > 1 && strings.Trim(f[1], "0") == "" {
-				return noObjectID, ""
+				return "damaged: a file without an object id", ""
 			}
 		}
 		return "", ""

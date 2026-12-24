@@ -25,6 +25,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,25 +49,16 @@ type SavedLanding struct {
 type HistoryState int
 
 const (
-	// HistoryWhole: nothing to do.
-	HistoryWhole HistoryState = iota
-	// HistoryMended: the branch is as it was; torn objects it doesn't need
-	// were set aside, or an index naming a lost one was built anew.
-	HistoryMended
-	// HistoryBack: the branch was taken back to its newest whole commit.
-	HistoryBack
-	// HistoryCantTell: the history isn't whole, or that can't be told, and
-	// the branch, the packs and the index are as they were.
-	HistoryCantTell
+	HistoryWhole    HistoryState = iota // nothing to do
+	HistoryMended                       // the branch is as it was; torn objects it doesn't need set aside, or an index naming a lost one built anew
+	HistoryBack                         // the branch taken back to its newest whole commit
+	HistoryCantTell                     // not whole, or that can't be told: the branch, the packs and the index are as they were
 )
 
 const (
-	tornFolder = "zonewiki-torn" // in .git: the torn objects set aside
-	// landingTakes: the branch's file is taken for a landing's own up to so
-	// many seconds after its line.
-	landingTakes = 60
-	// lostSpan: the commits a cut takes lie no further apart (seconds).
-	lostSpan = 10 * 60
+	tornFolder   = "zonewiki-torn" // in .git: the torn objects set aside
+	landingTakes = 60              // seconds after a landing's line in which the branch's file is taken for its own
+	lostSpan     = 10 * 60         // seconds between the commits a cut takes, at most
 )
 
 // historyMend: one run of MendHistory. The branch's part is readBranch's.
@@ -113,10 +105,9 @@ func (m *historyMend) cantTell(err error) string {
 	if m.loss {
 		risk = ": saves there may not be committed"
 	}
-	if _, id := HeadID(m.path()); m.ref != "" && id == "" { // git can't write over a torn one
-		if _, err := os.Lstat(m.path(m.ref)); err == nil {
-			move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
-		}
+	_, id := HeadID(m.path())
+	if _, gone := os.Lstat(m.path(m.ref)); gone == nil && id == "" && m.ref != "" { // git can't write over a torn one
+		move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
 	}
 	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; "+
 		"where git fsck shows that the newest commits are lost, this goes back to a whole one: stop Zonewiki and any git there, then %sgit -C %s update-ref %s COMMIT",
@@ -136,10 +127,7 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	if err := m.plainLayout(); err != nil {
 		return 0, "", err
 	}
-	torn, err := m.readLoose()
-	if err == nil {
-		err = m.setAside(torn)
-	}
+	torn, err := m.tornAside()
 	if err != nil {
 		return 0, "", err
 	}
@@ -180,7 +168,7 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 		state = HistoryMended
 		said = append(said, fmt.Sprintf("set %d torn objects of %s aside in %s: its last commit doesn't need them", len(torn), m.Dir, m.path(tornFolder)))
 	}
-	lost, err := m.lost(missingIn(m.check("--cache", "HEAD")))
+	lost, err := m.lost(m.check("--cache", "HEAD"))
 	if err != nil {
 		return 0, "", err
 	}
@@ -189,7 +177,7 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, "", err
 	}
-	if slices.ContainsFunc(lost, func(id string) bool { return bytes.Contains(b, rawID(id)) }) {
+	if slices.ContainsFunc(lost, func(id string) bool { return holds(b, id) }) {
 		state = HistoryMended
 		said = append(said, m.buildIndex(m.ctx, m.timeout, index, "naming a file whose text is lost"))
 	}
@@ -215,21 +203,6 @@ func (m *historyMend) check(heads ...string) Result {
 	return res
 }
 
-// missingRe: an object missing for what was checked, or a folder's for the
-// index (its cache-tree).
-var missingRe = regexp.MustCompile(`(?m)^(?:missing \S+ ([0-9a-f]+)$|error: ([0-9a-f]+): invalid sha1 pointer in cache-tree)`)
-
-// missingIn: the ids a check calls missing: git's word alone, for lost to
-// look at.
-func missingIn(checked Result) (ids []string) {
-	for _, m := range missingRe.FindAllStringSubmatch(checked.Stdout+"\n"+checked.Stderr, -1) {
-		if id := m[1] + m[2]; fullIDRe.MatchString(id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
 // plainLayout: an error unless the repository keeps all it has in its own
 // .git, on a branch, in files Go reads, and no lock is there: a git may be
 // writing. Sets ref.
@@ -253,47 +226,52 @@ func (m *historyMend) plainLayout() error {
 	return nil
 }
 
-var looseFolderRe = regexp.MustCompile(`^[0-9a-f]{2}$`)
+// loose: where the loose object id is.
+func (m *historyMend) loose(id string) string { return m.path("objects", id[:2], id[2:]) }
 
-// readLoose: the ids of the loose objects whose bytes aren't their name's.
-// Counts the whole commits' parents (children). An error where a folder or
-// file can't be read.
-func (m *historyMend) readLoose() (torn []string, err error) {
+// tornAside moves the loose objects whose bytes aren't their name's to
+// .git/zonewiki-torn, and gives their ids: left in place, the same text
+// saved again would be taken for them. Counts the whole commits' parents
+// (children). An error, and none moved, where a folder or file can't be
+// read.
+func (m *historyMend) tornAside() (torn []string, err error) {
 	m.children = map[string][]string{}
-	folders, err := os.ReadDir(m.path("objects"))
-	if err != nil {
+	err = filepath.WalkDir(m.path("objects"), func(file string, f fs.DirEntry, err error) error {
+		if err = cmp.Or(err, m.ctx.Err()); err != nil {
+			return err
+		}
+		id := filepath.Base(filepath.Dir(file)) + f.Name()
+		if f.IsDir() || !fullIDRe.MatchString(id) { // a pack, git's temp file
+			return nil
+		}
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		parents, whole := readObject(id, b)
+		if !whole {
+			torn = append(torn, id)
+		}
+		for _, p := range parents {
+			m.children[p] = append(m.children[p], id)
+		}
+		return nil
+	})
+	if err != nil || len(torn) == 0 {
 		return nil, err
 	}
-	for _, folder := range folders {
-		if !looseFolderRe.MatchString(folder.Name()) {
-			continue
-		}
-		files, err := os.ReadDir(m.path("objects", folder.Name()))
-		if err != nil {
+	if err := os.Mkdir(m.path(tornFolder), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	for _, id := range torn {
+		if _, err := renameFree(m.loose(id), m.path(tornFolder, id)); err != nil {
 			return nil, err
 		}
-		for _, file := range files {
-			id := folder.Name() + file.Name()
-			if !fullIDRe.MatchString(id) {
-				continue // git's temp file
-			}
-			if err := m.ctx.Err(); err != nil {
-				return nil, err
-			}
-			b, err := os.ReadFile(m.path("objects", folder.Name(), file.Name()))
-			if err != nil {
-				return nil, err
-			}
-			parents, whole := readObject(id, b)
-			if !whole {
-				torn = append(torn, id)
-			}
-			for _, p := range parents {
-				m.children[p] = append(m.children[p], id)
-			}
+		if err := m.stop("moved"); err != nil {
+			return nil, err
 		}
 	}
-	return torn, nil
+	return torn, m.stop("aside")
 }
 
 // readObject: whether b is the loose object id, and a commit's parents.
@@ -327,8 +305,7 @@ var committerRe = regexp.MustCompile(`^committer .* (\d+) [+-]\d+$`)
 // has none that can be read.
 func commitHeader(commit string) (parents []string, at int64) {
 	head, _, _ := strings.Cut(commit, "\n\n")
-	for line := range strings.Lines(head) {
-		line = strings.TrimSuffix(line, "\n")
+	for line := range strings.SplitSeq(head, "\n") {
 		if p, ok := strings.CutPrefix(line, "parent "); ok {
 			parents = append(parents, p)
 		} else if c := committerRe.FindStringSubmatch(line); c != nil {
@@ -338,90 +315,69 @@ func commitHeader(commit string) (parents []string, at int64) {
 	return parents, at
 }
 
-// setAside moves the torn loose objects to .git/zonewiki-torn: left in
-// place, the same text saved again would be taken for them. Never over one
-// set aside before.
-func (m *historyMend) setAside(torn []string) error {
-	if len(torn) == 0 {
-		return nil
-	}
-	if err := os.Mkdir(m.path(tornFolder), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	for _, id := range torn {
-		if _, err := renameFree(m.path("objects", id[:2], id[2:]), m.path(tornFolder, id)); err != nil {
-			return err
-		}
-		if err := m.stop("moved"); err != nil {
-			return err
+// missingRe: an object missing for what was checked, or for the index's cache-tree.
+var missingRe = regexp.MustCompile(`(?m)^(?:missing \S+ |error: )([0-9a-f]+)(?:$|: invalid sha1 pointer in cache-tree)`)
+
+// lost: those of ids, and of the ones a check calls missing, that are in no
+// loose file and in no pack's index; an error where one of these can't be
+// read or isn't whole.
+func (m *historyMend) lost(checked Result, ids ...string) (lost []string, err error) {
+	for _, missing := range missingRe.FindAllStringSubmatch(checked.Stdout+"\n"+checked.Stderr, -1) {
+		if fullIDRe.MatchString(missing[1]) {
+			ids = append(ids, missing[1])
 		}
 	}
-	return m.stop("aside")
-}
-
-// rawID: an id as an index holds it.
-func rawID(id string) []byte {
-	raw, _ := hex.DecodeString(id) // fullIDRe's
-	return raw
-}
-
-// lost: those of ids that are in no loose file and in no pack's index; an
-// error where one of these can't be read or isn't whole.
-func (m *historyMend) lost(ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	var left []string
 	for _, id := range ids {
-		switch _, err := os.Lstat(m.path("objects", id[:2], id[2:])); {
-		case errors.Is(err, fs.ErrNotExist):
-			left = append(left, id)
-		case err != nil:
+		if _, err := os.Lstat(m.loose(id)); errors.Is(err, fs.ErrNotExist) {
+			lost = append(lost, id)
+		} else if err != nil {
 			return nil, err
 		}
+	}
+	if len(lost) == 0 {
+		return nil, nil
 	}
 	indexes, err := m.packIndexes()
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(left, func(id string) bool {
-		// By chance too, across two ids: then it isn't called lost.
-		return slices.ContainsFunc(indexes, func(index []byte) bool { return bytes.Contains(index, rawID(id)) })
+	return slices.DeleteFunc(lost, func(id string) bool {
+		return slices.ContainsFunc(slices.Collect(maps.Values(indexes)), func(index []byte) bool { return holds(index, id) })
 	}), nil
 }
 
-// packIndexes: the bytes of every pack's index; an error where one of them
-// or its pack is gone, can't be read or isn't whole.
-func (m *historyMend) packIndexes() ([][]byte, error) {
+// holds: whether an index names id. By chance too, across two ids: a lost
+// object in no pack then isn't called lost.
+func holds(index []byte, id string) bool {
+	raw, err := hex.DecodeString(id)
+	return err == nil && bytes.Contains(index, raw)
+}
+
+// packIndexes: the bytes of each pack's index, by the pack's name; an error
+// where one of them or its pack is gone, can't be read or isn't whole.
+func (m *historyMend) packIndexes() (map[string][]byte, error) {
 	files, err := os.ReadDir(m.packDir())
 	if err != nil {
 		return nil, err
 	}
-	has := map[string]int{} // a pack's name without its ending -> 1 its .pack, 2 its .idx, 3 both
+	indexes := map[string][]byte{}
 	for _, f := range files {
-		stem, ext := strings.TrimSuffix(f.Name(), filepath.Ext(f.Name())), filepath.Ext(f.Name())
-		switch ext {
-		case ".pack":
-			has[stem]++
-		case ".idx":
-			has[stem] += 2
-		case ".promisor":
+		ext := filepath.Ext(f.Name())
+		stem := strings.TrimSuffix(f.Name(), ext)
+		switch {
+		case ext == ".promisor":
 			return nil, errors.New("a pack of a partial clone")
-		}
-	}
-	indexes := make([][]byte, 0, len(has))
-	for stem, files := range has {
-		if files == 1 && strings.HasPrefix(stem, ".tmp-") {
-			continue // a repack's that was cut off: it took nothing away yet
-		}
-		if files != 3 {
-			return nil, fmt.Errorf("the pack %s lacks its index, or an index its pack", stem)
+		case ext != ".pack" && ext != ".idx" || indexes[stem] != nil:
+			continue
 		}
 		index, err := wholePackIndex(filepath.Join(m.packDir(), stem))
+		if ext == ".pack" && strings.HasPrefix(stem, ".tmp-") && errors.Is(err, fs.ErrNotExist) {
+			continue // a repack's that was cut off: it took nothing away yet
+		}
 		if err != nil {
 			return nil, err
 		}
-		indexes = append(indexes, index)
+		indexes[stem] = index
 	}
 	return indexes, nil
 }
@@ -439,28 +395,14 @@ func wholePackIndex(stem string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = pack.Close() }() // read only
-	st, err := pack.Stat()
-	if err != nil {
-		return nil, err
+	end := make([]byte, ownSum(index))
+	if _, err = pack.Seek(-int64(len(end)), io.SeekEnd); err == nil {
+		_, err = io.ReadFull(pack, end)
 	}
-	for _, h := range []hash.Hash{sha1.New(), sha256.New()} {
-		n := h.Size()
-		if len(index) < 2*n || st.Size() < int64(n) {
-			continue
-		}
-		h.Write(index[:len(index)-n])
-		if !bytes.Equal(h.Sum(nil), index[len(index)-n:]) {
-			continue
-		}
-		end := make([]byte, n)
-		if _, err := pack.ReadAt(end, st.Size()-int64(n)); err != nil {
-			return nil, err
-		}
-		if bytes.Equal(end, index[len(index)-2*n:len(index)-n]) {
-			return index, nil
-		}
+	if err != nil || len(end) == 0 || !bytes.HasSuffix(index[:len(index)-len(end)], end) {
+		return nil, fmt.Errorf("the pack %s or its index isn't whole (%v)", stem, err)
 	}
-	return nil, fmt.Errorf("the pack %s or its index isn't whole", stem)
+	return index, nil
 }
 
 // newBranch: whether the branch has no commit yet: no file, no log, and
@@ -493,25 +435,22 @@ func (m *historyMend) last() SavedLanding { return m.landings[len(m.landings)-1]
 func (m *historyMend) readBranch() error {
 	m.id, m.torn, m.written = "", false, time.Time{}
 	file := m.path(m.ref)
-	st, err := os.Lstat(file)
-	switch {
-	case err == nil && !st.Mode().IsRegular():
-		return fmt.Errorf("%s is no file", file)
-	case err == nil:
+	if st, err := os.Lstat(file); err == nil {
+		if !st.Mode().IsRegular() {
+			return fmt.Errorf("%s is no file", file)
+		}
 		m.written = st.ModTime()
-	case !errors.Is(err, fs.ErrNotExist):
-		return err
 	}
 	if _, m.id = HeadID(m.path()); m.id != "" {
 		return nil
 	}
 	m.loss = true
 	b, err := os.ReadFile(file)
+	if err == nil && len(bytes.Trim(b, "\x00")) > 0 {
+		err = fmt.Errorf("%s holds no commit's id", file)
+	}
 	if err != nil {
 		return fmt.Errorf("the branch can't be read: %w", err)
-	}
-	if len(bytes.Trim(b, "\x00")) > 0 {
-		return fmt.Errorf("%s holds no commit's id", file)
 	}
 	m.torn = true
 	return nil
@@ -556,7 +495,7 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 // and x's time. Only where Go finds that x, or an object git misses for
 // it, is lost.
 func (m *historyMend) before(x string, checked Result) (to string, at int64, err error) {
-	lost, err := m.lost(append(missingIn(checked), x))
+	lost, err := m.lost(checked, x)
 	if err != nil {
 		return "", 0, err
 	}
@@ -580,7 +519,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 			return l.Head, l.At, nil
 		}
 	}
-	if n := len(m.landings); n > 0 && x == m.id && !m.landings[n-1].Closed && m.landings[n-1].Head != x {
+	if len(m.landings) > 0 && x == m.id && !m.last().Closed && m.last().Head != x {
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
@@ -589,44 +528,38 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 
 // lastLanding: where the last landing says the branch was, whose file is
 // torn or names a lost commit no line of the note does. The file's time
-// tells which:
-//   - a torn one written before the landing held what that found, its Head,
-//     however it ended: what was written since never reached the disk.
-//     (Head is Made's parent: a person's commit made in between, then,
-//     which is newer than what the file held, and no step too far back.)
-//   - up to a minute after: the commit it made, or Head where that isn't
-//     known;
-//   - else, or once a landing made none, someone else wrote it: an error.
-//
-// An error too where HEAD may name another branch since (switched), or
-// something shows someone else's commit (othersWork).
+// tells which. A torn one from before the landing held what that found, its
+// Head, however it ended (or a person's commit made in between: newer, so
+// no step too far back). Up to a minute after, it held the commit made, or
+// Head where that isn't known. Any other is someone else's: an error, as
+// where the branch may be another one or shows someone else's commit.
 func (m *historyMend) lastLanding() (to string, err error) {
 	if len(m.landings) == 0 {
 		return "", errors.New("the branch's last commit is lost, and there is no saved note")
 	}
 	last, written := m.last(), m.written.Unix()
+	before := m.torn && written < last.At
+	to = cmp.Or(last.Made, last.Head)
+	if before {
+		to = last.Head
+	}
 	switch {
 	case m.written.IsZero():
 		return "", errors.New("the branch has no file of its own, so when it was written isn't known")
-	case written < last.At && m.torn:
-		to = last.Head
-	case written < last.At || written > last.At+landingTakes:
-		return "", errors.New("the branch wasn't written by the last save")
-	case last.Closed && last.Made == "":
-		return "", errors.New("the branch was written after the last save, which made no commit")
-	default:
-		to = cmp.Or(last.Made, last.Head)
-	}
-	if m.switched() {
+	case m.switched():
 		return "", errors.New("HEAD was written since the last save, so the branch may be another")
-	}
-	if to == "" {
+	case !before && (written < last.At || written > last.At+landingTakes):
+		return "", errors.New("the branch wasn't written by the last save")
+	case !before && last.Closed && last.Made == "":
+		return "", errors.New("the branch was written after the last save, which made no commit")
+	case to == "":
 		return "", errors.New("the last save doesn't say where the branch was")
 	}
 	return to, m.othersWork(last)
 }
 
-var logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(\t.*)?\n$`)
+// logLineRe: a whole line of a branch's log, and the id it was set to.
+var logLineRe = regexp.MustCompile(`(?m)^[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
 
 // othersWork: an error where something shows a commit beside or after the
 // landing last's own: a whole loose one on its Head or on its own, or the
@@ -642,37 +575,29 @@ func (m *historyMend) othersWork(last SavedLanding) error {
 			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
 		}
 	}
-	end, after, err := m.logEnd(last.Made)
-	if err != nil {
+	log, err := os.ReadFile(m.path("logs", m.ref))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	var ids []string
+	for _, line := range logLineRe.FindAllStringSubmatch(string(log), -1) {
+		ids = append(ids, line[1])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	end := ids[len(ids)-1]
 	known := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end == l.Made || end == l.Head })
-	if after || end != "" && !known {
+	if !known || end != last.Made && slices.Contains(ids, last.Made) {
 		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end)
 	}
 	return nil
 }
 
-// logEnd: the last id in the whole lines of the branch's log ("": none), and
-// whether it comes after a line that names made.
-func (m *historyMend) logEnd(made string) (end string, after bool, err error) {
-	b, err := os.ReadFile(m.path("logs", m.ref))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", false, err
-	}
-	for line := range strings.Lines(string(b)) {
-		if l := logLineRe.FindStringSubmatch(line); l != nil {
-			after = l[1] != made && (after || made != "" && end == made)
-			end = l[1]
-		}
-	}
-	return end, after, nil
-}
-
-// goBack puts the branch at to, the commits given given up, on disk before it returns: torn by a
-// second cut its file would have this run's time, which lastLanding
-// refuses. The commit-graph, which may name a lost commit, goes first, so
-// that a stop between them leaves none.
+// goBack puts the branch at to, giving the commits given up, on disk before
+// it returns: torn by a second cut its file would have this run's time,
+// which lastLanding refuses. The commit-graph, which may name a lost
+// commit, goes first, so that a stop between them leaves none.
 func (m *historyMend) goBack(to string, given []string) (said string, err error) {
 	if m.HasGraph() {
 		said = m.removeGraph()
@@ -680,24 +605,17 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	if err := m.stop("graph"); err != nil {
 		return "", err
 	}
-	file, was := m.path(m.ref), m.id
-	if m.torn {
-		// git can't write over a torn one.
-		was = "a torn file"
-		if err = m.readBranch(); err == nil && !m.torn {
-			err = errors.New("another git wrote the branch meanwhile")
+	file, was := m.path(m.ref), cmp.Or(m.id, "a torn file")
+	if !m.torn {
+		m.Sync = true
+		if res := m.ask("update-ref", "-m", "zonewiki: back to the newest whole commit", m.ref, to, m.id); res.Code != 0 {
+			return "", fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}
-		if err == nil {
-			err = atomicfile.WriteDurable(file, to+"\n", 0)
-		}
-	} else {
-		synced := *m
-		synced.Sync = true
-		if res := synced.ask("update-ref", "-m", "zonewiki: back to the newest whole commit", m.ref, to, m.id); res.Code != 0 {
-			err = fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
-		}
-	}
-	if err != nil {
+	} else if err := m.readBranch(); err != nil { // git can't write over a torn one
+		return "", err
+	} else if !m.torn {
+		return "", errors.New("another git wrote the branch meanwhile")
+	} else if err := atomicfile.WriteDurable(file, to+"\n", 0); err != nil {
 		return "", err
 	}
 	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were%s",
@@ -708,8 +626,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	return said, m.stop("ref")
 }
 
-// gaveUp: the commits given up in words, and the branch's log where it
-// names them all.
+// gaveUp: how many commits, and the branch's log where it names them all.
 func (m *historyMend) gaveUp(given []string) string {
 	if len(given) == 0 {
 		return ""
