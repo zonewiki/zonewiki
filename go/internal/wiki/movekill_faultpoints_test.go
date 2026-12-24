@@ -153,8 +153,9 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 			record, lists = "ops landed, dev landed, dev left", "?"+lists
 			want.dev["/_tasks/lists.json"] = moved.dev["/_tasks/lists.json"]
 		}
-	} else if kind == "list" {
-		want.devLeft = "" // a start commits a task file edited by hand, but not one of an open record
+	}
+	if kind == "list" {
+		want.devLeft = "" // a start commits a task file edited by hand, one of a part left for an admin too
 	}
 	started := moveKillStart(t, dir)
 	started.is(t, "the start", want, record, lists)
