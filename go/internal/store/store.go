@@ -299,7 +299,7 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 // holds open closed first (ClosePages), so its next use reads them. The
 // test's wiki makers of a repository per space (wikitest.New), whose
 // start refuses a folder already holding pages. Tests only
-// (TestOnlyTestsSplitStores).
+// (TestNamedOnlyWhereListed).
 func (st *Store) PagesByHand(pages map[string]string) error {
 	st.ClosePages()
 	return pagesInStore(st.Cfg.Data, pages)

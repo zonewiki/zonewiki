@@ -1,0 +1,181 @@
+package main
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// namedRow: names that only the places in may write, why, and what else to
+// do. A place is a folder and what is under it ("internal/web/"), a file, or
+// a function of a file ("internal/access/pagepaths.go (*Access).wikiPages"),
+// which may only call the name, not hand it on.
+type namedRow struct {
+	names   []string
+	in      []string
+	why     string
+	instead string
+	// of: the package that declares the names, for a name other things have
+	// too: where the types are known, only its names count.
+	of string
+}
+
+// namedOnly: what is named only in a few places, since a use elsewhere
+// compiles and passes a question or a lock by.
+var namedOnly = []namedRow{
+	{names: []string{"SplitStores"}, in: []string{"internal/wiki/wikitest/spacestores.go"},
+		why:     "it changes the stores under a running wiki, which are set as it starts",
+		instead: "Only a test splits a wiki, through wikitest.OnStores."},
+	{names: []string{"PagesByHand"}, in: []string{"internal/wiki/wikitest/wikitest.go"},
+		why:     "it writes pages with no access check, author, hook or page lock, and on SQLite closes them under a running wiki",
+		instead: "Only a test puts pages in by hand, through wikitest's New; land a write through the wiki."},
+	{names: []string{"ShaRE"}, in: []string{"internal/history/", "transferstate.go"}, // an imported git repository's watch marks
+		why:     "a store that names its versions otherwise (the SQLite store, in decimal) would have every revision, diff and restore refused",
+		instead: "Ask storage.VersionForm (or Shared.Version, Shared.PageVersion) before a version handed in reaches the history."},
+	{names: []string{"OpenPages"}, in: []string{"internal/access/pagepaths.go (*Access).wikiPages"},
+		why:     "the store keeps the name rules of its first opening, so another caller's would hold for the access layer's pages",
+		instead: "Ask Access.PageStore for the pages, which opens them on the access layer's name rules."},
+	{names: []string{"NewsAllAs", "NewsIn", "NewsAllIn"}, in: []string{"internal/tasklogic/", "internal/tasks/"},
+		why:     "it tells a task's news to whoever its caller says the reader is, past the wiki's Private check",
+		instead: "Ask the wiki (NewsFor, NewsAll), which asks who they are to the task."},
+	{names: []string{"Words"}, of: "zonewiki/internal/embeds", in: []string{"internal/embeds/", "internal/search/"},
+		why:     "it reads the tasks of any page it is handed, asking no one; search filters its texts by reader",
+		instead: "Name of the kinds what reads no task (Strip, IsEmbed), or show the page's text to its reader through the renderer."},
+	{names: []string{"WithPagesLocked"}, in: []string{"internal/web/", "internal/shared/sharedtest/",
+		// The start, before a door is open, and the idle saves' loop, beside none.
+		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts"},
+		why:     "only a door takes the page writes' lock: a layer that took it below one that holds it would wait for ever",
+		instead: "Take a PagesHeld as the first parameter instead, from the door that calls it."},
+}
+
+// TestNamedOnlyWhereListed: no Go file under go/ but the tests, whatever
+// its build tags, writes a name of namedOnly but where its row says, and
+// each place listed still does. A name counts wherever it is written (a
+// call, a method value, of any receiver, an interface's method) but in
+// its function's own declaration. Not seen: the same thing reached by
+// another name, a function value handed on from a place listed, reflection.
+func TestNamedOnlyWhereListed(t *testing.T) {
+	s := readTypedSource(t)
+	files := map[string]*ast.File{} // every file, those go build takes with their types
+	for _, dir := range goFolders(t) {
+		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, name := range names {
+			name = filepath.ToSlash(name)
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f := s.files[name]
+			if f == nil {
+				var err error
+				if f, err = parser.ParseFile(s.fset, name, nil, parser.SkipObjectResolution); err != nil {
+					t.Fatal(err)
+				}
+			}
+			files[name] = f
+		}
+	}
+	for _, row := range namedOnly {
+		used := map[string]bool{}
+		for name, f := range files {
+			in, outside := namedUses(row, name, f, func(id *ast.Ident) bool {
+				obj := s.info.Uses[id]
+				return row.of == "" || s.files[name] == nil || obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == row.of
+			})
+			for _, place := range in {
+				used[place] = true
+			}
+			for _, id := range outside {
+				t.Errorf("%s: %s named, which only %s may: %s. %s", s.fset.Position(id.Pos()), id.Name, strings.Join(row.in, ", "), row.why, row.instead)
+			}
+		}
+		for _, place := range row.in {
+			if !used[place] {
+				t.Errorf("%s doesn't name %s any more: take it out of namedOnly's row", place, strings.Join(row.names, ", "))
+			}
+		}
+	}
+}
+
+// namedUses: where the file f at path writes a name of row that is one of
+// its (is): the places of row that let it, and the others.
+func namedUses(row namedRow, path string, f *ast.File, is func(*ast.Ident) bool) (in []string, outside []*ast.Ident) {
+	for _, decl := range f.Decls {
+		fn, _ := decl.(*ast.FuncDecl)
+		called := map[*ast.Ident]bool{} // the names that are a call's own
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				switch fun := ast.Unparen(call.Fun).(type) {
+				case *ast.SelectorExpr:
+					called[fun.Sel] = true
+				case *ast.Ident:
+					called[fun] = true
+				}
+			}
+			id, ok := n.(*ast.Ident)
+			if !ok || fn != nil && id == fn.Name || !slices.Contains(row.names, id.Name) || !is(id) {
+				return true
+			}
+			at := slices.IndexFunc(row.in, func(place string) bool {
+				file, function, ofFunction := strings.Cut(place, " ")
+				if ofFunction {
+					return path == file && fn != nil && called[id] && pagesLockFuncName(fn) == function
+				}
+				return pagesLockAllowed(path, []string{place})
+			})
+			if at < 0 {
+				outside = append(outside, id)
+			} else {
+				in = append(in, row.in[at])
+			}
+			return true
+		})
+	}
+	return in, outside
+}
+
+// TestNamedOnlyCatchesAWrapper: a function that may take the page writes'
+// lock is told by its receiver too, and may not hand the lock out: the
+// lines namedUses finds outside its row.
+func TestNamedOnlyCatchesAWrapper(t *testing.T) {
+	lock := namedOnly[slices.IndexFunc(namedOnly, func(r namedRow) bool { return r.names[0] == "WithPagesLocked" })]
+	for _, c := range []struct {
+		path, src string
+		in        int
+		outside   []int
+	}{
+		{"internal/wiki/startup.go", `package wiki
+func (wk *Wiki) MakeReady() { wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.ensureHomePage(ph) }) }
+func (wk *Wiki) Locked(do func(shared.PagesHeld)) { wk.Shared.WithPagesLocked(do) }
+`, 1, []int{3}},
+		{"internal/shared/pagesheld.go", `package shared
+func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) { do(PagesHeld{of: sh}) }
+func (sh *Shared) RunWritten(do func(ph PagesHeld)) { sh.WithPagesLocked(do) }
+`, 0, []int{3}},
+		{"internal/wiki/startup.go", `package wiki
+func (r startRunner) MakeReady(do func(shared.PagesHeld)) { r.wk.Shared.WithPagesLocked(do) }
+func MakeReady(wk *Wiki, do func(shared.PagesHeld)) { wk.Shared.WithPagesLocked(do) }
+func (wk *Wiki) MakeReady() { wk.take = wk.Shared.WithPagesLocked }
+`, 0, []int{2, 3, 4}},
+		{"internal/web/zz.go", `package web
+var take = func(sv *Server) { sv.wk.Shared.WithPagesLocked(nil) }
+`, 1, nil},
+	} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, c.path, c.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, outside := namedUses(lock, c.path, f, func(*ast.Ident) bool { return true })
+		var lines []int
+		for _, id := range outside {
+			lines = append(lines, fset.Position(id.Pos()).Line)
+		}
+		if len(in) != c.in || !slices.Equal(lines, c.outside) {
+			t.Errorf("%s: %d let, outside on lines %v; want %d, %v", c.path, len(in), lines, c.in, c.outside)
+		}
+	}
+}

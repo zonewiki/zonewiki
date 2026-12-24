@@ -424,30 +424,3 @@ const (
 	importWaiting      = "an import waiting in .zone/imports: local under every store, and none of the wiki's yet"
 	builtIntoZonewiki  = "Zonewiki's own files (static, the manual, templates, examples), not the wiki's data"
 )
-
-// The store keeps the page store it was first opened on, with the name
-// rules of that first call (store.OpenPages: functions can't be compared,
-// so a later caller's are never looked at): a second caller, opening it
-// first with rules of its own, would hold the access layer's page store to
-// those. So OpenPages has one caller, access's wikiPages (Access.PageStore
-// and what access asks of the store beside the pages), which hands the
-// access layer's pageRules every time; a use anywhere else (a call or a
-// value handed on) fails here. Not seen: the tests, which open stores of
-// their own folders, and a call through an interface of the caller's own
-// (a review reads for one).
-func TestThePageStoreIsOpenedByAccessAlone(t *testing.T) {
-	s := readTypedSource(t)
-	var open types.Object
-	if tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName); tn != nil {
-		open, _, _ = types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, "OpenPages")
-	}
-	if _, ok := open.(*types.Func); !ok {
-		t.Fatal("the store has no method Store.OpenPages: the guard would pass whatever the source says. Name what opens the pages now.")
-	}
-	found := s.outside(nil, func(n ast.Node) bool {
-		id, ok := n.(*ast.Ident)
-		return ok && s.info.Uses[id] == open
-	})
-	holdTo(t, nil, found, map[string]int{"internal/access/pagepaths.go wikiPages": 1}, "an opening of the pages' store (Store.OpenPages) but access's wikiPages'",
-		"Ask Access.PageStore for the pages, which opens them on the access layer's name rules.")
-}

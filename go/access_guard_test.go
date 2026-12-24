@@ -1641,73 +1641,6 @@ var layersAskWhoIsInWhat = map[string]string{
 	"internal/reformat/oldlayout.go spaceBook.PrivateIn": "the same (oldPlaceOf)",
 }
 
-// tasklogicWikiOnly: the names of package tasklogic that the wiki alone
-// calls, as TestOnlyTheWikiAsksWhoIsInWhat holds peopleWikiOnly's: they
-// tell a task's news to whoever the caller says the reader is to the task.
-// NewsAllAs takes who the reader is (has, made) from its caller, past the
-// wiki's Private check and toldRoles (Wiki.NewsAll asks them); a door that
-// called it with has or made of its own would tell a reader what only the
-// task's assignee or followers are told. NewsIn and NewsAllIn take who
-// the reader is from the task's names and the asker as given, with no
-// Private check and no toldRoles: a door that handed them another asker
-// (its name set to the assignee's) would be told the same.
-var tasklogicWikiOnly = []string{"NewsAllAs", "NewsIn", "NewsAllIn"}
-
-// TestOnlyTheWikiTellsTaskNews: the names of tasklogicWikiOnly are used in
-// go/internal/wiki and go/internal/tasklogic alone; the tests of package
-// main, the tools and the web don't name them either (read by name, as
-// written: a test that names one fails whatever it is).
-func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
-	s := readTypedSource(t)
-	var logic *types.Package
-	for _, p := range s.wiki.Imports() {
-		if p.Path() == "zonewiki/internal/tasklogic" {
-			logic = p
-		}
-	}
-	if logic == nil {
-		t.Fatal("the wiki imports no package tasklogic: the guard would pass whatever the source says")
-	}
-	only := map[types.Object]string{}
-	for _, name := range tasklogicWikiOnly {
-		obj := logic.Scope().Lookup(name)
-		if obj == nil || !obj.Exported() {
-			t.Fatalf("tasklogicWikiOnly names %s, which package tasklogic doesn't have or doesn't export: name what it is now.", name)
-		}
-		only[obj] = name
-	}
-	for id, obj := range s.info.Uses {
-		what, ok := only[obj]
-		if !ok {
-			continue
-		}
-		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/tasklogic" {
-			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
-				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
-		}
-	}
-	fset := token.NewFileSet()
-	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
-		tests, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
-		if len(tests) == 0 {
-			t.Fatalf("no tests in %s: the guard would pass whatever they say", dir)
-		}
-		for _, name := range tests {
-			f, err := parser.ParseFile(fset, name, nil, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ast.Inspect(f, func(n ast.Node) bool {
-				if id, ok := n.(*ast.Ident); ok && slices.Contains(tasklogicWikiOnly, id.Name) {
-					t.Errorf("%s: %s, which only the wiki calls: a test of the doors asks the wiki too (NewsFor, NewsAll)", fset.Position(id.Pos()), id.Name)
-				}
-				return true
-			})
-		}
-	}
-}
-
 // historyWikiOnly: the names of package history only the wiki and history
 // itself use, each with why: those that read or keep the files of a commit
 // its reader doesn't see (GitLogAll's see didn't take them; only the wiki
@@ -2802,11 +2735,11 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.Clock":           true,
 	"internal/wiki/wikitest Store.ConfigPath":      true,
 	"internal/wiki/wikitest Store.GitSetup":        true,
-	"internal/wiki/wikitest Store.PagesByHand":     true, // New, ImportOpWiki: a test's pages put in the store as a hand puts them, after the start it made; tests only, no access given (TestOnlyTestsSplitStores)
+	"internal/wiki/wikitest Store.PagesByHand":     true, // New, ImportOpWiki: a test's pages put in the store as a hand puts them, after the start it made; tests only, no access given (TestNamedOnlyWhereListed)
 	"internal/wiki/wikitest Store.Land":            true,
 	"internal/wiki/wikitest Store.ReloadMu":        true, // SetupReloadRace: holds a reload back while a test changes the settings file; tests only, no access given
 	"internal/wiki/wikitest Store.Settings":        true,
-	"internal/wiki/wikitest Store.SplitStores":     true, // OnStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
+	"internal/wiki/wikitest Store.SplitStores":     true, // OnStores: a test's wiki on sibling stores, a door's test too; tests only (TestNamedOnlyWhereListed)
 	"internal/wiki/wikitest Store.StartFolder":     true, // New: a fresh folder made a new wiki as a start makes it; no access given
 	"internal/wiki/wikitest Store.StartSettings":   true, // ProbeWiki: its settings put in effect as a start does; no access given
 	"internal/wiki/wikitest Store.StartStores":     true, // New, WithUsers, ProbeWiki: the stores read by the settings, as a start reads them; no access given
