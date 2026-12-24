@@ -217,12 +217,13 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // always one, so a create sent again after it got no answer can't make the
 // task twice (the server refuses an id it has; while it can't read a space
 // it makes the task under an id of its own: the answer's is the task's).
-const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (app.lastOpening().newTaskId ||= uuid4());
+const savedTask = () => document.getElementById('task-edit-id' + app.sfx).value;
+const uploadTask = () => savedTask() || (app.lastOpening().newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
 // What an upload into one of the form's fields goes by: the task it is for and
 // the opening it began in (js/mdedit.js).
 const formUploads = {
-  task: uploadTask, names: () => app.lastOpening().names, opening: () => app.opening(), ended: mine => app.whyEnded(mine),
+  task: uploadTask, newTask: () => !savedTask(), names: () => app.lastOpening().names, opening: () => app.opening(), ended: mine => app.whyEnded(mine),
   mayFocus: () => app.lastOpening().host.mayFocus(), onUpload: () => app.syncPanel(),
 };
 if (app.descTextarea) {

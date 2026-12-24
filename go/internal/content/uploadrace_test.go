@@ -96,7 +96,7 @@ func uploadRaceOnStore(t *testing.T) {
 			storeByHand(t, cn, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), storeText("plan"))
 
 			sender := access.AsUser(c.sender)
-			at, ok := cn.TaskUploadPlace(sender, id)
+			at, ok := cn.TaskUploadPlace(sender, id, false)
 			if !ok {
 				t.Fatalf("%s doesn't see the task before it moves", c.sender)
 			}

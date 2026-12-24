@@ -140,7 +140,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 		return spacedDoorsReq{path: "/api/upload", form: url.Values{"page": {a.Rel}}, upload: [2]string{"s.png", "sneaked"}}
 	},
 	"POST /api/upload#task": func(a spacedDoorsAim) spacedDoorsReq {
-		return spacedDoorsReq{path: "/api/upload", form: url.Values{"task": {spacedDoorsTask(a)}}, upload: [2]string{"s.png", "sneaked"}}
+		return spacedDoorsReq{path: "/api/upload", form: url.Values{"task": {spacedDoorsTask(a)}, "new": {"1"}}, upload: [2]string{"s.png", "sneaked"}}
 	},
 	"POST /changes/undo": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/changes/undo?sha=" + a.Head, form: url.Values{}}

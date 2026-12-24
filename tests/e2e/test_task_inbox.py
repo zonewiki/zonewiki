@@ -495,6 +495,32 @@ def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
     comment.expect_text(re.compile(rf"\(/_tasks/files/{id}/_assets/notes\.txt\)"))
 
 
+@pytest.mark.parametrize("which", ["a deleted task's", "a new task's, sent by a page of the version before"])
+@pytest.mark.task_dialog
+def test_a_file_refused_as_no_tasks_leaves_the_text(alice, which):
+    """An upload for an id no task has that doesn't say the task is new:
+    the dialog says why, and only the file's placeholder goes."""
+    first = new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    notes = task_notes(modal)
+    if which.startswith("a deleted"):
+        open_edit(alice, "First")
+        assert alice.request.delete(f"/api/tasks/{first['id']}").ok
+    else:
+        alice.evaluate("""() => { const append = FormData.prototype.append;
+            FormData.prototype.append = function (name, ...rest) { if (name !== 'new') append.call(this, name, ...rest); }; }""")
+        alice.locator("#task-add-btn").click()
+        notes.set_text("As it was")
+    said = []   # accepted as it opens: an open alert holds the page
+    alice.once("dialog", lambda d: (said.append(d.message), d.accept()))
+    with alice.expect_event("dialog"):
+        modal.locator("#task-edit-attach").set_input_files(ATTACHED[:1])
+    assert [s.strip() for s in said] == ["No such task"]
+    notes.expect_text("As it was")
+    expect(modal).to_be_visible()
+
+
 def held_route(page, url):
     """The requests to url, held back until a test lets them go."""
     held = []

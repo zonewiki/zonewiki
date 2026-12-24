@@ -157,12 +157,13 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		originalName = "upload" + pagefiles.UploadExt(fileType)
 	}
 	page, task, requested, unique := r.FormValue("page"), r.FormValue("task"), strings.TrimSpace(r.FormValue("filename")), r.FormValue("unique") == "1"
+	newTask := r.FormValue("new") == "1" // task isn't made yet: its dialog's id
 	// With an upload ticket, what is uploaded and where is the ticket's:
 	// it was given for that file alone (mcpfiles.go). The place is asked
 	// again here, for the asker as they are now.
 	ticket, ticketed := ticketOf(r)
 	if ticketed {
-		page, task, requested, unique = ticket.Page, ticket.Task, ticket.Name, false
+		page, task, requested, unique, newTask = ticket.Page, ticket.Task, ticket.Name, false, false
 	}
 	// The client may ask for a name (after the conflict dialog). Looked at
 	// before the place is asked: a file refused claims no new task's id
@@ -179,7 +180,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	// task: the file is for a task (its id; the dialog's, for a new one).
 	if id := task; id != "" {
 		var ok bool
-		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), id); !ok {
+		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), id, newTask); !ok {
 			http.Error(w, "No such task", http.StatusNotFound)
 			return
 		}

@@ -74,8 +74,6 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if args.Has("text") && args.Has("content_base64") {
 		return "", ToolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
 	}
-	// The content before the place: a file refused claims no new task's id
-	// (TaskUploadPlace).
 	var data []byte
 	if args.Has("text") || args.Has("content_base64") {
 		if data, err = tl.uploadData(args.Has("content_base64"), text, encoded); err != nil {
@@ -93,7 +91,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	} else if isTask {
 		var ok bool
-		if owner, ok = tl.wk.Shared.TaskUploadPlace(user, task); !ok {
+		if owner, ok = tl.wk.Shared.TaskUploadPlace(user, task, false); !ok {
 			return "", ToolErr(noTaskWithID)
 		}
 	} else if !ours {

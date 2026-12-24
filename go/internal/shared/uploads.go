@@ -55,16 +55,19 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 }
 
 // TaskUploadPlace: where a file that user uploads for the task id is kept:
-// with the task (PlaceOfTask), when they see it (a new task's id is the
-// one its dialog made up, which the task then gets: the first file for it
-// makes the folder theirs until then, ClaimUnsaved). ok false: not
-// a task's id, or a task they don't see, or a folder that is another's or
-// no one's (a task deleted for good).
-func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, ok bool) {
+// with the task (PlaceOfTask), when they see it. isNew: the request says
+// that the task isn't made yet; its id is the one its dialog made up, which
+// the task then gets, and the first file for it makes the folder theirs
+// until then (ClaimUnsaved), which then takes their files without isNew
+// too. ok false, never why: not a task's id, or a task they don't see, or
+// a folder that is another's or no one's (a task deleted for good), or,
+// not isNew, an id no task has: a deleted task's isn't claimed, as its
+// undo would find it taken.
+func (sh *Shared) TaskUploadPlace(user access.Asker, id string, isNew bool) (p place.Place, ok bool) {
 	if !place.TaskFolderRE.MatchString(id) {
 		return place.Place{}, false
 	}
-	if !sh.SeesTaskFiles(user, id) && !sh.ClaimUnsaved(user, id) {
+	if !sh.SeesTaskFiles(user, id) && (!isNew || !sh.ClaimUnsaved(user, id)) {
 		return place.Place{}, false
 	}
 	return place.PlaceOfTask(id), true

@@ -19,6 +19,16 @@ import (
 // form's fields kv: the status and the answer's url.
 func uploadHrefsPost(t *testing.T, wk *wiki.Wiki, who, name string, kv ...string) (int, string) {
 	t.Helper()
+	w := httptest.NewRecorder()
+	web(wk).apiUpload(w, uploadHrefsRequest(who, name, kv...))
+	var answer struct{ URL string }
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	return w.Code, answer.URL
+}
+
+// uploadHrefsRequest: who's POST /api/upload of name with the form's
+// fields kv.
+func uploadHrefsRequest(who, name string, kv ...string) *http.Request {
 	var body strings.Builder
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("file", name)
@@ -29,11 +39,7 @@ func uploadHrefsPost(t *testing.T, wk *wiki.Wiki, who, name string, kv ...string
 	_ = mw.Close()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", strings.NewReader(body.String())), who)
 	r.Header.Set("Content-Type", mw.FormDataContentType())
-	w := httptest.NewRecorder()
-	web(wk).apiUpload(w, r)
-	var answer struct{ URL string }
-	_ = json.Unmarshal(w.Body.Bytes(), &answer)
-	return w.Code, answer.URL
+	return r
 }
 
 // /api/upload answers a file for a page with the link relative from the
@@ -76,7 +82,7 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 		t.Errorf("an upload for no page: %d %q", code, got)
 	}
 	const task = "0b6f3c2e-8a1d-4c5e-9f00-123456789abc"
-	if code, got := uploadHrefsPost(t, wk, "alice", "t.png", "page", "main/plans", "task", task); code != http.StatusOK || !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "/"+task+"/_assets/t.png") {
+	if code, got := uploadHrefsPost(t, wk, "alice", "t.png", "page", "main/plans", "task", task, "new", "1"); code != http.StatusOK || !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "/"+task+"/_assets/t.png") {
 		t.Errorf("a task's file: %d %q", code, got)
 	}
 	if code, got := uploadHrefsPost(t, wk, "bob", "b.png", "page", "dev/x"); code != http.StatusNotFound || got != "" {

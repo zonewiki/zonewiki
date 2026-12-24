@@ -39,7 +39,7 @@ func unreadSpaceTasks(t *testing.T) (*wiki.Wiki, unreadSpaceIDs) {
 		ids.dev = wikitest.NewTask(ph, t, wk, "bob", "Ship", false, "list", "dev/general").ID
 	})
 	for id, who := range map[string]string{ids.mine: "alice", ids.dev: "bob", ids.draft: "alice"} {
-		if code, _ := uploadHrefsPost(t, wk, who, "a.txt", "task", id); code != http.StatusOK {
+		if code, _ := uploadHrefsPost(t, wk, who, "a.txt", "task", id, "new", "1"); code != http.StatusOK {
 			t.Fatalf("%s's file for %s: %d", who, id, code)
 		}
 	}
@@ -148,7 +148,7 @@ func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 				}
 			}
 			for id, want := range map[string]int{ids.mine: http.StatusOK, ids.dev: http.StatusNotFound, ids.late: http.StatusNotFound} {
-				if code, _ := uploadHrefsPost(t, wk, who, who+".txt", "task", id); code != want {
+				if code, _ := uploadHrefsPost(t, wk, who, who+".txt", "task", id, "new", "1"); code != want {
 					t.Errorf("%s, a file more for %s: %d, want %d", who, id, code, want)
 				}
 			}
@@ -188,14 +188,14 @@ func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
 	}
 	claim := func(t *testing.T, wk *wiki.Wiki, id string) {
 		t.Helper()
-		if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("alice"), id); !ok {
+		if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("alice"), id, true); !ok {
 			t.Fatal("alice doesn't claim the id")
 		}
 	}
 	for name, write := range map[string]func(t *testing.T, wk *wiki.Wiki) string{
 		"imported and moved": func(t *testing.T, wk *wiki.Wiki) string {
 			wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev", "carol")
-			if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id); code != http.StatusOK {
+			if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id, "new", "1"); code != http.StatusOK {
 				t.Fatalf("alice's file: %d", code)
 			}
 			do(t, wk, "alice", "POST", "/api/tasks/import", `{"file":{"zone_tasks":1,"tasks":[{"id":"`+id+`","title":"Planted","private":true,"created_at":"2026-01-01T00:00:00Z"}]}}`)
@@ -248,10 +248,10 @@ func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
 func TestARefusedUploadClaimsNoId(t *testing.T) {
 	wk, _ := unreadSpaceTasks(t)
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e2"
-	if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id, "filename", ".git"); code != http.StatusBadRequest {
+	if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id, "new", "1", "filename", ".git"); code != http.StatusBadRequest {
 		t.Errorf("a file named .git: %d", code)
 	}
-	if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("bob"), id); !ok {
+	if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("bob"), id, true); !ok {
 		t.Error("the id is alice's after a refused upload")
 	}
 }

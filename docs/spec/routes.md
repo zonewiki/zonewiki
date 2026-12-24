@@ -174,7 +174,8 @@ Version history is in `docs/spec/rendering.md`.
 
 `POST /api/upload`, refused with 403 from an editor opened for another user (`Zone-Editor-User`; Whom a save is for in `docs/spec/editor.md`), takes:
 - `page`: the page it is for (a private page's are kept in `~/<user>/<space>/_assets/`, a made space's in its folder's); 404 for a page of a place that isn't the user's, naming the folders that are, or none in sharing mode (`NotYoursFolder`);
-- `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404 for a task the user doesn't see);
+- `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404, "No such task", for a task the user doesn't see and for an id no task has);
+- `new=1`: that task isn't made yet, `task` being the id its dialog made up: a file for an id no task has is kept for the uploader until the task is made with it (A task's files in `docs/spec/tasks.md`); an upload ticket's upload is never one;
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead), and so does one put there or changed between the request's own look and its write (the request rests on the file it saw; a request with `overwrite=1` looks again, so a file uploaded while the user answered the question is written over); a name starting with `.` or holding a control character or a backslash is refused (400); a name the server can't look at (its folder unreadable, a link there) is refused as "can't be written now" (400), nothing written.
 

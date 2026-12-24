@@ -36,7 +36,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	// Unnamed, each way there is.
 	var unset wiki.Place
 	unnamed := func() map[string]wiki.Place {
-		noTask, _ := wk.Shared.TaskUploadPlace(access.AsUser("alice"), "no task's id")
+		noTask, _ := wk.Shared.TaskUploadPlace(access.AsUser("alice"), "no task's id", true)
 		noUpload, _, _ := wk.Shared.UploadOf("main/notes/x.md")
 		return map[string]wiki.Place{
 			"place{}":                    {},
@@ -130,14 +130,14 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	sharedUploads("not named yet", access.Asker{})
 	// A nameless asker sees no task files: no upload place for a task,
 	// named or not yet (SeesTaskFiles, ClaimUnsaved).
-	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1"); ok {
+	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); ok {
 		t.Errorf("not named yet, a nameless asker uploads for a task: %+v", p)
 	}
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
 	wk.Store.Settings().Users["dana"].Role, wk.Store.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
-	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1"); ok {
+	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); ok {
 		t.Errorf("a nameless asker uploads for a task: %+v", p)
 	}
 	for how, p := range unnamed() {

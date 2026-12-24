@@ -1198,7 +1198,7 @@ def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
     the task with it: the file is the task's as soon as there is one."""
     sign_in(client, "alice")
     id = "0a1b2c3d-0000-4000-8000-00000000abcd"
-    url = upload(client, task=id).get_json()["url"]
+    url = upload(client, task=id, new="1").get_json()["url"]
     assert url == layout.task_upload_url(id, "offer.png")
     assert client.get(url, headers=HOST).status_code == 200                        # the dialog's preview
     made = client.post("/api/tasks", json={"title": "With a file", "list": REF, "id": id,
@@ -1212,7 +1212,7 @@ def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
     for bad in ("../../x", "notes", "0A1B2C3D-0000-4000-8000-00000000ABCD", 7):
         assert client.post("/api/tasks", json={"title": "Bad", "id": bad}, headers=HOST).status_code == 400
     for bad in ("../x", "a/b", "..", ".git"):
-        assert upload(client, task=bad).status_code == 404
+        assert upload(client, task=bad, new="1").status_code == 404
 
 
 def test_a_new_tasks_files_are_its_uploaders_until_it_is_made(client, wiki):
@@ -1221,14 +1221,14 @@ def test_a_new_tasks_files_are_its_uploaders_until_it_is_made(client, wiki):
     in the history; made, they are its readers'."""
     sign_in(client, "alice")
     id = "0a1b2c3d-0000-4000-8000-00000000beef"
-    url = upload(client, task=id, filename="contract.png").get_json()["url"]
+    url = upload(client, task=id, new="1", filename="contract.png").get_json()["url"]
     assert client.get(url, headers=HOST).data == PNG
     assert layout.task_upload(layout.own("alice"), id, "contract.png") in client.get("/changes", headers=HOST).get_data(as_text=True)
     for who in ("carol", "bob", "dana"):              # carol: a member of the list it will be in
         sign_in(client, who)
         assert client.get(url, headers=HOST).status_code == 404
-        assert upload(client, task=id, filename="contract.png", overwrite="1").status_code == 404
-        assert upload(client, task=id, filename="mine.png").status_code == 404
+        assert upload(client, task=id, new="1", filename="contract.png", overwrite="1").status_code == 404
+        assert upload(client, task=id, new="1", filename="mine.png").status_code == 404
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
         assert id not in changes and "contract.png" not in changes
         out = mcp(client, who, "history")
@@ -1255,7 +1255,7 @@ def test_a_deleted_tasks_files_are_no_ones(client, wiki):
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)
         assert client.get(url, headers=HOST).status_code == 404
-        assert upload(client, task=own["id"], filename="passport.png", overwrite="1").status_code == 404
+        assert upload(client, task=own["id"], new="1", filename="passport.png", overwrite="1").status_code == 404
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
         assert who == "alice" or (own["id"] not in changes and "passport.png" not in changes)
         assert who == "alice" or own["id"] not in mcp(client, who, "history")
@@ -1276,7 +1276,7 @@ def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
     assert upload(client, task=IDS["open"]).status_code == 200
     for who in ("alice", "bob"):
         sign_in(client, who)
-        assert upload(client, task=upper, filename="x.png").status_code == 404, who
+        assert upload(client, task=upper, new="1", filename="x.png").status_code == 404, who
         assert client.get(layout.task_upload_url(upper, "offer.png"), headers=HOST).status_code == 404
     assert not (wiki / layout.task_files(layout.MAIN, upper)).exists()
     sign_in(client, "alice")
@@ -1593,7 +1593,7 @@ def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
     the task was shared is read by nobody in the space it went to."""
     sign_in(client, "alice")
     tid = "0a1b2c3d-0000-4000-8000-00000000c0de"
-    assert up(client, b"FIRST", "draft.txt", task=tid).status_code == 200
+    assert up(client, b"FIRST", "draft.txt", task=tid, new="1").status_code == 200
     assert (wiki / layout.task_upload(layout.own("alice"), tid, "draft.txt")).exists() and not (wiki / layout.task_files(layout.MAIN, tid)).exists()
     own = client.post("/api/tasks", json={"title": "Mine", "id": tid}, headers=HOST)
     assert own.status_code == 201 and own.get_json()["private"] is True

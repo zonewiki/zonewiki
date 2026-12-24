@@ -96,18 +96,29 @@ func TestReadFileReadsALinkRelativeToItsPage(t *testing.T) {
 	}
 }
 
-// A file upload_file refuses for what it was given claims no id of a new
-// task: another user may still claim it.
-func TestARefusedUploadFileClaimsNoId(t *testing.T) {
+// upload_file claims no id: one no task has gets neither a file nor a
+// ticket, as a task its user doesn't see, and stays free for a new task's
+// dialog. An id its user's own dialog claimed takes the file.
+func TestUploadFileClaimsNoId(t *testing.T) {
 	tl := uploadHrefsWiki(t)
 	const id = "0a1b2c3d-0000-4000-8000-0000000000f1"
-	for _, content := range [][2]string{{"text", ""}, {"content_base64", "&"}} {
-		if got, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "a.txt", content[0], content[1], "page", id), "", access.AsUser("alice")); err == nil {
-			t.Errorf("%s %q is taken: %s", content[0], content[1], got)
+	send := func(who string, content ...string) error {
+		_, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs(append([]string{"filename", "a.txt", "page", id}, content...)...), "", access.AsUser(who))
+		return err
+	}
+	for _, content := range [][]string{{"text", "x"}, nil} {
+		if err := send("alice", content...); err == nil || err.Error() != noTaskWithID {
+			t.Errorf("a file for no task's id, its content %q: %v", content, err)
 		}
 	}
-	if _, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "b.txt", "text", "x", "page", id), "", access.AsUser("bob")); err != nil {
-		t.Errorf("the id is alice's after a refused upload: %v", err)
+	if _, ok := tl.wk.Shared.TaskUploadPlace(access.AsUser("bob"), id, true); !ok {
+		t.Fatal("the id is alice's after a refused upload")
+	}
+	if err := send("bob", "text", "x"); err != nil {
+		t.Errorf("bob's file for the task his dialog makes: %v", err)
+	}
+	if err := send("alice", "text", "x"); err == nil || err.Error() != noTaskWithID {
+		t.Errorf("alice's for it: %v", err)
 	}
 }
 

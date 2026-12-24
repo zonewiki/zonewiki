@@ -8,15 +8,17 @@ import { closeOnBackdropClick } from './util.js';
 // after.
 //
 // uploadFile(file, opts) → { url, name, image } once it is up, null when it
-// isn't (cancelled, refused: a 403, 413 or 507 says why in an alert, failed).
+// isn't (cancelled, refused: a 403, 404, 413 or 507 says why in an alert,
+// failed).
 // opts: page (the page it goes in: a private page's uploads are private
 // too), task (the task it is for: its files are seen by who sees it),
-// unique (a clipboard image: the server gives it a name of its own, no
-// clash), names (the header naming whom the editor was opened for:
-// js/editorcalls.js), clash(existing) (on a name that exists already: before the
+// newTask (that task isn't made yet, its id its dialog's: only then does the
+// server keep a file for an id no task has), unique (a clipboard image: the
+// server gives it a name of its own, no clash), names (the header naming
+// whom the editor was opened for: js/editorcalls.js), clash(existing) (on a name that exists already: before the
 // dialog asks; false stops), retry(name) (after a new name or Overwrite
 // was chosen, before it goes again; false stops).
-export async function uploadFile(file, { page = '', task = '', unique = false, names = {}, clash = () => true, retry = () => true } = {}) {
+export async function uploadFile(file, { page = '', task = '', newTask = false, unique = false, names = {}, clash = () => true, retry = () => true } = {}) {
   let name = file.name || 'file', overwrite = false, rename = false;
   const image = file.type.startsWith('image/');
   for (;;) {
@@ -27,6 +29,7 @@ export async function uploadFile(file, { page = '', task = '', unique = false, n
     if (overwrite) fd.append('overwrite', '1');
     if (page) fd.append('page', page);
     if (task) fd.append('task', task);
+    if (newTask) fd.append('new', '1');
     let res, said;
     try {
       res = await fetch('/api/upload', { method: 'POST', headers: names, body: fd });
@@ -44,9 +47,9 @@ export async function uploadFile(file, { page = '', task = '', unique = false, n
       rename = true;
       continue;
     }
-    // Not allowed (403), too large (413) or the wiki full (507): the
-    // server says why, in plain text.
-    if ([403, 413, 507].includes(res.status) && res.headers.get('Content-Type')?.startsWith('text/plain')) alert(said);
+    // Not allowed (403), no such task or place (404), too large (413) or the
+    // wiki full (507): the server says why, in plain text.
+    if ([403, 404, 413, 507].includes(res.status) && res.headers.get('Content-Type')?.startsWith('text/plain')) alert(said);
     let url = '';
     try { if (res.ok) url = JSON.parse(said).url || ''; } catch (_) { /* no link */ }
     return url ? { url, name, image } : null;
