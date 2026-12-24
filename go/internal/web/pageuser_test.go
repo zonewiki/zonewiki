@@ -16,7 +16,10 @@ import (
 	"testing/iotest"
 	"time"
 
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // pageUserUnread: a body that fails the test when it is read.
@@ -37,6 +40,16 @@ func pageUserSaid(t *testing.T, what string, w *httptest.ResponseRecorder, statu
 		!strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("%s: %d %s %.300s", what, w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
+}
+
+// pageUserAsked: how r, which names its page's user, is refused under user.
+func pageUserAsked(t *testing.T, r *http.Request, user string, in bool) (why string, status int) {
+	t.Helper()
+	named, ok, err := pageNamed(r)
+	if !ok || err != nil {
+		t.Fatalf("names no one: %v", err)
+	}
+	return otherUsersPage(r, named, user, in)
 }
 
 // pageUserForm: a form with these names and values, multipart or urlencoded,
@@ -192,6 +205,40 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	}
 }
 
+// Who asks is settled once a form's first field is there, however long its
+// sender holds it back: a session signed out meanwhile isn't renewed, and who
+// was a viewer isn't let through as someone the settings don't know.
+func TestASessionEndedWhileTheFirstFieldComesWritesNothing(t *testing.T) {
+	password := people.HashPassword("a-password-1")
+	for what, end := range map[string]func(*Server, *http.Cookie){
+		"signed out": func(sv *Server, cookie *http.Cookie) {
+			r := httptest.NewRequest("POST", "http://localhost/logout", nil)
+			r.AddCookie(cookie)
+			sv.NewHandler().ServeHTTP(httptest.NewRecorder(), r)
+		},
+		"removed": func(sv *Server, _ *http.Cookie) {
+			change(t, sv.wk, func(f *settingsfile.File) { f.RemoveUser("carl") })()
+		},
+		"disabled": func(sv *Server, _ *http.Cookie) {
+			change(t, sv.wk, func(f *settingsfile.File) { f.Set("carl", "disabled", "yes") })()
+		},
+	} {
+		for first, status := range map[string]int{pageUserField + "=carl": http.StatusUnauthorized, "content=Hers": http.StatusFound} {
+			wk, _ := wikitest.ConfigWiki(t, "[user bob]\npassword = "+password+"\nrole = admin\n[user carl]\npassword = "+password+"\nrole = viewer\n")
+			now := wk.Store.Now()
+			wk.Store.Clock = func() time.Time { return now }
+			cookie := gateSession(t, wk, "carl")
+			now = now.Add(2 * 24 * time.Hour) // due to be renewed
+			sv := web(wk)
+			body := &swapBody{r: strings.NewReader(first), swap: func() { end(sv, cookie) }}
+			w := pageUserPost(sv.NewHandler(), cookie, "/edit/main/made", "application/x-www-form-urlencoded", body)
+			if w.Code != status || setupCookie(w) != nil {
+				t.Errorf("%s, %s: %d to %q, want %d, session %v", what, first, w.Code, w.Header().Get("Location"), status, setupCookie(w) != nil)
+			}
+		}
+	}
+}
+
 // pageUserCase: a page's write in a session, and what comes of it.
 type pageUserCase struct {
 	what    string
@@ -304,7 +351,7 @@ func TestTheRefusalRepeatsOnlyAUsersName(t *testing.T) {
 	r := httptest.NewRequest("POST", "/api/tasks", nil)
 	for named, repeated := range map[string]bool{"alice": true, "<b>alice</b>": false, "Alice Smith": false, "a\"b": false} {
 		r.Header[pageUserHeader] = []string{named}
-		why, status := otherUsersPage(r, "bob", true)
+		why, status := pageUserAsked(t, r, "bob", true)
 		if status != http.StatusForbidden || strings.Contains(why, named) != repeated ||
 			!strings.HasPrefix(why, "Not saved: you’re no longer signed in") || strings.Contains(why, "bob") {
 			t.Errorf("for %q: %d %s", named, status, why)
@@ -353,7 +400,7 @@ func TestWhereAWriteNamesItsPagesUser(t *testing.T) {
 		body, kind := pageUserForm(t, parts, pageUserField, long)
 		r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(body))
 		r.Header.Set("Content-Type", kind)
-		if why, status := otherUsersPage(r, "bob", true); status != http.StatusForbidden || len(why) > 3*peekMax {
+		if why, status := pageUserAsked(t, r, "bob", true); status != http.StatusForbidden || len(why) > 3*peekMax {
 			t.Errorf("an endless name, %s: %d, %d bytes", kind, status, len(why))
 		}
 	}
@@ -442,7 +489,7 @@ func TestARefusedFormSaysHowToSendItAgain(t *testing.T) {
 				if c.dest != "" {
 					r.Header.Set("Sec-Fetch-Dest", c.dest)
 				}
-				why, _ := otherUsersPage(r, "bob", in)
+				why, _ := pageUserAsked(t, r, "bob", in)
 				if form := strings.Contains(why, "then reload this page and confirm"); form != c.form ||
 					!strings.HasPrefix(why, "Not saved: ") || strings.Contains(why, "bob") || strings.Contains(why, "<b>") ||
 					strings.Contains(why, "alice") != (named == "alice") {

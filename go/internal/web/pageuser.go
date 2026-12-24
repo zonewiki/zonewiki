@@ -33,25 +33,13 @@ const pageUserField = "page_user"
 // peekMax: how much of a form's body is read for its first field.
 const peekMax = 8 << 10
 
-// otherUsersPage: why a write from a page opened for another user than user
-// is refused, and with which status; "" where it goes on: the user's own
-// page's, or one naming no user (a script's or a form's from before a deploy).
+// otherUsersPage: why the write r from a page opened for named (pageNamed) is
+// refused, and with which status; "" where it is user's own page's and goes on.
 // in: someone is let in, by a session or as a public wiki's visitor. No one
 // is (401, not the login page, which a script would read as an answer, and at
-// which a form's text would be gone): the page's session is over. A body that
-// fails as its name is looked for is refused too, never taken for one that
-// names no one.
-func otherUsersPage(r *http.Request, user string, in bool) (why string, status int) {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		return "", 0
-	}
-	named, ok, err := pageNamed(r)
-	switch {
-	case errors.Is(err, os.ErrDeadlineExceeded):
-		return "Not saved: what was sent took too long to arrive. Send it again.", http.StatusRequestTimeout
-	case err != nil:
-		return "Bad Request", http.StatusBadRequest
-	case !ok || in && pageIsOf(named, user):
+// which a form's text would be gone): the page's session is over.
+func otherUsersPage(r *http.Request, named, user string, in bool) (why string, status int) {
+	if in && pageIsOf(named, user) {
 		return "", 0
 	}
 	why, status = otherPageRefused(named), http.StatusForbidden
@@ -64,12 +52,26 @@ func otherUsersPage(r *http.Request, user string, in bool) (why string, status i
 	return why, status
 }
 
-// pageNamed: the user r names as its page's, ok false for none: the header's,
+// unnamedRefused answers a write whose body failed with err as its page's user
+// was looked for (pageNamed): it is never taken for one that names no one.
+func unnamedRefused(w http.ResponseWriter, err error) {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		http.Error(w, "Not saved: what was sent took too long to arrive. Send it again.", http.StatusRequestTimeout)
+		return
+	}
+	http.Error(w, "Bad Request", http.StatusBadRequest)
+}
+
+// pageNamed: the user the write r names as its page's, ok false for none (a
+// read; a script's or a form's from before a deploy): the header's,
 // else the first field's of a form (POST, urlencoded or multipart). For that
 // at most peekMax of the body is read, within stallTime in all, and put back,
 // so a route reads what was sent, for as long as it takes. err: the body
 // failed otherwise than by its end.
 func pageNamed(r *http.Request) (named string, ok bool, err error) {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return "", false, nil
+	}
 	if h, ok := r.Header[pageUserHeader]; ok {
 		return h[0], true, nil
 	}

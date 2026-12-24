@@ -805,7 +805,7 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 		default:
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
-		s := sv.wk.Store.Settings() // the one set the request is let in under (letIn)
+		s := sv.wk.Store.Settings()
 		if needsSetup(s) && !setupExempt(r, s) {
 			// No users yet: nothing is shown or changed, and no token
 			// works, before the first is set (setup.go). Before
@@ -826,7 +826,7 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 			}
 		} else if !authExempt(r) {
 			var ok bool
-			if r, ok = sv.sessionRequest(w, r, s); !ok {
+			if r, ok = sv.sessionRequest(w, r); !ok {
 				return
 			}
 		}
@@ -834,11 +834,18 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 	})
 }
 
-// sessionRequest: r with who asks in its session under s, the settings the
-// request is let in under, or a public wiki's visitor; false where it is
-// answered already: a write from a page opened for another user
-// (otherUsersPage), or no one is signed in (toLogin).
-func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request, s *wiki.Settings) (*http.Request, bool) {
+// sessionRequest: r with who asks in its session, or a public wiki's
+// visitor; false where it is answered already: a write from a page opened for
+// another user (otherUsersPage), or no one is signed in (toLogin).
+func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	// Before who asks is: a form's first field may take its time to come, and
+	// the session may end meanwhile. No lock is held.
+	named, names, err := pageNamed(r)
+	if err != nil {
+		unnamedRefused(w, err)
+		return r, false
+	}
+	s := sv.wk.Store.Settings() // the one set the request is let in under (letIn)
 	user, ok, renew := sv.signedIn(s, r)
 	if !ok {
 		// A session ended without this browser signing out (elsewhere,
@@ -856,11 +863,12 @@ func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request, s *wiki
 		user = store.Visitor
 	}
 	// Before the session is renewed and its user counted as active: a
-	// refused write does neither. No lock is held: a form's first field may
-	// take its time to come.
-	if why, status := otherUsersPage(r, user, ok || visitor); why != "" {
-		http.Error(w, why, status)
-		return r, false
+	// refused write does neither.
+	if names {
+		if why, status := otherUsersPage(r, named, user, ok || visitor); why != "" {
+			http.Error(w, why, status)
+			return r, false
+		}
 	}
 	switch {
 	case ok:
