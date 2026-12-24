@@ -15,10 +15,11 @@ import (
 // there, or that who asks may not see: 404, one answer for both. Opened in
 // a browser it comes in the frame of any page, which is made of who asks
 // alone: a request of its own at the wiki's top, so that nothing in it
-// (the sidebar's open place, the way to sign in) goes by the address, nor
-// by what was read before the refusal. Bare for a change, for the API and
-// for a script's fetch (byScript), whose caller reads the text, and where
-// the frame can't be drawn.
+// (the sidebar's open place) goes by the address, nor by what was read
+// before the refusal. But a visitor's Sign in comes back to the address, as
+// on every view (loginHref): it repeats what they typed, alike for both.
+// Bare for a change, for the API and for a script's fetch (byScript), whose
+// caller reads the text, and where the frame can't be drawn.
 func (sv *Server) noSuchPage(w http.ResponseWriter, r *http.Request) {
 	bare := func() { http.NotFound(w, r) }
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.HasPrefix(r.URL.Path, "/api/") || byScript(r) {
@@ -26,7 +27,7 @@ func (sv *Server) noSuchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rq := sv.newReq(r)
-	rq.Asked.Path, rq.Asked.SignIn = "/", "/login"
+	rq.Asked.Path = "/"
 	sv.page(w, rq, http.StatusNotFound, "nosuchpage.html", "No such page", shell{undrawn: bare}, &hiddenView{
 		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "No such page", Href: ""}}, "", false, "", "")})
 }

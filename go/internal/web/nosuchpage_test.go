@@ -57,10 +57,23 @@ func noSuchPageAsk(t *testing.T) (*wiki.Wiki, func(who, method, target string, h
 	}
 }
 
+// noSuchPageAs: the answer w to who's GET of address, whole, with ASKED for
+// the address in a visitor's Sign in, which must come back to it, and
+// nowhere else.
+func noSuchPageAs(t *testing.T, who, address string, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	said, signIn := fmt.Sprint(w.Code, w.Header(), w.Body), `href="/login?next=`+url.QueryEscape(address)+`"`
+	if strings.Contains(said, signIn) != (who == "") {
+		t.Errorf("%q, %s: a Sign in that comes back is %v", who, address, who != "")
+	}
+	return strings.ReplaceAll(said, signIn, `href="ASKED"`)
+}
+
 // A page, a folder and a space someone may not see answer, at each address
 // the browser opens, byte for byte as ones that never were, in the frame
 // of their own pages, and as any other of these addresses does: nothing in
-// the answer goes by the address.
+// the answer goes by the address but where a visitor's Sign in comes back
+// to (noSuchPageAs).
 func TestNoSuchPageIsOneAnswer(t *testing.T) {
 	_, ask := noSuchPageAsk(t)
 	const quince, never = "orchard/beds/quince", "orcharx/beds/quincx"
@@ -85,7 +98,8 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 		"alice, sharing": {"/folder/orchard/none", "/folder/main/none", "/folder/main/secret", "/page/nowhere/x", "/history/orchard/none"},
 	} {
 		first := ask(who, "GET", addresses[0])
-		body, want := first.Body.String(), fmt.Sprint(first.Code, first.Header(), first.Body)
+		want := noSuchPageAs(t, who, addresses[0], first)
+		body := want
 		if first.Code != http.StatusNotFound || !strings.Contains(body, noSuchPageSaid) || !strings.Contains(body, `<a href="/">`) {
 			t.Errorf("%q, %s: %d %.300q", who, addresses[0], first.Code, body)
 		}
@@ -98,7 +112,7 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 		for _, address := range addresses {
 			for _, header := range [][]string{nil, {"Sec-Fetch-Dest", "document"}} {
 				w := ask(who, "GET", address, header...)
-				if got := fmt.Sprint(w.Code, w.Header(), w.Body); got != want {
+				if got := noSuchPageAs(t, who, address, w); got != want {
 					t.Errorf("%q, %s, %v answers\n%.2000s\nnot as %s\n%.2000s", who, address, header, got, addresses[0], want)
 				}
 			}

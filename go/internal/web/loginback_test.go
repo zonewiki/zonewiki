@@ -77,7 +77,7 @@ func TestSigningInComesBackWithTheQuery(t *testing.T) {
 		}
 	}
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
-	for _, asked := range []string{"/search?q=a%26b+c%22%3E", "/help?hl=a+b", "/help"} {
+	for _, asked := range []string{"/search?q=a%26b+c%22%3E", "/help?hl=a+b", "/help", "/page/nowhere/x?hl=a+b", "/folder/nowhere"} {
 		link := loginBackLinkRE.FindStringSubmatch(gatesDo(t, h, "GET", "localhost", asked, nil, nil).Body.String())
 		if link == nil {
 			t.Errorf("%s: no Sign in for a visitor", asked)
