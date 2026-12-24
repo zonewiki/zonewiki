@@ -391,6 +391,17 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 // name alone, which every reader of the page sees it by there).
 func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	t.Parallel()
+	aMoveKeepsTextNotYetCommittedFirst(t)
+}
+
+// TestAMoveKeepsTextNotYetCommittedFirst on SQLite.
+func TestOnSQLiteAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAMoveKeepsTextNotYetCommittedFirst")
+	aMoveKeepsTextNotYetCommittedFirst(t)
+}
+
+// aMoveKeepsTextNotYetCommittedFirst: TestAMoveKeepsTextNotYetCommittedFirst, on the store in use.
+func aMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)

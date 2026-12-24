@@ -134,6 +134,17 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 // they see the place: alice is, bob, who doesn't see it, is told nothing.
 func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 	t.Parallel()
+	aHandEditInAnotherPlaceAfterTheMovesReadIsKept(t)
+}
+
+// TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept on SQLite.
+func TestOnSQLiteAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept")
+	aHandEditInAnotherPlaceAfterTheMovesReadIsKept(t)
+}
+
+// aHandEditInAnotherPlaceAfterTheMovesReadIsKept: TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept, on the store in use.
+func aHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 	for _, mover := range []string{"alice", "bob"} {
 		cn, files := gitMoveWiki(t, "~alice")
 		ph := sharedtest.HoldPages(t, cn)

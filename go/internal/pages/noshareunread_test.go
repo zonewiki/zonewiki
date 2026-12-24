@@ -10,7 +10,6 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/store/storetest"
 )
 
 // noshareUnreadAsk: whether sharing mode hides notes/plain from alice, by
@@ -25,10 +24,6 @@ func noshareUnreadAsk(cn *Pages) (noshare, hidden, listed bool) {
 // is not known to be for sharing: sharing mode hides it, and the failure
 // is not kept, so once the file reads again the page is shown again.
 func TestSharingModeHidesAPageItCantRead(t *testing.T) {
-	if storetest.KeptWhole() {
-		x3SharingModeHidesAPageTheStoreCantRead(t)
-		return
-	}
 	t.Parallel()
 	for _, what := range []string{"file", "folder"} {
 		t.Run(what, func(t *testing.T) {
@@ -110,17 +105,16 @@ func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	}
 }
 
-// x3SharingModeHidesAPageTheStoreCantRead: the SQLite store's half of
-// TestSharingModeHidesAPageItCantRead: a page whose text the store fails
-// to read, or whose stat fails (where on disk its folder can't be
-// looked into), is hidden in sharing mode, and shown again once it reads.
-func x3SharingModeHidesAPageTheStoreCantRead(t *testing.T) {
+// TestSharingModeHidesAPageItCantRead on SQLite: a page whose text the
+// store fails to read, or whose stat fails (where on disk its folder can't
+// be looked into), is hidden in sharing mode, and shown again once it reads.
+func TestOnSQLiteSharingModeHidesAPageItCantRead(t *testing.T) {
 	for _, op := range []string{"Read", "Stat"} {
 		t.Run(op, func(t *testing.T) {
 			cn, fail := x3FailingWiki(t, "", nil)
 			withUsers(t, cn, "alice")
 			storeLand(t, cn, "alice", "Create", map[string]string{"main/notes/index.md": "# Notes\n", "main/notes/plain.md": "# Plain\n\nNothing secret.\n"})
-			*fail = op + " notes/plain"
+			*fail = op + " main/notes/plain"
 			if noshare, hidden, listed := noshareUnreadAsk(cn); !noshare || !hidden || listed {
 				t.Errorf("%s fails: noshare %v, hidden %v, listed %v", op, noshare, hidden, listed)
 			}

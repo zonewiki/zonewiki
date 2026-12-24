@@ -119,6 +119,17 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 // text is set aside (its commit made), the page not reloaded.
 func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	t.Parallel()
+	aSetAsideRefusesAPageChangedBetweenItsWrites(t)
+}
+
+// TestASetAsideRefusesAPageChangedBetweenItsWrites on SQLite.
+func TestOnSQLiteASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestASetAsideRefusesAPageChangedBetweenItsWrites")
+	aSetAsideRefusesAPageChangedBetweenItsWrites(t)
+}
+
+// aSetAsideRefusesAPageChangedBetweenItsWrites: TestASetAsideRefusesAPageChangedBetweenItsWrites, on the store in use.
+func aSetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	cn, _ := meanwhileContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	aside := "Set aside an edit of main/notes"

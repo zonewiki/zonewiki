@@ -127,6 +127,17 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 // store's text, which names a path.
 func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	t.Parallel()
+	aMoveTheStoreFailsSaysNoPath(t)
+}
+
+// TestAMoveTheStoreFailsSaysNoPath on SQLite.
+func TestOnSQLiteAMoveTheStoreFailsSaysNoPath(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAMoveTheStoreFailsSaysNoPath")
+	aMoveTheStoreFailsSaysNoPath(t)
+}
+
+// aMoveTheStoreFailsSaysNoPath: TestAMoveTheStoreFailsSaysNoPath, on the store in use.
+func aMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listMoveLandingMove(t, ph, cn, func() {
@@ -151,6 +162,17 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 // list gone all the same.
 func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	t.Parallel()
+	aDeleteWithAFailedUnpinLetsGoOfTheList(t)
+}
+
+// TestADeleteWithAFailedUnpinLetsGoOfTheList on SQLite.
+func TestOnSQLiteADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestADeleteWithAFailedUnpinLetsGoOfTheList")
+	aDeleteWithAFailedUnpinLetsGoOfTheList(t)
+}
+
+// aDeleteWithAFailedUnpinLetsGoOfTheList: TestADeleteWithAFailedUnpinLetsGoOfTheList, on the store in use.
+func aDeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Unpin") })
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed

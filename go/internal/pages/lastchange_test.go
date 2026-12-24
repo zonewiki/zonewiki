@@ -104,6 +104,17 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
 	t.Parallel()
+	whoChangedAPage(t)
+}
+
+// TestWhoChangedAPage on SQLite.
+func TestOnSQLiteWhoChangedAPage(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestWhoChangedAPage")
+	whoChangedAPage(t)
+}
+
+// whoChangedAPage: TestWhoChangedAPage, on the store in use.
+func whoChangedAPage(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	commitPage(t, cn, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
@@ -164,6 +175,17 @@ func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 // commit reads the history again; a page deleted has no last change.
 func TestLastCommitsFollowTheRepository(t *testing.T) {
 	t.Parallel()
+	lastCommitsFollowTheRepository(t)
+}
+
+// TestLastCommitsFollowTheRepository on SQLite.
+func TestOnSQLiteLastCommitsFollowTheRepository(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestLastCommitsFollowTheRepository")
+	lastCommitsFollowTheRepository(t)
+}
+
+// lastCommitsFollowTheRepository: TestLastCommitsFollowTheRepository, on the store in use.
+func lastCommitsFollowTheRepository(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	a, b := writePageSaying(t, cn, "main/a.md", "main/a"), writePageSaying(t, cn, "main/b.md", "main/b")
 	if err := storeCommit(t, cn, "bob", "Make a and b", a, b); err != nil {

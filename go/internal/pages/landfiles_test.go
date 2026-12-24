@@ -132,6 +132,17 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 // both as alice's drafts: never "nothing written".
 func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 	t.Parallel()
+	anImportNotCommittedKeepsItsUploads(t)
+}
+
+// TestAnImportNotCommittedKeepsItsUploads on SQLite.
+func TestOnSQLiteAnImportNotCommittedKeepsItsUploads(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAnImportNotCommittedKeepsItsUploads")
+	anImportNotCommittedKeepsItsUploads(t)
+}
+
+// anImportNotCommittedKeepsItsUploads: TestAnImportNotCommittedKeepsItsUploads, on the store in use.
+func anImportNotCommittedKeepsItsUploads(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -191,6 +202,17 @@ func (e *landFilesEditOnOpen) Open(name string) (fs.File, error) {
 // away again (the import's text was built on the home as it was read).
 func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	t.Parallel()
+	anImportRefusesAHomeChangedDuringItsCopy(t)
+}
+
+// TestAnImportRefusesAHomeChangedDuringItsCopy on SQLite.
+func TestOnSQLiteAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAnImportRefusesAHomeChangedDuringItsCopy")
+	anImportRefusesAHomeChangedDuringItsCopy(t)
+}
+
+// anImportRefusesAHomeChangedDuringItsCopy: TestAnImportRefusesAHomeChangedDuringItsCopy, on the store in use.
+func anImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	edit := func(string) { landFilesWrite(t, cn, "main/index.md", "# Home\n\nTyped by hand during the copy.\n") }

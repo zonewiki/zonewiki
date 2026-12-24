@@ -22,6 +22,17 @@ import (
 // still there.
 func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 	t.Parallel()
+	anAppendPastAHandEditOfItsPageIsRefused(t)
+}
+
+// TestAnAppendPastAHandEditOfItsPageIsRefused on SQLite.
+func TestOnSQLiteAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAnAppendPastAHandEditOfItsPageIsRefused")
+	anAppendPastAHandEditOfItsPageIsRefused(t)
+}
+
+// anAppendPastAHandEditOfItsPageIsRefused: TestAnAppendPastAHandEditOfItsPageIsRefused, on the store in use.
+func anAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
@@ -54,6 +65,17 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 // as it was.
 func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 	t.Parallel()
+	anAppendPastAHandEditOfItsNoteIsRefused(t)
+}
+
+// TestAnAppendPastAHandEditOfItsNoteIsRefused on SQLite.
+func TestOnSQLiteAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAnAppendPastAHandEditOfItsNoteIsRefused")
+	anAppendPastAHandEditOfItsNoteIsRefused(t)
+}
+
+// anAppendPastAHandEditOfItsNoteIsRefused: TestAnAppendPastAHandEditOfItsNoteIsRefused, on the store in use.
+func anAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")

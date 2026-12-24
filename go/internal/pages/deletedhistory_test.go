@@ -10,7 +10,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store/storetest"
 )
 
 // A failed read of the history is an error, never no deleted page, and keeps nothing:
@@ -77,13 +76,21 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 // never read, and a failed read of the texts leaves each unread, never
 // "none".
 func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
-	var cn *Pages
-	fail := new(string)
-	if storetest.KeptWhole() {
-		cn, fail = x3FailingWiki(t, "", nil) // its texts' reads fail by the switch, as git's --batch below
-	} else {
-		cn = lastCommitsWiki(t)
-	}
+	deletedPagesTextsAreThePagesAlone(t, lastCommitsWiki(t), func(t *testing.T) { plaintest.FailingGit(t, "--batch") })
+}
+
+// TestDeletedPagesTextsAreThePagesAlone on SQLite.
+func TestOnSQLiteDeletedPagesTextsAreThePagesAlone(t *testing.T) {
+	cn, fail := x3FailingWiki(t, "", nil)
+	deletedPagesTextsAreThePagesAlone(t, cn, func(t *testing.T) {
+		*fail = "Deleted texts"
+		t.Cleanup(func() { *fail = "" })
+	})
+}
+
+// deletedPagesTextsAreThePagesAlone: cn's deleted texts read, and read
+// again where textsFail makes the store fail to, for the test it is given.
+func deletedPagesTextsAreThePagesAlone(t *testing.T, cn *Pages, textsFail func(*testing.T)) {
 	deletedB6Gone(t, cn, "main/v1/p.md", "# Dotted\n")
 	deletedB6Gone(t, cn, "main/top.md", "# Top\n")
 	deletedB6Gone(t, cn, "main/v1/_assets/a.bin", "binary")
@@ -107,10 +114,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		t.Errorf("texts: %q", got)
 	}
 	t.Run("texts fail", func(t *testing.T) {
-		if *fail = "Deleted texts"; !storetest.KeptWhole() {
-			plaintest.FailingGit(t, "--batch")
-		}
-		defer func() { *fail = "" }()
+		textsFail(t)
 		want := map[string]string{"main/v1/p.md": unread, "main/top.md": unread, "main/v1/_assets/a.bin": unread}
 		if got := read(); !reflect.DeepEqual(got, want) {
 			t.Errorf("texts: %q", got)

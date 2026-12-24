@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store/storetest"
 )
 
 func TestGrepTimeout(t *testing.T) {
@@ -48,10 +47,6 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 // either) refuses the grep: never fewer folders, or fewer pages left out
 // at the top, read as all.
 func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
-	if storetest.KeptWhole() {
-		x3GrepRefusesWhereTheStoreCantList(t)
-		return
-	}
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/top": "needle", "main/notes/n": "needle"})
 	cn.Cfg.Caps.History = true
@@ -97,11 +92,10 @@ func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 	}
 }
 
-// x3GrepRefusesWhereTheStoreCantList: the SQLite store's half of
-// TestGrepRefusesWhereTheFoldersCantBeListed: where its folders (Folders)
-// or the pages at the top (Names) can't be listed, the grep is refused,
-// never fewer folders read as all.
-func x3GrepRefusesWhereTheStoreCantList(t *testing.T) {
+// TestGrepRefusesWhereTheFoldersCantBeListed on SQLite: where the store
+// can't list its folders (Folders), or the pages of those the asker sees
+// (Names), the grep is refused, never fewer folders read as all.
+func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
 	cn, fail := x3FailingWiki(t, "", nil)
 	storeLand(t, cn, "alice", "Create", map[string]string{"main/top.md": "needle\n", "main/notes/n.md": "needle\n"})
 	if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err != nil || len(hits) != 2 {

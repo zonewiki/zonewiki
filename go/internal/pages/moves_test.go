@@ -510,6 +510,17 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 // follows (Moving a page to another space, What a move does to links).
 func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	t.Parallel()
+	aRenameRepointsLinksOnlyInTheSpaceThePageEnters(t)
+}
+
+// TestARenameRepointsLinksOnlyInTheSpaceThePageEnters on SQLite.
+func TestOnSQLiteARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestARenameRepointsLinksOnlyInTheSpaceThePageEnters")
+	aRenameRepointsLinksOnlyInTheSpaceThePageEnters(t)
+}
+
+// aRenameRepointsLinksOnlyInTheSpaceThePageEnters: TestARenameRepointsLinksOnlyInTheSpaceThePageEnters, on the store in use.
+func aRenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	cn := moveGitOpsContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
@@ -722,6 +733,17 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 // page.
 func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	t.Parallel()
+	aDraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t)
+}
+
+// TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt on SQLite.
+func TestOnSQLiteADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt")
+	aDraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t)
+}
+
+// aDraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt: TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt, on the store in use.
+func aDraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	cn, files := gitMoveWiki(t, "dev")
 	ph := sharedtest.HoldPages(t, cn)
 	if storetest.KeptWhole() { // carol's draft, whose commit the store's commit step refuses
@@ -747,6 +769,17 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 // known author goes into Zonewiki's commit with it, not into hers.
 func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	t.Parallel()
+	aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t)
+}
+
+// TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText on SQLite.
+func TestOnSQLiteAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText")
+	aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t)
+}
+
+// aMoverOutsideTheMainSpaceCommitsNoneOfItsText: TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText, on the store in use.
+func aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -823,6 +856,17 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 // aren't made either, and he is told of his commit.
 func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 	t.Parallel()
+	aFailedMoveCommitMakesNoneOfZonewikis(t)
+}
+
+// TestAFailedMoveCommitMakesNoneOfZonewikis on SQLite.
+func TestOnSQLiteAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAFailedMoveCommitMakesNoneOfZonewikis")
+	aFailedMoveCommitMakesNoneOfZonewikis(t)
+}
+
+// aFailedMoveCommitMakesNoneOfZonewikis: TestAFailedMoveCommitMakesNoneOfZonewikis, on the store in use.
+func aFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 	cn, _ := gitMoveWiki(t, "~alice")
 	ph := sharedtest.HoldPages(t, cn)
 	if storetest.KeptWhole() {
@@ -855,6 +899,17 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 // own advice there, repointlinks.go's left).
 func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 	t.Parallel()
+	aFailedRepointCommitIsToldOnlyWhereTheMoverSees(t)
+}
+
+// TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees on SQLite.
+func TestOnSQLiteAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees")
+	aFailedRepointCommitIsToldOnlyWhereTheMoverSees(t)
+}
+
+// aFailedRepointCommitIsToldOnlyWhereTheMoverSees: TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees, on the store in use.
+func aFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 	said := map[string]string{}
 	for _, place := range []string{"", "~alice", "~bob"} {
 		var places []string

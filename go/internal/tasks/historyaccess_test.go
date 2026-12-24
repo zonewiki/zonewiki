@@ -39,10 +39,6 @@ func historyAccessSays(t *testing.T, cn *Tasks, key storage.StoreKey, sha, msg s
 // reads only that a list changed, never the message as naming no list of
 // dev's.
 func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
-	if storetest.KeptWhole() {
-		x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t)
-		return
-	}
 	t.Parallel()
 	cn := importOpContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
@@ -102,18 +98,17 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 	historyAccessSays(t, cn, "main", merge, msg, map[string]string{"bob": hidden, "alice": msg})
 }
 
-// x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry: the SQLite
-// store's half of TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead:
+// TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead on SQLite:
 // where the store fails to read dev's registry at the version, bob, who
 // isn't in dev, reads only that a list changed; alice reads the message.
-func x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t *testing.T) {
+func TestOnSQLiteHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 	cn, fail := x3FailingWiki(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""), map[string]string{"dev": "members = alice:owns\n"})
 	hidden := access.MsgListChangedHidden.With().String()
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	h, err := cn.HistoryIn("dev") // the list's registry is dev's, in dev's store
+	h, err := cn.HistoryIn("") // the one store, dev's registry in it
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +118,12 @@ func x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t *testing.T) {
 	}
 	made := string(head)
 	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-	if _, files := x5CommitIn(t, cn, "dev", 0); !slices.Contains(files, dev) {
+	if _, files := x5CommitIn(t, cn, "", 0); !slices.Contains(files, dev) {
 		t.Fatalf("the list's version holds no %s: %v", dev, files)
 	}
 	other := "Rename list #nothere to #elsewhere"
-	historyAccessSays(t, cn, "dev", made, other, map[string]string{"bob": other})
+	historyAccessSays(t, cn, "", made, other, map[string]string{"bob": other})
 	*fail = "TextAt " + dev
 	defer func() { *fail = "" }()
-	historyAccessSays(t, cn, "dev", made, other, map[string]string{"bob": hidden, "alice": other})
+	historyAccessSays(t, cn, "", made, other, map[string]string{"bob": hidden, "alice": other})
 }
