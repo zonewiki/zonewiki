@@ -626,6 +626,9 @@ class TestAssignee:
         # Without the lists' members known, and without people known, nobody is gone.
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, {self.PEOPLE})") is False
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, undefined)") is False
+        # Told no names (sharing mode), the members alone say it, whoever writes there.
+        told_none = "{me: 'alice', users: new Set(), members: {hiring: ['alice']}, writers: {main: {names: []}}}"
+        assert run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {told_none}))") == [True, False, False]
 
     def test_who_reads_a_lists_space_alone_no_longer_has_its_task(self):
         # Who reads a list's space alone (people.writers, by the space: who

@@ -81,12 +81,11 @@ const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
   onChange: () => { app.byHand('assignee'); drawYours(); app.syncTarget(); },   // the chip taken off
   label: n => '@' + n,
   mark: (chip, n) => {
-    if (!people.users?.size) return;   // not known, or not told (sharing mode)
     // (Read when the chip is drawn: the List field is filled before the name.)
     const list = app.listSelect?.value || '';
-    if (people.users.has(n) && assignableHere().has(n)) return;
+    if (!TasksCore.assigneeGone({ assignee: n, list }, people)) return;
     chip.classList.add('tag-chip-former');
-    chip.title = people.users.has(n) ? `${n} isn’t in the space ${app.spaceTitleOf(list)}, whose list it is: the task counts as no one’s`
+    chip.title = !people.users.size || people.users.has(n) ? `${n} isn’t in the space ${app.spaceTitleOf(list)}, whose list it is: the task counts as no one’s`
       : `${n} can no longer be given tasks`;
   },
 });

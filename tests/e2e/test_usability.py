@@ -831,3 +831,15 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
     page.keyboard.press("Escape")
     page.keyboard.press("Tab")
     expect(text).not_to_be_focused()
+
+
+def test_a_task_whose_id_needs_encoding_is_ticked(page, wiki):
+    """A task file written by hand can have any id: the address says all of it."""
+    (wiki.root / layout.tasks()).mkdir(exist_ok=True)
+    (wiki.root / layout.tasks_file()).write_text(json.dumps([{
+        "id": "call sam?#1", "title": "Call Sam", "created_at": "2026-01-05T09:00:00"}]))
+    page.goto("/tasks?view=open&group=none")
+    with page.expect_response(lambda r: r.request.method == "PUT") as put:
+        card(page, "Call Sam").locator(".task-checkbox").click()
+    assert put.value.ok and put.value.url.endswith("/api/tasks/call%20sam%3F%231")
+    assert put.value.json()["closed_at"]

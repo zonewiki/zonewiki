@@ -171,7 +171,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // no longer be given tasks struck through.
   const assignee = task.assignee || '';
   const formerAssignee = TasksCore.assigneeGone(task, people);
-  const leftList = formerAssignee && !!people.users?.has(assignee);   // none of the list's members now
+  const leftList = formerAssignee && (!people.users.size || people.users.has(assignee));   // none of the list's members now
   // Out of the list's members they don't see it; else they no longer write
   // in its space, reading it or not in it at all, which the browser can't
   // tell apart (people.writers).
