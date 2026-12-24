@@ -152,28 +152,26 @@ func movedIDs(parts []store.OpenPart) map[string]store.OpenPart {
 
 // settleCopies: the store's SettleCopies: what the starts before noted of the
 // tasks o moved (store.OpenSequence.Copies), and what this one adds: true, for
-// good, where the new space holds the task; where none of its files does, false
-// of a part marked gone, true of another (it was taken out on purpose), if that
-// is told. Of a space closed since, false, but for a task found before and no
-// longer there (deleted, or moved on). Where it can't be told (taskfiles'
-// HoldsTask) what was noted stays.
+// good, where the new space holds the task, but false where that space is
+// closed since; where none of its files does, false of a part whose files are
+// gone (store.OpenPart.Gone), true of another (it was taken out on purpose), if
+// that is told and nothing is noted yet. Where it can't be told (taskfiles'
+// HoldsTask) what was noted stays, as does false of a task shown since and not
+// found.
 func (ac *Access) settleCopies(o store.OpenSequence, told bool) map[string]bool {
 	copies := map[string]bool{}
 	maps.Copy(copies, o.Copies)
 	for id, p := range movedIDs(o.Parts) {
-		gone, closed := p.CopyLost()
+		_, closed := p.CopyLost()
 		if copies[id] && !closed {
 			continue
 		}
+		_, noted := copies[id]
 		switch there, known := ac.TaskFiles.HoldsTask(p.Rels, id); {
-		case closed:
-			if there || known && !copies[id] {
-				copies[id] = false
-			}
 		case there:
-			copies[id] = true
-		case known && (gone || told):
-			copies[id] = !gone
+			copies[id] = !closed
+		case known && !noted && (p.Gone || told):
+			copies[id] = !p.Gone
 		}
 	}
 	return copies

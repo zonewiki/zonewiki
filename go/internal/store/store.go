@@ -151,7 +151,7 @@ type Store struct {
 	Steps func(step Step, l Landing) error
 	// SettleCopies: which tasks the open move o has a new copy of, as its
 	// record is to note it (OpenSequence.Copies), asked at a start alone
-	// (copiesLost); told: whether each part not marked lost (CopyLost) is
+	// (copiesLost); told: whether each part whose files aren't gone (Gone) is
 	// known to hold what it put but for what was taken out on purpose. Set by
 	// access, which reads tasks; nil: nothing is noted.
 	SettleCopies func(o OpenSequence, told bool) map[string]bool

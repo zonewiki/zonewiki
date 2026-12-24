@@ -69,7 +69,9 @@ func (st *Store) LostErasures() (lost []OpenSequence, err error) {
 // behind a gain left or a part of a state not known, where the start
 // stops its walk (toJudge): never tried, kept for an admin. Message and
 // Texts: its message (trailers and all) and the texts its writes put,
-// as recorded (what it moved: access.openTaskMoves); never shown.
+// as recorded (what it moved: access.openTaskMoves); never shown. Gone:
+// a start found its task file gone, not on purpose (goneGain), or its
+// history without it: said to SettleCopies alone, false as listed here.
 type OpenPart struct {
 	Store   string
 	State   string
@@ -79,6 +81,7 @@ type OpenPart struct {
 	Kept    bool
 	Message string
 	Texts   []string
+	Gone    bool
 }
 
 // Stuck: whether o has a part the start won't land by itself: left, of

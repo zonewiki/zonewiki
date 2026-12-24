@@ -46,19 +46,23 @@ func (p OpenPart) CopyLost() (gone, closed bool) {
 // copiesLost: why part i of in, not in place, doesn't follow those before
 // it: a file one of them put is gone (goneGain) or, of moved tasks, its space
 // closed (intoClosed), each such part marked (loseCopy), and which new copies
-// are there (SettleCopies), noted in the record at once where any of it is
-// new. Asked before anything else of the part. The error: what can't be told
-// or noted, beside it.
+// are there (SettleCopies, told which parts' files are gone for certain),
+// noted in the record at once where any of it is new. Asked before anything
+// else of the part. The error: what can't be told or noted, beside it.
 func (st *Store) copiesLost(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
 	before := slices.Clone(in.f.Parts)
-	why, err := st.goneGain(ctx, pages, in, files, i)
+	why, gone, err := st.goneGain(ctx, pages, in, files, i)
 	if i == 0 || in.f.Kind != SequenceTasks { // the first's space firstBarred asks, a page's finishPart
 		return why, err
 	}
 	closed, cerr := st.intoClosed(in, files, i)
 	copies := in.f.Copies
 	if st.SettleCopies != nil {
-		copies = st.SettleCopies(openOf(in, files), err == nil)
+		o := openOf(in, files)
+		for _, n := range gone {
+			o.Parts[n].Gone = true
+		}
+		copies = st.SettleCopies(o, err == nil)
 	}
 	if !slices.Equal(before, in.f.Parts) || !maps.Equal(copies, in.f.Copies) {
 		in.f.Copies = copies
@@ -95,19 +99,18 @@ func (st *Store) stillLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 // doesn't follow those before it, all in place: a file one of them put
 // (partEnds: not taken away) isn't there now, whatever the others hold, of
 // moved tasks one not meant to go (unmeant), each such part marked where a
-// task file is (loseCopy); "" where all are or i is none of these. The
-// error: what can't be read, beside it.
-func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
+// task file is (loseCopy), and among gone unless its history couldn't be
+// asked why; "" where all are or i is none of these. The error: what can't be
+// read or asked, beside it.
+func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (why string, gone []int, untold error) {
 	tasks := in.f.Kind == SequenceTasks
 	if !tasks && !slices.ContainsFunc(files[i:], partFile.loses) {
-		return "", nil
+		return "", nil, nil
 	}
-	var why string
-	var untold error
 	for n, f := range files[:i] {
 		now, err := st.gainNow(ctx, pages, f)
+		var asked error
 		if tasks {
-			var asked error
 			now, asked = unmeant(ctx, pages, in.f.Parts[n], now)
 			err = errors.Join(err, asked)
 		}
@@ -116,14 +119,18 @@ func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, 
 			why = fmt.Sprintf("a file it put in the store %q is gone: the old copy stays", f.Store)
 		case now.lost && why == "":
 			why = fmt.Sprintf("the history of the store %q no longer has the change that put its files there, and they are others now: the old copy stays", f.Store)
-		case err != nil:
+		}
+		if err != nil {
 			untold = err
 		}
 		if now.lost || slices.ContainsFunc(now.gone, f.putsText) {
 			in.loseCopy(n, whyCopyGone)
+			if asked == nil {
+				gone = append(gone, n)
+			}
 		}
 	}
-	return why, untold
+	return why, gone, untold
 }
 
 // gainFiles: the files a part in place put, as they are now: those not
@@ -168,8 +175,7 @@ func (st *Store) gainNow(ctx context.Context, pages Pages, f partFile) (now gain
 // thing: no version noted, p's no longer in that history (lost, also where
 // another file is there: a space put back from an older copy), or, logged,
 // a history that can't be asked: gone and not told why is never read as
-// meant. An error where only changed files are to be told of and it can't
-// be asked. Files as p put them ask nothing.
+// meant. An error where it can't be asked. Files as p put them ask nothing.
 func unmeant(ctx context.Context, pages Pages, p intentPart, now gainFiles) (gainFiles, error) {
 	if p.Version == "" || len(now.gone)+len(now.changed) == 0 {
 		return now, nil
@@ -194,6 +200,7 @@ func unmeant(ctx context.Context, pages Pages, p intentPart, now gainFiles) (gai
 		now.lost = true
 	case err != nil && len(stay) > 0:
 		oplog.Logf("whether the files %v were taken away on purpose can't be told, so their old copies stay: %v", stay, err)
+		fallthrough
 	case err != nil:
 		return now, fmt.Errorf("the history of the store %q can't be asked for its gain: %w", p.Store, err)
 	}
