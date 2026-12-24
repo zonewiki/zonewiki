@@ -178,44 +178,88 @@ func TestOldCopyKeptEditIsCommittedByAPlan(t *testing.T) {
 	oldCopyKeptCheck(t, tk, "the plan")
 }
 
-// The edit can't be committed: a write of main's file is refused, the file as
-// it was; a write of another file is made and leaves main's as it lies. Once
-// git commits again the write is made, the edit in the history.
+// The edit can't be committed, or the history not read: a write of main's file
+// is refused, the file as it was; a write of another file is made and leaves
+// main's as it lies. Once git answers again the write is made, the edit in the
+// history.
 func TestOldCopyKeptCommitFailsRefusesTheWrite(t *testing.T) {
-	tk, path := oldCopyKept(t)
-	main := filepath.Join(tk.Cfg.Data, "main")
-	branchlocktest.Lock(t, main)
-	was := oldCopyKeptText(t, path)
-	if err := oldCopyKeptEdit(tk, "Retitled", false); err == nil {
-		t.Error("the write is made though the edit couldn't be committed")
-	}
-	if now := oldCopyKeptText(t, path); now != was {
-		t.Errorf("main's file %s, want it as it was: %s", now, was)
-	}
-	dev := func() error {
-		alice := access.AsUser("alice")
-		tk.TaskFiles.Lock()
-		defer tk.TaskFiles.Unlock()
-		active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(alice, "m1")
-		if err != nil {
-			return err
-		}
-		for _, x := range active {
-			if x.ID == "m1" {
-				x.Title = "Edited in dev"
+	for name, fail := range map[string]func(t *testing.T, main string) (mend func()){
+		"no commit": func(t *testing.T, main string) func() {
+			branchlocktest.Lock(t, main)
+			return func() { branchlocktest.Unlock(t, main) }
+		},
+		"HEAD unread": func(t *testing.T, main string) func() {
+			head := filepath.Join(main, ".git", "HEAD")
+			was := oldCopyKeptText(t, head)
+			oldCopyKeptPut(t, head, strings.Repeat("1", 40)+"\n")
+			return func() { oldCopyKeptPut(t, head, was) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tk, path := oldCopyKept(t)
+			mend := fail(t, filepath.Join(tk.Cfg.Data, "main"))
+			was := oldCopyKeptText(t, path)
+			if err := oldCopyKeptEdit(tk, "Retitled", false); err == nil {
+				t.Error("the write is made though the edit couldn't be committed")
 			}
-		}
-		return tk.TaskFiles.WriteBothLocked(alice, active, closed, "Edit task")
+			if now := oldCopyKeptText(t, path); now != was {
+				t.Errorf("main's file %s, want it as it was: %s", now, was)
+			}
+			if err := oldCopyKeptDev(tk); err != nil {
+				t.Errorf("a write of dev's file: %v", err)
+			}
+			if now := oldCopyKeptText(t, path); now != was {
+				t.Errorf("after dev's write main's file is %s, want it as it was: %s", now, was)
+			}
+			mend()
+			if err := oldCopyKeptEdit(tk, "Retitled", false); err != nil {
+				t.Fatal(err)
+			}
+			oldCopyKeptCheck(t, tk, "git back")
+		})
 	}
-	if err := dev(); err != nil {
-		t.Errorf("a write of dev's file: %v", err)
-	}
-	if now := oldCopyKeptText(t, path); now != was {
-		t.Errorf("after dev's write main's file is %s, want it as it was: %s", now, was)
-	}
-	branchlocktest.Unlock(t, main)
-	if err := oldCopyKeptEdit(tk, "Retitled", false); err != nil {
+}
+
+// oldCopyKeptPut: text written at path by hand.
+func oldCopyKeptPut(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	oldCopyKeptCheck(t, tk, "git back")
+}
+
+// oldCopyKeptDev: m1 retitled in dev by alice.
+func oldCopyKeptDev(tk *Tasks) error {
+	alice := access.AsUser("alice")
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(alice, "m1")
+	if err != nil {
+		return err
+	}
+	for _, x := range active {
+		if x.ID == "m1" {
+			x.Title = "Edited in dev"
+		}
+	}
+	return tk.TaskFiles.WriteBothLocked(alice, active, closed, "Edit task")
+}
+
+// Whether the history has a hidden copy can't be told, as the file or the open
+// moves can't be read: never taken for kept.
+func TestOldCopyKeptUntoldIsUnkept(t *testing.T) {
+	const rel = "main/_tasks/tasks.json"
+	tk, path := oldCopyKept(t)
+	oldCopyKeptPut(t, path, "not a task list")
+	if !tk.oldCopyUnkept(rel, path) {
+		t.Error("the file unreadable: taken for kept")
+	}
+	oldCopyKeptPut(t, path, `[{"id":"s1","title":"Stays"}]`)
+	if tk.oldCopyUnkept(rel, path) {
+		t.Error("no hidden copy in the file: taken for unkept")
+	}
+	tk.TaskFiles.OpenMoves = func() ([]taskfiles.OpenMove, error) { return nil, errors.New("not told") }
+	if !tk.oldCopyUnkept(rel, path) {
+		t.Error("the open moves untold: taken for kept")
+	}
 }

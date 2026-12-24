@@ -44,8 +44,9 @@ import (
 // (PendingUnknown): it would land another's leftover in its own
 // writer's name. So it is where a file holds a moved task's old copy, which the
 // write drops, that the history lacks (oldCopyUnkept): that file is committed
-// too, by hand edited in Zonewiki's name, and the write refused where the
-// history lacks the copy still, as the text would be nowhere then.
+// too, in Zonewiki's name where no writer is noted for the file, and the write
+// refused where the history lacks the copy still, as the text would be nowhere
+// then.
 func (tk *Tasks) CatchUpTasks(paths []string) error {
 	if !tk.Cfg.Caps.History {
 		return nil // no version to commit a leftover to, no draft noted
@@ -82,7 +83,7 @@ func (tk *Tasks) CatchUpTasks(paths []string) error {
 // oldCopyUnkept: whether the task file rel (at path) holds the old copy of a
 // task an open move hides (taskfiles.OpenMove) otherwise than the newest
 // version has it, or that can't be told: then a write that drops it would lose
-// text no version has.
+// text no version has. That version is read only where the file holds one.
 func (tk *Tasks) oldCopyUnkept(rel, path string) bool {
 	if open, _, err := tk.TaskFiles.OldCopyAt(rel); err != nil || !open {
 		return err != nil
@@ -92,11 +93,14 @@ func (tk *Tasks) oldCopyUnkept(rel, path string) bool {
 	if err != nil || !okNow {
 		return true
 	}
-	head, okHead := parseTaskText(tk.taskFileAtHead(rel))
-	return slices.ContainsFunc(now, func(t *access.Task) bool {
-		hidden := !slices.ContainsFunc(seen, func(x *access.Task) bool { return x.ID == t.ID })
-		return hidden && (!okHead || !slices.ContainsFunc(head, t.Same))
+	hidden := slices.DeleteFunc(now, func(t *access.Task) bool {
+		return slices.ContainsFunc(seen, func(x *access.Task) bool { return x.ID == t.ID })
 	})
+	if len(hidden) == 0 {
+		return false
+	}
+	head, _ := parseTaskText(tk.taskFileAtHead(rel)) // none where it can't be told
+	return slices.ContainsFunc(hidden, func(t *access.Task) bool { return !slices.ContainsFunc(head, t.Same) })
 }
 
 // parseTaskText: the tasks of a task file's text, none of an empty one; false
