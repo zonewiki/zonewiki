@@ -41,10 +41,7 @@ func spacesNameGateWiki(t *testing.T) (*spacesTestWiki, *probetest.Probe) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	wk.Content.SplitStores(keys)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	pr := probetest.New(t)
 	wk.Store.Routed = pr.Routed
 	return wk, pr

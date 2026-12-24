@@ -27,10 +27,7 @@ func tasksInPart4g2Shared(t *testing.T) *Shared {
 	}
 	sh := spacedCallersShared(t)
 	withGroups(t, sh, nil, "alice:dev")
-	sh.Cfg.Caps.History = true
-	if err := sh.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys()
 	sh.TaskFiles.CatchUp = nil
 	sh.TaskFiles.Lock()

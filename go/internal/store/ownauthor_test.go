@@ -53,7 +53,7 @@ func TestZonewikisOwnCommitsNameTheirAuthor(t *testing.T) {
 		by[subject] = author
 	}
 	own := AppName + " <" + history.OwnEmail + ">"
-	for subject, want := range map[string]string{commitwords.InitialImport.Say(): own, "Own landing": own,
+	for subject, want := range map[string]string{commitwords.SpaceHistoryStarted.Say(): own, "Own landing": own,
 		"Alice's landing": "alice <alice@zone>", "Save settings": "Host Person <host@example.com>"} { // the last by hand: the environment counts
 		if by[subject] != want {
 			t.Errorf("%q is by %q, want %q", subject, by[subject], want)

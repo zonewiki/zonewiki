@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -97,6 +98,38 @@ func mainByHand(t testing.TB) *Store {
 	}
 	st.SplitStores([]storage.StoreKey{mainStore})
 	return st
+}
+
+// oneWayRepos: each of rs whose folder has no .git made a repository there
+// as the product makes a space's (MakeSpaceRepo: its files the first
+// commit), for a store whose table the test set by hand.
+func oneWayRepos(t testing.TB, rs ...*repo) {
+	t.Helper()
+	for _, r := range rs {
+		if there, err := history.HasGitDir(r.dir()); err != nil {
+			t.Fatal(err)
+		} else if there {
+			continue
+		}
+		if _, err := MakeSpaceRepo(r.dir(), string(r.key), time.Now().Unix(), makeRepoRun(r.dir())); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// oneWaySetUp: GitSetup once each of st's stores has its repository
+// (oneWayRepos): what storetest.GitOn, which imports this package, is to
+// the packages above.
+func oneWaySetUp(t testing.TB, st *Store) {
+	t.Helper()
+	rs, err := st.allRepos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oneWayRepos(t, rs...)
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // settleStore: what the store still has running ended, as Wiki.Settle

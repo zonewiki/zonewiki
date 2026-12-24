@@ -158,10 +158,7 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 		t.Skip("the page changed on disk, as the files' store keeps it")
 	}
 	cn := linksReadersWiki(t)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
 	alice := access.AsUser("alice")
 	if err := cn.CheckTarget(alice, "dev/notes/p", "dev/q", ""); err != nil {
@@ -196,10 +193,7 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 func TestPlainLinksFirstQuestionListsThem(t *testing.T) {
 	t.Parallel()
 	cn := linksReadersWiki(t)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
 	err := cn.CheckTarget(access.AsUser("alice"), "dev/notes/p", "ops/p", "")
 	var ask *shared.AskError
@@ -224,10 +218,7 @@ func TestPlainLinksAppendAsked(t *testing.T) {
 	const note = "~/alice/home/2026-12-01_10-00-00_idea"
 	alice := access.AsUser("alice")
 	pg := linksReadersWiki(t)
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	putFile(t, pg, note+".md", []byte("# Idea\n\n[[plan]]\n"))
 	putFile(t, pg, "~/alice/home/plan.md", []byte("# Plan\n"))
 	putFile(t, pg, "dev/d.md", []byte("# D\n"))

@@ -35,9 +35,7 @@ func TestFinishUnlistedSpaceIsNoGoneCopy(t *testing.T) {
 			for _, key := range []string{"dev", "~/alice/journal"} {
 				finishFirstPut(t, st.repoOf(storage.StoreKey(key)), key+"/index.md", "# J\n")
 			}
-			if err := st.GitSetup(); err != nil {
-				t.Fatal(err)
-			}
+			oneWaySetUp(t, st)
 			for _, key := range []string{"main", "dev", "~/alice/journal"} {
 				if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: key, How: RepoByFormat}); err != nil {
 					t.Fatal(err)

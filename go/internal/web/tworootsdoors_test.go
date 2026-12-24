@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -33,10 +34,7 @@ func twoRootsDoorsWiki(t *testing.T) *twoRootsDoors {
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
 	wikitest.OnStores(t, wk, "main", "dev")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 	return &twoRootsDoors{t: t, wk: wk, h: web(wk).NewHandler()}

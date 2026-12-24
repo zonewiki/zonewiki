@@ -39,10 +39,7 @@ func noteAcrossWebPromote(d *linksDoors, inner, name, linkFrom string) *httptest
 // then is refused, the dialog saying why in the fixed words.
 func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	aside := d.wk.Store.StatePath("aside")
 	wikitest.AfterSequenceGain(d.wk, func() error {
 		if err := os.RemoveAll(aside); err != nil {
@@ -70,10 +67,7 @@ func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
 // still in alice's home, as the new page would.
 func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/hub": "# Hub\n"})
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 	note := d.rel("~alice", "2026-01-02_10-00-00_idea")
 	wikitest.AfterSequenceGain(d.wk, func() error {
 		return os.WriteFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md"), []byte("# Idea by hand\n"), 0o600)
@@ -113,10 +107,7 @@ func noteAcrossWebAppend(d *linksDoors, inner, page, heading, confirmed string) 
 // needs.
 func noteAcrossWebGit(t *testing.T, d *linksDoors) {
 	t.Helper()
-	d.wk.Store.Cfg.Caps.History = true
-	if err := d.wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, d.wk.Store)
 }
 
 // An append into ops whose loss in alice's home waits for the next start

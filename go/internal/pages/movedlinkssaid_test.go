@@ -40,10 +40,7 @@ func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
 	}
 	pg := testPages(t, pages)
 	pg.SplitStores(movedLinksSaidStores)
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	withGroups(t, pg, nil, "alice:dev", "bob")
 	writeSpace(t, pg, "~alice/journal", "title = Journal\n")
 	return pg

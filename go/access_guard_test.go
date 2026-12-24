@@ -2595,7 +2595,7 @@ var layerMembersToday = map[string][]string{
 	"internal/web": {
 		// The settings, the clock, git's upkeep, the usage, the mail, a request's
 		// bookkeeping. LastLook is a stamp its tests set.
-		"Store.CheckRoom", "Store.Cfg", "Store.Clock", "Store.CountUsage", "Store.Current", "Store.FlushUsage", "Store.FlushUsageSoon", "Store.GitSetup",
+		"Store.CheckRoom", "Store.Cfg", "Store.Clock", "Store.CountUsage", "Store.Current", "Store.FlushUsage", "Store.FlushUsageSoon",
 		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendMail",
 		"Store.Settings", "Store.SettingsError", "Store.StatePath", "Store.UsageActive", "Store.UsageFirstDay", "Store.UsageStats",
 		"Store.WarnRequireEmailIdle", "Store.WikiRel", "Store.Zone",
@@ -2613,7 +2613,7 @@ var layerMembersToday = map[string][]string{
 		// A test's wiki made, started, split, probed and changed under it, as a
 		// start, a hand or a format does. Tests only: PagesByHand and SplitStores
 		// are named nowhere else (namedOnly).
-		"Store.Cfg", "Store.Clock", "Store.ConfigPath", "Store.GitSetup", "Store.Land", "Store.PagesByHand", "Store.ReloadMu", "Store.Routed",
+		"Store.Cfg", "Store.Clock", "Store.ConfigPath", "Store.Land", "Store.PagesByHand", "Store.ReloadMu", "Store.Routed",
 		"Store.Settings", "Store.SplitStores", "Store.StartFolder", "Store.StartSettings", "Store.StartStores", "Store.StatePath", "Store.Steps",
 		"Store.TakeFolder",
 	},

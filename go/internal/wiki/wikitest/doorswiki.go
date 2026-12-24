@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 )
 
@@ -143,10 +144,7 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 		if byHand {
 			doorsDrafts(t, wk, aims)
 		} else {
-			wk.Store.Cfg.Caps.History = true
-			if err := wk.Store.GitSetup(); err != nil {
-				t.Fatal(err)
-			}
+			storetest.GitOn(t, wk.Store)
 		}
 	}
 	return wk

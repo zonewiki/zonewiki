@@ -30,8 +30,8 @@ func startKindStore(t *testing.T, format, text string) *Store {
 			t.Fatal(r.Stderr)
 		}
 		_ = os.Remove(filepath.Join(st.Cfg.Data, "main"))
-	} else if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
+	} else {
+		oneWaySetUp(t, st)
 	}
 	if format != "" {
 		if err := errors.Join(os.MkdirAll(StateDirIn(st.Cfg.Data), 0o777), os.WriteFile(formatSaidPath(st.Cfg.Data, format), []byte(format), 0o666)); err != nil {

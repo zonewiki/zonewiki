@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // replaceStoresMessage: the message every test's replace lands with, as
@@ -195,10 +196,7 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 		}
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "ops"})
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	writeSpace(t, pg, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, pg, "ops", "members = dana:owns\n")
 	before := map[storage.StoreKey]string{}

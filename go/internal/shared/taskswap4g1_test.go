@@ -26,10 +26,7 @@ func taskSwap4g1Shared(t *testing.T) *Shared {
 	}
 	sh := spacedCallersShared(t, "main/_tasks/files/m1/_assets/a.png", "dev/_tasks/files/d1/_assets/b.png")
 	withGroups(t, sh, nil, "alice:dev")
-	sh.Cfg.Caps.History = true
-	if err := sh.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys()
 	sh.TaskFiles.CatchUp = nil // nothing left uncommitted to catch up
 	if err := taskSwap4g1Write(sh, taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")); err != nil {

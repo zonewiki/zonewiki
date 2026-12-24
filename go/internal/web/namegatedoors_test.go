@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -253,9 +254,7 @@ func probeDoorsBobsNote(t *testing.T, wk *wiki.Wiki) {
 		t.Fatal(err)
 	}
 	wikitest.OnStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 }
 
 // probeDoorsNarrowed: next asked by alice as probetest.Narrowed, her

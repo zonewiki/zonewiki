@@ -46,10 +46,7 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 		t.Fatal(err)
 	}
 	pg.SplitStores(keys)
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	pr := probetest.New(t)
 	pg.Routed = pr.Routed
 	return pg, pr

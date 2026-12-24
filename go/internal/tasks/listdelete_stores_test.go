@@ -71,10 +71,7 @@ func TestListDeletePrivateIntoMainNamesNoPrivateList(t *testing.T) {
 	home := "~/alice/home"
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", home + "/c": "# C\n"})
 	tk.SplitStores([]storage.StoreKey{"main", "dev", storage.StoreKey(home)})
-	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, tk.Store)
 	tk.HistoryKeys()
 	ph := sharedtest.HoldPages(t, tk)
 	mustList(t, ph, tk, "alice", "hideout", true)

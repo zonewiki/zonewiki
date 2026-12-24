@@ -24,9 +24,7 @@ func TestStoreKeepsRedsEGEmptyHomeHoldsNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.repoOf("~/bob/home").dir(), "p.md"), []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	oneWaySetUp(t, st)
 	if _, err := os.Stat(filepath.Join(st.repoOf("~/alice/home").dir(), place.StoreIgnoreFile)); err != nil {
 		t.Fatalf("alice's home got no %s: %v", place.StoreIgnoreFile, err)
 	}

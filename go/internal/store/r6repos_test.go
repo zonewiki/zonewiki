@@ -29,9 +29,7 @@ func TestR6NoRepositoryOfEachStore(t *testing.T) {
 	if has("main") || !has("dev") {
 		t.Errorf("dev's made by hand: main %v, dev %v", has("main"), has("dev"))
 	}
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	oneWaySetUp(t, st)
 	for key, want := range map[storage.StoreKey]bool{"main": true, "dev": true, "": false, "ops": false} {
 		if got := has(key); got != want {
 			t.Errorf("a repository of %q after the start: %v, want %v", key, got, want)

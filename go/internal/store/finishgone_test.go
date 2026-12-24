@@ -156,9 +156,7 @@ func TestFinishGoneSpaceFileKeepsTheOldPage(t *testing.T) {
 				st.repos.namesRefused = false
 				into := st.repoOf(storage.StoreKey(key))
 				finishFirstPut(t, into, key+"/index.md", "# J\n")
-				if err := st.GitSetup(); err != nil {
-					t.Fatal(err)
-				}
+				oneWaySetUp(t, st)
 				st.OpenPages(storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }})
 				path := st.StatePath(people.SpaceFilesDir, filepath.FromSlash(file))
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

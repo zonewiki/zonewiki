@@ -22,9 +22,9 @@ import (
 
 // perRepoStore: a store with git whose wiki is kept in two repositories,
 // main and dev (in that order), each folder holding an index.md of its
-// own; not set up yet (GitSetup) where setUp is false. A started wiki's
-// folder, whose table is then the test's own (SplitStores): so GitSetup
-// makes the two repositories in place. dev has its space's file, open.
+// own; neither made nor set up yet (oneWaySetUp) where setUp is false. A
+// started wiki's folder, whose table is then the test's own (SplitStores).
+// dev has its space's file, open.
 func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || openStore != nil {
@@ -52,9 +52,7 @@ func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 		}
 	}
 	if setUp {
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		oneWaySetUp(t, st)
 	}
 	return st, main, dev
 }
@@ -91,6 +89,7 @@ func TestPerRepoAtMapsThroughStoreOf(t *testing.T) {
 // is no answer for the other, and the wiki's folder gets none.
 func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
+	oneWayRepos(t, dev)
 	if _, err := dev.gitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +99,7 @@ func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 	if none, err := main.noRepositoryIn(main.dir()); !none || err != nil {
 		t.Errorf("main, not set up, beside dev set up: none %v, %v; want none", none, err)
 	}
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	oneWaySetUp(t, st)
 	for _, r := range []*repo{main, dev} {
 		if name := strings.TrimSpace(r.RunGit("config", "user.name").Stdout); name != "Zonewiki" {
 			t.Errorf("%s: committer %q", r.key, name)
@@ -125,6 +122,7 @@ func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 // there"; the other repository's answer stays its own.
 func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
+	oneWayRepos(t, dev)
 	if _, err := dev.gitSetup(); err != nil {
 		t.Fatal(err)
 	}

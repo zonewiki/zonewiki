@@ -34,8 +34,7 @@ func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	ac.SplitStores(keys)
-	ac.Cfg.Caps.History = true
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store)
 	pr := probetest.New(t)
 	ac.Routed = pr.Routed
 	return ac, pr

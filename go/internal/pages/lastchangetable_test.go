@@ -43,10 +43,7 @@ func lastChangeTableSplitAt(t *testing.T, pages map[string]string, at map[string
 		}
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "dev"})
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
 	return pg
 }
