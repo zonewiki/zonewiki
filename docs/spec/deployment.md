@@ -1170,7 +1170,7 @@ A second run finishes only what is the source's and nothing else (`Store.Adopted
 - **Files of its last commit are changed or missing**: begin anew, as moving files can't mend that.
 - **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already. To adopt in its place all the same, begin anew.
 
-For a personal space every refusal but the first says before its way out that nothing needs doing if an earlier adopt put the space there and its pages are as they should be: a start or its user may have written there since, and beginning anew would move a good space away.
+For a personal space every refusal but the first says before its way out that nothing needs doing if an earlier adopt put the space there and its pages and their history are as they should be: a start or its user may have written there since, and beginning anew would move a good space away.
 For a made or private space every refusal but the first ends with the other case: if this is no adopt cut off but a space that lost its file, that file comes back from a backup instead.
 
 To begin anew: stop Zonewiki, move the space's folder out of the wiki's folder, take its line out of `.zone/repos`, adopt again. Move it away, never delete it: someone may have written there.

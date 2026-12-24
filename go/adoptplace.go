@@ -37,7 +37,7 @@ func (r *adoptRun) checkCut(wk *wiki.Wiki, cut store.RepoMade) {
 	from, err := wk.Store.AdoptedHead(cut)
 	switch {
 	case err != nil && r.kind == adopt.KindPersonal:
-		r.refuse("taken", "%s is there already. If an earlier adopt put it there and its pages are as they should be, nothing needs doing. Otherwise: %v", r.key, err)
+		r.refuse("taken", "%s is there already. If an earlier adopt put it there and its pages and their history are as they should be, nothing needs doing. Otherwise: %v", r.key, err)
 	case err != nil:
 		r.refuse("taken", "%s was adopted already, and %v. If this is no adopt cut off but a space that lost its file, restore that file from a backup instead", r.key, err)
 	case from != r.found.Head:
