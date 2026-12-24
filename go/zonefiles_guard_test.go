@@ -235,6 +235,7 @@ var zoneFileOwners = map[string]string{
 	"config": "internal/store/", "format.lock": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/", "sequences": "internal/store/", "moves": "internal/store/",
 	"archive": "internal/store/", ".gitignore": "internal/store/",
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
+	"booted":  "internal/store/",
 	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
 	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/", "tasks-checked": "internal/tasks/",
 	"index/tasks": "internal/tasks/",

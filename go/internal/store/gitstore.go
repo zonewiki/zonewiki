@@ -150,7 +150,7 @@ func (r *repo) foundSetUp() {
 	r.tendSetUp()
 }
 
-// tendSetUp: the repository noted (noteSetUp), its stale index lock
+// tendSetUp: the repository noted (noteSetUp), its stale locks
 // removed, a damaged index built anew (MendIndex), and Zonewiki's
 // committer given where it has none (a name the host's config gives
 // counts as one: the committer's then; each commit names its author
@@ -159,7 +159,7 @@ func (r *repo) tendSetUp() {
 	r.noteSetUp()
 	// A rescan removes a lock by the start's rule (older than a minute): no
 	// git of Zonewiki's runs longer (GitTimeout), and it wrote nothing here yet.
-	r.removeStaleIndexLock()
+	r.removeStaleLocks()
 	if said := r.gitRepo().MendIndex(context.Background(), history.GitTimeout); said != "" {
 		oplog.Logf("%s", said)
 	}
@@ -280,13 +280,28 @@ func (r *repo) noRepositoryOf(data string) func() (bool, error) {
 	return func() (bool, error) { return r.noRepositoryIn(data) }
 }
 
-// removeStaleIndexLock removes the .git/index.lock a git stopped while it
-// wrote the index left (Zonewiki, its container or machine ended), which
-// fails every commit after it ("index.lock: File exists"), if it is older
-// than a minute; a younger one may be a person's git, and is left. GitSetup
-// asks it of each repository before the start's first git write there.
-func (r *repo) removeStaleIndexLock() {
-	lock := filepath.Join(r.dir(), ".git", "index.lock")
+// gitDir: the repository's .git, in its folder.
+func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
+
+// removeStaleLocks removes the locks a git stopped while it wrote the
+// index, HEAD, the branch or packed-refs left (Zonewiki, its container or
+// machine ended), which fail the commits after it ("index.lock: File
+// exists"), where older than a minute; a younger one may be a person's
+// git, and is left. GitSetup asks it of each repository before the start's
+// first git write there, and the check of its history before that.
+func (r *repo) removeStaleLocks() {
+	dir := r.gitDir()
+	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock"}
+	if ref, _ := gitrepo.HeadID(dir); ref != "" && filepath.IsLocal(ref) {
+		locks = append(locks, ref+".lock")
+	}
+	for _, name := range locks {
+		removeStaleLock(filepath.Join(dir, name))
+	}
+}
+
+// removeStaleLock: removeStaleLocks of the one at lock.
+func removeStaleLock(lock string) {
 	info, err := os.Stat(lock)
 	if err != nil {
 		return

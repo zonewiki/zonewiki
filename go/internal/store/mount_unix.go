@@ -7,6 +7,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"syscall"
 )
@@ -27,3 +28,13 @@ func sameDeviceOf(a, b string) (bool, error) {
 // sameDevice: two stat answers of one device. Without bind mounts, a mount
 // point or another file system has a device of its own.
 func sameDevice(a, b *syscall.Stat_t) bool { return a.Dev == b.Dev }
+
+// folderID: the device and inode of the folder dir (through a link), which
+// no other folder has at the same time.
+func folderID(dir string) (string, error) {
+	var s syscall.Stat_t
+	if err := syscall.Stat(dir, &s); err != nil {
+		return "", &os.PathError{Op: "stat", Path: dir, Err: err}
+	}
+	return fmt.Sprintf("%d:%d", s.Dev, s.Ino), nil
+}

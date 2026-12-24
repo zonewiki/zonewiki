@@ -97,7 +97,8 @@ const (
 // without any it waits for them, but where it shows it had some
 // (reposLostUsers). Without the word it is named: without a user it is
 // refused, whatever it holds (usersLost). First a pack of the repository
-// that lost its index is indexed again (mendPackIndex).
+// that lost its index is indexed again (mendPackIndex), and what a power
+// cut broke in the histories is repaired (mendHistories).
 //
 // A start asks it after the folder's checks (FormatRefusalIn,
 // StartFolderError) and StartFolder, which gives a new wiki ReposFormat;
@@ -107,6 +108,7 @@ func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err
 	}
+	st.mendHistories(history.GitTimeout)
 	said, err := readFormatIn(st.Cfg.Data)
 	if err != nil {
 		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)
