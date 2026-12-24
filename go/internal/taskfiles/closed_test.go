@@ -339,36 +339,29 @@ func TestUnfiledFindsAnEarlierMonthInClosedJSON(t *testing.T) {
 
 // A write while a closed task waits to be filed gives, of two owners' tasks
 // of the id it is for, the one a write of its own files finds first (this
-// month's files, then the newest month) first. In the files no other task
-// changes place, nor the one it is for where its id is there once.
+// month's files, then the newest month) first. Every file keeps its tasks'
+// order: a write of the one task leaves the other's file as it is.
 func TestAWriteWhileAClosedTaskWaitsLooksInTheSameOrder(t *testing.T) {
 	const march, april, now = "main/_tasks/closed-2026-03.json", "~/alice/home/_tasks/closed-2026-04.json", "~/alice/home/_tasks/closed.json"
 	closed := func(id, day string) string {
 		return `{"id":"` + id + `","title":"T","closed_at":"2026-` + day + `T10:00:00Z"}`
 	}
-	for _, c := range []struct {
-		id, first         string
-		inShared, inAlice []string
-	}{
-		{"two", "alice", []string{"s1", "s2", "two"}, []string{"two", "a1", "a2"}},
-		{"s2", "", []string{"s1", "two", "s2"}, []string{"a1", "two", "a2"}},
-		{"a2", "alice", []string{"s1", "two", "s2"}, []string{"a1", "two", "a2"}},
-	} {
-		t.Run(c.id, func(t *testing.T) {
+	for id, first := range map[string]string{"two": "alice", "s2": "", "a2": "alice"} {
+		t.Run(id, func(t *testing.T) {
 			f := newStore(t, "alice")
 			f.put(t, march, "["+closed("s1", "03-01")+","+closed("two", "03-02")+","+closed("s2", "03-03")+"]")
 			f.put(t, april, "["+closed("a1", "04-01")+","+closed("two", "04-02")+","+closed("a2", "04-03")+"]")
 			f.put(t, now, "["+closed("waits", "05-31")+"]")
-			f.one(t, "alice", c.id, "Tag it", func(active, closed []*Task) ([]*Task, []*Task) {
-				i := slices.IndexFunc(closed, func(t *Task) bool { return t.ID == c.id })
-				if got := closed[i].Owner.String(); got != c.first {
-					t.Errorf("the write takes the task of %q, want %q", got, c.first)
+			f.one(t, "alice", id, "Tag it", func(active, closed []*Task) ([]*Task, []*Task) {
+				i := slices.IndexFunc(closed, func(t *Task) bool { return t.ID == id })
+				if got := closed[i].Owner.String(); got != first {
+					t.Errorf("the write takes the task of %q, want %q", got, first)
 				}
 				closed[i].Tags = []string{"x"}
 				return active, closed
 			})
-			if shared, alice := f.ids(t, march), f.ids(t, april); !slices.Equal(shared, c.inShared) || !slices.Equal(alice, c.inAlice) {
-				t.Errorf("the files hold %v and %v, want %v and %v", shared, alice, c.inShared, c.inAlice)
+			if shared, alice := f.ids(t, march), f.ids(t, april); !slices.Equal(shared, []string{"s1", "two", "s2"}) || !slices.Equal(alice, []string{"a1", "two", "a2"}) {
+				t.Errorf("the files hold %v and %v, want each in its order", shared, alice)
 			}
 		})
 	}

@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -53,5 +56,36 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	now := wikitest.OpenByID(wk, "alice")[task.ID]
 	if now == nil || now.Description != "- [x] tent" || !slices.Equal(now.Tags, []string{"trip"}) {
 		t.Errorf("the task changed: %+v", now)
+	}
+}
+
+// Of two owners' tasks of one id a batch update changes the one alice reads
+// by it, as one task's update does: what was made from the one read (its
+// tags, say, put back by an undo) never goes to the other's.
+func TestABatchUpdateChangesTheTaskReadByItsID(t *testing.T) {
+	const id = "0a1b2c3d-0000-4000-8000-0000000000e1"
+	alice := access.AsUser("alice")
+	for name, more := range map[string]string{"open": "", "closed": `,"closed_at":"2099-01-01T00:00:00Z"`} {
+		t.Run(name, func(t *testing.T) {
+			wk := wikitest.New(t, nil)
+			wikitest.WithUsers(t, wk, "alice")
+			storetest.GitOn(t, wk.Store, "~/alice/home")
+			for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice")} {
+				path := wk.Access.TaskFiles.OpenPath(o)
+				if more != "" {
+					path = filepath.Join(filepath.Dir(path), "closed.json")
+				}
+				suiteByHand(t, wk, path, `[{"id":"`+id+`","title":"of `+o.String()+`"`+more+`}]`)
+			}
+			read := wk.Tasks.FindTasks(alice, id)[0]
+			w := httptest.NewRecorder()
+			r := withUser(httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(`{"tasks":[{"id":"`+id+`","tags":["x"]}]}`)), "alice")
+			if err := web(wk).apiBatchUpdate(w, r); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(w.Body.String(), `"`+read.Title+`"`) {
+				t.Errorf("read the task %q, the batch changed %s", read.Title, w.Body)
+			}
+		})
 	}
 }

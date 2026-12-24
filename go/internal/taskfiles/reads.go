@@ -533,52 +533,29 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	return active, closed, nil
 }
 
-// asLooked: closed (ReadForWriteLocked's, owner by owner) with the tasks of
-// each of ids that several owners have in the order of their files as a look
-// for them goes (closedLook: this month's files, then the archives, the
-// newest first), so that a write by the id takes the same one whether or not
-// a closed task waits to be filed. They change places among themselves only:
-// every other task, and one whose id is there once, stays where it was.
+// asLooked: closed (ReadForWriteLocked's, owner by owner) with the owners in
+// the order a look for ids (closedLook: this month's files, then the
+// archives, the newest first) meets one of ids in a file of theirs, so that
+// a write by an id takes the same one of two owners' tasks whether or not a
+// closed task waits to be filed. An owner's own tasks keep their order, which
+// is that of their files: one changed would be written, and nobody asked for
+// it. (So for several ids at once it is the owner met first with any of them.)
 func (s *Store) asLooked(user asker.Asker, ids map[string]bool, closed []*Task) error {
-	places := map[string][]int{} // where in closed each of ids is
-	several := false
-	for i, t := range closed {
-		if ids[t.ID] {
-			places[t.ID] = append(places[t.ID], i)
-			several = several || len(places[t.ID]) > 1
-		}
-	}
-	if !several {
-		return nil
-	}
 	files := s.currentClosed(user)
 	archives, err := s.archivesOf(files)
 	if err != nil {
 		return err
 	}
 	files = append(files, archives...)
-	type ownID struct {
-		owner Owner
-		id    string
-	}
-	at := map[ownID]int{} // the first file with an owner's task, below 0: one in none comes last
+	at := map[Owner]int{} // the first file of an owner's with one of ids, below 0: an owner with none comes last
 	for i, f := range files {
 		s.lookAt(f.path, f.owner, func(t *Task) {
-			if key := (ownID{f.owner, t.ID}); ids[t.ID] && at[key] == 0 {
-				at[key] = i - len(files)
+			if ids[t.ID] && at[f.owner] == 0 {
+				at[f.owner] = i - len(files)
 			}
 		})
 	}
-	for _, in := range places {
-		same := make([]*Task, len(in))
-		for n, i := range in {
-			same[n] = closed[i]
-		}
-		slices.SortStableFunc(same, func(a, b *Task) int { return cmp.Compare(at[ownID{a.Owner, a.ID}], at[ownID{b.Owner, b.ID}]) })
-		for n, i := range in {
-			closed[i] = same[n]
-		}
-	}
+	slices.SortStableFunc(closed, func(a, b *Task) int { return cmp.Compare(at[a.Owner], at[b.Owner]) })
 	return nil
 }
 

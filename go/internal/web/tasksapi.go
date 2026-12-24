@@ -894,8 +894,8 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	byID := map[string]*access.Task{}
-	for _, t := range slices.Concat(active, closed) {
+	byID := map[string]*access.Task{} // of two of one id the first, as FindForWriteLocked
+	for _, t := range slices.Backward(slices.Concat(active, closed)) {
 		byID[t.ID] = t
 	}
 	updated := []*access.Task{}
