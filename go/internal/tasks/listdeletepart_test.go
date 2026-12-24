@@ -1,0 +1,180 @@
+package tasks
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
+)
+
+// partDelete: taskMoveWiki's wiki with Sow and Weed on the list list, Dig on
+// garden's beds, and a closed task on the main space's list later that is
+// due to its month's archive, which a write of alice's refiles beside its
+// own change; list then deleted, its tasks into to, do called as the part
+// writing hit (a rel, or its end) is about to land, its error failing it.
+// The delete's answer.
+func partDelete(t *testing.T, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
+	t.Helper()
+	storeOnDiskOnly(t, "a change across spaces landed part by part")
+	cn, ids = taskMoveWiki(t), map[string]string{}
+	storetest.GitOn(t, cn.Store)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		for title, l := range map[string]string{"Sow": list, "Weed": list, "Dig": "garden/beds", "Old": "later"} {
+			ids[title] = newTestTask(t, ph, cn, "alice", title, false, "list", l).ID
+		}
+	})
+	partComplete(t, cn, ids["Old"], true)
+	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "closed.json")
+	tasks, err := cn.TaskFiles.ReadStrict(closed)
+	if err != nil || len(tasks) != 1 {
+		t.Fatalf("closed: %v %v", tasks, err)
+	}
+	tasks[0].ClosedAt = "2020-01-05T10:00:00"
+	storeTasksByHand(t, cn, closed, tasks...)
+	reached := false
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepLand && !reached && strings.HasSuffix(l.Writes[len(l.Writes)-1].Rel, hit) {
+			reached = true
+			return do(cn)
+		}
+		return nil
+	}
+	err = partDeleteAgain(cn, list, to)
+	cn.Steps = nil
+	if !reached {
+		t.Fatalf("no part writes %s", hit)
+	}
+	return cn, ids, err
+}
+
+// partDeleteAgain: list deleted by alice, its tasks into to, asked and said
+// yes to.
+func partDeleteAgain(cn *Tasks, list, to string) (err error) {
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = cn.DeleteListOp(ph, access.AsUser("alice"), list, to, false, "", "")
+		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+			_, err = cn.DeleteListOp(ph, access.AsUser("alice"), list, to, false, ask.Digest(), "")
+		}
+	})
+	return err
+}
+
+// partListed: every open task is on a list its space's registry names, and
+// the lists refs are there.
+func partListed(t *testing.T, cn *Tasks, when string, refs ...string) {
+	t.Helper()
+	for _, x := range openByID(cn, "alice") {
+		if x.List != "" && cn.TaskFiles.ReadLists(x.Owner).Find(x.List) == nil {
+			t.Errorf("%s: %s is on %q, which no registry names", when, x.Title, x.List)
+		}
+	}
+	lists := cn.TaskLists(access.AsUser("alice"))
+	for _, ref := range refs {
+		if _, ok := lists[ref]; !ok {
+			t.Errorf("%s: no list %s", when, ref)
+		}
+	}
+}
+
+var errPartFull = errors.New("no space left on device")
+
+// A delete that makes general for its tasks writes the registry in two
+// parts of its change. Its last part failed, a list made before the next
+// start stays, with its task: the start doesn't write its registry over it.
+func TestAListMadeAfterAFailedDeleteStays(t *testing.T) {
+	cn, _, err := partDelete(t, "garden/beds", "", "garden/_tasks/lists.json", func(*Tasks) error { return errPartFull })
+	if err == nil {
+		t.Error("answered as made")
+	}
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "herbs", false, false, "garden", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		newTestTask(t, ph, cn, "alice", "Basil", false, "list", ref)
+	})
+	if err := cn.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	partListed(t, cn, "after the start", "garden/herbs", "garden/beds", "garden/general")
+}
+
+// Two tasks that swap spaces in one write: each file is written twice, in
+// two parts. Where the last part of the first failed, a change by hand of
+// that file before the next start stays, no task lost and the record open;
+// with none the start ends the swap.
+func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
+	storeOnDiskOnly(t, "a change across spaces landed part by part")
+	for _, edited := range []bool{false, true} {
+		cn, ids := taskMoveWiki(t), map[string]string{}
+		storetest.GitOn(t, cn.Store)
+		cn.WithPagesLocked(func(ph shared.PagesHeld) {
+			for title, l := range map[string]string{"Sow": "board", "Reap": "board", "Dig": "garden/beds", "Hoe": "garden/beds"} {
+				ids[title] = newTestTask(t, ph, cn, "alice", title, false, "list", l).ID
+			}
+		})
+		failed := 0
+		cn.Steps = func(step store.Step, l store.Landing) error {
+			// main's first part is no StepLand's: this is its last
+			if step == store.StepLand && l.Writes[0].Rel == "main/_tasks/lists/board/tasks.json" {
+				failed++
+				return errPartFull
+			}
+			return nil
+		}
+		err := partSwap(cn, ids["Sow"], ids["Dig"])
+		cn.Steps = nil
+		if err == nil || failed != 1 {
+			t.Fatalf("the swap: %v, %d parts of board's failed", err, failed)
+		}
+		want := "Reap"
+		if edited {
+			path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
+			want = "Reap by hand"
+			if err := os.WriteFile(path, []byte(strings.Replace(fileText(t, path), `"Reap"`, `"`+want+`"`, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := cn.FinishSequences(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		open := openByID(cn, "alice")
+		if x := open[ids["Reap"]]; x == nil || x.Title != want {
+			t.Errorf("edited %v: Reap is %+v, want %q", edited, x, want)
+		}
+		for title, owner := range map[string]access.Owner{"Sow": taskmodel.SpaceOwner("garden"), "Dig": taskmodel.SharedOwner()} {
+			if x := open[ids[title]]; x == nil || !edited && x.Owner != owner {
+				t.Errorf("edited %v: %s is %+v, want it in %v", edited, title, x, owner)
+			}
+		}
+		if seqs, err := cn.OpenSequences(); err != nil || (len(seqs) > 0) != edited {
+			t.Errorf("edited %v: open %+v %v", edited, seqs, err)
+		}
+	}
+}
+
+// partSwap: the main space's task a into garden's beds and garden's b onto
+// board, in one write.
+func partSwap(cn *Tasks, a, b string) error {
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	alice := access.AsUser("alice")
+	active, closed, err := cn.TaskFiles.ReadForWriteLocked(alice)
+	if err != nil {
+		return err
+	}
+	for _, x := range active {
+		switch x.ID {
+		case a:
+			x.Owner, x.List = taskmodel.SpaceOwner("garden"), "beds"
+		case b:
+			x.Owner, x.List = taskmodel.SharedOwner(), "board"
+		}
+	}
+	return cn.TaskFiles.WriteBothLocked(alice, active, closed, "Swap")
+}

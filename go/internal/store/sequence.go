@@ -235,7 +235,8 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // gains, failing, ends it with its error, made in part (pending in the
 // intent, for the start). A part that loses, failing, is Left where
 // refused as changed, else Pending, and the parts after it go on: the
-// error says the change is made (pagefiles.MadeInPart). In place
+// error says the change is made (pagefiles.MadeInPart). A part that
+// writes a file one before it put rests on that text (landRested). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
 // A gain that won't land (refused as changed) or whose MayFail write
 // failed is noted with the parts that lose after it left, in the one
@@ -262,7 +263,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			err = st.landStep(StepLand, p.l)
 		}
 		if err == nil {
-			d, err = st.landWrites(ctx, p.l)
+			d, err = st.landRested(ctx, p)
 		}
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
@@ -294,6 +295,30 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", errors.Join(held...))
 	}
 	return errors.Join(held...)
+}
+
+// landRested: p landed, refused as changed (storage.ErrChanged) where a
+// file a part before it put isn't as that put it (rests).
+func (st *Store) landRested(ctx context.Context, p seqPart) (storage.Landed, error) {
+	l := p.l
+	if len(p.rests) > 0 {
+		pages, err := st.openPagesNow()
+		if err != nil {
+			return storage.Landed{}, err
+		}
+		l.Expect = slices.Clone(l.Expect)
+		for _, e := range p.rests {
+			now, err := sequenceRead(ctx, pages, e.Rel)
+			switch {
+			case err != nil:
+				return storage.Landed{}, fmt.Errorf("a sequence's %q, put by a part before, can't be read: %w", e.Rel, err)
+			case now.sum != e.SHA256:
+				return storage.Landed{}, fmt.Errorf("a sequence's %q, put by a part before: %w", e.Rel, storage.ErrChanged)
+			}
+			l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: now.at})
+		}
+	}
+	return st.landWrites(ctx, l)
 }
 
 // unnoted: landParts' answer where the note after parts[i] failed
@@ -446,7 +471,8 @@ func newSequenceID() string {
 // seqPart: one landing of a sequence, and what Say is told of it.
 type seqPart struct {
 	SequencePart
-	l Landing
+	l     Landing
+	rests []partExpect // what it finds of the parts before it (restsOn)
 }
 
 // cutSequence: l cut into its parts, in the order they land, by the

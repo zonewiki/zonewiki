@@ -138,7 +138,9 @@ type partWrite struct {
 }
 
 // partExpect: an expect of a part: the sha256 of its file's bytes as
-// read before the intent was written, "" for "not there".
+// read before the intent was written, "" for "not there", or as a part
+// before it puts them (restsOn; an older record has none of these:
+// its part is landed over whatever is there).
 type partExpect struct {
 	Rel    string `json:"rel"`
 	SHA256 string `json:"sha256"`
@@ -153,7 +155,8 @@ type sequenceIntent struct {
 
 // beginSequence: the intent of the sequence id of parts (l cut, with
 // seq) written, after every part's Expect is read as it is now
-// (sequenceRead) and each store's head: refused before anything is
+// (sequenceRead), with what it finds of the parts before it (restsOn), and
+// each store's head: refused before anything is
 // written where an Expect doesn't hold (storage.ErrChanged) or can't be
 // read, or a head can't be told; and where a part after the first holds
 // an upload's bytes (they can't be recorded). A write that fails takes
@@ -184,6 +187,10 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		}
 		in.f.Parts = append(in.f.Parts, intentPart{Store: p.Key, Before: string(head), State: partPending})
 	}
+	for i := range parts {
+		parts[i].rests = restsOn(files, i)
+		files[i].Expect = append(files[i].Expect, parts[i].rests...)
+	}
 	if err := in.write(files); err != nil {
 		if rerr := in.remove(); rerr != nil {
 			err = errors.Join(err, rerr)
@@ -191,6 +198,48 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		return nil, fmt.Errorf("a sequence's intent: %w: nothing landed", err)
 	}
 	return in, nil
+}
+
+// restsOn: the expects of part i of files at the rels a part before it puts
+// a text at: that text, as the last of them leaves it. None at one whose
+// put may fail, moves a file or holds an upload's bytes.
+func restsOn(files []partFile, i int) []partExpect {
+	var out []partExpect
+	put := map[string]string{}
+	for _, f := range files[:i] {
+		for _, w := range f.Writes {
+			delete(put, w.Rel)
+			delete(put, w.From)
+			if w.Text != nil && w.From == "" && !w.MayFail {
+				sum := sha256.Sum256([]byte(*w.Text))
+				put[w.Rel] = hex.EncodeToString(sum[:])
+			}
+		}
+	}
+	for _, w := range files[i].Writes {
+		for _, rel := range []string{w.Rel, w.From} {
+			if sum, ok := put[rel]; ok {
+				out = append(out, partExpect{Rel: rel, SHA256: sum})
+				delete(put, rel)
+			}
+		}
+	}
+	return out
+}
+
+// asRead: the parts after files' first, their expects without those at the
+// rels a part before them writes (restsOn): what each read before anything
+// landed, held to while the first part isn't in place.
+func asRead(files []partFile) []partFile {
+	written := map[string]bool{}
+	out := slices.Clone(files)
+	for i, f := range files {
+		out[i].Expect = slices.DeleteFunc(slices.Clone(f.Expect), func(e partExpect) bool { return written[e.Rel] })
+		for _, w := range f.Writes {
+			written[w.Rel] = true
+		}
+	}
+	return out[1:]
 }
 
 // SequenceHistoryRefused: a refusal (RefusedConflict, nothing
@@ -804,11 +853,11 @@ func (st *Store) firstBarred(ctx context.Context, pages Pages, in *sequenceInten
 	case why != "" || err != nil:
 		return why, err
 	case in.f.Kind == SequenceTasks:
-		return changedSince(ctx, pages, files[1:])
+		return changedSince(ctx, pages, asRead(files))
 	case whole:
 		return "", nil
 	}
-	return goneSince(ctx, pages, files[1:])
+	return goneSince(ctx, pages, asRead(files))
 }
 
 // changedSince: why no first part of moved tasks lands before the parts
