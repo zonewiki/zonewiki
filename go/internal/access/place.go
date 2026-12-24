@@ -756,7 +756,8 @@ func (ac *Access) strayFolders(dir string) ([]strayEntry, error) {
 // madeSpaces: the names of the made spaces' stores at the top that the
 // router lists (InSpaceFolder: not main, not ~), as spelled, A–Z, whatever
 // the spaces' files say and whatever keeps the wiki: a folder with no file
-// is a space, no one's. A top that can't be listed, or a store that can't
+// is a space, no one's; a closed store's isn't among them (UnlistedSpaces
+// finds its folder). A top that can't be listed, or a store that can't
 // be opened, is the error, never none.
 func (ac *Access) madeSpaces() ([]string, error) {
 	folders, err := ac.wikiPages().Folders(context.Background(), "")

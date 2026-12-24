@@ -118,3 +118,67 @@ func TestAReadOfAStoreNotListedFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+// closedBeside: a routerListing that holds a folder and a byte.
+type closedBeside struct{ routerListing }
+
+func (closedBeside) Folders(context.Context, string) ([]string, error) { return []string{"f"}, nil }
+func (closedBeside) Size(context.Context) (int64, error)               { return 1, nil }
+
+// What is asked of the wiki's stores together answers without a closed one
+// (Keys, Marks, the folders above the stores, the size), as if its space had
+// none; what is asked of it by its folder, and every listing of pages, fails.
+// The whole wiki's history leaves out only one that never had any
+// (ErrNotOurs).
+func TestAClosedStoreIsLeftOutOfWhatIsAskedOfAllTogether(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for what, c := range map[string]struct {
+		why     error
+		history bool
+	}{
+		"never ours":    {fmt.Errorf("another's: %w", ErrNotOurs), true},
+		"can't be told": {errAbsent, false},
+	} {
+		stores := func() ([]Listed, error) {
+			return []Listed{{Key: "main", Mark: 1}, {Key: "dev", Closed: true}, {Key: "~/bob/home", Closed: true}}, nil
+		}
+		open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+			return closedBeside{routerListing{key: key}}, nil
+		}
+		r := New(routerSpaces, stores, open, unmadeRules).WithWay(func(key Key) error {
+			if key == "main" {
+				return nil
+			}
+			return c.why
+		})
+		marks, err := r.Marks()
+		if keys := r.Keys(); len(keys) != 1 || keys[0] != "main" || len(marks) != 1 || err != nil {
+			t.Errorf("%s: keys %q, marks %v, %v; want main's", what, keys, marks, err)
+		}
+		for _, under := range []string{"", "~", "~/bob"} {
+			if _, err := r.Folders(ctx, under); err != nil {
+				t.Errorf("%s: the folders in %q: %v", what, under, err)
+			}
+		}
+		if _, err := r.Size(ctx); err != nil {
+			t.Errorf("%s: the size: %v", what, err)
+		}
+		asked := func(in storage.Scope) (n int, err error) {
+			err = r.EachHistory(storage.LogAsk{In: in}, func(Key, storage.History) error { n++; return nil })
+			return n, err
+		}
+		if n, err := asked(storage.Whole()); n != 1 || (err == nil) != c.history {
+			t.Errorf("%s: the whole wiki's history: %d asked, %v", what, n, err)
+		}
+		if _, err := asked(storage.Under("dev")); err == nil {
+			t.Errorf("%s: dev's history: no error", what)
+		}
+		if _, err := r.Folders(ctx, "dev"); err == nil {
+			t.Errorf("%s: dev's folders: no error", what)
+		}
+		if err := r.Names(ctx, storage.Whole(), func(string) bool { return true }); err == nil {
+			t.Errorf("%s: every page's name: no error", what)
+		}
+	}
+}

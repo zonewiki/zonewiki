@@ -332,7 +332,7 @@ func (st *Store) listedStores() ([]router.Listed, error) {
 		ls[i] = router.Listed{Key: k, Mark: st.repos.marks[k]}
 	}
 	for _, k := range slices.Sorted(maps.Keys(st.repos.closed)) {
-		ls = append(ls, router.Listed{Key: k})
+		ls = append(ls, router.Listed{Key: k, Closed: true})
 	}
 	return ls, nil
 }

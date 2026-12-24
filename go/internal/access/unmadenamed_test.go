@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -84,5 +86,89 @@ func TestAClosedStoreIsAPartUnread(t *testing.T) {
 		if got, _, err := ac.Clone(context.Background(), AsUser("bob"), key, nil, nil, io.Discard); got != (CloneAnswer{}) || err != nil {
 			t.Errorf("bob's clone of %s: %+v, %v; want none there", key, got, err)
 		}
+	}
+}
+
+// closedHere: the store key's place in ac's wiki holding another's
+// repository, or, unlisted, its folder's parent one that can't be listed.
+func closedHere(t *testing.T, ac *Access, key string, unlisted bool) {
+	t.Helper()
+	dir := filepath.Join(ac.Cfg.Data, filepath.FromSlash(key))
+	if _, err := os.Lstat(dir); err == nil {
+		storetest.Unmade(t, ac.Store, key)
+	}
+	if !unlisted {
+		mustDo(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o777))
+	} else {
+		parent := filepath.Dir(dir)
+		mustDo(t, os.MkdirAll(parent, 0o777))
+		mustDo(t, os.Chmod(parent, 0))
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o777) })
+		if _, err := os.ReadDir(parent); err == nil {
+			t.Skip("a folder without permissions is read here (root)")
+		}
+	}
+	storetest.ReadAgain(ac.Store)
+	parts, err := ac.EveryPart()
+	if err != nil || !slices.Contains(parts, key) || slices.Contains(ac.HistoryKeys(), storage.StoreKey(key)) {
+		t.Fatalf("%s isn't closed: the parts %q (%v), the stores %q", key, parts, err, ac.HistoryKeys())
+	}
+}
+
+// The history of the whole wiki (whose name is a commit's?) is told without
+// a closed store that never had any; one of which that can't be told makes
+// the answer "it has". Of the closed place itself it always is.
+func TestTheWholeWikisHistoryIsToldWithoutAnothersRepository(t *testing.T) {
+	byName := storage.LogAsk{In: storage.Whole(), Author: "newname"}
+	for _, unlisted := range []bool{false, true} {
+		ac := unmadeNamedAccess(t)
+		storetest.GitOn(t, ac.Store)
+		if ac.HistoryHas(byName) {
+			t.Fatal("a history before anything is there")
+		}
+		closedHere(t, ac, "~/bob/home", unlisted)
+		if got := ac.HistoryHas(byName); got != unlisted {
+			t.Errorf("can't be listed %v: a version by newname: %v, want %v", unlisted, got, unlisted)
+		}
+		if !ac.FolderHasHistory("~/bob") || !ac.FolderHasHistory("~/bob/home") {
+			t.Errorf("can't be listed %v: no history in the closed place", unlisted)
+		}
+	}
+}
+
+// A closed store hides no list's name that wasn't hidden, and shows none
+// that was: its registry is looked for on the disk, and a closed home stops
+// nobody from reading the spaces' names. Nor does one hold up whose files a
+// task's folder has.
+func TestAClosedStoreHidesNoListNameMore(t *testing.T) {
+	for _, key := range []string{"ops", "~/bob/home"} {
+		ac := unmadeNamedAccess(t)
+		closedHere(t, ac, key, false)
+		if key == "ops" {
+			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops", "_tasks"), 0o777))
+			mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "ops", "_tasks", "lists.json"), []byte(`{"lists": [{"name": "newplan"}]}`+"\n"), 0o666))
+		}
+		if got := ac.HideNames(AsUser("alice"), "Create list #zork", nil); got != "Create list #zork" {
+			t.Errorf("%s closed: %q", key, got)
+		}
+		if got := ac.HideNames(AsUser("alice"), "Rename #newplan to x", nil); key == "ops" && strings.Contains(got, "newplan") {
+			t.Errorf("%s closed: its list is named: %q", key, got)
+		}
+		if held, err := ac.TaskFolderHolds("0b8f3c52-1111-4222-8333-444455556666"); held || err != nil {
+			t.Errorf("%s closed: a new task's folder held %v, %v", key, held, err)
+		}
+	}
+}
+
+// Ending a space or removing a place whose store is closed is refused for
+// what lies there, by this check alone.
+func TestAPlaceLeftIsRefusedWhereItsStoreIsClosed(t *testing.T) {
+	ac := unmadeNamedAccess(t)
+	if err := ac.PlaceLeftRefused("ops"); err != nil {
+		t.Fatalf("not closed: %v", err)
+	}
+	closedHere(t, ac, "ops", false)
+	if err := ac.PlaceLeftRefused("ops"); err == nil {
+		t.Error("ops, another's repository at its place: not refused")
 	}
 }

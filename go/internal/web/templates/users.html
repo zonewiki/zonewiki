@@ -95,7 +95,7 @@
       <details class="user-remove">
         <summary class="btn btn-danger">Remove…</summary>
         <div class="user-remove-body">
-          <p>Remove {{$u.Name}} from this wiki? They can't sign in any more.{{if $u.Private}} Their private pages, notes and tasks stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{else if .Unread}} Whether they have private pages, notes or tasks couldn't be read: any there are stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{end}}</p>
+          <p>Remove {{$u.Name}} from this wiki? They can't sign in any more.{{if $u.Private}} Their private pages, notes and tasks stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{else if $u.PrivateUnread}} Whether they have private pages, notes or tasks couldn't be read: any there are stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{end}}</p>
           <form method="post" action="/admin/users/{{$u.Name}}/remove"><button type="submit" class="btn btn-danger">Remove {{$u.Name}}</button></form>
         </div>
       </details>
@@ -152,7 +152,7 @@
 <datalist id="user-groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>
 <ul class="groups-list users-list">
   {{- range .Users}}
-  {{- template "user" (dict "U" . "Roles" $.Roles "Mail" $.Mail "Unread" $.PrivateUnread "Error" $.Error)}}
+  {{- template "user" (dict "U" . "Roles" $.Roles "Mail" $.Mail "Error" $.Error)}}
   {{- end}}
 </ul>
 {{- with .Stray}}

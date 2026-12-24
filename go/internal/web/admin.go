@@ -111,11 +111,8 @@ type usersView struct {
 	// folder of a user who is gone), by its path alone. The rest of what no
 	// one sees in spaces/ is on /groups.
 	Stray []string
-	// PrivateUnread: the users' folders couldn't be listed, so no row's
-	// Private is known.
-	PrivateUnread bool
-	Tabs          []adminTab // the admin page's section tabs
-	Tab           string     // the one shown
+	Tabs  []adminTab // the admin page's section tabs
+	Tab   string     // the one shown
 	// Sequences: the notice of changes across spaces left half done
 	// (adminsequences.go), on every tab.
 	Sequences sequenceNotice
@@ -152,6 +149,7 @@ type userRow struct {
 	Pending         bool // signed up, waiting for approval
 	NoAddress       bool // asked for a mail address at sign-in (require-email, NeedsEmail)
 	Me, Private     bool // the admin themselves; has a private folder
+	PrivateUnread   bool // whether they have one couldn't be read
 	// PrivateFolder: where their private pages lie (privateStoresNamed).
 	PrivateFolder string
 	// Tasks: the open tasks still assigned to a user who can't be given
@@ -271,14 +269,13 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
 	assigned := sv.wk.Tasks.AssignedOpen()
-	private, err := sv.privateFolders(r)
-	v.PrivateUnread = err != nil
+	held, unread := sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: private[place.UserFolder(name)], PrivateFolder: privateStoresNamed(name)}
+			Me: name == me.Name, Private: held(name), PrivateUnread: unread(name), PrivateFolder: privateStoresNamed(name)}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -414,9 +411,9 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		return
 	}
 	done := "remove"
-	if held, err := sv.privateFolders(r); err != nil {
+	if held, unread := sv.privateFolders(r); unread(u.Name) {
 		done = removedUnread
-	} else if held[place.UserFolder(u.Name)] {
+	} else if held(u.Name) {
 		done = removedKept
 	}
 	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
@@ -605,13 +602,13 @@ func privateStoresNamed(name string) string {
 	return place.UserFolder(name)
 }
 
-// privateFolders: the users' folders that hold something
-// (UserFoldersHeld); an error, logged, where the store couldn't list them,
-// which a page says rather than that nothing stays.
-func (sv *Server) privateFolders(r *http.Request) (map[string]bool, error) {
-	held, err := sv.wk.Pages.UserFoldersHeld(r.Context())
+// privateFolders: whether a user's folder holds something, and whether that
+// couldn't be read, which a page says rather than that nothing stays
+// (UserFoldersHeld): of every user where none could be told, logged.
+func (sv *Server) privateFolders(r *http.Request) (held, unread func(user string) bool) {
+	holds, untold, err := sv.wk.Pages.UserFoldersHeld(r.Context())
 	if err != nil {
 		oplog.Logf("the users' private folders couldn't be listed: %v", err)
 	}
-	return held, err
+	return func(user string) bool { return holds[user] }, func(user string) bool { return err != nil || untold[user] }
 }

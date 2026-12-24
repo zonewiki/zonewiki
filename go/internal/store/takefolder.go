@@ -399,7 +399,8 @@ func opening(at scanStart, read scanRead) []storage.StoreKey {
 // can't be opened too (goneOnDisk); anything else is no key. Never fewer stores where
 // something can't be told: a folder that can't be looked at keeps its
 // key as at had it (keptAsBefore), a listing that fails keeps every key
-// of at that s still lists (keptListed), and a registry that can't be
+// of at in that folder that s still lists (keptListed: a user's folder that
+// user's alone, the top or ~ all), and a registry that can't be
 // read fails it whole (registryError); each failure in failed. Whatever s
 // lists and is no key then is closed, or not made yet (closedStores).
 func storesOnDisk(at scanStart, s *Settings) scanRead {
@@ -408,15 +409,13 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 	}
 	made, err := readReposList(at.data)
 	if err != nil {
-		return scanRead{failed: err, whole: true, closed: at.closedFor(s, at.keys, err)}
+		return scanRead{failed: err, whole: true, closed: at.closedStores(s, made, scanRead{keys: at.keys}, unread{"": err}.failures(s))}
 	}
-	found, err := storeFolders(at.data)
-	if err != nil {
-		return keptListed(at, s, err)
-	}
+	found, unlisted := storeFolders(at.data)
 	read := scanRead{unopenable: map[storage.StoreKey]error{}}
-	failures := map[storage.StoreKey]error{}
-	var failed []error
+	keptListed(at, s, unlisted, &read)
+	failures := unlisted.failures(s)
+	failed := unlisted.errs()
 	for _, f := range found {
 		dir := filepath.Join(at.data, filepath.FromSlash(place.StoreFolder(f.key)))
 		if f.userNoFolder {
@@ -435,7 +434,7 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 			read.noOnes = append(read.noOnes, f.key)
 		}
 	}
-	read.failed = errors.Join(append(failed, goneOnDisk(at, s, made, found, &read)...)...)
+	read.failed = errors.Join(append(failed, goneOnDisk(at, s, made, found, unlisted, &read)...)...)
 	read.closed = at.closedStores(s, made, read, failures)
 	return read
 }
@@ -448,16 +447,17 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 // maker makes it (MakeStores). A deletion for good or a move cut off between
 // its folder and its line reads so until it is finished, which takes the
 // line along. A key of which s can't say whether it lists it is kept as at
-// had it, its error among those returned. A space deleted for good or moved
+// had it, its error among those returned; one in a folder that couldn't be
+// listed (unlisted) isn't judged. A space deleted for good or moved
 // to a private space is no key (storeAwaited).
-func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []storeFolder, read *scanRead) (failed []error) {
+func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []storeFolder, unlisted unread, read *scanRead) (failed []error) {
 	there := map[string]bool{}
 	for _, f := range found {
 		there[f.key] = true
 	}
 	for name := range made {
 		key := storage.StoreKey(name)
-		if there[name] || slices.Contains(read.keys, key) { // in read.keys already: userNoFolder's
+		if there[name] || unlisted.of(key) != nil || slices.Contains(read.keys, key) { // in read.keys already: userNoFolder's
 			continue
 		}
 		switch awaited, err := storeAwaited(s, key); {
@@ -489,18 +489,18 @@ func keptAsBefore(at scanStart, key storage.StoreKey, read *scanRead) {
 	}
 }
 
-// keptListed: what a scan whose folders couldn't be listed (failed)
-// reads: the keys of at that s still lists, or can't say it doesn't
-// (storeListed), as at had them.
-func keptListed(at scanStart, s *Settings, failed error) scanRead {
-	read := scanRead{unopenable: map[storage.StoreKey]error{}, failed: failed}
+// keptListed: in read the keys of at in a folder that couldn't be listed
+// (unlisted) that s still lists, or can't say it doesn't (storeListed), as
+// at had them.
+func keptListed(at scanStart, s *Settings, unlisted unread, read *scanRead) {
 	for _, k := range at.keys {
+		if unlisted.of(k) == nil {
+			continue
+		}
 		if listed, err := storeListed(s, keyFolder(k)); listed || err != nil {
-			keptAsBefore(at, k, &read)
+			keptAsBefore(at, k, read)
 		}
 	}
-	read.closed = at.closedFor(s, read.keys, failed)
-	return read
 }
 
 // keyFolder: the store key as storeFolders lists its folder (a folder):
@@ -527,7 +527,7 @@ func (at scanStart) storeOnDisk(s *Settings, made map[string]RepoMade, f storeFo
 	case err != nil:
 		return false, false, err
 	case listed && !f.dir:
-		return false, false, fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key)
+		return false, false, at.neverOurs(made, storage.StoreKey(f.key), fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key))
 	case !f.dir:
 		return false, false, nil
 	}
@@ -570,18 +570,20 @@ type storeFolder struct {
 // folder (UsersFolder: ~/) and in each user's there (PrivateStoresFolder)
 // whose names are a store's key in a store per space (place.IsStoreKey), A–Z
 // within each listing, and a user's there that is no folder (a link, a
-// file: userNoFolder); an error where any of them can't be listed (a
+// file: userNoFolder); with those that can't be listed: a user's by its
+// user, the top or the users' folder, and then nothing found, by "" (a
 // users' folder not there: no user's stores).
-func storeFolders(data string) ([]storeFolder, error) {
+func storeFolders(data string) ([]storeFolder, unread) {
 	top, err := os.ReadDir(data)
 	if err != nil {
-		return nil, err
+		return nil, unread{"": err}
 	}
+	unlisted := unread{}
 	found := storeFoldersIn(top, "", "")
 	usersFolder := place.UsersFolder()
 	users, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(usersFolder)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, unread{"": err}
 	}
 	for _, u := range users {
 		folder, ok := place.PrivateStoresFolder(u.Name())
@@ -598,11 +600,12 @@ func storeFolders(data string) ([]storeFolder, error) {
 		}
 		entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(folder)))
 		if err != nil {
-			return nil, err
+			unlisted[u.Name()] = err
+			continue
 		}
 		found = append(found, storeFoldersIn(entries, folder, u.Name())...)
 	}
-	return found, nil
+	return found, unlisted
 }
 
 // StoreFolderOnDisk: an entry a scan reads (storeFolders), whoever's
@@ -626,8 +629,8 @@ func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
 		return nil, fmt.Errorf("the stores' folders aren't read: %w", refused)
 	}
 	data := cfg.Data
-	found, err := storeFolders(data)
-	if err != nil {
+	found, unlisted := storeFolders(data)
+	if err := errors.Join(unlisted.errs()...); err != nil {
 		return nil, fmt.Errorf("the stores' folders in %s can't all be listed: %w", data, err)
 	}
 	out := make([]StoreFolderOnDisk, 0, len(found))

@@ -36,7 +36,8 @@ func (ac *Access) SeenPartsScope(user Asker) (storage.Scope, error) {
 	return storage.Under(folders...), nil
 }
 
-// HistoryKeys: the stores the wiki is kept in now.
+// HistoryKeys: the stores the wiki is kept in now, no closed one (EveryPart
+// has them too).
 func (ac *Access) HistoryKeys() []storage.StoreKey { return ac.wikiPages().Keys() }
 
 // HistoryMarks: HistoryKeys, each with the mark it got when it entered the

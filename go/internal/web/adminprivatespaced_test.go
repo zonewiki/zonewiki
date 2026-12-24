@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -127,5 +130,30 @@ func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {
 	}
 	if strings.Contains(b, "Their private pages, notes and tasks stay") {
 		t.Error("a dialog says pages stay though none could be listed")
+	}
+}
+
+// carol's home closed, a file at its place: Settings, Users says of her
+// alone that what she has couldn't be read, and of the others what they have.
+func TestAClosedHomeIsUnreadInItsUsersRowAlone(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a file at a store's place")
+	sv := removalWiki(t)
+	storetest.Unmade(t, sv.wk.Store, "~/carol/home")
+	sv.wk.Store.Settings().Users["erin"] = &people.User{Name: "erin"} // has nothing
+	home := filepath.Join(sv.wk.Store.Cfg.Data, "~", "carol", "home")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(home), 0o777), os.WriteFile(home, nil, 0o666)); err != nil {
+		t.Fatal(err)
+	}
+	storetest.ReadAgain(sv.wk.Store)
+	w := httptest.NewRecorder()
+	sv.usersPage(w, withUser(httptest.NewRequest("GET", "/admin/users", nil), "dana"))
+	const unread, stay = "Whether they have private pages, notes or tasks couldn't be read", "Their private pages, notes and tasks stay"
+	b := w.Body.String()
+	for name, want := range map[string][2]bool{"alice": {false, true}, "bob": {false, true}, "carol": {true, false}, "erin": {false, false}} {
+		_, row, _ := strings.Cut(b, "Remove "+name+" from this wiki?")
+		row, _, _ = strings.Cut(row, "</p>")
+		if got := [2]bool{strings.Contains(row, unread), strings.Contains(row, stay)}; got != want {
+			t.Errorf("%s: unread and stay said: %v, want %v: %.300s", name, got, want, row)
+		}
 	}
 }

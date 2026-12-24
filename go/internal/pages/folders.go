@@ -9,6 +9,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -115,18 +116,37 @@ func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.Pag
 	return summary
 }
 
-// UserFoldersHeld: the users' folders (UserFolder) that hold a page or a
-// file somewhere below, by their rels, as the store has them (Folders: a
-// folder holding nothing is none); an error where it couldn't list them,
-// never "none held".
-func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
-	folders, err := pg.PageStore().Folders(ctx, place.UsersFolder())
+// UserFoldersHeld: the users whose folder (PrivateStoresFolder) holds a page
+// or a file somewhere below, as the store has them (Folders: a folder
+// holding nothing is none), and those of whom that can't be told (unread:
+// one of their spaces can't be read), which nobody else's folder is; an
+// error where it can't be told of any, never "none held".
+func (pg *Pages) UserFoldersHeld(ctx context.Context) (held, unread map[string]bool, err error) {
+	parts, err := pg.EveryPart()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	held := make(map[string]bool, len(folders))
-	for _, f := range folders {
-		held[place.UserFolder(path.Base(f))] = true // ~/alice holds for her home, ~/alice/home
+	held, unread = map[string]bool{}, map[string]bool{}
+	for user := range pg.Settings().Users {
+		top, ok := place.PrivateStoresFolder(user)
+		if !ok {
+			continue
+		}
+		folders, err := pg.PageStore().Folders(ctx, top)
+		for _, part := range parts {
+			if err == nil && strings.HasPrefix(part, top+"/") { // a closed one: Folders of top leaves it out
+				_, err = pg.PageStore().Folders(ctx, part)
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		if err != nil {
+			oplog.Logf("whether %s holds anything can't be told: %v", top, err)
+			unread[user] = true
+		} else if len(folders) > 0 {
+			held[user] = true
+		}
 	}
-	return held, nil
+	return held, unread, nil
 }

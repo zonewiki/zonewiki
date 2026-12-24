@@ -47,10 +47,14 @@ var ErrGone = errors.New("a store of the wiki went while it was asked")
 
 // Listed: a store as the wiki lists it now: its key, and the mark it
 // got when it entered the list, another each time it enters, so a store
-// that left and came back isn't taken for the one before.
+// that left and came back isn't taken for the one before. Closed: the wiki
+// has its space, but it is none of its stores now (Way says why): what asks
+// that store, or lists it with others, fails with why; what is asked of the
+// stores together leaves it out (Keys, Marks, Folders above the stores, Size).
 type Listed struct {
-	Key  Key
-	Mark uint64
+	Key    Key
+	Mark   uint64
+	Closed bool
 }
 
 // Stores: the wiki's stores as they are now, keys and marks read
@@ -118,6 +122,12 @@ type frozenList struct {
 // (Absent): the wiki has its space, and nothing was ever in it. A read
 // there is "not there", a write refused with it.
 var ErrNotMade = errors.New("the store isn't made yet")
+
+// ErrNotOurs: why a closed store (Listed) can't be asked, where that is
+// known to hide nothing of the wiki's: something else lies at its place, and
+// it never had a repository. A question of the whole wiki's history leaves
+// such a one out (EachHistory).
+var ErrNotOurs = errors.New("no history of this wiki lies there")
 
 // ErrClosed: a call to a router after its Close: it opens no store
 // again, and every call that would ask one fails with this.
@@ -268,7 +278,12 @@ func (r *Router) list() ([]Listed, error) {
 	return ls, nil
 }
 
-// Keys: the stores the wiki is kept in now; where that can't be told, the
+// notClosed: ls without the closed ones.
+func notClosed(ls []Listed) []Listed {
+	return slices.DeleteFunc(slices.Clone(ls), func(l Listed) bool { return l.Closed })
+}
+
+// Keys: the stores the wiki is kept in now, no closed one; where that can't be told, the
 // one key "", whose every call fails with why: never none, which would
 // read as an empty wiki.
 func (r *Router) Keys() []Key {
@@ -276,14 +291,14 @@ func (r *Router) Keys() []Key {
 	if err != nil {
 		return []Key{""}
 	}
-	keys := make([]Key, len(ls))
-	for i, l := range ls {
-		keys[i] = l.Key
+	keys := []Key{}
+	for _, l := range notClosed(ls) {
+		keys = append(keys, l.Key)
 	}
 	return keys
 }
 
-// Marks: each store the wiki is kept in now with its mark (Listed), for
+// Marks: each store of Keys with its mark (Listed), for
 // who keeps something of a store: under another mark it is another store.
 // An error where they can't be told, which says nothing of any store.
 func (r *Router) Marks() (map[Key]uint64, error) {
@@ -292,7 +307,7 @@ func (r *Router) Marks() (map[Key]uint64, error) {
 		return nil, err
 	}
 	marks := make(map[Key]uint64, len(ls))
-	for _, l := range ls {
+	for _, l := range notClosed(ls) {
 		marks[l.Key] = l.Mark
 	}
 	return marks, nil
@@ -549,12 +564,17 @@ func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
 // where ask.Fold (as a store's Log reads them), each to answer its part
 // of ask; the first error ends it, the whole call's (failed: naming no
 // store but ""), and so does a store asked that went meanwhile (whole).
+// Asked of the whole wiki it leaves out a closed store that never had a
+// history (ErrNotOurs); asked of its folder it fails there.
 func (r *Router) EachHistory(ask storage.LogAsk, each func(key Key, h storage.History) error) error {
 	ls, err := r.list()
 	if err != nil {
 		return err
 	}
 	ls = reachedOf(ls, ask.In, ask.Fold)
+	if slices.Contains(ask.In.Prefixes(), "") {
+		ls = slices.DeleteFunc(ls, func(l Listed) bool { return l.Closed && errors.Is(r.wayTo(l.Key), ErrNotOurs) })
+	}
 	for _, l := range ls {
 		e, err := r.entry(l)
 		if err == nil {
@@ -923,8 +943,8 @@ func reachable(err error) error {
 // where under is a store's folder or below one; else from the keys, the
 // next folder toward each store's, where that store holds something
 // ("" → "main", "dev", "~"; "~" → each user's; "~/alice" → her
-// spaces'). A store that can't say, or went meanwhile (whole), fails the
-// whole (failed).
+// spaces'), a closed one left out. A store that can't say, or went
+// meanwhile (whole), fails the whole (failed).
 func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
 	ls, err := r.list()
 	if err != nil {
@@ -943,7 +963,7 @@ func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
 	}
 	var out []string
 	var asked []Listed
-	for _, l := range ls {
+	for _, l := range notClosed(ls) {
 		next, ok := nextToward(under, folderOf(l.Key))
 		if !ok || slices.Contains(out, next) {
 			continue
@@ -1100,7 +1120,8 @@ func foldedLead(lead, all []string) bool {
 	return true
 }
 
-// Size: the bytes every store's content holds now, summed; any store's
+// Size: the bytes every store's content holds now, summed, the closed ones
+// left out (their folders are none of the stores'); any store's
 // error is the error (failed), one gone meanwhile too (whole), never a
 // smaller figure.
 func (r *Router) Size(ctx context.Context) (int64, error) {
@@ -1108,6 +1129,7 @@ func (r *Router) Size(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	ls = notClosed(ls)
 	var sum int64
 	for _, l := range ls {
 		e, err := r.entry(l)

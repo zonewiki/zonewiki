@@ -38,6 +38,7 @@ func closedReads(t *testing.T, st *Store) map[string]error {
 	errs["Names, whole"] = pages.Names(ctx, whole, func(string) bool { return true })
 	errs["List, whole"] = pages.List(ctx, whole, func(storage.PageInfo) bool { return true })
 	errs["Texts, whole"] = pages.Texts(ctx, whole, func(storage.PageInfo, string) bool { return true })
+	errs["EachHistory in it"] = pages.EachHistory(storage.LogAsk{In: storage.Under("plans")}, func(router.Key, storage.History) error { return nil })
 	errs["EachHistory, whole"] = pages.EachHistory(storage.LogAsk{In: whole}, func(router.Key, storage.History) error { return nil })
 	if g, ok := pages.(storage.Grepper); ok {
 		_, errs["Grep, whole"] = g.Grep(ctx, storage.GrepAsk{Pattern: "a", In: whole})
@@ -64,7 +65,9 @@ func closedGitLog(t *testing.T) string {
 // A space the settings list, no key of the table, with something Zonewiki
 // didn't make at its place, or of which can't be told whether it ever had a
 // repository, is closed: every read of it and every listing of the whole
-// wiki fails with why, never as not there; every write is refused; what is
+// wiki fails with why, never as not there (but the whole wiki's history is
+// told without one known never to have had a repository); every write is
+// refused; what is
 // there stays as it was, and no git runs in it. It is a part of the wiki and
 // none of the repositories. The other stores answer. Mended, it isn't made
 // yet, and the maker makes it.
@@ -73,28 +76,45 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 	var was []byte
 	for name, c := range map[string]struct {
 		spoil, mend func(st *Store, dir string) error
+		notOurs     bool
 	}{
 		"another's repository": {
 			func(_ *Store, dir string) error {
 				_, err := MakeSpaceRepo(dir, "other", time.Now().Unix(), makeRepoRun(dir))
 				return errors.Join(err, os.WriteFile(filepath.Join(dir, "p.md"), []byte("# Theirs\n"), 0o666))
-			}, nil,
+			}, nil, true,
 		},
-		"a file": {func(_ *Store, dir string) error { return os.WriteFile(dir, []byte("mine\n"), 0o666) }, nil},
-		"a link": {func(_ *Store, dir string) error { return os.Symlink(t.TempDir(), dir) }, nil},
+		"a file": {func(_ *Store, dir string) error { return os.WriteFile(dir, []byte("mine\n"), 0o666) }, nil, true},
+		"a link": {func(_ *Store, dir string) error { return os.Symlink(t.TempDir(), dir) }, nil, true},
+		"a file, the list lost": {
+			func(st *Store, dir string) error {
+				return errors.Join(os.Remove(list(st)), os.WriteFile(dir, nil, 0o666))
+			},
+			func(st *Store, dir string) error {
+				return errors.Join(os.Remove(dir), os.WriteFile(list(st), was, 0o600))
+			}, false,
+		},
+		"~ without rights": {
+			func(st *Store, _ string) error {
+				home := filepath.Join(st.Cfg.Data, "~")
+				t.Cleanup(func() { _ = os.Chmod(home, 0o777) })
+				return errors.Join(os.Mkdir(home, 0o777), os.Chmod(home, 0))
+			},
+			func(st *Store, _ string) error { return os.Chmod(filepath.Join(st.Cfg.Data, "~"), 0o777) }, false,
+		},
 		"the list can't be read": {
 			func(st *Store, _ string) error {
 				return errors.Join(os.Remove(list(st)), os.WriteFile(list(st), []byte("no line of it\n"), 0o666))
 			},
-			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) },
+			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) }, false,
 		},
 		"the list is lost": {
 			func(st *Store, _ string) error { return os.Remove(list(st)) },
-			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) },
+			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) }, false,
 		},
 		"the stores' folders can't be listed": {
 			func(st *Store, _ string) error { return os.WriteFile(filepath.Join(st.Cfg.Data, "~"), nil, 0o666) },
-			func(st *Store, _ string) error { return os.Remove(filepath.Join(st.Cfg.Data, "~")) },
+			func(st *Store, _ string) error { return os.Remove(filepath.Join(st.Cfg.Data, "~")) }, false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -110,6 +130,9 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 			}
 			dir := keyDir(st.Cfg.Data, "plans")
 			lostStoreMust(t, c.spoil(st, dir))
+			if name == "~ without rights" {
+				closedNoRights(t, filepath.Join(st.Cfg.Data, "~"))
+			}
 			git := closedGitLog(t)
 			log := finishStderr(t, func() { makerTake(st) })
 			if log == "" {
@@ -124,7 +147,19 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 			if why == nil || st.absentErr("plans") != why { //nolint:errorlint // the very why
 				t.Fatalf("plans closed: %v, absent: %v", why, st.absentErr("plans"))
 			}
+			if errors.Is(why, router.ErrNotOurs) != c.notOurs {
+				t.Errorf("%v: known to be none of ours %v, want %v", why, !c.notOurs, c.notOurs)
+			}
+			if !strings.Contains(log, "closed, so that") || !strings.Contains(log, "plans") {
+				t.Errorf("the log doesn't say what opens it again: %s", log)
+			}
 			for what, err := range closedReads(t, st) {
+				if c.notOurs && what == "EachHistory, whole" {
+					if err != nil {
+						t.Errorf("%s: %v, want it told without plans", what, err)
+					}
+					continue
+				}
 				if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, router.ErrNotMade) {
 					t.Errorf("%s: %v, want why it is closed", what, err)
 				}
@@ -143,6 +178,11 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 			if _, err := st.CloneRefs(t.Context(), "plans", io.Discard); !errors.Is(err, ErrCloneRefused) {
 				t.Errorf("a clone: %v, want ErrCloneRefused", err)
 			}
+			if c.notOurs { // the room storage-max leaves is everybody's
+				if _, err := st.UsedBytes(true); err != nil {
+					t.Errorf("the wiki's size: %v", err)
+				}
+			}
 			folders, err := st.StoreFolders()
 			repos, err2 := st.Repositories()
 			if err != nil || err2 != nil || !slices.Contains(folders, "plans") ||
@@ -150,7 +190,7 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 				t.Errorf("the parts %q, %v; the repositories %v, %v; want plans a part and no repository", folders, err, repos, err2)
 			}
 			st.KeepStoresMade()
-			if name != "the list is lost" { // main's own line went with it
+			if !strings.Contains(name, "list lost") && name != "the list is lost" { // main's own line went with it
 				if _, _, err := st.OpenPages(storage.NameRules{}).HistoryAt("main/p.md"); err != nil {
 					t.Errorf("main's history: %v", err)
 				}
@@ -175,6 +215,70 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 				t.Errorf("mended, a write: %v", err)
 			}
 		})
+	}
+}
+
+// closedNoRights: the test skipped where the folder dir, without rights, is
+// read all the same (root).
+func closedNoRights(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("a folder without permissions is read here (root with CAP_DAC_OVERRIDE)")
+	}
+}
+
+// A user's folder that can't be listed closes that user's stores alone, and
+// makes nothing there: everybody else's are made, one signed up meanwhile
+// too. Listed again, theirs are made as well.
+func TestAUsersFolderThatCantBeListedClosesTheirsAlone(t *testing.T) {
+	st := makerStore(t)
+	carol := filepath.Join(st.Cfg.Data, "~", "carol")
+	lostStoreMust(t, os.MkdirAll(carol, 0o777), os.Chmod(carol, 0))
+	t.Cleanup(func() { _ = os.Chmod(carol, 0o777) })
+	closedNoRights(t, carol)
+	finishStderr(t, func() { makerTake(st); st.KeepStoresMade() })
+	st.Settings().Users["newone"] = &User{Name: "newone"}
+	finishStderr(t, func() { makerTake(st) })
+	want := []storage.StoreKey{"dev", "plans", "~/alice/home", "~/alice/journal", "~/newone/home"}
+	if made := makerMade(t, st); !slices.Equal(made, want) {
+		t.Errorf("made %q, want %q", made, want)
+	}
+	if why := st.closedErr("~/carol/home"); why == nil || errors.Is(why, router.ErrNotOurs) || len(st.repos.closed) != 1 {
+		t.Errorf("closed %v; want carol's home alone, as one that can't be told", st.repos.closed)
+	}
+	if err := os.Chmod(carol, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	makerTake(st)
+	if made := makerMade(t, st); len(made) != len(want)+1 {
+		t.Errorf("listed again: made %q", made)
+	}
+}
+
+// Stores in the table whose user's folder can't be listed any more stay as
+// they were, neither closed nor taken for lost; one its user no longer has
+// leaves the table, and comes back closed, not lost.
+func TestAUsersFolderThatCantBeListedKeepsWhatWasThere(t *testing.T) {
+	st := makerStore(t)
+	st.KeepStoresMade()
+	was := makerMade(t, st)
+	alice := filepath.Join(st.Cfg.Data, "~", "alice")
+	lostStoreMust(t, os.Chmod(alice, 0))
+	t.Cleanup(func() { _ = os.Chmod(alice, 0o777) })
+	closedNoRights(t, alice)
+	finishStderr(t, func() { makerTake(st) })
+	if keys := takeFolderKeys(st); len(keys) != len(was)+1 || st.unopenableErr("~/alice/home") != nil || len(st.repos.closed) != 0 {
+		t.Errorf("the stores %q (alice's home: %v), closed %v; want %q as before", keys, st.unopenableErr("~/alice/home"), st.repos.closed, was)
+	}
+	delete(st.Settings().Users, "alice")
+	finishStderr(t, func() { makerTake(st) })
+	if keys := takeFolderKeys(st); slices.Contains(keys, "~/alice/home") {
+		t.Errorf("alice removed: the stores %q", keys)
+	}
+	st.Settings().Users["alice"] = &User{Name: "alice"}
+	finishStderr(t, func() { makerTake(st) })
+	if keys := takeFolderKeys(st); slices.Contains(keys, "~/alice/home") || st.closedErr("~/alice/home") == nil {
+		t.Errorf("alice there again: the stores %q, her home closed: %v", keys, st.closedErr("~/alice/home"))
 	}
 }
 
@@ -294,12 +398,20 @@ func TestTheWayOfAStoreNotMade(t *testing.T) {
 		"a link at ~":           {"~/carol/home", func(data string) error { return os.Symlink(elsewhere, filepath.Join(data, "~")) }},
 		"a file on the way":     {"~/carol/home", func(data string) error { return os.WriteFile(filepath.Join(data, "~"), nil, 0o666) }},
 		"the folder gone":       {"plans", os.Remove},
+		"~ without rights": {"~/carol/home", func(data string) error {
+			home := filepath.Join(data, "~")
+			t.Cleanup(func() { _ = os.Chmod(home, 0o777) })
+			return errors.Join(os.Mkdir(home, 0o777), os.Chmod(home, 0))
+		}},
 	} {
 		data := t.TempDir()
 		if err := unmadeWay(data, c.key); err != nil {
 			t.Errorf("%s, before: %v", name, err)
 		}
 		lostStoreMust(t, c.put(data))
+		if _, err := os.ReadDir(filepath.Join(data, "~")); name == "~ without rights" && err == nil {
+			continue // root looks past the rights
+		}
 		if err := unmadeWay(data, c.key); err == nil || errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s: %v, want an error", name, err)
 		}

@@ -30,7 +30,7 @@ func liveOf(keys ...Key) *liveList {
 
 func (l *liveList) add(key Key) {
 	l.last++
-	l.ls = append(slices.Clone(l.ls), Listed{key, l.last})
+	l.ls = append(slices.Clone(l.ls), Listed{Key: key, Mark: l.last})
 }
 
 func (l *liveList) drop(key Key) {

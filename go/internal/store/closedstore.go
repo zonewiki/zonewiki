@@ -3,8 +3,9 @@
 // they ever had a repository can't be told (repos.closed, written by each
 // scan beside the keys), else not made yet. No git runs for a closed one:
 // it is in no answer of Repositories and allRepos. The pages' router lists
-// it, so that every read of it fails with why (servedWay) and nothing of it
-// reads as "not there".
+// it as closed, so that every read of it fails with why (servedWay) and
+// nothing of it reads as "not there", and what is asked of all the stores
+// together goes on without it for who doesn't read it (router.Listed).
 
 package store
 
@@ -12,7 +13,9 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
@@ -20,13 +23,14 @@ import (
 
 // closedStores: the stores s lists that have a folder and that a scan of at
 // that read the list made and read finds no key for, each with why it is
-// closed: its folder failed (failures), a repository Zonewiki didn't make is
-// there (noOnes: foreignRepoErr), anything else is there or on the way
-// (unmadeWay), or the list lacks even main's line (listLacksMain), so it may
-// have been on it. Those left out have nothing at their place and never had:
-// not made yet. A folder of which s can't say whether it lists it is among
-// them (failures). A why that at's table hadn't is said in the log, where the
-// scan doesn't say it itself.
+// closed: nothing could be told of it or its folder failed (failures), a
+// repository Zonewiki didn't make is there (noOnes: foreignRepoErr),
+// anything else is there or on the way (unmadeWay), or the list lacks even
+// main's line (listLacksMain), so it may have been on it. Those left out have
+// nothing at their place and never had: not made yet. A folder of which s
+// can't say whether it lists it is among them (failures). A why that at's
+// table hadn't is said in the log, where the scan doesn't say it itself, and
+// once of those closed anew what opens them again (saidClosed).
 func (at scanStart) closedStores(s *Settings, made map[string]RepoMade, read scanRead, failures map[storage.StoreKey]error) map[storage.StoreKey]error {
 	closed := map[storage.StoreKey]error{}
 	for key, err := range failures {
@@ -39,7 +43,7 @@ func (at scanStart) closedStores(s *Settings, made map[string]RepoMade, read sca
 			continue
 		}
 		if slices.Contains(read.noOnes, string(key)) {
-			closed[key] = foreignRepoErr(string(key), keyDir(at.data, key))
+			closed[key] = at.neverOurs(made, key, foreignRepoErr(string(key), keyDir(at.data, key)))
 			continue
 		}
 		why := unmadeWay(at.data, key)
@@ -54,20 +58,64 @@ func (at scanStart) closedStores(s *Settings, made map[string]RepoMade, read sca
 			oplog.Logf("%v", why)
 		}
 	}
+	at.saidClosed(closed)
 	return closed
 }
 
-// closedFor: closedStores of a scan that couldn't tell any store (why: the
-// list of the repositories or a folder of stores can't be read): each store
-// s lists that is none of keys, those kept.
-func (at scanStart) closedFor(s *Settings, keys []storage.StoreKey, why error) map[storage.StoreKey]error {
-	closed := map[storage.StoreKey]error{}
-	for _, key := range storesAwaited(s) {
-		if !slices.Contains(keys, key) {
-			closed[key] = fmt.Errorf("whether the store %q has a repository can't be told: %v", key, why)
+// saidClosed: the stores of closed that at's table hadn't closed named in
+// the log, with what opens them once their cause is mended: nothing looks at
+// the disk for it by itself.
+func (at scanStart) saidClosed(closed map[storage.StoreKey]error) {
+	var names []string
+	for _, key := range slices.Sorted(maps.Keys(closed)) {
+		if at.closed[key] == nil {
+			names = append(names, string(key))
 		}
 	}
-	return closed
+	if len(names) > 0 {
+		oplog.Logf("closed, so that every read and write there fails: %s. Once what is wrong there is mended, the next change of the "+
+			"users or spaces, a zonewiki space adopt or a restart opens them", strings.Join(names, ", "))
+	}
+}
+
+// neverOurs: why the store key is closed, something else lying at its place,
+// marked router.ErrNotOurs where it never had a repository: it isn't on made,
+// the list of those Zonewiki made, which can be believed (listLacksMain).
+func (at scanStart) neverOurs(made map[string]RepoMade, key storage.StoreKey, why error) error {
+	if made[string(key)] != (RepoMade{}) || listLacksMain(at.data, made, key) != nil {
+		return why
+	}
+	return fmt.Errorf("%w (%w)", why, router.ErrNotOurs)
+}
+
+// unread: why nothing can be told of the stores in a folder, by the user
+// whose folder it is; "": of any store (the list of the repositories, the
+// wiki's top or ~ can't be read).
+type unread map[string]error
+
+// of: why nothing can be told of the store key; nil where it can.
+func (u unread) of(key storage.StoreKey) error {
+	return cmp.Or(u[""], u[keyFolder(key).user])
+}
+
+// errs: u's whys, by user.
+func (u unread) errs() []error {
+	var out []error
+	for _, user := range slices.Sorted(maps.Keys(u)) {
+		out = append(out, u[user])
+	}
+	return out
+}
+
+// failures: u's whys, each with its store, of those s lists.
+func (u unread) failures(s *Settings) map[storage.StoreKey]error {
+	out := map[storage.StoreKey]error{}
+	for _, key := range storesAwaited(s) {
+		if why := u.of(key); why != nil {
+			out[key] = fmt.Errorf("whether the store %q has a repository can't be told: %v", key, why)
+		}
+	}
+	return out
 }
 
 // closedErr: why the store key is closed; nil for any other.
