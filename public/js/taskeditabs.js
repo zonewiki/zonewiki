@@ -144,16 +144,16 @@ async function save(which, after, view) {
   try {
     res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
-  if (res.status === 409) {
+  if (res.ok) { reload(view); return ''; }
+  const refused = await res.json().catch(() => ({}));
+  if (refused.tabs_changed) {
     // Saved elsewhere since this page was loaded: the page shows them as they are.
     dialog.close();
     showNotice('The tabs were changed elsewhere meanwhile: here they are as they are now.');
     setTimeout(() => reload(''), 1500);
     return '';
   }
-  if (!res.ok) return (await res.json().catch(() => ({}))).error || NOT_SAVED;
-  reload(view);
-  return '';
+  return refused.error || NOT_SAVED;
 }
 const notify = async pending => { const message = await pending; if (message) showNotice(message); };
 

@@ -872,6 +872,17 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Elsewhere"])
 
 
+def test_a_tab_refused_for_another_reason_keeps_what_was_typed(page, wiki):
+    """A 409 that isn't about the tabs (their space can't be written to
+    now): its reason in the dialog, which stays open with the new name."""
+    tabs_edit_mine(page)
+    page.route("**/api/tasks/settings", lambda route: route.fulfill(status=409, json={"error": "Nothing was written: try later."}))
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Now")
+    expect(page.locator("#task-tab-modal")).to_contain_text("Nothing was written: try later.")
+    expect(page.locator("#task-tab-modal [name=name]")).to_have_value("Now")
+
+
 def test_the_owner_saves_a_tab_for_everyone(page, wiki):
     """The main space's owner: Save as tab on All tasks, for Everyone, adds
     to everyone's set, in the shared registry, whose tabs offer Move and

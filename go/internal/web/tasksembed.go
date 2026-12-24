@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"io"
 	"maps"
@@ -804,7 +805,11 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case refused:
-		writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
+		answer := M{"error": rf.Text()}
+		if errors.Is(err, tasksyntax.ErrTabsChanged) {
+			answer["tabs_changed"] = true // the page loads again; another refusal keeps what was typed
+		}
+		writeJSON(w, refusalStatus(rf.Kind), answer)
 	default:
 		// Written, but not committed (NotCommitted): the page has the change.
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)

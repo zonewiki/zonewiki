@@ -863,7 +863,7 @@ def test_who_saves_which_tabs(client, member, who, body, status):
         assert '"name": "Soon"' in path.read_text()
         before = path.read_text()
         resp = client.post("/api/tasks/settings", json=TAB_BODIES[body], headers=HOST)
-        assert resp.status_code == 409 and "tabs were changed" in resp.get_json()["error"] and path.read_text() == before
+        assert resp.status_code == 409 and resp.get_json()["tabs_changed"] and "tabs were changed" in resp.get_json()["error"] and path.read_text() == before
     before = shared_state(member)
     resp = client.post("/api/tasks/settings", json={**TAB_BODIES[body], "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 400 and shared_state(member) == before
