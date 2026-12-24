@@ -154,7 +154,8 @@ func TestAdoptSpaceChecks(t *testing.T) {
 // off with before or after its rename, is taken for every maker of a space:
 // the browser's, the host's, a private space's; a list that can't be read
 // takes every name. AdoptSpaceChecks gives its line back as cut where its
-// folder is there and nothing else refuses, for made, private and personal.
+// folder is there and nothing else refuses, for made, private and personal;
+// where it isn't, the refusal tells a disk to mount from a folder moved away.
 func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 	t.Parallel()
 	for _, placed := range []bool{false, true} {
@@ -171,6 +172,11 @@ func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 			cut, refused := wk.AdoptSpaceChecks(key, "", given, false)
 			if placed && (len(refused) > 0 || cut.Key != key) || !placed && (len(refused) != 1 || cut.Key != "") {
 				t.Errorf("%s, in place %v: cut %+v, refused %v", key, placed, cut, refused)
+			}
+			for _, says := range []string{"if its disk isn't mounted, mount it", "only if you moved the folder away on purpose, stop Zonewiki, take its line out of .zone/repos, then adopt again"} {
+				if !placed && (len(refused) != 1 || !strings.Contains(refused[0].Text, says)) {
+					t.Errorf("%s, not in place: %v, want %q", key, refused, says)
+				}
 			}
 		}
 		if !wk.SpaceNameTaken("barn") || wk.SpaceNameTaken("loft") {

@@ -1,6 +1,8 @@
 package store
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -30,8 +32,8 @@ func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 // TestAdoptedHeadOnlyTheAdoptsOwn: the source's commit is told only where
 // the list's commit is the last at the key's place and lies on one: with one
 // more on top, none below, no commit on the list, or no such commit there,
-// it is an error, so a second run finishes nothing. A graft in the
-// repository names no other.
+// it is an error, so a second run finishes nothing. A graft or a forged
+// commit-graph in the repository names no other.
 func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	st, shas := adoptedHeadSpace(t, "a", "b")
 	one, alone := adoptedHeadSpace(t, "a")
@@ -41,6 +43,8 @@ func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	if err := errors.Join(os.MkdirAll(info, 0o700), os.WriteFile(filepath.Join(info, "grafts"), []byte(ids[2]+" "+ids[0]+"\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
+	forged, fids := adoptedHeadSpace(t, "a", "b")
+	adoptedHeadForgeGraph(t, forged.repoOf("dev").dir(), fids)
 	for name, c := range map[string]struct {
 		st        *Store
 		sha, want string
@@ -48,6 +52,7 @@ func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	}{
 		"its commit last":  {st, shas[2], shas[1], ""},
 		"grafted":          {grafted, ids[2], ids[1], ""},
+		"graph forged":     {forged, fids[2], fids[1], ""},
 		"one more on top":  {st, shas[1], "", "it was written in since"},
 		"none below":       {one, alone[0], "", "lies on no single commit"},
 		"no commit listed": {st, "", "", "its folder"},
@@ -60,6 +65,35 @@ func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	}
 	if _, err := st.AdoptedHead(RepoMade{Key: "loft", How: RepoByAdopt, Sha: shas[2]}); err == nil {
 		t.Error("nothing at the place: no error")
+	}
+}
+
+// adoptedHeadForgeGraph: a commit-graph in the repository at whose entry of
+// the last of its three commits ids names the first as its parent, not the
+// second; it fails where a plain git isn't fooled by it.
+func adoptedHeadForgeGraph(t *testing.T, at string, ids []string) {
+	t.Helper()
+	cloneGit(t, at, "commit-graph", "write", "--reachable")
+	file := filepath.Join(at, ".git", "objects", "info", "commit-graph")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// After 8 bytes of header the chunks' table, 12 bytes each: a name, an
+	// offset. CDAT holds 36 bytes a commit, by ID: its tree's ID (20), then
+	// its first parent's place among the IDs.
+	chunk := bytes.Index(b[:8+12*int(b[6])], []byte("CDAT"))
+	if chunk < 0 {
+		t.Fatal("the commit-graph has no commits")
+	}
+	byID := slices.Sorted(slices.Values(ids))
+	entry := int(binary.BigEndian.Uint64(b[chunk+4:])) + 36*slices.Index(byID, ids[2])
+	binary.BigEndian.PutUint32(b[entry+20:], uint32(slices.Index(byID, ids[0])))
+	if err := errors.Join(os.Remove(file), os.WriteFile(file, b, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if got := cloneGit(t, at, "rev-list", "--parents", "--max-count=1", "HEAD"); got != ids[2]+" "+ids[0] {
+		t.Fatalf("a plain git reads %s, want the forged parent %s", got, ids[0])
 	}
 }
 

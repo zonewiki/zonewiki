@@ -1111,8 +1111,8 @@ Never mount a folder that holds the wiki's folder or lies in it: Zonewiki can't 
 docker compose run --rm -v /srv/notes:/source:ro zonewiki /app/zonewiki space adopt /source dev +anna:owns
 ```
 
-- **The prebuilt image**: the line as it stands, with `ZONE_UID` and `ZONE_GID` in `.env`. `run.sh` fills them in for its own runs only; without them compose stops with "required variable ZONE_UID is missing".
-- **A checkout** that `run.sh` runs: `docker compose -f compose.build.yaml run …`, for the image built there and not the released one; `ZONE_UID` and `ZONE_GID` in `.env` where yours aren't 1000.
+- **The prebuilt image**: the line as it stands, with `ZONE_UID` and `ZONE_GID` in `.env` (both 0 with rootless docker). `run.sh` fills them in for its own runs only; without them compose stops with "required variable ZONE_UID is missing".
+- **A checkout** that `run.sh` runs: `docker compose -f compose.build.yaml run …`, for the image built there and not the released one; `ZONE_UID` and `ZONE_GID` in `.env` where yours aren't 1000 (both 0 with rootless docker).
 - **Rootless podman**: `podman compose -f compose.yaml -f compose.podman.yaml run …`, in a checkout `compose.build.yaml` in place of `compose.yaml`; the IDs as in the two cases above.
 
 What the command is given:
@@ -1120,7 +1120,7 @@ What the command is given:
 - **SOURCE** is the folder that holds the `.git`. It is only read, no git runs in it, and it stays as it is. One inside the wiki's folder is refused (move it out first), and so are one around the wiki's folder and a link.
   In a container Zonewiki can't see where a mounted folder lies on the host, so there it refuses neither of the first two: don't mount one that holds the wiki's folder or lies in it. A history that tracks the wiki's own files (`.zone/config` with its password hashes, private pages) would become readable to the space's people.
 - **SPACE** is a made space (`dev`, with its entries, one of them owning, and `--title TEXT`), a user's private space (`~/alice/journal`, with `--title` too) or a user's personal space (`~/alice/home`). The last two take no entries: they are that user's alone.
-  A start makes the personal space of every user who can sign in, so one is nearly always there and has to be moved away first (What is refused, below).
+  A start makes the personal space of every admin and editor who can sign in, not a viewer's, so theirs is nearly always there and has to be moved away first (What is refused, below).
 - It is the git store's. The wiki is in format 4 and named: a user is there and Zonewiki was started since. Zonewiki may run meanwhile, and takes the space up without a restart.
 
 **What is taken** is the last commit of the branch the source's `HEAD` names, with every commit before it; on top Zonewiki puts one commit of its own.
@@ -1162,12 +1162,12 @@ A run that was killed is one of the last two: the next start, or the next run, t
 Killed once the space's file was written, it was done: the next run is refused, as the space is there.
 A personal space has no file, so it is its user's as soon as it is in place; a second run then says that it is adopted.
 
-A second run finishes only what is the source's and nothing else (`Store.AdoptedHead`), as the people it names would read whatever lies there. A graft in the space's `.git` doesn't change which commit that is. Else it is refused (exit 3) and names the way out:
+A second run finishes only what is the source's and nothing else (`Store.AdoptedHead`), as the people it names would read whatever lies there. A graft or a forged commit-graph in the space's `.git` doesn't change which commit that is. Else it is refused (exit 3) and names the way out:
 
 - **The source has another last commit** than the one adopted: give a clone of the source set to that commit, or begin anew (below).
 - **The space's folder holds files its last commit doesn't**, ignored ones too: move them out of the wiki's folder, then run it again.
 - **Files of its last commit are changed or missing**: begin anew, as moving files can't mend that.
-- **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already.
+- **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already. To adopt in its place all the same, begin anew.
 
 For a made or private space every refusal but the first ends with the other case: if this is no adopt cut off but a space that lost its file, that file comes back from a backup instead.
 

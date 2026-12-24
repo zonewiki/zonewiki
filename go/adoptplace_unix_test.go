@@ -323,7 +323,7 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 			if key == "dev" {
 				refused("written in since", adoptPlaceLostFile)
 			} else {
-				refused("written in since", "is there already")
+				refused("written in since", "is there already: it was written in since", "to adopt in its place, stop Zonewiki, move its folder "+filepath.Join(dir, key)+" out of the wiki's folder, take its line out of .zone/repos, then adopt again")
 			}
 		})
 	}

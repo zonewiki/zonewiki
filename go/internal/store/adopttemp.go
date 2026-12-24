@@ -70,9 +70,10 @@ func (st *Store) AdoptedHead(m RepoMade) (string, error) {
 		return "", err
 	}
 	// No graft names another parent (.git/info/grafts, which --no-replace-objects
-	// doesn't stop). Only here, not for every git: a prune that reads none takes
-	// away for good the history that only a graft joins.
-	args := append(git, "rev-list", "--parents", "--max-count=1", "HEAD")
+	// doesn't stop), nor a forged commit-graph. Only here, not for every git: a
+	// prune that reads no graft takes away for good the history that only a
+	// graft joins, and a long history is slow to read without the commit-graph.
+	args := append(git, "-c", "core.commitGraph=false", "rev-list", "--parents", "--max-count=1", "HEAD")
 	res := r.RunGitEnv(history.GitTimeout, "", []string{"GIT_GRAFT_FILE=/dev/null"}, args...)
 	if err := history.GitError("rev-list", res); err != nil {
 		return "", fmt.Errorf("its last commit can't be read: %w", err)
@@ -81,7 +82,7 @@ func (st *Store) AdoptedHead(m RepoMade) (string, error) {
 	case len(ids) == 0:
 		return "", errors.New("its last commit can't be read")
 	case ids[0] != m.Sha:
-		return "", errors.New("it was written in since")
+		return "", fmt.Errorf("it was written in since: to adopt in its place, %s", adoptAnew(r.dir()))
 	case len(ids) != 2:
 		return "", errors.New("its commit by the adopt lies on no single commit")
 	default:
@@ -112,12 +113,16 @@ func asCommitted(dir string) error {
 	}
 	switch {
 	case len(other) > 0:
-		return fmt.Errorf("its files aren't those of its last commit (%s): stop Zonewiki, move its folder %s out of the wiki's folder, take its line out of .zone/%s, then adopt again",
-			someOf(append(other, more...)), dir, ReposListName)
+		return fmt.Errorf("its files aren't those of its last commit (%s): %s", someOf(append(other, more...)), adoptAnew(dir))
 	case len(more) > 0:
 		return fmt.Errorf("its folder %s holds files its last commit doesn't (%s): move them out of the wiki's folder, then run the adopt again", dir, someOf(more))
 	}
 	return nil
+}
+
+// adoptAnew: how a repository is adopted in the place of the one in dir.
+func adoptAnew(dir string) string {
+	return fmt.Sprintf("stop Zonewiki, move its folder %s out of the wiki's folder, take its line out of .zone/%s, then adopt again", dir, ReposListName)
 }
 
 // someOf: the first five of names, and how many more.
