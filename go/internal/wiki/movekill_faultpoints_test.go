@@ -43,6 +43,7 @@ func TestMoveKilledAtEachWriteIsBeforeOrAfterAtTheNextStart(t *testing.T) {
 		moveKillRun(t, do)
 		return
 	}
+	t.Parallel()
 	seeded := moveKillSeeded(t)
 	for _, kind := range []string{"list", "page", "folder"} {
 		t.Run(kind, func(t *testing.T) {
@@ -84,6 +85,7 @@ var moveKillEdits = map[string]struct{ text, page, hinder string }{
 // and a second start changes nothing. The old copy taken away, the next
 // start closes the record, and the move is as one never stopped.
 func TestMoveKilledThenItsOldPlaceEditedStaysThere(t *testing.T) {
+	t.Parallel()
 	seeded := moveKillSeeded(t)
 	for _, kind := range []string{"list", "page", "folder"} {
 		t.Run(kind, func(t *testing.T) {
@@ -344,6 +346,7 @@ func moveKillSpace(t *testing.T, dir, space string) map[string]string {
 // in docs/spec/spaces.md). With all of it in the new place already, the
 // start finishes the move (rule 3).
 func TestMoveKilledThenItsOldPageDeletedPutsNothing(t *testing.T) {
+	t.Parallel()
 	seeded := moveKillSeeded(t)
 	for kind, page := range map[string]string{"page": "dev/plan.md", "folder": "dev/f/two.md"} {
 		before, moved := moveKillHeld(t, seeded), moveKillWhole(t, seeded, kind)
@@ -442,6 +445,7 @@ func moveKillDeletedWhole(t *testing.T, dir, kind string, before, moved moveKill
 // taken it away, it can, and the old list be deleted. Of the copy in the new
 // space the task alone is looked at after that, not its file.
 func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
+	t.Parallel()
 	dir := moveKillSeeded(t)
 	before, moved := moveKillHeld(t, dir), moveKillWhole(t, dir, "list")
 	if out, err := moveKillProcess(dir, "list", "commit:2:kill"); !strings.Contains(out, "fault point ") {
@@ -562,6 +566,7 @@ func moveKillTexts(t *testing.T, dir string) map[string]string {
 // name lists.json has, whichever of the two names comes first in the
 // folder (the kill may leave the tasks in the files of both).
 func TestMoveKilledRenamingAListKeepsItWhole(t *testing.T) {
+	t.Parallel()
 	seeded := moveKillSeeded(t)
 	for _, c := range [][2]string{{"write", "renamed"}, {"write", "ahead"}, {"commit", "renamed"}} {
 		step, name := c[0], c[1]
