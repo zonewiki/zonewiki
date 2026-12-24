@@ -1,6 +1,6 @@
 // Checkboxes as the parser finds them, so a tick goes to the box the page
-// shows (TaskLineKeys, ToggleNthCheckbox), and two texts are told apart
-// by ticks alone (OnlyTicksApart).
+// shows (TaskLineKeys, TaskOfView, ToggleNthCheckbox), and two texts are
+// told apart by ticks alone (OnlyTicksApart).
 
 package render
 
@@ -14,6 +14,7 @@ package render
 // the browser (js/mdtext.js taskCheckboxOffsets).
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -95,11 +96,30 @@ func TaskMarkOffsets(content string, frontmatter bool, logf func(format string, 
 	return out
 }
 
-// TaskLineKeys: a key per checkbox of a page, in rendered order, for the
-// page view (data-task-keys) and its ticks (mdtext.TaskLineKeys). logf as
-// taskItems.
-func TaskLineKeys(content string, logf func(format string, args ...any)) []string {
-	return mdtext.TaskLineKeys(content, taskItems(content, true, logf))
+// TaskLineKeys: a key per checkbox of a page or a task's notes, in rendered
+// order, for the view that shows them (data-task-keys) and its ticks
+// (mdtext.TaskLineKeys, TaskOfView). frontmatter and logf as taskItems.
+func TaskLineKeys(content string, frontmatter bool, logf func(format string, args ...any)) []string {
+	return mdtext.TaskLineKeys(content, taskItems(content, frontmatter, logf))
+}
+
+// TaskOfView: which of content's checkboxes a view's box is, by the key it
+// had there (TaskLineKeys); -1 where none has it: the text changed since,
+// and the box is gone or can't be told from another. frontmatter and logf
+// as taskItems.
+//
+// To go one release after the first in which task notes send a key: idx,
+// and key nil, a view open since before it sent one, whose box is the one
+// at that place.
+func TaskOfView(content string, idx int, key *string, frontmatter bool, logf func(format string, args ...any)) int {
+	keys := TaskLineKeys(content, frontmatter, logf)
+	if key == nil {
+		if idx < len(keys) {
+			return idx
+		}
+		return -1
+	}
+	return slices.Index(keys, *key)
 }
 
 // ToggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text

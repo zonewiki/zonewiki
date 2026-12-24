@@ -9,6 +9,10 @@ import { putHtml, trusted } from './html.js';
 import { sendJson } from './util.js';
 
 export const renderedHtml = { notes: new Map(), comments: new Map() };
+// The keys of the checkboxes in each of the notes (render.TaskLineKeys), by
+// the same textKey: they come and are kept with its HTML, so a card carries
+// the keys of the boxes it shows (data-task-keys).
+export const noteKeys = new Map();
 // Until its HTML is here, a text shows as it is (line breaks kept).
 export const plainHtml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/\n/g, '<br>');
@@ -61,7 +65,9 @@ export function keepRendered(texts, html) {
     if (!Array.isArray(out) || out.length !== list.length) continue;
     list.forEach((e, i) => {
       const key = textKey(e);
-      if (!renderedHtml[kind].has(key)) renderedHtml[kind].set(key, String(out[i]));
+      if (renderedHtml[kind].has(key)) return;
+      renderedHtml[kind].set(key, String(out[i]));
+      if (kind === 'notes') noteKeys.set(key, html.keys[i]);
     });
   }
 }
@@ -94,6 +100,7 @@ export async function renderTexts({ notes = [], comments = [] }) {
         const res = await sendJson('/api/render-notes', body);
         if (!res.ok) return false;
         const out = await res.json();
+        [...want.notes.keys()].forEach((key, i) => noteKeys.set(key, out.keys[i]));
         for (const kind in want) [...want[kind].keys()].forEach((key, i) => renderedHtml[kind].set(key, String(out[kind][i])));
         return true;
       } catch (_) {

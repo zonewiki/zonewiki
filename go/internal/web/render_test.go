@@ -73,7 +73,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
 		html := web(wk).renderMd(&shared.Req{}, content, RenderOpts{})
-		keys := render.TaskLineKeys(content, oplog.Logf)
+		keys := render.TaskLineKeys(content, true, oplog.Logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))
 		}

@@ -51,7 +51,7 @@ Over plain `http://` a browser doesn't say that a script asks (`docs/spec/securi
 | POST   | `/edit/<slug>`        | Save edited content to `<slug>.md`               |
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
 | POST   | `/api/page-hash/<slug>` | An open editor's question whether the page changed: `{file_hash}`; with `hash` (the editor's) and the page changed since, also `content` (with `h`, the section of that heading line, and `start_char`, `end_char`) and `by`; and `editing`, the others with the page's editor open (`[{name, section, line}]`, none where no one is or nothing is told; `line`, 0-based in the asker's frame, the page or the section `h` heads, only to a writer of the page and only for a line noted at the page's hash now), after noting the asker as editing it, on the section `h` heads in the page and, with `at` (1 to 6 digits, a line of that frame) and `hash` the page's, in that line, or with `leaving=1` dropping that note (a POST, as it notes: behind the Origin check) (Who else is editing in `docs/spec/editor.md`); no page written, no use for the idle exit. Refused as `/edit/<slug>` refuses: 400 a bad page name (the refusal's words), 404 a page not there or not seen, 403 one the asker may not change (its read-only words), and in sharing mode a page not for sharing the Hidden page view, as HTML, which the editor takes as nothing to take (Live changes in `docs/spec/editor.md`) |
-| POST   | `/api/toggle-checkbox/<slug>` | Tick or untick the Nth checkbox in a page (`idx` param, with its line's `key` and the state wanted, `on`); see Ticking a checkbox, below |
+| POST   | `/api/toggle-checkbox/<slug>` | Tick or untick the Nth checkbox in a page (`idx` param, with its `key` and the state wanted, `on`); see Ticking a checkbox, below |
 | POST   | `/api/editor-choice`  | The editor's switch keeps the editor turned to (`editor=visual` or `markdown`) as the signed-in user's, in their watch file, never a name the form gives: 204; 400 another value; 500 when their watch file can't be read (left as it is); 404 for who may not watch, a viewer's 403 (`viewerGate`), a visitor and a token without a session sent to `/login` (Choosing the editor in `docs/spec/editor.md`) |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
@@ -75,8 +75,8 @@ A save with no `content` field at all, on either route (`POST /edit/<slug>` or `
 
 #### Ticking a checkbox
 
-`POST /api/toggle-checkbox/<slug>` finds the item by its line's `key` when the page changed since, and makes it as `on` says (`true` or `false`; without it, flips it).
-It returns 200 `{ file_hash }`, also where the box was so already (nothing written), or 409 `{ error: "page_changed" }` when the line is no longer there once (without a `key`: the page has no box `idx`), or the page changed on disk between the tick's read and its write (nothing written) (Task list checkboxes in `docs/spec/editor.md`).
+`POST /api/toggle-checkbox/<slug>` finds the item by its `key`, which the page view was given for it, and makes it as `on` says (`true` or `false`; without it, flips it).
+It returns 200 `{ file_hash }`, also where the box was so already (nothing written), or 409 `{ error: "page_changed" }` when no item has the key: it is gone, or can't be told from another with the same line (without a `key`: the page has no box `idx`), or the page changed on disk between the tick's read and its write (nothing written) (Task list checkboxes in `docs/spec/editor.md`).
 
 #### A new page from a private page's link
 
@@ -364,7 +364,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | GET    | `/api/tasks/<id>/card` | `{ title, state, list, text, due, start, closed, today, comments }`: a task as a link's preview card, plain text; see Reading tasks, below |
 | PUT    | `/api/tasks/<id>`      | Update a task's fields; see Updating a task, below |
 | DELETE | `/api/tasks/<id>`      | Delete a task; returns 204. The task app never calls it (a task is closed undone, not deleted): it is for taking back a task just made. |
-| POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx, on }` (`on`: ticked or not, as it is to be; without it, flipped); returns the task, or 409 when the description has no box `idx` (it changed since it was drawn). |
+| POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx, key, on }` (`key`: the box's, from `/api/render-notes`, as on a page; `on`: ticked or not, as it is to be; without it, flipped); returns the task, or 409 with nothing written when no box has the key (without one: there is no box `idx`): the description changed since it was drawn. |
 | POST   | `/api/tasks/<id>/comments` | Add a comment (markdown, a line or several) to a task, open or done; body `{ text }`; returns the task (201). See Comments. |
 | PUT    | `/api/tasks/<id>/comments/<cid>` | Change a comment's text (its time stays); returns the task. |
 | DELETE | `/api/tasks/<id>/comments/<cid>` | Delete a comment; returns the task. |
@@ -383,7 +383,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | GET    | `/api/tasks/assignable` | `{ users, me }`: the users a task can be assigned to, A–Z, and who asks (Assigning tasks in `docs/spec/users.md`). `users` is empty in sharing mode; it holds who asks too where they can be assigned, so one user alone gets their own name (the team's doors don't read it: The team's doors in `docs/spec/navigation.md`). |
 | GET    | `/api/tasks/closed-years` | `{ years }`: years with closed tasks, newest first, this year always included (Closed's year switcher). `?list=<name>` and `?list=mine` as for the count. |
 | GET    | `/api/tasks/closed-count` | `{ count }` of tasks in the Closed view (current year), for its link. `?list=<name>` counts that list's, `?list=mine` My tasks'; without them, every task's (a leftover `?all=1` changes nothing). |
-| POST   | `/api/render-notes`    | Task descriptions and comments as HTML (`renderNotes`): body `{ notes: [...], comments: [...] }`, answer the same with HTML, and `marks`: where each note's boxes are (Checkbox index mapping in `docs/spec/editor.md`; see Description in `docs/spec/tasks.md`) |
+| POST   | `/api/render-notes`    | Task descriptions and comments as HTML (`renderNotes`): body `{ notes: [...], comments: [...] }`, answer the same with HTML, `marks`: where each note's boxes are, and `keys`: each box's key (Checkbox index mapping and A page changed since the view loaded in `docs/spec/editor.md`; see Description in `docs/spec/tasks.md`) |
 
 Comments, Keep tasks and Sections, which the rows and sections here name, are in `docs/spec/tasks.md`.
 

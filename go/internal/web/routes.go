@@ -431,7 +431,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	}
 	f.RailTocHTML = railToc(toc)
 	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone, OldCopy: sv.oldCopyNote(rq, u.Query()),
-		Commits: sv.wk.Pages.MayCommit(rq.User, slug+".md"), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
+		Commits: sv.wk.Pages.MayCommit(rq.User, slug+".md"), TaskKeys: strings.Join(render.TaskLineKeys(content, true, oplog.Logf), ","),
 		MetaRowHTML: metaRow, ArticleHTML: article, Start: start, SpaceImport: spaceImport}, nil
 }
 
@@ -694,7 +694,8 @@ func formInt(r *http.Request, name string) (int, bool) {
 }
 
 // apiToggleCheckbox answers POST /api/toggle-checkbox/{slug}: the page's
-// checkbox idx made as the view wants it (on), so a tick sent again after
+// checkbox the view shows at idx (its key: render.TaskOfView) made as the
+// view wants it (on), so a tick sent again after
 // its answer was lost doesn't take it back. A box that is so already is
 // answered as saved, nothing written. Without on (a view from before it was
 // sent) the box is flipped.
@@ -717,12 +718,17 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 		want := said == "true"
 		on = &want
 	}
+	var key *string
+	if r.PostForm.Has("key") {
+		said := r.PostForm.Get("key")
+		key = &said
+	}
 	s, ok := sv.readToTick(w, r)
 	if !ok {
 		return
 	}
 	content := *s.Current
-	if idx = itemOfView(content, idx, r.PostFormValue("key")); idx < 0 {
+	if idx = render.TaskOfView(content, idx, key, true, oplog.Logf); idx < 0 {
 		writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
 		return
 	}
@@ -734,23 +740,6 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 		}
 	}
 	writeJSON(w, http.StatusOK, M{"file_hash": mdtext.ContentHash(toggled)})
-}
-
-// itemOfView: which of content's checkboxes a page view's box idx is: the
-// one whose line the view had (key; "": any), at idx, or, the page changed
-// since the view loaded, wherever it is now, if it is there once; else -1,
-// as for an idx past the last without a key. Asked on every tick: a view that ticked an item found elsewhere
-// still counts its items as it did.
-func itemOfView(content string, idx int, key string) int {
-	keys := render.TaskLineKeys(content, oplog.Logf)
-	if idx < len(keys) && (key == "" || keys[idx] == key) {
-		return idx
-	}
-	at := slices.Index(keys, key)
-	if at >= 0 && slices.Contains(keys[at+1:], key) {
-		return -1
-	}
-	return at
 }
 
 // tickedThere: the page a box is ticked on is there (PageThere); answered
@@ -875,10 +864,20 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 			for i, text := range texts {
 				marks[i] = render.TaskMarkOffsets(text, false, oplog.Logf)
 			}
-			out["marks"] = marks
+			out["marks"], out["keys"] = marks, noteKeys(texts)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// noteKeys: each of a list of notes' checkboxes' keys (render.TaskLineKeys),
+// which a tick in the notes shown sends.
+func noteKeys(texts []string) [][]string {
+	keys := make([][]string, len(texts))
+	for i, text := range texts {
+		keys[i] = append([]string{}, render.TaskLineKeys(text, false, oplog.Logf)...)
+	}
+	return keys
 }
 
 // noteTasks: the task of each of n texts that ids names (a JSON list of

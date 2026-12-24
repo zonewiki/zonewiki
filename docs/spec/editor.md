@@ -407,12 +407,20 @@ It is a draft as an auto-save is, its writer's and since the tick; a draft whose
 The requests are chained (`saveCheckbox`), so an undo can never overtake the tick it reverts.
 
 **A page changed since the view loaded** (someone added an item above, an edit elsewhere):
-the article carries a key per checkbox (`data-task-keys`: `render.TaskLineKeys`, its line without the mark and the tick's stamps, so it stays the same once ticked),
-and a tick sends its index and its key;
-the server ticks the item at that index if its line has that key, else the one item whose line has it (the page changed since the view loaded),
-and if none or several do, answers 409 and the toast says "The page changed: reload to tick this" with a Reload button (the checkbox goes back).
+the article carries a key per checkbox (`data-task-keys`: `render.TaskLineKeys`), and a tick sends its box's;
+the server ticks the item that has this key (`render.TaskOfView`), wherever it is by now,
+and if none does, writes nothing and answers 409, and the toast says "The page changed: reload to tick this" with a Reload button (the checkbox goes back).
+
+| The item's line, without the mark and the tick's stamps, is | Its key is made of | So a tick from an older view |
+|---|---|---|
+| in the text once | that line | finds it wherever it moved, until the line changes or is there twice |
+| there more than once | that line, its number among them, and the whole text without what a tick changes | is refused after any other change of the text: which of them it was can't be told |
+
+What a tick changes (`withoutTicks` in `go/internal/mdtext/mdtext.go`) is an item's mark, its done stamps and the blanks at its line's end;
+so no tick or undo, of any item and by anyone, changes a key, and a view goes on ticking by the keys it has.
+A task's notes are ticked by the same keys and the same function (Checklists and subtasks in `docs/spec/tasks.md`).
+A view that sends no key (open since before keys were sent) goes by its index alone; an empty or unknown key is refused, never taken for the index.
 A tick refused for another reason (another 409 too) says why, in the server's words (`whyNot`), else "Could not save the checkbox"; signed out meanwhile, that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`). The checkbox goes back each time.
-The key is checked on every tick, so a tick after one found elsewhere still goes by its own line.
 Which item an index means is the renderer's count (Checkbox index mapping, under How it works).
 
 ### Undo
@@ -1396,6 +1404,7 @@ So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, inden
 
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
 With what it renders the server says where each box's mark is in the text it was sent (`render.TaskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
+The keys of a task's notes' boxes come beside them, as `keys`.
 A click on the Nth box of the preview ticks the textarea at the Nth mark (`tickPreviewBox` in `js/editor.js`, then `toggleCheckboxInTextarea` in `js/surface-markdown.js`, the surface's `toggleCheckboxAt`; for the description `toggleCheckboxText` in `js/mdtext.js`, whose preview is of the trimmed text).
 When the text has changed since the preview was made (typed in the moment before), the click changes nothing and the box goes back: the preview that follows the text has its own marks.
 The browser counts boxes itself only for a card's count of subtasks (`taskCheckboxOffsets` in `js/mdtext.js`, by lines: fenced code, display math and a leading frontmatter block skipped, but not a comment, raw HTML, indented code or a fence in a quote), which ticks nothing.

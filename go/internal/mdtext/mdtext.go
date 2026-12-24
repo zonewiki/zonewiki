@@ -9,7 +9,9 @@ package mdtext
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -572,21 +574,57 @@ func closingRun(s string, from, n int) int {
 // go/checkboxes.go): its line (SplitLines) and the bytes of its mark there.
 type TaskLine struct{ Index, Start, End int }
 
-// TaskLineKeys: a key per task-list item of a page (items: where they are,
-// in rendered order): its line without the checkbox's mark and the tick's
-// stamps, hashed short. A tick from a page view loaded before the page
-// changed finds its item by it (apiToggleCheckbox), also once it has been
-// ticked.
+// TaskLineKeys: a key per task-list item of a page or a task's notes
+// (items: where they are, in rendered order), by which a tick from a view
+// loaded before the text changed finds its item (render.TaskOfView): its
+// line without the checkbox's mark and the tick's stamps, hashed short. A
+// line there more than once doesn't tell which of them an item is: the key
+// of such a twin is its line's with its number among them and the whole
+// text without its ticks (withoutTicks), so any other change of the text
+// ends it. No tick changes a key.
 func TaskLineKeys(content string, items []TaskLine) []string {
 	lines := SplitLines(content)
-	var keys []string
-	for _, it := range items {
+	keys, times := make([]string, len(items)), map[string]int{}
+	for i, it := range items {
 		body := strings.TrimRight(lines[it.Index], "\n")
 		body = body[:it.Start] + " " + body[it.End:]
 		body = TaskDoneOnlyRE.ReplaceAllString(TaskMetaSrcRE.ReplaceAllString(body, ""), "")
-		keys = append(keys, ContentHash(strings.TrimSpace(body))[:8])
+		keys[i] = ContentHash(strings.TrimSpace(body))[:8]
+		times[keys[i]]++
+	}
+	if len(times) == len(items) {
+		return keys
+	}
+	text, nth := ContentHash(withoutTicks(lines, items)), map[string]int{}
+	for i, key := range keys {
+		if times[key] > 1 {
+			nth[key]++
+			keys[i] = ContentHash(fmt.Sprintf("%s %d %s", key, nth[key], text))[:8]
+		}
 	}
 	return keys
+}
+
+// withoutTicks: a text (its lines, SplitLines, and its task items) without
+// all that ToggleCheckbox changes in it: each item unticked, without its
+// done stamps, the blanks at its line's end and which line end it has; nor
+// the blanks around the text, which saving a task's notes trims.
+func withoutTicks(lines []string, items []TaskLine) string {
+	lines = slices.Clone(lines)
+	for _, it := range items {
+		line := lines[it.Index]
+		lines[it.Index] = line[:it.Start] + " " + line[it.End:]
+	}
+	for _, it := range items {
+		body := strings.TrimRight(lines[it.Index], "\n")
+		eol := ""
+		if body != lines[it.Index] {
+			eol = "\n"
+		}
+		body = TaskDoneOnlyRE.ReplaceAllString(TaskMetaSrcRE.ReplaceAllString(body, "<!--t:$1-->"), "")
+		lines[it.Index] = TrimRightSpace(body) + eol
+	}
+	return strings.TrimSpace(strings.Join(lines, ""))
 }
 
 // ToggleCheckbox ticks or unticks the checkbox it, recording when it was

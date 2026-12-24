@@ -979,7 +979,13 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 		return taskData(block)
 	}
 	block["word"], block["order"], block["tasks"] = word, sv.wk.Tasks.MineOrder(rq.Who()), sv.wk.Tasks.APITasks(newsReader(rq.Who(), rq != nil && rq.Sharing), tasks)
-	block["notes"], block["comments"] = sv.renderNotes(rq, taskTexts(tasks, false), false), sv.renderNotes(rq, taskTexts(tasks, true), true)
+	notes := taskTexts(tasks, false)
+	texts := make([]string, len(notes))
+	for i, n := range notes {
+		texts[i] = n.Text
+	}
+	block["notes"], block["comments"] = sv.renderNotes(rq, notes, false), sv.renderNotes(rq, taskTexts(tasks, true), true)
+	block["keys"] = noteKeys(texts)
 	return taskData(block)
 }
 

@@ -812,10 +812,12 @@ func (tk *Tasks) OtherSpace(from, to access.Owner) bool {
 	return tk.OwnerPlace(from) != tk.OwnerPlace(to)
 }
 
-// ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes, as
-// on says (render.ToggleNthCheckbox); one that is so already writes nothing,
-// one that isn't there (the notes changed since they were drawn) is refused.
-func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, on *bool) (*access.Task, error) {
+// ToggleNoteCheck ticks or unticks a checkbox of a task's notes, the one a
+// view shows at idx with key (render.TaskOfView), as on says
+// (render.ToggleNthCheckbox); one that is so already writes nothing, one
+// that isn't there or can't be told (the notes changed since they were
+// drawn) is refused.
+func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, key *string, on *bool) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	_, _, t, err := tk.FindForWriteLocked(user, id)
@@ -823,11 +825,11 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, on *bool
 		return nil, err
 	}
 	text := t.Description
+	if idx = render.TaskOfView(text, idx, key, false, oplog.Logf); idx < 0 {
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone)
+	}
 	toggled := render.ToggleNthCheckbox(text, idx, on, false, tk.Now(), user.Name, oplog.Logf)
 	if toggled == text {
-		if idx >= len(render.TaskMarkOffsets(text, false, oplog.Logf)) {
-			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone)
-		}
 		return t, nil
 	}
 	data := jsonobj.Obj{}

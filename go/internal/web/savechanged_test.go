@@ -127,7 +127,7 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 	t.Parallel()
 	wk, path := saveChangedTickWiki(t)
 	sv := web(wk)
-	key := render.TaskLineKeys(suiteStoreText(t, wk, path), t.Logf)[0]
+	key := render.TaskLineKeys(suiteStoreText(t, wk, path), true, t.Logf)[0]
 	tick := func(on ...string) int {
 		form := url.Values{"idx": {"0"}, "key": {key}}
 		if len(on) > 0 {
@@ -164,12 +164,14 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 }
 
 // A box the page doesn't have, asked for by its place alone, is no box that
-// is so already: 409 page_changed, whatever state is asked for.
+// is so already: 409 page_changed, whatever state is asked for. An empty or
+// unknown key takes no place.
 func TestATickOfABoxThatIsntThereIsPageChanged(t *testing.T) {
 	t.Parallel()
 	wk, path := saveChangedTickWiki(t)
 	sv, was := web(wk), suiteStoreText(t, wk, path)
-	for _, form := range []url.Values{{"idx": {"1"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}, "on": {"false"}}} {
+	for _, form := range []url.Values{{"idx": {"1"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}, "on": {"false"}},
+		{"idx": {"0"}, "key": {""}}, {"idx": {"0"}, "key": {"nonsense"}, "on": {"true"}}} {
 		w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", form, underPagesLock(sv, sv.apiToggleCheckbox))
 		if w.Code != 409 || !strings.Contains(w.Body.String(), `"page_changed"`) || suiteStoreText(t, wk, path) != was {
 			t.Errorf("%v: %d %s, p holds %q", form, w.Code, w.Body, suiteStoreText(t, wk, path))

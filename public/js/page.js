@@ -212,7 +212,7 @@ function saveCheckbox(idx, on) {
   const data = new FormData();
   data.append('idx', idx);
   data.append('on', on);
-  if (keys?.[idx]) data.append('key', keys[idx]);
+  if (keys) data.append('key', keys[idx] ?? '');
   checkboxQueue = checkboxQueue
     .then(() => sendWrite(`/api/toggle-checkbox/${slug}`, { body: data }))
     .then(async r => {

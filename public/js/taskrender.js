@@ -9,7 +9,7 @@ import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
 import { ICONS, named, placeLabel } from './icons.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr } from './taskutil.js';
-import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
+import { highlightIn, noteKeys, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
 const { SORTS } = TasksCore;
 
@@ -238,7 +238,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // trusted(): the server's renderMd, then defuseHTML (POST /api/render-notes),
   // or plainHtml's escaped text while that is fetched (htmlOf).
   const descHtml = task.description
-    ? html`<div class="task-desc page-content" data-rendered${lazy(descReady)}>${descReady || detailsShown ? trusted(htmlOf('notes', task, task.description)) : ''}</div>` : '';
+    ? html`<div class="task-desc page-content" data-rendered${lazy(descReady)}${attrs({ 'data-task-keys': noteKeys.get(textKey(textOf(task, task.description)))?.join(',') })}>${descReady || detailsShown ? trusted(htmlOf('notes', task, task.description)) : ''}</div>` : '';
   // The latest comments, newest first: shown only while the task's details
   // are open (the line has the 💬 count; the modal has them all).
   const earlier = comments.length - 3;

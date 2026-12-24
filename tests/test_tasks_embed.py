@@ -825,7 +825,7 @@ class TestInitialTasks:
         write_page(wiki_dir, "main/shop", "# Shop\n\n[[tasks:]]\n")
         [block] = initial_tasks(client.get("/page/main/shop", headers=HOST).get_data(as_text=True))
         assert block.pop("word") == client.get("/api/tasks/due-count", headers=HOST).headers["Zone-Tasks"]
-        assert block == {"order": [], "tasks": [], "notes": [], "comments": [], "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}
+        assert block == {"order": [], "tasks": [], "notes": [], "keys": [], "comments": [], "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}
 
     def test_a_tasks_text_does_not_end_the_block(self, client, wiki_dir):
         evil = '</script><script src="/x.js"></script><!-- & <b>'

@@ -16,7 +16,7 @@ const (
 )
 
 // Ticking a checkbox of a task's notes (ToggleNoteCheck).
-const msgTaskCheckGone message = "The task's notes changed: reload to tick this"
+const msgTaskCheckGone message = "The task's notes changed, so nothing was ticked. Look at them again, then tick."
 
 // Putting a task in a list (applyList); an Inbox, pins and My tasks are a
 // signed-in user's own (inboxRefused, and an import into the Inbox).

@@ -1994,7 +1994,7 @@ class TestNotes:
         assert "tasks-app" not in note
 
     def test_render_notes_validates(self, client):
-        assert client.post("/api/render-notes", json={}).get_json() == {"notes": [], "comments": [], "marks": []}
+        assert client.post("/api/render-notes", json={}).get_json() == {"notes": [], "comments": [], "marks": [], "keys": []}
         assert client.post("/api/render-notes", json={"notes": "x"}).status_code == 400
         assert client.post("/api/render-notes", json={"notes": [1]}).status_code == 400
         assert client.post("/api/render-notes", data="x").status_code == 400
@@ -2037,6 +2037,24 @@ class TestNotes:
         assert client.get("/api/tasks").get_json()[0]["description"] == "- [ ] a"
         assert self._toggle(client, task["id"], -1).status_code == 400
         assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": "x"}).status_code == 400
+        for key in (None, 1, ["a"]):   # no key a view was given: never "by its place"
+            assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": 0, "key": key}).status_code == 400
+
+    def test_toggle_check_by_the_keys_render_notes_gives(self, client):
+        # A [[task:…]] chip's own checkbox is none of the notes'.
+        chip = create_task(client, title="Chip").get_json()["id"]
+        text = f"[[task:{chip}]]\n\n- [ ] see [[task:{chip}]]\n- [ ] milk\n- [ ] milk"
+        tid = create_task(client, title="Shop", description=text).get_json()["id"]
+        got = client.post("/api/render-notes", json={"notes": [text, "none"], "note_tasks": [tid, tid]}).get_json()
+        keys = got["keys"][0]
+        assert got["keys"][1] == [] and len(set(keys)) == 3
+        assert got["notes"][0].count('class="task-list-item-checkbox"') == 3 and got["notes"][0].count('class="task-ref-check"') == 2
+        tick = lambda idx: client.post(f"/api/tasks/{tid}/toggle-check", json={"idx": idx, "key": keys[idx], "on": True})
+        assert tick(2).get_json()["description"].startswith(text[:-len("[ ] milk")] + "[x] milk <!--d:")
+        assert tick(0).status_code == 200 and tick(1).status_code == 200
+        now = "- [ ] milk\n" + text
+        client.put(f"/api/tasks/{tid}", json={"description": now})
+        assert tick(1).status_code == 409 and tick(0).get_json()["description"].count("[x]") == 1
         assert self._toggle(client, "nope", 0).status_code == 404
 
 

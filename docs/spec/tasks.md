@@ -1323,10 +1323,13 @@ A reload of the list (another embed's write, the tab shown again) keeps them and
 ### Checklists and subtasks
 
 A checklist item in the description (`- [ ] item`, as on a page) is a real checkbox in the card's description.
-Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx, on }` makes the Nth box ticked or not, as `on` says (one that is so already writes nothing, one that isn't there is refused, 409: the notes changed; without `on` it is flipped; `render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
+Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx, key, on }` makes the box ticked or not, as `on` says (one that is so already writes nothing; without `on` it is flipped; `render.ToggleNthCheckbox`, numbered as `renderNotes` renders them, from the same parse: Checkbox index mapping in `docs/spec/editor.md`; a description has no frontmatter, so a leading `---` block is text and its boxes count) and records when,
 `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->`,
 shown as a date chip that names who ticked unless it was the reader (Task list checkboxes in `docs/spec/editor.md`);
 unticking takes the date out.
+The card carries a key per box (`data-task-keys` on `.task-desc`, kept with the notes' HTML in `js/tasktexts.js`), and a tick sends its box's,
+so notes changed elsewhere since the card was drawn have the item it showed ticked, or none (A page changed since the view loaded in `docs/spec/editor.md`; `render.TaskOfView`):
+then nothing is written (409), a notice says "The task's notes changed, so nothing was ticked. Look at them again, then tick.", and the tasks are read anew, so the card shows the notes as they are; an Undo refused so isn't offered again.
 An undo toast follows ("Checked “…” · Undo") once it is saved; the requests are chained (`saveNoteCheck`), so an undo never overtakes the tick it reverts.
 Each tick is a change of the description like any other (a commit).
 The task's own checkbox is `.task-checkbox input`, and a page's own checklist next to a task list is the page's (`js/page.js` leaves the task app's boxes alone), so they never mix.
@@ -2786,7 +2789,7 @@ Element ids get a `-<n>` suffix after the first embed, so a page can hold severa
 ### A page brings its tasks along
 
 A page view with a task list (and `/tasks`) carries, once, the open tasks its lists show (`scopedTasks`: those of any of the lists' scopes, so My tasks or one list doesn't carry every open task the user sees; a list of every task, All tasks or a tag's view, takes them all) as `GET /api/tasks` answers them
-and their notes' and comments' HTML as `POST /api/render-notes` would (`tasksInitial`: a `<script type="application/json" class="tasks-initial">` data block, which no browser runs; `<`, `>` and `&` in it are `\u` escapes, so no task's text ends it).
+and their notes' and comments' HTML and the notes' `keys` as `POST /api/render-notes` would (`tasksInitial`: a `<script type="application/json" class="tasks-initial">` data block, which no browser runs; `<`, `>` and `&` in it are `\u` escapes, so no task's text ends it).
 The block is the first child of the page's first list's own element (`.tasks-app`), where `js/taskdata.js` looks for it: not by an id, which a page's raw HTML could give one of its elements first, handing the lists tasks of its own whose notes' "rendered HTML" would go into the cards as it is; and a page's raw HTML makes no `<script>` (Raw HTML in `docs/spec/rendering.md`).
 **Up to 150 tasks** (`lazyTextsFrom`): a page whose lists show more brings none of them, and each list asks for its tasks when it starts, as below.
 
