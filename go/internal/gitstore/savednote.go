@@ -2,8 +2,8 @@
 // each landing that makes a version (JSON), written before git commits: the
 // files as they lie and the branch's id; then one that closes it: the id
 // of the commit made and its parent, or that none was.
-// For the repair of a history a power cut broke, which isn't there yet:
-// nothing but SavedLines reads it.
+// For the repair of a history a power cut broke, at a start alone: read by
+// SavedLines, and removed (DropSaved) once what it names is committed.
 
 package gitstore
 
@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -238,6 +239,48 @@ func SavedLines(root string) ([]SavedLine, error) {
 		lines = append(lines, parseSaved(b)...)
 	}
 	return lines, nil
+}
+
+// LieAsSaved: the files of root's lines that lie as the note says, by their
+// rels, and whether they are gone: one there as any of its lines has it (a
+// save cut short leaves its line, not its text), one not there where the
+// last line has it so. Anything else at a rel (changed since, a folder, a
+// link) is left out; one that can't be looked at is an error.
+func LieAsSaved(root string, lines []SavedLine) (map[string]bool, error) {
+	noted := map[string][]*[2]int64{}
+	for _, l := range lines {
+		for rel, was := range l.Files {
+			noted[rel] = append(noted[rel], was)
+		}
+	}
+	lie := map[string]bool{}
+	for rel, was := range noted {
+		switch st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); {
+		case notThere(err):
+			if was[len(was)-1] == nil {
+				lie[rel] = true
+			}
+		case err != nil:
+			return nil, err
+		case st.Mode().IsRegular() && slices.ContainsFunc(was, func(w *[2]int64) bool {
+			return w != nil && *w == [2]int64{st.ModTime().UnixNano(), st.Size()}
+		}):
+			lie[rel] = false
+		}
+	}
+	return lie, nil
+}
+
+// DropSaved: the saved note of the store in root removed, its .old too,
+// once its commits are on disk.
+func DropSaved(root string) error {
+	path := filepath.Join(root, ".git", savedNoteName)
+	for _, p := range []string{path + ".old", path} {
+		if err := os.Remove(p); err != nil && !notThere(err) {
+			return fmt.Errorf("the saved note not removed: %w", err)
+		}
+	}
+	return nil
 }
 
 // parseSaved: the lines of one file of the note.

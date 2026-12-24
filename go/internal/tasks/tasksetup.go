@@ -68,7 +68,7 @@ func (tk *Tasks) SetUpTasks() {
 // a store it logs that and commits nothing there (the leftover then stays
 // for the next task write's commit, as before this step); one store's
 // failure stops no other's. Never a file of an open sequence's part that
-// may still land (openSequenceRels): FinishSequences ran before and couldn't
+// may still land (OpenSequenceRels): FinishSequences ran before and couldn't
 // land it, and committed alone it would be half of a change; one of a part left
 // is committed as it lies, a moved task's old copy edited by hand with it, which
 // a later write drops (taskfiles' keepOldCopies). Where the open ones can't be
@@ -89,7 +89,7 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	open, err := tk.openSequenceRels()
+	open, err := tk.OpenSequenceRels()
 	if err != nil {
 		oplog.Logf("The task files not committed before stay so: which changes across spaces are still open can't be read: %v", err)
 		return

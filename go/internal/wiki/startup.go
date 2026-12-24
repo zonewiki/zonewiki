@@ -227,7 +227,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // own start (Upkeep's AtStart: the git store's repositories; then the
 // sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
-// left open (FinishSpaceMove) and the task files it left uncommitted
+// left open (FinishSpaceMove), what a power cut left without its commit
+// (commitSaved) and the task files an earlier run left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named), the repositories of spaces that have none
 // yet (KeepStoresMade), the home page, what an earlier run left (drafts,
@@ -260,6 +261,7 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// has nothing loaded yet and no semantic index (StartSemantic): what it
 	// keeps of the space goes from its files, before any is read.
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.Spaces.FinishSpaceMove(ph, wk.Search.DropSpace) })
+	wk.Shared.WithPagesLocked(wk.commitSaved)
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
 	// before the naming's landing could take it in; on a store without
 	// upkeep too.
@@ -310,6 +312,18 @@ func (wk *Wiki) finishSequences(shared.PagesHeld) error {
 		return fmt.Errorf("%v: mend that and start again", err)
 	}
 	return nil
+}
+
+// commitSaved: what was saved and lost its commit in a power cut committed,
+// in the stores this start checked, and these marked as checked
+// (store.CommitSaved), under the page writes' lock (held) and then the task
+// files'. Before any other commit of the start's, which would take a file
+// of it in under its own words; after the sequences and the spaces'
+// deletions left open, whose files it leaves alone.
+func (wk *Wiki) commitSaved(shared.PagesHeld) {
+	wk.Access.TaskFiles.Lock()
+	defer wk.Access.TaskFiles.Unlock()
+	wk.Store.CommitSaved()
 }
 
 // keepUnsaved: the claims of new tasks' ids an earlier run left looked at

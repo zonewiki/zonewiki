@@ -1,6 +1,7 @@
 // The start's check of each store's history after the machine was booted
 // anew, as a power cut may have broken it (gitrepo's MendHistory), and the
-// mark that it was done in this boot (.zone/booted).
+// mark that it was done in this boot (.zone/booted), which CommitSaved
+// writes at the end.
 
 package store
 
@@ -10,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,12 +40,13 @@ type booted struct {
 // mendHistories checks the stores' histories and repairs what a power cut
 // broke (mendHistory), before the start (StartKind) reads any: of every
 // store but those a mark of this boot and folder names as whole, their .git
-// the same, so an ordinary restart looks at each .git and runs no git. The
-// mark is then of the stores there are now; one not in it is checked at the
-// next start, and this one goes on. limit is each store's time. Only under
+// the same, so an ordinary restart looks at each .git and runs no git. What
+// it found is kept for CommitSaved (startMend), which writes the mark: a
+// store not in it is checked at the next start, and this one goes on. limit is each store's time. Only under
 // the wiki folder's lock: another Zonewiki may be committing. A folder the
 // start refuses for a repository never gets here (storesCheck).
 func (st *Store) mendHistories(limit time.Duration) {
+	st.mend = nil
 	if openStore != nil || !st.Cfg.Caps.History {
 		return
 	}
@@ -64,16 +65,17 @@ func (st *Store) mendHistories(limit time.Duration) {
 	}
 	mark, _ := st.readBooted() // one not read names no store
 	was := mark.wholeIn(now)
+	m := &startMend{mark: now, was: was, back: map[storage.StoreKey]bool{}}
 	due := st.toCheck(rs, was, now.Whole)
-	for _, key := range notWhole(due, limit) {
-		delete(now.Whole, key)
+	for i, found := range mendEach(due, limit) {
+		m.back[due[i].key] = found.state == gitrepo.HistoryBack
+		if found.done {
+			m.due = append(m.due, due[i])
+		} else {
+			delete(now.Whole, due[i].key)
+		}
 	}
-	if now.Boot == "" || was != nil && maps.Equal(was, now.Whole) {
-		return
-	}
-	if err := st.writeBooted(now); err != nil {
-		oplog.Logf("git: the mark that the histories were checked can't be written (%v): the next start checks them again", err)
-	}
+	st.mend = m
 }
 
 // gitID: which repository the store's .git is: its folderID, and the change
@@ -116,42 +118,42 @@ func (st *Store) toCheck(rs []*repo, was, now map[storage.StoreKey]string) (due 
 	return due
 }
 
-// notWhole: mendHistory of each of rs, side by side; the keys of those not
-// known to be whole.
-func notWhole(rs []*repo, limit time.Duration) (keys []storage.StoreKey) {
+// mended: what mendHistory did in a store; done: it is whole now and
+// nothing of the repair is left to do.
+type mended struct {
+	state gitrepo.HistoryState
+	done  bool
+}
+
+// mendEach: mendHistory of each of rs, side by side.
+func mendEach(rs []*repo, limit time.Duration) []mended {
 	if len(rs) > 0 {
 		oplog.Logf("git: checking the histories for what a power cut broke, before anything is served (spaces: %d)", len(rs))
 	}
-	whole := make([]bool, len(rs))
+	found := make([]mended, len(rs))
 	slots := make(chan struct{}, mendSideBySide)
 	var wg sync.WaitGroup
 	for i, r := range rs {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			whole[i] = r.mendHistory(limit)
+			found[i] = r.mendHistory(limit)
 		})
 	}
 	wg.Wait()
-	for i, r := range rs {
-		if !whole[i] {
-			keys = append(keys, r.key)
-		}
-	}
-	return keys
+	return found
 }
 
 // mendHistory: the store's history checked, and repaired where a power cut
-// broke it (MendHistory), what was done said in the log; true where it is
-// whole now and nothing of the repair is left to do. The locks a stopped
+// broke it (MendHistory), what was done said in the log. The locks a stopped
 // git left go first: nothing is repaired beside one. A damaged or missing
 // index is left to MendIndex, later in every start (tendSetUp), whose new
 // one is of the branch as it is after this.
-func (r *repo) mendHistory(limit time.Duration) bool {
+func (r *repo) mendHistory(limit time.Duration) mended {
 	lines, err := gitstore.SavedLines(r.dir())
 	if err != nil {
 		oplog.Logf("the history in %s isn't checked for what a power cut broke: %v", r.dir(), err)
-		return false
+		return mended{state: gitrepo.HistoryCantTell}
 	}
 	landings := make([]gitrepo.SavedLanding, len(lines))
 	for i, l := range lines {
@@ -160,14 +162,14 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 	r.removeStaleLocks()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
+	state, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
 	if done {
 		r.sayNoCommit(ctx, limit)
 	}
-	return done
+	return mended{state, done}
 }
 
 // sayNoCommit says in the log where HEAD names a branch without a commit
@@ -232,10 +234,14 @@ func (st *Store) writeBooted(mark booted) error {
 	return atomicfile.WriteDurable(st.StatePath(bootedName), string(b)+"\n", 0o600)
 }
 
-// checkAtNextStart takes the store key out of the mark: it came back while
+// checkAtNextStart takes the store key out of the mark, and out of the one
+// a start still has to write (under scanMu): it came back while
 // Zonewiki runs, maybe from a disk that lost power, on the same device and
 // inode, so the next start checks it. Where that can't be, the log says so.
 func (st *Store) checkAtNextStart(key storage.StoreKey) {
+	if st.mend != nil {
+		delete(st.mend.mark.Whole, key)
+	}
 	was, err := st.readBooted()
 	if _, there := was.Whole[key]; err == nil && !there {
 		return

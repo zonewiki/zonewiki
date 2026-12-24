@@ -762,7 +762,7 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 // its commit (placedVersion), or its files taken into one now where a kill
 // left them uncommitted; an error where the commit can't be told.
 func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, j judged) error {
-	v, moved, err := placedVersion(ctx, pages, in, i)
+	v, moved, err := st.placedVersion(ctx, pages, in, i)
 	switch {
 	case errors.Is(err, storage.ErrNoVersion): // its history rewritten: no text is put again, only what is uncommitted taken in
 		moved = true
@@ -806,7 +806,7 @@ func (st *Store) noteFound(in *sequenceIntent, i int, v storage.Version) error {
 // after the judging fails its expect (replayPart).
 func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, j judged) (bool, error) {
 	f, whole := files[0], j.placed == j.of
-	v, moved, err := placedVersion(ctx, pages, in, 0)
+	v, moved, err := st.placedVersion(ctx, pages, in, 0)
 	lost := errors.Is(err, storage.ErrNoVersion) // its history rewritten since
 	switch {
 	case err != nil && !lost:
@@ -1008,9 +1008,15 @@ func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 // since: replayPart then takes what is uncommitted into a version); moved
 // where the head isn't that last commit. An error where the head or the
 // commits can't be read, storage.ErrNoVersion where the history no longer
-// has the known one: never "not committed".
-func placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
+// has the known one: never "not committed", but in a store this start took
+// back (startMend), where it is: its commit stood on the lost one.
+func (st *Store) placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
 	p := in.f.Parts[i]
+	defer func() {
+		if errors.Is(err, storage.ErrNoVersion) && st.mend != nil && st.mend.back[p.Store] {
+			v, moved, err = "", true, nil
+		}
+	}()
 	known := p.Before
 	for _, q := range in.f.Parts[:i] {
 		if q.Store == p.Store && q.Version != "" {

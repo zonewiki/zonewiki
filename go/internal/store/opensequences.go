@@ -134,6 +134,32 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	return open, nil
 }
 
+// OpenSequenceRels: every file the open sequences name in the parts not in
+// place that may be yet, which may be half of a change, for a start to
+// leave uncommitted (CommitSaved, the tasks' CommitLeftTaskFiles); an error
+// where they can't be listed or one can't be read: never "none open".
+func (st *Store) OpenSequenceRels() (map[string]bool, error) {
+	open, err := st.OpenSequences()
+	if err != nil {
+		return nil, err
+	}
+	rels := map[string]bool{}
+	for _, o := range open {
+		if o.Unreadable {
+			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
+		}
+		for _, p := range o.Parts {
+			if p.Placed() || p.Left() {
+				continue
+			}
+			for _, rel := range p.Rels {
+				rels[rel] = true
+			}
+		}
+	}
+	return rels, nil
+}
+
 // openOf: the intent in, of the parts files, as OpenSequences lists it.
 func openOf(in *sequenceIntent, files []partFile) OpenSequence {
 	o := OpenSequence{ID: filepath.Base(in.dir), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back, Copies: in.f.Copies}

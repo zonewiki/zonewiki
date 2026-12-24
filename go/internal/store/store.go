@@ -126,6 +126,11 @@ type Store struct {
 	// not held (not taken, or not to be had).
 	folderLock *os.File
 
+	// mend: what the start's check of the histories leaves for its later
+	// steps, until CommitSaved: set and read by the start alone, but for a
+	// store that comes back meanwhile (checkAtNextStart), under scanMu.
+	mend *startMend
+
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex

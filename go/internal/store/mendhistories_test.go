@@ -67,12 +67,20 @@ func (m *mendStart) write(path, text string) {
 	}
 }
 
+// check: a start's check, and its mark without the commits between.
+func (m *mendStart) check(limit time.Duration) {
+	m.mendHistories(limit)
+	if m.Store.mend != nil {
+		m.markChecked(m.Store.mend, nil)
+	}
+}
+
 // mend: the check of a start, its log but for the line that it runs, and
 // the stores it ran a git in.
 func (m *mendStart) mend(limit time.Duration) (log, asked string) {
 	m.t.Helper()
 	_ = os.Remove(filepath.Join(m.bin, "asked"))
-	log = finishStderr(m.t, func() { m.mendHistories(limit) })
+	log = finishStderr(m.t, func() { m.check(limit) })
 	b, _ := os.ReadFile(filepath.Join(m.bin, "asked"))
 	var in []string
 	for line := range strings.Lines(string(b)) {
@@ -122,14 +130,14 @@ func (m *mendStart) head(key string) string {
 // has a store it doesn't name, or names with another .git.
 func TestMendHistoriesOnceABoot(t *testing.T) {
 	m := newMendStart(t)
-	first := finishStderr(t, func() { m.mendHistories(time.Minute) })
+	first := finishStderr(t, func() { m.check(time.Minute) })
 	if strings.Count(first, "\n") != 1 || !strings.Contains(first, "(spaces: 2)") || m.whole() != "[dev plans]" {
 		t.Fatalf("no mark: the mark names %s, log %q", m.whole(), first)
 	}
 	if st, err := os.Stat(m.StatePath(bootedName)); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("the mark, which names private spaces: %v, %v", st, err)
 	}
-	again := finishStderr(t, func() { m.mendHistories(time.Minute) })
+	again := finishStderr(t, func() { m.check(time.Minute) })
 	if again != "" {
 		t.Errorf("a second start says %q", again)
 	}
@@ -256,6 +264,7 @@ func TestStartKindMendsABrokenHistory(t *testing.T) {
 	start := func() string {
 		return finishStderr(t, func() {
 			_, _ = m.StartKind() // no users: refused after it
+			m.markChecked(m.Store.mend, nil)
 			if err := m.GitSetup(); err != nil {
 				t.Error(err)
 			}

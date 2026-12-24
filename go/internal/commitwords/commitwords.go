@@ -369,6 +369,9 @@ var (
 	// space adopt makes a space (design-8 A6), its key in the same trailer.
 	SpaceHistoryStarted = commitWords("Start this space's history")
 	SpaceAdopted        = commitWords("Adopt this folder as a space")
+	// SavedRepaired: a start's commit of what was saved and lost its commit
+	// in a power cut; it names nothing, and not who saved it.
+	SavedRepaired = commitWords("Repaired after a power cut")
 )
 
 // saidWordings: the entries of commits no page's history reads by kind
@@ -387,7 +390,7 @@ var saidWordings = []Word{
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, MineTabsGiven,
-	FoldersMoved, FoldersRepointed, SavedBeforeMove, SpaceHistoryStarted, SpaceAdopted,
+	FoldersMoved, FoldersRepointed, SavedBeforeMove, SpaceHistoryStarted, SpaceAdopted, SavedRepaired,
 }
 
 // StartsLike: subject starts with w's words before its first slot: a

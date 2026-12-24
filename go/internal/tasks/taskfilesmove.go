@@ -1,7 +1,6 @@
 // A task's files where the task goes to another space: a move whose files
 // can't go along is refused before anything is written (mayCarryTaskFiles),
-// a task restored takes up none of another space (TaskFolderElsewhere), and
-// a start leaves alone what an open move names (openSequenceRels).
+// and a task restored takes up none of another space (TaskFolderElsewhere).
 // What a stopped move left in a folder not the task's space's stays there,
 // no one's (KeptFolder). Who reads their past is access/taskfilespast.go's.
 
@@ -9,7 +8,6 @@ package tasks
 
 import (
 	"context"
-	"fmt"
 	"path"
 	"strings"
 	"zonewiki/internal/access"
@@ -86,32 +84,6 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 		}
 	}
 	return false
-}
-
-// openSequenceRels: every file the open sequences name (OpenSequences)
-// in the parts not in place that may be yet, which may be half of a
-// change, for CommitLeftTaskFiles to leave alone; an error where they can't be listed
-// or one can't be read: never "none open".
-func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
-	open, err := tk.OpenSequences()
-	if err != nil {
-		return nil, err
-	}
-	rels := map[string]bool{}
-	for _, o := range open {
-		if o.Unreadable {
-			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
-		}
-		for _, p := range o.Parts {
-			if p.Placed() || p.Left() {
-				continue
-			}
-			for _, rel := range p.Rels {
-				rels[rel] = true
-			}
-		}
-	}
-	return rels, nil
 }
 
 // TaskFolderElsewhere: some space's folder other than owner's holds a

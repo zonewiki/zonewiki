@@ -162,7 +162,7 @@ func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Asked itself: the store refuses every landing then too (openLosses).
-	if rels, err := cn.openSequenceRels(); err == nil {
+	if rels, err := cn.OpenSequenceRels(); err == nil {
 		t.Errorf("an open sequence that can't be read names %v, no error", rels)
 	}
 	cn.CommitLeftTaskFiles()

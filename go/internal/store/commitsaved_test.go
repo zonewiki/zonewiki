@@ -1,0 +1,440 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/storage"
+)
+
+// commitSavedStart: a start as far as CommitSaved, its log.
+func (m *mendStart) commitSavedStart() string {
+	m.t.Helper()
+	return finishStderr(m.t, func() {
+		m.mendHistories(time.Minute)
+		if err := m.FinishSequences(m.t.Context()); err != nil {
+			m.t.Error(err)
+		}
+		m.CommitSaved()
+	})
+}
+
+// commitSavedLose: the store's commits after base torn, as a power cut
+// leaves them.
+func (m *mendStart) commitSavedLose(key, base string) {
+	m.t.Helper()
+	for _, id := range strings.Fields(firstWriteGit(m.t, m.Store, key, "rev-list", base+"..HEAD")) {
+		m.write(m.path(key, "objects/"+id[:2]+"/"+id[2:]), "")
+	}
+}
+
+// commitSavedEntries: the store's commits after base, the oldest first,
+// each its author, subject and files, and its status.
+func (m *mendStart) commitSavedEntries(key, base string) (entries, status string) {
+	m.t.Helper()
+	log := firstWriteGit(m.t, m.Store, key, "log", "--reverse", "--no-renames", "--name-status", "--format=[%an: %s]", base+"..HEAD")
+	return strings.Join(strings.Fields(log), " "), strings.Join(strings.Fields(firstWriteGit(m.t, m.Store, key, "status", "--porcelain", "-uall")), " ")
+}
+
+func (m *mendStart) commitSavedLand(writes ...storage.Write) {
+	m.t.Helper()
+	if _, err := m.LandWrites(m.t.Context(), Landing{User: "alice", Message: "Save", AsksNoRoom: true, Writes: writes}); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// commitSavedNoted: the store has its saved note.
+func (m *mendStart) commitSavedNoted(key string) bool {
+	_, err := os.Lstat(m.path(key, "zonewiki-saved"))
+	return err == nil
+}
+
+const commitSavedSays = "[Zonewiki: Repaired after a power cut]"
+
+// What the lost commits saved is committed in one entry of Zonewiki's, as
+// far as it lies as the note says; what is no one's save, or was changed
+// since, stays uncommitted. The next start finds nothing to do.
+func TestCommitSavedCommitsWhatTheNoteNames(t *testing.T) {
+	hand := func(m *mendStart, rel, text string) { finishFirstPut(m.t, m.repoOf("dev"), "dev/"+rel, text) }
+	draft := func(m *mendStart, rel, text string) {
+		if _, err := m.LandWrites(m.t.Context(), Landing{User: "alice", Message: "x", AsksNoRoom: true, Draft: true, Writes: []storage.Write{routedText("dev/"+rel, text)}}); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		do            func(m *mendStart)
+		entry, status string
+	}{
+		"a page saved again": {func(*mendStart) {}, "M p.md", ""},
+		"a new page saved twice": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			m.commitSavedLand(routedText("dev/a.md", "two\n"))
+		}, "A a.md M p.md", ""},
+		"a second save cut half way": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			path := filepath.Join(m.Cfg.Data, "dev", "a.md")
+			was, err := os.Stat(path)
+			if err != nil {
+				m.t.Fatal(err)
+			}
+			m.commitSavedLand(routedText("dev/a.md", "two\n"))
+			hand(m, "a.md", "1\n")
+			if err := os.Chtimes(path, was.ModTime(), was.ModTime()); err != nil {
+				m.t.Fatal(err)
+			}
+		}, "A a.md M p.md", ""},
+		"saved, then removed": {func(m *mendStart) { m.commitSavedLand(storage.Write{Rel: "dev/p.md"}) }, "D p.md", ""},
+		"a new page saved, then removed": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			m.commitSavedLand(storage.Write{Rel: "dev/a.md"})
+		}, "M p.md", ""},
+		"a page renamed": {func(m *mendStart) { m.commitSavedLand(storage.Write{Rel: "dev/r.md", From: "dev/p.md"}) }, "D p.md A r.md", ""},
+		"a draft":        {func(m *mendStart) { draft(m, "a.md", "draft\n") }, "M p.md", "?? a.md"},
+		"a draft typed over a saved page": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			draft(m, "p.md", "typed\n")
+		}, "A a.md", "M p.md"},
+		"a save that failed": {func(m *mendStart) {
+			m.Steps = func(step Step, _ Landing) error {
+				if step == StepCommit {
+					return errors.New("the disk refuses")
+				}
+				return nil
+			}
+			if _, err := firstWriteLand(m.t, m.Store, "dev/a.md", "1\n"); err == nil {
+				m.t.Error("the save didn't fail")
+			}
+			m.Steps = nil
+		}, "M p.md", "?? a.md"},
+		"a person's file, staged": {func(m *mendStart) {
+			hand(m, "h.md", "by hand\n")
+			firstWriteGit(m.t, m.Store, "dev", "add", "h.md")
+		}, "M p.md", "?? h.md"},
+		"a saved page changed by hand": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			hand(m, "p.md", "by hand\n")
+		}, "A a.md", "M p.md"},
+		"a saved page removed by hand": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/a.md", "1\n"))
+			if err := os.Remove(filepath.Join(m.Cfg.Data, "dev", "p.md")); err != nil {
+				m.t.Fatal(err)
+			}
+		}, "A a.md", "D p.md"},
+		"a folder swapped for a link by hand": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/sub/a.md", "1\n"))
+			m.made["dev"][0] = m.head("dev")
+			m.commitSavedLand(routedText("dev/sub/a.md", "two\n"), routedText("dev/p.md", "two\n"))
+			sub, away := filepath.Join(m.Cfg.Data, "dev", "sub"), filepath.Join(m.t.TempDir(), "sub")
+			if err := errors.Join(os.Rename(sub, away), os.Symlink(away, sub)); err != nil {
+				m.t.Fatal(err)
+			}
+		}, "M p.md", "D sub/a.md ?? sub"},
+		"a file .gitignore names": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/l.md", "1\n"))
+			hand(m, ".gitignore", "l.md\n")
+		}, "M p.md", "M .gitignore"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMendStart(t)
+			c.do(m)
+			m.commitSavedLose("dev", m.made["dev"][0])
+			told := 0
+			m.Committed = func(c Commit) {
+				if c.Tells {
+					told++
+				}
+			}
+			log := m.commitSavedStart()
+			entry, status := m.commitSavedEntries("dev", m.made["dev"][0])
+			if entry != commitSavedSays+" "+c.entry || status != c.status || told != 0 {
+				t.Errorf("committed %q, want %q; left %q, want %q; %d told; log %s", entry, c.entry, status, c.status, told, log)
+			}
+			if m.whole() != "[dev plans]" || m.commitSavedNoted("dev") || m.commitSavedNoted("plans") {
+				t.Errorf("the mark names %s; the notes there: %v, %v", m.whole(), m.commitSavedNoted("dev"), m.commitSavedNoted("plans"))
+			}
+			if m.head("plans") != m.made["plans"][1] {
+				t.Errorf("plans, which is whole, went to %s", m.head("plans"))
+			}
+			at := m.head("dev")
+			if log := m.commitSavedStart(); log != "" || m.head("dev") != at {
+				t.Errorf("the next start: dev from %s to %s, log %s", at, m.head("dev"), log)
+			}
+		})
+	}
+}
+
+// A history that is whole but older than the last saves gets their texts
+// too. A start whose stores the mark names reads no note.
+func TestCommitSavedInAnOldHistory(t *testing.T) {
+	m := newMendStart(t)
+	m.commitSavedStart()
+	base := m.head("dev")
+	m.commitSavedLand(routedText("dev/a.md", "1\n"))
+	firstWriteGit(t, m.Store, "dev", "update-ref", "HEAD", base)
+	firstWriteGit(t, m.Store, "dev", "read-tree", "HEAD")
+	if log := m.commitSavedStart(); log != "" || m.head("dev") != base || !m.commitSavedNoted("dev") {
+		t.Errorf("an ordinary start: dev at %s, log %s", m.head("dev"), log)
+	}
+	if err := os.Remove(m.StatePath(bootedName)); err != nil {
+		t.Fatal(err)
+	}
+	log := m.commitSavedStart()
+	if entry, status := m.commitSavedEntries("dev", base); entry != commitSavedSays+" A a.md" || status != "" {
+		t.Errorf("committed %q, left %q, log %s", entry, status, log)
+	}
+}
+
+// A start killed at any step before the mark leaves the next to do it all
+// again: the same one entry, all of .git on disk before the note goes.
+func TestCommitSavedKilledAtEachStep(t *testing.T) {
+	for _, at := range []Step{StepSync, StepCommit, StepTell, "synced"} {
+		t.Run(string(at), func(t *testing.T) {
+			m := newMendStart(t)
+			m.commitSavedLose("dev", m.made["dev"][0])
+			killed := false
+			was, committed := atomicfile.SyncFile, m.Committed
+			kill := func(now bool) {
+				if now && !killed {
+					killed = true
+					panic("killed")
+				}
+			}
+			m.Steps = func(step Step, l Landing) error {
+				kill(step == at)
+				return nil
+			}
+			if at == "synced" { // the commit made, .git not on disk
+				m.Committed = func(Commit) {
+					atomicfile.SyncFile = func(f *os.File) error {
+						if f.Name() == m.path("dev", "config") {
+							killed = true
+							return errors.New("killed")
+						}
+						return was(f)
+					}
+				}
+			}
+			func() {
+				defer func() { _ = recover() }()
+				_ = m.commitSavedStart()
+			}()
+			atomicfile.SyncFile, m.Steps, m.Committed = was, nil, committed
+			if whole := m.whole(); !killed || strings.Contains(whole, "dev") || !m.commitSavedNoted("dev") {
+				t.Fatalf("killed %v: the mark names %s, dev's note there %v", killed, whole, m.commitSavedNoted("dev"))
+			}
+			var synced bool
+			atomicfile.SyncFile = func(f *os.File) error {
+				if f.Name() == m.path("dev", "config") {
+					synced = m.commitSavedNoted("dev")
+				}
+				return was(f)
+			}
+			defer func() { atomicfile.SyncFile = was }()
+			log := m.commitSavedStart()
+			if entry, status := m.commitSavedEntries("dev", m.made["dev"][0]); entry != commitSavedSays+" M p.md" || status != "" {
+				t.Errorf("the next start: %q, left %q, log %s", entry, status, log)
+			}
+			if m.whole() != "[dev plans]" || m.commitSavedNoted("dev") || !synced {
+				t.Errorf("the next start: the mark names %s, the note there %v, .git on disk before it went %v", m.whole(), m.commitSavedNoted("dev"), synced)
+			}
+		})
+	}
+}
+
+// Where it can't be told what a store has uncommitted, or how a noted file
+// lies, nothing is committed there: it is said, and the store looked at
+// again by the next start. The others go on.
+func TestCommitSavedLeavesWhatItCantTell(t *testing.T) {
+	for name, do := range map[string]func(m *mendStart) (undo func()){
+		"git gives no answer": func(m *mendStart) func() {
+			git := filepath.Join(m.bin, "git")
+			was, err := os.ReadFile(git)
+			if err != nil {
+				m.t.Fatal(err)
+			}
+			m.write(git, "")
+			if err := os.WriteFile(git, []byte(strings.Replace(string(was), "case \"$*\" in ", "case \"$PWD $*\" in */dev*\\ status\\ *) exit 128;; ", 1)), 0o755); err != nil {
+				m.t.Fatal(err)
+			}
+			_ = os.Chmod(git, 0o755)
+			return func() { m.write(git, string(was)); _ = os.Chmod(git, 0o755) }
+		},
+		"a file not to be looked at": func(m *mendStart) func() {
+			sub := filepath.Join(m.Cfg.Data, "dev", "sub")
+			_ = os.Chmod(sub, 0)
+			if _, err := os.Lstat(filepath.Join(sub, "a.md")); err == nil {
+				m.t.Skip("this user reads anything")
+			}
+			m.t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
+			return func() { _ = os.Chmod(sub, 0o755) }
+		},
+		"an open change not to be read": func(m *mendStart) func() {
+			intent := m.StatePath(sequencesFolder, "x", "intent.json")
+			if err := os.MkdirAll(filepath.Dir(intent), 0o700); err != nil {
+				m.t.Fatal(err)
+			}
+			m.write(intent, "{")
+			return func() { _ = os.RemoveAll(m.StatePath(sequencesFolder)) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMendStart(t)
+			m.commitSavedLand(routedText("dev/sub/a.md", "1\n"))
+			m.commitSavedLose("dev", m.made["dev"][0])
+			undo := do(m)
+			log := m.commitSavedStart()
+			if m.head("dev") != m.made["dev"][0] || strings.Contains(m.whole(), "dev") || !m.commitSavedNoted("dev") || !strings.Contains(log, "may not all be committed") {
+				t.Errorf("dev at %s, the mark names %s, log %s", m.head("dev"), m.whole(), log)
+			}
+			want := "[plans]"
+			if name == "an open change not to be read" { // it may be of any store
+				want = "[]"
+			}
+			if m.whole() != want {
+				t.Errorf("the mark names %s, want %s", m.whole(), want)
+			}
+			undo()
+			log = m.commitSavedStart()
+			if entry, status := m.commitSavedEntries("dev", m.made["dev"][0]); entry != commitSavedSays+" M p.md A sub/a.md" || status != "" || m.whole() != "[dev plans]" {
+				t.Errorf("told again: %q, left %q, the mark names %s, log %s", entry, status, m.whole(), log)
+			}
+		})
+	}
+}
+
+// commitSavedMove: plans/p.md moved to dev/moved.md with dev/b.md beside
+// it, stopped by stop.
+func (m *mendStart) commitSavedMove(stop func(step Step, l Landing) error) {
+	m.t.Helper()
+	l := Landing{User: "alice", Writes: []storage.Write{{Rel: "plans/p.md"}, routedText("dev/moved.md", "# 1\n"), routedText("dev/b.md", "b\n")},
+		Expect: []storage.Expect{{Rel: "plans/p.md", At: sequenceIntentStamp(m.t, m.Store, "plans/p.md")}, {Rel: "dev/moved.md"}, {Rel: "dev/b.md"}}}
+	m.Steps = stop
+	_, _ = m.LandSequence(m.t.Context(), l, sequenceSays(SequenceMove))
+	m.Steps = nil
+}
+
+// A move cut at each step, its commits lost: the start finishes it, the
+// page in exactly one place, committed.
+func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
+	killed := errors.New("killed")
+	at := func(step Step, says string) func(Step, Landing) error {
+		return func(s Step, l Landing) error {
+			if s == step && strings.HasPrefix(l.Message, says) {
+				return killed
+			}
+			return nil
+		}
+	}
+	for name, c := range map[string]struct {
+		stop   func(Step, Landing) error
+		placed map[string]string
+		moved  bool
+	}{
+		"nothing placed":              {at(StepIntent, ""), nil, false},
+		"the first part half placed":  {at(StepIntent, ""), map[string]string{"dev/moved.md": "# 1\n"}, true},
+		"the first part placed":       {at(StepIntent, ""), map[string]string{"dev/moved.md": "# 1\n", "dev/b.md": "b\n"}, true},
+		"the first part landed":       {at(StepPart, "dev"), nil, true},
+		"before the second is placed": {at(StepWrite, "plans"), nil, true},
+		"the second landed":           {at(StepPart, "plans"), nil, true},
+		"done":                        {nil, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMendStart(t)
+			m.commitSavedMove(c.stop)
+			for rel, text := range c.placed {
+				finishFirstPut(t, m.repoOf("dev"), rel, text)
+			}
+			m.commitSavedLose("dev", m.made["dev"][0])
+			m.commitSavedLose("plans", m.made["plans"][0])
+			log := m.commitSavedStart()
+			old, moved := sequenceFile(m.repoOf("plans"), "plans/p.md"), sequenceFile(m.repoOf("dev"), "dev/moved.md")
+			if c.moved && (old != "" || moved != "# 1\n") || !c.moved && (old != "# 1\n" || moved != "") {
+				t.Errorf("the old place has %q, the new one %q; log %s", old, moved, log)
+			}
+			for _, key := range []string{"dev", "plans"} {
+				if entries, status := m.commitSavedEntries(key, m.made[key][0]); status != "" {
+					t.Errorf("%s: %q, left %q; log %s", key, entries, status, log)
+				}
+			}
+			if dirs := sequenceIntentDirs(t, m.Store); len(dirs) != 0 || m.whole() != "[dev plans]" {
+				t.Errorf("open %q, the mark names %s; log %s", dirs, m.whole(), log)
+			}
+		})
+	}
+}
+
+// A file of a change across spaces still open isn't committed, and its
+// store looked at again by the next start; what else was saved there is.
+func TestCommitSavedLeavesAnOpenChangesFile(t *testing.T) {
+	m := newMendStart(t)
+	m.commitSavedLand(routedText("plans/a.md", "1\n"))
+	m.commitSavedMove(func(step Step, l Landing) error {
+		if step == StepIntent {
+			return errors.New("killed")
+		}
+		return nil
+	})
+	m.commitSavedLose("plans", m.made["plans"][0])
+	log := finishStderr(t, func() { m.mendHistories(time.Minute); m.CommitSaved() }) // as where it couldn't be finished
+	if entry, status := m.commitSavedEntries("plans", m.made["plans"][0]); entry != commitSavedSays+" A a.md" || status != "M p.md" {
+		t.Errorf("committed %q, left %q", entry, status)
+	}
+	if m.whole() != "[dev]" || !m.commitSavedNoted("plans") || !strings.Contains(log, "still open") {
+		t.Errorf("the mark names %s, log %s", m.whole(), log)
+	}
+	if err := os.RemoveAll(m.StatePath(sequencesFolder)); err != nil {
+		t.Fatal(err)
+	}
+	m.commitSavedStart()
+	if _, status := m.commitSavedEntries("plans", m.made["plans"][0]); status != "" || m.whole() != "[dev plans]" {
+		t.Errorf("none open: left %q, the mark names %s", status, m.whole())
+	}
+}
+
+// Nothing is committed in a space being deleted for good, nor is it marked.
+func TestCommitSavedLeavesASpaceBeingDeleted(t *testing.T) {
+	m := newMendStart(t)
+	if _, err := m.WriteSpaceIntent(SpaceIntent{User: "dana", Key: "dev", Direction: SpaceErase, Erase: &SpaceErased{}}); err != nil {
+		t.Fatal(err)
+	}
+	m.commitSavedLose("dev", m.made["dev"][0])
+	log := m.commitSavedStart()
+	if m.head("dev") != m.made["dev"][0] || m.whole() != "[plans]" {
+		t.Errorf("dev at %s, the mark names %s, log %s", m.head("dev"), m.whole(), log)
+	}
+}
+
+// A store made after this start's check is none it checked: nothing is
+// committed there and the mark doesn't name it, nor one that came back or
+// left the wiki meanwhile.
+func TestCommitSavedOnlyInTheStoresChecked(t *testing.T) {
+	m := newMendStart(t)
+	const late = "~/alice/journal"
+	m.mendHistories(time.Minute)
+	if _, err := firstWriteLand(t, m.Store, late+"/p.md", "1\n"); err != nil {
+		t.Fatal(err)
+	}
+	firstWriteGit(t, m.Store, late, "update-ref", "HEAD", "HEAD~1")
+	at := m.head(late)
+	m.scanMu.Lock()
+	m.checkAtNextStart("plans")
+	m.scanMu.Unlock()
+	m.CommitSaved()
+	if m.head(late) != at || !m.commitSavedNoted(late) || m.whole() != "[dev]" {
+		t.Errorf("%s from %s to %s, the mark names %s", late, at, m.head(late), m.whole())
+	}
+	m.mendHistories(time.Minute)
+	m.repos.Lock()
+	m.putKeysLocked(slices.DeleteFunc(slices.Clone(m.repos.keys), func(k storage.StoreKey) bool { return k == "dev" }))
+	m.repos.Unlock()
+	m.CommitSaved()
+	if whole := m.whole(); whole != fmt.Sprintf("[plans %s]", late) {
+		t.Errorf("dev gone: the mark names %s", whole)
+	}
+}

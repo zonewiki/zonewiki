@@ -730,3 +730,66 @@ func TestSavedNoteOfAGitFolderNotLookedAt(t *testing.T) {
 		t.Errorf("%+v, no error", n)
 	}
 }
+
+// A noted file lies as saved where any line has it as it is, one that is
+// gone where the last line has it so; not where it was changed, or is no
+// file, and one that can't be looked at is an error. The note goes with
+// its .old, and one that isn't there is no error.
+func TestLieAsSaved(t *testing.T) {
+	root := t.TempDir()
+	put := func(rel string) *[2]int64 {
+		path := filepath.Join(root, rel)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(rel), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &[2]int64{st.ModTime().UnixNano(), st.Size()}
+	}
+	at := put("a.md")
+	other, longer := &[2]int64{at[0] + 1, at[1]}, &[2]int64{at[0], at[1] + 1}
+	put("folder/x.md")
+	if err := os.Symlink("a.md", filepath.Join(root, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		rel   string
+		lines []*[2]int64
+		want  string
+	}{
+		"as saved":              {"a.md", []*[2]int64{at}, "map[a.md:false]"},
+		"as an older line says": {"a.md", []*[2]int64{at, other}, "map[a.md:false]"},
+		"its removal cut short": {"a.md", []*[2]int64{at, nil}, "map[a.md:false]"},
+		"another time":          {"a.md", []*[2]int64{other}, "map[]"},
+		"another size":          {"a.md", []*[2]int64{longer}, "map[]"},
+		"there, noted gone":     {"a.md", []*[2]int64{nil}, "map[]"},
+		"gone":                  {"b.md", []*[2]int64{at, nil}, "map[b.md:true]"},
+		"gone, saved last":      {"b.md", []*[2]int64{nil, at}, "map[]"},
+		"a folder":              {"folder", []*[2]int64{at}, "map[]"},
+		"a link":                {"link.md", []*[2]int64{at}, "map[]"},
+	} {
+		var lines []SavedLine
+		for _, was := range c.lines {
+			lines = append(lines, SavedLine{Files: map[string]*[2]int64{c.rel: was}})
+		}
+		if lie, err := LieAsSaved(root, lines); err != nil || fmt.Sprint(lie) != c.want {
+			t.Errorf("%s: %v, %v; want %s", name, lie, err, c.want)
+		}
+	}
+	long := strings.Repeat("n", 300)
+	if lie, err := LieAsSaved(root, []SavedLine{{Files: map[string]*[2]int64{long: nil}}}); err == nil {
+		t.Errorf("a name that can't be looked at: %v, no error", lie)
+	}
+	put(".git/zonewiki-saved")
+	put(".git/zonewiki-saved.old")
+	for range 2 {
+		if err := DropSaved(root); err != nil {
+			t.Error(err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(root, ".git", "*")); len(left) != 0 {
+		t.Errorf("left: %q", left)
+	}
+}
