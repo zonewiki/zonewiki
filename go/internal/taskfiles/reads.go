@@ -174,9 +174,8 @@ func pickID(tasks []*Task, id string) *Task {
 // FindEachStrict: the task of each of ids, as FindStrict finds it where
 // every file can be read, the task files read once for all of them: by id
 // (an id found in no case is absent). Unlike FindStrict it fails whole
-// where one can't be: what moves files by the answer (MendTaskFiles) would
-// take those of a task that couldn't be read to another space's task of
-// the same id. No ids reads nothing.
+// where one can't be: a caller would take a task that couldn't be read
+// for gone. No ids reads nothing.
 func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 	if len(ids) == 0 {
 		return map[string]*Task{}, nil

@@ -8,7 +8,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -66,20 +65,5 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		if strings.Join(got, " ") != c.in {
 			t.Errorf("%s is in the files' place of %q, want %q", c.name, got, c.in)
 		}
-	}
-}
-
-// The start's mend looks at the claims an earlier run left (KeepUnsaved):
-// one whose id a task has by then ends.
-func TestTheStartsMendEndsAClaimOfATasksId(t *testing.T) {
-	cn := membersWiki(t)
-	const id = "0a1b2c3d-0000-4000-8000-00000000abce"
-	if !cn.ClaimUnsaved(access.AsUser("alice"), id) {
-		t.Fatal("no claim")
-	}
-	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), `[{"id":"`+id+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
-	cn.MendTaskFiles()
-	if by, err := cn.UnsavedBy(id); by != "" || err != nil {
-		t.Errorf("still claimed by %q", by)
 	}
 }

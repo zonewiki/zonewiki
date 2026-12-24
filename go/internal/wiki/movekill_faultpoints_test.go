@@ -90,7 +90,7 @@ func TestMoveKilledThenItsOldPlaceEditedStaysThere(t *testing.T) {
 	for _, kind := range []string{"list", "page", "folder"} {
 		t.Run(kind, func(t *testing.T) {
 			before, moved := moveKillHeld(t, seeded), moveKillWhole(t, seeded, kind)
-			none, half, after := 0, 0, 0
+			none, half, whole, after := 0, 0, 0, 0
 			for n := 0; ; n++ {
 				at := "write:" + strconv.Itoa(n)
 				if n == 0 { // the first part whole, not committed
@@ -115,13 +115,15 @@ func TestMoveKilledThenItsOldPlaceEditedStaysThere(t *testing.T) {
 					none++
 				case !maps.Equal(held.ops, moved.ops):
 					half++
+				default:
+					whole++
 				}
 				for _, way := range ways {
 					t.Run(at+" "+way, func(t *testing.T) { moveKillEdited(t, killed, kind, way, before, moved) })
 				}
 			}
-			if none == 0 || half == 0 || after == 0 {
-				t.Errorf("%d kills with nothing placed, %d with the first part half placed, %d after its commit; want each", none, half, after)
+			if none == 0 || half == 0 || whole == 0 || after == 0 {
+				t.Errorf("%d kills with nothing placed, %d with the first part half placed, %d with it whole, %d after its commit; want each", none, half, whole, after)
 			}
 		})
 	}
@@ -146,11 +148,13 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 		lists = "board: Second on the list, Task on the list, edited;"
 	}
 	if placed {
-		record, commits, want.ops = "ops landed, dev left", 1, moved.ops
+		record, commits, want.ops, want.opsLeft = "ops landed, dev left", 1, moved.ops, ""
 		if kind == "list" {
 			record, lists = "ops landed, dev landed, dev left", "?"+lists
 			want.dev["/_tasks/lists.json"] = moved.dev["/_tasks/lists.json"]
 		}
+	} else if kind == "list" {
+		want.devLeft = "" // a start commits a task file edited by hand, but not one of an open record
 	}
 	started := moveKillStart(t, dir)
 	started.is(t, "the start", want, record, lists)
@@ -170,6 +174,11 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 				t.Fatal(err)
 			}
 		}
+		for line := range strings.Lines(moveKillLeft(t, dir, "dev")) {
+			if strings.HasPrefix(line, " D _tasks/files/") { // no start commits an upload taken away by hand
+				moved.devLeft += line
+			}
+		}
 	} else if out, err := moveKillProcess(dir, "clear "+kind, ""); err != nil {
 		t.Fatalf("the old copy deleted: %v\n%s", err, out)
 	}
@@ -182,12 +191,14 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 }
 
 // moveKillState: what the wiki in at holds: the files of dev and ops
-// (moveKillSpace), their heads, and what moveKillRun's look said of it at
-// the start before ("" where none was made).
+// (moveKillSpace), what git has uncommitted in each (git status's lines),
+// their heads, and what moveKillRun's look said of it at the start before
+// ("" where none was made).
 type moveKillState struct {
-	at          string
-	dev, ops    map[string]string
-	heads, look string
+	at               string
+	dev, ops         map[string]string
+	devLeft, opsLeft string
+	heads, look      string
 }
 
 // moveKillHeld: the state of the wiki in dir as it lies there.
@@ -201,7 +212,19 @@ func moveKillHeld(t *testing.T, dir string) moveKillState {
 		}
 		s.heads += string(out)
 	}
+	s.devLeft, s.opsLeft = moveKillLeft(t, dir, "dev"), moveKillLeft(t, dir, "ops")
 	return s
+}
+
+// moveKillLeft: what git has uncommitted in space of the wiki in dir, a
+// line a file.
+func moveKillLeft(t *testing.T, dir, space string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", filepath.Join(dir, space), "status", "--porcelain", "-uall").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 // moveKillStart: the wiki in dir started, and its state after.
@@ -220,8 +243,8 @@ func moveKillStart(t *testing.T, dir string) moveKillState {
 	return s
 }
 
-// is: s, after what when says, holds want's files in each space, its
-// record is record (its parts' states; none), dev's lists are lists
+// is: s, after what when says, holds want's files in each space, those
+// alone uncommitted that want has so, its record is record (its parts' states; none), dev's lists are lists
 // (moveKillLists), and who reads one space alone sees that one's pages and
 // tasks alone.
 func (s moveKillState) is(t *testing.T, when string, want moveKillState, record, lists string) {
@@ -231,6 +254,9 @@ func (s moveKillState) is(t *testing.T, when string, want moveKillState, record,
 	}
 	if !maps.Equal(s.ops, want.ops) {
 		t.Errorf("%s: ops holds %v, want %v", when, s.ops, want.ops)
+	}
+	if s.devLeft != want.devLeft || s.opsLeft != want.opsLeft {
+		t.Errorf("%s: uncommitted in dev %q, want %q; in ops %q, want %q", when, s.devLeft, want.devLeft, s.opsLeft, want.opsLeft)
 	}
 	look := "record: " + record + "\ndev holds: " + lists + "\n"
 	for _, c := range []struct {
@@ -260,7 +286,7 @@ func (s moveKillState) is(t *testing.T, when string, want moveKillState, record,
 // same: s, after one more start, is as was, no commit made either.
 func (s moveKillState) same(t *testing.T, was moveKillState) {
 	t.Helper()
-	if !maps.Equal(s.dev, was.dev) || !maps.Equal(s.ops, was.ops) || s.heads != was.heads || s.look != was.look {
+	if !maps.Equal(s.dev, was.dev) || !maps.Equal(s.ops, was.ops) || s.devLeft != was.devLeft || s.opsLeft != was.opsLeft || s.heads != was.heads || s.look != was.look {
 		t.Errorf("one more start changed\n%+v\nto\n%+v", was, s)
 	}
 }
@@ -416,7 +442,7 @@ func moveKillDeletedHalf(t *testing.T, dir, kind string, before, _ moveKillState
 		}
 	}
 	moveKillUnrecord(t, dir)
-	want.ops = before.ops
+	want.ops, want.opsLeft = before.ops, ""
 	settled := moveKillStart(t, dir)
 	settled.is(t, "the start after the new copy and the record were taken away", want, "none", moveKillListsAfter(kind))
 	moveKillStart(t, dir).same(t, settled)
@@ -442,8 +468,8 @@ func moveKillDeletedWhole(t *testing.T, dir, kind string, before, moved moveKill
 // still to take away at the old place is left for an admin (the start's
 // rule 6 in docs/spec/spaces.md), a second start changing nothing. While
 // the record is there the new space can't be reopened; once an admin has
-// taken it away, it can, and the old list be deleted. Of the copy in the new
-// space the task alone is looked at after that, not its file.
+// taken it away, it can, and the old list be deleted: the copy in the new
+// space keeps its task and the task's file.
 func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	t.Parallel()
 	dir := moveKillSeeded(t)
@@ -468,22 +494,31 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	if !maps.Equal(started.dev, before.dev) || !maps.Equal(started.ops, moved.ops) {
 		t.Errorf("the start: dev holds %v, ops %v; want the list whole in both", started.dev, started.ops)
 	}
-	if want := "record: ops landed, dev left, dev left\n" + lists; !strings.HasPrefix(started.look, want) || !strings.HasSuffix(started.look, "carol sees: [\"main/index\"] []\n") {
-		t.Errorf("the start:\n%swant\n%sand carol to see nothing of the closed space", started.look, want)
+	const seen = lists + `bob sees: ["dev/f/one" "dev/f/two" "dev/plan" "main/index"] ["@dev Second on the list" "@dev Task on the list"]
+carol sees: ["main/index"] []
+`
+	if want := "record: ops landed, dev left, dev left\n" + seen; started.look != want {
+		t.Errorf("the start:\n%swant\n%s", started.look, want)
 	}
 	moveKillStart(t, dir).same(t, started)
 	if out, err := moveKillProcess(dir, "settle", ""); err == nil || !strings.Contains(out, "ops can't be closed, reopened or deleted now") {
 		t.Errorf("settling it with the record there: %v, want the reopening refused\n%s", err, out)
 	}
 	moveKillUnrecord(t, dir)
-	if s := moveKillStart(t, dir); !strings.HasPrefix(s.look, "record: none\n"+lists) {
-		t.Errorf("the start after the record was taken away:\n%s", s.look)
+	if s := moveKillStart(t, dir); s.look != "record: none\n"+seen || !maps.Equal(s.dev, before.dev) || !maps.Equal(s.ops, moved.ops) {
+		t.Errorf("the start after the record was taken away:\n%sdev holds %v, ops %v; want the list whole in both", s.look, s.dev, s.ops)
 	}
 	if out, err := moveKillProcess(dir, "settle", ""); err != nil {
 		t.Fatalf("settling it: %v\n%s", err, out)
 	}
-	if got := moveKillSpace(t, dir, "ops")["/_tasks/lists/board/tasks.json"]; !strings.Contains(got, "Task on the list") {
+	ops := moveKillSpace(t, dir, "ops")
+	if got := ops["/_tasks/lists/board/tasks.json"]; !strings.Contains(got, "Task on the list") {
 		t.Errorf("ops' copy of the list holds %q, want it whole after dev's was deleted", got)
+	}
+	for name, b := range moved.ops {
+		if strings.HasPrefix(name, "/_tasks/files/") && ops[name] != b {
+			t.Errorf("ops' %s holds %q, want %q after dev's list was deleted", name, ops[name], b)
+		}
 	}
 }
 

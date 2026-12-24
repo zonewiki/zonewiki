@@ -172,7 +172,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 // doors that read the past ask the rule of the doors to what is on disk
 // everywhere else; without users it is everyone's, as PlaceOf. A task's
 // file in the main space's folder is the exception: every version there is
-// the main space's past (seesTaskFilesPast; taskfilesmend_test.go).
+// the main space's past (seesTaskFilesPast).
 func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)

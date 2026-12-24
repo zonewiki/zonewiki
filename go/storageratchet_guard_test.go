@@ -372,7 +372,7 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/spaceprivate.go":                  zoneOwnFile,
 	"internal/taskfiles/fileio.go writeTasksFile":      "a task file's write, whether it is new: until it lands through the store (the storage plan's B6.3b2a)",
 	"internal/tasks/spacedrop.go":                      zoneOwnFile,
-	"internal/tasks/taskfilesmend.go openSequenceRels": zoneSequences,
+	"internal/tasks/taskfilesmove.go openSequenceRels": zoneSequences,
 	"internal/tasks/taskrecords.go SaveArchiveDocs":    zoneOwnFile,
 	"internal/tasks/taskrecords.go archiveDocs":        zoneOwnFile,
 	"internal/tasks/taskseen.go":                       zoneOwnFile,

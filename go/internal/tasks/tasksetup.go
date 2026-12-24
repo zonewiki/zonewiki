@@ -87,7 +87,7 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	open, err := tk.openSequenceRels(notPlaced)
+	open, err := tk.openSequenceRels()
 	if err != nil {
 		oplog.Logf("The task files not committed before stay so: which changes across spaces are still open can't be read: %v", err)
 		return

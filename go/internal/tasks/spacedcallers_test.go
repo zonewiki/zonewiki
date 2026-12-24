@@ -1,38 +1,9 @@
 package tasks
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-	"zonewiki/internal/access"
-	"zonewiki/internal/storage"
-	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskmodel"
-)
+import "testing"
 
 // R7f: the task files' folders and paths as the wiki's layout files
 // them.
-
-// spacedCallersTasks: a test wiki in a store per space (main, dev,
-// ~/alice/home), with files written at their rels below Data.
-func spacedCallersTasks(t *testing.T, files ...string) *Tasks {
-	t.Helper()
-	if storetest.KeptWhole() {
-		t.Skip("the wiki kept in another store")
-	}
-	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "~/alice/home/c": "# C\n"})
-	tk.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
-	for _, f := range files {
-		abs := filepath.Join(tk.Cfg.Data, filepath.FromSlash(f))
-		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(abs, []byte("bytes"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return tk
-}
 
 func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 	for _, c := range []struct {
@@ -54,55 +25,6 @@ func TestSpacedCallersTaskFilesTouched(t *testing.T) {
 	} {
 		if got := taskFilesTouched([]string{c.path}); got != c.want {
 			t.Errorf("taskFilesTouched(%q) = %v, want %v", c.path, got, c.want)
-		}
-	}
-}
-
-func TestSpacedCallersTaskFilesHome(t *testing.T) {
-	const id = "t1"
-	dev := &access.Task{ID: id, Owner: taskmodel.SpaceOwner("dev")}
-	tk := spacedCallersTasks(t)
-	if got, ok := tk.taskFilesHome(id, "", dev); !ok || got != "dev/_tasks/files/t1" {
-		t.Errorf("a store per space: dev's task's files home %q, %v", got, ok)
-	}
-	if _, ok := tk.taskFilesHome("../x", "", &access.Task{ID: "../x", Owner: taskmodel.SharedOwner()}); ok {
-		t.Error("a store per space: an id no folder is named has a home")
-	}
-}
-
-func TestSpacedCallersMendAdd(t *testing.T) {
-	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "Main/_tasks/files/t1/_assets/b.png")
-	m := taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, taken: map[string]bool{}}
-	m.add(&taskFilesAt{id: "t1", here: "main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
-		{Rel: "main/_tasks/files/t1/_assets/a.png", Kind: storage.KindTask},
-	}})
-	if len(m.writes) != 0 {
-		t.Errorf("main's upload of t1: %+v; want it to stay: no move crosses stores", m.writes)
-	}
-	m = taskFilesMend{files: tk.FileStore(), storeOf: tk.StoreOf, taken: map[string]bool{}}
-	m.add(&taskFilesAt{id: "t1", here: "Main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
-		{Rel: "Main/_tasks/files/t1/_assets/b.png", Kind: storage.KindTask},
-	}})
-	if len(m.writes) != 0 {
-		t.Errorf("an upload in Main, no store's: %+v; want it to stay", m.writes)
-	}
-}
-
-// MendTaskFiles with a folder of a task's files in another store than
-// its task's (dev's t1, its files in main's folder): an upload that dev's
-// folder holds with the same bytes goes from main's (a removal in main's
-// store), one it doesn't hold stays, logged (no move crosses stores);
-// the one doesn't refuse the other: the mend lands.
-func TestMendTaskFilesAcrossStoresLeavesWhatCantGo(t *testing.T) {
-	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "main/_tasks/files/t1/_assets/b.png", "dev/_tasks/files/t1/_assets/b.png")
-	withGroups(t, tk, nil, "alice:dev")
-	if err := os.WriteFile(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "tasks.json"), []byte(`[{"id":"t1","title":"T"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	tk.MendTaskFiles()
-	for rel, want := range map[string]bool{"main/_tasks/files/t1/_assets/a.png": true, "main/_tasks/files/t1/_assets/b.png": false, "dev/_tasks/files/t1/_assets/b.png": true, "dev/_tasks/files/t1/_assets/a.png": false} {
-		if _, err := os.Stat(filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))); (err == nil) != want {
-			t.Errorf("after the mend %s: %v, want there %v", rel, err, want)
 		}
 	}
 }

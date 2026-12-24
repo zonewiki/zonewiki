@@ -1,6 +1,6 @@
 // A task's files in the history: what the history holds under a space's
-// _tasks/files/<id>/ is that space's past (seesTaskFilesPast). Moving and
-// mending the files on disk is taskfilesmend.go's.
+// _tasks/files/<id>/ is that space's past (seesTaskFilesPast). Moving the
+// files on disk is shared's carryTaskFiles.
 
 package access
 

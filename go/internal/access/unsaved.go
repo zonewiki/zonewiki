@@ -163,7 +163,7 @@ func (ac *Access) DropUnsaved(ids map[string]bool) {
 	}
 }
 
-// KeepUnsaved: the claims an earlier run left, at the start (MendTaskFiles),
+// KeepUnsaved: the claims an earlier run left, at the start (MakeReady),
 // under the task files' lock: one whose id a task has ends (Zonewiki
 // stopped between the task's landing and DropUnsaved). The others are known
 // to be free (OwnUnsaved) where every task could be read; else they keep

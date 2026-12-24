@@ -447,7 +447,7 @@ func checkStopped(t *testing.T, k int, stop partStop, c partCase, r, done partRu
 			}
 		}
 		for _, o := range r.after.files[id] {
-			// Stopped, they go with it at the next start (MendTaskFiles).
+			// Stopped, they are in either: the store finishes the landing.
 			if o != before.owner && o != after.owner || k == 0 && !r.after.in(id, o) {
 				t.Errorf("%s: the files of %s are in %q's folder", at, id, o)
 			}

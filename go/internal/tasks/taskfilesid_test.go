@@ -2,13 +2,11 @@ package tasks
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -69,18 +67,13 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 }
 
 // An id that is no folder's name takes up no folder, so a restore puts
-// its task back (TaskFolderElsewhere false), and a mend finds its files
-// no home. (R7k.)
+// its task back (TaskFolderElsewhere false). (R7k.)
 func TestR7kABadIDHasNoTaskFilesFolder(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	for _, id := range r7kBadIDs {
 		if cn.TaskFolderElsewhere(id, taskmodel.SharedOwner()) {
 			t.Errorf("TaskFolderElsewhere(%q): true, want false", id)
-		}
-		task := &access.Task{ID: id, Owner: taskmodel.SpaceOwner("garden")}
-		if to, ok := cn.taskFilesHome(id, "_tasks/files/"+id, task); ok || to != "" {
-			t.Errorf("taskFilesHome(%q): %q, %v; want none", id, to, ok)
 		}
 	}
 }
@@ -108,30 +101,6 @@ func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
 	}
 	if open := openByID(cn, "alice"); len(open) != 2 {
 		t.Errorf("alice's open tasks after the undos: %d; want the two once each", len(open))
-	}
-}
-
-// A dialog's files (no task has the id, its uploader's record kept) found
-// in the main space's folder belong in their uploader's own; an id no
-// folder is named by, recorded all the same, finds no home: nothing of a
-// folder it would name is moved. (R7k.)
-func TestR7kADialogsFilesHomeNeedsAFolderID(t *testing.T) {
-	t.Parallel()
-	cn := taskMoveWiki(t)
-	at := cn.Now().Format("2006-01-02T15:04")
-	records := `{"t-dialog": {"by": "alice", "at": "` + at + `"}, "../../x": {"by": "alice", "at": "` + at + `"}}`
-	if err := os.MkdirAll(filepath.Dir(cn.StatePath("unsaved-files.json")), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cn.StatePath("unsaved-files.json"), []byte(records), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	main := layouttest.TaskFiles(layouttest.Main, "t-dialog")
-	if to, ok := cn.taskFilesHome("t-dialog", main, nil); !ok || to != layouttest.TaskFiles(layouttest.Own("alice"), "t-dialog") {
-		t.Errorf("the dialog's files: %q, %v; want alice's own folder", to, ok)
-	}
-	if to, ok := cn.taskFilesHome("../../x", "main/x", nil); ok || to != "" {
-		t.Errorf("the dialog's files of an id no folder is named by: %q, %v; want none", to, ok)
 	}
 }
 

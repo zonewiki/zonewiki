@@ -253,14 +253,14 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// keeps of the space goes from its files, before any is read.
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.Spaces.FinishSpaceMove(ph, wk.Search.DropSpace) })
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
-	// before the naming's and MendTaskFiles' landings could take it in; on
-	// a store without upkeep too.
+	// before the naming's landing could take it in; on a store without
+	// upkeep too.
 	wk.Tasks.CommitLeftTaskFiles()
 	if err := wk.Spaces.NameAtStart(kind); err != nil {
 		Fatal(err)
 	}
-	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
-	wk.Tasks.SeedMineTabs()  // My tasks' tabs, to who has none yet (mineseed.go)
+	wk.keepUnsaved()
+	wk.Tasks.SeedMineTabs() // My tasks' tabs, to who has none yet (mineseed.go)
 	if up != nil {
 		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill
@@ -297,6 +297,14 @@ func (wk *Wiki) finishSequences(shared.PagesHeld) error {
 		return fmt.Errorf("%v: mend that and start again", err)
 	}
 	return nil
+}
+
+// keepUnsaved: the claims of new tasks' ids an earlier run left looked at
+// (Access.KeepUnsaved), under the task files' lock.
+func (wk *Wiki) keepUnsaved() {
+	wk.Access.TaskFiles.Lock()
+	defer wk.Access.TaskFiles.Unlock()
+	wk.Access.KeepUnsaved()
 }
 
 // upkeep: the store's own work at a start (storage.Upkeep), where its
