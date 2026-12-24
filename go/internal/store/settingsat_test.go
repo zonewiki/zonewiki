@@ -7,8 +7,7 @@ import (
 	"zonewiki/internal/people"
 )
 
-// settingsAt reads the .zone folder it is given, not the wiki's: the
-// format's stage is read by it before the switch. A config it can't read
+// settingsAt reads the .zone folder it is given. A config it can't read
 // is an error, never default settings.
 func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
 	stage := t.TempDir()

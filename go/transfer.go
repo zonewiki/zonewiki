@@ -977,7 +977,7 @@ func archivePlaces(folders []string) error {
 	for i, folder := range folders {
 		if !place.IsStoreKey(folder) {
 			return fmt.Errorf("the wiki in the archive is kept in %s (%s), and %s is no place a wiki keeps a repository at "+
-				"(its top alone, or main, a space's name and ~/<user>/<space>): no Zonewiki (%s) would read it there.",
+				"(main, a space's name and ~/<user>/<space>): no Zonewiki (%s) would read it there.",
 				history.Counted(len(folders), "git repository", "git repositories"), shownNames(shown), shown[i], store.Version)
 		}
 	}
@@ -1133,17 +1133,6 @@ func (r *importRun) fetchHistory() error {
 	}
 	if r.work == "" {
 		_ = os.RemoveAll(r.unpacked) // its room, before the wiki's own files take theirs
-	}
-	// What the history keeps in .zone/ (a git add -f) is the archive's word,
-	// never read as it is: a member list or a settings file from there would
-	// be no one's check. The import writes .zone/ (writeState). A .zone-import
-	// would take the stage's name in ZONE_DATA (moveIntoPlace).
-	for _, folder := range r.found.Repos {
-		for _, name := range []string{people.StateDirName, store.ImportDirName} {
-			if err := os.RemoveAll(filepath.Join(r.repoDir(folder), name)); err != nil {
-				return err
-			}
-		}
 	}
 	return nil
 }

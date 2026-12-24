@@ -43,27 +43,6 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 	}
 }
 
-// CanWrite: nil in a folder of one's own, an error for a path not there
-// and (for a user, as root writes in any) a folder without write.
-func TestFolderCanWriteWithoutStore(t *testing.T) {
-	dir := t.TempDir()
-	if err := CanWrite(dir); err != nil {
-		t.Errorf("own folder: %v", err)
-	}
-	if err := CanWrite(filepath.Join(dir, "missing")); err == nil {
-		t.Error("a path not there: no error")
-	}
-	if os.Geteuid() != 0 {
-		if err := os.Chmod(dir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		defer os.Chmod(dir, 0o777)
-		if err := CanWrite(dir); err == nil {
-			t.Error("a folder without write: no error")
-		}
-	}
-}
-
 // The free space of a folder's file system is told; a folder not there
 // is an error.
 func TestFolderFreeBytesWithoutStore(t *testing.T) {

@@ -388,6 +388,64 @@ class TestImport:
         assert r.returncode == 1 and "format 99" in r.stderr and "newer Zonewiki" in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
+    def test_a_repository_that_brings_zone_changes_nothing_of_the_wikis(self, source, out, monkeypatch, tmp_path_factory):
+        """What a repository's history keeps in .zone/ (a git add -f) is the
+        archive's word: the main space's stays in main/, where nothing
+        reads it (no space, no user, no page of it), and a repository at
+        the top, whose .zone/ would be the wiki's own, is refused beside
+        the spaces' and alone."""
+        planted = {".zone/spaces/planted": "members = everyone:owns\n", ".zone/config": "[user eve]\npassword = x\n",
+                   ".zone/secret_key": "known", ".zone/format": "9\n", ".zone/page.md": "# Smuggled\n\nA word beside it: xyzzy.\n", ".zone-import": "x\n"}
+
+        def bring(folder: Path) -> None:
+            for name, text in planted.items():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_text(text)
+            git(folder, "add", "-f", *planted, space="")
+            git(folder, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "Planted", space="")
+
+        def at_top(alone: bool):
+            def change(wiki: Path) -> None:
+                top = out / f"top-{alone}"
+                top.mkdir()
+                git(top, "init", "-q", "-b", "main", space="")
+                bring(top)
+                (top / ".git").rename(wiki / ".git")
+                listed = wiki / ".zone" / "archive.json"
+                archive = json.loads(listed.read_text())
+                if alone:
+                    for repo in archive["repos"]:
+                        shutil.rmtree(wiki / repo["folder"] / ".git")
+                archive["repos"] = [{"folder": ""}] + ([] if alone else archive["repos"])
+                listed.write_text(json.dumps(archive))
+            return change
+
+        plain = out / "plain"
+        archive = export(source, out)
+        assert zonewiki("import", archive, data=plain).returncode == 0
+        for alone, said in ((False, "its top is no place"), (True, "keeps them in one repository")):
+            dest = out / f"refused-{alone}"
+            r = zonewiki("import", rebuilt(archive, at_top(alone)), data=dest)
+            assert r.returncode == 1 and said in r.stderr, r.stderr
+            assert list(dest.iterdir()) == []
+            shutil.rmtree(out / "wiki.tar.gz.open")
+
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(archive, lambda wiki: bring(wiki / "main")), data=dest)
+        assert r.returncode == 0, r.stderr
+
+        def state(wiki: Path) -> dict[str, bytes]:
+            return {str(p.relative_to(wiki)): p.read_bytes() for p in [wiki / ".zone-format", *(wiki / ".zone").rglob("*")]
+                    if p.is_file() and p.name not in ("repos", "imported")}   # the first commits, the import's time
+        assert state(dest) == state(plain)
+        assert sorted(p.name for p in dest.iterdir()) == sorted(p.name for p in plain.iterdir())
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "alice").status_code == 302
+            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
+            for path in ("/page/main/.zone/page", "/page/planted", "/space/planted"):
+                assert c.get(path, headers=HOST).status_code in (400, 403, 404), path
+            assert b"xyzzy" not in c.get("/search?q=Smuggled", headers=HOST).data
+
     @pytest.mark.parametrize("text, said", [
         ("format = 2\n", "can't be read"),
         ('{"format": 2}', "names no repository"),

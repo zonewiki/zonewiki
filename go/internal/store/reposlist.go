@@ -1,6 +1,7 @@
 // The list of the repositories Zonewiki made (.zone/repos, design-8 S2):
-// one line a store's key, how its repository came (by the format's
-// switch, the start, a first write, an adopt) and its first commit. A
+// one line a store's key, how its repository came (by the start, a first
+// write, an adopt, an import, or Zonewiki 0.9's change to format 4) and
+// its first commit. A
 // store is a key only where its folder's repository is on the list
 // (storeOnDisk): a .git put at a space's place by anyone else is never
 // handed to git. Written whole (temp file, rename, synced) by one

@@ -1,6 +1,5 @@
-// A space's repository made in place in a folder (MakeSpaceRepo): the
-// format's stage, its switch's temp folder and the first start of a
-// wiki share it.
+// A space's repository made in place in a folder (MakeSpaceRepo): a first
+// write's temp folder and the first start of a wiki share it.
 
 package store
 
@@ -14,7 +13,6 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -39,13 +37,10 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 // folder with env added (nil Git: no git on this host, so the folder is
 // all that is made). Writing runs one write of files (nil: at once); a
 // caller that must keep a signal off a write holds its lock in it, and
-// Git takes its own. Ignored has the first commit take the files an
-// ignore rule names too, all but Zonewiki's own folder: the format's,
-// whose stage holds only what the old history tracks.
+// Git takes its own.
 type SpaceRepoRun struct {
 	Git     func(env []string, args ...string) GitResult
 	Writing func(write func() error) error
-	Ignored bool
 	Sync    bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
 }
 
@@ -92,13 +87,9 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	if asStored != nil {
 		return "", &RepoMakeError{"git", fmt.Errorf("the attributes of the repository of %s can't be written: %w", key, asStored), nil}
 	}
-	adds := [][]string{{"add", "-A", "--", "."}}
-	if run.Ignored {
-		adds = [][]string{{"add", "-A", "-f", "--", "."}, {"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", people.StateDirName}}
-	}
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
-	steps := append([][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}, adds...)
-	for _, args := range append(steps, []string{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}) {
+	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."},
+		{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 		if res := run.Git(zonewikiCommitter(at), args...); res.Code != 0 {
 			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}
 		}

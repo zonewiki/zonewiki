@@ -551,7 +551,8 @@ func (f spaceFiles) write(dir string) error {
 }
 
 // exportLastChange copies the last-change table (.zone/last-change/, a
-// file a store, which the format wrote: who changed each page before it)
+// file a store, which Zonewiki 0.9's change to format 4 wrote: who
+// changed each page before it)
 // into the clone an export writes, each file for the owner alone. None
 // there is nothing left out; a file or folder that can't be read stops
 // the export, as a space's file does: nothing is left out without a word.

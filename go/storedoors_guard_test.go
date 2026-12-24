@@ -60,7 +60,7 @@ var storeForDoors = []string{
 	// Whether 0.9.0 was cut off in an adopt, which the commands on a stopped
 	// wiki's folder ask as the start does (AdoptCutOffIn): words, no Store.
 	"AdoptCutOffIn",
-	// Where the lock is that an adopt, a format and the start take (LockFileNow).
+	// Where the lock is that an adopt and the start take (LockFileNow).
 	"AdoptLockPath",
 }
 
@@ -83,8 +83,7 @@ var storeNotForDoors = []string{
 	"UseStore", "Opener",
 	// A stopped wiki's settings read straight from its folder, past the
 	// access layer and the settings in effect (users, password hashes):
-	// the format's alone (storeForMain), and
-	// those its stage wrote (settingsAt, storeForMain).
+	// the commands' alone (storeForMain).
 	"SettingsIn",
 	// A folder that is no wiki yet asked for a .zone (storeForMain: eval --sample).
 	"HasStateDir",
@@ -92,11 +91,9 @@ var storeNotForDoors = []string{
 	// import would write over (storeForMain).
 	"StateIgnoreName",
 	// A stopped wiki's folder checked with no Store (its owner, its file
-	// systems' room and devices) and the format the split leaves: the
-	// format's (storeForMain), which refuses what they say.
-	"FreeBytes", "SameMount", "CanWrite", "ReposFormat",
-	// The history of the repository in any folder, past the access layer
-	// (privacy): the format's alone (storeForMain), for its last-change table.
+	// systems' room and devices), adopt's checks (storeForAdopt), and the
+	// format served, main's (storeForMain): each refuses what they say.
+	"FreeBytes", "SameMount", "ReposFormat",
 	// The stores' folders on disk, listed in the settings or not: the
 	// names of users' private spaces no one may see (privacy); access's
 	// strays alone.

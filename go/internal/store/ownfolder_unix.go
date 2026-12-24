@@ -38,13 +38,3 @@ func fileOwner(path string) (uid int, ok bool) {
 	}
 	return int(sys.Uid), true
 }
-
-// CanWrite: nil where the user who runs may write in path (a folder: make
-// and remove entries in it, which a rename of the folder to another
-// parent needs too, for its ".."); else why not.
-func CanWrite(path string) error {
-	if err := syscall.Access(path, 0x2); err != nil { // W_OK
-		return &os.PathError{Op: "access", Path: path, Err: err}
-	}
-	return nil
-}

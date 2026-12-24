@@ -134,13 +134,11 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 
 // SettingsIn: the wiki's settings in the data folder data, from its
 // settings file and the spaces' files, or what is wrong with them; no
-// store asked, so the format reads a stopped wiki's as a start does.
+// store asked, so a command reads a stopped wiki's as a start does.
 func SettingsIn(data string) (*Settings, error) { return settingsAt(StateDirIn(data)) }
 
 // settingsAt: the settings as a .zone folder at dir holds them (its
-// settings file and the spaces' files), read as SettingsIn reads a
-// wiki's: the format reads the .zone its stage wrote by it, before the
-// switch.
+// settings file and the spaces' files).
 func settingsAt(dir string) (*Settings, error) {
 	f, err := people.ReadConfigFile(filepath.Join(dir, "config"))
 	if err != nil {
