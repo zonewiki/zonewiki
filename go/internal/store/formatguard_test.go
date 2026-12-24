@@ -47,6 +47,24 @@ func TestFormatGuardWrittenWithTheFormat(t *testing.T) {
 	}
 }
 
+// A format file that can't be written is an error, the guard not written
+// either: an import stops there rather than leave a wiki that says no
+// format.
+func TestWriteFormatInSaysTheFormatFileCantBeWritten(t *testing.T) {
+	for name, write := range map[string]func(string) error{"named": WriteFormatIn, "unnamed": WriteUnnamedIn} {
+		dir := t.TempDir()
+		if err := os.WriteFile(StateDirIn(dir), nil, 0o666); err != nil { // a file where its folder goes
+			t.Fatal(err)
+		}
+		if err := write(dir); err == nil {
+			t.Errorf("%s: no error for a format file that can't be written", name)
+		}
+		if _, err := os.Lstat(oldFormatPathIn(dir)); !os.IsNotExist(err) {
+			t.Errorf("%s: the guard is written without the format file (%v)", name, err)
+		}
+	}
+}
+
 // A guard that says 4 already is left as it is: a naming on a root that
 // takes no new file goes on.
 func TestFormatGuardLeftWhereItSaysSo(t *testing.T) {

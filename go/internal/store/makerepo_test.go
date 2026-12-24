@@ -160,6 +160,11 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "git" {
 		t.Fatalf("an empty answer to rev-parse: %v", err)
 	}
+	noInit := SpaceRepoRun{Git: func([]string, ...string) GitResult { return GitResult{Code: 128, Stderr: "no room\n"} }}
+	_, err = MakeSpaceRepo(filepath.Join(t.TempDir(), "a"), "a", 1, noInit)
+	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "init" || e.Cause == nil || e.Cause.Error() != "no room" {
+		t.Fatalf("git init failing: %v", err)
+	}
 }
 
 // The repository's config names Zonewiki as its committer, and no hook
@@ -234,32 +239,24 @@ func TestMakeSpaceRepoStoppedAtEachStep(t *testing.T) {
 	}
 }
 
-// With Ignored the first commit takes what an ignore rule names too, but
-// never Zonewiki's own folder; without it, as every other maker has it,
-// neither.
+// The first commit takes neither what an ignore rule names nor Zonewiki's
+// own folder.
 func TestMakeSpaceRepoIgnoredFiles(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		ignored bool
-		want    string
-	}{{false, ".gitignore\np.md"}, {true, ".gitignore\nbig.mp4\np.md"}} {
-		dir := t.TempDir()
-		for rel, text := range map[string]string{".gitignore": "*.mp4\n", "big.mp4": "B", "p.md": "# P\n", people.StateDirName + "/config": "x"} {
-			p := filepath.Join(dir, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-				t.Fatal(err)
-			}
-		}
-		run := makeRepoRun(dir)
-		run.Ignored = c.ignored
-		if _, err := MakeSpaceRepo(dir, "a", 1700000000, run); err != nil {
+	dir := t.TempDir()
+	for rel, text := range map[string]string{".gitignore": "*.mp4\n", "big.mp4": "B", "p.md": "# P\n", people.StateDirName + "/config": "x"} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if got := makeRepoGit(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != c.want {
-			t.Errorf("ignored %v: %q, want %q", c.ignored, got, c.want)
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if _, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := makeRepoGit(t, dir, "ls-tree", "-r", "--name-only", "HEAD"), ".gitignore\np.md"; got != want {
+		t.Errorf("the first commit holds %q, want %q", got, want)
 	}
 }

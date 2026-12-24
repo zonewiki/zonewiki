@@ -1,9 +1,12 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,6 +122,48 @@ func transferSpacesImport(t *testing.T, file, data string, flags ...string) erro
 func transferSpacesState(t *testing.T, dir string) (first, files string) {
 	t.Helper()
 	return transferSpacesGit(t, dir, "rev-list", "--max-parents=0", "HEAD"), transferSpacesGit(t, dir, "ls-files", "-s")
+}
+
+// An export carries the last-change table, each file at its place under
+// the archive's .zone/, for its owner alone.
+func TestExportCarriesLastChange(t *testing.T) {
+	dir := transferSpacesWiki(t, nil)
+	tables := map[string]string{"dev.json": `{"root":"r","pages":{"b.md":{"author":"bob","email":"bob@example.com","at":1,"sha":"x"}}}` + "\n", "~/alice/home.json": "{}\n"}
+	for name, text := range tables {
+		transferSpacesWrite(t, dir, map[string]string{".zone/last-change/" + name: text})
+	}
+	f, err := os.Open(transferSpacesExport(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]string{}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if name, ok := strings.CutPrefix(h.Name, "wiki/.zone/last-change/"); ok && h.Typeflag == tar.TypeReg {
+			b, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found[name] = string(b)
+			if h.Mode&0o077 != 0 {
+				t.Errorf("%s: mode %o", name, h.Mode)
+			}
+		}
+	}
+	if !maps.Equal(found, tables) {
+		t.Errorf("the archive's tables %q, want %q", found, tables)
+	}
 }
 
 // An export of a wiki in format 4 takes its folder as the start does
