@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -314,4 +315,26 @@ func TestLandNeverRetriesABusyLandingItPlaced(t *testing.T) {
 	if b, rerr := os.ReadFile(filepath.Join(st.Cfg.Data, "main", "d", "p.md")); rerr != nil || string(b) != text {
 		t.Errorf("d/p.md: %q, %v", b, rerr)
 	}
+}
+
+// deletedHistoryFailingGit: from here to the test's end git exits 128,
+// saying nothing on its standard output, when one of its arguments is one
+// of fail, and is itself otherwise. It changes PATH: no t.Parallel().
+func deletedHistoryFailingGit(t *testing.T, fail ...string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in"
+	for _, f := range fail {
+		script += " '" + f + "')"
+		script += " echo 'fatal: failing on purpose' >&2; exit 128;;"
+	}
+	script += " esac; done\nexec " + real + " \"$@\"\n"
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

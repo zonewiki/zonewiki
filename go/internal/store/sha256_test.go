@@ -41,8 +41,14 @@ func TestSHA256CommitIDsAreCommits(t *testing.T) {
 	if len(head) != 64 {
 		t.Fatalf("head %q: not SHA-256", head)
 	}
-	if rs, err := portRemovals(st, ""); err != nil || len(rs) == 0 || rs[0].Path != "a.md" {
-		t.Errorf("Deleted: %+v %v", rs, err)
+	h, ctx, cancel, err := portHistory(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	var gone []string
+	if err := h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(rm storage.Removal) bool { gone = append(gone, rm.Rel); return true }); err != nil || len(gone) != 1 || gone[0] != "a.md" {
+		t.Errorf("Deleted: %q %v, want a.md", gone, err)
 	}
 	if log, err := portChanges(st, storage.LogAsk{Rel: "a.md", Before: storage.Version(head)}); err != nil || len(log) != 2 {
 		t.Errorf("Log of a.md before the deletion: %+v %v", log, err)

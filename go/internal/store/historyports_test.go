@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"io"
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
@@ -83,70 +82,6 @@ func portText(st *Store, v, rel string) (string, error) {
 	}
 	defer cancel()
 	return h.TextAt(ctx, storage.Version(v), rel)
-}
-
-// portBlob: History's OpenAt of rel at version v, read whole.
-func portBlob(st *Store, v, rel string) ([]byte, error) {
-	h, ctx, cancel, err := portHistory(st)
-	if err != nil {
-		return nil, err
-	}
-	defer cancel()
-	f, err := h.OpenAt(ctx, storage.Version(v), rel)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(f)
-}
-
-// portRemoval: the history's removal rm as a Removal, its day in the
-// wiki's zone.
-func portRemoval(st *Store, rm storage.Removal) Removal {
-	return Removal{Sha: string(rm.Version), Parent: string(rm.Parent), Date: rm.At.In(st.Zone()).Format("2006-01-02"),
-		Path: rm.Rel, To: rm.To}
-}
-
-// portRemovals: History's Deleted of the whole history after the version
-// after ("": from the start), as Removals, newest first.
-func portRemovals(st *Store, after string) (rs []Removal, err error) {
-	h, ctx, cancel, err := portHistory(st)
-	if err != nil {
-		return nil, err
-	}
-	defer cancel()
-	err = h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
-		rs = append(rs, portRemoval(st, rm))
-		return true
-	})
-	return rs, err
-}
-
-// portRemovalsOf: History's Deleted of the one file rel, as Removals,
-// newest first.
-func portRemovalsOf(st *Store, rel string) (rs []Removal, err error) {
-	h, ctx, cancel, err := portHistory(st)
-	if err != nil {
-		return nil, err
-	}
-	defer cancel()
-	err = h.Deleted(ctx, storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
-		rs = append(rs, portRemoval(st, rm))
-		return true
-	})
-	return rs, err
-}
-
-// portSince: the first version after v (up to HEAD) that touched
-// something under one of the folders (none: anything), as History's Log
-// gives it; none where there is none; an error where the history couldn't
-// say, and where v isn't in HEAD's line (storage.ErrNoVersion).
-func portSince(st *Store, v string, folders ...string) ([]storage.Change, error) {
-	scope := storage.Whole()
-	if len(folders) > 0 {
-		scope = storage.Under(folders...)
-	}
-	return portChanges(st, storage.LogAsk{In: scope, After: storage.Version(v), Max: 1})
 }
 
 // portChangesOf: History's Changes of the versions ids, by id, moves

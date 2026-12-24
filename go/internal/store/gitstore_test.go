@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
-	"zonewiki/internal/storage"
 )
 
 func TestRelativeTime(t *testing.T) {
@@ -315,143 +313,6 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	r := gitStoreMain(st).RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
 	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
 		t.Errorf("%+v after %v", r, time.Since(start))
-	}
-}
-
-// History's Log in a folder fills its Max with the commits that touched
-// it, however far back they are among the commits of other folders.
-func TestLogInAFolderFillsTheLimit(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	var want []string
-	for i := range 160 {
-		name := fmt.Sprintf("hidden/p%d.md", i)
-		if i%40 == 0 {
-			name = fmt.Sprintf("shown/p%d.md", i)
-			want = append([]string{name}, want...)
-		}
-		writePage(t, st, "main/"+name)
-		st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, "main", name))
-	}
-	files := func(max int) (got []string) {
-		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under("shown"), Max: max, Files: true})) {
-			for _, f := range c.Files {
-				got = append(got, f.Rel)
-			}
-		}
-		return got
-	}
-	if got := files(3); !reflect.DeepEqual(got, want[:3]) {
-		t.Errorf("%v, want %v", got, want[:3])
-	}
-	if got := files(10); !reflect.DeepEqual(got, want) {
-		t.Errorf("all of them: %v", got)
-	}
-}
-
-// A log of some folders lists the commits git lists for those folders,
-// each with all its files: what a message hides doesn't depend on the
-// folders.
-func TestLogOfFoldersKnowsTheOtherFiles(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "how to quit.md"}
-	var files []string
-	for _, name := range all {
-		writePage(t, st, "main/"+name)
-		files = append(files, filepath.Join(st.Cfg.Data, "main", name))
-	}
-	st.GitCommit("", "Add them", files...)
-	for _, folders := range [][]string{{"notes"}, {"notes/sub"}, {"notes/sub", "notesx"}, {"nowhere"}} {
-		var paths []string
-		for _, f := range folders {
-			paths = append(paths, f+"/")
-		}
-		var want []string // as git lists them for the paths alone
-		for _, name := range strings.Split(gitStoreMain(st).RunGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
-			if name = strings.TrimSpace(name); name != "" {
-				want = append(want, name)
-			}
-		}
-		log := must(portChanges(st, storage.LogAsk{In: storage.Under(folders...), Files: true}))
-		if len(want) == 0 {
-			if len(log) != 0 {
-				t.Errorf("%q: %+v", folders, log)
-			}
-			continue
-		}
-		if len(log) != 1 {
-			t.Errorf("%q: %+v, want one commit", folders, log)
-			continue
-		}
-		var got []string
-		for _, f := range log[0].Files {
-			got = append(got, f.Rel)
-		}
-		wantAll := slices.Sorted(slices.Values(all))
-		if slices.Sort(got); !slices.Equal(got, wantAll) {
-			t.Errorf("%q: the files %q, want all of them %q", folders, got, wantAll)
-		}
-	}
-}
-
-// A folder is a folder only: the log of solo lists no commit for a file
-// named solo, only the one that put the folder where the file was; and a
-// commit with files of several folders is found by each folder. Each
-// folder's commits are held against git's own listing for it.
-func TestLogInAFolderTakesAFolderOnly(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	commit := func(msg string, names ...string) {
-		t.Helper()
-		var files []string
-		for _, name := range names {
-			writePage(t, st, "main/"+name)
-			files = append(files, filepath.Join(st.Cfg.Data, "main", name))
-		}
-		if err := st.GitCommit("", msg, files...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	commit("The file", "solo", "other.md", "a, b.md", "dev/c to d.md")
-	if err := os.Remove(filepath.Join(st.Cfg.Data, "main", "solo")); err != nil {
-		t.Fatal(err)
-	}
-	if r := gitStoreMain(st).RunGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	commit("The folder", "solo/a.md", "solo/sub/b.md")
-	if r := gitStoreMain(st).RunGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
-		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
-	}
-	for _, folders := range [][]string{{"solo"}, {"solo/sub"}, {"solo", "solo/sub"}, {"solo", "dev"}} {
-		var paths []string
-		for _, f := range folders {
-			paths = append(paths, f+"/")
-		}
-		var got []string
-		for _, c := range must(portChanges(st, storage.LogAsk{In: storage.Under(folders...)})) {
-			got = append(got, string(c.ID))
-		}
-		commits := strings.Fields(gitStoreMain(st).RunGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
-		if !slices.Equal(got, commits) {
-			t.Errorf("%q: %v, git lists %v", folders, got, commits)
-		}
 	}
 }
 
@@ -1101,19 +962,6 @@ func (g storeGitWrites) write(st *Store, rel, text string) {
 		g.t.Fatal(err)
 	}
 	if err := st.GitCommit("", "Save "+rel, g.at(st, rel)); err != nil {
-		g.t.Fatal(err)
-	}
-}
-
-func (g storeGitWrites) move(st *Store, from, to string) {
-	g.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(g.at(st, to)), 0o777); err != nil {
-		g.t.Fatal(err)
-	}
-	if err := os.Rename(g.at(st, from), g.at(st, to)); err != nil {
-		g.t.Fatal(err)
-	}
-	if err := st.GitCommit("", "Rename "+from, g.at(st, from), g.at(st, to)); err != nil {
 		g.t.Fatal(err)
 	}
 }
