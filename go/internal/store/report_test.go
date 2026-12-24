@@ -279,8 +279,9 @@ func TestMailFailure(t *testing.T) {
 	if got := MailFailure(st.SendLetter(s.config("starttls"), l)); got != "no STARTTLS" {
 		t.Errorf("no STARTTLS: %q", got)
 	}
-	s.ln.Close()
-	if got := MailFailure(st.SendLetter(s.config("none"), l)); got != "connection" {
+	closed := s.config("none")
+	closed.Port = 1 // never handed out, as a port just closed is to a test beside this one
+	if got := MailFailure(st.SendLetter(closed, l)); got != "connection" {
 		t.Errorf("nothing listens: %q", got)
 	}
 	refused := &mailError{"recipient", fmt.Errorf("mail server m: to ann@example.org: %w", &textproto.Error{Code: 550, Msg: "no ann@example.org"})}
