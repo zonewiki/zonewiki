@@ -29,12 +29,12 @@ If you plan a task to start after its deadline, Zonewiki asks **Move the deadlin
 A **keep task** isn't archived when you tick it off: it goes back to Open, ready for next time.
 That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with **Add a tab…** in its ⋯ menu), and ticking an item off puts it back in the catalogue.
 Its card shows an arrow turning back and, after a check mark, when it was last done ("Sep 21").
-Turn it on with **+ Keep after done** in the task's dialog, and use **Won't do** to retire a staple for good.
+Turn it on with **+ Keep after done** in the task's details, and use **Won't do** to retire a staple for good.
 
 ### Repeating tasks
 
 A task that comes back is a series.
-In the task's dialog choose **+ Repeat**, then **Daily**, **Weekly**, **Monthly** or **Yearly**, and how often ("**Every** 2 weeks").
+In the task's details choose **+ Repeat**, then **Daily**, **Weekly**, **Monthly** or **Yearly**, and how often ("**Every** 2 weeks").
 A repeating task needs a due or start date, which the series steps from.
 Tick **From done** to count from the day you finish it instead of from the date.
 
@@ -280,7 +280,7 @@ You can also make one from a task's **List** field or from **Move to list…**.
 A name is one lowercase word; spaces become `-`.
 It has to be new only in its space: the main space, each space and your own lists can each have a `todo`.
 
-Put a task in a list with the **List** field of its dialog, **Move to list…**, or `m` on selected tasks.
+Put a task in a list with the **List** field of its details, **Move to list…**, or `m` on selected tasks.
 Moving a task out of your Inbox into a list is called filing it.
 
 ### Who sees a list
@@ -358,7 +358,7 @@ A task in a shared list can be assigned to one person: who does it.
 Assigning never changes who sees or may change the task.
 The ways to assign show only once someone else who can be given tasks uses the wiki (not a viewer, a disabled user or a sign-up still waiting for an admin); **Follow** and **By person** show once anyone else uses it, a viewer too.
 
-- In the dialog, type in **Assignee** (`@` lists everyone); in a new task's title, end with `@name`.
+- In the task's details, type in **Assignee** (`@` lists everyone); in a new task's title, end with `@name`.
 - On selected tasks, **Assign…** (or `a`) assigns them all at once, or to **No one**.
 - On the board **By person**, drag a card onto someone's section.
 
@@ -389,7 +389,7 @@ Tags, the title and the order are not news.
   Each card says what happened since you last looked ("ben commented twice · anna closed it") and shows the latest comment.
 - **Reading**: open the task, or click **Mark read** on its card in Updates; **Mark all read** clears them all.
   **Mark unread** makes one news again, and **Undo** beside the heading takes **Mark all read** back.
-- **Follow** in a shared task's ⋯ menu or dialog gives you its news without making it yours to do.
+- **Follow** in a shared task's ⋯ menu or details gives you its news without making it yours to do.
 - **Follow list** in a shared list's ⋯ menu gives you the news of every task in it, also those added later.
   **Unfollow** on one task stops that task's news; **Unfollow list** stops the rest.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
@@ -399,13 +399,13 @@ Tags, the title and the order are not news.
 
 ## Comments and history
 
-A task's dialog ends with **Comments**: click **Write a comment…** (or `Alt+C`), write, and press `Ctrl+Enter` or **Add**.
+A task's details end with **Comments**: click **Write a comment…** (or `Alt+C`), write, and press `Ctrl+Enter` or **Add**.
 A comment is saved at once, not with the task; if it can't be saved, it stays in its field so you can try again.
 It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
 A card shows a speech bubble with the number of comments; its details show the latest three.
 
-**History**, a folded section in the dialog, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
+**History**, a folded section in the task's details, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
 Title and tag edits aren't listed; the wiki's git history keeps everything (see [History and undo](history.md)).
 A repeating task's history runs across the series; each occurrence keeps its own comments, and **The occurrence before →** leads to the previous one.
 

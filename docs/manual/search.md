@@ -11,7 +11,7 @@ On a phone, tap **Search** in the tab bar.
 
 ## Jump to a page
 
-With nothing typed, the dialog lists your pages, most recently edited first.
+With nothing typed, the dialog lists what you visited last, then your pages, most recently edited first.
 
 ### Recently visited
 

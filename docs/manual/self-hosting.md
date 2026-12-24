@@ -406,7 +406,7 @@ The version is shown in the shortcuts list (press `?`).
 
 ### Wikis of an earlier Zonewiki
 
-Zonewiki 0.9.0 keeps each space in a git repository of its own (the wiki's folder is no repository), and it doesn't open a wiki of 0.8 or older.
+Zonewiki 0.9.0 and later keep each space in a git repository of its own (the wiki's folder is no repository), and don't open a wiki of 0.8 or older.
 There is no upgrade: the start refuses the folder, says so and changes nothing in it, and the wiki runs on with Zonewiki 0.8.
 So before you update a Zonewiki that serves such a wiki, keep the 0.8 binary or image; if you updated already, go back to it.
 An archive of the wiki (`zonewiki export`) is no way in either: this release's `zonewiki import` refuses it and leaves the folder empty; 0.8's own takes it.
