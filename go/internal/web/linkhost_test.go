@@ -25,6 +25,7 @@ func TestALinkToThisComputerSaysSo(t *testing.T) {
 		{"127.0.0.1:5080", "", true},
 		{"127.1.2.3", "", true},
 		{"[::1]:5080", "", true},
+		{"[::ffff:127.0.0.1]:5080", "", true},
 		{"192.168.1.20:5080", "", false},
 		{"localhost.example.org", "", false},
 		{"nas.local", "", false},
