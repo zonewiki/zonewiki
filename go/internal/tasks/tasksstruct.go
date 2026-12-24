@@ -74,12 +74,13 @@ type Tasks struct {
 	// seenWrite: one write of a user's file at a time.
 	seenWrite sync.Mutex
 	// brought: the tasks a user brought in with an import (ImportTasksOp), which
-	// its undo deletes again though others made them, by id; in memory, the
+	// its undo deletes again though others made them, each by its id and
+	// owner, as another owner can have a task of that id; in memory, the
 	// oldest forgotten past tasklogic.BroughtMax.
 	Brought struct {
 		sync.Mutex
-		By    map[string]string // task id → who imported it
-		order []string
+		By    map[broughtTask]string // who imported it
+		order []broughtTask
 	}
 	// countsKept: the counts each user was last shown (the Tasks links' and
 	// the list switcher's, by a place's key), for as long as what they are
@@ -105,11 +106,17 @@ type Tasks struct {
 	}
 }
 
+// broughtTask: a task an import added, as Brought keeps it.
+type broughtTask struct {
+	id    string
+	owner access.Owner
+}
+
 // New: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
 func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
-	tk.Brought.By = map[string]string{}
+	tk.Brought.By = map[broughtTask]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	return tk
 }

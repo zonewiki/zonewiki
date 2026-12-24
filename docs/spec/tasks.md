@@ -1350,7 +1350,7 @@ It asks first, has no undo, and takes the task out of its file in a commit ("Del
 
 Who may (`MayDeleteTask` in `go/internal/tasks/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and any writer of its space for a task nobody is known to have made (no `created_by`: one made before the wiki was named, or written by hand; on a wiki used before it was named that is every older task of the main space, and no file is rewritten to give them a maker).
 Others have seen a shared task, so anyone else closes it.
-The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `noteBrought`).
+The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs and it stays in the space it was imported into, and never another owner's task of its id: `noteBrought`, `TestAnImportGivesNoRightOverAnotherOwnersTask`).
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
 
 ### Setting dates quickly

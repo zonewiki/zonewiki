@@ -852,21 +852,22 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message s
 	return t, nil
 }
 
-// noteBrought: user imported the tasks ids.
-func (tk *Tasks) noteBrought(user string, ids []string) {
+// noteBrought: user imported the tasks.
+func (tk *Tasks) noteBrought(user string, tasks []*access.Task) {
 	tk.Brought.Lock()
 	defer tk.Brought.Unlock()
-	for _, id := range ids {
-		if _, ok := tk.Brought.By[id]; !ok {
-			tk.Brought.order = append(tk.Brought.order, id)
+	for _, t := range tasks {
+		b := broughtTask{t.ID, t.Owner}
+		if _, ok := tk.Brought.By[b]; !ok {
+			tk.Brought.order = append(tk.Brought.order, b)
 		}
-		tk.Brought.By[id] = user
+		tk.Brought.By[b] = user
 	}
 	if over := len(tk.Brought.order) - tasklogic.BroughtMax; over > 0 {
-		for _, id := range tk.Brought.order[:over] {
-			delete(tk.Brought.By, id)
+		for _, b := range tk.Brought.order[:over] {
+			delete(tk.Brought.By, b)
 		}
-		tk.Brought.order = append([]string(nil), tk.Brought.order[over:]...)
+		tk.Brought.order = slices.Clone(tk.Brought.order[over:])
 	}
 }
 
@@ -885,7 +886,7 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 	}
 	tk.Brought.Lock()
 	defer tk.Brought.Unlock()
-	return tk.Brought.By[t.ID] == user.Name
+	return tk.Brought.By[broughtTask{t.ID, t.Owner}] == user.Name
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with

@@ -217,7 +217,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 		t.Errorf("bread: %+v", b)
 	}
 	cn.Brought.Lock()
-	by := cn.Brought.By[got.IDs[1]]
+	by := cn.Brought.By[broughtTask{got.IDs[1], taskmodel.SharedOwner()}]
 	cn.Brought.Unlock()
 	if by != "alice" {
 		t.Errorf("jam brought by %q", by)
@@ -228,6 +228,26 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	again, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(again.IDs) != 1 || again.Skipped != 1 {
 		t.Errorf("again: %+v, %v", again, err)
+	}
+}
+
+// What an import lets its importer delete is the task it added, not another
+// owner's of the same id that comes later (a file copied by hand, a pull).
+func TestAnImportGivesNoRightOverAnotherOwnersTask(t *testing.T) {
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	alice, id := access.AsUser("alice"), tasklogic.UUID4()
+	if got, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[{"id": "`+id+`", "title": "Bread", "created_by": "bob"}]`), "shop", "", "", ""); err != nil || len(got.IDs) != 1 {
+		t.Fatalf("import: %+v, %v", got, err)
+	}
+	mine := openByID(cn, "alice")[id]
+	if mine == nil || !cn.MayDeleteTask(alice, mine) {
+		t.Errorf("alice may not delete what she imported: %+v", mine)
+	}
+	other := &access.Task{ID: id, Title: "Another", Owner: taskmodel.SpaceOwner("dev"), CreatedBy: "bob"}
+	if cn.MayDeleteTask(alice, other) {
+		t.Error("alice may delete bob's task of that id in dev")
 	}
 }
 

@@ -110,18 +110,18 @@ func TestNoteBroughtLetsItsImporterDeleteAlone(t *testing.T) {
 	if cn.MayDeleteTask(alice, task) {
 		t.Fatal("alice may delete bob's shared task before any import")
 	}
-	cn.noteBrought("alice", []string{task.ID})
-	cn.noteBrought("bob", []string{other.ID})
+	cn.noteBrought("alice", []*access.Task{task})
+	cn.noteBrought("bob", []*access.Task{other})
 	if !cn.MayDeleteTask(alice, task) {
 		t.Error("alice may not delete the task she brought")
 	}
 	if cn.MayDeleteTask(alice, other) {
 		t.Error("alice may delete the task bob brought")
 	}
-	cn.noteBrought("alice", []string{task.ID}) // again: still the oldest
-	more := make([]string, tasklogic.BroughtMax-1)
+	cn.noteBrought("alice", []*access.Task{task}) // again: still the oldest
+	more := make([]*access.Task, tasklogic.BroughtMax-1)
 	for i := range more {
-		more[i] = fmt.Sprintf("t%05d", i)
+		more[i] = &access.Task{ID: fmt.Sprintf("t%05d", i), Owner: task.Owner}
 	}
 	cn.noteBrought("alice", more)
 	if cn.MayDeleteTask(alice, task) || len(cn.Brought.By) != tasklogic.BroughtMax {

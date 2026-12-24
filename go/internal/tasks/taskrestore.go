@@ -172,7 +172,9 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 		return Imported{}, err
 	}
 	ids := plan.got.IDs
-	tk.noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
+	added := tasklogic.IDSet(ids)
+	// The undo deletes them again (mayDeleteTask).
+	tk.noteBrought(user.Name, tasklogic.SelectTasks(slices.Concat(plan.active, plan.closed), func(t *access.Task) bool { return added[t.ID] }))
 	if len(ids) > 0 {
 		also, err := tk.ensureGenerals(plan.generals)
 		if err != nil {
