@@ -29,7 +29,8 @@ CORPUS = sorted([*(REPO / "docs/manual").glob("*.md"), *(REPO / "tests/retrieval
 # The corpus by the tests that check it, one page load each: a long page
 # (seconds of edits) alone, the short ones ten at a time.
 SHORT = [p for p in CORPUS if p.stat().st_size < 4000]
-CORPUS_PARTS = {**{p.name: [p] for p in CORPUS if p not in SHORT}, **{f"short-{i}": SHORT[i::6] for i in range(6)}}
+CORPUS_PARTS = {**{str(p.relative_to(REPO)): [p] for p in CORPUS if p not in SHORT},
+                **{f"short-{i}": SHORT[i::6] for i in range(6)}}
 EMBED_KINDS = ["tasks", "task"]
 
 # The helpers in the page: window.visualRt = { s (the surface), blocks(text),
@@ -178,7 +179,7 @@ def visual_rt_mount(page, wiki):
 def visual_rt_remount(page):
     """A new surface on a new div in place of the page's last one."""
     page.evaluate("""() => { const el = window.visualRt.s.editor.view.dom.closest('.zv-host');
-      window.visualRt.s.editor.destroy(); el.remove(); delete window.visualRt; }""")
+      window.visualRt.s.editor.destroy(); el.previousElementSibling.remove(); el.remove(); delete window.visualRt; }""")
     page.evaluate(MOUNT, EMBED_KINDS)
 
 
@@ -197,6 +198,7 @@ def test_a_page_round_trips(page, wiki, part):
         try:
             visual_rt_remount(page)
             r = page.evaluate(CHECK, path.read_text(encoding="utf-8"))
+            page.evaluate("() => new Promise(done => setTimeout(done))")   # an error thrown late is this text's
             wrong = r["failures"][:2] or ([] if r["blocks"] else ["no blocks"])
         except PlaywrightError as e:
             wrong = [str(e)]
