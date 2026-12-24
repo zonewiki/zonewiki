@@ -3880,6 +3880,7 @@ def test_ticked_tasks_go_ten_minutes_after_the_last_tick(page, wiki):
     ticked(page, "Alpha")
     page.keyboard.press("Escape")
     expect(page.locator(".task-menu")).to_have_count(0)
+    expect(card(page, "Gamma").locator(".task-menu-btn")).to_be_focused()
     page.clock.run_for(6000)
     expect(card(page, "Alpha")).to_have_count(0)
     expect(card(page, "Beta")).to_have_count(0)
@@ -7351,6 +7352,15 @@ def test_plan_sorts_each_section_and_keeps_its_own_sort(page, wiki):
     assert _day_titles(page, today) == ["New", "Old", "Mid"]
     # Sorted, a day is not reorderable: no drop line, and keys only explain.
     expect(page.locator('.board-day-divider[data-ordered]')).to_have_count(0)
+    # A card dragged over another lights that one up: a drop there is one on its day.
+    card(page, "New").locator(".task-title").hover()
+    page.mouse.down()
+    over = box_of(card(page, "Mid"))
+    page.mouse.move(over["x"] + 200, over["y"] + over["height"] * 0.7, steps=6)
+    expect(card(page, "Mid")).to_have_class(re.compile(r"\btask-drag-over\b"))
+    expect(page.locator(".task-drop-before, .task-drop-after")).to_have_count(0)
+    page.mouse.up()
+    expect(page.locator(".task-drag-over, .task-dragging")).to_have_count(0)
     page.keyboard.press("o")
     expect(sel).to_have_value("created")
     assert _day_titles(page, today) == ["New", "Mid", "Old"]
