@@ -56,8 +56,8 @@ type Store struct {
 	// one that left and came back, as a space deleted for good and made
 	// anew, DropSpaceRepo; the pages' router tells them apart by it), and
 	// whether its keys are read from the wiki's folders (found: set by
-	// TakeFolder; a test's table isn't), where GitSetup finds a store's
-	// repository and never makes one in place (unopenableInPlace).
+	// TakeFolder; a test's table isn't), where a store without its
+	// repository is marked unopenable (putLost).
 	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex

@@ -24,8 +24,8 @@ import (
 // mended beside a running Zonewiki's bulk add.
 func (g gitSide) Check(_ context.Context) error { return g.st.WikiFolderError() }
 
-// AtStart: storage.Upkeep's, the git side's: each repository made or
-// found (GitSetup, whose error stops the start), uploads stored without
+// AtStart: storage.Upkeep's, the git side's: each repository
+// found set up (GitSetup, whose error stops the start), uploads stored without
 // deltas in each, by the layout's globs inside it (history's
 // NoDeltaForUploadsIn). The wiki's .zone/ is in none of them, and a
 // repository at the wiki's top stops the start before (RootRepoError).

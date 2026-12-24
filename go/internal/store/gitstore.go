@@ -15,13 +15,11 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -111,16 +109,14 @@ func (st *Store) WikiRel(path string) (string, bool) {
 	return filepath.ToSlash(rel), err == nil
 }
 
-// GitSetup makes each of the wiki's repositories (allRepos; one, its
-// folder, for a wiki kept whole) a repository (its files as the first
-// commit), or gives an existing one a committer, then says that the
-// git-remote setting is ignored (sayRemoteIgnored); a store the scan
-// found makes none
-// (unopenableInPlace). It says in the log which it did: made the
-// repository, found one, or found no git to keep a history with. The
-// error, the first repository's: its folder is inside another repository
-// that doesn't ignore it (outerRepo), or its .git is there but can't be
-// read (history.HasGitDir), so Zonewiki doesn't start.
+// GitSetup sets up each of the wiki's repositories (allRepos; one, its
+// folder, for a wiki kept whole) to keep its history on (foundSetUp),
+// then says that the git-remote setting is ignored (sayRemoteIgnored), or
+// that there is no git to keep a history with. It makes none: a space's
+// is made by MakeSpaceRepo, and a store without its repository is refused
+// (unopenableInPlace). The error, the first repository's: its .git is
+// there but can't be read (history.HasGitDir), or it has none and its
+// store can't be marked so; Zonewiki doesn't start then.
 func (st *Store) GitSetup() error {
 	if !st.Cfg.Caps.History {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
@@ -130,97 +126,16 @@ func (st *Store) GitSetup() error {
 	if err != nil {
 		return err
 	}
-	kept := true
 	for _, r := range rs {
-		ok, err := r.gitSetup()
-		if err != nil {
+		if there, err := history.HasGitDir(r.dir()); err != nil {
+			return err
+		} else if there {
+			r.foundSetUp()
+		} else if err := st.unopenableInPlace(r.key, r.dir()); err != nil {
 			return err
 		}
-		kept = kept && ok
 	}
-	if kept { // a failed git init: no history, which the log says
-		st.sayRemoteIgnored()
-	}
-	return nil
-}
-
-// gitSetup: GitSetup of the one repository: made at its folder (its
-// files as the first commit), or found there, its stale index lock
-// removed and a committer given where it has none; false where its git
-// init failed or the new repository's attributes couldn't be written (both
-// logged), so it keeps no history, or where it is none and
-// none is made in place (unopenableInPlace): left as it is, a store
-// that can't be opened.
-func (r *repo) gitSetup() (bool, error) {
-	dir := r.dir()
-	there, err := history.HasGitDir(dir)
-	if err != nil {
-		return false, err
-	}
-	if there {
-		r.foundSetUp()
-		return true, nil
-	}
-	if why := r.st.unopenableInPlace(r.key, dir); why != nil {
-		return false, nil
-	}
-	if err := r.folderError(); err != nil {
-		return false, err
-	}
-	if made, err := r.initHere(dir); !made || err != nil {
-		return false, err
-	}
-	r.noteSetUp()
-	r.setCommitter()
-	gitignore := filepath.Join(dir, place.StoreIgnoreFile) // the store keeps it: place.StoreKeeps
-	if _, err := os.Stat(gitignore); err != nil {
-		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
-			oplog.Logf("could not create %s: %v", gitignore, err)
-		}
-	}
-	made := true
-	for _, args := range [][]string{{"add", "."}, {"commit", "--allow-empty", "--author", commitAuthor(""), "-m", commitwords.InitialImport.Say()}} {
-		if res := r.RunGit(args...); res.Code != 0 {
-			oplog.Logf("git %s failed: %s", args[0], strings.TrimSpace(res.Stderr))
-			made = false
-		}
-	}
-	if made {
-		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
-	}
-	return true, nil
-}
-
-// initHere: the repository made in dir (git init), its files kept as they
-// are stored; false where either failed (logged; gitSetup), and no .git of
-// its making is left. A repository git init found there, made by another
-// since gitSetup looked, is never taken away: an error, which stops the start.
-func (r *repo) initHere(dir string) (bool, error) {
-	res := r.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, "init") // its words are read below
-	if res.Code != 0 {
-		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
-		return false, nil
-	}
-	if err := history.KeepFilesAsStored(dir, r.st.Cfg.Sync); err != nil {
-		if !strings.HasPrefix(res.Stdout, "Initialized empty") { // git's own words: LC_ALL=C
-			return false, fmt.Errorf("the repository in %s, made as Zonewiki started, couldn't be set up: %w", dir, err)
-		}
-		return false, dropNewRepository(dir, err)
-	}
-	return true, nil
-}
-
-// dropNewRepository: the .git this start just made in dir, with nothing in
-// it yet, taken away, since its attributes couldn't be written (why): the
-// next start begins again, where it would have gone on from a repository
-// that stores files as a .gitattributes says. An error, which stops the
-// start, where it can't be.
-func dropNewRepository(dir string, why error) error {
-	oplog.Logf("the attributes of the new repository in %s couldn't be written, so there is no history: %v", dir, why)
-	git := filepath.Join(dir, ".git")
-	if err := os.RemoveAll(git); err != nil {
-		return fmt.Errorf("the new repository %s couldn't be set up (%v) nor taken away: remove it, then start again: %w", git, why, err)
-	}
+	st.sayRemoteIgnored()
 	return nil
 }
 
@@ -270,30 +185,30 @@ func (r *repo) spacesReposError() error {
 	return nil
 }
 
-// unopenableInPlace: why GitSetup makes no repository in the store
-// key's folder dir, which has none; nil where it makes one (git init,
-// its files as the first commit): in a test's split wiki alone
-// (SplitStores, or its table set by hand), whose stores' folders the test
-// made. Never in a store of a folder taken (TakeFolder, repos.found; F3):
-// there the key
+// unopenableInPlace: the store key, whose folder dir has no repository,
 // can't be opened from now on (lost), for the why the scan gave where it
-// found it so, else as a scan would find it (noRepositoryHere),
-// even where its .git went after the scan saw it, so its history isn't
-// read as empty nor a write left uncommitted, by pages opened before
-// either (servedWay). Files a stop left there are never committed, and so
-// never served.
+// found it so, else as a scan would find it (noRepositoryHere), even
+// where its .git went after the scan saw it, so its history isn't read as
+// empty nor a write left uncommitted, by pages opened before either
+// (servedWay). Files a stop left there are never committed, and so never
+// served. The start goes on past it: nil. That why is the error in a
+// table not read from the wiki's folders (repos.found; a test's,
+// SplitStores), which marks no store so.
 func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 	st.repos.Lock()
-	made, why := !st.repos.found, st.repos.unopenable[key]
+	marks, why := st.repos.found, st.repos.unopenable[key]
 	st.repos.Unlock()
-	if made || why != nil {
-		return why
+	if why == nil {
+		why = st.lost(key, noRepositoryHere(key, dir))
 	}
-	return st.lost(key, noRepositoryHere(key, dir))
+	if marks {
+		return nil
+	}
+	return why
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
-// found or made it), which isSetUp reads.
+// found it), which isSetUp reads.
 func (r *repo) noteSetUp() {
 	r.setUp.Lock()
 	defer r.setUp.Unlock()
@@ -310,9 +225,8 @@ func (r *repo) isSetUp(data string) bool {
 
 // NoRepository: the store key, one of the wiki's, has no repository
 // (.git), and GitSetup set none up there in this process: a folder before
-// its first start (a command), or one whose git init failed, has no
-// history to read. A repository gone from under the running server is no
-// proof of none: false, and its history's reads fail (H2). A key not
+// its first start (a command) has no history to read. A repository gone
+// from under the running server is no proof of none: false, and its history's reads fail (H2). A key not
 // among the wiki's stores has none. An error where .git can't be looked
 // at, where the table of stores refuses (tableErr), and for a store that
 // can't be opened (noRepositoryIn). The one
@@ -383,7 +297,7 @@ func (r *repo) removeStaleIndexLock() {
 // repositories' folders (allRepos) it doesn't use, past the stores that
 // can't be opened (unopenableErr), in which nothing is made. The start asks it
 // first, before anything is written there, so a folder refused is left as
-// it was; GitSetup asks it again of a repository before it makes it.
+// it was.
 func (st *Store) WikiFolderError() error {
 	if !st.Cfg.Caps.History {
 		return nil
@@ -394,7 +308,7 @@ func (st *Store) WikiFolderError() error {
 	}
 	for _, r := range rs {
 		if st.unopenableErr(r.key) != nil {
-			continue // P7 a: that store fails, the start goes on; GitSetup makes no repository there
+			continue // P7 a: that store fails, the start goes on; GitSetup leaves it so
 		}
 		if err := r.folderError(); err != nil {
 			return err
@@ -973,7 +887,7 @@ func historyGitAt(dir string) ([]string, error) {
 // copy, a corrupted repository) or only partly (a tag or a stash left)
 // can't hide a user's commit so; a repository with no user's commit among
 // those no ref reaches (undo's leftovers, a detached HEAD whose branch was
-// deleted) starts. No commit at all (a first start whose "Initial import"
+// deleted) starts. No commit at all (one whose first commit
 // failed) needs no search. A failure of either git call is an error, and
 // so is anything the listing says on stderr: it passes over what it can't
 // read (a pack whose index is empty or corrupt, a damaged object) with a

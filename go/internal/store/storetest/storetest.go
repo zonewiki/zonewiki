@@ -30,8 +30,7 @@ import (
 // key of also only gets its repository: whether it is a store is the
 // settings'. A key of also that names no store's folder (place.
 // IsStoreKey) fails the test before anything is made, whichever store
-// the wiki is kept in. Where the wiki is kept whole (one store), History on and GitSetup alone, which make or find the one
-// repository. Where it is kept in another store (OpenerInUse),
+// the wiki is kept in. Where the wiki is kept in another store (OpenerInUse),
 // History on alone: that store keeps its own history, and a start of
 // it sets up no git (no repository at the root, none per space). The
 // test fails on any error.

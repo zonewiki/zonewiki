@@ -195,8 +195,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 
 // SequenceHistoryRefused: a refusal (RefusedConflict, nothing
 // written) where the store key keeps no history: the wiki keeps none,
-// or the start set up no repository for it (GitSetup: its git init
-// failed, or never ran), as the store holds it, no disk read; one
+// or the start set up no repository for it (GitSetup never ran), as the store holds it, no disk read; one
 // (RefusedInvalid) in its own words where key is none of the wiki's
 // stores (storeKeys), for which no repository is made, unless the
 // registry lists it (madeOnFirstWrite): its first write makes it, with

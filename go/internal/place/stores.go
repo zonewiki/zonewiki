@@ -46,13 +46,13 @@ func KeptWholeOf(rel string) (key, inner string, ok bool) {
 }
 
 // StoreIgnoreFile: the file at a store's top that its history is set up
-// with (store's GitSetup makes it where it is missing), and that the
+// with (store's MakeSpaceRepo makes it where it is missing), and that the
 // store keeps for itself (StoreKeeps).
 const StoreIgnoreFile = ".gitignore"
 
 // StoreKeeps: rel is a file the store holding it keeps for itself, no
 // content of the space whose store it is: the StoreIgnoreFile at a
-// store's top (made with its history: store's GitSetup).
+// store's top (made with its history: store's MakeSpaceRepo).
 func StoreKeeps(rel string) bool {
 	_, inner, ok := StoreOf(rel)
 	return ok && inner == StoreIgnoreFile

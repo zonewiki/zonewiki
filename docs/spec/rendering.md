@@ -585,7 +585,8 @@ Every save of a page is a git commit, so each page has a history of versions, an
 ### Setup and commits
 
 - Git is installed in the container image.
-  On startup, `GitSetup()` initializes a git repository in `ZONE_DATA` (if there is no `.git` yet; an ordinary one with a working tree, the wiki's files), writes an empty `.gitignore` when there is none, and commits all existing files.
+  Each space's folder is a git repository, an ordinary one with a working tree, the space's files, made in one way only (`MakeSpaceRepo`: at a new wiki's start, a space's first write, `--init`): an empty `.gitignore` where there is none, and all files there as the first commit.
+  On startup, `GitSetup()` sets up the ones it finds and makes none: a space without its repository is closed (A repository per space in `docs/spec/deployment.md`).
   The router (`go/internal/router`) keeps a wiki in several stores (a store per space, `main`, `dev`, `~/alice/home`, each its folder and its own repository, set up by `GitSetup` each, `Store.Repositories`): a page's history, versions, restore and undo are its store's, Changes lists every store's, each Undo naming its store (version form D, below), and a change whose files lie in two stores is refused whole (Landings refused across stores in `docs/spec/testing.md`).
   A store per space read from the wiki's folders (format 4) makes a store the settings list on its first write, where its folder isn't there yet (`LandWrites`, a sequence's parts too: `firstWriteStores`): its repository with one commit by Zonewiki, as the format makes it ("Start this space's history", its key in a trailer), in a folder in `.zone/tmp`, then listed in `.zone/repos` and renamed into place, its parent synced, and only then a store;
   a folder already at the place is judged as the start judges it, never renamed over, and a write to a store the settings don't list is refused as before, nothing made.

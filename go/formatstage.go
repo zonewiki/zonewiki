@@ -593,7 +593,7 @@ func formatRepoStop(key string, err error) error {
 
 // stageRepos: P4: each row of the spaces table a repository in the stage,
 // one with no file too: git init, the exclude rules and a .gitignore
-// where it has none (as gitSetup makes them), and one commit of all its
+// where it has none, and one commit of all its
 // files by Zonewiki at at (commitwords.SpaceHistoryStarted, its key in
 // a trailer, so no two repos share a sha). Its first sha by its key.
 func (r *formatRun) stageRepos(at int64) (map[string]string, error) {

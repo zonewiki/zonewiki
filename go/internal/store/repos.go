@@ -64,7 +64,7 @@ type repo struct {
 	// rel inside it. In memory, as Zonewiki is one process; after a
 	// restart an uncommitted file's author is unknown.
 	drafts gitstore.DraftMap
-	// setUp: the folder GitSetup found or made the repository in ("":
+	// setUp: the folder GitSetup found the repository in ("":
 	// none yet), for noRepository: in memory, as nothing on disk tells a
 	// folder before its first start from one whose .git went away under
 	// the running server; its own lock.
@@ -130,7 +130,7 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // repository at its folder): a test's wiki on sibling folders (Data/main,
 // Data/dev), until a wiki is kept so from its start. The pages are opened again at the
 // next call (OpenPages), the router before closed; a repository not
-// there yet is made by GitSetup. A message naming another store's rel
+// there yet is the test's to make (MakeSpaceRepo). A message naming another store's rel
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
 func (st *Store) SplitStores(keys []storage.StoreKey) {

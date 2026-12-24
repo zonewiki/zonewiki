@@ -343,8 +343,7 @@ func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 }
 
 // A move across stores where the stores keep no history (this fixture
-// runs no GitSetup: as a wiki without history, or whose git init
-// failed) is refused in plain words with the move's other checks,
+// runs no GitSetup: as a wiki without history) is refused in plain words with the move's other checks,
 // before its question, nothing written: the rename door sends the name
 // back to its dialog, which says the refusal (never a server error).
 func TestLinksDoorsMoveAcrossStoresWithoutHistoryRefused(t *testing.T) {

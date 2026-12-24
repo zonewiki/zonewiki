@@ -60,7 +60,7 @@ func ZonewikiCommitter(at int64) []string {
 
 // MakeSpaceRepo: the folder dir of the space key made a repository, in
 // place: the folder (kept as it is if there), a .gitignore where it has
-// none (as gitSetup makes it), git init, the exclude rules, its files kept
+// none, git init, the exclude rules, its files kept
 // as they are whatever a .gitattributes says (history.KeepFilesAsStored), and one
 // commit of all its files by Zonewiki at at (commitwords.
 // SpaceHistoryStarted, the key in a trailer, so no two repositories

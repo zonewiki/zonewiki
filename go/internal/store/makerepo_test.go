@@ -162,6 +162,78 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 	}
 }
 
+// The repository's config names Zonewiki as its committer, and no hook
+// (from the host's git template) runs at its first commit.
+func TestMakeSpaceRepoConfigAndNoHooks(t *testing.T) {
+	t.Parallel()
+	dir, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
+	run := makeRepoRun(dir)
+	git := run.Git
+	run.Git = func(env []string, args ...string) GitResult {
+		res := git(env, args...)
+		if args[0] == "init" {
+			for _, hook := range []string{"pre-commit", "commit-msg", "post-commit"} {
+				p := filepath.Join(dir, ".git", "hooks", hook)
+				if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+					t.Error(err)
+				}
+				if err := os.WriteFile(p, []byte("#!/bin/sh\necho "+hook+" >> '"+ran+"'\nexit 1\n"), 0o755); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return res
+	}
+	if _, err := MakeSpaceRepo(dir, "a", 1700000000, run); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(ran); !os.IsNotExist(err) {
+		t.Errorf("hooks ran: %s (%v)", b, err)
+	}
+	if got := makeRepoGit(t, dir, "config", "--local", "--get-regexp", "^user"); got != "user.email "+history.OwnEmail+"\nuser.name "+AppName {
+		t.Errorf("the repository's config names %q", got)
+	}
+}
+
+// Stopped at any of git's steps it gives an error and no sha, so no caller
+// takes the folder for made; made again there it is whole, with one commit.
+func TestMakeSpaceRepoStoppedAtEachStep(t *testing.T) {
+	t.Parallel()
+	for stop := 1; ; stop++ {
+		dir, steps := t.TempDir(), 0
+		if err := os.WriteFile(filepath.Join(dir, "p.md"), []byte("x"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		run := makeRepoRun(dir)
+		git := run.Git
+		run.Git = func(env []string, args ...string) GitResult {
+			if steps++; steps == stop {
+				return GitResult{Code: 1, Stderr: "stopped"}
+			}
+			return git(env, args...)
+		}
+		sha, err := MakeSpaceRepo(dir, "a", 1700000000, run)
+		if steps < stop {
+			if err != nil || stop < 6 { // init, two of config, add, commit at least
+				t.Errorf("%d steps, the last run: %v", steps, err)
+			}
+			break
+		}
+		if e, ok := err.(*RepoMakeError); !ok || sha != "" || !strings.Contains(e.Error(), "stopped") {
+			t.Errorf("stopped at step %d: sha %q, %v", stop, sha, err)
+		}
+		if steps != stop {
+			t.Errorf("stopped at step %d, git ran on to %d", stop, steps)
+		}
+		if _, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir)); err != nil {
+			t.Fatalf("again after a stop at step %d: %v", stop, err)
+		}
+		if got := makeRepoGit(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md" {
+			t.Errorf("again after a stop at step %d: committed %q", stop, got)
+		}
+	}
+}
+
 // With Ignored the first commit takes what an ignore rule names too, but
 // never Zonewiki's own folder; without it, as every other maker has it,
 // neither.

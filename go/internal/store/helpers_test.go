@@ -42,7 +42,7 @@ func testStore(t testing.TB, pages map[string]string) *Store {
 // other packages' helpers make theirs: a wiki with main/, and these pages
 // put in it (a rel without .md → text, each in a space's store; pages
 // under main/secret/ are not for sharing). Started without git: main/ is
-// a plain folder, where GitSetup makes no repository (startedGitStore).
+// a plain folder without a repository (startedGitStore).
 func startedStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
 	return startStore(t, pages, false)

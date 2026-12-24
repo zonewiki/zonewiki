@@ -3,10 +3,8 @@ package store
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -89,18 +87,7 @@ func TestMakeSpaceRepoStoresFilesAsTheyAre(t *testing.T) {
 	storedBytesHeld(t, dir, env)
 }
 
-// So does the repository a start makes of a folder that has none.
-func TestGitSetupStoresFilesAsTheyAre(t *testing.T) {
-	st := mainByHand(t)
-	dir := filepath.Join(st.Cfg.Data, "main")
-	storedBytesWrite(t, dir)
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	storedBytesHeld(t, dir, nil)
-}
-
-// And the one an adopted history is staged in: a file whose stored form
+// So does the one an adopted history is staged in: a file whose stored form
 // such an attribute gave it once is checked out as stored, and shows no
 // change.
 func TestStagedRepoStoresFilesAsTheyAre(t *testing.T) {
@@ -142,70 +129,6 @@ func TestMakeSpaceRepoFailsWithoutItsAttributes(t *testing.T) {
 	}
 	if _, err := MakeSpaceRepo(dir, "a", 1700000000, run); err == nil {
 		t.Error("made though its attributes can't be written")
-	}
-}
-
-// A start that can't write the attributes of the repository it makes goes
-// no further, as where git init fails: it says so, adds nothing, and takes
-// its new .git away, so the next start begins again. Run as a process of
-// its own, on a host whose git template has a folder where the attributes
-// go (gitrepo takes the environment as the process starts).
-func TestGitSetupWithoutItsAttributesBeginsAgain(t *testing.T) {
-	inTheWay := os.Getenv("STORED_BYTES_TEMPLATE")
-	if inTheWay == "" {
-		template := t.TempDir()
-		inTheWay = filepath.Join(template, "info", "attributes")
-		if err := os.MkdirAll(inTheWay, 0o777); err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1")
-		cmd.Env = append(os.Environ(), "GIT_TEMPLATE_DIR="+template, "STORED_BYTES_TEMPLATE="+inTheWay)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Errorf("on the host with the template: %v\n%s", err, out)
-		}
-		return
-	}
-	st := mainByHand(t)
-	dir := filepath.Join(st.Cfg.Data, "main")
-	storedBytesWrite(t, dir)
-	var err error
-	said := finishStderr(t, func() { err = st.GitSetup() })
-	if err != nil || !strings.Contains(said, "so there is no history") {
-		t.Errorf("the start: %v, log %q", err, said)
-	}
-	if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
-		t.Errorf("the repository is still there: %v", err)
-	}
-	if err := os.Remove(inTheWay); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	storedBytesHeld(t, dir, nil)
-}
-
-// A repository made by someone else between the look and Zonewiki's git init,
-// which says it found one, is never taken away: an error stops the start.
-func TestGitSetupKeepsARepositoryMadeMeanwhile(t *testing.T) {
-	// A raw store: a folder before its start, where a repository is made meanwhile.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settleStore(st) })
-	st.Cfg.Caps.History = true
-	git := filepath.Join(st.Cfg.Data, ".git")
-	makeRepoGit(t, st.Cfg.Data, "init", "-q")
-	if err := os.MkdirAll(filepath.Join(git, "info", "attributes"), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	r := st.repoOf("")
-	if _, err := r.initHere(st.Cfg.Data); err == nil || !strings.Contains(err.Error(), "the repository in "+st.Cfg.Data) {
-		t.Errorf("the start: %v; want an error naming %s", err, st.Cfg.Data)
-	}
-	if _, err := os.Stat(git); err != nil {
-		t.Errorf("the repository went: %v", err)
 	}
 }
 

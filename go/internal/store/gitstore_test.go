@@ -702,8 +702,8 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 // copy) while its objects, packed here, still hold a user's commit: the
 // history can't say there were no users, so the start
 // is refused. A repository with no commit yet still starts, and so does one
-// with only an added file (a blob, no commit): a first start whose
-// "Initial import" failed.
+// with only an added file (a blob, no commit): one whose
+// first commit failed.
 func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

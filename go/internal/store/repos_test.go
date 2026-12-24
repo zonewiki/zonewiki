@@ -90,9 +90,7 @@ func TestPerRepoAtMapsThroughStoreOf(t *testing.T) {
 func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
 	oneWayRepos(t, dev)
-	if _, err := dev.gitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	dev.foundSetUp()
 	if none, err := dev.noRepositoryIn(dev.dir()); none || err != nil {
 		t.Errorf("dev after its set up: none %v, %v", none, err)
 	}
@@ -123,9 +121,7 @@ func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
 	oneWayRepos(t, dev)
-	if _, err := dev.gitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	dev.foundSetUp()
 	if err := os.Symlink(filepath.Join(st.Cfg.Data, "nowhere"), filepath.Join(main.dir(), ".git")); err != nil {
 		t.Fatal(err)
 	}
@@ -404,26 +400,16 @@ func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
 	}
 }
 
-// A failed git init leaves no history: GitSetup says nothing of
-// git-remote then (a git that fails each call).
-func TestPerRepoFailedInitSaysNothingOfTheRemote(t *testing.T) {
-	st, _, _ := perRepoStore(t, false)
-	s := *st.Current.Load()
-	s.GitRemote = "https://example.org/wiki.git"
-	st.Current.Store(&s)
-	st.Cfg.Caps = gitCaps(true)
-	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
+// GitSetup makes no repository: a store without one is refused in words,
+// and nothing is written in its folder.
+func TestGitSetupMakesNoRepository(t *testing.T) {
+	st, main, dev := perRepoStore(t, false)
+	oneWayRepos(t, main)
+	if err := st.GitSetup(); err == nil || !strings.Contains(err.Error(), `"dev" has no repository`) {
+		t.Errorf("the start: %v, want a refusal that names dev", err)
 	}
-	t.Setenv("PATH", bin)
-	said := openStoreStderr(t, func() {
-		if err := st.GitSetup(); err != nil {
-			t.Error(err)
-		}
-	})
-	if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "init") || strings.Contains(said, "git-remote") {
-		t.Errorf("git's calls:\n%s\nlogged %q, want an init and no word of git-remote", b, said)
+	if left, err := os.ReadDir(dev.dir()); err != nil || len(left) != 1 {
+		t.Errorf("dev's folder holds %v (%v), want its page alone", left, err)
 	}
 }
 

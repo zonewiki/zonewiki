@@ -116,9 +116,8 @@ var landOnlyToday = map[string]int{
 	"internal/gitstore/commit.go commitChanged":             2,
 	"internal/gitstore/commit.go commitRels":                1,
 	"internal/gitstore/historylog.go Store.resolve":         1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
-	"internal/store/gitstore.go repo.gitSetup":              1,
 	"formatstage.go formatRun.commitLeft":                   1, // the format's P1 on a stopped wiki (no Store): what was left uncommitted, as a start commits it
-	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (the format's stage), as gitSetup's
+	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (the format's stage, a start's, a first write's)
 	"internal/store/stagedrepo.go StagedRepo.CommitAdopted": 1, // adopt's A6: Zonewiki's commit in the staged repository (no Store), as MakeSpaceRepo's
 }
 

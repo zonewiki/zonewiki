@@ -121,8 +121,8 @@ func TestRescanBegunBeforeMarkLeavesIt(t *testing.T) {
 		t.Fatal(read.failed)
 	}
 	dir := filepath.Join(st.Cfg.Data, "plans")
-	if why := st.unopenableInPlace("plans", dir); why == nil {
-		t.Fatal("no mark")
+	if err := st.unopenableInPlace("plans", dir); err != nil || st.unopenableErr("plans") == nil {
+		t.Fatalf("no mark, or the start would stop at it: %v", err)
 	}
 	if err := st.scanPut(at, read); err == nil {
 		t.Error("a scan begun before the mark put its table: nil error")
@@ -348,7 +348,7 @@ func TestRescanFolderCheckSkipsUnopenable(t *testing.T) {
 }
 
 // A folder whose spaces' folders hold repositories of their own gets none
-// at its root over them: GitSetup refuses, whatever the table says.
+// at its root over them: the start refuses, whatever the table says.
 func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -358,8 +358,11 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 		t.Fatalf("git init: %v %s", err, out)
 	}
 	st.SplitStores([]storage.StoreKey{""})
-	if err := st.GitSetup(); err == nil || !strings.Contains(err.Error(), "dev") {
-		t.Errorf("GitSetup: %v, want a refusal naming dev", err)
+	if err := st.WikiFolderError(); err == nil || !strings.Contains(err.Error(), "dev") {
+		t.Errorf("WikiFolderError: %v, want a refusal naming dev", err)
+	}
+	if err := st.GitSetup(); err == nil {
+		t.Error("GitSetup went on without a repository")
 	}
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, ".git")); err == nil {
 		t.Error("GitSetup made a repository at the root over dev's")
