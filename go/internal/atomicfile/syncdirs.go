@@ -95,7 +95,10 @@ func SyncFiles(top string, paths ...string) error {
 // since it was listed needs no sync: a git's lock or temporary file, or an
 // object another git packed meanwhile (it synced the pack before it named
 // it, and removed the object after that; the folder that has the pack's
-// name is synced here, after the files).
+// name is synced here, after the files). Not covered: a branch's file that a
+// person's git packs meanwhile (gc, pack-refs): by git's default it doesn't
+// sync packed-refs, and one made since top was listed isn't synced here
+// either, so the branch may not be on disk though its commits are.
 func SyncTree(top string) error {
 	var files, dirs []string
 	err := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
