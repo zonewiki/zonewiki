@@ -964,6 +964,23 @@ esac
             assert r.returncode == 1 and said in r.stderr, r.stderr
 
 
+@pytest.mark.parametrize("spelled, package", [
+    ("go/internal//store", "./internal/store"), ("go/internal/./store", "./internal/store"),
+    ("go//./internal/store//./", "./internal/store"), ("go/internal//store/./store.go", "./internal/store"),
+    ("go/internal/store/...", "./internal/store/..."), ("go/./.", "."), ("go/main.go", "."), ("go//...", "./...")])
+def test_quick_takes_a_package_however_it_is_spelled(sandbox, spelled, package):
+    # The lists of the SQLite runs and scripts/faultpointtests.sh compare
+    # it as text: go/internal//store lost both runs, and quick was green.
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", spelled], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    packages = run.partition("QUICK_PKGS=")[2].partition(" -e ")[0].split()
+    assert package in packages and (package == "./..." or len(packages) == 1), run
+    sqlite = run.partition("QUICK_TAGSQLITE=")[2].partition(" -e ")[0].split()
+    assert package.endswith("...") or sqlite == [package], run
+
+
 def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path):
     repo, env, log = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)

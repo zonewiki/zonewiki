@@ -598,6 +598,15 @@ case "${1:-up}" in
     while [[ $# -gt 0 ]]; do
       # Go's own spelling, -shuffle=on, means the same as -shuffle on.
       case "$1" in -run=*|-shuffle=*|-count=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
+      # One spelling for each package (no //, no /./, no / or /. at the end),
+      # as the lists of the SQLite runs below and scripts/faultpointtests.sh
+      # compare it as text. A Go file stands for its folder's package: go
+      # test of the file alone would compile it without the rest.
+      if [[ $1 == go/* ]]; then
+        p=$(printf '%s\n' "$1" | sed -E 's#(/\.?)+/#/#g; s#/\.?$##')
+        [[ $p != *.go ]] || p=$(dirname "$p")
+        set -- "$p" "${@:2}"
+      fi
       case "$1" in
         -run) gorun=${2:?./run.sh quick: -run needs a pattern}; shift 2 ;;
         -k) kargs=(-k "${2:?./run.sh quick: -k needs an expression}"); shift 2 ;;
@@ -610,12 +619,8 @@ case "${1:-up}" in
         -noguards) noguards=1; shift ;;
         # A way up could name the root package, or leave go/, unseen.
         go/..|go/../*|go/*/..|go/*/../*) echo "./run.sh quick: '$1' has a .. in it; name the package itself." >&2; exit 1 ;;
-        go|go/) pkgs+=(.) named=1; shift ;;
-        # A Go file stands for its folder's package: go test of the file
-        # alone would compile it without the rest of its package.
-        go/*.go) p=$(dirname "${1#go/}"); pkgs+=("./$p") named=1; shift ;;
-        # Only dots and slashes before the end: the root, however spelled.
-        go/*) p=${1#go/}; [[ $p =~ [^./] ]] || { p=${p##*/} p=${p:-.}; }; pkgs+=("./${p%/}") named=1; shift ;;
+        go) pkgs+=(.) named=1; shift ;;
+        go/*) pkgs+=("./${1#go/}") named=1; shift ;;
         tests/*) pyargs+=("$1") named=1; shift ;;
         *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle, -count nor -noguards." >&2; exit 1 ;;
       esac
@@ -623,7 +628,7 @@ case "${1:-up}" in
     if [[ -n $noguards ]]; then
       [[ -n $gorun ]] || { echo "./run.sh quick: -noguards needs -run: a whole package's run is a check, and has the guards." >&2; exit 1; }
       [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
-      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
+      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
     fi
     guards=
     if [[ -z $named ]]; then
@@ -694,9 +699,9 @@ case "${1:-up}" in
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
     [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
     # The guards run apart whenever a Go package is tested, unless the run
-    # already has the root package whole (., ./. or ./... without -run).
+    # already has the root package whole (. or ./... without -run).
     if [[ ${#pkgs[@]} -gt 0 || -n $tagged ]]; then guards=1; fi
-    if [[ -z $gorun ]] && printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; then guards=; fi
+    if [[ -z $gorun ]] && printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.\.\.'; then guards=; fi
     [[ -z $noguards ]] || guards=
     if [[ ${#pkgs[@]} -eq 0 && -z $tagged && -z $guards && ${#pyargs[@]} -eq 0 ]]; then
       say "Nothing to check: no Go package or test file named, and none changed against main."
