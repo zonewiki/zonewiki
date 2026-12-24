@@ -199,10 +199,8 @@ func TestAdoptKilledAtEachPoint(t *testing.T) {
 						t.Fatal(err)
 					}
 					written := step == "scan-read" // the space's file is there, the temp folder not yet gone
-					if wk := (*wiki.Wiki)(nil); started {
-						if wk = adoptPlaceStart(t, at); !written {
-							adoptPlaceUnread(t, wk, k.key)
-						}
+					if started {
+						adoptPlaceReaders(t, adoptPlaceStart(t, at), k.key, written)
 					}
 					code, _, errs := adoptFrameRun(adoptPlaceGetenv(at), args...)
 					if written && (code != formatExitRefused || !strings.Contains(errs, "taken")) || !written && code != 0 {
@@ -235,22 +233,15 @@ func adoptPlaceCopy(dir, to string) error {
 	return nil
 }
 
-// adoptPlaceUnread fails where a user reads the space key, whose adopt was
-// cut off, in the started wiki wk: no one, but a home's own user.
-func adoptPlaceUnread(t *testing.T, wk *wiki.Wiki, key string) {
+// adoptPlaceReaders fails where a user reads the space key before its file
+// is written, or another than its owner alice after; a home is alice's
+// throughout.
+func adoptPlaceReaders(t *testing.T, wk *wiki.Wiki, key string, written bool) {
 	t.Helper()
-	page := key + "/page"
-	if !strings.HasPrefix(key, "~") {
-		page = "spaces/" + key + "/page"
-	} else {
-		page = "spaces/" + page
-	}
 	for _, user := range []string{"alice", "bob"} {
-		if strings.HasSuffix(key, "/home") && user == "alice" {
-			continue
-		}
-		if wk.Access.CanSee(access.AsUser(user), page) {
-			t.Errorf("%s sees %s before the space's file is written", user, page)
+		want := user == "alice" && (written || strings.HasSuffix(key, "/home"))
+		if got := wk.Access.CanSee(access.AsUser(user), key+"/page"); got != want {
+			t.Errorf("%s sees %s/page: %v, want %v (the space's file written: %v)", user, key, got, want, written)
 		}
 	}
 }
