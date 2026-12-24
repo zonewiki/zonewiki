@@ -144,7 +144,7 @@ if (editorTextarea && previewPane) {
       // batch mode, its fields (tags, dates, …) for all of them.
       openTasksEdit(null, {
         ...(todo.length === 1 ? { title: todo[0].text } : { titles: todo.map(it => it.text) }),
-        description, start_date: null,
+        description, start_date: null, names: calls.names,
         onCreated: made => {
           const tasks = Array.isArray(made) ? made : [made];
           if (tasks.some(t => !t) || !sync.holds(at)) {

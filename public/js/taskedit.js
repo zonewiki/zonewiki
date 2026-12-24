@@ -73,6 +73,7 @@ const newOpening = host => ({
   about: null,        // the page a new task is a point on (discussing)
   sharedByEdit: false,   // the List field gave it to its user once (assignShared)
   onCreated: null,    // called with a new task once it is saved
+  names: {},          // the header a new task's create names the page editor's user in (js/editorcalls.js)
   newTaskId: '',      // a new task's id, once a file was uploaded for it (uploadTask)
   followed: {},       // the fields the title sets, each with what it held before (followTitle)
   editingCid: null,   // the comment the comment field edits; null: a new one
@@ -164,7 +165,8 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // list), `tags` (comma-separated; given, even empty, it
 // replaces the filter's tags), `keep` (instead of the embed's keep=), and from the editor's Make
 // task a starting `title` and `description`, a `start_date` (null: none,
-// instead of Focus's today) and `onCreated(task)`, called once it is saved.
+// instead of Focus's today), `onCreated(task)`, called once it is saved, and
+// `names`, the header naming whom the editor was opened for.
 // `titles` instead of `title` makes one task per title (batch mode), and
 // onCreated gets them all (a null where creating failed, then it stops).
 // A task whose row is beside the panel opens there, `byKey` with the focus in
@@ -191,6 +193,7 @@ function openIn(host, taskId, opts) {
   if (app.form.parentNode !== host.el) host.el.append(app.form);
   opened.about = !task && opts?.about || null;
   opened.onCreated = !task && opts?.onCreated || null;
+  opened.names = !task && opts?.names || {};
   app.startTitle(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   app.startComments(task);
@@ -448,7 +451,7 @@ async function sendOpening(mine, again = false) {
   const { keeps } = mine.host;
   let task, why;
   try {
-    ({ task, why } = id ? await app.writeTask(id, sent, { quiet: keeps }) : { task: await app.createTask(sent) });
+    ({ task, why } = id ? await app.writeTask(id, sent, { quiet: keeps }) : { task: await app.createTask(sent, mine.names) });
   } catch (e) { refused(); throw e; }
   if (why === 'unanswered') {
     draft.sent = { ...mine.sent, ...sent };
@@ -472,7 +475,7 @@ async function sendTitles(mine, data) {
   mine.onCreated = null;
   mine.host.sent();
   let made;
-  try { made = await app.saveBatch(app.batch(), data); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
+  try { made = await app.saveBatch(app.batch(), data, mine.names); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
   tookIt(mine, null);
   created?.(made);
   return true;

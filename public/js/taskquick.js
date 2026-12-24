@@ -198,7 +198,7 @@ const batch = () => batchTitles;
 // @name may name is read once, here, before the first wait: the dialog is
 // closed but still the batch's then; another opened meanwhile (the next
 // Make task) has its own List.
-async function saveBatch(titles, data) {
+async function saveBatch(titles, data, names) {
   const today = todayStr(), made = [], who = quickPeople();
   for (const title of titles) {
     const q = parseQuickAdd(title, today, who);
@@ -208,7 +208,7 @@ async function saveBatch(titles, data) {
       importance: q.importance || data.importance,
       tags: [...new Set([...data.tags, ...q.tags])],
       ...(q.assignee ? { assignee: q.assignee } : {}),
-    });
+    }, names);
     made.push(task);
     if (!task) break;
   }

@@ -3,7 +3,8 @@
 // opened for in a header, as a save does in editor_user, and the server
 // refuses one under another user's session (Whom a save is for in
 // docs/spec/editor.md). Import-free, so a test runs it in Node
-// (tests/test_editsync.py).
+// (tests/test_editsync.py). names: that header, for the task app's dialog,
+// which makes Make task's tasks where there is one.
 
 // user: whom the page was opened for, "" a visitor (#editor-user's value),
 // null where the page doesn't say (then no one is named). pageHashUrl:
@@ -14,6 +15,7 @@ export function editorCalls(user, pageHashUrl) {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...names }, body: JSON.stringify(body),
   });
   return {
+    names,
     makeTask: task => postTasks('/api/tasks', task),
     deleteTasks: ids => postTasks('/api/tasks/batch-delete', { ids }),
     hash: (query, { signal }) => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', headers: names, redirect: 'manual', signal }),

@@ -695,6 +695,26 @@ def test_an_editor_left_open_never_saves_as_the_next_user_signed_in(editors, wik
     wait_until(alice, lambda: "First. By Alice." in wiki.read("main/plans"))
 
 
+def test_make_task_in_an_editor_left_open_makes_no_task_of_the_next_users(editors, wiki):
+    """bob signed in in alice's browser since her editor opened: her Make
+    task is refused, the dialog back with why, no task made and her text
+    as it was."""
+    alice, _ = editors
+    made = []
+    alice.on("response", lambda r: made.append(r.status) if r.url.endswith("/api/tasks") and r.request.method == "POST" else None)
+    page_editor(alice).caret_after("First.")
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    alice.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = alice.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    alice.locator("#task-edit-title").press("Enter")
+    expect(alice.get_by_text("no longer signed in as alice")).to_be_visible()
+    expect(modal).to_be_visible()
+    assert made == [403]
+    assert alice.request.get("/api/tasks").json() == []
+    assert wiki.read("main/plans") == PAGE
+
+
 def test_a_new_pages_done_under_another_users_session_stays_in_the_editor(editors, wiki):
     """A new page's Done pressed before any save gave it a hash, with bob
     signed in in alice's browser since: saved first through the auto-save,

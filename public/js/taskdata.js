@@ -407,13 +407,14 @@ const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => t.id === id) || null).catch(() => null);
-/** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
-async function createTask(data) {
+// names: the header the page editor's Make task names its user in.
+/** @param {Record<string, unknown>} data @param {Record<string, string>} [names] @returns {Promise<Task|null>} */
+async function createTask(data, names = {}) {
   let res;
   try {
     res = await fetch('/api/tasks', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...names },
       body: JSON.stringify(data),
     });
   } catch (_) {

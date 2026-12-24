@@ -357,8 +357,9 @@ The undo toast (both ways) deletes the tasks (`batch-delete`) and puts the text 
 #### One item
 
 **One item opens the task app's edit modal** to review it first: the editor page carries a hidden task app (`buildTasksEmbed(…, headless)`: `data-headless`, `display:none`; `tasks.js` then ignores the task app's keyboard shortcuts and the "moved to another list" notice),
-and `openTasksEdit(null, { title, description, start_date: null, onCreated })` (exported by `tasks.js`) opens it with the text as title (its quick-add preview shows the shorthand) and no start date.
+and `openTasksEdit(null, { title, description, start_date: null, names, onCreated })` (exported by `tasks.js`) opens it with the text as title (its quick-add preview shows the shorthand) and no start date.
 Save (Enter) creates the task and `onCreated` puts the reference in; Cancel/Esc changes nothing.
+`names` is the header that names whom the editor was opened for, sent with the create (Whom a save is for in `docs/spec/editor.md`).
 The same modal serves `c t` in the editor (a task in the Inbox).
 
 #### Several lines

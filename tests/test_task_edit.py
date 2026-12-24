@@ -40,7 +40,7 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   fillTyped(typed) { fields = { ...typed }; }, readFields: () => ({ ...fields }),
   writeTask: async (id, data) => { const got = await ask('update', id, data); if (got?.why) return { task: null, why: got.why };
     if (got) app.st.tasks = app.st.tasks.map(t => t.id === id ? got : t);
-    return { task: got }; }, createTask: data => ask('create', data),
+    return { task: got }; }, createTask: (data, names) => ask('create', data, names),
   withId: data => ({ ...data, id: app.lastOpening().newTaskId ||= `made-${asked.length}` }),
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
   takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), loadFor: async id => { reloads++; return loads() ? { task: app.st.tasks.find(t => t.id === id) || null } : { task: null, why: 'no answer' }; },
@@ -124,6 +124,20 @@ def test_a_new_tasks_refused_text_keeps_the_id_its_files_have(tmp_path):
         out = [[asked.at(-1)[1].id, app.opening().newTaskId, fields.title], other];""")
     assert ids == ["files-id", "files-id", "new"]
     assert other == ""
+
+
+def test_make_tasks_dialog_names_the_editors_user(tmp_path):
+    """The editor's Make task gives the dialog the header naming whom the
+    editor was opened for: the create is sent with it, again after a
+    refusal, and the next opening's without."""
+    first, again, other = edited(tmp_path, """
+        app.openEditModal(null, { title: 'T', names: { 'Zone-Editor-User': 'alice' }, onCreated() {} });
+        await save(); await answers(null);
+        await save(); await answers({ id: 'c', title: 'T' });
+        app.openEditModal(null, { title: 'U' }); await save();
+        out = asked.map(a => a[2]);""")
+    assert first == again == {"Zone-Editor-User": "alice"}
+    assert other == {}
 
 
 def test_each_opening_starts_with_its_own_state(tmp_path):
