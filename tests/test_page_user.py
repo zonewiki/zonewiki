@@ -127,7 +127,7 @@ def test_why_a_write_was_refused_in_the_servers_words(tmp_path, status, kind, bo
         out = await whyNot(new Response({json.dumps(body)}, {{ status: {status}, headers: {{ 'Content-Type': {json.dumps(kind)} }} }}), 'Not done');""") == said
 
 
-SIGN_IN = "Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page."
+SIGN_IN = "Not saved: this needs signing in. Sign in in another tab, then try again here."
 
 
 # A write sent on to a sign-in page (a visitor's the wiki doesn't take, a proxy's):
@@ -160,7 +160,7 @@ def test_a_visitors_page_sent_to_sign_in_isnt_told_to_try_again(tmp_path):
         globalThis.fetch = async () => page;
         const res = await sendWrite('/api/notes');
         out = [res.status, await whyNot(res, 'Not done')];""") == [
-            401, "Not saved: this needs signing in. Sign in in another tab, then reload the page."]
+            401, "Not saved: this needs signing in. Copy anything you typed, sign in in another tab, then reload the page."]
 
 
 def test_tasks_not_completed_are_said_and_offer_no_undo(tmp_path):

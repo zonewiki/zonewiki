@@ -159,16 +159,18 @@ func pageIsOf(named, user string) bool {
 // names no one is refused as someone has signed in since, or as the wiki is no
 // longer public. They never say who is signed in now, nor whether anyone is, and
 // repeat named only where it is a user's name: it is the request's to make up.
+// Nor do they send anyone to a reload with text not copied: an editor's is lost
+// by it, its copies in the browser gone as the next user's page loads.
 func otherPageRefused(named string) string {
 	if named == "" {
-		return "Not saved: nothing can be saved from this page as it was opened. Reload the page to go on."
+		return "Not saved: nothing can be saved from this page as it was opened. Copy anything you typed, then reload the page."
 	}
-	as, again := "", ""
+	as := ""
 	if place.UserNameRE.MatchString(named) {
-		as, again = " as "+named, " as "+named+" again"
+		as = " as " + named
 	}
-	return "Not saved: you’re no longer signed in" + as + " in this browser. Sign in" + again +
-		", or reload the page to go on."
+	return "Not saved: you’re no longer signed in" + as + " in this browser. Sign in" + as +
+		" in another tab, then try again here."
 }
 
 // otherFormRefused: otherPageRefused for a form the browser posted, whose

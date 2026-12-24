@@ -13,7 +13,7 @@ import { editSync, POLL_EVERY } from './editsync.js';
 import { pageCopies } from './editcopy.js';
 import { editorCalls, notAllowed } from './editorcalls.js';
 import { html, putHtml, trusted } from './html.js';
-import { sendWrite } from './pagewrite.js';
+import { pageUser, sendWrite } from './pagewrite.js';
 import { ICONS } from './icons.js';
 import { scrollHint } from './scrollhint.js';
 
@@ -366,7 +366,7 @@ if (editorTextarea && previewPane) {
           // A refusal's words (pageFailed's plain text), such as a page
           // changed between the set aside and the reload.
           const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
-          const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+          const said = plain && [400, 401, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
           putHtml(msg, warning(said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.'));
         } else if (what === 'unmerged') {
           putHtml(msg, warning('Zonewiki couldn’t merge your text with theirs just now. Your text is still here.'));
@@ -383,19 +383,20 @@ if (editorTextarea && previewPane) {
   // the conflict banner goes, with the refusal's words when the answer is
   // one (pageFailed's plain text, not a proxy's HTML page). res null:
   // nothing was sent (the visual editor couldn't write its text). why
-  // 'signedOut': the session has ended (a 401);
+  // 'signedOut': the session has ended (a 401; a visitor's page had none, and
+  // says the answer's words: signing in alone doesn't help it);
   // 'unreachable': no answer (in time). It goes at the next save that
   // succeeds.
   async function showSaveFailed(res, why) {
     const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
-    const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim().replace(/^Not saved: /, '') : '';
+    const said = plain && [400, 401, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim().replace(/^Not saved: /, '') : '';
     document.getElementById('save-failed')?.remove();
     const banner = document.createElement('div');
     banner.id = 'save-failed';
     banner.className = 'conflict-banner';
     banner.setAttribute('role', 'alert');
     const reason = {
-      signedOut: 'you’re no longer signed in. Log in again in another tab, then come back here.',
+      signedOut: pageUser() && 'you’re no longer signed in. Log in again in another tab, then come back here.',
       unreachable: 'Zonewiki couldn’t be reached.',
     }[why] || said || 'Zonewiki couldn’t write the page (its log says why).';
     putHtml(banner, warning('Not saved: ' + reason + ' Your text is still here.'));

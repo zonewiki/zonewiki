@@ -326,16 +326,22 @@ func TestWhosePageMayWrite(t *testing.T) {
 
 // The same words come with the 403 and the 401, so they claim neither that
 // someone is signed in now nor that no one is; of a page that names no one,
-// nor how it was opened.
+// nor how it was opened. They never tell anyone to reload a page that may hold
+// text without copying it first: an editor's copies go as the next user's page
+// loads.
 func TestTheRefusalsWordsAreTrueWhoeverIsSignedIn(t *testing.T) {
-	for _, named := range []string{"alice", "", "<b>"} {
+	for named, want := range map[string]string{
+		"alice": "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice in another tab, then try again here.",
+		"<b>":   "Not saved: you’re no longer signed in in this browser. Sign in in another tab, then try again here.",
+		"":      "Not saved: nothing can be saved from this page as it was opened. Copy anything you typed, then reload the page.",
+	} {
 		why := otherPageRefused(named)
 		for _, claim := range []string{"signed in now", "has signed in", "someone", "without signing in"} {
 			if strings.Contains(why, claim) {
 				t.Errorf("for %q: %q in %s", named, claim, why)
 			}
 		}
-		if !strings.Contains(strings.ToLower(why), "reload the page to go on") {
+		if why != want {
 			t.Errorf("for %q: %s", named, why)
 		}
 	}

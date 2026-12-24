@@ -13,6 +13,7 @@ from test_spaces import members_are, open_new
 from tests import layout, settings
 
 WHY = "Not saved: you’re no longer signed in as alice in this browser."
+NAMELESS = "Not saved: nothing can be saved from this page as it was opened. Copy anything you typed, then reload the page."
 
 
 @pytest.fixture()
@@ -92,7 +93,7 @@ def test_a_visitors_tick_the_wiki_doesnt_take_isnt_shown_as_saved(alices, wiki, 
     else:
         box.focus()
         page.keyboard.press("Space")
-    expect(page.locator(".raw-toast")).to_have_text(["Not saved: this needs signing in. Sign in in another tab, then reload the page."])
+    expect(page.locator(".raw-toast")).to_have_text(["Not saved: this needs signing in. Copy anything you typed, sign in in another tab, then reload the page."])
     expect(box).not_to_be_checked()
     assert wiki.read("main/shopping") == "# Shopping\n\n- [ ] Milk\n"
 
@@ -100,7 +101,7 @@ def test_a_visitors_tick_the_wiki_doesnt_take_isnt_shown_as_saved(alices, wiki, 
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     box.focus()
     page.keyboard.press("Space")
-    expect(page.locator(".raw-toast")).to_have_text(["Not saved: nothing can be saved from this page as it was opened. Reload the page to go on."])
+    expect(page.locator(".raw-toast")).to_have_text([NAMELESS])
     expect(box).not_to_be_checked()
     page.reload()
     box.click()
@@ -538,6 +539,58 @@ def test_done_for_another_user_says_why_once_and_keeps_the_text(alices, wiki, th
     assert banner.text_content().count("Not saved:") == 1
     assert "Hers" in editor.text()
     assert wiki.read("main/plans") == "# Plans\n"
+
+    # What it says holds: signed in again in another tab, Done here saves, without a reload.
+    signs_in(page, "alice")
+    page.get_by_role("button", name="Done", exact=True).click()
+    page.wait_for_url("**/page/main/plans")
+    assert "Hers" in wiki.read("main/plans")
+
+
+@pytest.mark.parametrize("since", ["signed in", "closed to visitors"])
+def test_a_visitors_editor_says_to_copy_the_text_before_a_reload(alices, wiki, monkeypatch, since):
+    """Signing in alone doesn't help a page that names no one, and a visitor's
+    text has no copy in the browser: a reload loses it."""
+    page = alices
+    page.request.post("/logout")
+    wiki.write("main/plans", "# Plans\n")
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
+    page.goto("/edit/main/plans")
+    if since == "signed in":
+        signs_in(page, "alice")
+        why = NAMELESS
+    else:
+        monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+        why = "Not saved: this needs signing in. Copy anything you typed, sign in in another tab, then reload the page."
+    page_editor(page).type("Theirs ")
+    expect(page.locator("#save-failed")).to_have_text(f"{why} Your text is still here.", timeout=10000)
+    assert wiki.read("main/plans") == "# Plans\n"
+
+
+@pytest.mark.parametrize("then", ["bob", "no one"])
+def test_reload_theirs_refused_says_why_and_works_once_its_user_is_back(alices, wiki, then):
+    page = alices
+    wiki.write("main/plans", "# Plans\n\nFirst.\n")
+    page.goto("/edit/main/plans")
+    editor = page_editor(page)
+    wiki.write("main/plans", "# Plans\n\nFirst, theirs.\n")
+    editor.caret_after("First")
+    page.keyboard.type(", hers")
+    theirs = page.get_by_role("button", name="Reload theirs")
+    expect(theirs).to_be_visible(timeout=10000)
+    if then == "bob":
+        signs_in(page, "bob")
+    else:
+        page.context.clear_cookies()
+    theirs.click()
+    banner = page.locator(".conflict-banner", has=theirs)
+    expect(banner).to_contain_text(f"{WHY} Sign in as alice in another tab, then try again here.")
+    assert "First, hers" in editor.text()
+    signs_in(page, "alice")
+    with page.expect_navigation():
+        theirs.click()
+    expect(page.locator(".conflict-banner")).to_have_count(0)
+    assert "First, theirs." in page_editor(page).text()
 
 
 @pytest.mark.parametrize("then", ["bob", "no one"])
