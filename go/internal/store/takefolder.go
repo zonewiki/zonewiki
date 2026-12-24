@@ -314,15 +314,19 @@ type scanStart struct {
 	served     bool
 	keys       []storage.StoreKey
 	unopenable map[storage.StoreKey]error
+	closed     map[storage.StoreKey]error
 }
 
 // scanRead: what a scan read (storesOnDisk): the table's keys, why each
-// that can't be opened can't, the folders no one's; why it failed
-// (failed: each folder's that failed, its key kept as it was in keys),
-// and whole where nothing was read (the registry can't judge).
+// that can't be opened can't, the closed ones (closedStores; nil where the
+// registry can't judge: those before stay), the folders no one's; why it
+// failed (failed: each folder's that failed, its key kept as it was in
+// keys), and whole where nothing was read (the registry can't judge, or the
+// list of the repositories can't be read).
 type scanRead struct {
 	keys       []storage.StoreKey
 	unopenable map[storage.StoreKey]error
+	closed     map[storage.StoreKey]error
 	noOnes     []string
 	failed     error
 	whole      bool
@@ -340,7 +344,7 @@ func (st *Store) scanBegins() (scanStart, bool) {
 	}
 	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil}
 	if at.served {
-		at.keys, at.unopenable = slices.Clone(st.repos.keys), maps.Clone(st.repos.unopenable)
+		at.keys, at.unopenable, at.closed = slices.Clone(st.repos.keys), maps.Clone(st.repos.unopenable), maps.Clone(st.repos.closed)
 	}
 	return at, true
 }
@@ -348,8 +352,8 @@ func (st *Store) scanBegins() (scanStart, bool) {
 // scanPut: what a scan begun at at read put in the table, by
 // scanStores' rules: nothing where the table changed since (gen); a
 // first scan's failure kept as the why of a table that refuses, a later
-// one's that read nothing (whole) leaving it as it was, any other put,
-// gen bumped. The scan's error, or why it put nothing.
+// one's that read nothing (whole) leaving it as it was but for the closed
+// stores, any other put, gen bumped. The scan's error, or why it put nothing.
 func (st *Store) scanPut(at scanStart, read scanRead) error {
 	err := read.failed
 	st.repos.Lock()
@@ -360,9 +364,11 @@ func (st *Store) scanPut(at scanStart, read scanRead) error {
 	case err != nil && (read.whole || !at.served):
 		if st.repos.refused != nil {
 			st.repos.refused = err
+		} else if read.closed != nil {
+			st.repos.closed = read.closed
 		}
 	default:
-		st.repos.unopenable, st.repos.refused = read.unopenable, nil
+		st.repos.unopenable, st.repos.closed, st.repos.refused = read.unopenable, read.closed, nil
 		st.putKeysLocked(read.keys)
 	}
 	return err
@@ -394,20 +400,22 @@ func opening(at scanStart, read scanRead) []storage.StoreKey {
 // something can't be told: a folder that can't be looked at keeps its
 // key as at had it (keptAsBefore), a listing that fails keeps every key
 // of at that s still lists (keptListed), and a registry that can't be
-// read fails it whole (registryError); each failure in failed.
+// read fails it whole (registryError); each failure in failed. Whatever s
+// lists and is no key then is closed, or not made yet (closedStores).
 func storesOnDisk(at scanStart, s *Settings) scanRead {
 	if err := registryError(s); err != nil {
 		return scanRead{failed: err, whole: true}
 	}
 	made, err := readReposList(at.data)
 	if err != nil {
-		return scanRead{failed: err, whole: true}
+		return scanRead{failed: err, whole: true, closed: at.closedFor(s, at.keys, err)}
 	}
 	found, err := storeFolders(at.data)
 	if err != nil {
 		return keptListed(at, s, err)
 	}
 	read := scanRead{unopenable: map[storage.StoreKey]error{}}
+	failures := map[storage.StoreKey]error{}
 	var failed []error
 	for _, f := range found {
 		dir := filepath.Join(at.data, filepath.FromSlash(place.StoreFolder(f.key)))
@@ -419,6 +427,7 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 		switch {
 		case err != nil:
 			failed = append(failed, err)
+			failures[storage.StoreKey(f.key)] = err
 			keptAsBefore(at, storage.StoreKey(f.key), &read)
 		case key:
 			read.keys = append(read.keys, storage.StoreKey(f.key))
@@ -427,6 +436,7 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 		}
 	}
 	read.failed = errors.Join(append(failed, goneOnDisk(at, s, made, found, &read)...)...)
+	read.closed = at.closedStores(s, made, read, failures)
 	return read
 }
 
@@ -489,6 +499,7 @@ func keptListed(at scanStart, s *Settings, failed error) scanRead {
 			keptAsBefore(at, k, &read)
 		}
 	}
+	read.closed = at.closedFor(s, read.keys, failed)
 	return read
 }
 

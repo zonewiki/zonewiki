@@ -47,7 +47,9 @@ type Store struct {
 	// and whether a message naming another store's
 	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed),
 	// why each key that can't be opened can't (unopenable: listed, its
-	// folder without a repository; scanStores), why the table refuses
+	// folder without a repository; scanStores), why each store the settings
+	// list that is none of the keys can't be told or used (closed:
+	// scanRead.closed), why the table refuses
 	// every read and write (refused: no folder taken, it refused, its stores not
 	// scanned yet, or its first scan failed), and how many times it was
 	// set or given a key made (gen: a scan begun before writes over no
@@ -63,19 +65,12 @@ type Store struct {
 		keys         []storage.StoreKey
 		namesRefused bool
 		unopenable   map[storage.StoreKey]error
+		closed       map[storage.StoreKey]error
 		refused      error
 		gen          uint64
 		marks        map[storage.StoreKey]uint64
 		found        bool
 		by           map[storage.StoreKey]*repo
-	}
-
-	// unmadeLog: the last refusal unmadePath logged, by store, and the
-	// registry's, by scope ("" or a user); its own lock (unmadeSaid).
-	unmadeLog struct {
-		sync.Mutex
-		last     map[storage.StoreKey]string
-		registry map[storage.StoreKey]string
 	}
 
 	// makes: this process makes the stores the settings list

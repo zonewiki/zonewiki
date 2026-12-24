@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -163,9 +162,8 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file in a folder's place")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	storetest.Unmade(t, wk.Store, "~/alice/home")
 	dir := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(wk.Access.PrivateFolder(access.AsUser("alice"))))
-	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
+	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(dir, []byte("raw"), 0o666); err != nil {

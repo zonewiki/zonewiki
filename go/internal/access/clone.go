@@ -8,8 +8,8 @@ import (
 	"context"
 	"io"
 	"slices"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // CloneVerdict: what the judge says of a clone (clonesStore). The zero
@@ -108,10 +108,11 @@ func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, p
 	return ans, n, err
 }
 
-// storeListed: key is one of the wiki's repositories, as the store's own
-// table has it (Repositories), not as a place's folder would make it.
-// A table refused (Repositories' error) lists none.
+// storeListed: key is one of the wiki's stores, as the store's own table
+// has it (StoreFolders), not as a place's folder would make it: a closed one
+// too, whose clone the store refuses with why, for who sees its space. A
+// table refused (StoreFolders' error) lists none.
 func (ac *Access) storeListed(key storage.StoreKey) bool {
-	repos, err := ac.Repositories()
-	return err == nil && slices.ContainsFunc(repos, func(r store.Repository) bool { return r.Key == key })
+	folders, err := ac.StoreFolders()
+	return err == nil && key != "" && slices.Contains(folders, place.StoreFolder(string(key)))
 }

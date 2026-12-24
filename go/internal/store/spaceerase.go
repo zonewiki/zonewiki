@@ -165,11 +165,19 @@ func (st *Store) eraseListWhole(key storage.StoreKey) error {
 // can't be read or lacks main's line though main has its repository: it is
 // lost, and the space's folder may be away.
 func (st *Store) listLost(key storage.StoreKey) error {
-	_, listed, err := st.RepoFirstCommit(mainStore)
-	if err != nil || listed {
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
 		return err
 	}
-	git, err := history.HasGitDir(keyDir(st.Cfg.Data, mainStore))
+	return listLacksMain(st.Cfg.Data, list, key)
+}
+
+// listLacksMain: listLost of the list read from the wiki's folder data.
+func listLacksMain(data string, list map[string]RepoMade, key storage.StoreKey) error {
+	if _, listed := list[string(mainStore)]; listed {
+		return nil
+	}
+	git, err := history.HasGitDir(keyDir(data, mainStore))
 	if err != nil || !git {
 		return err
 	}
@@ -483,6 +491,7 @@ func (st *Store) DropSpaceRepo(id string) error {
 	defer st.repos.Unlock()
 	delete(st.repos.by, key)
 	delete(st.repos.unopenable, key)
+	delete(st.repos.closed, key)
 	st.putKeysLocked(slices.DeleteFunc(slices.Clone(st.repos.keys), func(k storage.StoreKey) bool { return k == key }))
 	return nil
 }

@@ -96,14 +96,13 @@ func TestRouterGrepFailsWhereOneStoreFails(t *testing.T) {
 	}
 }
 
-// A space listed but not made yet (no repository: none of keys, Unmade
-// names its folder) holds nothing: the grep asks neither it nor Unmade,
-// as the other listings don't.
+// A space whose store isn't made yet (none of keys) holds nothing: the grep
+// asks neither it nor Absent, as the other listings don't.
 func TestRouterGrepSkipsAStoreNotMadeYet(t *testing.T) {
 	t.Parallel()
 	r, _ := routerRoots(t, nil)
 	var asked []Key
-	r = r.WithUnmade(func(key Key) (string, error) { asked = append(asked, key); return t.TempDir(), nil })
+	r = r.WithAbsent(func(key Key) error { asked = append(asked, key); return ErrNotMade })
 	for in, want := range map[string]string{"": "dev/idea dev/notes/a main/recipes/soup ~/alice/journal/x", "ops": "", "~/bob": ""} {
 		scope := storage.Whole()
 		if in != "" {
@@ -115,6 +114,6 @@ func TestRouterGrepSkipsAStoreNotMadeYet(t *testing.T) {
 		}
 	}
 	if asked != nil {
-		t.Errorf("Unmade asked of %q", asked)
+		t.Errorf("Absent asked of %q", asked)
 	}
 }

@@ -185,6 +185,10 @@ func (pg *Pages) NameUnread(user access.Asker, slug, name string) error {
 // asked of its page (NothingWritten), naming no page and no place.
 const nameUnreadWhy = "a part of the wiki couldn't be read"
 
+// errStoreNotMade: why a page can't be written though its store says that
+// none is there: the store isn't made yet (router.ErrNotMade), for the log.
+var errStoreNotMade = errors.New("the space's store isn't made yet: the log of the start or of the last change of the spaces says why")
+
 // unreadOr: refused, the refusal of a write that asks for slug, a name the
 // store didn't give a file; but NameUnread's error where user sees slug's
 // place and the store couldn't be asked, which refused would call wrong or
@@ -221,7 +225,8 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // file is msgPageNameLong. The error only to a user who sees slug's place, the file in the
 // way only to one who may write slug (one who may not is told what they'd
 // be told anyway, of nothing on the disk); nil otherwise, the store not
-// asked for who doesn't see it, and where it says no page is there. A
+// asked for who doesn't see it, and where it says no page is there, but in
+// a space whose store isn't made yet, which takes none (NameUnjudged). A
 // store that couldn't be asked is said as a write that changed nothing
 // (nameUnreadWhy), the store's error kept in it for the log.
 func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
@@ -229,6 +234,9 @@ func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 		return nil
 	}
 	_, err := pg.PageStore().Stat(context.Background(), path.Clean(slug))
+	if errors.Is(err, storage.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) && pg.NameFor(user, slug) == access.NameUnjudged {
+		return pagefiles.NothingWritten(nameUnreadWhy, errStoreNotMade)
+	}
 	switch {
 	case errors.Is(err, syscall.ENOTDIR) && pg.CanWrite(user, slug):
 		return refusal.Refuse(msgPageFileInWay, name)

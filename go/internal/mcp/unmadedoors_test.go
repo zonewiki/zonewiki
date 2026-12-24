@@ -21,9 +21,9 @@ func unmadeDoorsMadeMCP(wk *wiki.Wiki, key string) bool {
 
 // An assistant narrowed to the main space is refused write_page in a
 // listed space not made yet with the same words as in a made one, and
-// nothing is made; alice's assistant then writes the first page of that
-// space and of her listed private space, each makes its store, and the
-// answer's file: is the page's file on disk.
+// nothing is made; alice's assistant is told that nothing was done as the
+// pages can't be asked, there and in her listed private space, and nothing
+// is made.
 func TestUnmadeDoorsWritePage(t *testing.T) {
 	wk, _ := wikitest.ProbeWiki(t)
 	var said []string
@@ -41,21 +41,12 @@ func TestUnmadeDoorsWritePage(t *testing.T) {
 		t.Errorf("%s: a repository made by a refused write", probetest.Spaces.Unmade)
 	}
 	for _, f := range []string{probetest.Spaces.Unmade, probetest.Private.Unmade} {
-		slug := f + "/first"
-		text, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": slug, "content": "# First\n"}, probetest.Alice)
-		if failed {
-			t.Errorf("alice's write_page of %s: %s", slug, text)
-			continue
+		text, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": f + "/first", "content": "# First\n"}, probetest.Alice)
+		if !failed || !strings.Contains(text, "Nothing was done") || strings.Contains(text, "No page") {
+			t.Errorf("alice's write_page in %s: %q; want refused as a part that can't be asked", f, text)
 		}
-		if !unmadeDoorsMadeMCP(wk, f) {
-			t.Errorf("%s: no repository after its first page", f)
-		}
-		file := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(slug+".md"))
-		if !strings.Contains(text, "\nfile: "+file+"\n") && !strings.HasSuffix(text, "\nfile: "+file) {
-			t.Errorf("write_page of %s: %q; want file: %s", slug, text, file)
-		}
-		if b, err := os.ReadFile(file); err != nil || string(b) != "# First\n" {
-			t.Errorf("%s: %q, %v", file, b, err)
+		if unmadeDoorsMadeMCP(wk, f) {
+			t.Errorf("%s: a repository made by a refused write", f)
 		}
 	}
 }

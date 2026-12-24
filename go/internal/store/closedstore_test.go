@@ -1,0 +1,310 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/people"
+	"zonewiki/internal/router"
+	"zonewiki/internal/storage"
+)
+
+// closedReads: each way the pages and files of the store plans are asked,
+// alone and with the whole wiki, and its drafts: its error.
+func closedReads(t *testing.T, st *Store) map[string]error {
+	t.Helper()
+	ctx, pages, whole := t.Context(), st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}), storage.Whole()
+	errs := map[string]error{}
+	_, _, errs["Read"] = pages.Read(ctx, "plans/p")
+	_, errs["Stat"] = pages.Stat(ctx, "plans/p")
+	_, errs["PagePath"] = pages.PagePath(ctx, "plans/p")
+	_, errs["Taken"] = pages.Taken(ctx, "plans/p.md")
+	_, errs["Files.Open"] = pages.Files().Open(ctx, "plans/_assets/a.txt")
+	_, errs["Files.Stat"] = pages.Files().Stat(ctx, "plans/_assets/a.txt")
+	_, errs["Files.List"] = pages.Files().List(ctx, "plans/_assets")
+	_, _, errs["HistoryAt"] = pages.HistoryAt("plans/p.md")
+	_, errs["HistoryOf"] = pages.HistoryOf("plans")
+	_, errs["Draft"] = st.Draft("plans/p.md")
+	_, errs["Folders in it"] = pages.Folders(ctx, "plans")
+	errs["List in it"] = pages.List(ctx, storage.Under("plans"), func(storage.PageInfo) bool { return true })
+	errs["Names, whole"] = pages.Names(ctx, whole, func(string) bool { return true })
+	errs["List, whole"] = pages.List(ctx, whole, func(storage.PageInfo) bool { return true })
+	errs["Texts, whole"] = pages.Texts(ctx, whole, func(storage.PageInfo, string) bool { return true })
+	errs["EachHistory, whole"] = pages.EachHistory(storage.LogAsk{In: whole}, func(router.Key, storage.History) error { return nil })
+	if g, ok := pages.(storage.Grepper); ok {
+		_, errs["Grep, whole"] = g.Grep(ctx, storage.GrepAsk{Pattern: "a", In: whole})
+	}
+	return errs
+}
+
+// closedGitLog: every git run from now on noted, its folder and arguments,
+// in the file named.
+func closedGitLog(t *testing.T) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	script := fmt.Sprintf("#!/bin/sh\necho \"$PWD $GIT_DIR $*\" >>'%s'\nexec '%s' \"$@\"\n", log, real)
+	lostStoreMust(t, os.WriteFile(log, nil, 0o666), os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o777))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// A space the settings list, no key of the table, with something Zonewiki
+// didn't make at its place, or of which can't be told whether it ever had a
+// repository, is closed: every read of it and every listing of the whole
+// wiki fails with why, never as not there; every write is refused; what is
+// there stays as it was, and no git runs in it. It is a part of the wiki and
+// none of the repositories. The other stores answer. Mended, it isn't made
+// yet, and the maker makes it.
+func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
+	list := func(st *Store) string { return reposListPath(st.Cfg.Data) }
+	var was []byte
+	for name, c := range map[string]struct {
+		spoil, mend func(st *Store, dir string) error
+	}{
+		"another's repository": {
+			func(_ *Store, dir string) error {
+				_, err := MakeSpaceRepo(dir, "other", time.Now().Unix(), makeRepoRun(dir))
+				return errors.Join(err, os.WriteFile(filepath.Join(dir, "p.md"), []byte("# Theirs\n"), 0o666))
+			}, nil,
+		},
+		"a file": {func(_ *Store, dir string) error { return os.WriteFile(dir, []byte("mine\n"), 0o666) }, nil},
+		"a link": {func(_ *Store, dir string) error { return os.Symlink(t.TempDir(), dir) }, nil},
+		"the list can't be read": {
+			func(st *Store, _ string) error {
+				return errors.Join(os.Remove(list(st)), os.WriteFile(list(st), []byte("no line of it\n"), 0o666))
+			},
+			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) },
+		},
+		"the list is lost": {
+			func(st *Store, _ string) error { return os.Remove(list(st)) },
+			func(st *Store, _ string) error { return os.WriteFile(list(st), was, 0o600) },
+		},
+		"the stores' folders can't be listed": {
+			func(st *Store, _ string) error { return os.WriteFile(filepath.Join(st.Cfg.Data, "~"), nil, 0o666) },
+			func(st *Store, _ string) error { return os.Remove(filepath.Join(st.Cfg.Data, "~")) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := makerStore(t)
+			main := keyDir(st.Cfg.Data, "main")
+			lostStoreMust(t, os.RemoveAll(main))
+			if _, err := MakeSpaceRepo(main, "main", time.Now().Unix(), makeRepoRun(main)); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			if was, err = os.ReadFile(list(st)); err != nil {
+				t.Fatal(err)
+			}
+			dir := keyDir(st.Cfg.Data, "plans")
+			lostStoreMust(t, c.spoil(st, dir))
+			git := closedGitLog(t)
+			log := finishStderr(t, func() { makerTake(st) })
+			if log == "" {
+				t.Error("nothing in the log")
+			}
+			before := ""
+			if _, err := os.Lstat(dir); err == nil {
+				before = makerTree(t, dir)
+			}
+
+			why := st.closedErr("plans")
+			if why == nil || st.absentErr("plans") != why { //nolint:errorlint // the very why
+				t.Fatalf("plans closed: %v, absent: %v", why, st.absentErr("plans"))
+			}
+			for what, err := range closedReads(t, st) {
+				if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, router.ErrNotMade) {
+					t.Errorf("%s: %v, want why it is closed", what, err)
+				}
+			}
+			for _, rel := range []string{"plans/p.md", "plans/new.md"} {
+				if _, err := firstWriteLand(t, st, rel, "# Ours\n"); err == nil || errors.Is(err, storage.ErrBadName) {
+					t.Errorf("a write to %s: %v, want why it is closed", rel, err)
+				}
+			}
+			if _, err := st.storeFor(storage.Landing{Also: []string{"plans/p.md"}}); err == nil || !strings.Contains(err.Error(), why.Error()) {
+				t.Errorf("a landing's store: %v, want %v", err, why)
+			}
+			if err := st.SequenceHistoryRefused("plans"); err == nil {
+				t.Error("a sequence there isn't refused")
+			}
+			if _, err := st.CloneRefs(t.Context(), "plans", io.Discard); !errors.Is(err, ErrCloneRefused) {
+				t.Errorf("a clone: %v, want ErrCloneRefused", err)
+			}
+			folders, err := st.StoreFolders()
+			repos, err2 := st.Repositories()
+			if err != nil || err2 != nil || !slices.Contains(folders, "plans") ||
+				slices.ContainsFunc(repos, func(r Repository) bool { return r.Key == "plans" }) {
+				t.Errorf("the parts %q, %v; the repositories %v, %v; want plans a part and no repository", folders, err, repos, err2)
+			}
+			st.KeepStoresMade()
+			if name != "the list is lost" { // main's own line went with it
+				if _, _, err := st.OpenPages(storage.NameRules{}).HistoryAt("main/p.md"); err != nil {
+					t.Errorf("main's history: %v", err)
+				}
+			}
+			if ran, err := os.ReadFile(git); err != nil || strings.Contains(string(ran), dir) {
+				t.Errorf("git ran in plans (%v):\n%s", err, ran)
+			}
+			if _, err := os.Lstat(dir); err == nil && makerTree(t, dir) != before || err != nil && before != "" {
+				t.Errorf("what was there changed (%v), before:\n%s", err, before)
+			}
+
+			if c.mend == nil {
+				lostStoreMust(t, os.RemoveAll(dir))
+			} else {
+				lostStoreMust(t, c.mend(st, dir))
+			}
+			makerTake(st) // makes them, as KeepStoresMade said
+			if err := st.closedErr("plans"); err != nil || !slices.Contains(takeFolderKeys(st), "plans") {
+				t.Errorf("mended: closed %v, the stores %q", err, takeFolderKeys(st))
+			}
+			if _, err := firstWriteLand(t, st, "plans/p.md", "# Ours\n"); err != nil {
+				t.Errorf("mended, a write: %v", err)
+			}
+		})
+	}
+}
+
+// A store not made yet holds nothing, and says so: its reads are not there,
+// a page of it has no draft, and the listings of the whole wiki go on
+// without it (one home not made breaks nobody's). It is no part of the wiki.
+// A page's name in it is refused, and so is a landing's store, not as no
+// one's; nothing is made. One no space or user lists is no one's.
+func TestAStoreNotMadeYetIsEmptyAndTakesNoWrite(t *testing.T) {
+	st := makerStore(t)
+	if log := finishStderr(t, func() { makerTake(st) }); log != "" {
+		t.Errorf("a store not made yet is said in the log: %s", log)
+	}
+	for what, err := range closedReads(t, st) {
+		switch {
+		case what == "Draft" || strings.Contains(what, "whole") || strings.Contains(what, "in it"):
+			if err != nil {
+				t.Errorf("%s: %v", what, err)
+			}
+		case what == "PagePath":
+			if !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("%s: %v, want ErrNotMade", what, err)
+			}
+		case strings.HasPrefix(what, "Files.List") || what == "Taken":
+			if err != nil && !errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("%s: %v", what, err)
+			}
+		default:
+			if !errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("%s: %v, want ErrNotExist", what, err)
+			}
+		}
+	}
+	for _, key := range makerAll {
+		if _, err := st.storeFor(storage.Landing{Also: []string{string(key) + "/p.md"}}); !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrBadName) {
+			t.Errorf("a landing's store %s: %v, want ErrNotMade", key, err)
+		}
+	}
+	if folders, err := st.StoreFolders(); err != nil || !slices.Equal(folders, []string{"main"}) {
+		t.Errorf("the parts %q, %v; want main alone", folders, err)
+	}
+	for _, key := range []storage.StoreKey{"ops", "~/bob/home", "~/alice/notes"} {
+		if err := st.absentErr(key); err != nil {
+			t.Errorf("%s, on no list: %v", key, err)
+		}
+		if _, err := st.Draft(string(key) + "/p.md"); err == nil {
+			t.Errorf("Draft in %s, on no list: no error", key)
+		}
+	}
+	makerNothing(t, st)
+
+	off := takeFolderStore(t, "3\n", true, "main/.git")
+	if err := off.TakeFolder(off.Cfg); err == nil {
+		t.Fatal("format 3 taken")
+	}
+	if err := off.absentErr("plans"); err == nil || errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("under a table that refuses: %v, want its error", err)
+	}
+}
+
+// A space deleted for good or moved to a private one is no one's: its name
+// is not there, neither closed nor to be made, whatever lies at its place.
+func TestASpaceGoneIsNotClosed(t *testing.T) {
+	st := makerStore(t)
+	makerFile(t, st, "plans", "ended = erased\n")
+	lostStoreMust(t, os.WriteFile(keyDir(st.Cfg.Data, "plans"), nil, 0o666))
+	makerTake(st)
+	if why := st.absentErr("plans"); why != nil {
+		t.Errorf("plans, deleted for good: %v", why)
+	}
+}
+
+// Where the registry can't tell whether a store is listed (the spaces'
+// files not read, a user's that can't be listed), that is the error of its
+// reads, its draft and its page's path: never "not there" nor "not made".
+func TestARegistryThatCantTellIsNeverNotThere(t *testing.T) {
+	st := makerStore(t)
+	good := st.Settings()
+	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	check := func(what, slug string) {
+		t.Helper()
+		_, path := pages.PagePath(t.Context(), slug)
+		_, stat := pages.Stat(t.Context(), slug)
+		_, draft := st.Draft(slug + ".md")
+		for how, err := range map[string]error{"PagePath": path, "Stat": stat, "Draft": draft} {
+			if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, router.ErrNotMade) {
+				t.Errorf("%s: %s of %s: %v, want the registry's error", what, how, slug, err)
+			}
+		}
+	}
+	st.Current.Store(&Settings{Users: map[string]*User{"alice": {Name: "alice"}}})
+	check("the spaces' files not read", "plans/p")
+	alice := filepath.Join(st.StatePath(people.SpaceFilesDir), "~alice")
+	lostStoreMust(t, os.Chmod(alice, 0))
+	t.Cleanup(func() { _ = os.Chmod(alice, 0o777) })
+	if _, err := os.ReadDir(alice); err == nil {
+		t.Skip("a folder without permissions is read here (root with CAP_DAC_OVERRIDE)")
+	}
+	st.Current.Store(good.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), good.Spaces())))
+	check("alice's spaces' files can't be listed", "~/alice/somename/p")
+	makerNothing(t, st)
+}
+
+// unmadeWay: nil where nothing is at a store's place or on the way; an
+// error for a file, a folder or a link at the place, for a link or a file on
+// the way, for a way that can't be looked at and a wiki's folder that isn't
+// there: never fs.ErrNotExist, nothing made through a link.
+func TestTheWayOfAStoreNotMade(t *testing.T) {
+	elsewhere := t.TempDir()
+	for name, c := range map[string]struct {
+		key storage.StoreKey
+		put func(data string) error
+	}{
+		"a file at the place":   {"plans", func(data string) error { return os.WriteFile(filepath.Join(data, "plans"), nil, 0o666) }},
+		"a folder at the place": {"plans", func(data string) error { return os.Mkdir(filepath.Join(data, "plans"), 0o777) }},
+		"a link at the place":   {"plans", func(data string) error { return os.Symlink(elsewhere, filepath.Join(data, "plans")) }},
+		"a link at ~":           {"~/carol/home", func(data string) error { return os.Symlink(elsewhere, filepath.Join(data, "~")) }},
+		"a file on the way":     {"~/carol/home", func(data string) error { return os.WriteFile(filepath.Join(data, "~"), nil, 0o666) }},
+		"the folder gone":       {"plans", os.Remove},
+	} {
+		data := t.TempDir()
+		if err := unmadeWay(data, c.key); err != nil {
+			t.Errorf("%s, before: %v", name, err)
+		}
+		lostStoreMust(t, c.put(data))
+		if err := unmadeWay(data, c.key); err == nil || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v, want an error", name, err)
+		}
+	}
+	if es, err := os.ReadDir(elsewhere); err != nil || len(es) != 0 {
+		t.Errorf("through the link: %v, %v", es, err)
+	}
+}

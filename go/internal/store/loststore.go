@@ -19,7 +19,8 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// servedWay: nil where the store key may answer a call now: it can be
+// servedWay: nil where the store key may answer a call now: it isn't closed
+// (closedErr), it can be
 // opened (unopenableErr: listed, its folder without a repository), or its
 // repository is back (repoBack), the way to it may be taken (storeWay) and
 // its repository didn't go since (goneErr); asked before every call, so a
@@ -27,6 +28,9 @@ import (
 // before.
 func (st *Store) servedWay(key router.Key) error {
 	st.StoreAsks.Add(1)
+	if why := st.closedErr(key); why != nil {
+		return why
+	}
 	if why := st.unopenableErr(key); why != nil {
 		if why = st.repoBack(key, why); why != nil {
 			return why

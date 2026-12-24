@@ -338,13 +338,14 @@ func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 // (router.For, over the layout and the stores the repositories are told
 // of: no store opened, none asked); where they lie in two, refused as
 // the wiki says it (pagefiles.AcrossStores: storage.ErrAcrossStores to
-// errors.Is, nothing written); storage.ErrBadName for a rel in none.
+// errors.Is, nothing written); storage.ErrBadName for a rel in none, but
+// why where its store is closed or not made yet (absentErr).
 func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	keys, err := st.routerKeys()
 	if err != nil {
 		return "", err
 	}
-	key, err := router.New(st.StoreOf, keys, nil, storage.NameRules{}).For(l)
+	key, err := router.New(st.StoreOf, keys, nil, storage.NameRules{}).WithAbsent(st.absentErr).For(l)
 	return key, pagefiles.AcrossStores(err)
 }
 

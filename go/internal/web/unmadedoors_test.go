@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/probetest"
@@ -26,38 +28,25 @@ func unmadeDoorsDo(h http.HandlerFunc, method, user, slug string, form url.Value
 	return w
 }
 
-// A member opens the editor of the first page of her listed space and
-// of her private space, carol of a page in her home, none of their
-// stores made, and Done saves it, making the store; Done with no text
-// is no server error (check F6).
-func TestUnmadeDoorsEditorSaves(t *testing.T) {
+// A member who opens the editor of a page in her listed space, her private
+// space or her home, none of their stores made, and one who saves there, is
+// told that a part of the wiki couldn't be read; nothing is made.
+func TestUnmadeDoorsEditorIsRefused(t *testing.T) {
 	wk, _ := wikitest.ProbeWiki(t)
 	sv := web(wk)
-	for _, c := range []struct{ user, slug, text string }{
-		{"alice", probetest.Spaces.Unmade + "/first", "# First\n"},
-		{"alice", probetest.Private.Unmade + "/first", "# First\n"},
-		{"carol", probetest.Homes.Unmade + "/first", "# First\n"},
-		{"alice", probetest.Spaces.Unmade + "/empty", ""},
+	for _, c := range []struct{ user, folder string }{
+		{"alice", probetest.Spaces.Unmade}, {"alice", probetest.Private.Unmade}, {"carol", probetest.Homes.Unmade},
 	} {
-		w := unmadeDoorsDo(sv.editPage, "GET", c.user, c.slug, nil)
-		if w.Code != http.StatusOK {
-			t.Errorf("%s opens the editor of %s: %d %.300s", c.user, c.slug, w.Code, w.Body.String())
-			continue
+		w := unmadeDoorsDo(sv.editPage, "GET", c.user, c.folder+"/first", nil)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn't be read") {
+			t.Errorf("%s opens the editor in %s: %d %.300s", c.user, c.folder, w.Code, w.Body.String())
 		}
-		form := url.Values{"content": {c.text}, "file_hash": {editNewStaleForm(w.Body.String(), "file_hash")}}
-		if v := editNewStaleForm(w.Body.String(), "new"); v != "" {
-			form.Set("new", v)
+		w = unmadeDoorsDo(underPagesLock(sv, sv.savePage), "POST", c.user, c.folder+"/first", url.Values{"content": {"# First\n"}})
+		if w.Code != http.StatusInternalServerError || w.Header().Get("Location") != "" {
+			t.Errorf("%s's Done in %s: %d %.300s", c.user, c.folder, w.Code, w.Body.String())
 		}
-		w = unmadeDoorsDo(underPagesLock(sv, sv.savePage), "POST", c.user, c.slug, form)
-		if w.Code >= 500 || c.text != "" && w.Code != http.StatusFound {
-			t.Errorf("%s's Done on %s: %d %.300s", c.user, c.slug, w.Code, w.Body.String())
-			continue
-		}
-		if c.text == "" {
-			continue
-		}
-		if got, err := wk.Pages.PageText(nil, c.slug); err != nil || got != c.text {
-			t.Errorf("%s after Done: %q, %v", c.slug, got, err)
+		if _, err := os.Lstat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(c.folder))); err == nil {
+			t.Errorf("%s: made", c.folder)
 		}
 	}
 }

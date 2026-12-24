@@ -98,18 +98,16 @@ func movedAcrossSaid(t *testing.T, pg *Pages, from, to storage.StoreKey, lost, g
 	}
 }
 
-// A page that shows an upload, moved into the listed space later, whose
-// store isn't made yet: the move makes it, and copies the upload's bytes
-// all the same; no intent is left.
-func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
+// A page that shows an upload, moved into the space later, made since the
+// pages were opened: the move copies the upload's bytes; no intent is left.
+func TestMoveAcrossStoresIntoANewSpaceTakesItsUpload(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, map[string]string{"dev/shows": "# Shows\n\n![m](/spaces/dev/_assets/map.png)\n"})
 	withGroups(t, pg, nil, "alice:dev", "bob")
 	movesHistoryOn(t, pg)
-	writeSpace(t, pg, "later", "members = alice:owns\n") // listed since the stores were read: not made
-	storetest.Unmade(t, pg.Store, "later")               // the test wiki makes it at once
+	writeSpace(t, pg, "later", "members = alice:owns\n") // its store made with it
 	at := func(rel string) string { return filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)) }
 	if err := os.MkdirAll(at("dev/_assets"), 0o777); err != nil {
 		t.Fatal(err)
@@ -118,7 +116,7 @@ func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := movedAcrossRename(t, pg, "dev/shows", "later/shows"); err != nil {
-		t.Fatalf("the move into a space not made yet: %v", err)
+		t.Fatalf("the move into a new space: %v", err)
 	}
 	if b, err := os.ReadFile(at("later/shows.md")); err != nil || !strings.Contains(string(b), "/later/") {
 		t.Errorf("the page moved: %q, %v", b, err)

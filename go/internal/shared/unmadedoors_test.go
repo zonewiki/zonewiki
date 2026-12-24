@@ -52,9 +52,9 @@ func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	return sh, pr
 }
 
-// Before the first write of a listed place, its members may watch it as
-// a made one (alice her listed space and private space, carol her home);
-// bob, in none of the probe's places, and alice's connection given main
+// A listed place whose store isn't made yet can't be watched by its members
+// either (alice her listed space and private space, carol her home), as its
+// name can't be judged; bob, in none of the probe's places, and alice's connection given main
 // alone name none of the nine, made, listed or absent, the store not
 // asked of any: the listed place tells nothing a made or an absent one
 // doesn't (check F1, F2).
@@ -73,8 +73,8 @@ func TestUnmadeDoorsWatch(t *testing.T) {
 		who    access.Asker
 		folder string
 	}{{probetest.Alice, probetest.Spaces.Unmade}, {probetest.Alice, probetest.Private.Unmade}, {access.AsUser("carol"), probetest.Homes.Unmade}} {
-		if !sh.WatchesFolder(c.who, c.folder) {
-			t.Errorf("WatchesFolder(%v, %q) before its first write: want it named", c.who, c.folder)
+		if sh.WatchesFolder(c.who, c.folder) {
+			t.Errorf("WatchesFolder(%v, %q), its store not made: want none", c.who, c.folder)
 		}
 	}
 	if sh.WatchesFolder(probetest.Alice, probetest.Homes.Unmade) {

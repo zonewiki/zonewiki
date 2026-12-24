@@ -47,6 +47,11 @@ func StartUnmade(t testing.TB, st *store.Store, s *store.Settings) {
 	}
 }
 
+// ReadAgain: st's stores read again by its settings, as the next change
+// does; what couldn't be told (a link or a file at a space's place) is said
+// in the log.
+func ReadAgain(st *store.Store) { _, _ = st.StartStores(st.Settings()) }
+
 // Unmade: the stores keys of st, made with the wiki's others (StartStores),
 // not made yet again, for a test that needs a listed space without a
 // repository: their folders gone, with a user's that is left empty, and
@@ -71,7 +76,12 @@ func Unmade(t testing.TB, st *store.Store, keys ...string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if slices.ContainsFunc(holds, func(e os.DirEntry) bool { return e.Name() != ".git" && e.Name() != ".gitignore" }) {
+		git, err := history.HasGitDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		holds = slices.DeleteFunc(holds, func(e os.DirEntry) bool { return e.Name() == ".gitignore" })
+		if own := map[bool]int{false: 0, true: 1}[git]; len(holds) > own { // git's folder
 			t.Fatalf("Unmade: %s holds more than a new repository: %v", key, holds)
 		}
 		if err := os.RemoveAll(dir); err != nil {

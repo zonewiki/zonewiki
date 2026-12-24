@@ -36,9 +36,9 @@ func TestSequenceHistoryRefusedListedStoreNotMadeYet(t *testing.T) {
 }
 
 // madeOnFirstWrite fails closed: where the registry can't be read it
-// answers the error (the move refused with why), and without a table the
-// wiki's folders give (a test's, or a table refused) a store the table
-// lacks is none a first write makes.
+// answers the error (the move refused with why), and so where the table is
+// refused; without a table the wiki's folders give (a test's) a store the
+// table lacks is none a first write makes.
 func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Current.Store(st.Settings().WithSpaceBook(nil))
@@ -48,16 +48,17 @@ func TestMadeOnFirstWriteFailsClosed(t *testing.T) {
 	if err := st.SequenceHistoryRefused("~/alice/journal"); err == nil {
 		t.Error("the registry unread: the move's check answers nil")
 	}
-	for name, off := range map[string]func(*Store){
-		"a table refused": func(st *Store) { st.repos.refused = errors.New("refused") },
-		"not found":       func(st *Store) { st.repos.found = false },
-	} {
-		st := firstWriteStore(t, true)
-		st.repos.Lock()
-		off(st)
-		st.repos.Unlock()
-		if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err != nil {
-			t.Errorf("%s: %v, %v; want false, nil", name, made, err)
-		}
+	st = firstWriteStore(t, true)
+	st.repos.Lock()
+	st.repos.refused = errors.New("refused")
+	st.repos.Unlock()
+	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err == nil {
+		t.Errorf("a table refused: %v, %v; want false and its error", made, err)
+	}
+	st.repos.Lock()
+	st.repos.refused, st.repos.found = nil, false
+	st.repos.Unlock()
+	if made, err := st.madeOnFirstWrite("~/alice/journal"); made || err != nil {
+		t.Errorf("a table not found: %v, %v; want false, nil", made, err)
 	}
 }

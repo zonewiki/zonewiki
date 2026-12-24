@@ -10,9 +10,11 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"time"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -84,16 +86,20 @@ func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
 }
 
 // draft: Draft, reading a git note of rel's repository by of; none for
-// a rel in a listed store not made yet (unmadeHolds: no draft is noted
-// before its first write makes it); an error for a rel no other
-// repository keeps (whose writer can't be told, never "no writer").
+// a rel in a store not made yet (router.ErrNotMade: nothing was ever in
+// it); an error for a rel no other repository keeps, a closed store's too
+// (whose writer can't be told, never "no writer").
 func (st *Store) draft(rel string, of func(d *gitstore.DraftMap, root, rel string) ([]string, time.Time, error)) (storage.Unversioned, error) {
 	if openStore == nil {
 		r, inner, ok := st.repoAt(rel)
-		if !ok && st.unmadeHolds(rel) {
-			return storage.Unversioned{}, nil // nothing of it written yet: no draft
-		}
 		if !ok {
+			if key, _, laid := st.StoreOf(rel); laid {
+				if why := st.absentErr(key); errors.Is(why, router.ErrNotMade) {
+					return storage.Unversioned{}, nil
+				} else if why != nil {
+					return storage.Unversioned{}, fmt.Errorf("who wrote %s can't be told: %w", rel, why)
+				}
+			}
 			return storage.Unversioned{}, fmt.Errorf("who wrote %s can't be told: no repository of the wiki keeps it", rel)
 		}
 		writers, since, err := of(&r.drafts, r.dir(), inner)
@@ -169,16 +175,4 @@ func (st *Store) storeDrafts(ask storage.UnversionedAsk) (map[string]storage.Unv
 		}
 	}
 	return ds, nil
-}
-
-// unmadeHolds: rel lies in a store the table lacks that its first write
-// makes (madeOnFirstWrite), so no draft of it is noted; false where the
-// registry can't judge.
-func (st *Store) unmadeHolds(rel string) bool {
-	key, _, ok := st.StoreOf(rel)
-	if !ok {
-		return false
-	}
-	listed, err := st.madeOnFirstWrite(key)
-	return err == nil && listed
 }

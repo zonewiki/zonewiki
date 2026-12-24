@@ -113,11 +113,10 @@ func (st *Store) MakeStores() {
 
 // takeRound: the stores a round makes, noted as being made until endRound:
 // those the settings list (storesToMake) that the table lacks, but those
-// of another round, and those with something at their place or on the way
-// (unmadeWay): they are never made over, and the scan that every change
-// and start runs before has judged them and said why, so they aren't tried
-// again each time. None where the registry can't judge or the table isn't
-// the wiki's folders' or refuses. With none missing no disk is read.
+// of another round, and the closed ones, which the scan that every change
+// and start runs before has judged, saying why (repos.closed): they are
+// never made over nor tried again each time. None where the registry can't
+// judge or the table isn't the wiki's folders' or refuses. No disk is read.
 func (st *Store) takeRound() []storage.StoreKey {
 	have, ok := st.tableFound()
 	s := st.Settings()
@@ -125,11 +124,7 @@ func (st *Store) takeRound() []storage.StoreKey {
 		return nil
 	}
 	missing := slices.DeleteFunc(storesToMake(s), func(k storage.StoreKey) bool {
-		if slices.Contains(have, k) {
-			return true
-		}
-		_, inTheWay := st.unmadeWay(k)
-		return inTheWay != nil
+		return slices.Contains(have, k) || st.closedErr(k) != nil
 	})
 	st.round.Lock()
 	defer st.round.Unlock()
@@ -161,12 +156,20 @@ func (st *Store) tableFound() ([]storage.StoreKey, bool) {
 	return slices.Clone(st.repos.keys), st.repos.refused == nil && st.repos.found
 }
 
-// storesToMake: the stores the settings s list that have a folder
-// (storeToMake), in no order but the made spaces before the users': made
-// spaces, homes and private spaces, closed and archived ones too; never
-// main, which the start makes (StartFolder) or --init.
+// storesToMake: the stores the settings s list that may be made
+// (storeToMake); never main, which the start makes (StartFolder) or --init.
 func storesToMake(s *Settings) []storage.StoreKey {
-	var keys []storage.StoreKey
+	return slices.DeleteFunc(storesAwaited(s), func(k storage.StoreKey) bool {
+		ok, err := storeToMake(s, k)
+		return k == mainStore || !ok || err != nil
+	})
+}
+
+// storesAwaited: the stores that have a folder by the settings s
+// (storeAwaited), main, then the made spaces before the users': homes and
+// private spaces, closed and archived ones too.
+func storesAwaited(s *Settings) []storage.StoreKey {
+	keys := []storage.StoreKey{mainStore}
 	for _, name := range s.Spaces().Names() {
 		keys = append(keys, storage.StoreKey(name))
 	}
@@ -179,8 +182,8 @@ func storesToMake(s *Settings) []storage.StoreKey {
 		}
 	}
 	return slices.DeleteFunc(keys, func(k storage.StoreKey) bool {
-		ok, err := storeToMake(s, k)
-		return k == mainStore || !ok || err != nil
+		awaited, err := storeAwaited(s, k)
+		return !awaited && err == nil
 	})
 }
 

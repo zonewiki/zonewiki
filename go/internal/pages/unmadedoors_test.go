@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -89,9 +88,8 @@ func unmadeDoorsThere(pg *Pages, slug string) bool {
 }
 
 // unmadeDoorsUpload: alice's upload of text as name into the space f.
-func unmadeDoorsUpload(t *testing.T, pg *Pages, f, name, text string, seen shared.UploadSeen) error {
-	t.Helper()
-	return pg.StoreUpload(sharedtest.HoldPages(t, pg), probetest.Alice, access.SpacePlace(f), name,
+func unmadeDoorsUpload(ph shared.PagesHeld, pg *Pages, f, name, text string, seen shared.UploadSeen) error {
+	return pg.StoreUpload(ph, probetest.Alice, access.SpacePlace(f), name,
 		bytes.NewReader([]byte(text)), "", seen)
 }
 
@@ -115,7 +113,7 @@ func TestUnmadeDoorsUploadMakesTheStore(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(pg.Cfg.Data, filepath.FromSlash(f))); err == nil {
 		t.Errorf("%s appeared at bob's upload", f)
 	}
-	if err := unmadeDoorsUpload(t, pg, f, "a.txt", "hello\n", seen); err != nil {
+	if err := unmadeDoorsUpload(sharedtest.HoldPages(t, pg), pg, f, "a.txt", "hello\n", seen); err != nil {
 		t.Fatalf("upload into %s: %v", f, err)
 	}
 	if !unmadeDoorsMade(t, pg, f) {
@@ -128,10 +126,10 @@ func TestUnmadeDoorsUploadMakesTheStore(t *testing.T) {
 }
 
 // A file put by hand where an upload into a listed space not made yet
-// goes is never read as "not there": SeeUpload and StoreUpload refuse,
-// the file is kept as it was, and no store is made (review
-// rps-6e-dotgit 1, the medium), with history and without (where the
-// landing would keep the folder as the store, its files as they are).
+// goes is never read as "not there", before the stores are read again and
+// after: SeeUpload and StoreUpload refuse, the file is kept as it was, and no store is made (review rps-6e-dotgit 1, the medium), with
+// history and without (where the landing would keep the folder as the
+// store, its files as they are).
 func TestUnmadeDoorsUploadKeepsAHandFile(t *testing.T) {
 	for _, history := range []bool{true, false} {
 		t.Run(fmt.Sprintf("history=%v", history), func(t *testing.T) { unmadeDoorsHandFile(t, history) })
@@ -155,12 +153,15 @@ func unmadeDoorsHandFile(t *testing.T, history bool) {
 	if err := os.WriteFile(hand, []byte("by hand\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	seen, there, err := pg.SeeUpload(access.SpacePlace(f), "a.txt")
-	if _, ok := refusal.RefusalOf(err); !ok && !there {
-		t.Errorf("SeeUpload over a hand file in %s: %v, there %v; want it refused or there", f, err, there)
-	}
-	if err := unmadeDoorsUpload(t, pg, f, "a.txt", "upload\n", seen); err == nil {
-		t.Errorf("an upload over a hand file in %s landed", f)
+	ph := sharedtest.HoldPages(t, pg)
+	for _, when := range []string{"at once", "the stores read again"} {
+		if _, there, err := pg.SeeUpload(access.SpacePlace(f), "a.txt"); err == nil && !there {
+			t.Errorf("%s: SeeUpload over a hand file in %s: not there; want it refused or there", when, f)
+		}
+		if err := unmadeDoorsUpload(ph, pg, f, "a.txt", "upload\n", shared.UploadSeen{}); err == nil {
+			t.Errorf("%s: an upload over a hand file in %s landed", when, f)
+		}
+		storetest.StartUnmade(t, pg.Store, pg.Settings())
 	}
 	if b, _ := os.ReadFile(hand); string(b) != "by hand\n" {
 		t.Errorf("the hand file holds %q", b)
@@ -170,53 +171,46 @@ func unmadeDoorsHandFile(t *testing.T, history bool) {
 	}
 }
 
-// The first page of a listed space and of a private space not made yet
-// is written by its member, and makes its store; a page moved into such
-// a space lands there; carol's first visit of her home, whose store
-// isn't made, makes it (EnsurePrivateHome, check F7, T01); a move to a
-// space no list names keeps its refusal.
-func TestUnmadeDoorsFirstPages(t *testing.T) {
+// A page in a listed space, a private space or a home whose store isn't
+// made yet is refused to its member as a part that couldn't be read: a new
+// page, a page moved there (which stays where it was) and carol's first
+// visit of her home; nothing is made. A move to a space no list names keeps
+// its own refusal.
+func TestUnmadeDoorsTakeNoPage(t *testing.T) {
 	pg, _ := unmadeDoorsPages(t)
 	ph := sharedtest.HoldPages(t, pg)
-	for _, slug := range []string{probetest.Private.Unmade + "/first"} {
-		if err := pg.CreatePageOp(ph, probetest.Alice, slug, "# First\n", ""); err != nil {
-			t.Errorf("CreatePageOp(%s): %v", slug, err)
+	refused := func(what string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), nameUnreadWhy) {
+			t.Errorf("%s: %v, want %q", what, err, nameUnreadWhy)
 		}
 	}
-	if !unmadeDoorsMade(t, pg, probetest.Private.Unmade) {
-		t.Errorf("%s: no repository after its first page", probetest.Private.Unmade)
-	}
+	refused("a new page", pg.CreatePageOp(ph, probetest.Alice, probetest.Private.Unmade+"/first", "# First\n", ""))
 	to := probetest.Spaces.Unmade + "/p"
-	if _, _, err := pg.RenamePageOp(ph, probetest.Alice, "main/sub/p", to, "", yesTo(pg, probetest.Alice, "main/sub/p", to)); err != nil {
-		t.Errorf("move into %s: %v", to, err)
+	_, _, err := pg.RenamePageOp(ph, probetest.Alice, "main/sub/p", to, "", yesTo(pg, probetest.Alice, "main/sub/p", to))
+	refused("a move", err)
+	if !unmadeDoorsThere(pg, "main/sub/p") {
+		t.Error("the page went from its place")
 	}
-	if !unmadeDoorsThere(pg, to) || unmadeDoorsThere(pg, "main/sub/p") {
-		t.Errorf("after the move: %s there %v, main/sub/p there %v", to, unmadeDoorsThere(pg, to), unmadeDoorsThere(pg, "main/sub/p"))
+	_, err = pg.EnsurePrivateHome(ph, access.AsUser("carol"), "")
+	refused("carol's first visit of her home", err)
+	for _, key := range []string{probetest.Private.Unmade, probetest.Spaces.Unmade, probetest.Homes.Unmade} {
+		if unmadeDoorsMade(t, pg, key) {
+			t.Errorf("%s: a repository made", key)
+		}
 	}
-	slug, err := pg.EnsurePrivateHome(ph, access.AsUser("carol"), "")
-	if err != nil || slug != probetest.Homes.Unmade+"/index" || !unmadeDoorsThere(pg, slug) {
-		t.Errorf("carol's first visit of her home: %q, %v, there %v", slug, err, unmadeDoorsThere(pg, slug))
-	}
-	if _, _, err := pg.CheckRename(probetest.Alice, to, probetest.Spaces.Absent+"/p", ""); err == nil {
-		t.Errorf("a move into %s, on no list, not refused", probetest.Spaces.Absent)
+	if _, _, err := pg.CheckRename(probetest.Alice, "main/sub/p", probetest.Spaces.Absent+"/p", ""); err == nil || strings.Contains(err.Error(), nameUnreadWhy) {
+		t.Errorf("a move into %s, on no list: %v, want its own refusal", probetest.Spaces.Absent, err)
 	}
 }
 
-// Before the first write of a listed store not made yet, a page there
-// has no draft and no other author, never an error (check F6, T02): the
-// editor's open asks it of a new page.
+// A page in a listed store not made yet has no draft, never an error
+// (check F6, T02).
 func TestUnmadeDoorsNoDraftYet(t *testing.T) {
 	pg, _ := unmadeDoorsPages(t)
 	for _, slug := range []string{probetest.Spaces.Unmade + "/x", probetest.Homes.Unmade + "/index"} {
 		if d, err := pg.Draft(slug + ".md"); err != nil || len(d.Writers) != 0 {
 			t.Errorf("Draft(%s): %+v, %v; want none", slug, d, err)
-		}
-		path := pg.PagePathKey(slug)
-		if path == "" {
-			t.Fatalf("%s has no name", slug)
-		}
-		if a := pg.OtherAuthor(path, "alice"); a != "" {
-			t.Errorf("OtherAuthor(%s) = %q", slug, a)
 		}
 	}
 	if _, err := pg.Draft(probetest.Spaces.Absent + "/x.md"); err == nil || errors.Is(err, storage.ErrNotExist) && !strings.Contains(err.Error(), "can't be told") {

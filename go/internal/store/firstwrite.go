@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -151,81 +152,45 @@ func (st *Store) acrossKeepsHistory(sl storage.Landing) error {
 }
 
 // madeOnFirstWrite: the store key, which the table lacks, is one a
-// landing's first write in it makes (storesMadeFor): the table the
-// wiki's folders give, and the registry lists it. An error where the
-// registry can't judge.
+// landing's first write in it makes (storesMadeFor), not made yet
+// (absentErr); its error for one closed or that can't be told.
 func (st *Store) madeOnFirstWrite(key storage.StoreKey) (bool, error) {
-	if _, ok := st.tableFound(); !ok {
-		return false, nil
+	err := st.absentErr(key)
+	if errors.Is(err, router.ErrNotMade) {
+		return true, nil
 	}
-	s := st.Settings()
-	if err := registryError(s); err != nil {
-		return false, err
-	}
-	return storeListed(s, storeFolderOf(key, true))
+	return false, err
 }
 
-// unmadePath: the folder of the store key, which the table lacks, where
-// its first write makes it (madeOnFirstWrite) and nothing is at its place
-// yet: the wiki's folder resolved, then each part of the store's folder
-// below it judged by an lstat (unmadeWay). The pages' router's PagePath
-// gives a page's file there (router.Unmade), so the name of the first
-// page of a space or a home passes the gate before anything is made; it
-// makes nothing, and takes repos's lock only inside madeOnFirstWrite.
-// storage.ErrNotExist where the registry doesn't list it or the table
-// isn't the folders'; an error, never the folder, where the registry
-// can't judge or something is on the way or at the place (unmadeSaid
-// logs it).
-func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
-	listed, err := st.madeOnFirstWrite(key)
-	switch {
-	case err != nil:
-		scope := storeFolderOf(key, true).user
-		if registryError(st.Settings()) != nil {
-			scope = ""
-		}
-		st.unmadeSaid(key, err, &scope)
-		return "", err
-	case !listed:
-		st.unmadeSaid(key, nil, nil)
-		return "", fmt.Errorf("the store %q isn't listed: %w", key, storage.ErrNotExist)
-	}
-	root, err := st.unmadeWay(key)
-	st.unmadeSaid(key, err, nil)
-	return root, err
-}
-
-// unmadeWay: the folder of the store key below the wiki's folder (its
-// links resolved, as a made git store's root is: gitstore.Open), each
-// part of the way judged by an lstat (gitstore.WayTo): the folder where
-// a part isn't there; an error where a part is a link or a file (a file's wraps
-// syscall.ENOTDIR, a link's doesn't, as storeWay's), the last part is
-// there already (a folder Zonewiki didn't make, or a make a stop cut off,
-// which the start's scan finishes), or a part can't be looked at.
-func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
-	data, err := filepath.Abs(st.dataDir())
+// unmadeWay: nil where a store may be made at the key's folder below the
+// wiki's folder data (its links resolved), each part of the way judged by
+// an lstat (gitstore.WayTo); an error where a part is a link or a file (a
+// file's wraps syscall.ENOTDIR, a link's doesn't, as storeWay's), the last
+// part is there already (a folder Zonewiki didn't make), or a part can't be
+// looked at: never read as nothing there.
+func unmadeWay(data string, key storage.StoreKey) error {
+	data, err := filepath.Abs(data)
 	if err == nil {
 		data, err = filepath.EvalSymlinks(data)
 	}
 	if err != nil {
-		// %v, not %w: a folder gone is no "nothing there" (unmadeRead).
-		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
+		// %v, not %w: a folder gone is no "nothing there".
+		return fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
-	folder := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
 	there, blocked, link, err := gitstore.WayTo(data, place.StoreFolder(string(key)))
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
+		return fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
 	case link:
-		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link: move it away", key, blocked)
+		return fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link: move it away", key, blocked)
 	case blocked != "":
-		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a file: move it away: %w",
+		return fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a file: move it away: %w",
 			key, blocked, syscall.ENOTDIR)
 	case there:
-		return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
-			"again where its making was cut off", key, folder)
+		return fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
+			"again where its making was cut off", key, keyDir(data, key))
 	}
-	return folder, nil
+	return nil
 }
 
 // storeWay: nil where the way to the store key's folder below the wiki's
@@ -254,40 +219,6 @@ func (st *Store) storeWay(key storage.StoreKey) error {
 		return fmt.Errorf("%s is a file, no folder: %w", blocked, syscall.ENOTDIR)
 	}
 	return nil
-}
-
-// unmadeSaid: err, why unmadePath refused the store key, logged where it
-// differs from the last one logged in its slot (once per cause, not per
-// request). A registry's error comes before the listing, so for any key
-// a request names: its slot is its scope, not the key, "" where the
-// spaces' files can't judge any store, the user where only theirs can't
-// be listed (registryError, storeListed), so the slots stay as few as
-// the users. A way's or a place's error, which only listed keys reach,
-// is kept by key (registry nil). A nil forgets the key's slot and the
-// scopes the registry has just answered for, "" and the key's user, so
-// the same cause after a fix is logged anew.
-func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry *string) {
-	said := &st.unmadeLog
-	said.Lock()
-	defer said.Unlock()
-	if err == nil {
-		delete(said.last, key)
-		delete(said.registry, "")
-		delete(said.registry, storage.StoreKey(storeFolderOf(key, true).user))
-		return
-	}
-	slots, slot := &said.last, key
-	if registry != nil {
-		slots, slot = &said.registry, storage.StoreKey(*registry)
-	}
-	if (*slots)[slot] == err.Error() {
-		return
-	}
-	if *slots == nil {
-		*slots = map[storage.StoreKey]string{}
-	}
-	(*slots)[slot] = err.Error()
-	oplog.Logf("a page's name in the store %q not made yet is refused: %v", key, err)
 }
 
 // storesMissing: the stores the rels of sl lie in that the table lacks,
@@ -348,7 +279,8 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 
 // makeStore: the store key made and into the table, under its repository's
 // making lock (one make of a key at a time; another's done meanwhile is
-// kept): where something is at its place or on the way (unmadeWay), or the
+// kept): a closed one is looked at again first and refused where it still
+// is; where something is at its place or on the way (unmadeWay), or the
 // list of the repositories Zonewiki made has it already, nothing is made
 // and the stores are scanned again, which judges it (judgedAgain); else,
 // where it may be made (mayMake), its repository made in a temp folder
@@ -357,6 +289,12 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()
 	defer r.making.Unlock()
+	if st.closedErr(key) != nil { // mended since, maybe
+		_, _ = st.scanStores() // its failure closes the key again
+		if why := st.closedErr(key); why != nil {
+			return why
+		}
+	}
 	if keys, err := st.storeKeys(); err != nil || slices.Contains(keys, key) {
 		return err
 	}
@@ -364,7 +302,7 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 	if err != nil {
 		return err
 	}
-	if _, inTheWay := st.unmadeWay(key); listed || inTheWay != nil {
+	if inTheWay := unmadeWay(st.dataDir(), key); listed || inTheWay != nil {
 		return st.judgedAgain(key, inTheWay)
 	}
 	if err := st.mayMake(key); err != nil {
@@ -384,17 +322,14 @@ func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 // judgedAgain: the stores scanned again for the key, which isn't in the
 // table and has something at its place or on the way (inTheWay), or a line
 // on the list: nil where the scan took it as a key, one that can't be
-// opened too; else why it is none (foreignRepoErr: a repository Zonewiki
-// didn't make). Nothing there is renamed over or changed.
+// opened too; else why it is none (closedErr: a repository Zonewiki didn't
+// make). Nothing there is renamed over or changed.
 func (st *Store) judgedAgain(key storage.StoreKey, inTheWay error) error {
-	noOnes, err := st.scanStores()
-	switch keys, _ := st.tableFound(); {
-	case slices.Contains(keys, key):
+	_, err := st.scanStores()
+	if keys, _ := st.tableFound(); slices.Contains(keys, key) {
 		return nil
-	case slices.Contains(noOnes, string(key)):
-		return foreignRepoErr(string(key), keyDir(st.dataDir(), key))
 	}
-	return cmp.Or(errors.Join(err, inTheWay), st.toMake(key),
+	return cmp.Or(st.closedErr(key), errors.Join(err, inTheWay), st.toMake(key),
 		fmt.Errorf("the store %q is on the list of the repositories made and none of the wiki's: it isn't made anew", key))
 }
 
@@ -609,5 +544,6 @@ func (st *Store) keyMade(key storage.StoreKey) error {
 		slices.Sort(keys)
 	}
 	st.putKeysLocked(keys)
+	delete(st.repos.closed, key)
 	return nil
 }

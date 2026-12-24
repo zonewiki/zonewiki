@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -81,7 +80,7 @@ func Fixed(keys ...Key) Stores {
 // changes must have no store that does (an io.Closer), as such a one is
 // closed by Close alone. A rel in no store (layout's false, or a key not
 // listed) is not there to a read, a bad name to a write, and nothing to a
-// listing. It is storage.Pages, Taken, PagePath, Files and Size; never a
+// listing, but where the wiki says otherwise (Absent). It is storage.Pages, Taken, PagePath, Files and Size; never a
 // storage.History: a history is one store's (HistoryOf, HistoryAt).
 type Router struct {
 	layout Layout
@@ -89,9 +88,9 @@ type Router struct {
 	open   Opener
 	rules  storage.NameRules
 
-	// unmade: the folder of a store the wiki lists that isn't made yet
-	// (WithUnmade); nil: such a key is no one's, as any not listed.
-	unmade Unmade
+	// absent: why a store that isn't listed isn't simply not there
+	// (WithAbsent); nil: any such key is no one's.
+	absent Absent
 	// way: the way to a store's folder judged before every call handed
 	// to it (WithWay); nil: no way to judge (a test's stores).
 	way Way
@@ -114,6 +113,11 @@ type frozenList struct {
 	stores []Listed
 	err    error
 }
+
+// ErrNotMade: why a store that isn't listed is no one's all the same
+// (Absent): the wiki has its space, and nothing was ever in it. A read
+// there is "not there", a write refused with it.
+var ErrNotMade = errors.New("the store isn't made yet")
 
 // ErrClosed: a call to a router after its Close: it opens no store
 // again, and every call that would ask one fails with this.
@@ -198,17 +202,16 @@ func New(layout Layout, stores Stores, open Opener, rules storage.NameRules) *Ro
 	return &Router{layout: layout, stores: stores, open: open, rules: rules, opened: map[Key]Entry{}}
 }
 
-// Unmade: the folder the store key would have, which isn't listed: one
-// the settings list that its first write makes, nothing at its place yet;
-// an error where it is no such store (storage.ErrNotExist: not listed)
-// or that can't be told. It makes nothing.
-type Unmade func(key Key) (root string, err error)
+// Absent: why the store key, which isn't listed, isn't simply not there:
+// ErrNotMade where the wiki has its space and nothing was ever in it, any
+// other error where that can't be told; nil where it is no one's. It makes
+// nothing.
+type Absent func(key Key) error
 
-// WithUnmade: r, its PagePath answering for a store not made yet by
-// unmade's folder (the pages' router alone: a name there is the first
-// write's to make); set before r is handed out.
-func (r *Router) WithUnmade(unmade Unmade) *Router {
-	r.unmade = unmade
+// WithAbsent: r, asking absent of each store named that isn't listed; set
+// before r is handed out.
+func (r *Router) WithAbsent(absent Absent) *Router {
+	r.absent = absent
 	return r
 }
 
@@ -473,16 +476,19 @@ func (r *Router) keyOf(ls []Listed, rel string) (Listed, bool) {
 }
 
 // storeOf: the store rel is kept in, with the wiki's names; false where
-// rel is no one's; an error where its store can't be opened, or where
-// its store isn't made and its place can't be told empty (unmadeRead).
-// The list is read again once that is told, whatever it was: a store made
-// meanwhile answers itself.
+// rel is no one's or its store not made yet (ErrNotMade: nothing was ever
+// there); an error where its store can't be opened, or whether it is there
+// can't be told (absentErr). The list is read again once that is told,
+// whatever it was: a store made meanwhile answers itself.
 func (r *Router) storeOf(ctx context.Context, rel string) (storage.Store, bool, error) {
 	l, ok, err := r.keyNow(rel)
 	if err == nil && !ok {
-		unmade := r.unmadeRead(ctx, rel)
+		why := r.absentErr(ctx, rel)
 		if l, ok, err = r.keyNow(rel); err == nil && !ok {
-			return nil, false, unmade
+			if errors.Is(why, ErrNotMade) {
+				why = nil
+			}
+			return nil, false, why
 		}
 	}
 	if err != nil {
@@ -584,7 +590,8 @@ func (r *Router) Version(text string) (storage.VersionAt, storage.History, bool)
 // For: the one store every rel of l lies in (its Writes' Rel and From,
 // its Expects', its Also); storage.ErrAcrossStores where they lie in two,
 // naming both and a rel of each; storage.ErrBadName for a rel in no
-// store, or a landing that names none. It writes nothing.
+// store, or a landing that names none; Absent's why for a store that isn't
+// simply not there. It writes nothing.
 func (r *Router) For(l storage.Landing) (Key, error) {
 	var rels []string
 	for _, w := range l.Writes {
@@ -611,7 +618,7 @@ func (r *Router) For(l storage.Landing) (Key, error) {
 		k := l.Key
 		switch {
 		case !ok:
-			return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, storage.ErrBadName)
+			return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, cmp.Or(r.absentErr(context.Background(), rel), storage.ErrBadName))
 		case keyRel == "":
 			key, keyRel = k, rel
 		case k != key:
@@ -648,19 +655,19 @@ func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error
 }
 
 // PagePath: the file of the page slug in its store (the store's own
-// PagePath, of slug's name there), or in a store not made yet
-// (unmadePath); storage.ErrNotExist where slug is no one's,
+// PagePath, of slug's name there); storage.ErrNotExist where slug is no
+// one's, absentErr's why where its store isn't made yet or can't be told,
 // storage.ErrNoFile where its store keeps no page as a file.
 func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
-	key, inner, ok := r.layout(slug)
+	_, inner, ok := r.layout(slug)
 	if !ok {
 		return "", storage.ErrNotExist
 	}
 	l, ok, err := r.keyNow(slug)
 	if err == nil && !ok {
-		p, unmade := r.unmadePath(ctx, key, inner)
+		why := cmp.Or(r.absentErr(ctx, slug), storage.ErrNotExist)
 		if l, ok, err = r.keyNow(slug); err == nil && !ok { // read again, as storeOf's
-			return p, unmade
+			return "", why
 		}
 	}
 	if err != nil {
@@ -679,54 +686,21 @@ func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
 	return p.PagePath(ctx, inner)
 }
 
-// unmadePath: the file of the page inner in the store key, which isn't
-// listed, where unmade names its folder: there or not, as a made git
-// store's PagePath gives it (the name rules below key pass inner, as its
-// judge asks). storage.ErrNotExist without unmade and for a name the
-// rules refuse; ErrClosed after Close (its list is of that moment, so it
-// mustn't say "not made" for a store made since); unmade's error. unmade
-// is asked without r.mu.
-func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string, error) {
-	if r.unmade == nil {
-		return "", storage.ErrNotExist
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if r.isClosed() {
-		return "", ErrClosed
-	}
-	if !r.rules.Below(folderOf(key)).PageOK(inner) {
-		return "", fmt.Errorf("%q: %w", inner, storage.ErrNotExist)
-	}
-	root, err := r.unmade(key)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(root, filepath.FromSlash(inner)+".md"), nil
-}
-
-// unmadeRead: why a read of rel, in no store listed, isn't "nothing
-// there" (nil where it is): where the layout names its store and unmade
-// is set, unmade's error but its storage.ErrNotExist (no list names
-// the store): something at the store's place, or a registry that can't
-// judge, so a write resting on the read (an upload's) never writes over
-// a file put there by hand once the first write makes the store;
-// ErrClosed after Close; ctx's error. unmade is asked without r.mu.
-func (r *Router) unmadeRead(ctx context.Context, rel string) error {
+// absentErr: absent's why for the store of rel, which isn't listed; nil
+// without absent and for a rel of no store; ctx's error; ErrClosed after Close, whose
+// list is of that moment and mustn't say "not there" of a store made since.
+// absent is asked without r.mu.
+func (r *Router) absentErr(ctx context.Context, rel string) error {
 	key, _, ok := r.layout(rel)
 	switch {
-	case !ok || r.unmade == nil:
+	case !ok || r.absent == nil:
 		return nil
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case r.isClosed():
 		return ErrClosed
 	}
-	if _, err := r.unmade(key); err != nil && !errors.Is(err, storage.ErrNotExist) {
-		return err
-	}
-	return nil
+	return r.absent(key)
 }
 
 // isClosed: Close was called (read under r.mu).

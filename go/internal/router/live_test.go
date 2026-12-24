@@ -275,24 +275,24 @@ func TestRouterWalkGoesOnWhenAStoreIsAdded(t *testing.T) {
 	}
 }
 
-// A store made while its place is judged (Unmade) answers a read and a
-// page's path itself, whatever Unmade said.
-func TestRouterStoreMadeWhileUnmadeIsAsked(t *testing.T) {
+// A store made while Absent is asked of it answers a read and a page's path
+// itself, whatever Absent said.
+func TestRouterStoreMadeWhileAbsentIsAsked(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for what, said := range map[string]error{"its folder": nil, "not listed": storage.ErrNotExist, "something there": errors.New("something is there")} {
+	for what, said := range map[string]error{"no one's": nil, "not made": ErrNotMade, "something there": errors.New("something is there")} {
 		made := func() *Router {
 			l := liveOf("main")
-			return liveRouter(l, func(Key) {}, nil).WithUnmade(func(key Key) (string, error) {
+			return liveRouter(l, func(Key) {}, nil).WithAbsent(func(key Key) error {
 				l.add(key)
-				return "unmade", said
+				return said
 			})
 		}
 		if text, _, err := made().Read(ctx, "ops/p"); err != nil || text != "ops" {
-			t.Errorf("Read, Unmade saying %s: %q, %v; want the made store's", what, text, err)
+			t.Errorf("Read, Absent saying %s: %q, %v; want the made store's", what, text, err)
 		}
 		if p, err := made().PagePath(ctx, "ops/p"); err != nil || filepath.ToSlash(p) != "made/p" {
-			t.Errorf("PagePath, Unmade saying %s: %q, %v; want the made store's", what, p, err)
+			t.Errorf("PagePath, Absent saying %s: %q, %v; want the made store's", what, p, err)
 		}
 	}
 }

@@ -96,14 +96,14 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 // kept (StoreOf) and which stores there are (listedStores, asked in
 // every call: the router outlives each change of the table), as the
 // repositories are told it (repoAt: one source), each opened by
-// openKept, a page's name in a listed store not made yet given by
-// unmadePath, a store that can't be opened and the way to its folder
-// judged on every call (servedWay), a store's own .gitignore holding nothing of its space
+// openKept, why a store that isn't listed isn't simply not there told by
+// absentNow, a store that can't be opened or is closed and the way to its
+// folder judged on every call (servedWay), a store's own .gitignore holding nothing of its space
 // (place.StoreKeeps). A store's Land refuses
 // (no git handed in): a write lands through the store's Land, which
 // hands it the options of now (lander).
 func (st *Store) newRouter(rules storage.NameRules) *router.Router {
-	return router.New(st.StoreOf, st.listedStores, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.servedWay).
+	return router.New(st.StoreOf, st.listedStores, st.openKept, rules).WithAbsent(st.absentNow).WithWay(st.servedWay).
 		WithKeeps(func(rel string) bool { return place.StoreKeeps(rel) })
 }
 

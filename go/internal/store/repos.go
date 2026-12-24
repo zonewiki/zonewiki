@@ -153,7 +153,7 @@ func (st *Store) setStores(keys []storage.StoreKey, namesRefused, found bool, re
 	st.repos.Lock()
 	defer st.repos.Unlock()
 	st.repos.namesRefused = namesRefused
-	st.repos.unopenable, st.repos.refused, st.repos.found = nil, refused, found
+	st.repos.unopenable, st.repos.closed, st.repos.refused, st.repos.found = nil, nil, refused, found
 	st.putKeysLocked(slices.Clone(keys))
 }
 
@@ -317,8 +317,9 @@ func (st *Store) storeKeysLocked() ([]storage.StoreKey, error) {
 
 // listedStores: the wiki's stores as they are now, as the pages' router
 // asks them in each of its calls (router.Stores): storeKeys, each with
-// its mark, read together; the table's error where it refuses, which
-// then fails the call, never none read as "no page there".
+// its mark, and the closed ones, whose every call servedWay refuses, with
+// the mark 0, which no key has, after them: read together. The table's error
+// where it refuses, which then fails the call, never none read as "no page there".
 func (st *Store) listedStores() ([]router.Listed, error) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
@@ -330,7 +331,28 @@ func (st *Store) listedStores() ([]router.Listed, error) {
 	for i, k := range keys {
 		ls[i] = router.Listed{Key: k, Mark: st.repos.marks[k]}
 	}
+	for _, k := range slices.Sorted(maps.Keys(st.repos.closed)) {
+		ls = append(ls, router.Listed{Key: k})
+	}
 	return ls, nil
+}
+
+// StoreFolders: the folders of the wiki's stores, slash-separated, the
+// closed ones too (listedStores): the parts the wiki is listed by, where
+// one that can't be read is said to be so. Not for git: Repositories. An
+// error where the table refuses, never none.
+func (st *Store) StoreFolders() ([]string, error) {
+	ls, err := st.listedStores()
+	if err != nil {
+		return nil, err
+	}
+	folders := make([]string, len(ls))
+	for i, l := range ls {
+		if l.Key != "" {
+			folders[i] = place.StoreFolder(string(l.Key))
+		}
+	}
+	return folders, nil
 }
 
 // routerKeys: the wiki's stores now (storeKeys), fixed, for a router

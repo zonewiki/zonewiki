@@ -1173,7 +1173,9 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // the same. Each is one place's folder, which PlaceIn(part) says: whoever
 // is told of a part is judged by it (Sees), and nobody sees one that is no
 // one's now (a private space closed, or whose file can't be read). On git
-// they are the stores' folders (Repositories, those made); in a store that
+// they are the stores' folders (StoreFolders: those made, and the closed
+// ones, whose listing fails; one not made yet holds nothing and is no
+// part); in a store that
 // keeps the wiki whole (SQLite), whose folders can't be asked past a
 // damaged row, the settings' (settingsParts). What lies in no part is no
 // one's (a folder of no space's file, of no user). The error where they
@@ -1185,11 +1187,7 @@ func (ac *Access) EveryPart() ([]string, error) {
 	if ac.KeptWhole() {
 		return settingsParts(ac.Settings())
 	}
-	repos, err := ac.Repositories()
-	var out []string
-	for _, r := range repos {
-		out = append(out, r.Folder)
-	}
+	out, err := ac.StoreFolders()
 	slices.Sort(out)
 	return out, err
 }
