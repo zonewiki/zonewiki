@@ -22,7 +22,7 @@ import (
 // the web, the tools, main, search, news or spaces from calling it. The
 // names of package search that hand out docs of every place, or keep them,
 // are doors as well, for all but search itself. Beside these, every method
-// of Shared, Pages, Tasks or Content named Land… or …Locked is a door too
+// of Shared, Pages, Tasks, Content or Search named Land… or …Locked is a door too
 // (TestNoContentDoorIsNamedAboveIt). A name in "Type.Member" form, found
 // in whichever of the five packages declares it.
 var contentDoors = map[string]string{
@@ -36,7 +36,13 @@ var contentDoors = map[string]string{
 	"Tasks.MendTaskFiles":    skipsTheAccessQuestion, "Tasks.NoteTaskCommit": skipsTheAccessQuestion,
 	"Tasks.SetUpTasks": skipsTheAccessQuestion, "Tasks.EndTasksMark": skipsTheAccessQuestion,
 	"Shared.UploadOf": skipsTheAccessQuestion,
-	"Req.Lists":       acrossTheSplit, "Req.Open": acrossTheSplit, "Req.Recent": acrossTheSplit,
+	"Shared.FileBody": skipsTheAccessQuestion, "Shared.KeepPendingPages": skipsTheAccessQuestion,
+	"Shared.WatchesMoved": skipsTheAccessQuestion, "Shared.WatchPath": skipsTheAccessQuestion,
+	"Content.CommitIdleDraft": skipsTheAccessQuestion, "Content.IdleDrafts": skipsTheAccessQuestion,
+	"Pages.LeftDraftsDir": skipsTheAccessQuestion, "Pages.MakeHomeOp": skipsTheAccessQuestion,
+	"Tasks.CommitLeftTaskFiles": skipsTheAccessQuestion, "Tasks.SeedMineTabs": skipsTheAccessQuestion,
+	"Tasks.SeenPath": skipsTheAccessQuestion,
+	"Req.Lists":      acrossTheSplit, "Req.Open": acrossTheSplit, "Req.Recent": acrossTheSplit,
 	"Req.Pinned": acrossTheSplit, "Req.Stamp": acrossTheSplit,
 	"ErrNoUpload": acrossTheSplit, "FileLand": acrossTheSplit, "FileLand.At": acrossTheSplit,
 	"FileLand.Body": acrossTheSplit, "FileLand.From": acrossTheSplit, "FileLand.FromAt": acrossTheSplit,
@@ -113,7 +119,9 @@ var contentDoors = map[string]string{
 	"Tasks.PlanListRename": usedByTestsAlone, "Tasks.SaveArchiveDocs": usedByTestsAlone, "Tasks.SeenDir": usedByTestsAlone,
 	"Tasks.TaskFolderElsewhere": usedByTestsAlone, "Tasks.TaskRecs": usedByTestsAlone, "Tasks.TaskRecs.Done": usedByTestsAlone,
 	"Tasks.TaskRecs.Files": usedByTestsAlone, "Tasks.TaskRecs.Mu": usedByTestsAlone, "Tasks.TasksCheckedPath": usedByTestsAlone,
-	"Tasks.TasksEveryReaderSees": usedByTestsAlone,
+	"Tasks.TasksEveryReaderSees": usedByTestsAlone, "Tasks.ParseDay": usedByTestsAlone,
+	"Search.DocVisible": usedByTestsAlone, "Search.HiddenDoc": usedByTestsAlone, "Search.PlaceOfDoc": usedByTestsAlone,
+	"Search.ResultTarget": usedByTestsAlone, "Search.PageReads": usedByTestsAlone, "Shared.SignedInCopies": usedByTestsAlone,
 
 	"DocIndex.Count": docsOfEveryPlace, "DocIndex.Doc": docsOfEveryPlace, "DocIndex.Ix": docsOfEveryPlace,
 	"DocIndex.Own": docsOfEveryPlace, "DocIndex.Search": docsOfEveryPlace, "DocSet.Base": docsOfEveryPlace,
@@ -129,14 +137,14 @@ var contentDoors = map[string]string{
 	"Search.SemanticText": docsOfEveryPlace, "Search.TaskDocs": docsOfEveryPlace, "Search.TaskDocs.Docs": docsOfEveryPlace,
 	"Search.TaskDocs.Done": docsOfEveryPlace, "Search.TaskDocs.Mu": docsOfEveryPlace, "Search.TaskSearchDocs": docsOfEveryPlace,
 	"SearchDoc.HasPhrase": docsOfEveryPlace, "SearchDoc.TaskText": docsOfEveryPlace, "SearchDoc.Tk": docsOfEveryPlace,
-	"SearchDoc.Tokens": docsOfEveryPlace,
+	"SearchDoc.Tokens": docsOfEveryPlace, "PerPage": docsOfEveryPlace, "Search.SemanticForTest": docsOfEveryPlace,
 }
 
 // Why a name is one of contentDoors.
 const (
 	skipsTheAccessQuestion = "lands, reads or writes without asking the access layer: its caller has asked (content, the wiki)"
 	acrossTheSplit         = "exported (X1) only so that shared, pages, tasks and content reach each other; the access question is their caller's"
-	usedByTestsAlone       = "exported for tests: it skips the access question or a write's checks, holds what others may not see, or may"
+	usedByTestsAlone       = "exported for tests: it skips the access question or a write's checks, holds what others may not see, or may; or no file outside its package uses it"
 	docsOfEveryPlace       = "search's docs of every place, or an index over them, before the reader's are picked: ask Search for a reader's (Retrieve, SearchIndex, TaskDocsFor)"
 )
 
@@ -147,13 +155,17 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // TestNoContentDoorIsNamedAboveIt: no file go build takes in
 // contentDoorFolders (main, the web, the tools, search, news, spaces) names
 // a door of shared, pages, tasks, content or (but in search) search: a
-// name of contentDoors, or a method of Shared, Pages, Tasks or Content
+// name of contentDoors, or a method of Shared, Pages, Tasks, Content or Search
 // named Land… or …Locked (but WithPagesLocked, which takes the page writes' lock itself, as the doors do). A use is matched by the
 // object it names, so search's sr.LandFiles, promoted through its
 // Content's Shared, counts as wk.Shared.LandFiles does.
 // The wiki (go/internal/wiki) may: it is where the access question is
-// asked. What it doesn't see: an exported name that skips the question
-// and that nobody put on contentDoors (the reviewer's), tests (the wiki's, mcp's, news' tests use
+// asked. A method or field of those structs that no file outside its package uses
+// (tests don't count, a file of the build with the tag sqlitestore does) is
+// on contentDoors too, so one exported for a test alone is no way past.
+// What it doesn't see: another exported name that skips the question
+// and that nobody put on contentDoors (a type or a function, a method or field
+// used outside its package at once: the reviewer's), tests (the wiki's, mcp's, news' tests use
 // some for their setup), a call by reflection or through an interface.
 func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 	s := readTypedSource(t)
@@ -185,6 +197,12 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("contentDoors lists %s, which none of shared, pages, tasks, content and search declares (exported): take it out, or name what it is now.", name)
+		}
+	}
+	for _, name := range contentMembersUnused(t, s, readTaggedSource(t)) {
+		if contentDoors[name] == "" {
+			t.Errorf("%s is exported, and no file outside its package uses it (a test's use doesn't count): unexport it, or, "+
+				"where another package's tests need it, put it on contentDoors (usedByTestsAlone).", name)
 		}
 	}
 	found, read := map[string][]string{}, map[string]bool{}
@@ -222,6 +240,38 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 			"without the access question, or one exported only for them, which only content and the wiki may call. "+
 			"Call the wiki's or content's operation that asks the access layer instead.", name, strings.Join(found[name], ", "))
 	}
+}
+
+// contentMembersUnused: the exported methods and fields of contentStructOwners'
+// structs that no product file outside their package uses, in any of
+// builds, sorted, in contentDoors' form. Fails where a struct has none: the
+// guard would pass whatever it exports.
+func contentMembersUnused(t *testing.T, builds ...*source) []string {
+	t.Helper()
+	unused, used, owners := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, s := range builds {
+		members := map[types.Object]string{}
+		for _, pkg := range []*types.Package{s.shared, s.pages, s.tasks, s.content, s.search} {
+			for obj, name := range contentExportObjects(pkg) {
+				owner, _, isMember := strings.Cut(name, ".")
+				if isMember && contentStructOwners[owner] {
+					members[obj], unused[name], owners[owner] = name, true, true
+				}
+			}
+		}
+		for id, obj := range s.info.Uses {
+			if name, ok := members[obj]; ok && obj.Pkg().Path() != "zonewiki/"+path.Dir(filepath.ToSlash(s.fset.Position(id.Pos()).Filename)) {
+				used[name] = true
+			}
+		}
+	}
+	for _, owner := range []string{"Shared", "Pages", "Tasks", "Content", "Search"} {
+		if !owners[owner] {
+			t.Fatalf("no exported method or field of %s was found (contentStructOwners): the guard would pass whatever it exports", owner)
+		}
+	}
+	maps.DeleteFunc(unused, func(name string, _ bool) bool { return used[name] })
+	return slices.Sorted(maps.Keys(unused))
 }
 
 // contentDoorsNamedToday: the doors named above the wiki today, by
@@ -293,9 +343,10 @@ func contentFields(typ types.Type, owner string, out map[types.Object]string) {
 	}
 }
 
-// contentStructOwners: the four structs whose Land… and …Locked methods
-// are doors (TestNoContentDoorIsNamedAboveIt).
-var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks": true, "Content": true}
+// contentStructOwners: the structs whose Land… and …Locked methods are
+// doors, and whose methods and fields are used outside their package or on
+// contentDoors (TestNoContentDoorIsNamedAboveIt).
+var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks": true, "Content": true, "Search": true}
 
 // contentForDoors: the names declared at package content's top that the
 // doors (web, mcp, main, wikitest, and every package not below content but

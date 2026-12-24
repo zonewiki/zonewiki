@@ -2103,6 +2103,7 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 // package" below is the six (held).
 type source struct {
 	t      *testing.T
+	im     *internalImporter // its packages, by their paths
 	fset   *token.FileSet
 	files  map[string]*ast.File
 	info   *types.Info

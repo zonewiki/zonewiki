@@ -85,6 +85,7 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, *internalImporter)
 	if len(tags) > 0 {
 		im.std = driverExports{importer.ForCompiler(s.fset, "source", nil), importer.ForCompiler(s.fset, "gc", driverExport)}
 	}
+	s.im = im
 	files := im.parse(".")
 	conf := types.Config{Importer: im, Error: im.failed}
 	s.pkg, _ = conf.Check("main", s.fset, files, s.info)

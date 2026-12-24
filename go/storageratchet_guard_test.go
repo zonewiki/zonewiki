@@ -22,16 +22,34 @@ import (
 // (storageReadsPagefiles), and every function of a package below that
 // reads, itself or through others of the packages below (storageReadsBelow,
 // found in their source), so a read moved one package down is still one.
+// The files only the build with the tag sqlitestore takes are held too.
 // Not seen: the tests; a second read in a file or function already listed; a read
 // below reached through an interface of its own or a function held in a
 // variable (the call names no function that reads); x/sys/unix (the
 // store's SameMount alone imports it, for statx, which reads no file).
 func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
-	s := readTypedSource(t)
+	own, tagged := readTypedSource(t), readTaggedSource(t)
+	used := map[string]bool{}
+	storageReadsHeld(t, own, nil, used)
+	storageReadsHeld(t, tagged, slices.Collect(maps.Keys(own.files)), used)
+	for where, why := range storageReadsIn {
+		if !used[where] {
+			t.Errorf("%s: on storageReadsIn, and reads nothing past the store now: take it out", where)
+		}
+		if strings.TrimSpace(why) == "" {
+			t.Errorf("%s: on storageReadsIn without a reason", where)
+		}
+	}
+}
+
+// storageReadsHeld fails for each read above the store in s's files (but
+// those of but) that storageReadsIn doesn't list, and marks in used where
+// it found one.
+func storageReadsHeld(t *testing.T, s *source, but []string, used map[string]bool) {
+	t.Helper()
 	reads := storageReadNames(t, s)
 	storageReadsBelow(s, reads)
-	used := map[string]bool{}
-	for where, at := range s.outside(nil, func(n ast.Node) bool {
+	for where, at := range s.outside(but, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
 			if fn, isFunc := s.info.Uses[id].(*types.Func); isFunc && fn.Name() == "ModTime" && fn.Signature().Recv() != nil {
 				return true
@@ -46,14 +64,6 @@ func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
 		if storageReadAbove(where) && !whole && !function {
 			t.Errorf("%s: the wiki's folder read past the store (an open, a listing, a stat, a link, a walk, a Glob, an FS, a file served, a template parsed, a ModTime, pagefiles' disk half, a function below that reads), with neither the file nor the function on storageReadsIn (%s).\n"+
 				"Ask the store (storage.Pages: Read, Stat, Names, List, Texts, Folders), which keeps \"not there\" apart from \"failed\" and holds the name rules.", where, strings.Join(at, ", "))
-		}
-	}
-	for where, why := range storageReadsIn {
-		if !used[where] {
-			t.Errorf("%s: on storageReadsIn, and reads nothing past the store now: take it out", where)
-		}
-		if strings.TrimSpace(why) == "" {
-			t.Errorf("%s: on storageReadsIn without a reason", where)
 		}
 	}
 }
@@ -79,7 +89,7 @@ func storageReads(s *source, reads map[*types.Func]bool, n ast.Node) bool {
 		if fn, ok := sel.Obj().(*types.Func); ok && reads[fn.Origin()] {
 			return false // its name is counted (the Ident)
 		}
-		return storageIsFS(sel.Recv())
+		return storageIsFS(s, sel.Recv())
 	}
 	return false
 }
@@ -90,8 +100,8 @@ var storageReadsThroughFS = []string{"Open", "ReadFile", "ReadDir", "Stat", "Lst
 
 // storageIsFS: a value of typ is an fs.FS (typ or its pointer has Open of
 // fs.FS's signature), and not embed.FS.
-func storageIsFS(typ types.Type) bool {
-	fsys, _ := typedSource.im.pkgs["io/fs"].Scope().Lookup("FS").Type().Underlying().(*types.Interface)
+func storageIsFS(s *source, typ types.Type) bool {
+	fsys, _ := s.im.pkgs["io/fs"].Scope().Lookup("FS").Type().Underlying().(*types.Interface)
 	if p, ok := typ.(*types.Pointer); ok {
 		typ = p.Elem()
 	}
@@ -188,6 +198,7 @@ var storageReadsStd = map[string][]string{
 	"os": {"ReadFile", "Open", "OpenFile", "OpenInRoot", "OpenRoot", "ReadDir", "Stat", "Lstat", "Readlink", "DirFS", "CopyFS",
 		"File.ReadDir", "File.Readdir", "File.Readdirnames",
 		"Root.Open", "Root.OpenFile", "Root.OpenRoot", "Root.ReadFile", "Root.Readlink", "Root.Stat", "Root.Lstat", "Root.FS"},
+	"io/ioutil":     {"ReadFile", "ReadDir"},
 	"path/filepath": {"WalkDir", "Walk", "Glob", "EvalSymlinks"},
 	"io/fs": {"WalkDir", "ReadFile", "ReadDir", "Stat", "Lstat", "ReadLink", "Glob",
 		"FS.Open", "ReadFileFS.ReadFile", "ReadDirFS.ReadDir", "StatFS.Stat", "GlobFS.Glob", "ReadLinkFS.ReadLink", "ReadLinkFS.Lstat",
@@ -215,38 +226,15 @@ func storageReadNames(t *testing.T, s *source) map[*types.Func]bool {
 		}
 	}
 	for path, names := range storageReadsStd {
-		pkg := storageStdPackage(path)
-		if pkg == nil {
-			t.Fatalf("no package %s in the typed source: the guard would pass whatever the source says", path)
+		pkg, err := s.im.std.Import(path) // the one the source's own files are checked against, whether or not one imports it today
+		if err != nil {
+			t.Fatalf("no package %s: the guard would pass whatever the source says: %v", path, err)
 		}
 		add(pkg, names...)
 	}
 	add(s.pagefiles, storageReadsPagefiles...)
 	add(s.store, "ChangeTime") // a file's facts read for its time, as ModTime
 	return reads
-}
-
-// storageStdPackage: the package path as the typed source has it, imported
-// by one of its packages or by a package they import; nil where none does.
-func storageStdPackage(path string) *types.Package {
-	seen := map[*types.Package]bool{}
-	var find func(ps []*types.Package) *types.Package
-	find = func(ps []*types.Package) *types.Package {
-		for _, p := range ps {
-			if p == nil || seen[p] {
-				continue
-			}
-			seen[p] = true
-			if p.Path() == path {
-				return p
-			}
-			if found := find(p.Imports()); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	return find(slices.Collect(maps.Values(typedSource.im.pkgs)))
 }
 
 // storageReadFunc: pkg's function name, or the method "Type.Method" of
@@ -286,7 +274,7 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 
 // storageReadsIn: where the disk is read above the store, each with why no
 // store is to answer it: a file ("file.go") whose reads are all of one
-// kind, or, in a file that handles pages or tasks too, the function that
+// kind and that handles no page, task or list, or else the function that
 // reads ("file.go function"), so that a page read beside it still fails.
 var storageReadsIn = map[string]string{
 	// Package main's commands, by file: none is a door of the wiki served.
@@ -294,9 +282,10 @@ var storageReadsIn = map[string]string{
 	"formatstill.go": readByFormat, "formatswitch.go": readByFormat, "renamepairs.go": readByFormat,
 	"adopt.go": readByAdopt, "adoptreport.go": readByAdopt, "adoptstage.go": readByAdopt, "adoptswitch.go": readByAdopt,
 	"transfer.go": zoneTransfer, "transfercut.go": zoneTransfer, "transfermove.go": zoneTransfer, "transferstate.go": zoneTransfer,
-	"commands.go": "the user, space and config commands: the settings file, the folder taken and refused as the start does",
-	"eval.go":     "the eval command: its questions, floors and query log, and the sample wiki it copies for itself",
-	"main.go":     "the licenses built into the binary",
+	"commands.go":                 "the user, space and config commands: the settings file, the folder taken and refused as the start does",
+	"eval.go":                     "the eval command: its questions, floors and query log, and the sample wiki it copies for itself",
+	"main.go":                     "the licenses built into the binary",
+	"sqlitestore.go sqliteOpener": storeOpened,
 
 	"internal/access/access.go storeOrSpace":             spacesNoStoreLists,
 	"internal/access/accessstruct.go commitTasks":        landsThroughStore,
@@ -315,14 +304,17 @@ var storageReadsIn = map[string]string{
 	"internal/access/spacelists.go listNameOwners":       spacesNoStoreLists,
 	"internal/access/spacelists.go spaceMoving":          zoneSequences,
 	"internal/access/spacelists.go unlistedFiles":        spacesNoStoreLists,
-	"internal/access/unsaved.go":                         zoneOwnFile,
+	"internal/access/unsaved.go LoadUnsaved":             zoneOwnFile,
+	"internal/access/unsaved.go WriteUnsaved":            zoneOwnFile,
 
 	"internal/content/contentstruct.go NewIn": storeOpened,
 	"internal/content/namehistory.go":         zoneOwnFile,
 
 	"internal/mcp/mcp.go Tools.HandleMCP": usageCounted,
 
-	"internal/news/digest.go":                   zoneOwnFile,
+	"internal/news/digest.go WriteWake":         zoneOwnFile,
+	"internal/news/digest.go loadDigests":       zoneOwnFile,
+	"internal/news/digest.go sendDigests":       "the digests told, in .zone, and " + mailSent,
 	"internal/news/mentions.go pageMentionMail": mailSent,
 	"internal/news/notify.go TellAssigned":      mailSent,
 	"internal/news/notify.go taskMail":          mailSent,
@@ -342,11 +334,15 @@ var storageReadsIn = map[string]string{
 	"internal/pages/spacedrop.go":                    zoneOwnFile,
 	"internal/pages/takennote.go":                    zoneOwnFile,
 
-	"internal/search/retrieval.go LogQuery":       zoneLocal,
-	"internal/search/searchindex.go":              zoneLocal,
-	"internal/search/semantic.go SemanticForTest": zoneLocal,
-	"internal/search/semantic.go SemanticFromEnv": zoneLocal,
-	"internal/search/spacedrop.go":                zoneOwnFile,
+	"internal/search/retrieval.go LogQuery":                zoneLocal,
+	"internal/search/searchindex.go DocSet.Load":           zoneLocal,
+	"internal/search/searchindex.go DocSet.build":          zoneLocal,
+	"internal/search/searchindex.go IndexCache.startFiles": zoneLocal,
+	"internal/search/searchindex.go groupIndexDirs":        zoneLocal,
+	"internal/search/searchindex.go throughLink":           zoneLocal,
+	"internal/search/semantic.go SemanticForTest":          zoneLocal,
+	"internal/search/semantic.go SemanticFromEnv":          zoneLocal,
+	"internal/search/spacedrop.go":                         zoneOwnFile,
 
 	"internal/shared/files.go":                       builtIntoZonewiki,
 	"internal/shared/manual.go":                      builtIntoZonewiki,
@@ -360,7 +356,9 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/links.go":                         zoneOwnFile,
 	"internal/spaces/naming.go":                        "the format file's word whether the wiki is named, and the settings file under its lock",
 	"internal/spaces/settingsedit.go":                  "the settings file: store's, through its lock handle",
-	"internal/spaces/signup.go":                        "the removed users' names in .zone, and " + mailSent,
+	"internal/spaces/signup.go MailSignup":             mailSent,
+	"internal/spaces/signup.go NoteRemoved":            "the removed users' names in .zone, under their lock",
+	"internal/spaces/signup.go removedUsers":           "the removed users' names in .zone",
 	"internal/spaces/spaceadopt.go":                    "adopt's journal, .zone's lists, and a .git in a folder --existing-folder is to take, no store's yet",
 	"internal/spaces/spaceask.go":                      mailSent,
 	"internal/spaces/spaceclosing.go":                  zoneOwnFile,
@@ -382,23 +380,34 @@ var storageReadsIn = map[string]string{
 	"internal/tasks/tasksetup.go taskDirs":             "which task folders the git store has; not asked where one store keeps the wiki whole (KeptWhole)",
 	"internal/tasks/tasksetup.go tasksUnchecked":       zoneOwnFile,
 
-	"internal/web/email.go":                          "the addresses waiting to be confirmed in .zone, and " + mailSent,
-	"internal/web/help.go":                           builtIntoZonewiki,
-	"internal/web/importsweb.go":                     importWaiting,
-	"internal/web/security.go Server.setSessionHash": usageCounted,
-	"internal/web/server.go Listen":                  "the socket's file, whether one is left there",
-	"internal/web/server.go Server.checks":           usageCounted,
-	"internal/web/server.go Server.countRequests":    usageCounted,
-	"internal/web/server.go Server.exitWhenIdle":     usageCounted,
-	"internal/web/signout.go":                        zoneOwnFile,
-	"internal/web/static.go":                         builtIntoZonewiki,
-	"internal/web/usageweb.go":                       usageCounted,
-	"internal/web/views.go":                          builtIntoZonewiki,
+	"internal/web/email.go":                            "the addresses waiting to be confirmed in .zone, and " + mailSent,
+	"internal/web/help.go":                             builtIntoZonewiki,
+	"internal/web/importsweb.go Server.importApply":    importWaiting,
+	"internal/web/importsweb.go Server.importUpload":   importWaiting,
+	"internal/web/importsweb.go Server.readImportForm": importWaiting,
+	"internal/web/security.go Server.setSessionHash":   usageCounted,
+	"internal/web/server.go Listen":                    "the socket's file, whether one is left there",
+	"internal/web/server.go Server.checks":             usageCounted,
+	"internal/web/server.go Server.countRequests":      usageCounted,
+	"internal/web/server.go Server.exitWhenIdle":       usageCounted,
+	"internal/web/signout.go":                          zoneOwnFile,
+	"internal/web/static.go":                           builtIntoZonewiki,
+	"internal/web/usageweb.go":                         usageCounted,
+	"internal/web/views.go partials":                   builtIntoZonewiki,
+	"internal/web/views.go views":                      builtIntoZonewiki,
 
-	"internal/wiki/gettingstarted.go": builtIntoZonewiki,
-	"internal/wiki/imports.go":        importWaiting,
-	"internal/wiki/startup.go":        "the start: the folder taken and locked, its format, the stores and what a stop left open, all the store's to say",
-	"internal/wiki/wiki.go NewWikiIn": storeOpened,
+	"internal/wiki/gettingstarted.go examplePages": builtIntoZonewiki,
+	"internal/wiki/imports.go":                     importWaiting,
+	"internal/wiki/startup.go MakeReady":           startOfStore,
+	"internal/wiki/startup.go OpenFolder":          startOfStore,
+	"internal/wiki/startup.go StartFromSettings":   startOfStore,
+	"internal/wiki/startup.go adoptCutOffLine":     "what a stopped adopt left (Store.AdoptSwitchKey)",
+	"internal/wiki/startup.go cutOffMove":          "whether a stopped move of the spaces left its journal in .zone",
+	"internal/wiki/startup.go finishSequences":     zoneSequences,
+	"internal/wiki/startup.go folderError":         startOfStore,
+	"internal/wiki/startup.go lockFolder":          startOfStore,
+	"internal/wiki/startup.go startKind":           startOfStore,
+	"internal/wiki/wiki.go NewWikiIn":              storeOpened,
 }
 
 // Why a file is on storageReadsIn, beside zonefiles_guard_test.go's.
@@ -408,6 +417,7 @@ const (
 	spacesNoStoreLists = "the spaces' folders and lists no store lists, which the stores' \"nothing there\" would call free or show"
 	zoneSequences      = "the open changes across spaces (.zone/sequences, the store's)"
 	landsThroughStore  = "a landing: the store writes it"
+	startOfStore       = "the start: the settings file, the folder taken and locked, its format and kind, all the store's to say"
 	storeOpened        = "the store of a folder opened (store.NewIn)"
 	usageCounted       = "the use counted in .zone/usage by the store"
 	mailSent           = "a mail spooled in .zone/outbox by the store"
