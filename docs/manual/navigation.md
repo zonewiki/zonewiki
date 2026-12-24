@@ -13,9 +13,10 @@ On a computer, the sidebar at the left of every page has:
 - **Notes**, and **Private**, your private pages;
 - **Spaces**: **Wiki** (or your wiki's title) and the spaces you're in;
 - **Tasks**: **My tasks**, with how many are due, and the list you had open last; on the Tasks page, all your lists;
-- at its foot your initial and your name, which open [the user menu](#the-user-menu), and Zonewiki's version.
+- at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
 A globe beside the logo says that the wiki can be reached from other computers.
+Zonewiki's version is at the bottom right of the page, in a window wide enough for it.
 
 Click a line to go there; the one you're in is shaded.
 Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and again to open it.
