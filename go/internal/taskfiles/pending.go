@@ -62,6 +62,12 @@ func (s *Store) registryLands(rel string) (before, after *string) {
 	return s.pending.regs[rel].lands()
 }
 
+// takesLists: the pending registry at rel takes lists away (lands).
+func (s *Store) takesLists(rel string) bool {
+	_, after := s.registryLands(rel)
+	return after != nil
+}
+
 // pendingText: the text of rel's pending registry, if there is one.
 func (s *Store) pendingText(rel string) (text string, n int64, ok bool) {
 	s.pending.Lock()

@@ -178,3 +178,50 @@ func partSwap(cn *Tasks, a, b string) error {
 	}
 	return cn.TaskFiles.WriteBothLocked(alice, active, closed, "Swap")
 }
+
+// A delete refused as the file its tasks go to changed, once another part
+// of its change had landed: the list stays among the lists with its tasks,
+// also after the next start, and the answer doesn't say to try again, as
+// that is refused while the change is open.
+func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
+	const partly = "The list isn't deleted yet: "
+	target := func(cn *Tasks) error {
+		path := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
+		return os.WriteFile(path, []byte(fileText(t, path)+"\n"), 0o644)
+	}
+	full := func(*Tasks) error { return errPartFull }
+	for _, c := range []struct {
+		name, hit string
+		do        func(cn *Tasks) error
+		said      string
+		finished  bool // by the start
+	}{
+		{"the file its tasks go to changed", "garden/_tasks/lists/beds/tasks.json", target, partly, false},
+		{"the file its tasks go to failed", "garden/_tasks/lists/beds/tasks.json", full, partly, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cn, ids, err := partDelete(t, "board", "garden/beds", c.hit, c.do)
+			if err == nil || !strings.HasPrefix(err.Error(), c.said) {
+				t.Errorf("answered %v, want %q", err, c.said)
+			}
+			partListed(t, cn, "answered", "board")
+			if err := partDeleteAgain(cn, "board", "garden/beds"); err == nil {
+				t.Error("deleted again before the start")
+			}
+			if err := cn.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if !c.finished {
+				partListed(t, cn, "after the start", "board")
+				return
+			}
+			partListed(t, cn, "after the start")
+			if x := openByID(cn, "alice")[ids["Sow"]]; x == nil || x.List != "beds" {
+				t.Errorf("after the start Sow is %+v, want it on beds", x)
+			}
+			if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
+				t.Error("after the start the list is there still")
+			}
+		})
+	}
+}

@@ -733,7 +733,7 @@ func sameTasks(raw []byte, text string) bool {
 // store is never left there uncommitted; a registry still pending was
 // not written, and is made by no refused write (written). A landing across stores made in
 // part (madeInPart) answers saved where every gain is in place, else
-// ErrChanged or errListStays (madeInPartAnswer).
+// ErrChanged, errListStays or errListPartly (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -839,14 +839,18 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // start, or a file holds both copies of a task (it gained and loses),
 // and which a write keeps isn't the move's to say. A part refused as
 // changed (storage.ErrChanged: left, never landed again) has its
-// registries landed alone, as landOrAlso; a part pending, for the start,
+// registries landed alone, as landOrAlso, but none that takes a list away
+// (takesLists): its tasks may be on it still; the delete is errListPartly
+// then, while its sequence is open, as trying again is refused. A part pending, for the start,
 // keeps them in the intent, landed with its task files there (a registry
 // landed alone now would fail that part's Expect: the loss left). Where
 // one is pending still, whatever its error, the lists aren't as they were
 // to be, so it isn't saved either: a whole move is then errListStays (a
 // list to be deleted is still there, its tasks gone from it).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
-	if left := s.pendingPaths(regs); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
+	taking := slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
+	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
+	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, tl.in, left)
 	}
 	whole := s.movedWhole(tl, d)
@@ -862,6 +866,9 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 		return string(d.Version), nil
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+	if len(taking) > 0 && s.sequenceLeft(tl, err) {
+		return "", errListPartly
+	}
 	return "", ErrChanged
 }
 
