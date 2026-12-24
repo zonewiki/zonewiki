@@ -737,9 +737,11 @@ case "${1:-up}" in
        if [ -n "$QUICK_GUARDS" ]; then
          echo "==> go test . (the guards alone)" >&2
          # No names is a failed run, never one of every test or none.
+         # -count=1: the guards read files outside the module go/ (AGENTS.md,
+         # docs/), whose changes the test cache does not see.
          (names=$(scripts/guardnames.sh) && cd go &&
            f=$(gofmt -l ./*_guard_test.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test -run "$names" .) || note "go test . (the guards)"
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -count=1 -run "$names" .) || note "go test . (the guards)"
        fi
        if [ -n "$QUICK_PYTEST" ]; then
          { '"$API_TESTS"'

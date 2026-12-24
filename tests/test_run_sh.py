@@ -481,7 +481,9 @@ def test_test_vets_and_runs_the_sqlite_tests(sandbox):
             "./internal/content ./internal/mcp ./internal/wiki ./internal/web && ") in run
 
 
-GUARDS_RUN = "go test -run ^(TestHeld)$ ."  # quick's, over _noguards_stubs' one guard
+# quick's, over _noguards_stubs' one guard; never from the cache (-count=1),
+# which knows no change of a file outside go/ (AGENTS.md, docs/).
+GUARDS_RUN = "go test -count=1 -run ^(TestHeld)$ ."
 GUARDS_LEFT_OUT = "In CI the guards are left out"
 
 
