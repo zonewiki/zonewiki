@@ -315,6 +315,16 @@ def test_task_list_on_an_embeds_line_changes_that_embed(page, wiki):
                                " keep=1 new=food]]\n\nOutro")
 
 
+def test_task_list_reads_a_param_written_twice_or_in_capitals(page, wiki):
+    # As the page's list does: a key's case doesn't count, and of two of one
+    # key the last value holds, in the first one's place.
+    editor = _edit(page, wiki, "[[tasks: TAG=a group=none tag=b]]", 5)
+    _click(page, "tasklist")
+    dialog, field = _list_dialog(page)
+    expect(field("tag")).to_have_value("b")
+    expect(field("where")).to_have_text("[[tasks: tag=b group=none]]")
+
+
 def test_task_list_on_a_lists_embed_changes_what_is_the_pages(page, wiki):
     # An embed of a list: the dialog has the tab, the grouping and the filter.
     # What the line says of the list's own settings (from before they were
