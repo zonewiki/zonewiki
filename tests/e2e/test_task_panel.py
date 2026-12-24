@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, still, wait_until
-from editor_driver import task_comment, task_notes
+from editor_driver import composed_key, task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
 from test_task_inbox import drop_upload, held_route, start_upload
@@ -737,6 +737,32 @@ def test_esc_keeps_a_comment_typed(page, tasks, comment):
     p.locator("#task-edit-comment-cancel").click()      # the field's Cancel still drops it
     expect(field.locator).to_be_hidden()
     saved(page)
+
+
+def test_the_keys_that_end_a_composition_are_not_the_panels(page, tasks):
+    """The Escape that drops one leaves the focus in the title and the
+    comment's field open; the Enter that ends one makes no tag."""
+    pick(page, "Two")
+    p, field = panel(page), task_comment(page)
+    title, tags = p.locator("#task-edit-title"), p.locator("#task-edit-tags")
+    title.click()
+    composed_key(title, "Escape")
+    expect(title).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(title).not_to_be_focused()
+    p.get_by_role("button", name="Write a comment…").click()
+    expect(field.locator).to_be_focused()
+    composed_key(field.locator, "Escape")
+    expect(field.locator).to_be_visible()
+    expect(field.locator).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(field.locator).to_be_hidden()
+    tags.fill("garden")
+    composed_key(tags, "Enter")
+    expect(tags).to_have_value("garden")
+    page.keyboard.press("Enter")
+    expect(tags).to_have_value("")
+    expect(p.locator(".tag-chip-label")).to_have_text(["#garden"])
 
 
 @pytest.mark.parametrize("field", ["title", "description"])

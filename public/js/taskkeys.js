@@ -4,7 +4,7 @@
 // What it uses of the app comes in app (its state in app.st).
 
 import { dateOffset, showNotice } from './taskutil.js';
-import { dialogOver, keyPrefix } from './util.js';
+import { composing, dialogOver, keyPrefix } from './util.js';
 
 export function initTaskKeys(app) {
 const { st } = app;
@@ -68,7 +68,7 @@ document.addEventListener('keydown', async e => {
   // gives them back to the list, what is typed staying (not the Esc that
   // closed a suggestion list).
   if (focus?.closest('.task-panel')) {
-    if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) { e.preventDefault(); focus.blur(); }
+    if (e.key === 'Escape' && !e.defaultPrevented && !composing(e)) { e.preventDefault(); focus.blur(); }
     return;
   }
 

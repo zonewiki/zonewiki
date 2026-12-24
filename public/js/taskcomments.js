@@ -5,7 +5,7 @@ import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
-import { sendJson } from './util.js';
+import { composing, sendJson } from './util.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
@@ -372,7 +372,7 @@ async function sendComment(taskId, opening, text) {
 // After the surface's own keys (registered when it was made): the
 // completion's Esc comes first.
 commentSurface.element.addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.isComposing) return;   // the completion's key
+  if (e.defaultPrevented || composing(e)) return;   // the completion's key
   // Esc puts the field away, not the modal. In the panel a text typed stays,
   // and Esc is the panel's (js/taskkeys.js).
   if (e.key === 'Escape') {

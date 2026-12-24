@@ -18,6 +18,12 @@ export function whileUsed(fn, ms) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 }
 
+// A key that is an input method's (its Enter ends the composition, its Escape
+// drops it), not the field's. 229: Safari sends the Enter that ends one after
+// it, told by the keyCode alone.
+/** @param {KeyboardEvent} e */
+export const composing = e => e.isComposing || e.keyCode === 229;
+
 export function closeOnBackdropClick(dialog) {
   // A press that began in it and ends on the backdrop is a click on the dialog
   // too, as the nearest element around both.

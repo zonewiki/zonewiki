@@ -13,6 +13,7 @@
 import { goTrim } from './blocks.js';
 import { putHtml } from '../html.js';
 import { ICONS } from '../icons.js';
+import { composing } from '../util.js';
 
 const ITEM_RE = /^\s*-\s+(.*?)\s*$/;
 const VALUE_RE = /(?:\[[^\]]*\]|\([^)]*\)|[^,])+/g;
@@ -206,9 +207,6 @@ function el(tag, attrs = {}, ...kids) {
   e.append(...kids);
   return e;
 }
-
-// A key that is an input method's (its Enter ends the composition).
-const composing = e => e.isComposing || e.keyCode === 229;
 
 // The form for src, into box: write(next) puts the frontmatter's new text
 // (one undoable edit), editable() says if the editor may be changed now.

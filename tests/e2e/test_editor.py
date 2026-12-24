@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, list_page, still, wait_until
-from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
+from editor_driver import END, VisualField, composed_key, markdown_field, page_editor, task_notes
 from tests import layout, settings
 
 
@@ -1008,10 +1008,21 @@ def test_completion_leaves_a_compositions_keys_alone(page, wiki):
     cdp.send("Input.insertText", {"text": "[[ideas"})
     expect(items).to_have_count(1)
     # Safari's Enter that ends one comes after it, told by its keyCode alone.
-    editor.locator.dispatch_event("keydown", {"key": "Enter", "keyCode": 229, "bubbles": True, "cancelable": True})
+    composed_key(editor.locator, "Enter")
     editor.expect_text("x\n[[ideas")
     page.keyboard.press("Enter")
     editor.expect_text("x\n[[ideas]]")
+
+
+def test_the_enter_that_ends_a_composition_continues_no_list(page, wiki):
+    page.goto("/edit/main/lists")
+    editor = page_editor(page)
+    page.keyboard.press("Control+End")
+    page.keyboard.type("- one")
+    composed_key(editor.locator, "Enter")
+    editor.expect_text("# Lists\n\n- one")
+    page.keyboard.press("Enter")
+    editor.expect_text("# Lists\n\n- one\n- ")
 
 
 # Where the caret's line is in the window: a mirror of the field's text up

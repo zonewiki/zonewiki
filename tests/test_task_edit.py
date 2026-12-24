@@ -318,7 +318,8 @@ def test_a_task_is_seen_as_its_form_reads_it(tmp_path):
     core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     source = (PUBLIC / "js" / "taskfields.js").read_text(encoding="utf-8")
     fields = tmp_path / "taskfields.mjs"
-    fields.write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
+    (tmp_path / "util.mjs").write_text("export const composing = () => false;\n", encoding="utf-8")
+    fields.write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("./util.js", "./util.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
                       encoding="utf-8")
     script = (FIELDS + f"const {{ initTaskFields }} = await import({json.dumps(fields.as_uri())});"
               f"const {{ default: TasksCore }} = await import({json.dumps(core.as_uri())});" + """

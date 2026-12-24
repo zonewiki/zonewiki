@@ -24,7 +24,8 @@ TABLE = REPO / "go" / "internal" / "place" / "testdata" / "links.json"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 
 # What the files copied here take of util.js, which reaches the DOM on import.
-UTIL = "export const showToast = null; export const sendJson = (path, body) => fetch(path, { body: JSON.stringify(body) });\n"
+UTIL = ("export const showToast = null; export const composing = () => false;"
+        " export const sendJson = (path, body) => fetch(path, { body: JSON.stringify(body) });\n")
 
 
 @functools.cache
@@ -169,7 +170,7 @@ def _completion() -> Path:
     work = _module().parent
     js = REPO / "public" / "js"
     src = (js / "completion.js").read_text(encoding="utf-8")
-    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs").replace("./taskutil.js", "./taskutil.mjs")
+    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs").replace("./taskutil.js", "./taskutil.mjs").replace("./util.js", "./util.mjs")
     (work / "completion.mjs").write_text(src, encoding="utf-8")
     (work / "actions.mjs").write_text("export const sharingOn = () => false;\n", encoding="utf-8")
     (work / "taskutil.mjs").write_text(TASKUTIL, encoding="utf-8")

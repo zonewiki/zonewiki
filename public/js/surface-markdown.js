@@ -5,6 +5,7 @@ import { toggleCheckboxText } from './mdtext.js';
 import { changedLineRuns, lineStarts, offsetMap, placesDown } from './linediff.js';
 import { undoHistory } from './undohistory.js';
 import { layPills } from './placepills.js';
+import { composing } from './util.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -207,7 +208,7 @@ function fieldUndo(textarea) {
   textarea.addEventListener('keydown', e => {
     byUser = null;
     if (/^(Arrow|Page)|^(Home|End)$/.test(e.key)) h.close();
-    if (e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+    if (composing(e) || e.altKey || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     const redo = key === 'z' ? e.shiftKey : key === 'y' && e.ctrlKey && !e.shiftKey;
     if (key !== 'z' && !redo) return;

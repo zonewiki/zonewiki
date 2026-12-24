@@ -5,6 +5,7 @@
 // (js/taskedit.js) it asks only for the opening; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { attachTagAc, loadPeople, people, tagWordOf } from './taskutil.js';
+import { composing } from './util.js';
 
 const { formOf, tagCounts, rankTags } = TasksCore;
 
@@ -30,7 +31,7 @@ if (editTagsInput) {
   // Enter with no suggestion open (the dropdown takes it first when one
   // is): a typed tag becomes a chip rather than saving the task.
   editTagsInput.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || composing(e)) return;
     if (commitTyped()) e.preventDefault();
   });
   // Leaving the field (Tab, a tap elsewhere, a phone keyboard's Next, which
@@ -179,7 +180,7 @@ if (assigneeInput) {
   // Enter with no suggestion open: a typed name becomes the chip rather
   // than saving the task (as in Tags); Enter on an empty field saves.
   assigneeInput.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || composing(e)) return;
     if (!assigneeInput.value.trim()) return;
     e.preventDefault();
     const name = editAssignee();

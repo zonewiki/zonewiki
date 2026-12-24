@@ -13,7 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, filter_field, make_list, more_menu, say_yes, today_tabs, wait_until
-from editor_driver import page_editor, task_comment
+from editor_driver import composed_key, page_editor, task_comment
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -671,6 +671,22 @@ def test_by_person_shows_who_has_what_and_a_drop_assigns(alice):
     card(alice, "Mine").locator(".task-title").click()
     alice.keyboard.press("d")
     expect(alice.locator(".tasks-cut [data-group=none]")).to_have_attribute("aria-pressed", "true")
+
+
+@pytest.mark.task_dialog
+def test_the_enter_that_ends_a_composition_names_no_one(alice):
+    new(alice, "Call Sam")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "Call Sam")
+    field, chips = modal.locator("#task-edit-assignee"), modal.locator(".task-field-assignee .tag-chip-label")
+    field.fill("bob")
+    alice.keyboard.press("Escape")       # the list of names closed
+    expect(modal.locator(".tag-ac-item")).to_have_count(0)
+    composed_key(field, "Enter")
+    expect(field).to_have_value("bob")
+    expect(chips).to_have_count(0)
+    alice.keyboard.press("Enter")
+    expect(chips).to_have_text(["@bob"])
 
 
 def test_by_person_is_not_offered_in_sharing_mode(alice):

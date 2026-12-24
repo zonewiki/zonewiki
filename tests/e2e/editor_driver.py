@@ -447,6 +447,12 @@ def task_comment(scope) -> MarkdownField:
     return MarkdownField(scope.locator("#task-edit-comment"))
 
 
+def composed_key(locator, key: str):
+    """The key as Safari sends the one that ends an input method's
+    composition: after it, told by its keyCode alone."""
+    locator.dispatch_event("keydown", {"key": key, "keyCode": 229, "bubbles": True, "cancelable": True})
+
+
 # The ⋯ menu's switch item, by the editor it switches to.
 _SWITCH_ITEM = {"markdown": "Edit as markdown", "visual": "Edit visually"}
 

@@ -2,6 +2,7 @@ import { sharingOn } from './actions.js';
 import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { HIDDEN_LIST, listHidden } from './taskutil.js';
 import { MAIN_SPACE, USER_MARK } from './layout.js';
+import { composing } from './util.js';
 
 // ── Link completion ───────────────────────────────────────────────────────────
 // In a text field, `[[` offers pages, `[[task:` open tasks (with
@@ -382,10 +383,9 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
 
   // A keydown while it is open: the arrows move, Enter picks (Tab too, but
   // in place, where it goes on to the next field), Esc closes it and no
-  // more. Whether the key was the list's; an input method's never is (229:
-  // Safari's Enter that ends a composition, sent after it).
+  // more. Whether the key was the list's; an input method's never is.
   function key(e) {
-    if (!el.isConnected || e.isComposing || e.keyCode === 229) return false;
+    if (!el.isConnected || composing(e)) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       moved = true;
       select((index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);

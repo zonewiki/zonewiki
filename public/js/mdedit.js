@@ -1,4 +1,4 @@
-import { continueList, localDate, pasteUrlAsLink } from './util.js';
+import { composing, continueList, localDate, pasteUrlAsLink } from './util.js';
 import { linkAutocomplete } from './completion.js';
 import { showNotice } from './taskutil.js';
 import { uploadFile, uploadMarkdown } from './uploads.js';
@@ -36,7 +36,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   const linkAc = linkAutocomplete(textarea, { tasks: true, page });
 
   textarea.addEventListener('keydown', e => {
-    if (e.defaultPrevented || e.isComposing) return;   // handled by the completion
+    if (e.defaultPrevented || composing(e)) return;   // handled by the completion
 
     // Tab → try snippet expansion, then insert spaces
     if (e.key === 'Tab' && (tabIndents || !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey))) {
