@@ -713,7 +713,7 @@ Code is left alone (`mdtext.MaskCode`).
 | `[[Note#^blockid]]` | a link to the page, reported as lost |
 | `[x](Other%20Note.md)` | `[[my-vault/other-note\|x]]`; with no text, the note's name is the label |
 | `![[pic.png]]`, `![[pic.png\|300]]`, `![[pic.png\|alt\|300]]` | `![](URL)`, `![\|300](URL)`, `![alt\|300](URL)` (Image sizing in `docs/spec/rendering.md`); a height (`300x200`) goes |
-| `![[file.pdf]]`, `[[file.pdf]]` | `[file.pdf](URL)` |
+| `![[file.pdf]]`, `[[file.pdf]]`, `[[file.pdf#page=3]]` | `[file.pdf](URL)`, `[file.pdf](URL#page=3)` |
 | `![](img/pic.png)`, `[x](files/a.pdf)` | the same link to the file's URL, its title kept |
 | `![[Other Note]]`, `![x](Other Note.md)` | a link to the page, reported as lost |
 | a link that finds no note or file | left as written (a missing page), reported |

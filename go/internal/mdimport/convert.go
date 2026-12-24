@@ -297,7 +297,7 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 		if embed && elsewhere && len(c.byBase[key(path.Base(src))]) == 1 { // of several, choose reports it
 			c.add(&c.rep.Ambiguous, fmt.Sprintf("%s: %s finds no file of that path; it links to %s", code(n.src), code(m), code(src)))
 		}
-		out = fileLink(u, name, alias, embed && isImage(src))
+		out = fileLink(u, name, section, alias, embed && isImage(src))
 	}
 	if inTable {
 		out = strings.ReplaceAll(out, "|", `\|`)
@@ -306,14 +306,17 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 }
 
 // fileLink: a wikilink to the file at the URL u, with the alias, else its
-// name, as the label; image: an embedded image, the alias its alt text and
-// width.
-func fileLink(u, name, alias string, image bool) string {
+// name, as the label and its "#section" (a PDF's page) kept; image: an
+// embedded image, the alias its alt text and width.
+func fileLink(u, name, section, alias string, image bool) string {
 	if image {
 		if w := embedWidth.FindStringSubmatch(alias); w != nil {
 			alias = strings.TrimSpace(w[1]) + "|" + w[2]
 		}
 		return "![" + alias + "](" + u + ")"
+	}
+	if section != "" {
+		u += "#" + url.PathEscape(section)
 	}
 	if alias == "" {
 		alias = name

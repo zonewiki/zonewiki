@@ -399,6 +399,22 @@ func TestAnEmbedsPathThatIsntThere(t *testing.T) {
 	}
 }
 
+// A wikilink to a file keeps its "#…" (a PDF's page), as a markdown link
+// does, in a vault and embedded in a plain folder.
+func TestAFilesLinkKeepsItsFragment(t *testing.T) {
+	for _, obsidian := range []bool{false, true} {
+		plan := convert(t, obsidian, map[string]string{
+			"N.md":     "# N\n![[plan.pdf#page=3]] [[plan.pdf#page=3|p. 3]] [[plan.pdf#a b(c)]] [x](plan.pdf#page=3)\n",
+			"plan.pdf": "x",
+		})
+		want := "# N\n[plan.pdf](/_assets/plan.pdf#page=3) [p. 3](/_assets/plan.pdf#page=3) " +
+			"[plan.pdf](/_assets/plan.pdf#a%20b%28c%29) [x](/_assets/plan.pdf#page=3)\n"
+		if got := page(t, plan, "my-vault/n"); got != want {
+			t.Errorf("obsidian %v:\n%s\nwant\n%s", obsidian, got, want)
+		}
+	}
+}
+
 func TestShortestPathWinsOutsideTheFolder(t *testing.T) {
 	plan := convert(t, false, map[string]string{
 		"deep/er/Dup.md": "# 1\n",
