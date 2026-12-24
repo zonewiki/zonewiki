@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,15 @@ func TestMendHistoryPassesOverTheLastSavesOwn(t *testing.T) {
 			h.last().Files["p1.md"] = nil
 			h.amended(0, "rm", "-q", "p1.md")
 		}, 5},
+		{"a page in a folder", false, func(h *mendHist) {
+			rel := "d/e/a \"ü\"\nb.md"
+			if err := os.MkdirAll(filepath.Join(h.r.Dir, "d/e"), 0o755); err != nil {
+				h.t.Fatal(err)
+			}
+			mendIndexWrite(h.t, filepath.Join(h.r.Dir, rel), []byte("n\n"))
+			h.last().Files[rel] = &[2]int64{1, 2}
+			h.amended(0, "add", rel)
+		}, 5},
 		{"a minute after the line", false, func(h *mendHist) { h.amended(60) }, 5},
 		{"its tree lost", true, func(h *mendHist) { h.empty("HEAD^{tree}") }, 5},
 		{"a text lost", true, func(h *mendHist) { h.empty("HEAD:p6.md") }, 5},
@@ -153,6 +163,7 @@ func TestMendHistoryPassesOverNothingElse(t *testing.T) {
 			h.amended(0, "add", "n.md")
 		}},
 		{"one more removed", false, func(h *mendHist) { h.amended(0, "rm", "-q", "p1.md") }},
+		{"another's mode", false, func(h *mendHist) { h.amended(0, "update-index", "--chmod=+x", "p1.md") }},
 		{"another size", false, func(h *mendHist) { h.last().Files["p6.md"] = &[2]int64{1, 8} }},
 		{"there, noted as gone", false, func(h *mendHist) { h.last().Files["p6.md"] = nil }},
 		{"gone, noted as there", false, func(h *mendHist) {
