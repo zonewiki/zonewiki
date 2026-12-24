@@ -2,13 +2,16 @@ package web
 
 import (
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -19,23 +22,25 @@ const noSuchPageSaid = "There is no such page, or you can't see it."
 const bareNotFound = "404 page not found\n"
 
 // noSuchPageAsk: a wiki, public to edit, with the space orchard of alice
-// alone, a private page and a noshare folder of the main space, and what
-// asks it as "alice", "bob" (the main space alone), either ", sharing",
-// or "" (a visitor), with a header's name and value besides.
-func noSuchPageAsk(t *testing.T) func(who, method, target string, header ...string) *httptest.ResponseRecorder {
+// alone, the space pantry of the viewer carol, which has no home yet, a
+// private page and a noshare folder of the main space, and what asks it as
+// "alice", "bob" (the main space alone), either ", sharing", "carol", or ""
+// (a visitor), with a header's name and value besides.
+func noSuchPageAsk(t *testing.T) (*wiki.Wiki, func(who, method, target string, header ...string) *httptest.ResponseRecorder) {
 	t.Helper()
 	wk := wikitest.New(t, map[string]string{"main/index": "# M\n", "main/secret/pear": "# Pear\n", "main/open/plum": "# Plum\n",
 		"orchard/beds/quince": "# Quince\n", "~/alice/home/beds/quince": "# Diary\n"})
-	wikitest.WithGroups(t, wk, nil, "alice:orchard", "bob")
+	wikitest.WithGroups(t, wk, nil, "alice:orchard", "bob", "carol:pantry")
+	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
 	storetest.GitOn(t, wk.Store, "main", "orchard", "~/alice/home")
 	wk.Store.Cfg.Public = store.PublicEdit
 	h := web(wk).NewHandler()
 	cookies := map[string]string{}
-	for _, name := range []string{"alice", "bob"} {
+	for _, name := range []string{"alice", "bob", "carol"} {
 		cookies[name] = gateSession(t, wk, name).String()
 		cookies[name+", sharing"] = cookies[name] + "; zone-sharing=1"
 	}
-	return func(who, method, target string, header ...string) *httptest.ResponseRecorder {
+	return wk, func(who, method, target string, header ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		hd := http.Header{}
 		if c := cookies[who]; c != "" {
@@ -57,11 +62,11 @@ func noSuchPageAsk(t *testing.T) func(who, method, target string, header ...stri
 // of their own pages, and as any other of these addresses does: nothing in
 // the answer goes by the address.
 func TestNoSuchPageIsOneAnswer(t *testing.T) {
-	ask := noSuchPageAsk(t)
+	_, ask := noSuchPageAsk(t)
 	const quince, never = "orchard/beds/quince", "orcharx/beds/quincx"
 	pageDoors := func(slug string) []string {
 		return []string{"/page/" + slug, "/page/" + slug + ".md", "/page/" + slug + "?on=main/index", "/edit/" + slug, "/edit/" + slug + "?section=1",
-			"/history/" + slug, "/revision/" + slug + "/1a2b3c4", "/diff/" + slug + "/1a2b3c4"}
+			"/history/" + slug, "/revision/" + slug + "/1234567", "/diff/" + slug + "/1234567"}
 	}
 	folders := []string{"/folder/orchard/beds", "/folder/orchard", "/folder/orcharx/beds", "/folder/orcharx", "/folder/main/none", "/folder/~/alice/home/beds", "/folder/~/alicx/home/beds"}
 	visitors := append(append(append(pageDoors(quince), pageDoors(never)...), pageDoors("~/alice/home/beds/quince")...), folders...)
@@ -72,7 +77,11 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 		"bob, sharing": append([]string{"/folder/main/secret"}, users...),
 		// alice's own places: her sidebar opens none of them for a folder
 		// that isn't there, nor tells of one that sharing mode hides.
-		"alice":          {"/folder/orchard/none", "/folder/~/alice/home/none", "/folder/main/none", "/page/nowhere/x", "/history/orchard/none"},
+		"alice": {"/folder/orchard/none", "/folder/~/alice/home/none", "/folder/main/none", "/page/nowhere/x", "/history/orchard/none",
+			// An address without a version, versions her page doesn't have,
+			// and a name no page may have.
+			"/revision/orchard", "/diff/orchard", "/revision/" + quince + "/1234567", "/diff/" + quince + "/1234567", "/diff-uncommitted/orchard/_drafts/x"},
+		"carol":          {"/groups/pantry", "/groups/orchard", "/private", "/page/nowhere/x"},
 		"alice, sharing": {"/folder/orchard/none", "/folder/main/none", "/folder/main/secret", "/page/nowhere/x", "/history/orchard/none"},
 	} {
 		first := ask(who, "GET", addresses[0])
@@ -80,8 +89,8 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 		if first.Code != http.StatusNotFound || !strings.Contains(body, noSuchPageSaid) || !strings.Contains(body, `<a href="/">`) {
 			t.Errorf("%q, %s: %d %.300q", who, addresses[0], first.Code, body)
 		}
-		if signedIn := strings.Contains(body, `href="/notes"`); signedIn != (who != "") {
-			t.Errorf("%q: the sidebar of a user is %v", who, signedIn)
+		if signedIn := strings.Contains(body, `href="/notes"`); signedIn != (who != "" && who != "carol") {
+			t.Errorf("%q: the sidebar of who writes is %v", who, signedIn)
 		}
 		if spaces := strings.Contains(body, "orchard"); spaces != (who == "alice") {
 			t.Errorf("%q: orchard named is %v", who, spaces)
@@ -100,7 +109,7 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 // Whoever reads the answer's text gets the bare one: a script's fetch, the
 // API and a change.
 func TestNoSuchPageIsBareToAScript(t *testing.T) {
-	ask := noSuchPageAsk(t)
+	_, ask := noSuchPageAsk(t)
 	for _, slug := range []string{"orchard/beds/quince", "orcharx/beds/quince"} {
 		for _, door := range []string{"GET /page/", "GET /edit/", "GET /history/", "GET /folder/", "GET /api/page-preview/", "POST /api/page-hash/", "POST /edit/", "POST /rename/", "POST /delete/"} {
 			method, path, _ := strings.Cut(door, " ")
@@ -118,22 +127,37 @@ func TestNoSuchPageIsBareToAScript(t *testing.T) {
 	}
 }
 
-// undrawnView: a view whose template fails, as its shell is missing.
-type undrawnView struct{ hiddenView }
-
-func (*undrawnView) setShell(*pageShell) {}
-
-// A frame that can't be drawn answers as its caller says, not with a 500.
-func TestAFrameUndrawnIsTheBareAnswer(t *testing.T) {
-	sv, w := web(wikitest.New(t, nil)), httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/page/main/x", nil)
-	rq := sv.newReq(r)
-	sv.page(w, rq, http.StatusNotFound, "nosuchpage.html", "x", shell{undrawn: func() { http.NotFound(w, r) }}, &undrawnView{})
-	if w.Code != http.StatusNotFound || w.Body.String() != bareNotFound {
-		t.Errorf("undrawn: %d %q", w.Code, w.Body)
+// On a wiki without a history the addresses of a page's past answer so too,
+// for a page that is there as for none.
+func TestNoSuchPageWithoutAHistory(t *testing.T) {
+	wk, ask := noSuchPageAsk(t)
+	wk.Store.Cfg.Caps.History = false
+	want := ask("alice", "GET", "/page/nowhere/x").Body.String()
+	for _, slug := range []string{"orchard/beds/quince", "orchard/none", "nowhere/x"} {
+		for _, address := range []string{"/history/" + slug, "/revision/" + slug + "/1234567", "/diff/" + slug + "/1234567", "/diff-uncommitted/" + slug} {
+			if w := ask("alice", "GET", address); w.Code != http.StatusNotFound || w.Body.String() != want || !strings.Contains(want, noSuchPageSaid) {
+				t.Errorf("%s: %d %.300q", address, w.Code, w.Body)
+			}
+		}
 	}
-	w = httptest.NewRecorder()
-	if sv.page(w, rq, http.StatusOK, "hidden.html", "x", shell{}, &undrawnView{}); w.Code != http.StatusInternalServerError {
+}
+
+// Where the frame can't be drawn no such page is the bare 404, for a page
+// there and for none, never the 500 of any other view. Not parallel: it
+// breaks the template all share.
+func TestNoSuchPageUndrawnIsBare(t *testing.T) {
+	wk, ask := noSuchPageAsk(t)
+	kept := views["nosuchpage.html"]
+	t.Cleanup(func() { views["nosuchpage.html"] = kept })
+	views["nosuchpage.html"] = template.Must(template.New("").Parse(`{{define "layout"}}half{{.NoSuchField}}{{end}}`))
+	for _, address := range []string{"/page/orchard/beds/quince", "/page/orcharx/beds/quince", "/folder/orchard", "/groups/orcharx"} {
+		if w := ask("bob", "GET", address); w.Code != http.StatusNotFound || w.Body.String() != bareNotFound {
+			t.Errorf("%s undrawn: %d %q", address, w.Code, w.Body)
+		}
+	}
+	sv, w := web(wk), httptest.NewRecorder()
+	sv.page(w, sv.newReq(httptest.NewRequest("GET", "/", nil)), http.StatusOK, "nosuchpage.html", "x", shell{}, &hiddenView{})
+	if w.Code != http.StatusInternalServerError {
 		t.Errorf("another view undrawn: %d", w.Code)
 	}
 }
