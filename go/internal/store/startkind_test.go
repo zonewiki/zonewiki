@@ -347,6 +347,17 @@ func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 	}
 }
 
+// startKindTempPack: the lone pack whose index was idx named as a repack
+// names one before its rename (.tmp-*); its index's path then.
+func startKindTempPack(t *testing.T, idx string) string {
+	t.Helper()
+	to := filepath.Join(filepath.Dir(idx), ".tmp-1-"+filepath.Base(idx))
+	if err := os.Rename(strings.TrimSuffix(idx, ".idx")+".pack", strings.TrimSuffix(to, ".idx")+".pack"); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
 // A pack without its index beside loose copies a power cut emptied (git
 // syncs a pack, not the loose objects it is made from): the start indexes
 // it, whether it has its final name or a cut repack's, and the commit is
@@ -359,11 +370,7 @@ func TestStartKindIndexesALonePackBesideEmptyLooseCopies(t *testing.T) {
 		head := strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)
 		idx := startKindLonePack(t, st)
 		if temp {
-			was := strings.TrimSuffix(idx, ".idx")
-			idx = filepath.Join(filepath.Dir(idx), ".tmp-1-"+filepath.Base(idx))
-			if err := os.Rename(was+".pack", strings.TrimSuffix(idx, ".idx")+".pack"); err != nil {
-				t.Fatal(err)
-			}
+			idx = startKindTempPack(t, idx)
 		}
 		loose := filepath.Join(st.Cfg.Data, "main", ".git", "objects", head[:2], head[2:])
 		if err := errors.Join(os.MkdirAll(filepath.Dir(loose), 0o777), os.WriteFile(loose, nil, 0o444),
@@ -411,7 +418,7 @@ func TestStartKindPassesOverACutRepacksPack(t *testing.T) {
 			t.Errorf("a start beside a cut repack's pack: %v, %v", kind, err)
 		}
 	})
-	if !strings.Contains(said, cut+") that git can't index") {
+	if !strings.Contains(said, cut+") that is cut short") {
 		t.Errorf("the log doesn't name the pack passed over: %s", said)
 	}
 	if !pagefiles.Exists(cut) {
@@ -419,17 +426,92 @@ func TestStartKindPassesOverACutRepacksPack(t *testing.T) {
 	}
 }
 
-// A naming (zonewiki user add, /setup), which may run beside a running
-// Zonewiki's bulk add, writes nothing: a lone pack refuses it, its index
-// not written.
-func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
-	st := startKindStore(t, "4 unnamed\n", "")
-	startKindCommit(t, st, "", "main/a.md")
-	idx := startKindLonePack(t, st)
-	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {
-		t.Errorf("a naming beside a lone pack: %v", err)
+// A named wiki's start is refused for a pack it can't index: one cut short
+// under its final name, whose objects are lost, and a whole one, a cut
+// repack's too, where git fails for another reason (here: a folder where
+// it writes the index), which no backup helps.
+func TestStartKindRefusesAPackItCantIndex(t *testing.T) {
+	for _, c := range []struct{ temp, cut bool }{{false, true}, {false, false}, {true, false}} {
+		st := startKindStore(t, "4\n", startKindUsers(t))
+		startKindCommit(t, st, "alice", "main/a.md")
+		idx := startKindLonePack(t, st)
+		if c.temp {
+			idx = startKindTempPack(t, idx)
+		}
+		pack, says := strings.TrimSuffix(idx, ".idx")+".pack", "start again"
+		if c.cut {
+			says = "from a backup"
+			startKindCut(t, pack)
+		} else if err := os.Mkdir(filepath.Join(filepath.Dir(idx), "tmp_idx_zonewiki"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), pack) || !strings.Contains(err.Error(), says) ||
+			strings.Contains(err.Error(), "backup") != c.cut {
+			t.Errorf("%+v: %v", c, err)
+		}
 	}
-	if pagefiles.Exists(idx) {
-		t.Error("the naming wrote the pack's index")
+}
+
+// startKindCut: the pack cut in half.
+func startKindCut(t *testing.T, pack string) {
+	t.Helper()
+	info, err := os.Stat(pack)
+	if err := errors.Join(err, os.Chmod(pack, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(pack, info.Size()/2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// packCut goes by the checksum of the repository's object format, SHA-1's
+// or SHA-256's; a pack shorter than one is cut short, and one that can't
+// be read (here: a folder) is an error, never cut short.
+func TestPackCutGoesByThePacksChecksum(t *testing.T) {
+	sha256, _ := sha256Repo(t)
+	for name, st := range map[string]*Store{"sha1": startKindStore(t, "4\n", startKindUsers(t)), "sha256": sha256} {
+		startKindCommit(t, st, "alice", "main/a.md")
+		pack := strings.TrimSuffix(startKindLonePack(t, st), ".idx") + ".pack"
+		r := gitStoreMain(st)
+		git, err := r.historyGit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		is := func(what string, want bool) {
+			t.Helper()
+			if cut, err := r.packCut(git, pack); err != nil || cut != want {
+				t.Errorf("%s, %s: cut short %v, %v", name, what, cut, err)
+			}
+		}
+		is("whole", false)
+		startKindCut(t, pack)
+		is("half", true)
+		if err := os.Truncate(pack, 10); err != nil {
+			t.Fatal(err)
+		}
+		is("10 bytes", true)
+		if cut, err := r.packCut(git, filepath.Dir(pack)); err == nil || cut {
+			t.Errorf("%s, a folder: cut short %v, %v", name, cut, err)
+		}
+	}
+}
+
+// A naming (zonewiki user add, /setup), which may run beside a running
+// Zonewiki's bulk add, writes nothing: a lone pack refuses it, a whole one
+// of a repack's too, its index not written.
+func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
+	for _, temp := range []bool{false, true} {
+		st := startKindStore(t, "4 unnamed\n", "")
+		startKindCommit(t, st, "", "main/a.md")
+		idx := startKindLonePack(t, st)
+		if temp {
+			idx = startKindTempPack(t, idx)
+		}
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {
+			t.Errorf("a naming beside a lone pack, a repack's %v: %v", temp, err)
+		}
+		if pagefiles.Exists(idx) {
+			t.Errorf("the naming wrote the pack's index, a repack's %v", temp)
+		}
 	}
 }

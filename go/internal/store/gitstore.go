@@ -5,9 +5,15 @@
 package store
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha1"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -946,8 +952,11 @@ func (r *repo) userInObjects(git []string) (string, error) {
 // (indexPack), said in the log, and one that can't be (cut short or
 // damaged: objects lost; a full disk) is an error. Without mend (a naming,
 // which may run beside a running Zonewiki) it is an error, nothing written.
-// Only a repack's pack before its rename (.tmp-*) is passed over in both:
-// the repack was cut off before it took anything away. An error too
+// Only a repack's pack before its rename (.tmp-*) that is itself cut short
+// (packCut) is passed over in both: nothing can be had from it, and the
+// repack took nothing away before the rename. A whole one may hold what a
+// power cut took of the loose copies: passed over, the repair of the
+// history would give commits up that it has. An error too
 // when the packs' folder can't be read. What else lies there (an
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
@@ -969,23 +978,40 @@ func (r *repo) lostPackIndex(git []string, mend bool) error {
 		if !ok || pagefiles.Exists(filepath.Join(dir, base+".idx")) {
 			continue
 		}
-		pack, temp := filepath.Join(dir, e.Name()), strings.HasPrefix(base, ".tmp-")
-		if !mend && temp {
-			continue
+		if err := r.lonePack(git, dir, base, mend); err != nil {
+			return err
 		}
-		if !mend {
-			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
-				"so its history can't say whether it had users: try again (a bulk add may be writing it), "+
-				"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
+	}
+	return nil
+}
+
+// lonePack: lostPackIndex of one pack without its index, base.pack in the
+// packs' folder dir.
+func (r *repo) lonePack(git []string, dir, base string, mend bool) error {
+	pack := filepath.Join(dir, base+".pack")
+	cut, err := r.packCut(git, pack)
+	switch {
+	case err != nil:
+		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), and whether it is whole can't be told (%v): "+
+			"mend that and start again", pack, err)
+	case cut && strings.HasPrefix(base, ".tmp-"):
+		if mend {
+			oplog.Logf("the wiki's git repository has a pack (%s) that is cut short: a repack stopped before it took "+
+				"anything away left it, so the start goes on without it", pack)
 		}
-		oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
-		if err := r.indexPack(git, dir, base); err != nil && temp {
-			oplog.Logf("the wiki's git repository has a pack (%s) that git can't index again (%v): a repack cut off before it took "+
-				"anything away left it, so the start goes on without it", pack, err)
-		} else if err != nil {
-			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't index again (%v): "+
-				"its objects are lost; restore the repository from a backup", pack, err)
-		}
+		return nil
+	case !mend:
+		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
+			"so its history can't say whether it had users: try again (a bulk add may be writing it), "+
+			"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
+	case cut:
+		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which is cut short or damaged: "+
+			"its objects are lost; restore the repository from a backup", pack)
+	}
+	oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
+	if err := r.indexPack(git, dir, base); err != nil {
+		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which is whole, but git couldn't index it again (%v): "+
+			"mend that and start again", pack, err)
 	}
 	return nil
 }
@@ -1004,9 +1030,41 @@ func (r *repo) indexPack(git []string, dir, base string) error {
 	got := r.RunGitEnv(history.GitTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
 		append(git, "index-pack", "--no-rev-index", "-o", temp, filepath.Join(dir, base+".pack"))...)
 	if got.Code != 0 {
-		return errors.New(strings.TrimSpace(got.Stderr))
+		return errors.New(cmp.Or(strings.TrimSpace(got.Stderr), fmt.Sprintf("git ended with code %d", got.Code)))
 	}
 	return os.Rename(temp, filepath.Join(dir, base+".idx"))
+}
+
+// packCut: whether the pack's own bytes prove it cut short or damaged: it
+// doesn't end in the checksum of what is before it, SHA-1's or SHA-256's as
+// the repository's object format says, or is too short to have one. An
+// error where that can't be told.
+func (r *repo) packCut(git []string, pack string) (bool, error) {
+	format := r.RunGit(append(git, "rev-parse", "--show-object-format")...)
+	sum, ok := map[string]hash.Hash{"sha1": sha1.New(), "sha256": sha256.New()}[strings.TrimSpace(format.Stdout)]
+	if format.Code != 0 || !ok {
+		return false, fmt.Errorf("git doesn't say which checksum its packs have: %s", strings.TrimSpace(format.Stdout+format.Stderr))
+	}
+	f, err := os.Open(pack)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = f.Close() }() // read only
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false, errors.Join(err, fmt.Errorf("%s is no file", pack))
+	}
+	if info.Size() < int64(sum.Size()) {
+		return true, nil
+	}
+	end := make([]byte, sum.Size())
+	if _, err := io.CopyN(sum, f, info.Size()-int64(len(end))); err != nil {
+		return false, err
+	}
+	if _, err := io.ReadFull(f, end); err != nil {
+		return false, err
+	}
+	return !bytes.Equal(end, sum.Sum(nil)), nil
 }
 
 // RelativeTime: "2 days ago".
