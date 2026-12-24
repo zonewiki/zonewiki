@@ -638,8 +638,8 @@ func (o manualOrder) makeRoom(t *taskmodel.Task, lo float64) float64 {
 
 // PutOnTop puts the open tasks moved, which a write took into another
 // space, on top of their new space's order, as a new task there goes, in
-// the order they had (tasksyntax.ByPlace); active: every open task the write has,
-// moved among them.
+// the order they had (tasksyntax.ByPlace), and no other owner's task of an
+// id of theirs; active: every open task the write has, moved among them.
 func PutOnTop(active, moved []*taskmodel.Task) {
 	if len(moved) == 0 {
 		return
@@ -650,6 +650,7 @@ func PutOnTop(active, moved []*taskmodel.Task) {
 	for i, t := range moved {
 		ids[i] = t.ID
 	}
+	active = SelectTasks(active, func(t *taskmodel.Task) bool { return !slices.Contains(ids, t.ID) || slices.Contains(moved, t) })
 	_ = MoveTo(active, ids, OrderPos{At: "top"}) // each of active: nothing to refuse
 }
 

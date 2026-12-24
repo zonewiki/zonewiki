@@ -33,8 +33,8 @@ func (s *Store) oneOfEachID(files []planned) error {
 	beside := map[Owner]map[string]bool{}
 	for _, c := range came {
 		if c.instead {
-			if (c.twice || !slices.Contains(had[c.id], c.owner)) && !s.oldCopyOf(c.owner, c.id) {
-				return ErrIDTaken // not the owner's own older copy
+			if s.replacesAnother(c, had[c.id]) {
+				return ErrIDTaken
 			}
 			continue
 		}
@@ -51,6 +51,13 @@ func (s *Store) oneOfEachID(files []planned) error {
 		}
 	}
 	return nil
+}
+
+// replacesAnother: c takes the place of another task, not of an older copy of
+// itself: its owner's, who then holds it in another file (had), or a stopped
+// move's.
+func (s *Store) replacesAnother(c arrival, had []Owner) bool {
+	return (c.twice || !slices.Contains(had, c.owner)) && !s.oldCopyOf(c.owner, c.id)
 }
 
 // arrival: a task a planned file is to hold and doesn't now; twice: its

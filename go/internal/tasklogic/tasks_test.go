@@ -612,6 +612,20 @@ func tlOrder(active []*taskmodel.Task, owner taskmodel.Owner) string {
 	return out + unplaced
 }
 
+// Tasks that came into a space go on top there, themselves: another owner's
+// of one's id keeps its place.
+func TestPutOnTopTakesTheTasksThemselves(t *testing.T) {
+	t.Parallel()
+	dev, main := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner()
+	one, two := 1.0, 2.0
+	came := &taskmodel.Task{ID: "x", Owner: dev, SortOrder: &two}
+	other := &taskmodel.Task{ID: "x", Owner: main, SortOrder: &two}
+	PutOnTop([]*taskmodel.Task{{ID: "a", Owner: dev, SortOrder: &one}, came, {ID: "s", Owner: main, SortOrder: &one}, other}, []*taskmodel.Task{came})
+	if *came.SortOrder >= one || *other.SortOrder != two {
+		t.Errorf("the one that came is at %v, the other at %v", *came.SortOrder, *other.SortOrder)
+	}
+}
+
 // Tasks put at a position in their space's manual order: on top, at the
 // bottom, after or before a task, several in the order asked; refused with
 // nothing changed when a task is not open, the task to put them by is

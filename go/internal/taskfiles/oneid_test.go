@@ -67,3 +67,24 @@ func TestATaskIsNotFiledBesideAnotherOfItsID(t *testing.T) {
 		}
 	}
 }
+
+// A task that goes from one owner to another beside a third's changed one of
+// its id came to the owner who had none; only where each had one (a stopped
+// move's old copy, moved back onto) to one whose task changed.
+func TestATaskMovedCameToWhoHadNone(t *testing.T) {
+	inbox, garden, yard := taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("yard")
+	was, changed := &Task{ID: "x", Title: "X"}, &Task{ID: "x", Title: "X, changed"}
+	for name, c := range map[string]struct {
+		now  map[Owner]*Task
+		want Owner
+	}{
+		"beside a third's": {map[Owner]*Task{garden: changed, yard: was}, yard},
+		"onto an old copy": {map[Owner]*Task{garden: changed}, garden},
+	} {
+		touched := touchedTasks{owners: []Owner{inbox, garden, yard},
+			was: map[string]map[Owner]*Task{"x": {inbox: was, garden: was}}, now: map[string]map[Owner]*Task{"x": c.now}}
+		if lost, gained := touched.sides("x"); !slices.Equal(lost, []Owner{inbox}) || !slices.Equal(gained, []Owner{c.want}) {
+			t.Errorf("%s: from %v to %v, want to %v", name, lost, gained, c.want)
+		}
+	}
+}

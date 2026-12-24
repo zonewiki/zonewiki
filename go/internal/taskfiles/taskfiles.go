@@ -246,8 +246,10 @@ type touchedTasks struct {
 }
 
 // sides: of the id, the owners it left (lost) and those it came to
-// (gained): those whose files didn't hold it or, where one lost it, held
-// another state of it (a stopped move's old copy the moved one replaces).
+// (gained): those whose files didn't hold it or, where there is none and
+// one lost it, held another state of it (a stopped move's old copy the
+// moved one replaces; beside one who didn't hold it, a third owner's task
+// of the id, which came from nowhere).
 func (t *touchedTasks) sides(id string) (lost, gained []Owner) {
 	was, now := t.was[id], t.now[id]
 	for _, o := range t.owners {
@@ -256,7 +258,15 @@ func (t *touchedTasks) sides(id string) (lost, gained []Owner) {
 		}
 	}
 	for _, o := range t.owners {
-		if now[o] != nil && (was[o] == nil || len(lost) > 0 && !now[o].Same(was[o])) {
+		if now[o] != nil && was[o] == nil {
+			gained = append(gained, o)
+		}
+	}
+	if len(gained) > 0 || len(lost) == 0 {
+		return lost, gained
+	}
+	for _, o := range t.owners {
+		if now[o] != nil && !now[o].Same(was[o]) {
 			gained = append(gained, o)
 		}
 	}

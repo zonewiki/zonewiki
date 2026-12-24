@@ -707,7 +707,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj
 		tasklogic.PutOnTop(active, copies)
 	}
 	if positioned {
-		if err := tasklogic.MoveTo(active, []string{t.ID}, pos); err != nil {
+		if err := placeItself(active, t, pos); err != nil {
 			return nil, err
 		}
 	}
@@ -721,6 +721,12 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj
 	}
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	return t, nil
+}
+
+// placeItself: the task t put at pos among the open tasks active
+// (tasklogic.MoveTo), and no other owner's task of its id.
+func placeItself(active []*access.Task, t *access.Task, pos tasklogic.OrderPos) error {
+	return tasklogic.MoveTo(tasklogic.SelectTasks(active, func(x *access.Task) bool { return x == t || x.ID != t.ID }), []string{t.ID}, pos)
 }
 
 // applySeen: seen, the user opened a task that has news for them (the
