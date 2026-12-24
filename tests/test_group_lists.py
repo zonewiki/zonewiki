@@ -1645,8 +1645,8 @@ def test_a_start_leaves_a_tasks_files_in_another_space_to_no_one(client, wiki):
     """A task's files a start finds in another space's folder than its own
     (a move between two spaces cut off after the task went): they are in
     another repository, which no start moves a file out of. They stay on
-    disk and in it, said in the log, and answer no one, not even who sees
-    the task or the space they lie in; the folder of no task stays too."""
+    disk and in it, and answer no one, not even who sees the task or the
+    space they lie in; the folder of no task stays too."""
     tid, gone = IDS["open"], "0a1b2c3d-0000-4000-8000-0000000000aa"
     lie = [layout.task_upload(layout.MAIN, tid, "old.png"), layout.task_upload(layout.MAIN, gone, "g.png")]
     for rel in lie:
@@ -1661,22 +1661,20 @@ def test_a_start_leaves_a_tasks_files_in_another_space_to_no_one(client, wiki):
             assert sign_in(client, who).get(layout.task_upload_url(task, name), headers=HOST).status_code == 404, (who, task)
     assert [(wiki / rel).read_bytes() for rel in lie] == [PNG, PNG]
     assert not (wiki / layout.task_upload(layout.space("hiring"), tid, "old.png")).exists()
-    log = client.live.log.read_text()
-    assert f"the files of the task {tid} lie in {layout.task_files(layout.MAIN, tid)}/, not in its space's folder" in log, log
     assert not git(wiki, "status", "--porcelain") and not git(wiki, "status", "--porcelain", space=layout.MAIN)
 
 
 def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki):
     """A task restored or imported under the id of another space's files
-    (a task deleted for good, a dialog never saved) is skipped, as one whose
-    id is there: it would take those files up."""
+    (a task deleted for good, a dialog never saved) is left out, an import's
+    told apart from those already here: it would take those files up."""
     sign_in(client, "alice")
     own = client.post("/api/tasks", json={"title": "Renew passport"}, headers=HOST).get_json()
     up(client, PNG, "passport.png", task=own["id"])
     assert client.delete(f"/api/tasks/{own['id']}", headers=HOST).status_code == 204
     sign_in(client, "bob")
     out = client.post("/api/tasks/import", json={"file": [{"title": "Mine now", "id": own["id"]}], "list": "team"}, headers=HOST).get_json()
-    assert out["added"] == 0 and out["skipped"] == 1
+    assert (out["added"], out["skipped"], out["elsewhere"]) == (0, 0, 1)
     restored = client.post("/api/tasks/restore", json={"tasks": [{"title": "Mine now", "id": own["id"], "list": "team"}]}, headers=HOST)
     assert not (restored.get_json() or [])
     client.live.stop()

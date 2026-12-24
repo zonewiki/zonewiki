@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, settle, wait_until
-from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor
+from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere, switch_editor, task_notes
 from tests import layout, settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -818,7 +818,7 @@ def test_a_file_put_into_an_editor_left_open_is_refused_with_why(editors, wiki):
     modal.locator("input[type=file]").first.set_input_files({"name": "hers.txt", "mimeType": "text/plain", "buffer": b"hers"})
     wait_until(alice, lambda: len(said) == 1, settled=False)
     assert "no longer signed in as alice" in said[0]
-    expect(alice.locator("#task-edit-desc")).not_to_have_value(re.compile("hers"))
+    expect(task_notes(modal).locator).not_to_have_value(re.compile("hers"))
     assert not list(wiki.root.rglob("hers.txt"))
 
 
