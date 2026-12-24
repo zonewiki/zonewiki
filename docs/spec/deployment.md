@@ -1103,14 +1103,24 @@ zonewiki space adopt /srv/notes dev +anna:owns --dry-run
 zonewiki space adopt /srv/notes dev +anna:owns
 ```
 
-In a container the source is mounted for the one run, read-only if you like; the container's user has to be able to read it:
+In a container the source is mounted for the one run, read-only if you like; the container's user has to be able to read it.
+Never mount a folder that holds the wiki's folder or lies in it: Zonewiki can't see that there (SOURCE, below).
+`./run.sh space adopt` mounts only the wiki's folder, so run compose yourself, beside its files:
 
 ```
 docker compose run --rm -v /srv/notes:/source:ro zonewiki /app/zonewiki space adopt /source dev +anna:owns
 ```
 
+- **The prebuilt image**: the line as it stands, with `ZONE_UID` and `ZONE_GID` in `.env`. `run.sh` fills them in for its own runs only; without them compose stops with "required variable ZONE_UID is missing".
+- **A checkout** that `run.sh` runs: `docker compose -f compose.build.yaml run …`, for the image built there and not the released one; `ZONE_UID` and `ZONE_GID` in `.env` where yours aren't 1000.
+- **Rootless podman**: `podman compose -f compose.yaml -f compose.podman.yaml run …`, in a checkout `compose.build.yaml` in place of `compose.yaml`; the IDs as in the two cases above.
+
+What the command is given:
+
 - **SOURCE** is the folder that holds the `.git`. It is only read, no git runs in it, and it stays as it is. One inside the wiki's folder is refused (move it out first), and so are one around the wiki's folder and a link.
-- **SPACE** is a made space (`dev`, with its entries, one of them owning, and `--title TEXT`), a user's private space (`~/alice/journal`, with `--title` too) or a user's personal space (`~/alice/home`, only where nothing is there yet). The last two take no entries: they are that user's alone.
+  In a container Zonewiki can't see where a mounted folder lies on the host, so there it refuses neither of the first two: don't mount one that holds the wiki's folder or lies in it. A history that tracks the wiki's own files (`.zone/config` with its password hashes, private pages) would become readable to the space's people.
+- **SPACE** is a made space (`dev`, with its entries, one of them owning, and `--title TEXT`), a user's private space (`~/alice/journal`, with `--title` too) or a user's personal space (`~/alice/home`). The last two take no entries: they are that user's alone.
+  A start makes the personal space of every user who can sign in, so one is nearly always there and has to be moved away first (What is refused, below).
 - It is the git store's. The wiki is in format 4 and named: a user is there and Zonewiki was started since. Zonewiki may run meanwhile, and takes the space up without a restart.
 
 **What is taken** is the last commit of the branch the source's `HEAD` names, with every commit before it; on top Zonewiki puts one commit of its own.
@@ -1126,7 +1136,7 @@ A run says that before it puts anything in place, with the files the space keeps
 
 | Refused | Why, or what to do |
 |---------|--------------------|
-| The name is taken: a space or its file, something at its place in any case of the name, a line on `.zone/repos` | Move away what lies there, or take another name (a run cut off before: below) |
+| The name is taken: a space or its file, something at its place in any case of the name, a line on `.zone/repos` | With Zonewiki stopped, move what lies there (a space's file too) out of the wiki's folder and take its line out of `.zone/repos`; or take another name (a run cut off before: below). A personal space's folder holds that user's pages and tasks: look into it first |
 | `HEAD` names no branch, or one without a commit | Check out the branch to adopt |
 | `.git` is a file or a link (a linked worktree's, a submodule's), has linked worktrees, or holds a link or a special file | Adopt the repository's own folder |
 | Borrowed objects (`alternates`), replace refs, grafts, a shallow or partial clone, a damaged object, SHA-256 objects | The history isn't whole or isn't what it says: adopt a full clone |
@@ -1178,7 +1188,7 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | A format cut off in its switch (the journal says `switch` or `done`, or format 4 with the stage and no journal, or format 3 beside the archive) | The words of `FormatCutOffIn`: run `zonewiki format` again to finish it; with the journal lost, restore the snapshot taken before the format; a lost format file beside the archive: write 4 back | Runs `zonewiki format` again, or restores |
 | Format 3 | "this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run `zonewiki format` (`--dry-run` shows what it will do) and start again" (a SQLite build: run `zonewiki format` of the build with the git store) | Moving a wiki from format 3, below |
 | Format 1 or 2, or no format file with a `.zone/secret_key` or a `.zone/imported` | "from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8", and that an archive of it is no way in either; without the file, also to restore it where it was lost (`formatNotServed`) | Runs it on with 0.8, whose files the refusal leaves as they were |
-| `.zone/adopt.json` is there (or can't be looked for): Zonewiki 0.9.0 was cut off in an adopt | "an adopt by Zonewiki 0.9.0 was cut off … run `zonewiki space adopt` with that key again, with Zonewiki 0.9.0, then start this one" (`AdoptCutOffIn`; every command that opens the wiki, `TestStartRefusesCutAdopt`) | Does that, or finishes it by hand (An adopt 0.9.0 left, below) |
+| `.zone/adopt.json` is there (or can't be looked for): Zonewiki 0.9.0 was cut off in an adopt | "an adopt by Zonewiki 0.9.0 was cut off … with Zonewiki 0.9.0, run `zonewiki space adopt` again with that key, the entries (each with a +) and the title that file says, then start this one" (`AdoptCutOffIn`; every command that opens the wiki, `TestStartRefusesCutAdopt`) | Does that, or finishes it by hand (An adopt 0.9.0 left, below) |
 | 0.8's journal of its move into `spaces/` (`.zone/spaces-move.json`), whatever the format | "was cut off … only Zonewiki 0.8 finishes it", and that there is no upgrade (`cutOffMove`) | Starts 0.8, which finishes the move and runs the wiki on |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki has no upgrade | Decides which it is |
@@ -1208,16 +1218,17 @@ Not a refusal: a listed space with no repository fails alone; a root entry that 
 
 Zonewiki 0.9.0 kept a journal of a running adopt, `.zone/adopt.json`, and moved the adopted folder into `.zone/archive/adopted/`.
 Cut off in between, that folder may lie in the archive alone, so nothing may be made, written or deleted at its key: a start refuses, and changes nothing, while `adopt.json` is there.
-The best way is 0.9.0's own: run its `zonewiki space adopt` with the key again, which finishes the adopt, then start this release.
+The best way is 0.9.0's own: run its `zonewiki space adopt` again with the key, the entries (each with a `+`: `+alice:owns`) and the title (`--title`) that `adopt.json` says, which finishes the adopt, then start this release.
 By hand, with Zonewiki stopped and a copy of the whole folder taken first, `key` in `adopt.json` says which space it is:
 
 1. The adopt is finished where a made or private space has its file (`.zone/spaces/dev`, `.zone/spaces/~alice/journal`).
    A personal space (`~/alice/home`) never has one: it is finished where its line in `.zone/repos` says `adopt` and its folder is there.
    Then only move `.zone/adopt.json` and `.zone/adopt/` out of the wiki's folder, and start.
+   In doubt it isn't finished: where nothing lies at the space's place, never move only these two, as the archive may hold the only copy, and a new space of that name deleted for good would take it along.
 2. Else the folder as it was is the one `archive` in `adopt.json` names, or, where nothing is there, the one at the space's place.
    Move it out of the wiki's folder.
 3. Move away whatever is still at the space's place, take the space's line, if it has one, out of `.zone/repos`, and move `.zone/adopt.json` and `.zone/adopt/` out too.
-4. Adopt the folder of step 2 from where it is now (Adopting a repository, above), with the entries and title that `adopt.json` says.
+4. Before Zonewiki is started again (a start would make a personal space anew), adopt the folder of step 2 from where it is now (Adopting a repository, above), with the entries, each with a `+`, and the title that `adopt.json` says.
 
 What 0.9.0 left, by how far it had come, and which step finishes it (`TestAdopt090CutOffFinishedByHand`):
 

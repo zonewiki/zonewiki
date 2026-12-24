@@ -192,6 +192,26 @@ func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 	}
 }
 
+// A key whose repository Zonewiki made itself is taken; for a personal space,
+// which a start makes, the refusal names the whole way out.
+func TestAdoptOfAKeyZonewikiMade(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	for key, says := range map[string]string{"barn": "a space's already",
+		"~/alice/home": "stop Zonewiki, move that folder, which holds alice's pages, out of the wiki's folder, take its line out of .zone/repos, then adopt again"} {
+		adoptPut(t, wk, ".zone/repos", key+"\twrite\t"+strings.Repeat("ab", 20)+"\n")
+		adoptPut(t, wk, key+"/x.md", "x")
+		var given []people.SpaceEntry
+		if key == "barn" {
+			given = entries(t, wk, "alice:owns")
+		}
+		_, refused := wk.AdoptSpaceChecks(key, "", given, false)
+		if len(refused) != 1 || refused[0].Word != "taken" || !strings.Contains(refused[0].Text, says) {
+			t.Errorf("%s: %v, want taken, %q", key, refused, says)
+		}
+	}
+}
+
 // A deletion for good left open that names the key refuses its adopt, a
 // home's too: the next start would find a folder at the key, and the
 // deletion wait for good.

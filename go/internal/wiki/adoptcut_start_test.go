@@ -16,8 +16,8 @@ import (
 // looked into refuses too, never "none there".
 func TestStartRefusesCutAdopt(t *testing.T) {
 	for _, c := range []struct{ name, journal, want string }{
-		{"in its switch", `{"key":"dev","step":"switch"}`, "run zonewiki space adopt with that key again, with Zonewiki 0.9.0"},
-		{"in its stage", `{"key":"dev","step":"stage"}`, "with Zonewiki 0.9.0"},
+		{"in its switch", `{"key":"dev","step":"switch"}`, "with Zonewiki 0.9.0, run zonewiki space adopt again with that key"},
+		{"in its stage", `{"key":"dev","step":"stage"}`, "the entries (each with a +) and the title that file says"},
 		{"damaged", "{", "with Zonewiki 0.9.0"},
 		{"none", "", ""},
 	} {

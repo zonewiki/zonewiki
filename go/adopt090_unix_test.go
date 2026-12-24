@@ -72,8 +72,15 @@ func adopt090CutOff(t *testing.T, key, file string, reached int) (dir string, ge
 	}
 	formatFrameGit(t, filepath.Join(dir, stage), "commit", "-q", "--allow-empty", "-m", "Adopt the space")
 	adopted := adoptPlaceHead(t, filepath.Join(dir, stage), "HEAD")
+	entries, title := []string{}, ""
+	if key == "dev" {
+		entries = []string{"alice:owns"}
+	}
+	if file != "" {
+		title = "Notes"
+	}
 	j := map[string]any{"key": key, "folder": key, "n": 1, "step": "stage", "at": 1790000000, "branch": "main", "head": head, "adopted": adopted,
-		"entries": []string{"alice:owns"}, "title": "", "archive": "", "version": 1}
+		"entries": entries, "title": title, "archive": "", "version": 1}
 	if reached >= adopt090Switch {
 		j["step"], j["archive"] = "switch", adopt090Archive[key]
 	}
@@ -88,7 +95,7 @@ func adopt090CutOff(t *testing.T, key, file string, reached int) (dir string, ge
 		formatFrameWrite(t, dir, ".zone/repos", adoptKindsRead(t, dir, ".zone/repos")+key+"\tadopt\t"+adopted+"\n")
 	}
 	if reached >= adopt090File && file != "" {
-		formatFrameWrite(t, dir, ".zone/spaces/"+file, "title = Notes\nmembers = alice:owns\n")
+		formatFrameWrite(t, dir, ".zone/spaces/"+file, "members = alice:owns\ntitle = Notes\n")
 	}
 	b, err := json.Marshal(j)
 	if err != nil {
@@ -100,10 +107,14 @@ func adopt090CutOff(t *testing.T, key, file string, reached int) (dir string, ge
 
 // adopt090ByHand: the steps of "An adopt 0.9.0 left" in
 // docs/spec/deployment.md done on the wiki at dir, what they move away put
-// into away: the folder to adopt from there, "" where the adopt is finished.
-func adopt090ByHand(t *testing.T, dir, file, away string) (from string) {
+// into away: what step 4's adopt is given, the folder there first, the
+// entries and title as adopt.json says them; nil where the adopt is finished.
+func adopt090ByHand(t *testing.T, dir, file, away string) (args []string) {
 	t.Helper()
-	var j struct{ Key, Archive string }
+	var j struct {
+		Key, Archive, Title string
+		Entries             []string
+	}
 	if err := json.Unmarshal([]byte(adoptKindsRead(t, dir, ".zone/adopt.json")), &j); err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +124,9 @@ func adopt090ByHand(t *testing.T, dir, file, away string) (from string) {
 	adopt090Move(t, dir, ".zone/adopt.json", filepath.Join(away, "adopt.json"))
 	adopt090Move(t, dir, ".zone/adopt", filepath.Join(away, "adopt"))
 	if finished {
-		return ""
+		return nil
 	}
-	from = filepath.Join(away, "folder") // step 2
+	from := filepath.Join(away, "folder") // step 2
 	if j.Archive != "" && adopt090There(t, dir, j.Archive) {
 		adopt090Move(t, dir, j.Archive, from)
 	} else {
@@ -131,7 +142,14 @@ func adopt090ByHand(t *testing.T, dir, file, away string) (from string) {
 		}
 	}
 	formatFrameWrite(t, dir, ".zone/repos", kept.String())
-	return from
+	args = []string{from, j.Key} // step 4
+	for _, e := range j.Entries {
+		args = append(args, "+"+e)
+	}
+	if j.Title != "" {
+		args = append(args, "--title", j.Title)
+	}
+	return args
 }
 
 // TestAdopt090CutOffFinishedByHand: wherever 0.9.0 was cut off in an adopt
@@ -141,12 +159,11 @@ func adopt090ByHand(t *testing.T, dir, file, away string) (from string) {
 func TestAdopt090CutOffFinishedByHand(t *testing.T) {
 	for _, k := range []struct {
 		key, file, words string
-		entries          []string
 		finished         int // from here on the adopt is finished
 	}{
-		{"dev", "dev", "members = alice:owns", []string{"+alice:owns"}, adopt090File},
-		{"~/alice/journal", "~alice/journal", "title", nil, adopt090File},
-		{"~/alice/home", "", "", nil, adopt090Listed},
+		{"dev", "dev", "members = alice:owns\ntitle = Notes", adopt090File},
+		{"~/alice/journal", "~alice/journal", "title = Notes", adopt090File},
+		{"~/alice/home", "", "", adopt090Listed},
 	} {
 		for reached, name := range []string{"in its stage", "at its switch", "folder archived", "copy in place", "listed", "file written"} {
 			t.Run(k.key+" "+name, func(t *testing.T) {
@@ -159,13 +176,13 @@ func TestAdopt090CutOffFinishedByHand(t *testing.T) {
 				formatFrameSame(t, before, adoptStageSnapshot(t, dir))
 
 				away := filepath.Join(filepath.Dir(dir), "away")
-				from := adopt090ByHand(t, dir, k.file, away)
-				if (from == "") != (reached >= k.finished) {
-					t.Fatalf("to adopt again: %q", from)
+				args := adopt090ByHand(t, dir, k.file, away)
+				if (args == nil) != (reached >= k.finished) {
+					t.Fatalf("to adopt again: %q", args)
 				}
-				if from != "" {
-					if code, _, errs := adoptFrameRun(getenv, append([]string{from, k.key}, k.entries...)...); code != 0 {
-						t.Fatalf("adopt from %s: %d %s", from, code, errs)
+				if args != nil {
+					if code, _, errs := adoptFrameRun(getenv, args...); code != 0 {
+						t.Fatalf("adopt %q: %d %s", args, code, errs)
 					}
 				} else if page := adoptKindsRead(t, dir, adopt090Archive[k.key]+"/page.md"); page != "# A page\n" {
 					t.Errorf("the archive's page: %q", page)

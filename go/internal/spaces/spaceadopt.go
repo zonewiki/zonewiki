@@ -82,6 +82,7 @@ func (sps *Spaces) adoptPlace(key string, dryRun bool, refuse func(string, error
 		return cut
 	}
 	list := people.StateDirName + "/" + store.ReposListName
+	user, isHome := homeUser(storage.StoreKey(key))
 	switch {
 	case listed && at == "":
 		why := "its disk isn't mounted, or it was moved away"
@@ -91,6 +92,8 @@ func (sps *Spaces) adoptPlace(key string, dryRun bool, refuse func(string, error
 		refuse("taken", fmt.Errorf("%s is on %s and its folder isn't there: %s", key, list, why))
 	case listed && m.How == store.RepoByAdopt: // Store.AdoptedHead refuses another's line too: a first write's commit has no parent
 		return m
+	case listed && isHome:
+		refuse("taken", fmt.Errorf("%s is there already, as a start makes it: to adopt one in its place, stop Zonewiki, move that folder, which holds %s's pages, out of the wiki's folder, take its line out of %s, then adopt again", key, user, list))
 	case listed:
 		refuse("taken", fmt.Errorf("%s is on %s: Zonewiki made its repository, so it is a space's already", key, list))
 	default:
@@ -177,7 +180,7 @@ func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string
 
 // adoptMadeFile writes the file of the made space name that adopt
 // took in, by the host, under the settings lock h it holds from its last
-// check (A8) to this write (A13): its entries, one of which owns, and
+// check to this write: its entries, one of which owns, and
 // the title where given, with one line in .zone/spaces.log
 // (writeNewSpace's file through EditHeldSpaceFile: the shared lock that
 // ChangeSpaceFile takes would wait on h for ever). Refused as taken
@@ -199,7 +202,7 @@ func (sps *Spaces) adoptMadeFile(h *store.SettingsLock, name, title string, entr
 // that adopt took in, under the settings lock h it holds: its title (its
 // name where empty), no log line (as MakePrivateSpaceOp), written only
 // where there is no file (one there refuses as taken). As
-// adoptMadeFile, the caller has run AdoptSpaceChecks under h (A8).
+// adoptMadeFile, the caller has run AdoptSpaceChecks under h.
 func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title string) error {
 	have := false
 	write := func(f *settingsfile.File, _ people.Space) bool {

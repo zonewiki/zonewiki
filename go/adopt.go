@@ -38,7 +38,9 @@ const adoptUsage = `Usage: zonewiki space adopt SOURCE SPACE [+ENTRY…] [--titl
   ends there and changes nothing. A run then puts the history, with Zonewiki's commit on top, in the
   space's place, and last writes the space's file: until then no one reads it.
   A Zonewiki may serve the wiki meanwhile; it takes up the space without a restart.
-  In a container: docker compose run --rm -v /srv/notes:/source:ro zonewiki /app/zonewiki space adopt /source dev +anna:owns
+  In a container (never mount a folder that holds the wiki's or lies in it; checkout, podman:
+  Adopting a repository in docs/spec/deployment.md):
+  docker compose run --rm -v /srv/notes:/source:ro zonewiki /app/zonewiki space adopt /source dev +anna:owns
   Exit: 0 adopted, or nothing refuses a dry run; 2 usage; 3 refused; 4 stopped, nothing in the wiki
   changed; 5 stopped as it was put in place (run the same command again); 1 anything else`
 

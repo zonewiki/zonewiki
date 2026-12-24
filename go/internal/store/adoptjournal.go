@@ -38,7 +38,7 @@ func AdoptCutOffIn(dir string) error {
 		return fmt.Errorf("%s can't be looked for (%v), to see whether an adopt was cut off: make it readable", path, err)
 	}
 	return fmt.Errorf("an adopt by Zonewiki 0.9.0 was cut off (%s is there, its \"key\" names the space): nothing opens the wiki until it is finished. "+
-		"The best way: run zonewiki space adopt with that key again, with Zonewiki 0.9.0, then start this one. "+
+		"The best way: with Zonewiki 0.9.0, run zonewiki space adopt again with that key, the entries (each with a +) and the title that file says, then start this one. "+
 		"By hand: An adopt 0.9.0 left, in docs/spec/deployment.md", path)
 }
 
