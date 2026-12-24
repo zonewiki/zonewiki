@@ -215,24 +215,32 @@ Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test
 #### Whom a page was opened for
 
 A page stays open when its user's session ends, and another user may sign in in the same browser meanwhile.
-What is then done in the old tab is not done as the new user: every write a page's script makes names the user the page was served for (the body's `data-user`, empty for a visitor's) in the header `Zone-Page-User` (`sendWrite` in `js/pagewrite.js`), and the checks ask it of every route a session opens (`otherUsersPage` in `go/internal/web/pageuser.go`), before the write is read, the session renewed or its user counted as active.
+What is then done in the old tab is not done as the new user: every write a page's script makes names the user the page was served for (the body's `data-user`, empty for a visitor's) in the header `Zone-Page-User` (`sendWrite` in `js/pagewrite.js`), every form the browser posts itself in its first field, `page_user` (`js/forms.js`), and the checks ask it of every route a session opens (`otherUsersPage` in `go/internal/web/pageuser.go`), before the write is read any further, the session renewed or its user counted as active.
 
-| Who asks now | A write that names another user, or a visitor's page under a session | One that names who asks, or no header |
+| Who asks now | A write that names another user, or a visitor's page under a session | One that names who asks, or no one |
 |---|---|---|
 | A signed-in user, or a public wiki's visitor | 403 | goes on |
-| No one (a closed wiki, the session over) | 401, whoever it names | without the header: sent to `/login` |
+| No one (a closed wiki, the session over) | 401, whoever it names | naming no one: sent to `/login` |
 
-- The refusal is plain text that fits any page: "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice again, or reload the page to go on.", or, of a page that names no one, "Not saved: nothing can be saved from this page as it was opened. Reload the page to go on." The words are the same with the 403 and the 401, never say who is signed in now or whether anyone is, and repeat the name sent only where it is one a user can have.
+- The refusal of a script's write is plain text that fits any page: "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice again, or reload the page to go on.", or, of a page that names no one, "Not saved: nothing can be saved from this page as it was opened. Reload the page to go on." The words are the same with the 403 and the 401, never say who is signed in now or whether anyone is, and repeat the name sent only where it is one a user can have.
 - The page shows it where it shows any refusal (`whyNot`), puts back what it had drawn as done, and keeps what was typed.
 - 401 and not the sign-in page: a script would follow the redirect and read its 200 as "saved".
 - A write can still be sent to `/login`: a visitor's that the wiki doesn't take from visitors (`visitorGate`), or any by a proxy with a sign-in there.
   `sendWrite` answers a 401 of its own then, "Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page." (a visitor's page: "…, then reload the page.", as it writes nothing once someone has signed in), so no script reads that page as "saved".
-- A save of the editor's text names its user in its form instead (`editor_user`, below), as a copy posted again names its own user, not the page's.
-- A write without the header goes on: a form the browser posts itself (nothing in it says whom the page was opened for), a script from before a deploy, a program with a session. An assistant's token is asked nothing: it comes from no page.
+- A form's field is put there as the browser makes the form's data (one `formdata` listener on the document), so it covers a click, a script's `form.submit()` and a button with an address of its own, and no form or route knows of it.
+  It has to be the first: the checks read only the form's beginning, at most 8 KB and within 60 s in all, and put it back, so the route reads what was sent (`pageNamed`).
+  A name further back is none, of two the first counts, and with the header the form isn't read.
+  A beginning that fails to come is refused (408 for the time, else 400), never taken for a form that names no one.
+- A refused form's answer stands in place of the page, so its words say how to send it again: "Not saved: you’re no longer signed in as alice in this browser. Nothing you entered is lost: sign in as alice in another tab, then reload this page and confirm to send it again.", or, of a page that names no one, "Not saved: nothing can be saved from this page as it was opened. To send what you entered again, make sure in another tab that no one is signed in in this browser, then reload this page and confirm."
+  Plain text, not a page of the wiki, which would show who is signed in and, by its script, remove alice's copies.
+  They don't say to go back: the page is loaded anew, as the next user's, and Chromium puts what was typed into it.
+- The routes that ask for no session (`authExempt`: signing in and out, setup, invites, an assistant's OAuth calls) don't look at the field: Sign out in an old tab signs out whoever is signed in.
+- The editor's auto-save and a copy posted again name their user in the form's `editor_user` instead (below), a copy its own user, not the page's.
+- A write that names no one goes on: from a page open since before a deploy, one whose script hasn't run or can't, a program with a session. An assistant's token is asked nothing: it comes from no page.
 - Reads name no one: an old tab that asks for its tasks again gets those of who is signed in now.
 
 ESLint refuses a `fetch` with a method, or with options it can't read, a `new Request`, outside `js/pagewrite.js`, and an `XMLHttpRequest` but the import's, which sends the header itself (`test_eslint_refuses_a_write_that_names_no_user`).
-Tests: `go/internal/web/pageuser_test.go` (`TestNoWriteRouteTakesAnotherUsersPage` asks every write route there is), `tests/test_page_user.py` and `tests/e2e/test_page_user.py`.
+Tests: `go/internal/web/pageuser_test.go` (`TestNoWriteRouteTakesAnotherUsersPage` asks every write route there is), `go/internal/web/stalls_test.go` (a form's beginning that doesn't come), `tests/test_page_user.py` and `tests/e2e/test_page_user.py`.
 
 #### What the browser keeps of a user's text
 
@@ -1360,6 +1368,7 @@ Zonewiki serves at most 100 connections at a time (`limitListener`), so a hundre
 | A connection between requests | 60 s (`IdleTimeout`) |
 | Each read of a request's body, each write of a response | 60 s (`stallTime`; `steadyBody`, `steadyWriter`, a deadline set anew each time) |
 | A body a route never reads | 60 s from the request's start |
+| A form's first field, which names its page's user | 60 s in all (`pageNamed`, by `readWithin`), then lifted (`readAsItComes`): the rest takes as long as it takes; 408 past it |
 | A problem report's form, in all | 5 minutes from its turn (`reportBodyWait`, by `readWithin`); a user's reports go one at a time, and one that waited 5 minutes for its turn is refused (408, as a slow one) |
 
 One that gets nowhere fails, and the connection is closed.

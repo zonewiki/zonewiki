@@ -1,7 +1,10 @@
 package web
 
 import (
+	"bytes"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"zonewiki/internal/store"
@@ -33,6 +37,30 @@ func pageUserSaid(t *testing.T, what string, w *httptest.ResponseRecorder, statu
 		!strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("%s: %d %s %.300s", what, w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
+}
+
+// pageUserForm: a form with these names and values, multipart or urlencoded,
+// and its Content-Type.
+func pageUserForm(t *testing.T, parts bool, pairs ...string) (body, kind string) {
+	t.Helper()
+	if !parts {
+		var all []string
+		for i := 0; i < len(pairs); i += 2 {
+			all = append(all, url.QueryEscape(pairs[i])+"="+url.QueryEscape(pairs[i+1]))
+		}
+		return strings.Join(all, "&"), "application/x-www-form-urlencoded"
+	}
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	for i := 0; i < len(pairs); i += 2 {
+		if err := m.WriteField(pairs[i], pairs[i+1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String(), m.FormDataContentType()
 }
 
 // pageUserWrites: every route of this package that isn't a GET, as it is
@@ -90,7 +118,32 @@ func TestNoWriteRouteTakesAnotherUsersPage(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		pageUserSaid(t, pattern, w, http.StatusForbidden, "alice")
+		if method != "POST" {
+			continue // a form posts
+		}
+		for _, parts := range []bool{false, true} {
+			body, kind := pageUserForm(t, parts, pageUserField, "alice", "title", "Hers")
+			first := body[:strings.Index(body, "title")] // up to the next field's name
+			r := httptest.NewRequest(method, "http://localhost"+target, io.MultiReader(strings.NewReader(first), pageUserUnread{t}))
+			r.Header.Set("Content-Type", kind)
+			r.AddCookie(cookie)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			pageUserSaid(t, pattern+" by a form, "+kind, w, http.StatusForbidden, "alice")
+		}
 	}
+}
+
+// pageUserPost: a form's body posted to h with a session's cookie (nil: none).
+func pageUserPost(h http.Handler, cookie *http.Cookie, target, kind string, body io.Reader) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", "http://localhost"+target, body)
+	r.Header.Set("Content-Type", kind)
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
 }
 
 // A refused write leaves no trace of bob: his session keeps its date and he
@@ -122,6 +175,14 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	if setupCookie(w) != nil || active() != "" {
 		t.Errorf("after alice's page: cookie %v, bob active %q", setupCookie(w), active())
 	}
+	for _, parts := range []bool{false, true} {
+		body, kind := pageUserForm(t, parts, pageUserField, "alice", "content", "Hers")
+		w := pageUserPost(h, cookie, "/edit/main/notes", kind, strings.NewReader(body))
+		pageUserSaid(t, "alice's form", w, http.StatusForbidden, "alice")
+		if setupCookie(w) != nil || active() != "" {
+			t.Errorf("after alice's form (%s): cookie %v, bob active %q", kind, setupCookie(w), active())
+		}
+	}
 	if got := otherEditorTasks(t, wk, "bob"); got != "" {
 		t.Errorf("bob's tasks: %s", got)
 	}
@@ -131,19 +192,36 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	}
 }
 
+// pageUserCase: a page's write in a session, and what comes of it.
+type pageUserCase struct {
+	what    string
+	public  bool
+	user    string // the session's, "" for none
+	named   *string
+	method  string
+	status  int // 0: goes on to the route, whatever that answers
+	loginTo bool
+}
+
+func (c pageUserCase) check(t *testing.T, what string, w *httptest.ResponseRecorder) {
+	t.Helper()
+	switch {
+	case c.loginTo:
+		if to := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(to, "/login") {
+			t.Errorf("%s: %d to %q", what, w.Code, to)
+		}
+	case c.status != 0:
+		pageUserSaid(t, what, w, c.status, *c.named)
+	case w.Code != http.StatusOK:
+		t.Errorf("%s: %d %.300s", what, w.Code, w.Body)
+	}
+}
+
 // Which user's page may write in whose session, by one route that needs no
 // more than being let in.
 func TestWhosePageMayWrite(t *testing.T) {
 	alice, bob, none := "alice", "bob", ""
-	for _, c := range []struct {
-		what    string
-		public  bool
-		user    string // the session's, "" for none
-		named   *string
-		method  string
-		status  int // 0: goes on to the route, whatever that answers
-		loginTo bool
-	}{
+	for _, c := range []pageUserCase{
 		{what: "bob's own page", user: "bob", named: &bob},
 		{what: "a write that names no one", user: "bob"},
 		{what: "alice's page under bob", user: "bob", named: &alice, status: http.StatusForbidden},
@@ -175,17 +253,20 @@ func TestWhosePageMayWrite(t *testing.T) {
 		if c.user != "" {
 			r.AddCookie(session)
 		}
-		w := httptest.NewRecorder()
-		web(wk).NewHandler().ServeHTTP(w, r)
-		switch {
-		case c.loginTo:
-			if to := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(to, "/login") {
-				t.Errorf("%s: %d to %q", c.what, w.Code, to)
+		h, answers := web(wk).NewHandler(), map[string]*httptest.ResponseRecorder{"header": httptest.NewRecorder()}
+		h.ServeHTTP(answers["header"], r)
+		if c.named != nil && c.method == "POST" {
+			cookie := session
+			if c.user == "" {
+				cookie = nil
 			}
-		case c.status != 0:
-			pageUserSaid(t, c.what, w, c.status, *c.named)
-		case w.Code != http.StatusOK:
-			t.Errorf("%s: %d %.300s", c.what, w.Code, w.Body)
+			for by, parts := range map[string]bool{"field": false, "part": true} {
+				body, kind := pageUserForm(t, parts, pageUserField, *c.named, "title", "x")
+				answers[by] = pageUserPost(h, cookie, target, kind, strings.NewReader(body))
+			}
+		}
+		for by, w := range answers {
+			c.check(t, c.what+", by "+by, w)
 		}
 	}
 }
@@ -227,6 +308,151 @@ func TestTheRefusalRepeatsOnlyAUsersName(t *testing.T) {
 		if status != http.StatusForbidden || strings.Contains(why, named) != repeated ||
 			!strings.HasPrefix(why, "Not saved: you’re no longer signed in") || strings.Contains(why, "bob") {
 			t.Errorf("for %q: %d %s", named, status, why)
+		}
+	}
+}
+
+// The header is asked before the form, whose body it leaves alone; in a form
+// only the first field names the page's user, and the first of two.
+func TestWhereAWriteNamesItsPagesUser(t *testing.T) {
+	const pairs = "application/x-www-form-urlencoded"
+	unread := httptest.NewRequest("POST", "/api/tasks", pageUserUnread{t})
+	unread.Header.Set("Content-Type", pairs)
+	unread.Header.Set(pageUserHeader, "bob")
+	if named, ok, err := pageNamed(unread); named != "bob" || !ok || err != nil {
+		t.Errorf("by header: %q %v %v", named, ok, err)
+	}
+	long := strings.Repeat("a", 2*peekMax)
+	for _, c := range []struct {
+		what   string
+		fields []string
+		named  string
+		ok     bool
+	}{
+		{"first", []string{pageUserField, "alice", "title", "x"}, "alice", true},
+		{"alone", []string{pageUserField, "alice"}, "alice", true},
+		{"a visitor's", []string{pageUserField, "", "title", "x"}, "", true},
+		{"a made-up name", []string{pageUserField, "a & <b>", "title", "x"}, "a & <b>", true},
+		{"twice", []string{pageUserField, "alice", pageUserField, "bob"}, "alice", true},
+		{"second", []string{"title", "x", pageUserField, "alice"}, "", false},
+		{"a longer first field", []string{"title", long, pageUserField, "alice"}, "", false},
+		{"a longer name of a field", []string{pageUserField + "s", "alice"}, "", false},
+		{"none", nil, "", false},
+	} {
+		for _, parts := range []bool{false, true} {
+			body, kind := pageUserForm(t, parts, c.fields...)
+			r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(body))
+			r.Header.Set("Content-Type", kind)
+			if named, ok, err := pageNamed(r); named != c.named || ok != c.ok || err != nil {
+				t.Errorf("%s, %s: %q %v %v", c.what, kind, named, ok, err)
+			}
+		}
+	}
+	// A name too long to be one is refused, not passed over.
+	for _, parts := range []bool{false, true} {
+		body, kind := pageUserForm(t, parts, pageUserField, long)
+		r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(body))
+		r.Header.Set("Content-Type", kind)
+		if why, status := otherUsersPage(r, "bob", true); status != http.StatusForbidden || len(why) > 3*peekMax {
+			t.Errorf("an endless name, %s: %d, %d bytes", kind, status, len(why))
+		}
+	}
+	// A file under the name is a file.
+	body, kind := pageUserForm(t, true, pageUserField, "alice")
+	body = strings.Replace(body, `name="page_user"`, `name="page_user"; filename="a.txt"`, 1)
+	r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(body))
+	r.Header.Set("Content-Type", kind)
+	if named, ok, err := pageNamed(r); ok || err != nil {
+		t.Errorf("a file: %q %v %v", named, ok, err)
+	}
+}
+
+// A route reads what was sent, byte for byte, whatever its start was asked
+// for, and no more than peekMax was read before it.
+func TestARouteReadsTheWholeFormAfterTheName(t *testing.T) {
+	const pairs = "application/x-www-form-urlencoded"
+	long := strings.Repeat("Long text. ", peekMax)
+	form := func(parts bool, fields ...string) [2]string {
+		body, kind := pageUserForm(t, parts, fields...)
+		return [2]string{body, kind}
+	}
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	_ = m.WriteField(pageUserField, "alice")
+	f, _ := m.CreateFormFile("file", "notes.zip")
+	_, _ = f.Write([]byte("\x00\r\n--\xff" + long))
+	_ = m.Close()
+	for what, sent := range map[string][2]string{
+		"named":              form(false, pageUserField, "alice", "a", "1", "a", "2", "text", "x\r\ny é"),
+		"named, parts":       form(true, pageUserField, "alice", "a", "1", "a", "2", "text", "x\r\ny é"),
+		"named, long":        form(false, pageUserField, "alice", "text", long),
+		"with a file":        {b.String(), m.FormDataContentType()},
+		"unnamed":            form(false, "a", "1", "text", long),
+		"unnamed, parts":     form(true, "a", "1", "text", long),
+		"a long first":       form(false, "text", long, "a", "1"),
+		"a long first, part": form(true, "text", long, "a", "1"),
+		"empty":              {"", pairs},
+		"no form at all":     {"\x00%zz&&;=\n", pairs},
+		"no parts at all":    {"no boundary in it", "multipart/form-data; boundary=x"},
+		"JSON":               {`{"page_user": "alice"}`, "application/json"},
+	} {
+		for _, slowly := range []bool{false, true} {
+			rest := strings.NewReader(sent[0])
+			var body io.Reader = rest
+			if slowly {
+				body = iotest.OneByteReader(rest)
+			}
+			r := httptest.NewRequest("POST", "/import", body)
+			r.Header.Set("Content-Type", sent[1])
+			if _, _, err := pageNamed(r); err != nil {
+				t.Errorf("%s: %v", what, err)
+			}
+			if n := len(sent[0]) - rest.Len(); n > peekMax {
+				t.Errorf("%s: %d bytes read for the name", what, n)
+			}
+			if got, err := io.ReadAll(r.Body); err != nil || string(got) != sent[0] {
+				t.Errorf("%s (byte by byte: %v): %d bytes of %d, %v", what, slowly, len(got), len(sent[0]), err)
+			}
+		}
+	}
+}
+
+// What a refused form shows stands in place of the page, so it says how to
+// send the form again; a script gets the words of a script's write. Neither
+// says who is signed in, nor whether anyone is.
+func TestARefusedFormSaysHowToSendItAgain(t *testing.T) {
+	const page = "text/html,application/xhtml+xml,*/*;q=0.8"
+	for _, c := range []struct {
+		what, accept, dest string
+		form               bool
+	}{
+		{"a browser", page, "document", true},
+		{"a browser over plain http", page, "", true},
+		{"a script", "*/*", "empty", false},
+		{"a script that takes a page", page, "empty", false},
+		{"a script over plain http", "*/*", "", false},
+	} {
+		for _, named := range []string{"alice", "", "<b>"} {
+			var before string
+			for _, in := range []bool{true, false} {
+				body, kind := pageUserForm(t, false, pageUserField, named, "title", "x")
+				r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(body))
+				r.Header.Set("Content-Type", kind)
+				r.Header.Set("Accept", c.accept)
+				if c.dest != "" {
+					r.Header.Set("Sec-Fetch-Dest", c.dest)
+				}
+				why, _ := otherUsersPage(r, "bob", in)
+				if form := strings.Contains(why, "then reload this page and confirm"); form != c.form ||
+					!strings.HasPrefix(why, "Not saved: ") || strings.Contains(why, "bob") || strings.Contains(why, "<b>") ||
+					strings.Contains(why, "alice") != (named == "alice") {
+					t.Errorf("%s, for %q: %s", c.what, named, why)
+				}
+				if before != "" && before != why {
+					t.Errorf("%s, for %q: the words tell whether someone is signed in: %s / %s", c.what, named, before, why)
+				}
+				before = why
+			}
 		}
 	}
 }

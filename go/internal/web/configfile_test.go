@@ -14,7 +14,9 @@ import (
 )
 
 // swapBody: a request body that, as its end is read, runs swap once: the
-// settings change after the handler took its set, before it acts on it.
+// settings change after the handler took its set, before it acts on it. A
+// form for a route behind the login has pageUserField first, as a browser's:
+// of one with a single field the checks would read the end themselves.
 type swapBody struct {
 	r    io.Reader
 	once sync.Once

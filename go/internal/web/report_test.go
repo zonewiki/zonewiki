@@ -374,6 +374,7 @@ func TestReportUserGoneMeanwhile(t *testing.T) {
 		body, kind := reportFormBody(t, "text", "It broke", "reply", "ed@example.org")
 		r := httptest.NewRequest("POST", "/api/report", &reportBody{body, func() { meanwhile(a.wk) }})
 		r.Header.Set("Content-Type", kind)
+		r.Header.Set(pageUserHeader, "ed") // as the page's script: the route alone reads the form
 		if w := a.do(r, "ed"); w.Code != may.Code || w.Header().Get("Location") != may.Header().Get("Location") {
 			t.Errorf("%s: %d %q, one who may not: %d %q", name, w.Code, w.Header().Get("Location"), may.Code, may.Header().Get("Location"))
 		}
@@ -398,7 +399,7 @@ func TestReportFormTooSlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		_, _ = fmt.Fprintf(c, "POST /api/report HTTP/1.1\r\nHost: localhost:5000\r\nCookie: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
+		_, _ = fmt.Fprintf(c, "POST /api/report HTTP/1.1\r\nHost: localhost:5000\r\nZone-Page-User: ed\r\nCookie: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
 			gateSession(t, a.wk, "ed"), kind, body.Len(), body.Bytes()[:sent])
 		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second)) // well under stallTime
 		w, err := http.ReadResponse(bufio.NewReader(c), nil)

@@ -191,3 +191,108 @@ func TestASlowRouteIsNotAStall(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+// A form whose first field, the user of its page, doesn't come: refused
+// within stallTime in all, also where it keeps coming a byte at a time; one
+// that breaks off is refused too. None is taken for a form that names no
+// one: bob's session, due for it, isn't renewed.
+func TestAFormWhoseFirstFieldDoesntComeIsRefused(t *testing.T) {
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": "# Notes\n"})
+	now := wk.Store.Now()
+	wk.Store.Clock = func() time.Time { return now }
+	cookie := gateSession(t, wk, "bob")
+	now = now.Add(2 * 24 * time.Hour)
+	addr := stallForms(t, web(wk).NewHandler())
+	for what, c := range map[string]struct {
+		send   func(net.Conn)
+		status int
+	}{
+		"stands still": {func(net.Conn) {}, http.StatusRequestTimeout},
+		"a byte now and then": {func(conn net.Conn) {
+			for range 100 { // 5 s in all, never stallTime without a byte
+				time.Sleep(stallTime / 6)
+				if _, err := io.WriteString(conn, "a"); err != nil {
+					return
+				}
+			}
+		}, http.StatusRequestTimeout},
+		"breaks off": {func(conn net.Conn) { _ = conn.(*net.TCPConn).CloseWrite() }, http.StatusBadRequest},
+	} {
+		for _, kind := range []string{"application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
+			conn := stallPost(t, addr, kind, cookie, 1000)
+			if strings.HasPrefix(kind, "multipart") {
+				fmt.Fprint(conn, "--x\r\nContent-Disposition: form-data; name=\"page_user\"\r\n\r\nal")
+			} else {
+				fmt.Fprint(conn, "page_user=al")
+			}
+			start := time.Now()
+			go c.send(conn)
+			resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", what, kind, err)
+			}
+			if took := time.Since(start); resp.StatusCode != c.status || len(resp.Cookies()) != 0 || took > 8*stallTime {
+				t.Errorf("%s, %s: %s after %v, cookies %v", what, kind, resp.Status, took, resp.Cookies())
+			}
+		}
+	}
+}
+
+// Only the first field is limited in all: an upload behind it takes longer
+// than that, as long as it moves.
+func TestALongUploadGoesOnAfterItsPagesUser(t *testing.T) {
+	read := make(chan error, 1)
+	addr := stallForms(t, noStalls(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		named, ok, err := pageNamed(r)
+		if err != nil || !ok || named != "alice" {
+			t.Errorf("named %q %v, %v", named, ok, err)
+		}
+		b, err := io.ReadAll(r.Body)
+		if err == nil && string(b) != "page_user=alice&text="+strings.Repeat("x", 15) {
+			err = fmt.Errorf("got %q", b)
+		}
+		read <- err
+	})))
+	conn := stallPost(t, addr, "application/x-www-form-urlencoded", nil, 36)
+	fmt.Fprint(conn, "page_user=alice&text=")
+	for range 15 { // 2.5 times stallTime in all, never that long without a byte
+		time.Sleep(stallTime / 6)
+		fmt.Fprint(conn, "x")
+	}
+	if err := result(t, read); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stallForms: a server of h, which has noStalls, with a short stallTime; its
+// address.
+func stallForms(t *testing.T, h http.Handler) (addr string) {
+	t.Helper()
+	old := stallTime
+	stallTime = 300 * time.Millisecond
+	srv := httptest.NewServer(h)
+	t.Cleanup(func() {
+		srv.CloseClientConnections()
+		srv.Close()
+		stallTime = old
+	})
+	return srv.Listener.Addr().String()
+}
+
+// stallPost: a connection with a form's request on it up to its body, of
+// length bytes.
+func stallPost(t *testing.T, addr, kind string, cookie *http.Cookie, length int) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
+	fmt.Fprintf(conn, "POST /edit/main/notes HTTP/1.1\r\nHost: localhost\r\nContent-Type: %s\r\nContent-Length: %d\r\n", kind, length)
+	if cookie != nil {
+		fmt.Fprintf(conn, "Cookie: %s=%s\r\n", cookie.Name, cookie.Value)
+	}
+	fmt.Fprint(conn, "\r\n")
+	return conn
+}

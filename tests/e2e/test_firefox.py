@@ -2,6 +2,7 @@
 run in Firefox, where the two differ in a way a bug hid in."""
 import pytest
 
+from test_page_user import alices, reloaded_form_is_saved  # noqa: F401 (a fixture)
 from test_tasks import press_below_an_open_card
 from test_undo_mine import undo_mine_core
 from test_visual_editor import LIST_PAGE, visual_uploads_open, visual_uploads_text
@@ -34,3 +35,8 @@ def test_undo_takes_back_my_typing_not_their_change(page, wiki):
     # Firefox, too, sends a beforeinput for Ctrl+Z, and runs its own undo
     # for execCommand('undo') with only an input after it.
     undo_mine_core(page, wiki, "above")
+
+
+def test_a_refused_form_is_saved_by_a_reload_once_its_user_is_back(alices, wiki):  # noqa: F811
+    # Firefox makes a form's data and sends it again on a reload by code of its own.
+    reloaded_form_is_saved(alices, wiki)

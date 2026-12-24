@@ -15,6 +15,12 @@
 //   or its no-list line, known by an id starting tasks-app, task- or
 //   tasks-no-list, which a page's raw HTML can't give: its ids start
 //   user-content-, a diagram's mermaid-).
+//
+// And each form posted says whom its page was opened for (js/pagewrite.js), in
+// a field put first: the server reads that far before it does anything for who
+// is signed in now (Whom a page was opened for in docs/spec/security.md).
+
+import { pageUser } from './pagewrite.js';
 
 const RENDERED = '[data-rendered], .mermaid-diagram, .rail-toc';
 const OWN = '[id^="tasks-app"], [id^="task-"], [id^="tasks-no-list"]';
@@ -33,3 +39,14 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
+
+// As the form's data is made, so for form.submit() too, which sends no submit
+// event. The method as the attribute has it: an input named "method" hides the
+// property. A form's own listener (the editor's) ran before.
+document.addEventListener('formdata', e => {
+  if (e.target.getAttribute('method')?.toLowerCase() !== 'post') return;
+  const data = e.formData, fields = [...data];
+  for (const [name] of fields) data.delete(name);
+  data.append('page_user', pageUser());
+  for (const [name, value] of fields) if (name !== 'page_user') data.append(name, value);
+});

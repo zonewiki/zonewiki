@@ -93,8 +93,9 @@ def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
 
 def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     """With the session gone, an auto-save is sent to the login page,
-    whose 200 isn't the save's answer: the dot stays. Done's post, sent
-    there too, isn't one either: the editor stays and says Not saved.
+    whose 200 isn't the save's answer: the dot stays. Done's post, which
+    names its page's user, is refused itself (401): the editor stays and
+    says Not saved.
     The text goes with the save on leaving once signed in again."""
     wiki.write("main/draft", "# Draft\n\n")
     page.goto("/edit/main/draft")
@@ -107,7 +108,7 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     # Done's answer taken too: the banner is up from the auto-save already,
     # but the field takes typing again only then. Left before it, the text
     # is kept as the user's draft, not saved (a post cut off may be written).
-    with page.expect_response(lambda r: "/login?next=%2Fedit" in r.url):
+    with page.expect_response(lambda r: r.request.method == "POST" and "/edit/main/draft" in r.url and r.status == 401):
         page.locator("button[form=editor-form]").click()
     expect(editor.locator).to_be_editable()
     expect(page.locator("#save-failed")).to_be_visible()

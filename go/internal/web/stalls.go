@@ -63,6 +63,14 @@ func readWithin(r *http.Request, d time.Duration) {
 	}
 }
 
+// readAsItComes ends readWithin's limit: the rest of r's body takes as long
+// as it takes, as long as it moves.
+func readAsItComes(r *http.Request) {
+	if b, ok := r.Context().Value(steadyKey{}).(*steadyBody); ok {
+		b.until = time.Time{}
+	}
+}
+
 func (b *steadyBody) Read(p []byte) (int, error) {
 	deadline := time.Now().Add(stallTime)
 	if !b.until.IsZero() && b.until.Before(deadline) {

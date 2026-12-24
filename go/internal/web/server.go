@@ -856,7 +856,8 @@ func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request, s *wiki
 		user = store.Visitor
 	}
 	// Before the session is renewed and its user counted as active: a
-	// refused write does neither.
+	// refused write does neither. No lock is held: a form's first field may
+	// take its time to come.
 	if why, status := otherUsersPage(r, user, ok || visitor); why != "" {
 		http.Error(w, why, status)
 		return r, false

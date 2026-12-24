@@ -8,8 +8,9 @@ import pytest
 from conftest import box_of, make_list, settle, wait_until
 from editor_driver import page_editor, task_comment
 from playwright.sync_api import expect
+from test_spaces import members_are, open_new
 
-from tests import settings
+from tests import layout, settings
 
 WHY = "Not saved: you’re no longer signed in as alice in this browser."
 
@@ -307,3 +308,152 @@ def test_a_refused_undo_on_updates_can_be_tried_again(alices, wiki, new_page):
     button.click()
     expect(read).to_have_count(0)
     expect(button).to_have_text("Mark all read")
+
+
+# ── Forms the browser posts itself (js/forms.js) ──
+
+RELOAD = "Nothing you entered is lost: sign in as alice in another tab, then reload this page and confirm to send it again."
+
+
+def signs_in(page, user):
+    """user signs in in the page's browser, in no tab of it."""
+    assert page.request.post("/login", form={"username": user, "password": "pw"}, max_redirects=0).status == 302
+
+
+def put_form(page, html):
+    """A form put into the page beside what Zonewiki renders, as its own are."""
+    page.evaluate("html => { document.body.insertAdjacentHTML('beforeend', html); }", html)
+
+
+def posted(page, press):
+    """What pressing something posts to /probe: its body, as the browser sends it."""
+    sent = []
+    page.route("**/probe", lambda r: (sent.append(r.request.post_data), r.fulfill(status=204)))
+    press()
+    wait_until(page, lambda: sent, settled=False)
+    page.unroute("**/probe")
+    return sent[0]
+
+
+def test_a_form_left_open_writes_nothing_as_who_signed_in_since(alices, wiki):
+    page = alices
+    wiki.write("main/plans", "# Plans\n")
+
+    def opened(path):
+        signs_in(page, "alice")
+        page.goto(path)
+        settle(page)
+
+    def refused(press):
+        signs_in(page, "bob")
+        press()
+        expect(page.locator("body")).to_have_text(f"{WHY} {RELOAD}")
+        assert wiki.read("main/plans") == "# Plans\n"
+
+    # A click.
+    opened("/page/main/plans")
+    page.get_by_role("button", name="More actions").click()
+    page.get_by_role("menuitem", name="Delete").click()
+    refused(lambda: page.locator("#page-delete-dialog button[type=submit]").click())
+
+    # A script's form.submit(), which sends no submit event: Rename from the editor.
+    opened("/edit/main/plans")
+    page.evaluate("document.getElementById('page-rename-dialog').showModal()")
+    rename = page.locator("#page-rename-dialog")
+    rename.locator("input[type=text]").first.fill("ideas")
+    refused(lambda: rename.locator("button[type=submit]").click())
+
+    # A button with an address of its own.
+    opened("/page/main/plans")
+    put_form(page, '<form method="post" action="/nowhere"><button formaction="/delete/main/plans">Away</button></form>')
+    refused(lambda: page.get_by_role("button", name="Away").click())
+
+
+def reloaded_form_is_saved(page, wiki):
+    """alice's new space refused under bob: once she is signed in again in
+    another tab, a reload makes it, once and as hers (test_firefox.py too)."""
+    signs_in(page, "alice")
+    page.goto("/spaces")
+    open_new(page)
+    page.get_by_label("The space's name").fill("garden")
+    page.get_by_label("Its title").fill("The garden")
+    signs_in(page, "bob")
+    page.get_by_role("button", name="Make the space").click()
+    expect(page.locator("body")).to_have_text(f"{WHY} {RELOAD}")
+    home = layout.space("garden", "index")
+    assert not (wiki.root / f"{home}.md").exists()
+
+    other = page.context.new_page()
+    other.goto("/login")
+    other.locator("[name=username]").fill("alice")
+    other.locator("[name=password]").fill("pw")
+    other.locator("[name=password]").press("Enter")
+    other.wait_for_url(lambda url: "/login" not in url)
+    page.reload()
+    page.wait_for_url(f"**/page/{home}")
+    expect(page.locator("h1").first).to_contain_text("The garden")
+    page.goto("/spaces")
+    members_are(page, "garden", "alice:owns")
+
+
+def test_a_refused_form_is_saved_by_a_reload_once_its_user_is_back(alices, wiki):
+    reloaded_form_is_saved(alices, wiki)
+
+
+def test_a_form_arrives_as_it_was_behind_its_pages_user(alices, wiki):
+    page = alices
+    wiki.write("main/plans", "# Plans\n")
+    page.goto("/page/main/plans")
+    fields = """<input name="who" value="ann"><input name="page_user" value="bob"><input name="who" value="ben">
+      <input name="method" value="x"><textarea name="text">a\nb é</textarea><input type="file" name="none"><button name="go" value="now">Send"""
+    put_form(page, f'<form method="POST" action="/probe">{fields} it</button></form>')
+    assert posted(page, page.get_by_role("button", name="Send it").click) == (
+        "page_user=alice&who=ann&who=ben&method=x&text=a%0D%0Ab+%C3%A9&none=&go=now")
+    put_form(page, f'<form method="post" action="/probe" enctype="multipart/form-data">{fields} whole</button></form>')
+    body = posted(page, page.get_by_role("button", name="Send whole").click)
+    boundary = body.split("\r\n", 1)[0]
+    parts = [p.removeprefix("\r\nContent-Disposition: form-data; ") for p in body.split(boundary)[1:-1]]
+    assert parts == ['name="page_user"\r\n\r\nalice\r\n', 'name="who"\r\n\r\nann\r\n', 'name="who"\r\n\r\nben\r\n',
+                     'name="method"\r\n\r\nx\r\n', 'name="text"\r\n\r\na\r\nb é\r\n',
+                     'name="none"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n\r\n', 'name="go"\r\n\r\nnow\r\n']
+    # A form that asks (GET) names no one: its fields are its address.
+    put_form(page, '<form action="/search"><input name="q" value="plans"><button>Ask</button></form>')
+    page.get_by_role("button", name="Ask", exact=True).click()
+    page.wait_for_url("**/search?q=plans")
+
+
+@pytest.mark.parametrize("path,user", [("/page/main/plans", "alice"), ("/page/main/not-there", "alice"), ("/edit/main/plans", "alice"),
+                                       ("/tasks", "alice"), ("/help", "alice"), ("/login", "")])
+def test_every_page_names_its_user_first_in_a_form(alices, wiki, path, user):
+    """Each kind of page has the script that does it."""
+    page = alices
+    wiki.write("main/plans", "# Plans\n")
+    if not user:
+        page.request.post("/logout")
+    page.goto(path)
+    settle(page)
+    put_form(page, '<form method="post" action="/probe" id="put"><input name="a" value="1"></form>')
+    assert posted(page, lambda: page.evaluate("document.getElementById('put').submit()")) == f"page_user={user}&a=1"
+
+
+@pytest.mark.parametrize("then", ["bob", "no one"])
+def test_done_for_another_user_says_why_once_and_keeps_the_text(alices, wiki, then):
+    page = alices
+    wiki.write("main/plans", "# Plans\n")
+    page.goto("/edit/main/plans")
+    editor = page_editor(page)
+    if then == "bob":
+        signs_in(page, "bob")
+    else:
+        page.context.clear_cookies()
+    page.route("**/api/save/**", lambda r: r.abort())   # Done alone answers, not the auto-save
+    editor.type("Hers ")
+    with page.expect_response(lambda r: r.request.method == "POST" and "/edit/" in r.url) as done:
+        page.get_by_role("button", name="Done", exact=True).click()
+    assert done.value.status == (403 if then == "bob" else 401)
+    why = "you’re no longer signed in as alice in this browser." if then == "bob" else "you’re no longer signed in. Log in again in another tab"
+    banner = page.locator("#save-failed")
+    expect(banner).to_contain_text(why)
+    assert banner.text_content().count("Not saved:") == 1
+    assert "Hers" in editor.text()
+    assert wiki.read("main/plans") == "# Plans\n"

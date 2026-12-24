@@ -69,8 +69,9 @@ const retryDelay = failures => Math.min(RETRY_FIRST * 2 ** failures, 30000);
 // page, too large): told, not tried again.
 const refusedForGood = status => [400, 403, 404, 413].includes(status);
 
-// An answer sent on to the login page: the session has ended.
-const signedOut = res => !!res?.redirected && new URL(res.url).pathname === '/login';
+// An answer sent on to the login page, or a 401 (Done's form, which names
+// its page's user: js/forms.js): the session has ended.
+const signedOut = res => res?.status === 401 || (!!res?.redirected && new URL(res.url).pathname === '/login');
 
 // A hidden input's value as the DOM would hold it.
 const asValue = v => (v === null || v === undefined ? '' : String(v));

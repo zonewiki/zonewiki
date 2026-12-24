@@ -53,7 +53,7 @@ func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
 					}
 					return string(b)
 				}
-				body := form.form.Encode()
+				body := pageUserField + "=alice&" + form.form.Encode() // as the browser sends it
 				r := httptest.NewRequest("POST", route, nil)
 				r.Body = &swapBody{r: strings.NewReader(body), swap: func() {
 					if c.change != nil {
@@ -115,7 +115,7 @@ func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, held := c.form.Encode(), false
+		body, held := pageUserField+"=alice&"+c.form.Encode(), false
 		r := httptest.NewRequest("POST", "/assistant/connections/"+id+"/change", nil)
 		r.Body = &swapBody{r: strings.NewReader(body), swap: func() {
 			if held = true; c.change != nil {

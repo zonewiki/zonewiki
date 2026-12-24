@@ -108,8 +108,9 @@ func adminStillPost(t *testing.T, wk *wiki.Wiki, rt adminStillRoute, meanwhile f
 		return w
 	}
 	r.AddCookie(gateSession(t, wk, "bob"))
-	r.Body = &swapBody{r: strings.NewReader(rt.form), swap: meanwhile}
-	r.ContentLength = int64(len(rt.form))
+	form := pageUserField + "=bob&" + rt.form // as the browser sends it: the checks read no further
+	r.Body = &swapBody{r: strings.NewReader(form), swap: meanwhile}
+	r.ContentLength = int64(len(form))
 	r.Host = "localhost:5000"
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	sv.NewHandler().ServeHTTP(w, r)
