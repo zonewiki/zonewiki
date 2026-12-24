@@ -11,10 +11,19 @@ import (
 	"zonewiki/internal/storage"
 )
 
+// goneGainOld: the task file the moves here take a task out of.
+const goneGainOld = "main/_tasks/tasks.json"
+
 // goneGainStopped: a task's move that puts the file into (in dev) and
-// rewrites main/index.md, killed once dev's part is noted landed.
+// rewrites goneGainOld (made first, "# main", where it isn't there) to rest,
+// killed once dev's part is noted landed.
 func goneGainStopped(t *testing.T, st *Store, into, rest string) {
 	t.Helper()
+	if sequenceFile(st.repoOf("main"), goneGainOld) == "" {
+		if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add tasks", Writes: []storage.Write{routedText(goneGainOld, "# main\n")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart {
 			return errors.New("killed")
@@ -23,8 +32,8 @@ func goneGainStopped(t *testing.T, st *Store, into, rest string) {
 	}
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
-		Writes: []storage.Write{routedText(into, "# main\n"), routedText("main/index.md", rest)},
-		Expect: []storage.Expect{{Rel: into}, {Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")}},
+		Writes: []storage.Write{routedText(into, "# main\n"), routedText(goneGainOld, rest)},
+		Expect: []storage.Expect{{Rel: into}, {Rel: goneGainOld, At: sequenceIntentStamp(t, st, goneGainOld)}},
 	}, sequenceSays(SequenceTasks))
 	st.Steps = nil
 }
@@ -99,15 +108,15 @@ func TestFinishMovedTaskWhoseNewFileIsGone(t *testing.T) {
 			c.hand(t, st, dev)
 			finishStart(t, st)
 			if c.lost == "" {
-				if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || sequenceFile(main, "main/index.md") != "# rest\n" {
-					t.Errorf("intents %v, main/index.md %q; want the move finished", dirs, sequenceFile(main, "main/index.md"))
+				if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || sequenceFile(main, goneGainOld) != "# rest\n" {
+					t.Errorf("intents %v, main's file %q; want the move finished", dirs, sequenceFile(main, goneGainOld))
 				}
 				return
 			}
 			check := func(when string) {
 				t.Helper()
-				if got := sequenceFile(main, "main/index.md"); got != "# main\n" {
-					t.Errorf("%s: main/index.md %q, want it as it was", when, got)
+				if got := sequenceFile(main, goneGainOld); got != "# main\n" {
+					t.Errorf("%s: main's file %q, want it as it was", when, got)
 				}
 				if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLeft || f.Parts[1].Why == "" || f.Parts[0].Why != c.lost {
 					t.Errorf("%s: parts %+v, want main's left, dev's marked %q", when, f.Parts, c.lost)
@@ -135,13 +144,13 @@ func TestFinishMovedTaskWaitsWhereGitCantBeAsked(t *testing.T) {
 	}
 	finishFirstPut(t, dev, ".git/config", "[broken\n")
 	finishStart(t, st)
-	if _, f := sequenceIntentOf(t, st); sequenceFile(main, "main/index.md") != "# main\n" || !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) || f.Parts[0].Why != "" {
-		t.Errorf("main/index.md %q, parts %+v; want main's pending", sequenceFile(main, "main/index.md"), f.Parts)
+	if _, f := sequenceIntentOf(t, st); sequenceFile(main, goneGainOld) != "# main\n" || !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) || f.Parts[0].Why != "" {
+		t.Errorf("main's file %q, parts %+v; want main's pending", sequenceFile(main, goneGainOld), f.Parts)
 	}
 	finishFirstPut(t, dev, ".git/config", string(kept))
 	finishStart(t, st)
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || sequenceFile(main, "main/index.md") != "# rest\n" {
-		t.Errorf("git mended: intents %v, main/index.md %q; want the move finished", dirs, sequenceFile(main, "main/index.md"))
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || sequenceFile(main, goneGainOld) != "# rest\n" {
+		t.Errorf("git mended: intents %v, main's file %q; want the move finished", dirs, sequenceFile(main, goneGainOld))
 	}
 }
 
@@ -161,31 +170,15 @@ func TestFinishMovedTaskGoneKeepsWhatWasToGoAfter(t *testing.T) {
 // Two moves out of one file, both stopped, the second planned while the
 // first hid its old copy: the first's new copy gone, the second doesn't
 // write its text, which lacks that copy, over the old file, whichever id
-// is the lower.
+// is the lower, also where both were made within one second.
 func TestFinishMovedTaskGoneHoldsALaterMoveBack(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
-	first := sequenceIntentDirs(t, st)[0]
-	goneGainStopped(t, st, "dev/second.md", "# rest of the rest\n")
-	for _, dir := range sequenceIntentDirs(t, st) {
-		id, at := "0000000000000001", "2026-12-24T10:00:01Z"
-		if dir == first {
-			id, at = "ffffffffffffffff", "2026-12-24T10:00:00Z"
-		}
-		var f intentFile
-		if err := readJSON(filepath.Join(dir, "intent.json"), &f); err != nil {
-			t.Fatal(err)
-		}
-		goneGainIntent(t, dir, f.ID, id, f.At, at)
-		if err := os.Rename(dir, filepath.Join(filepath.Dir(dir), id)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	goneGainTwo(t, st)
 	finishRestRemove(t, dev, "moved.md")
 	for range 2 {
 		finishStart(t, st)
-		if dirs := sequenceIntentDirs(t, st); len(dirs) != 2 || sequenceFile(main, "main/index.md") != "# main\n" {
-			t.Errorf("intents %v, main/index.md %q; want both kept, main as it was", dirs, sequenceFile(main, "main/index.md"))
+		if dirs := sequenceIntentDirs(t, st); len(dirs) != 2 || sequenceFile(main, goneGainOld) != "# main\n" {
+			t.Errorf("intents %v, main's file %q; want both kept, main as it was", dirs, sequenceFile(main, goneGainOld))
 		}
 	}
 }
@@ -204,8 +197,8 @@ func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
 	}
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
-		Writes: []storage.Write{routedText("main/b.md", "b\n"), routedText("main/index.md", "# rest and dev\n"), routedText("dev/index.md", "# rest\n")},
-		Expect: []storage.Expect{{Rel: "main/b.md"}, {Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")}, {Rel: "dev/index.md", At: sequenceIntentStamp(t, st, "dev/index.md")}},
+		Writes: []storage.Write{routedText("main/b.md", "b\n"), routedText(goneGainOld, "# rest and dev\n"), routedText("dev/index.md", "# rest\n")},
+		Expect: []storage.Expect{{Rel: "main/b.md"}, {Rel: goneGainOld, At: sequenceIntentStamp(t, st, goneGainOld)}, {Rel: "dev/index.md", At: sequenceIntentStamp(t, st, "dev/index.md")}},
 	}, sequenceSays(SequenceTasks))
 	st.Steps = nil
 	for _, dir := range sequenceIntentDirs(t, st) {
@@ -216,8 +209,8 @@ func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
 	finishFirstPut(t, main, "main/b.md", "b\n")
 	finishRestRemove(t, dev, "moved.md")
 	finishStart(t, st)
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 2 || sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Errorf("intents %v, main/index.md %q; want both kept, main as it was", dirs, sequenceFile(main, "main/index.md"))
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 2 || sequenceFile(main, goneGainOld) != "# main\n" {
+		t.Errorf("intents %v, main's file %q; want both kept, main as it was", dirs, sequenceFile(main, goneGainOld))
 	}
 }
 
@@ -242,6 +235,149 @@ func TestFinishMovedTaskWhoseUploadIsGoneStaysHidden(t *testing.T) {
 	finishRestRemove(t, dev, "p.png")
 	finishStart(t, st)
 	if _, f := sequenceIntentOf(t, st); f.Parts[len(f.Parts)-1].State != partLeft || slices.ContainsFunc(f.Parts, func(p intentPart) bool { return p.Why == whyCopyGone }) || sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Errorf("parts %+v, main/index.md %q; want main's left, no new copy marked", f.Parts, sequenceFile(main, "main/index.md"))
+		t.Errorf("parts %+v, main's file %q; want main's left, no new copy marked", f.Parts, sequenceFile(main, "main/index.md"))
+	}
+}
+
+// goneGainTwo: two moves out of goneGainOld, both stopped once dev's part
+// is noted landed, the first's id made the higher.
+func goneGainTwo(t *testing.T, st *Store) {
+	t.Helper()
+	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+	first := sequenceIntentDirs(t, st)[0]
+	goneGainStopped(t, st, "dev/second.md", "# rest of the rest\n")
+	for _, dir := range sequenceIntentDirs(t, st) {
+		id := "0000000000000001"
+		if dir == first {
+			id = "ffffffffffffffff"
+		}
+		goneGainIntent(t, dir, filepath.Base(dir), id)
+		if err := os.Rename(dir, filepath.Join(filepath.Dir(dir), id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Of two such moves the first waits, as git can't tell what became of its
+// new copy: the second waits for it, main's file as it was; the first's copy
+// then found lost, the second is left.
+func TestFinishMovedTaskWaitsForAnEarlierOne(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	goneGainTwo(t, st)
+	finishFirstPut(t, dev, "dev/moved.md", "# others\n")
+	config := filepath.Join(dev.dir(), ".git", "config")
+	kept, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishFirstPut(t, dev, ".git/config", "[broken\n")
+	for _, step := range []struct{ when, state string }{{"git broken", partPending}, {"git mended, history back", partLeft}} {
+		if step.state == partLeft {
+			finishFirstPut(t, dev, ".git/config", string(kept))
+			goneGainGit(t, dev, "reset", "-q", "--soft", "HEAD~2")
+		}
+		finishStart(t, st)
+		open, err := st.OpenSequences()
+		if err != nil || len(open) != 2 || sequenceFile(main, goneGainOld) != "# main\n" {
+			t.Fatalf("%s: open %+v, %v, main's file %q; want both kept, main as it was", step.when, open, err, sequenceFile(main, goneGainOld))
+		}
+		for _, o := range open {
+			if o.Parts[1].State != step.state {
+				t.Errorf("%s: %s's part in main is %s, want %s", step.when, o.ID, o.Parts[1].State, step.state)
+			}
+		}
+	}
+}
+
+// Beside a record that can't be read a page's stopped move is finished; a
+// moved task's waits, as that record may keep an old copy its file holds.
+func TestFinishMovedTaskWaitsBesideAnUnreadableRecord(t *testing.T) {
+	for _, kind := range []string{SequenceMove, SequenceTasks} {
+		st, main, _, _ := routedStore(t)
+		rel, want := goneGainOld, "# main\n"
+		if kind == SequenceMove {
+			rel, want = "main/index.md", ""
+			finishGoneStopped(t, st, kind, false, 1)
+		} else {
+			goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+		}
+		bad := st.StatePath(sequencesFolder, "00000000000000aa")
+		if err := os.MkdirAll(bad, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bad, "intent.json"), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		finishStart(t, st)
+		if got := sequenceFile(main, rel); got != want {
+			t.Errorf("%s: %s holds %q, want %q", kind, rel, got, want)
+		}
+	}
+}
+
+// The open sequences that can't be listed are never none to a part that
+// writes a task file.
+func TestOverShownListsOrRefuses(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+	in, files, err := readSequence(st.Cfg.Data, sequenceIntentDirs(t, st)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why, err := st.overShown(in, files[1]); why != "" || err != nil {
+		t.Errorf("no other move: %q, %v", why, err)
+	}
+	if err := os.Rename(st.StatePath(sequencesFolder), st.StatePath("away")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.StatePath(sequencesFolder), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := st.overShown(in, files[1]); err == nil {
+		t.Errorf("not listed: %q and no error", why)
+	}
+}
+
+// Whether the new space is closed can't be told: a moved task's old file
+// waits; the space's file mended, the move is finished.
+func TestFinishMovedTaskWaitsWhereItsSpaceCantBeTold(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+	finishRestSpace(t, st, "ended = maybe\n")
+	finishStart(t, st)
+	if _, f := sequenceIntentOf(t, st); sequenceFile(main, goneGainOld) != "# main\n" || f.Parts[1].State != partPending {
+		t.Errorf("main's file %q, parts %+v; want main's pending", sequenceFile(main, goneGainOld), f.Parts)
+	}
+	finishRestSpace(t, st, "members = alice:owns\n")
+	finishStart(t, st)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 || sequenceFile(main, goneGainOld) != "# rest\n" {
+		t.Errorf("mended: intents %v, main's file %q; want the move finished", dirs, sequenceFile(main, goneGainOld))
+	}
+}
+
+// A moved task's old file, left as it was edited, then taken away by hand:
+// the record is cleared only while the new copy is there and its space open.
+func TestFinishMovedTaskLeftIsClearedOnlyBesideItsNewCopy(t *testing.T) {
+	for name, c := range map[string]struct {
+		hand    func(t *testing.T, st *Store, dev *repo)
+		records int
+	}{
+		"there":    {func(*testing.T, *Store, *repo) {}, 0},
+		"gone":     {func(t *testing.T, _ *Store, dev *repo) { finishRestRemove(t, dev, "moved.md") }, 1},
+		"closed":   {func(t *testing.T, st *Store, _ *repo) { finishRestSpace(t, st, "members = alice:owns\nended = yes\n") }, 1},
+		"not told": {func(t *testing.T, st *Store, _ *repo) { finishRestSpace(t, st, "ended = maybe\n") }, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishGoneStopped(t, st, SequenceTasks, false, 1)
+			finishFirstPut(t, main, "main/index.md", "# edited\n")
+			finishStart(t, st)
+			finishRestRemove(t, main, "index.md")
+			c.hand(t, st, dev)
+			finishStart(t, st)
+			if dirs := sequenceIntentDirs(t, st); len(dirs) != c.records {
+				t.Errorf("intents %v, want %d", dirs, c.records)
+			}
+		})
 	}
 }

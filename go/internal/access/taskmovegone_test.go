@@ -94,39 +94,200 @@ func taskMoveGoneCommit(t *testing.T, ac *Access, args ...string) {
 }
 
 // Two tasks moved at once, m1 to dev and m2 to ops, stopped before main's
-// file is rewritten, and dev's file gone: bob, who reads neither space,
-// reads m1 in main again and not m2, which ops still has; alice reads m2
-// once, in ops, also after a write of main.
+// file is rewritten, and one of the new copies lost: bob, who reads neither
+// space, reads that task in main again and not the other, which its space
+// still has; alice reads the other once, there, also after a write of main.
 func TestTaskMoveGoneShowsOnlyWhatIsLost(t *testing.T) {
+	for _, lost := range []string{"dev gone", "dev closed", "ops closed"} {
+		t.Run(lost, func(t *testing.T) {
+			ac := taskMove4g1Access(t)
+			withGroups(t, ac, nil, "alice:dev,ops", "bob")
+			ac.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
+			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops"), 0o755))
+			mustDo(t, ac.GitSetup())
+			shared, dev, ops := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
+			write := func(m1, m2 Owner) error {
+				ac.TaskFiles.Lock()
+				defer ac.TaskFiles.Unlock()
+				return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
+					{ID: "s1", Title: "Stays", Owner: shared}, {ID: "m1", Title: "One", Owner: m1}, {ID: "m2", Title: "Two", Owner: m2},
+				}, "Move tasks")
+			}
+			mustDo(t, write(shared, shared))
+			taskMoveGone(t, ac, 2, func() error { return write(dev, ops) })
+			switch lost {
+			case "dev gone":
+				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
+			case "dev closed", "ops closed":
+				space := strings.TrimSuffix(lost, " closed")
+				writeSpaceFile(t, ac, space, "members = @"+space+":writes\nended = private\n")
+			}
+			taskMove4g3Start(t, ac)
+			check := func(when, s1 string) {
+				t.Helper()
+				bob := []string{"m1 " + shared.String() + " One", "s1 " + shared.String() + " " + s1}
+				alice := []string{bob[0], "m2 " + ops.String() + " Two", bob[1]}
+				if lost == "ops closed" {
+					bob[0] = "m2 " + shared.String() + " Two"
+					alice = []string{"m1 " + dev.String() + " One", bob[0], bob[1]}
+				}
+				if got := taskMoveStoppedReads(ac, "bob"); !slices.Equal(got, bob) {
+					t.Errorf("%s: bob reads %q, want %q", when, got, bob)
+				}
+				if got := taskMoveStoppedReads(ac, "alice"); !slices.Equal(got, alice) {
+					t.Errorf("%s: alice reads %q, want %q", when, got, alice)
+				}
+			}
+			check("after the start", "Stays")
+			taskMove4g3Edit(t, ac, "Stays, retitled")
+			check("after a write of s1", "Stays, retitled")
+		})
+	}
+}
+
+// taskMoveGoneSub: from in the file path made to, by hand.
+func taskMoveGoneSub(t *testing.T, path, from, to string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	mustDo(t, err)
+	now := strings.Replace(string(b), from, to, 1)
+	if now == string(b) {
+		t.Fatalf("%q not in %s", from, b)
+	}
+	mustDo(t, os.WriteFile(path, []byte(now), 0o644))
+}
+
+// taskMoveGoneM1: the copies of m1 who reads, as "owner title".
+func taskMoveGoneM1(ac *Access, who string) string {
+	var out []string
+	for _, x := range taskMoveStoppedReads(ac, who) {
+		if rest, ok := strings.CutPrefix(x, "m1 "); ok {
+			out = append(out, rest)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// m1's move to dev stopped after dev's part, and dev's history no longer
+// has that part, or its file is gone, while dev still holds m1, in the same
+// file, another or a closed one, or may, in one that can't be read: bob, who
+// reads main alone, never reads m1, alice at most dev's, also after a write
+// of main. Dev without it, m1 is main's again.
+func TestTaskMoveGoneHiddenWhileTheNewSpaceHoldsIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		hand  func(t *testing.T, ac *Access, path string)
+		alice string // what of m1 she reads in dev
+	}{
+		"squashed": {func(t *testing.T, ac *Access, path string) {
+			taskMoveGoneSub(t, path, "Moves", "Secret now")
+			taskMoveGoneCommit(t, ac, "add", "-A")
+			taskMoveGoneCommit(t, ac, "checkout", "-q", "--orphan", "fresh")
+		}, "Secret now"},
+		"in another file": {func(t *testing.T, _ *Access, path string) {
+			list := filepath.Join(filepath.Dir(path), "lists", "plans")
+			mustDo(t, os.MkdirAll(list, 0o755))
+			mustDo(t, os.Rename(path, filepath.Join(list, "tasks.json")))
+		}, "Moves"},
+		"closed there": {func(t *testing.T, _ *Access, path string) {
+			mustDo(t, os.Remove(path))
+			mustDo(t, os.WriteFile(filepath.Join(filepath.Dir(path), "closed.json"), []byte(`[{"id":"m1","title":"Moves","closed_at":"2026-12-20T10:00:00"}]`+"\n"), 0o644))
+		}, ""},
+		"unreadable": {func(t *testing.T, _ *Access, path string) {
+			mustDo(t, os.Remove(path))
+			mustDo(t, os.WriteFile(filepath.Join(filepath.Dir(path), "closed.json"), []byte("not a task list"), 0o644))
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ac := taskMove4g1Access(t)
+			taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
+			c.hand(t, ac, filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json"))
+			want := ""
+			if c.alice != "" {
+				want = taskmodel.SpaceOwner("dev").String() + " " + c.alice
+			}
+			for range 2 {
+				taskMove4g3Start(t, ac)
+				if bob, alice := taskMoveGoneM1(ac, "bob"), taskMoveGoneM1(ac, "alice"); bob != "" || alice != want {
+					t.Errorf("bob reads m1 as %q, alice as %q; want none and %q", bob, alice, want)
+				}
+				if n := len(taskMove4g1Intents(t, ac)); n != 1 {
+					t.Errorf("%d records, want the move's", n)
+				}
+				if name != "squashed" {
+					return
+				}
+				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
+				if shared := taskmodel.SharedOwner().String() + " Moves"; taskMoveGoneM1(ac, "bob") != shared {
+					t.Errorf("dev without it: bob reads m1 as %q, want %q", taskMoveGoneM1(ac, "bob"), shared)
+				}
+				mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json"), []byte(`[{"id":"m1","title":"Secret now"}]`+"\n"), 0o644))
+			}
+		})
+	}
+}
+
+// m1 back in dev by hand after a start showed main's again, then moved back
+// to main while dev's file can't be written: one copy is read, main's, which
+// the old move no longer hides.
+func TestTaskMoveGoneMovedBack(t *testing.T) {
 	ac := taskMove4g1Access(t)
-	withGroups(t, ac, nil, "alice:dev,ops", "bob")
-	ac.SplitStores([]storage.StoreKey{"main", "dev", "ops"})
-	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops"), 0o755))
-	mustDo(t, ac.GitSetup())
-	shared, dev, ops := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
-	write := func(m1, m2 Owner) error {
-		ac.TaskFiles.Lock()
-		defer ac.TaskFiles.Unlock()
-		return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
-			{ID: "s1", Title: "Stays", Owner: shared}, {ID: "m1", Title: "One", Owner: m1}, {ID: "m2", Title: "Two", Owner: m2},
-		}, "Move tasks")
-	}
-	mustDo(t, write(shared, shared))
-	taskMoveGone(t, ac, 2, func() error { return write(dev, ops) })
-	mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
+	taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
+	path := filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")
+	b, err := os.ReadFile(path)
+	mustDo(t, err)
+	mustDo(t, os.Remove(path))
 	taskMove4g3Start(t, ac)
-	check := func(when, s1 string) {
-		t.Helper()
-		bob := []string{"m1 " + shared.String() + " One", "s1 " + shared.String() + " " + s1}
-		alice := []string{bob[0], "m2 " + ops.String() + " Two", bob[1]}
-		if got := taskMoveStoppedReads(ac, "bob"); !slices.Equal(got, bob) {
-			t.Errorf("%s: bob reads %q, want %q", when, got, bob)
+	mustDo(t, os.WriteFile(path, b, 0o644))
+	ac.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return os.Chmod(filepath.Dir(path), 0o555)
 		}
-		if got := taskMoveStoppedReads(ac, "alice"); !slices.Equal(got, alice) {
-			t.Errorf("%s: alice reads %q, want %q", when, got, alice)
+		return nil
+	}
+	err = taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back")
+	mustDo(t, os.Chmod(filepath.Dir(path), 0o755))
+	mustDo(t, err)
+	want := taskmodel.SharedOwner().String() + " Back"
+	for _, who := range []string{"alice", "bob"} {
+		if got := taskMoveGoneM1(ac, who); got != want {
+			t.Errorf("%s reads m1 as %q, want %q", who, got, want)
 		}
 	}
-	check("after the start", "Stays")
-	taskMove4g3Edit(t, ac, "Stays, retitled")
-	check("after a write of s1", "Stays, retitled")
+}
+
+// A move whose part in main is left, or would be, as main's file was edited
+// by hand, and then dev's copy is lost: the next start sees it, bob reads m1
+// in main again, a write there keeps it, and the record stays. Where the
+// write comes before that start the record stays too.
+func TestTaskMoveGoneAfterItsPartWasLeft(t *testing.T) {
+	for _, name := range []string{"gone", "closed", "closed and edited at once", "gone, written first"} {
+		t.Run(name, func(t *testing.T) {
+			ac := taskMove4g1Access(t)
+			taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
+			taskMoveGoneSub(t, filepath.Join(ac.Cfg.Data, "main", "_tasks", "tasks.json"), "Stays", "Stays by hand")
+			if name != "closed and edited at once" {
+				taskMove4g3Start(t, ac)
+				if got := taskMoveGoneM1(ac, "bob"); got != "" {
+					t.Errorf("left, dev's copy there: bob reads m1 as %q", got)
+				}
+			}
+			if strings.HasPrefix(name, "gone") {
+				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
+			} else {
+				writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+			}
+			first := name == "gone, written first"
+			if !first {
+				taskMove4g3Start(t, ac)
+			}
+			taskMove4g3Edit(t, ac, "Stays, retitled")
+			taskMove4g3Start(t, ac)
+			if got, want := taskMoveGoneM1(ac, "bob"), taskmodel.SharedOwner().String()+" Moves"; !first && got != want {
+				t.Errorf("bob reads m1 as %q, want %q", got, want)
+			}
+			if n := len(taskMove4g1Intents(t, ac)); n != 1 {
+				t.Errorf("%d records, want the move's", n)
+			}
+		})
+	}
 }

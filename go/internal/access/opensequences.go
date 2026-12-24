@@ -7,6 +7,7 @@ package access
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"zonewiki/internal/history"
@@ -62,9 +63,10 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 // made, its id, the files of its parts in place and of the others, of
 // these those the start may still land (pending, not kept behind a gain
 // left), and the ids it moved whose old copies it hides (movedIDs), as its
-// intent recorded them: never from the files as they are now, which a later
-// write changes; but those a later write put back (store.OpenSequence.Back).
-// Shown where a part of it lost its new copies (CopyLost). An error
+// intent recorded them: not from the files as they are now, which a later
+// write changes, but for those whose new copies a start found gone (Gone),
+// where the task store looks; none a later write put back
+// (store.OpenSequence.Back). Shown where a part lost its copies. An error
 // where the open sequences can't be listed or one's intent can't be read
 // (logged), in the words a write is refused with (pagefiles.SequenceUnread):
 // what it moved can't be told, so it fails closed (writes refused, each id
@@ -86,11 +88,13 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 		if o.Kind != store.SequenceTasks {
 			continue
 		}
-		m := taskfiles.OpenMove{ID: o.ID, Shown: slices.ContainsFunc(o.Parts, store.OpenPart.CopyLost)}
+		m := taskfiles.OpenMove{ID: o.ID}
 		for _, p := range o.Parts {
 			switch {
 			case p.Placed():
 				m.Placed = append(m.Placed, p.Rels...)
+				gone, closed := p.CopyLost()
+				m.Shown = m.Shown || gone || closed
 			case p.Pending():
 				m.Pending = append(m.Pending, p.Rels...)
 				fallthrough
@@ -98,7 +102,9 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 				m.Open = append(m.Open, p.Rels...)
 			}
 		}
-		m.Moved = slices.DeleteFunc(movedIDs(o.Parts), func(id string) bool { return slices.Contains(o.Back, id) })
+		back := func(id string) bool { return slices.Contains(o.Back, id) }
+		m.Moved, m.Gone, m.Into = movedIDs(o.Parts)
+		m.Moved, m.Gone = slices.DeleteFunc(m.Moved, back), slices.DeleteFunc(m.Gone, back)
 		moves = append(moves, m)
 	}
 	if len(unreadable) > 0 {
@@ -116,12 +122,15 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 //
 // The one rule for which old copies an open move hides, whatever the state
 // of the part that was to take them away (pending, or left for any reason):
-// those of the tasks its parts in place put, but not of a part whose tasks
-// a start found gone or in a closed space (store.OpenPart.CopyLost). Those
-// are shown at the old place again, to its readers, and the next write of
-// the old file keeps them.
-func movedIDs(parts []store.OpenPart) []string {
-	held := map[string]bool{}
+// those of the tasks its parts in place put (moved); not of a part whose
+// space a start found closed (store.OpenPart.CopyLost); and of one whose
+// tasks it found gone (gone) only while the new space holds the
+// task, or can't be read (taskfiles' hides). The others are shown at the old
+// place again, to its readers, and the next write of the old file keeps
+// them. into: the files of the part that put each.
+func movedIDs(parts []store.OpenPart) (moved, gone []string, into map[string][]string) {
+	lost := map[string]bool{}
+	into = map[string][]string{}
 	named, all := map[string]bool{}, true
 	for _, p := range parts {
 		if !p.Placed() {
@@ -132,24 +141,27 @@ func movedIDs(parts []store.OpenPart) []string {
 			}
 			continue
 		}
-		if p.CopyLost() {
+		lostGone, closed := p.CopyLost()
+		if closed {
 			continue
 		}
 		for _, text := range p.Texts {
 			tasks, _ := taskmodel.Parse([]byte(text))
 			for _, t := range tasks {
-				held[t.ID] = true
+				into[t.ID], lost[t.ID] = p.Rels, lostGone
 			}
 		}
 	}
-	var ids []string
-	for id := range held {
-		if !all || named[id] {
-			ids = append(ids, id)
+	for _, id := range slices.Sorted(maps.Keys(into)) {
+		switch {
+		case all && !named[id]:
+		case lost[id]:
+			gone = append(gone, id)
+		default:
+			moved = append(moved, id)
 		}
 	}
-	slices.Sort(ids)
-	return ids
+	return moved, gone, into
 }
 
 // giveTaskBack: the task store's GiveBack: the tasks ids noted as put

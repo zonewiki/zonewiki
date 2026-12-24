@@ -134,8 +134,9 @@ func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 	for _, body := range []string{`[{"id":"a","title":"A"}]`, `not a task list`, `[{"id":"x","title":"X"}]`} {
 		f := newStore(t, "alice")
 		f.put(t, "main/_tasks/tasks.json", body)
+		f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
 		f.OpenMoves = func() ([]OpenMove, error) {
-			return []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json", "main/_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
+			return []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json", "main/_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}, Into: map[string][]string{"x": {"~/alice/home/_tasks/tasks.json"}}}}, nil
 		}
 		var closed []string
 		f.CloseMove = func(id string) error { closed = append(closed, id); return nil }

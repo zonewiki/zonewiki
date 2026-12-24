@@ -30,7 +30,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
@@ -161,7 +160,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 	}
 	files := make([]partFile, len(parts))
 	in := &sequenceIntent{top: st.Cfg.Data, dir: st.StatePath(sequencesFolder, id), f: intentFile{Format: intentFormat, ID: id, Kind: seq.Kind,
-		User: l.User, At: st.Now().UTC().Format(time.RFC3339), Pairs: seq.Pairs}}
+		User: l.User, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), Pairs: seq.Pairs}} // all of one length: they sort as text (oldestFirst, overShown)
 	for i := range parts {
 		p := &parts[i]
 		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
@@ -450,7 +449,7 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 }
 
 // oldestFirst: es, the entries of the sequences' folder top (of the wiki
-// in data), in the order their intents were made (At, to the second), so
+// in data), in the order their intents were made (At), so
 // a move is finished before one planned on it (overShown); one that can't
 // be read first, its error finishSequence's to say.
 func oldestFirst(data, top string, es []os.DirEntry) []os.DirEntry {
@@ -638,10 +637,12 @@ var errLogged = errors.New("logged")
 // as it is, nothing taken away (no part counts as in place without its
 // commit looked for). Each part in order, by the first of these that holds:
 //   - noted landed or written: passed over; noted left: logged, never
-//     landed, a loss noted done once its old copies are gone (clearLeft);
+//     landed, a loss noted done once its old copies are gone (clearLeft),
+//     but none of moved tasks whose new copies are lost (stillLeft);
 //   - its store no longer one of the wiki's: left (leftWhy);
 //   - a loss, or what comes before one, or any part of moved tasks, where a
-//     file a gain before it put is gone: left (goneGain), as another file
+//     file a gain before it put is gone, or, of tasks, its space is closed:
+//     left (copiesLost), as another file
 //     made there since would else pass for the new copy at a later start;
 //     where one can't be read, pending;
 //   - part 1 with no part noted: finishFirst, which may find that nothing
@@ -650,8 +651,7 @@ var errLogged = errors.New("logged")
 //     uncommitted taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
 //     user, message and trailer (replayPart), a loss and what comes before
-//     one, or any part of moved tasks, only where the new space isn't closed,
-//     and none over an old copy shown again (laterBarred), else left;
+//     one only where the new space isn't closed, and none over an old copy shown again (overShown), else left;
 //   - else left (leave), with the losses after it where it gains.
 //
 // The walk stops at a gain left, and at a part that can't be read or
@@ -696,13 +696,13 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 // walk stops.
 func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
 	p, f := in.f.Parts[i], files[i]
-	if p.State == partLeft && f.loses() {
-		return false, st.clearLeft(ctx, pages, in, i, f, keys)
+	if p.State == partLeft {
+		return false, st.stillLeft(ctx, pages, in, i, files, keys)
 	}
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
-	why, err := st.goneGain(ctx, pages, in, files, i) // before anything can stop the walk: a later start may find another file there
+	why, err := st.copiesLost(ctx, pages, in, files, i) // before anything can stop the walk: a later start may find another file there
 	if why = cmp.Or(st.leftWhy(p, f, keys), why); why != "" {
 		return false, in.leave(i, files, why)
 	}
@@ -721,7 +721,10 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	case i == 0 || j.expect == nil:
 		return false, in.leave(i, files, j.why)
 	}
-	switch why, err = st.laterBarred(in, files, i); {
+	if why, err = st.intoClosed(in, files, i); why == "" && err == nil {
+		why, err = st.overShown(in, f)
+	}
+	switch {
 	case err != nil:
 		return false, err
 	case why != "":
@@ -858,7 +861,7 @@ func goneSince(ctx context.Context, pages Pages, files []partFile) (string, erro
 }
 
 // intoClosed: why part i of in (files), which takes files out of one store,
-// isn't finished into another (firstBarred, laterBarred): that one's space
+// isn't finished into another (firstBarred, copiesLost, finishPart): that one's space
 // is closed or deleted for good (ended, by hand while Zonewiki was stopped:
 // Zonewiki's own closing waits for the sequence), where no one would see
 // them. Of tasks, whose old files are mostly rewritten, not taken away, the
@@ -868,6 +871,9 @@ func goneSince(ctx context.Context, pages Pages, files []partFile) (string, erro
 // one's then, and may be closed.
 func (st *Store) intoClosed(in *sequenceIntent, files []partFile, i int) (string, error) {
 	s, closed := st.Settings(), ""
+	if i > 0 && in.f.Kind != SequenceTasks && !slices.ContainsFunc(files[i:], partFile.loses) {
+		return "", nil // nothing old goes from here on
+	}
 	for n, f := range files {
 		gains := in.f.Kind == SequenceTasks && n <= max(i-1, 0) ||
 			slices.ContainsFunc(files, func(l partFile) bool { return l.loses() && l.Store != f.Store })
@@ -1021,8 +1027,6 @@ func toJudge(id string, p intentPart, f partFile) (bool, error) {
 	switch {
 	case p.placed():
 		return false, nil
-	case p.State == partLeft:
-		return false, logLeft(id, p, f, p.Why)
 	case p.State != partPending:
 		return false, fmt.Errorf("its part in the store %q is %q", p.Store, p.State)
 	case f.Store != p.Store:

@@ -6,6 +6,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,14 +15,15 @@ import (
 	"slices"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/tasksyntax"
 )
 
 // The reasons noted in the Why of a part in place that put moved tasks,
 // with the part after it that is left for one (loseCopy): the tasks it
 // put no longer hide their old copies (OpenPart.CopyLost).
 const (
-	whyCopyGone   = "the tasks it put there are gone since, not by a change Zonewiki knows: their old copies count again"
-	whyCopyClosed = "its space is closed since: the old copies of the tasks it put there count again"
+	whyCopyGone   = "the tasks it put there are gone since, not by a change Zonewiki knows: look for them at the old place, or in either space's history"
+	whyCopyClosed = "its space is closed since: look for the tasks it put there at the old place, or in either space's history"
 )
 
 // loseCopy: part n of in, in place, marked why (whyCopyGone,
@@ -33,12 +35,47 @@ func (in *sequenceIntent) loseCopy(n int, why string) {
 	}
 }
 
-// CopyLost: whether p put moved tasks that are no longer there for
-// anyone, as a start found it (whyCopyGone, whyCopyClosed): their old
-// copies aren't hidden (access.openTaskMoves), until an admin removes the
-// sequence's record.
-func (p OpenPart) CopyLost() bool {
-	return p.Placed() && (p.Why == whyCopyGone || p.Why == whyCopyClosed)
+// CopyLost: whether p put moved tasks a start found gone (whyCopyGone):
+// their old copies are hidden only where the new space still holds them; or
+// in a space closed since (whyCopyClosed): not hidden (access.openTaskMoves).
+func (p OpenPart) CopyLost() (gone, closed bool) {
+	return p.Placed() && p.Why == whyCopyGone, p.Placed() && p.Why == whyCopyClosed
+}
+
+// copiesLost: why part i of in, not in place, doesn't follow those before
+// it: a file one of them put is gone (goneGain) or, of moved tasks, its space
+// closed (intoClosed), each such part marked (loseCopy). Asked before
+// anything else of the part. The error: what can't be told, beside it.
+func (st *Store) copiesLost(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
+	why, err := st.goneGain(ctx, pages, in, files, i)
+	if i == 0 || in.f.Kind != SequenceTasks { // the first's space firstBarred asks, a page's finishPart
+		return why, err
+	}
+	closed, cerr := st.intoClosed(in, files, i)
+	return cmp.Or(why, closed), errors.Join(err, cerr)
+}
+
+// stillLeft: part i of in (files[i]), left before now: of moved tasks asked
+// again whether their new copies are lost (copiesLost), noted where that is
+// new, and not cleared then, nor where it can't be told (an error), as the
+// old copy may be the only one; else a loss judged by clearLeft.
+func (st *Store) stillLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) error {
+	p, why := &in.f.Parts[i], ""
+	if in.f.Kind == SequenceTasks {
+		before := slices.Clone(in.f.Parts)
+		lost, err := st.copiesLost(ctx, pages, in, files, i)
+		p.Why, why = cmp.Or(p.Why, lost), lost
+		if !slices.Equal(before, in.f.Parts) {
+			err = errors.Join(err, in.note(i, partLeft, "", nil, ""))
+		}
+		if err != nil {
+			return fmt.Errorf("its part in the store %q, left, can't be asked again: %w", p.Store, err)
+		}
+	}
+	if files[i].loses() && why == "" {
+		return st.clearLeft(ctx, pages, in, i, files[i], keys)
+	}
+	return logLeft(in.f.ID, *p, files[i], p.Why)
 }
 
 // goneGain: why part i of in (files[i]), a loss, a part before one (a
@@ -47,8 +84,8 @@ func (p OpenPart) CopyLost() bool {
 // doesn't follow those before it, all in place: a file one of them put
 // (partEnds: not taken away) isn't there now, whatever the others hold, of
 // moved tasks one not meant to go (unmeant), each such part marked where a
-// task file is (loseCopy); "" where all are or i is none of these, an
-// error where none is gone and one can't be read.
+// task file is (loseCopy); "" where all are or i is none of these. The
+// error: what can't be read, beside it.
 func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
 	tasks := in.f.Kind == SequenceTasks
 	if !tasks && !slices.ContainsFunc(files[i:], partFile.loses) {
@@ -75,10 +112,7 @@ func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, 
 			in.loseCopy(n, whyCopyGone)
 		}
 	}
-	if why != "" {
-		return why, nil
-	}
-	return "", untold
+	return why, untold
 }
 
 // gainFiles: the files a part in place put, as they are now: those not
@@ -161,26 +195,16 @@ func (f partFile) putsText(rel string) bool {
 	return slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Rel == rel && w.Text != nil })
 }
 
-// laterBarred: why part i of in (files[i]), after the first and as it was
-// recorded, isn't landed all the same: it takes an old copy away, or comes
-// before one that does, or is one of moved tasks, and the new space was
-// closed since (intoClosed); or it would write over a copy shown again
-// (overShown). An error where that can't be told.
-func (st *Store) laterBarred(in *sequenceIntent, files []partFile, i int) (string, error) {
-	if in.f.Kind == SequenceTasks || slices.ContainsFunc(files[i:], partFile.loses) {
-		if why, err := st.intoClosed(in, files, i); why != "" || err != nil {
-			return why, err
-		}
-	}
-	return st.overShown(in, files[i])
-}
-
 // overShown: why f, a part of in still to land, is left: it writes a file
-// where an earlier move's old copy is shown again (CopyLost). It was
-// written down while that copy was hidden, so it lacks it, and landing it
-// would drop the only one. "" where it writes no such file, an error where
-// the open sequences can't be told.
+// where an earlier move's old copy is shown again (CopyLost). It was written down while that copy was hidden, so it lacks it, and landing it
+// would drop the only one. "" where it writes no such file, nothing asked
+// where it writes no task file at all. An error where the open sequences
+// can't be told, and where it waits for an earlier move (At; of the same
+// time none, or two would wait for each other) that is still to write there.
 func (st *Store) overShown(in *sequenceIntent, f partFile) (string, error) {
+	if !slices.ContainsFunc(f.Writes, func(w partWrite) bool { return tasksyntax.IsTaskFile(w.Rel) }) {
+		return "", nil
+	}
 	open, err := st.OpenSequences()
 	if err != nil {
 		return "", err
@@ -191,11 +215,15 @@ func (st *Store) overShown(in *sequenceIntent, f partFile) (string, error) {
 			continue
 		case o.Unreadable:
 			return "", fmt.Errorf("whether the open sequence %s keeps an old copy its files hold can't be told: it can't be read", o.ID)
-		case !slices.ContainsFunc(o.Parts, OpenPart.CopyLost):
-			continue
 		}
+		lost := slices.ContainsFunc(o.Parts, func(p OpenPart) bool { gone, closed := p.CopyLost(); return gone || closed })
 		for _, p := range o.Parts {
-			if !p.Placed() && slices.ContainsFunc(f.Writes, func(w partWrite) bool { return slices.Contains(p.Rels, w.Rel) }) {
+			switch {
+			case p.Placed() || !slices.ContainsFunc(f.Writes, func(w partWrite) bool { return slices.Contains(p.Rels, w.Rel) }):
+				continue
+			case p.Pending() && o.At < in.f.At:
+				return "", fmt.Errorf("its part in the store %q waits for the earlier open sequence %s, which writes the same file", f.Store, o.ID)
+			case lost:
 				return fmt.Sprintf("a file it writes in the store %q keeps an old copy the open sequence %s shows again", f.Store, o.ID), nil
 			}
 		}
