@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
 
@@ -403,5 +404,28 @@ func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	}
 	if ref, id := gitrepo.HeadID(m.path("dev", "")); ref != "refs/heads/other" || id != "" || m.whole() != "[plans]" {
 		t.Errorf("HEAD at %s %s, the mark names %s", ref, id, m.whole())
+	}
+}
+
+// A landing carries the newest time of its files, but for a removed one's
+// and one later than the landing's second.
+func TestSavedLandingsNewestFile(t *testing.T) {
+	const at = 1790000000
+	file := func(ns int64) *[2]int64 { return &[2]int64{at*1e9 + ns, 1} }
+	for _, c := range []struct {
+		name  string
+		files map[string]*[2]int64
+		want  time.Time
+	}{
+		{"the newest", map[string]*[2]int64{"a": file(5), "b": file(7), "c": file(-5e9), "gone": nil}, time.Unix(at, 7)},
+		{"one in the future", map[string]*[2]int64{"a": file(5), "b": file(1e9)}, time.Unix(at, 5)},
+		{"only the future", map[string]*[2]int64{"b": file(1e9)}, time.Time{}},
+		{"only removed", map[string]*[2]int64{"gone": nil}, time.Time{}},
+		{"none", nil, time.Time{}},
+	} {
+		got := savedLandings([]gitstore.SavedLine{{At: at, Head: "h", Files: c.files, Closed: true, Made: "m"}})
+		if want := (gitrepo.SavedLanding{At: at, Head: "h", Closed: true, Made: "m", Newest: c.want}); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, want)
+		}
 	}
 }

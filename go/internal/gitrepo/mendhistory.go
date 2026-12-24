@@ -43,6 +43,9 @@ type SavedLanding struct {
 	Head   string // the branch's id before it, Made's parent where Made is known; "": none, or not known
 	Closed bool   // how it ended is known: the commit Made, or none ("")
 	Made   string
+	// Newest: the newest time of its files, all written before it, but for
+	// those later than At's second, set by hand; zero: none.
+	Newest time.Time
 }
 
 // HistoryState: what MendHistory found and did.
@@ -472,7 +475,9 @@ func wholePackIndex(stem string) ([]byte, error) {
 }
 
 // newBranch: whether the branch has no commit yet: no file, no log, and
-// nothing in packed-refs, on a HEAD written since the last landing.
+// nothing in packed-refs, on a HEAD written since the last landing, or in
+// its second (headSince): a space's first save may have been cut before it
+// had a commit.
 func (m *historyMend) newBranch() bool {
 	for _, rel := range []string{m.ref, "logs/" + m.ref} {
 		if _, err := os.Lstat(m.path(rel)); !errors.Is(err, fs.ErrNotExist) {
@@ -483,14 +488,32 @@ func (m *historyMend) newBranch() bool {
 		return false
 	}
 	_, id := HeadID(m.path())
-	return id == "" && (len(m.landings) == 0 || m.switched())
+	return id == "" && (len(m.landings) == 0 || m.headSince())
 }
 
 // switched: whether HEAD may name another branch than at the last landing,
 // whose line doesn't say which: only a switch writes HEAD, no commit does.
+// In the landing's own second, a HEAD older than one of its files is from
+// before it; not one whose time has no part of a second, as a copy's may.
 func (m *historyMend) switched() bool {
+	at := m.headWritten()
+	return m.headSince() && (at.Nanosecond() == 0 || !at.Before(m.last().Newest))
+}
+
+// headSince: whether HEAD was written in the last landing's second or
+// later, or that can't be told.
+func (m *historyMend) headSince() bool {
+	at := m.headWritten()
+	return at.IsZero() || at.Unix() >= m.last().At
+}
+
+// headWritten: when HEAD was written, zero where that can't be read.
+func (m *historyMend) headWritten() time.Time {
 	st, err := os.Lstat(m.path("HEAD"))
-	return err != nil || st.ModTime().Unix() >= m.last().At
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
 }
 
 func (m *historyMend) last() SavedLanding { return m.landings[len(m.landings)-1] }

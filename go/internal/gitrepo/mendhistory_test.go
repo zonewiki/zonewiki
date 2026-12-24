@@ -1244,6 +1244,58 @@ func TestMendHistorySeesASwitch(t *testing.T) {
 	h.back(whole.landings[5].Made)
 }
 
+// In the last save's own second HEAD is from before it where it is older
+// than the save's newest file; in doubt it may have been switched.
+func TestMendHistorySeesASwitchInTheSavesSecond(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	at := func(ns int64) time.Time { return time.Unix(whole.now, ns) }
+	for _, c := range []struct {
+		name         string
+		head, newest time.Time
+		back         bool
+	}{
+		{"before the save", at(500), at(501), true},
+		{"after the save", at(502), at(501), false},
+		{"at the same time", at(501), at(501), false},
+		{"no file time", at(500), time.Time{}, false},
+		{"an old file", at(500), at(-1), false},
+		{"a time in whole seconds", at(0), at(501), false},
+		{"a second after the save", at(1e9 + 1), at(501), false},
+		{"a second before the save, no file time", at(-1), time.Time{}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			h.last().Newest = c.newest
+			h.tear(h.now)
+			if err := os.Chtimes(h.path("HEAD"), c.head, c.head); err != nil {
+				t.Fatal(err)
+			}
+			if c.back {
+				h.back(whole.last().Made)
+			} else {
+				h.cantTell("HEAD was written")
+			}
+		})
+	}
+}
+
+// A new branch in the last save's second is whole, whether HEAD was written
+// after the save or, as in a space whose first save was cut before its
+// commit, before it.
+func TestMendHistoryLeavesANewBranchInTheSavesSecond(t *testing.T) {
+	for _, ns := range []int64{500, 502} {
+		h := mendHistRepo(t, 0, 1)
+		h.git("checkout", "-q", "--orphan", "new")
+		h.last().Newest = time.Unix(h.now, 501)
+		if err := os.Chtimes(h.path("HEAD"), time.Unix(h.now, ns), time.Unix(h.now, ns)); err != nil {
+			t.Fatal(err)
+		}
+		if state, said := h.mend(); state != HistoryWhole || said != "" {
+			t.Errorf("HEAD at %d ns: state %d: %s", ns, state, said)
+		}
+	}
+}
+
 // A branch without a commit yet is whole.
 func TestMendHistoryLeavesANewBranch(t *testing.T) {
 	h := mendHistRepo(t, 0, 1)

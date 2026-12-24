@@ -149,18 +149,31 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 		oplog.Logf("the history in %s isn't checked for what a power cut broke: %v", r.dir(), err)
 		return false
 	}
-	landings := make([]gitrepo.SavedLanding, len(lines))
-	for i, l := range lines {
-		landings[i] = gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made}
-	}
 	r.removeStaleLocks()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
+	_, done, said := r.gitRepo().MendHistory(ctx, limit, savedLandings(lines))
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
 	return done && !r.noCommit(ctx, limit)
+}
+
+// savedLandings: the note's lines as MendHistory takes them.
+func savedLandings(lines []gitstore.SavedLine) []gitrepo.SavedLanding {
+	landings := make([]gitrepo.SavedLanding, len(lines))
+	for i, l := range lines {
+		landings[i] = gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made}
+		for _, f := range l.Files {
+			if f == nil { // removed
+				continue
+			}
+			if at := time.Unix(0, f[0]); at.Unix() <= l.At && at.After(landings[i].Newest) {
+				landings[i].Newest = at
+			}
+		}
+	}
+	return landings
 }
 
 // noCommit: whether HEAD names a branch without a commit, said in the log
