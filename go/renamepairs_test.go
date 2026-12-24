@@ -11,15 +11,15 @@ import (
 )
 
 // TestRenamePairs: takeRenamePair on what the folder has: source only
-// (renamed, the caller's archive folders owner-only, whichever archive
-// it is, the fault points called), target only (done), both with a later
+// (renamed, the caller's archive folders owner-only, the fault points
+// called), target only (done), both with a later
 // rename that refilled the source, done or with only its folders made
 // (done), and without (refused, naming the one that is neither the
 // archive's nor the stage's), an empty _assets/ an older Zonewiki made
 // again (removed, done) and one that holds something (refused), neither (refused). A have entry ending
 // in "/" is a folder alone.
 func TestRenamePairs(t *testing.T) {
-	const fmtArch, adoptArch = ".zone/archive/before-format-4", ".zone/archive/adopted"
+	const fmtArch = ".zone/archive/before-format-4"
 	const arch, assets = fmtArch + "/tree/a", fmtArch + "/tree/_assets"
 	cases := []struct {
 		name    string
@@ -31,7 +31,6 @@ func TestRenamePairs(t *testing.T) {
 		moved   bool
 	}{
 		{"source only", fmtArch, []string{"a/f"}, []formatRename{{"a", arch}}, "", 2, true},
-		{"source only, another archive", adoptArch, []string{"a/f"}, []formatRename{{"a", adoptArch + "/tree/a"}}, "", 2, true},
 		{"target only", fmtArch, []string{arch + "/f"}, []formatRename{{"a", arch}}, "", 0, false},
 		{"both, refilled", fmtArch, []string{"a/g", arch + "/f"},
 			[]formatRename{{"a", arch}, {"new/a", "a"}}, "", 0, false},

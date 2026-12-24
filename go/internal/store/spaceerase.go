@@ -71,9 +71,11 @@ const ErrEraseBackUnsynced storeError = "nothing of the space changed, but its d
 const ErrSpacePacking storeError = "a pack or a join of the space's repository still runs: its space isn't deleted, nothing written"
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
-// owner (a private space's user, "" for a made one), its lists' names, and
-// the folders in .zone/archive/adopted an adopt of its key replaced, by
-// name.
+// owner (a private space's user, "" for a made one) and its lists' names.
+// Archives, the folders an adopt of its key replaced, is always empty here
+// and in 0.9.0, but part of the file: an intent without the field, or with
+// one not known, isn't read. The deletion goes by the names on the disk
+// (DropSpaceArchives).
 type SpaceErased struct {
 	Owner    string   `json:"owner"`
 	Lists    []string `json:"lists"`
@@ -113,9 +115,10 @@ func badListName(name string) bool {
 	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || r == '\u2028' || r == '\u2029' || unicode.IsControl(r) })
 }
 
-// archiveOf: whether name is an archive's of an adopt of key, as 0.9.0
-// named one: the key's slashes as dashes, a dash and
-// digits, so one name in the archives' folder.
+// archiveOf: whether name is an archive's of an adopt of key, the folder in
+// .zone/archive/adopted in which 0.9.0 kept the one it replaced: the key's
+// slashes as dashes, a dash and digits. No adopt makes one any more, so this
+// is the only place that knows the name.
 func archiveOf(key storage.StoreKey, name string) bool {
 	at, ok := strings.CutPrefix(name, strings.ReplaceAll(string(key), "/", "-")+"-")
 	return ok && at != "" && strings.Trim(at, "0123456789") == ""

@@ -24,7 +24,7 @@ func TestStartRefusesCutAdopt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			wk := testWiki(t, nil)
 			zone := store.StateDirIn(wk.Store.Cfg.Data)
-			kept := filepath.Join(zone, "archive", "adopted", "dev-2026-12-01", "page.md")
+			kept := filepath.Join(zone, "archive", "adopted", "dev-1790000000", "page.md")
 			if err := os.MkdirAll(filepath.Dir(kept), 0o700); err != nil {
 				t.Fatal(err)
 			}

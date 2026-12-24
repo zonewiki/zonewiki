@@ -230,6 +230,51 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 	})
 }
 
+// A deletion 0.9.0 left open, whose intent may name folders an adopt of the
+// space replaced, is finished by the start: the space goes, with every
+// archive of its key, one the intent doesn't name too, and no other's. On
+// git: 0.9.0's adopt was the git store's alone.
+func TestADeletionOf090WithArchivesIsFinished(t *testing.T) {
+	if storetest.KeptWhole() {
+		t.Skip("0.9.0 adopted nothing into a store that keeps the wiki whole")
+	}
+	const id = "0123456789abcdef"
+	for file, c := range map[string]struct{ owner, archive string }{"shed": {"", "shed"}, "~alice/journal": {"alice", "~-alice-journal"}} {
+		t.Run(file, func(t *testing.T) {
+			wk, folder := deleteWiki(t, false, file)
+			lists := `"attic"`
+			if c.owner != "" {
+				lists = ""
+			}
+			intent := fmt.Sprintf(`{"format": 2, "id": "%s", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "%s", "direction": "erase",
+				"erase": {"owner": "%s", "lists": [%s], "archives": ["%s-1790000000"]}, "stage": ""}`, id, folder, c.owner, lists, c.archive)
+			archive := func(name string) string { return wk.StatePath("archive", "adopted", name) }
+			own := []string{archive(c.archive + "-1790000000"), archive(c.archive + "-1790000001")}
+			others := []string{archive("yard-1790000000"), archive(c.archive + "-old-1790000000"), archive("~-bob-journal-1790000000")}
+			for _, dir := range append(slices.Clone(own), others...) {
+				mustDo(t, os.MkdirAll(dir, 0o700))
+				mustDo(t, os.WriteFile(dir+"/page.md", []byte("# Once\n"), 0o600))
+			}
+			mustDo(t, os.MkdirAll(wk.StatePath("sequences", id), 0o700))
+			mustDo(t, os.WriteFile(wk.StatePath("sequences", id, "intent.json"), []byte(intent), 0o600))
+			if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+				t.Errorf("the start: %q", said)
+			}
+			deleteGone(t, wk, false, file, folder)
+			for _, dir := range own {
+				if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("its archive %s: %v", dir, err)
+				}
+			}
+			for _, dir := range others {
+				if b, err := os.ReadFile(dir + "/page.md"); string(b) != "# Once\n" {
+					t.Errorf("another space's archive %s: %q, %v", dir, b, err)
+				}
+			}
+		})
+	}
+}
+
 // deleteAtCall: t fails unless, as a deletion of the space file asks for the
 // search's part of key, no lock but the page lock is held (eraseLocked has
 // every other), and the space's file is in effect as it is left: a door that

@@ -1,6 +1,5 @@
-// The rename-pair resume: one journalled rename taken on as the folder
-// has it, whichever command's journal lists it (the format's switch; the
-// adopt's).
+// The rename-pair resume: one rename of the journal of the format's switch
+// taken on as the folder has it.
 package main
 
 import (

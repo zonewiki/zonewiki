@@ -391,8 +391,8 @@ func EndsInUserFolder(text string) bool {
 	return ok && UserNameRE.MatchString(user) && strings.HasSuffix(path, UserMark+"/"+user)
 }
 
-// DashedKeyAnothers: whether key with dashes for its slashes, as an adopt
-// names a folder it replaced, is another store's key so written as well:
+// DashedKeyAnothers: whether key with dashes for its slashes, as 0.9.0's
+// adopt named a folder it replaced, is another store's key so written as well:
 // ~/a-b/c and ~/a/b-c are both ~-a-b-c. Never a made space's, whose key has
 // no slash and begins as no private space's does.
 func DashedKeyAnothers(key string) bool {

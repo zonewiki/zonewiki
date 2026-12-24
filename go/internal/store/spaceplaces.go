@@ -106,7 +106,7 @@ func (st *Store) BlockSpaceRedirects(key storage.StoreKey) error {
 	return nil
 }
 
-// DropSpaceArchives: the folders an adopt of the space key replaced
+// DropSpaceArchives: the folders 0.9.0's adopt of the space key replaced
 // (archiveOf) deleted, each a folder in the archives' own, no link
 // followed and nothing mounted emptied (mountBelow). left: the names that
 // fit key but another space's key too (place.DashedKeyAnothers), or are no
