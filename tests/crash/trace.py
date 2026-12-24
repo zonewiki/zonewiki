@@ -494,8 +494,8 @@ class _Reader:
         parts = self.path(call, args, *((1, 0) if call.name == "unlinkat" else (0, None)))
         if parts is not None:
             n = self.need(parts)
-            if self.log.live.get(n):
-                raise HarnessError(f"a folder removed that isn't empty: {'/'.join(parts)}")
+            for name in list(self.log.live.get(n, ())):     # a folder goes only once it is empty
+                self.need([*parts, name], there=False)
             self.log.remove(self.when(call), self.folder(parts), parts[-1])
 
     def write(self, call: Call, args: list[bytes]) -> None:

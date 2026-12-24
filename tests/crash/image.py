@@ -112,7 +112,8 @@ def differences(nodes: dict[str, Node], folder: Path) -> list[str]:
             out.append(f"{path}: mode {got.mode:o}, {node.mode:o} in the log")
         elif got.data != node.data:
             out.append(f"{path}: other contents ({len(got.data)} bytes, {len(node.data)} in the log)")
-    for here, other, said in ((nodes, there, "one file in the log, not in the folder"), (there, nodes, "one file in the folder, not in the log")):
+    for here, other, said in ((nodes, there, "one file in the log, not in the folder"),
+                              (there, nodes, "one file in the folder, not in the log")):
         names: dict[int, list[str]] = {}
         for path, node in here.items():
             names.setdefault(node.inode, []).append(path)

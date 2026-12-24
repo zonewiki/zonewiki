@@ -546,7 +546,7 @@ def test_threads_share_their_folder_and_descriptors_and_a_child_has_its_own():
 
 
 def test_a_folder_that_isnt_empty_cant_be_removed():
-    with pytest.raises(HarnessError, match="isn't empty"):
+    with pytest.raises(HarnessError, match="d/x is there"):
         told("1 rmdir(\"‹/w/d›\") = 0", start={"d/": b"", "d/x": b""})
 
 
@@ -577,6 +577,16 @@ def test_a_call_that_another_saw_done_is_taken_before_its_end():
                start={"lock": b"its"})
     assert files(got) == {"d": b"", "d/x": b"", "lock": b"mine"}
     assert got.odd == {"calls taken before their end": 2}
+
+
+def test_a_folder_removed_shows_that_what_was_in_it_went_first():
+    """Two threads emptied it; one's unlink is logged after the other's rmdir."""
+    got = told("1 clone(child_stack=0x1, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_THREAD) = 2",
+               "1 unlink(\"‹/w/d/x›\" <unfinished ...>",
+               "2 rmdir(\"‹/w/d›\") = 0",
+               "1 <... unlink resumed>) = 0", start={"d/": b"", "d/x": b""})
+    assert files(got) == {}
+    assert [op.slots[0][1] for op in got.log.ops] == ["x", "d"]
 
 
 def test_an_exchange_swaps_two_names():
