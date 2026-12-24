@@ -1062,11 +1062,12 @@ def test_the_rights_shown_hang_on_no_body_flag(alice, wiki, new_page):
     expect(comment.locator("[data-comment-action]")).to_have_count(0)
 
 
-def test_updates_show_what_happened_on_your_tasks(alice, new_page):
+def test_updates_show_what_happened_on_your_tasks(alice, wiki, new_page, monkeypatch):
     """Updates (docs/spec/tasks.md, News on your tasks): a comment on a task
     you gave away, with what happened in words, though it is not yours to
     do; Mark read sees one without opening it, Mark all read all of them,
     and the cards stay; the Tasks link counts them meanwhile."""
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "erin": ("pw", "")})
     t = new(alice, "For bob", assignee="bob")
     other = new(alice, "Also for bob", assignee="bob")
     bob = new_page()
@@ -1122,6 +1123,19 @@ def test_updates_show_what_happened_on_your_tasks(alice, new_page):
     expect(alice.locator(".task-item.task-read .task-title")).to_have_text(["For bob"])
     expect(button).to_have_text("Mark all read")
     expect(dot).to_have_text("1")
+    # A comment, and later news by someone else: the comment's title names
+    # who wrote it, not who the latest news is by.
+    both = new(alice, "By two", assignee="bob")
+    assert bob.request.post(f"/api/tasks/{both['id']}/comments", data={"text": "Nearly there"}).ok
+    # (Written earlier: within one minute a comment counts as the later news.)
+    path = wiki.root / layout.tasks_file(layout.MAIN, "team")
+    path.write_text(path.read_text().replace(f'"{task(alice, "By two")["comments"][0]["at"]}"', '"2026-01-05T09:00"'))
+    erin = new_page()
+    erin.request.post("/login", form={"username": "erin", "password": "pw"})
+    assert erin.request.put(f"/api/tasks/{both['id']}", data={"completed": True}).ok
+    alice.reload()
+    expect(card(alice, "By two").locator(".task-news-what")).to_have_text("bob commented · erin closed it")
+    expect(card(alice, "By two").locator(".task-news-comment")).to_have_attribute("title", "bob's comment")
 
 
 def test_the_closed_view_shows_a_page_and_asks_for_more(alice):
