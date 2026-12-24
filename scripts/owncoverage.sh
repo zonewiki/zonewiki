@@ -15,8 +15,9 @@
 # names the functions at 0% in the go files changed since main (git
 # merge-base), when git finds main. --write rewrites the baseline from the
 # profile, a line only upward, unless --lower: a lowered line needs its
-# reason in the commit message. A missing, empty or unreadable profile or
-# baseline fails: never "nothing to compare".
+# reason in the commit message. It names each package whose percent went
+# down, however little, from what to what, and still ends with 0. A missing,
+# empty or unreadable profile or baseline fails: never "nothing to compare".
 set -e
 
 TOLERANCE=0.1
@@ -110,11 +111,17 @@ line() { # covered total -> "covered/total pct%"
   awk -v c="$1" -v t="$2" 'BEGIN { printf "%d/%d %.1f%%", c, t, t == 0 ? 100 : 100 * c / t }'
 }
 
+fromto() { # was and now (covered total each) -> "75.0% -> 74.8% (was 750/1000, now 748/1000)"
+  echo "$(line "$1" "$2" | cut -d' ' -f2) -> $(line "$3" "$4" | cut -d' ' -f2) (was $1/$2, now $3/$4)"
+}
+
 if [ -n "$write" ]; then
   drops=$(printf '%s\n' "$compared" | awk '$6 == "drop" || $6 == "within"')
-  if [ -n "$drops" ] && [ -z "$lower" ]; then
-    printf '%s\n' "$compared" | awk '$6 == "drop" || $6 == "within" { print $1 }' | while read -r p; do
-      echo "Own coverage: $p went down; its line stays (--lower lowers it)." >&2
+  if [ -n "$drops" ]; then
+    kept="its line stays (--lower lowers it)"
+    [ -z "$lower" ] || kept="its line is lowered"
+    printf '%s\n' "$drops" | while read -r p wcov wtot ncov ntot v; do
+      echo "Own coverage: $p went down, $(fromto "$wcov" "$wtot" "$ncov" "$ntot"); $kept." >&2
     done
   fi
   gone=$(printf '%s\n' "$compared" | awk '$6 == "gone" { print $1 }')
@@ -163,8 +170,7 @@ if [ -z "$drops" ]; then
 fi
 
 printf '%s\n' "$drops" | while read -r p wcov wtot ncov ntot v; do
-  echo "$p: own coverage $(line "$wcov" "$wtot" | cut -d' ' -f2) -> $(line "$ncov" "$ntot" | cut -d' ' -f2)" \
-       "(was $wcov/$wtot, now $ncov/$ntot)" >&2
+  echo "$p: own coverage $(fromto "$wcov" "$wtot" "$ncov" "$ntot")" >&2
 done
 echo "A package's own tests keep its coverage: test the new code in its package, or lower the line" \
      "(./run.sh owncoverage --lower) and say why in the commit message." >&2

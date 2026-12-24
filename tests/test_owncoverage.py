@@ -95,12 +95,28 @@ def test_write_raises_only_upward(tmp_path):
     assert result.returncode == 0, result.stderr
     lines = [line for line in baseline.read_text().splitlines() if not line.startswith("#")]
     assert lines == [". 4/4 100.0%", "internal/fresh 2/2 100.0%", "internal/wiki 750/1000 75.0%"]
-    assert "internal/wiki went down; its line stays" in result.stderr
+    assert "internal/wiki went down, 75.0% -> 70.0% (was 750/1000, now 700/1000); its line stays (--lower lowers it)." \
+        in result.stderr
+    assert result.stderr.count("went down") == 1
 
     result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write", "--lower")
     assert result.returncode == 0, result.stderr
     assert "internal/wiki 700/1000 70.0%" in baseline.read_text().splitlines()
+    assert "internal/wiki went down, 75.0% -> 70.0% (was 750/1000, now 700/1000); its line is lowered." in result.stderr
     assert "say why in the commit message" in result.stderr
+
+
+def test_write_names_a_lower_percent_of_more_statements(tmp_path):
+    # More covered than before, of still more statements: a drop too, one
+    # within the check's tolerance (750/1000 -> 751/1002) as well.
+    for more, said in [([("internal/wiki/c.go", 50, 1), ("internal/wiki/c.go", 100, 0)],
+                        "75.0% -> 69.6% (was 750/1000, now 800/1150)"),
+                       ([("internal/wiki/c.go", 1, 1), ("internal/wiki/c.go", 1, 0)],
+                        "75.0% -> 75.0% (was 750/1000, now 751/1002)")]:
+        profile = owncoverage_profile(tmp_path / "c.out", WIKI_750 + more)
+        result, _ = owncoverage_run(tmp_path, profile, BASELINE, "--write")
+        assert result.returncode == 0, result.stderr
+        assert f"internal/wiki went down, {said}; its line stays" in result.stderr
 
 
 def test_a_package_missing_from_the_profile_fails(tmp_path):
