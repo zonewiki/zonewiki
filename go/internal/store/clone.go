@@ -242,7 +242,7 @@ func cloneBranchCommits(ctx context.Context, r gitrepo.Repo, branch string, ids 
 	if len(ids) == 0 {
 		return ours, nil
 	}
-	env := []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}
+	env := []string{"GIT_NO_REPLACE_OBJECTS=1"}
 	call := gitrepo.Call{Timeout: cloneRefsTimeout, Input: strings.Join(ids, "\n") + "\n", Env: env}
 	res := r.Run(ctx, call, "cat-file", "--batch-check=%(objectname) %(objecttype)")
 	if res.Code != 0 {
@@ -320,10 +320,7 @@ func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writ
 	// Last of the environment, so the server's own (GIT_PROTOCOL=
 	// version=2, a GIT_NAMESPACE) doesn't count: v0 only, and no
 	// namespace, whose refs the branch's hiding below wouldn't name.
-	// No lazy fetch either: a partial clone's upload-pack fetched what it
-	// lacked from the promisor its config names (git before 2.43.4, or
-	// any git whose server environment says GIT_NO_LAZY_FETCH=0).
-	call.Env = append(call.Env, "GIT_PROTOCOL=version=0", "GIT_NAMESPACE=", "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1")
+	call.Env = append(call.Env, "GIT_PROTOCOL=version=0", "GIT_NAMESPACE=", "GIT_NO_REPLACE_OBJECTS=1")
 	args := append(cloneSettings(branch), "upload-pack", "--strict", "--stateless-rpc")
 	// The git folder by its path, which upload-pack enters itself in
 	// place of the GIT_DIR every call is given (TestCloneServesTheNamedFolder).

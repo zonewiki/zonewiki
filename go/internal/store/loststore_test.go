@@ -116,6 +116,27 @@ func TestALostStoreIsOpenedByItsOwnRepositoryAlone(t *testing.T) {
 	}
 }
 
+// Another's repository in a lost store's place, looked at by a call or a
+// scan, stays closed and runs none of its programs, a partial clone's
+// upload-pack neither.
+func TestALostStoreRunsNothingOfAnothersRepository(t *testing.T) {
+	for _, scan := range []bool{false, true} {
+		st, pages, dev, away := lostStoreWiki(t)
+		lostStoreMust(t, os.Rename(dev, away))
+		lostStoreClosed(t, st, pages, "gone")
+		mark := reposForeignRepo(t, st, "dev")
+		if scan {
+			st.rescanStores()
+		}
+		if err := lostStoreClosed(t, st, pages, "another's"); err == nil || !strings.Contains(err.Error(), "lacks the space's first commit") {
+			t.Errorf("scan %v: why: %v", scan, err)
+		}
+		if _, err := os.Stat(mark); err == nil {
+			t.Errorf("scan %v: the other repository's own programs ran", scan)
+		}
+	}
+}
+
 // A store whose first commit the list doesn't name (an import's) opens
 // again on its repository.
 func TestALostImportedStoreIsOpenedAgain(t *testing.T) {

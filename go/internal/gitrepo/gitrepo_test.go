@@ -121,6 +121,26 @@ func TestGitSyncsNoIndex(t *testing.T) {
 	}
 }
 
+// An object a repository lacks is never fetched: in a partial clone git
+// would run the program its config names as the remote's upload-pack.
+func TestNoLazyFetch(t *testing.T) {
+	r := repo(t)
+	mark, up := filepath.Join(t.TempDir(), "ran"), filepath.Join(r.Dir, ".git", "up.sh")
+	if err := os.WriteFile(up, []byte(fmt.Sprintf("#!/bin/sh\necho ran >> %q\nexit 1\n", mark)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range [][2]string{{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"},
+		{"remote.origin.promisor", "true"}, {"remote.origin.url", r.Dir}, {"remote.origin.uploadpack", up}} {
+		must(t, r, Call{}, "config", kv[0], kv[1])
+	}
+	if res := r.Run(context.Background(), Call{Timeout: time.Minute}, "rev-parse", "--verify", "--quiet", strings.Repeat("a", 40)+"^{commit}"); res.Code == 0 {
+		t.Errorf("a commit that isn't there: %+v", res)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("git ran the remote's upload-pack")
+	}
+}
+
 // What git takes as naming a repository, its index, objects or config is
 // left out of the environment Zonewiki was started with; the rest stays.
 func TestWithoutRepoVars(t *testing.T) {

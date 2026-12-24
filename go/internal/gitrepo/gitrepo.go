@@ -53,6 +53,12 @@ const TimedOut = 124
 // and while it holds the index's lock a commit beside it (a task ticked off
 // as the page asks what is uncommitted) failed, and the write answered 500.
 //
+// No git fetches an object its repository lacks (GIT_NO_LAZY_FETCH=1): in a
+// partial clone git would ask the remote the repository's config names, by
+// the program it names (remote.<name>.uploadpack, core.sshCommand, an ext::
+// address), whoever put the repository there. Zonewiki keeps whole
+// repositories and fetches only by a fetch of its own.
+//
 // Of the environment Zonewiki was started with, what names a repository is
 // left out (withoutRepoVars): with GIT_DIR naming another one (Zonewiki
 // started from a git hook, or a shell that exports it) the wiki's config and
@@ -63,6 +69,7 @@ const TimedOut = 124
 var baseEnv = append(withoutRepoVars(os.Environ()),
 	"GIT_LITERAL_PATHSPECS=1",
 	"GIT_OPTIONAL_LOCKS=0",
+	"GIT_NO_LAZY_FETCH=1",
 )
 
 // configPair: a setting every git of a kind runs with, given through the

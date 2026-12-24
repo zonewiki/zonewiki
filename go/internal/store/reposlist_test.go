@@ -40,8 +40,9 @@ func reposListOf(t *testing.T, st *Store) map[string]RepoMade {
 }
 
 // reposForeignRepo: a repository not made by Zonewiki at the wiki rel
-// dir of st (git init), whose hooks and fsmonitor would each leave a mark
-// (the file it returns) where git ran there for Zonewiki.
+// dir of st, with one commit, whose hooks, fsmonitor and, as a partial
+// clone's, its remote's upload-pack (for any object it lacks) would each
+// leave a mark (the file it returns) where git ran there for Zonewiki.
 func reposForeignRepo(t *testing.T, st *Store, dir string) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -51,6 +52,7 @@ func reposForeignRepo(t *testing.T, st *Store, dir string) string {
 	if out, err := exec.Command("git", "init", "-q", at).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	makeRepoGit(t, at, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "theirs")
 	mark := filepath.Join(t.TempDir(), "ran")
 	script := fmt.Sprintf("#!/bin/sh\necho ran >> %q\n", mark)
 	for _, hook := range []string{"pre-commit", "post-commit", "post-checkout", "reference-transaction"} {
@@ -62,8 +64,9 @@ func reposForeignRepo(t *testing.T, st *Store, dir string) string {
 	if err := os.WriteFile(fsmonitor, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("git", "-C", at, "config", "core.fsmonitor", fsmonitor).CombinedOutput(); err != nil {
-		t.Fatalf("git config: %v %s", err, out)
+	for _, kv := range [][2]string{{"core.fsmonitor", fsmonitor}, {"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"},
+		{"remote.origin.promisor", "true"}, {"remote.origin.url", at}, {"remote.origin.uploadpack", fsmonitor}} {
+		makeRepoGit(t, at, "config", kv[0], kv[1])
 	}
 	return mark
 }
