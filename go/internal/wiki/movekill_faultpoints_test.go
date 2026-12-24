@@ -3,6 +3,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -29,6 +30,8 @@ var moveKillFiles = map[string][]string{
 	"list":   {"Task on the list", "bytes of the task's file"},
 	"page":   {"Text of the page"},
 	"folder": {"Text of the first", "Text of the second"},
+	// deleted, its tasks into a list of ops
+	"delete list ops/plans": {"Task on the list", "bytes of the task's file"},
 }
 
 // A list (its task has a file), a page and a folder moved from dev to
@@ -637,6 +640,53 @@ func TestMoveKilledRenamingAListKeepsItWhole(t *testing.T) {
 	}
 }
 
+// A list deleted, its tasks into a list of another space or of its own,
+// killed at each write, durable write and commit in turn: after the next
+// start its two tasks are on one list there is, each once: on it, as it is
+// still among the lists, or on the one they go to; into another space all
+// of it is in one of the two alone, with no intent left (moveKillLook).
+func TestMoveKilledDeletingAListLeavesNoTaskWithoutOne(t *testing.T) {
+	seeded := moveKillSeeded(t)
+	if out, err := moveKillProcess(seeded, "targets", ""); err != nil {
+		t.Fatalf("the lists they go to: %v\n%s", err, out)
+	}
+	const tasks = " Second on the list, Task on the list;"
+	for do, after := range map[string]string{"delete list ops/plans": "next: ;", "delete list dev/next": "next:" + tasks} {
+		for _, step := range []string{"write", "durable", "commit"} {
+			for n := 1; ; n++ {
+				if n > 60 {
+					t.Fatal("a delete with more than 60 writes: the loop doesn't end")
+				}
+				when := fmt.Sprintf("%s killed at %s %d", do, step, n)
+				dir := t.TempDir()
+				moveKillCopy(t, seeded, dir)
+				out, err := moveKillProcess(dir, do, step+":"+strconv.Itoa(n)+":kill")
+				reached := strings.Contains(out, "fault point "+step)
+				if !reached && err != nil {
+					t.Fatalf("%s: not reached, and it failed: %v\n%s", when, err, out)
+				}
+				if out, err = moveKillProcess(dir, "lists", ""); err != nil {
+					t.Fatalf("%s, the start: %v\n%s", when, err, out)
+				}
+				_, held, _ := strings.Cut(out, "dev holds: ")
+				held, _, _ = strings.Cut(held, "\n")
+				if held != "board:"+tasks+" next: ;" && held != after || !reached && held != after {
+					t.Errorf("%s (%v): dev holds %q", when, reached, held)
+				}
+				if _, across := moveKillFiles[do]; across {
+					moveKillLook(t, dir, do, when)
+				}
+				if !reached {
+					if n == 1 && step != "durable" {
+						t.Errorf("no kill at a %s: the sweep tests nothing there", step)
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
 // moveKillLists: dev's lists, each with the titles of its open tasks as
 // its files hold them, a task on a list dev doesn't have under "?" and
 // that list's name.
@@ -789,7 +839,7 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
 // names: the seed, a move, an edit or deletion of what one moves, a list's
-// rename, the old pages of a move deleted (clear), a space closed, the
+// rename or delete (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
 // space ops reopened and dev's list deleted (settle), dev's lists said, or
 // with them the record and who sees what (look), or nothing more (start).
 func moveKillRun(t *testing.T, do string) {
@@ -809,6 +859,18 @@ func moveKillRun(t *testing.T, do string) {
 			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", digestOf(asked), "")
 		case "rename renamed", "rename ahead":
 			_, err = wk.Tasks.RenameListOp(ph, alice, "dev/board", strings.TrimPrefix(do, "rename "), "")
+		case "targets":
+			for name, space := range map[string]string{"plans": "ops", "next": "dev"} {
+				if _, err := wk.Tasks.CreateListOp(ph, alice, name, false, false, space, ""); err != nil {
+					t.Error(err)
+				}
+			}
+		case "delete list ops/plans", "delete list dev/next":
+			to := strings.TrimPrefix(do, "delete list ")
+			_, err = wk.Tasks.DeleteListOp(ph, alice, "dev/board", to, false, "", "")
+			if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+				_, err = wk.Tasks.DeleteListOp(ph, alice, "dev/board", to, false, ask.Digest(), "")
+			}
 		case "edit list":
 			for _, x := range wk.Tasks.TaskFiles.Open(alice) {
 				if text := moveKillEdits["list"].text; x.Title == text {

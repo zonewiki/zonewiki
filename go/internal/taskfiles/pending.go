@@ -28,8 +28,22 @@ type pendingRegistries struct {
 
 type pendingRegistry struct {
 	path, text string
+	was        []byte // what the file held when it was first written pending
 	at         storage.Stamp
 	n          int64
+}
+
+// losesLists: the pending registry at rel takes lists away from the one it
+// was first written over (was) and adds none: a list deleted, not one
+// made, renamed or moved in; false where either is no registry.
+func (s *Store) losesLists(rel string) bool {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	p := s.pending.regs[rel]
+	was, wok := ParseRegistry(p.was)
+	now, ok := ParseRegistry([]byte(p.text))
+	return wok && ok && len(now.Lists) < len(was.Lists) &&
+		!slices.ContainsFunc(now.Lists, func(l *List) bool { return was.Find(l.Name) == nil })
 }
 
 // pendingText: the text of rel's pending registry, if there is one.
@@ -41,12 +55,13 @@ func (s *Store) pendingText(rel string) (text string, n int64, ok bool) {
 }
 
 // pend: text pending as the registry at path (rel) from now, expecting
-// the file as it is now on disk at its landing.
-func (s *Store) pend(path, rel, text string) error {
+// the file as it is now on disk at its landing (was: what it holds).
+func (s *Store) pend(path, rel, text string, was []byte) error {
 	s.pending.Lock()
 	defer s.pending.Unlock()
 	p, ok := s.pending.regs[rel]
 	if !ok {
+		p.was = was
 		info, err := s.Storage().Stat(context.Background(), rel)
 		switch {
 		case errors.Is(err, storage.ErrNotExist):

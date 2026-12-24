@@ -420,10 +420,11 @@ func (s *Store) WriteListsOf(owner Owner, r *Registry) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if raw, err := s.readRegistry(owner); err == nil && string(raw) == text {
+	raw, err := s.readRegistry(owner)
+	if err == nil && string(raw) == text {
 		return nil, nil
 	}
-	if err := s.pend(path, rel, text); err != nil {
+	if err := s.pend(path, rel, text, raw); err != nil {
 		return nil, err
 	}
 	return []string{path}, nil
