@@ -3,9 +3,12 @@ in their own browser context). Changes in different lines merge into the
 textarea; the same lines bring up the banner (Reload theirs, Keep mine,
 Merge by hand)."""
 
+import contextlib
 import re
+import time
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
 from conftest import box_of, settle, wait_until
@@ -1354,6 +1357,94 @@ def test_staying_at_sign_outs_question_changes_nothing(editors, where):
     assert len(asked) == 3, "asked once, not by the browser too"
     assert copy_keys(alice) == []
     assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
+
+
+@pytest.mark.parametrize("ends", ["stopped", "answered 204"])
+def test_a_sign_out_whose_post_led_nowhere_is_posted_again_at_the_next_press(editors, ends):
+    """alice, a copy of her text in the browser, signs out, and the post is
+    ended by the browser's stop or answered with no page: she is still on
+    hers. A further press asks again about the text still not saved and
+    posts again, and no copy was written meanwhile."""
+    alice, _ = editors
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    wait_until(alice, lambda: copy_keys(alice), settled=False)
+    asked, posts = [], []
+    alice.on("dialog", lambda d: (asked.append(d.type), d.accept()))
+
+    def answer(route):
+        posts.append(route)
+        if len(posts) > 1:
+            route.continue_()
+        elif ends == "stopped":
+            route.abort("aborted")       # as the browser's stop ends it
+        else:
+            route.fulfill(status=204)
+    alice.route("**/logout", answer)
+    button = alice.locator(".menu-signout button")
+    signout_press(alice)
+    wait_until(alice, lambda: len(posts) == 1, settled=False)
+    expect(button).to_have_text("Signing out…")
+    assert copy_keys(alice) == []
+    if not button.is_visible():
+        alice.locator(".top-user").click()
+    button.click()
+    alice.wait_for_url(re.compile(r"/login"))
+    assert (len(posts), asked) == (2, ["confirm"] * 2)
+    assert copy_keys(alice) == []
+    assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
+
+
+@pytest.mark.parametrize("answered", ["after Stay", "while asked"])
+def test_staying_at_a_later_press_keeps_the_page_from_the_post_under_way(editors, answered):
+    """alice's sign-out is posted and not answered yet when she types on and
+    presses again. The question says that it may have gone through; Stay
+    keeps the page and its text, though the post is answered after, or
+    while the question stands. The browser asks again before the page is
+    left, and the button works."""
+    alice, _ = editors
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    wait_until(alice, lambda: copy_keys(alice), settled=False)
+    asked, posts, stayed = [], [], []
+
+    def answer_first():
+        with contextlib.suppress(PlaywrightError):     # stopped: no one waits for it
+            posts[0].continue_()
+
+    def on_dialog(d):
+        asked.append((d.type, d.message))
+        if len(asked) == 2:
+            if answered == "while asked":
+                answer_first()
+                time.sleep(1)
+            d.dismiss()
+            stayed.append(True)
+        else:
+            d.accept()
+    alice.on("dialog", on_dialog)
+    alice.route("**/logout", lambda route: posts.append(route) if not posts else route.continue_())
+    # From the page: Playwright's own click and evaluate wait for the post.
+    alice.evaluate("""() => { const form = document.querySelector('.menu-signout button').form;
+      const until = (test, then) => { const id = setInterval(() => { if (test()) { clearInterval(id); then(); } }, 50); };
+      setTimeout(() => {
+        form.requestSubmit();
+        until(() => localStorage.getItem('zone-copy-signedout|alice'), () => setTimeout(() => form.requestSubmit(), 1500));
+      }, 200); }""")
+    wait_until(alice, lambda: stayed, settled=False)
+    assert [kind for kind, _ in asked] == ["confirm"] * 2
+    assert "may have gone through" not in asked[0][1] and "may have gone through" in asked[1][1]
+    assert len(posts) == 1
+    if answered == "after Stay":
+        answer_first()
+    alice.wait_for_timeout(1000)
+    assert "/edit/" in alice.url
+    assert "By Alice." in page_editor(alice).text()
+    expect(alice.locator(".menu-signout button")).to_have_text("Sign out")
+    assert alice.evaluate("!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))")
+    signout_press(alice)
+    alice.wait_for_url(re.compile(r"/login"))
+    assert len(asked) == 3
 
 
 def test_signing_in_again_keeps_copies_again(editors):

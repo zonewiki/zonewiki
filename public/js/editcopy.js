@@ -274,6 +274,8 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   // doesn't say that the user stayed.
   const unsaved = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   const stays = () => !window.confirm('Sign out and leave this page? Something on it isn’t saved yet and may be lost.');
+  // The same at a press after the submit, whose post may be under way.
+  const staysAfterPost = () => !window.confirm('Signing out had already begun and may have gone through. Something on this page isn’t saved yet and may be lost if you go on. Sign out?');
   // Signing out now, the submit next: the browser doesn't ask again (this
   // one time: a page still there, its post stopped, asks at the next
   // leaving). The listener stops those after it, so it is the page's first
@@ -293,12 +295,13 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   // setup page's Sign out of a password-only session). The user's copies
   // waiting are posted first (sendCopies), the form held meanwhile and
   // submitted after, whatever they were answered (5 s at most), the
-  // button saying so; a second press signs out at once.
+  // button saying so; a second press signs out at once, and one after that
+  // submits again (the page still there: the post stopped, or answered 204).
   document.addEventListener('submit', e => {
     const form = e.target;
     if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
-    if (signingOut) { e.preventDefault(); signingOut.finish(); return; }
     leaving = false;   // a leaving that sent no beforeunload (iOS), the page shown again since
+    if (signingOut) { e.preventDefault(); signingOut.finish(); return; }
     const asked = unsaved();
     if (asked && stays()) { e.preventDefault(); return; }
     const waiting = pageCopies();
@@ -313,12 +316,17 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
         button.textContent = text;
         button.removeAttribute('aria-busy');
       },
-      // Once, whichever comes first: the copies' answers (or their limit),
-      // or a second press, which doesn't wait for them. What was typed
-      // since the press is asked about here.
+      // At the copies' answers (or their limit), or before them at a
+      // second press, which doesn't wait: what was typed since the press is
+      // asked about here. And at each press after the submit, asking about
+      // whatever is unsaved then; the post is stopped before the question,
+      // so its answer can't take the page away from one who stays.
       finish() {
-        if (done || signingOut !== mine) return;
-        if (!asked && unsaved() && stays()) { stay(); return; }
+        if (signingOut !== mine) return;
+        if (done && unsaved()) {
+          window.stop();
+          if (staysAfterPost()) { stay(); return; }
+        } else if (!done && !asked && unsaved() && stays()) { stay(); return; }
         done = true;
         signOff();
         HTMLFormElement.prototype.submit.call(form);
@@ -328,6 +336,6 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
       button.textContent = 'Signing out…';
       button.setAttribute('aria-busy', 'true');
     }
-    sendCopies(waiting, post).finally(mine.finish);
+    sendCopies(waiting, post).finally(() => { if (!done) mine.finish(); });
   });
 }

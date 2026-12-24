@@ -2904,6 +2904,75 @@ def test_staying_after_the_copies_wait_changes_nothing(ends):
     assert got["shownAgain"] == 5
 
 
+def test_a_press_after_the_sign_outs_post_submits_it_again():
+    """The page still there after the form was submitted (its post stopped,
+    or answered 204): each further press submits it again. What was typed
+    isn't saved is asked about each time, whatever was agreed to before, in
+    words of its own; Stay stops the post under way. The copies' late
+    answers submit nothing more."""
+    got = editsync_run("""
+      const h = {};
+      const st = fakeStorage();
+      const timers = [];
+      globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+      globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null; };
+      let submitted = 0, unsaved = false, answer = false, asked = 0;
+      globalThis.fetch = () => new Promise(() => {});
+      globalThis.HTMLFormElement = { prototype: { submit() { submitted++; } } };
+      globalThis.window = new EventTarget();
+      window.localStorage = st;
+      const said = [];
+      let stops = 0;
+      window.stop = () => { stops++; };
+      window.confirm = text => { asked++; said.push(text.includes('may have gone through')); return answer; };
+      const browserAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      globalThis.document = { body: { dataset: { user: 'alice' } }, addEventListener: (t, f) => { h[t] = f; } };
+      await import(COPY_URI + '?again');
+      window.addEventListener('beforeunload', e => { if (unsaved) e.preventDefault(); });
+      st.items.set('zone-copy|alice|p|a', JSON.stringify({ v: 1, at: Date.now(), text: 'first', fields: [] }));
+      const button = { textContent: 'Sign out', setAttribute() {}, removeAttribute() {} };
+      const form = { getAttribute: () => '/logout', querySelector: () => button };
+      let held;
+      const press = () => { held = false; h.submit({ defaultPrevented: false, target: form, preventDefault() { held = true; } }); };
+      const state = () => [submitted, asked, held, button.textContent];
+      const out = {};
+      press(); press();
+      out.posted = state();
+      timers.filter(t => t.fn).forEach(t => t.fn());
+      await settle(); await settle();
+      out.copiesAnswered = state();
+      press();
+      out.again = state();
+      browserAsks();
+      unsaved = true;
+      press();
+      out.typedStay = state();
+      answer = true;
+      st.items.set('zone-copy|alice|p|b', JSON.stringify({ v: 1, at: Date.now(), text: 'second', fields: [] }));
+      press();
+      press();
+      out.typedLeave = state();
+      out.browserAsks = browserAsks();
+      browserAsks();
+      press();
+      out.askedEach = state();
+      out.browserAsksAfter = browserAsks();
+      out.said = said;
+      out.stops = stops;
+      out.keys = [...st.items.keys()];
+      return out;
+    """)
+    assert got["posted"] == got["copiesAnswered"] == [1, 0, True, "Signing out…"]
+    assert got["again"] == [2, 0, True, "Signing out…"]
+    assert got["typedStay"] == [2, 1, True, "Sign out"]
+    assert got["typedLeave"] == [3, 2, True, "Signing out…"]
+    assert got["askedEach"] == [4, 3, True, "Signing out…"]
+    # Asked: after the post, at the press begun anew, after its post.
+    assert got["said"] == [True, False, True] and got["stops"] == 2
+    assert got["browserAsks"] is False and got["browserAsksAfter"] is False
+    assert got["keys"] == ["zone-copy-signedout|alice"]
+
+
 def test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage():
     """A visitor's page: no store, so nothing is listed, posted or removed."""
     got = editsync_run("""
