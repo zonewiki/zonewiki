@@ -651,11 +651,21 @@ func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handle
 // toLogin sends a request without a session to the login page, which comes
 // back to what was asked.
 func toLogin(w http.ResponseWriter, r *http.Request) {
-	next := r.URL.Path
-	if next == "/oauth/authorize" && r.Method == "GET" {
-		next = r.URL.RequestURI() // what the client asks is in the query
+	http.Redirect(w, r, loginHref(r), http.StatusFound)
+}
+
+// loginHref: the login's address that comes back to what r asked: its
+// path, and its query where a GET repeats it (the list, the words
+// searched, what an MCP client asks at /oauth/authorize). Both as an
+// address has them, so a "?" in a page's name begins no query; a
+// backslash, which a browser sends as it is in a query and isLocalPath
+// refuses, is encoded.
+func loginHref(r *http.Request) string {
+	next := r.URL.EscapedPath()
+	if r.URL.RawQuery != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		next += "?" + strings.ReplaceAll(r.URL.RawQuery, `\`, "%5C")
 	}
-	http.Redirect(w, r, "/login?next="+url.QueryEscape(next), http.StatusFound)
+	return "/login?next=" + url.QueryEscape(next)
 }
 
 // viewerWrites: the routes taking a POST (or another write method) that a

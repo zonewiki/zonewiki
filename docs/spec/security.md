@@ -615,7 +615,7 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 
 **The interface** (`pageShell.Visitor`, `body[data-visitor]`):
 
-- **Sign in** at the sidebar's foot (on a phone at the right end of the breadcrumb's row), which comes back to the page.
+- **Sign in** at the sidebar's foot (on a phone at the right end of the breadcrumb's row), which comes back to the page, its query kept (`loginHref`).
 - The sidebar shows the wiki alone; no New note or New task, no uncommitted badge, no Commit.
 - With `view` no Edit, as for a viewer.
 - With `edit`, Edit and the editor, without Rename, Delete, Attach, Task list, Make task and Link to a task.
@@ -1034,6 +1034,9 @@ Anything else goes to `/` (Delete's to the home page).
 
 A browser reads `//elsewhere.example` as another site, drops tabs and line breaks from an address (`/<tab>/elsewhere.example` is `//elsewhere.example`), and reads `\` as `/`.
 So a link to the login page with such a `next` would send whoever signs in on to a page that only looks like Zonewiki's.
+
+The way to the login (`loginHref`: the redirect of a request without a session, a visitor's **Sign in**) puts the address asked in `next` as it was sent, a GET's query with it, so a task list or a search is there again after signing in; any other method's gives its path alone.
+A query never holds a secret of Zonewiki's: an invite's, a reset's and a mail confirmation's token are in the path, an MCP token in a header. Of the login on the way to `/oauth/authorize`, the OAuth log writes the client's name and nothing else of the query.
 
 The other redirects build their target from a page's or a list's name (`mdtext.PathURL`, `ListHref`), and OAuth's answer goes only to a redirect URI its client registered (OAuth for `/mcp`, above).
 

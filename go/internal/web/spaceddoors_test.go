@@ -585,7 +585,9 @@ type spacedDoorsAnswer struct {
 func spacedDoorsAnswerOf(w *httptest.ResponseRecorder, asked string, a wikitest.DoorsAim, unseen []string) spacedDoorsAnswer {
 	body, loc := w.Body.String(), w.Header().Get("Location")
 	names := func(s string) bool {
-		return strings.Contains(s, a.Rel) || strings.Contains(s, url.PathEscape(a.Rel)) || strings.Contains(s, strings.ReplaceAll(a.Rel, "~", "%7E"))
+		return strings.Contains(s, a.Rel) || strings.Contains(s, url.PathEscape(a.Rel)) ||
+			strings.Contains(s, url.QueryEscape(url.PathEscape(a.Rel))) || // in the login's next, of an address that had it escaped
+			strings.Contains(s, strings.ReplaceAll(a.Rel, "~", "%7E"))
 	}
 	locPath, _, _ := strings.Cut(loc, "?")
 	ans := spacedDoorsAnswer{Code: w.Code, Sends: loc != "", SendsThere: names(locPath), Names: names(body)}

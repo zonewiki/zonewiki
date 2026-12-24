@@ -40,11 +40,12 @@ type PageStat struct {
 }
 
 // RequestFacts: what the views ask of the request a Req was made from,
-// without the request: what it says plainly (its host, its path), read
-// when the Req is made, and what is asked when a view asks (whether a
-// session holds, a cookie), by functions the web sets.
+// without the request: what it says plainly (its host, its path, where to
+// sign in), read when the Req is made, and what is asked when a view asks
+// (whether a session holds, a cookie), by functions the web sets.
 type RequestFacts struct {
 	Host, Path string                           // the request's Host and URL.Path
+	SignIn     string                           // the login's address that comes back to it (the web's loginHref)
 	HTTPS      bool                             // the browser's connection is https (the web's isHTTPS)
 	SignedIn   func() bool                      // it comes with a session that holds (Server.isSignedIn)
 	Cookie     func(name string) (string, bool) // the value of its cookie name, if it has one

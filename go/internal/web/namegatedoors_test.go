@@ -111,15 +111,15 @@ func probeDoorsAims(t *testing.T, data string, tr probetest.Triple) []spacedDoor
 	return aims
 }
 
-// probeDoorsSwap: s with the place a names in it, raw and escaped, as one
-// token, so answers at the three states are held to each other by words.
+// probeDoorsSwap: s with the place a names in it, raw, escaped and escaped
+// twice (a query kept in the login's next), as one token, so answers at the three states are held to each other by words.
 func probeDoorsSwap(s string, a spacedDoorsAim) string {
 	s = probetest.Swap(s)
 	if !strings.HasSuffix(a.Folder, "/home") { // a space's bare name, as a form's for or a space's door takes it
 		s = strings.ReplaceAll(s, path.Base(a.Folder), "PLACE")
 	}
 	for _, w := range []string{a.Folder, a.Addr} {
-		for _, f := range []string{url.PathEscape(w), url.QueryEscape(w), strings.ReplaceAll(w, "~", "%7E"), w} {
+		for _, f := range []string{url.QueryEscape(url.QueryEscape(w)), url.PathEscape(w), url.QueryEscape(w), strings.ReplaceAll(w, "~", "%7E"), w} {
 			s = strings.ReplaceAll(s, f, "PLACE")
 		}
 	}

@@ -1,5 +1,5 @@
 {
-  "about": "What each door of the web answers who may not see a place, held by TestSpacedDoorsAnswerAsTheTable (spaceddoors_test.go). door: the route, and after # which probe of it (spacedDoorsRows); asker: bob, in no space, a visitor, or conn, alice's connection given dev alone; places: main, dev, home (~/alice/home) and journal (~/alice/journal, alice's private space); answer: the status and what it says, where it sends, and whether it names the place's page. Written from a wiki kept in one repository, whose answers a wiki of a repository per space keeps; but for bob's POST /move-folder at journal and for POST /changes/undo, which a repository per space answers its own way.",
+  "about": "What each door of the web answers who may not see a place, held by TestSpacedDoorsAnswerAsTheTable (spaceddoors_test.go). door: the route, and after # which probe of it (spacedDoorsRows); asker: bob, in no space, a visitor, or conn, alice's connection given dev alone; places: main, dev, home (~/alice/home) and journal (~/alice/journal, alice's private space); answer: the status and what it says, where it sends, and whether it names the place's page. Written from a wiki kept in one repository, whose answers a wiki of a repository per space keeps; but for bob's POST /move-folder at journal and for POST /changes/undo, which a repository per space answers its own way, and for GET /api/mentionable signed out, whose query the login's address has since signing in comes back with it.",
   "rows": [
     {"door": "DELETE /api/tasks/{id}", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "204 answered"},
     {"door": "DELETE /api/tasks/{id}", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
@@ -14,8 +14,8 @@
     {"door": "GET /_tasks/files/{task}/_assets/{file}", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
     {"door": "GET /_tasks/files/{task}/_assets/{file}", "asker": "conn", "places": ["main", "home"], "answer": "404 not there"},
     {"door": "GET /api/mentionable", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "200 answered"},
-    {"door": "GET /api/mentionable", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
-    {"door": "GET /api/mentionable", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere"},
+    {"door": "GET /api/mentionable", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere, naming it"},
+    {"door": "GET /api/mentionable", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere, naming it"},
     {"door": "GET /api/page-preview/{slug...}", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "404 not there"},
     {"door": "GET /api/page-preview/{slug...}", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere, naming it"},
     {"door": "GET /api/page-preview/{slug...}", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere, naming it"},

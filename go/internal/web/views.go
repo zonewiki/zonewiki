@@ -998,7 +998,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		// No name, nothing of users (private pages, assignees), nothing to
 		// make but, where visitors edit, pages.
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
-		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
+		sh.SignIn = rq.Asked.SignIn
 	}
 	sh.SharingCookie = prefCookieName(rq, sharingCookie)
 	carrySharingOn(w, rq)
@@ -1176,11 +1176,11 @@ func carrySharingOn(w http.ResponseWriter, rq *shared.Req) {
 
 // newReq: the Req of a request r: who asks, its sharing mode and its
 // context (the store's reads end with it), read
-// now, and what the views ask of it later (RequestFacts): its host and
-// path read now, whether a session holds and a cookie asked of r when a
-// view asks.
+// now, and what the views ask of it later (RequestFacts): its host,
+// path and way to sign in read now, whether a session holds and a cookie
+// asked of r when a view asks.
 func (sv *Server) newReq(r *http.Request) *shared.Req {
-	return &shared.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, HTTPS: isHTTPS(r),
+	return &shared.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, SignIn: loginHref(r), HTTPS: isHTTPS(r),
 		SignedIn: func() bool { return sv.isSignedIn(r) },
 		Cookie: func(name string) (string, bool) {
 			c, err := r.Cookie(hostCookieName(r, name))
