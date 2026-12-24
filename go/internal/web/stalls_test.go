@@ -203,6 +203,7 @@ func TestAFormWhoseFirstFieldDoesntComeIsRefused(t *testing.T) {
 	cookie := gateSession(t, wk, "bob")
 	now = now.Add(2 * 24 * time.Hour)
 	addr := stallForms(t, web(wk).NewHandler())
+	pause := stallTime / 6 // read here: a sender may outlive the test, which puts stallTime back
 	for what, c := range map[string]struct {
 		send   func(net.Conn)
 		status int
@@ -210,7 +211,7 @@ func TestAFormWhoseFirstFieldDoesntComeIsRefused(t *testing.T) {
 		"stands still": {func(net.Conn) {}, http.StatusRequestTimeout},
 		"a byte now and then": {func(conn net.Conn) {
 			for range 100 { // 5 s in all, never stallTime without a byte
-				time.Sleep(stallTime / 6)
+				time.Sleep(pause)
 				if _, err := io.WriteString(conn, "a"); err != nil {
 					return
 				}
