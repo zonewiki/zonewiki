@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
@@ -29,16 +30,84 @@ func saveDoorAnswer(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 
 // saveDoorPost: user's auto-save form to the page notes, answered by
 // apiSave under the page lock; a replay without editor_user as user's own
-// copy posts it.
+// page posts it, named in the header.
 func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRecorder {
-	if form.Get("replay") == "1" && !form.Has("editor_user") {
-		own := url.Values{"editor_user": {user}}
-		for k, v := range form {
-			own[k] = v
+	save := underPagesLock(sv, sv.apiSave)
+	return editSavesSQLitePost(sv, func(w http.ResponseWriter, r *http.Request) {
+		if form.Get("replay") == "1" && !form.Has("editor_user") {
+			r.Header.Set(pageUserHeader, user)
 		}
-		form = own
+		save(w, r)
+	}, user, "/api/save/main/notes", "main/notes", form)
+}
+
+// saveDoorScripts: the three saves the editor's script sends of the text
+// mine typed on text: their paths, content types and bodies.
+func saveDoorScripts(t *testing.T, text, mine string) map[string][3]string {
+	h := mdtext.ContentHash(text)
+	done, parts := pageUserForm(t, true, pageUserField, "alice", "file_hash", h, "content", mine)
+	const pairs = "application/x-www-form-urlencoded"
+	return map[string][3]string{
+		"auto-save": {"/api/save/main/notes", pairs, url.Values{"content": {mine}, "file_hash": {h}, "merge": {"1"}}.Encode()},
+		"copy posted again": {"/api/save/main/notes", pairs, url.Values{"content": {mine}, "base": {text}, "file_hash": {h},
+			"merge": {"1"}, "leaving": {"1"}, "replay": {"1"}}.Encode()},
+		"Done": {"/edit/main/notes", parts, done},
 	}
-	return editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), user, "/api/save/main/notes", "main/notes", form)
+}
+
+// alice's session ended without Sign out and bob signed in in the same
+// browser: none of the saves her editor's script sends, named hers in the
+// header, writes, keeps or notes anything, and bob's session keeps its date
+// and he isn't counted as active. No one signed in: a 401, not the login page.
+// In her own session each is saved.
+func TestTheEditorsSavesNameTheirPagesUser(t *testing.T) {
+	text, mine := "# Notes\n\nKept words.\n", "# Notes\n\nAlice's words.\n"
+	for what, save := range saveDoorScripts(t, text, mine) {
+		t.Run(what, func(t *testing.T) {
+			wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
+			now := wk.Store.Now()
+			wk.Store.Clock = func() time.Time { return now }
+			wk.Store.StartUsage()
+			h, bob := web(wk).NewHandler(), gateSession(t, wk, "bob")
+			now = now.Add(2 * 24 * time.Hour)
+			post := func(cookie *http.Cookie) *httptest.ResponseRecorder {
+				r := httptest.NewRequest("POST", "http://localhost"+save[0], strings.NewReader(save[2]))
+				r.Header.Set("Content-Type", save[1])
+				r.Header.Set(pageUserHeader, "alice")
+				if cookie != nil {
+					r.AddCookie(cookie)
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				return w
+			}
+			w := post(bob)
+			pageUserSaid(t, "in bob's session", w, http.StatusForbidden, "alice")
+			wk.Store.UsageStats.Lock()
+			wk.Store.LoadUsage()
+			active := wk.Store.UsageStats.Seen["bob"]
+			wk.Store.UsageStats.Unlock()
+			if setupCookie(w) != nil || active != "" {
+				t.Errorf("bob's session: cookie %v, active %q", setupCookie(w), active)
+			}
+			pageUserSaid(t, "with no one signed in", post(nil), http.StatusUnauthorized, "alice")
+			if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
+				t.Errorf("notes after the refusals: %q, %v", got, err)
+			}
+			for _, u := range []string{"alice", "bob"} {
+				_, left := wk.Pages.DraftLeft(u, "main/notes")
+				if left || wk.Pages.Taken(u, &pages.EditorSave{Slug: "main/notes", Text: mine, FileHash: mdtext.ContentHash(text)}) {
+					t.Errorf("kept or noted for %s", u)
+				}
+			}
+			if w := post(gateSession(t, wk, "alice")); w.Code != http.StatusOK && w.Code != http.StatusFound {
+				t.Errorf("in her own session: %d %.300s", w.Code, w.Body)
+			}
+			if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
+				t.Errorf("notes after her own save: %q, %v", got, err)
+			}
+		})
+	}
 }
 
 // A replay of a copy that isn't the signed-in user's (alice's session
@@ -260,7 +329,8 @@ func saveDoorTaken(form url.Values) *pages.EditorSave {
 
 // A save from an editor opened for another user than the signed-in one
 // (alice's session ended without Sign out, bob signed in in the same
-// browser, her open editor saving under his session): its auto-save, its
+// browser, her editor open since before a deploy, which names her in the
+// field editor_user, saving under his session): its auto-save, its
 // save on leaving (leaving=1, keep_left=1) and Done are refused (403),
 // nothing written, merged, kept as a draft or noted; an empty name (a
 // visitor's page) is refused under a session too. Her save under her own
@@ -524,13 +594,13 @@ func TestAReplayOfANewPageMadeAgainAfterItsDeleteMakesIt(t *testing.T) {
 	}
 }
 
-// The editor's form names the user it was opened for (editor_user), so
-// Done's post and every save the editor builds from it carry the name.
+// The editor's page names the user it was opened for as every page does (the
+// body's data-user, which its script sends), its form doesn't.
 func TestTheEditorNamesWhomItWasOpenedFor(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": "# Notes\n\nKept words.\n"})
 	sv := web(wk)
 	w := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes")
-	if !strings.Contains(w.Body.String(), `<input type="hidden" name="editor_user" id="editor-user" value="alice">`) {
-		t.Errorf("editor: %d, no editor_user for alice in %.300s", w.Code, w.Body.String())
+	if body := w.Body.String(); !strings.Contains(body, ` data-user="alice"`) || strings.Contains(body, "editor_user") {
+		t.Errorf("editor: %d, not named alice's in the body alone: %.300s", w.Code, body)
 	}
 }

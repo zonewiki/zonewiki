@@ -4,8 +4,7 @@
 // its page was opened for, and the server does none under another user's
 // session, nor under none (Whom a page was opened for in
 // docs/spec/security.md). A form the browser posts itself says it in its
-// first field (js/forms.js). Every write goes through sendWrite but a save of
-// the editor's text, whose form names its user itself (editor_user), and the
+// first field (js/forms.js). Every write goes through sendWrite but the
 // import's, which needs an XMLHttpRequest: ESLint refuses a bare one
 // (tests/eslint/). Import-free, so a test runs it in Node
 // (tests/test_page_user.py).

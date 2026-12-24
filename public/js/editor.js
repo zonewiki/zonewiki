@@ -239,16 +239,14 @@ if (editorTextarea && previewPane) {
     surface: () => surface,
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
     transport: {
-      // eslint-disable-next-line no-restricted-syntax -- the form names its user (editor_user)
-      save: (pairs, { keepalive, signal }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive, signal }),
+      save: (pairs, { keepalive, signal }) => sendWrite(autoSaveUrl, { body: formOf(pairs), keepalive, signal }),
       hash: calls.hash,
       leaving: calls.leaving,
       // Done's form (and a link's), posted with the text.
       post: (text, { signal }) => {
         const body = new FormData(editorForm);
         body.set('content', text);
-        // eslint-disable-next-line no-restricted-syntax -- the form names its user (editor_user)
-        return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow', signal });
+        return sendWrite(editorForm.action, { body, redirect: 'follow', signal });
       },
     },
     ui: {
@@ -271,7 +269,6 @@ if (editorTextarea && previewPane) {
       hasHashField: !!sectionHashEl,
       isNew: !!document.getElementById('editor-new'),
       leftBase: inputPair('left-draft-base'),
-      user: inputPair('editor-user'),
       linkFields: ['space-new-on', 'space-new-slug'].map(inputPair).filter(Boolean),
       section: sectionStartEl
         ? { start: sectionStartEl.value, end: sectionEndEl.value, idx: sectionIdxEl.value, heading: sectionHeadingEl.value }
@@ -386,7 +383,7 @@ if (editorTextarea && previewPane) {
   // the conflict banner goes, with the refusal's words when the answer is
   // one (pageFailed's plain text, not a proxy's HTML page). res null:
   // nothing was sent (the visual editor couldn't write its text). why
-  // 'signedOut': the session has ended (the login page, or a 401);
+  // 'signedOut': the session has ended (a 401);
   // 'unreachable': no answer (in time). It goes at the next save that
   // succeeds.
   async function showSaveFailed(res, why) {

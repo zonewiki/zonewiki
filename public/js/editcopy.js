@@ -28,6 +28,8 @@
 // The core (copyStore) has the storage, the user and the clock handed in,
 // no DOM; the wiring at the end runs on every page (zonewiki.js).
 
+import { sendWrite } from './pagewrite.js';
+
 export const COPY_PREFIX = 'zone-copy|';
 export const COPY_DAYS = 30;
 export const COPY_CHARS = 2000000;
@@ -175,15 +177,14 @@ export function copyStore({ storage, user, visitor, now }) {
 
 // A copy posted again (replay=1: its text taken already is no second
 // save, the server's replayTaken), as [name, value] pairs: its text, the
-// base it carries, the fields its save on leaving would have posted, and
-// the user it is kept for (editor_user, from its key: the server refuses it
-// under another user's session, refuseOtherUsersSave).
+// base it carries and the fields its save on leaving would have posted.
+// Its user is the page's, whose copies alone are read (copyStore), and is
+// named as any write's is (sendWrite): never saved as another user's.
 export const copyData = copy => [
   ['content', copy.text],
   ...(typeof copy.base === 'string' ? [['base', copy.base]] : []),
   ...copy.fields,
   ['replay', '1'],
-  ['editor_user', partsOf(copy.key)?.user ?? ''],
 ];
 
 // What the server answered copy posted again (res: its answer, none
@@ -266,8 +267,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const post = (slug, pairs, signal) => {
     const body = new FormData();
     for (const [name, value] of pairs) body.append(name, value);
-    // eslint-disable-next-line no-restricted-syntax -- a copy names its own user (editor_user)
-    return fetch(`/api/save/${slug}`, { method: 'POST', body, signal });
+    return sendWrite(`/api/save/${slug}`, { body, signal });
   };
   // Whether something here isn't saved, so that the browser would ask before
   // leaving: found out by the event it would send. Asked here instead,

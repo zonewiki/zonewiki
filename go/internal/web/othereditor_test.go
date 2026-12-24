@@ -186,9 +186,9 @@ func TestAVisitorsEditorAsksAsBefore(t *testing.T) {
 	}
 }
 
-// A replay that has no editor_user at all is refused, as every replay
-// names its copy's user; the same post, no replay, is an editor's from
-// before a deploy and is saved.
+// A replay that names its user neither in the header nor in editor_user is
+// refused, as every replay names its copy's; the same post, no replay, is an
+// editor's from before a deploy and is saved.
 func TestAReplayNamingNoUserIsRefused(t *testing.T) {
 	text, mine := "# Notes\n\nKept words.\n", "# Notes\n\nWhose words.\n"
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})

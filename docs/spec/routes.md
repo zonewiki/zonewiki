@@ -80,7 +80,7 @@ It returns 200 `{ file_hash }`, also where the box was so already (nothing writt
 
 #### A new page from a private page's link
 
-`POST /link-new` takes `slug` (the new page), `on` (the page the link is on) and `editor_user` (403 if another's: Whom a save is for in `docs/spec/editor.md`).
+`POST /link-new` takes `slug` (the new page) and `on` (the page the link is on).
 It opens the editor of the page in that space's folder.
 Where a link on `on` leads there already (a bare one does), nothing is changed; a link that names the main space stays as it is, and where no other leads there the answer is 400.
 If `slug` is a page of `on`'s own space, the link is pointed at the shared page instead, and its editor opens.
@@ -88,7 +88,7 @@ If `slug` is a page of `on`'s own space, the link is pointed at the shared page 
 
 #### A missing page's link pointed elsewhere
 
-`POST /relink` takes `slug` (the missing page), `on` (the page the link is on), `target` (a page of the same last part the asker sees) and `editor_user`, as `/link-new`.
+`POST /relink` takes `slug` (the missing page), `on` (the page the link is on) and `target` (a page of the same last part the asker sees).
 It points every link to `slug` on `on` at `target` and redirects to `target`'s page (Did you mean in `docs/spec/rendering.md`).
 
 #### Renaming into another place

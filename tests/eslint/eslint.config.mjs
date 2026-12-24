@@ -23,8 +23,7 @@ const browser = [
 // A write goes through js/pagewrite.js, which names the user the page was
 // opened for (Whom a page was opened for in docs/spec/security.md). So no
 // bare fetch says a method, or takes options the rule can't read (a name, a
-// spread, a Request); a GET with its headers, signal or cache passes. A save of the
-// editor's text names its user in its form (editor_user): its line says so.
+// spread, a Request); a GET with its headers, signal or cache passes.
 const named = (what, name) => `:matches([${what}.name="${name}"], [${what}.object.name=/^(window|globalThis|self)$/][${what}.property.name="${name}"])`;
 const bareFetch = `CallExpression${named('callee', 'fetch')}`;
 const throughPageWrite = 'A write goes through sendWrite (js/pagewrite.js), which names the user the page was opened for.';

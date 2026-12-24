@@ -29,10 +29,14 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
                     encoding="utf-8")
 (SYNC_MJS.parent / "linediff.mjs").write_text((SYNC.parent / "linediff.js").read_text(encoding="utf-8"),
                                               encoding="utf-8")
-# The copies of unsaved text (editcopy.js, import-free), and the fake
-# storage they are kept in here (tests/sim/fakes.mjs).
+# The copies of unsaved text (editcopy.js, its one import pagewrite.js, which
+# is import-free), and the fake storage they are kept in here
+# (tests/sim/fakes.mjs).
 COPY_MJS = SYNC_MJS.parent / "editcopy.mjs"
-COPY_MJS.write_text((SYNC.parent / "editcopy.js").read_text(encoding="utf-8"), encoding="utf-8")
+COPY_MJS.write_text((SYNC.parent / "editcopy.js").read_text(encoding="utf-8").replace("'./pagewrite.js'", "'./pagewrite.mjs'"),
+                    encoding="utf-8")
+(SYNC_MJS.parent / "pagewrite.mjs").write_text((SYNC.parent / "pagewrite.js").read_text(encoding="utf-8"),
+                                               encoding="utf-8")
 FAKES_MJS = Path(__file__).resolve().parent / "sim" / "fakes.mjs"
 
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
@@ -64,7 +68,7 @@ function later() {
   return { promise, resolve };
 }
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
-                         leftBase = null, linkFields = [], canSave = true, canPoll = true, copies = null, user = null } = {}) {
+                         leftBase = null, linkFields = [], canSave = true, canPoll = true, copies = null } = {}) {
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
                said: [], removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
   const makeSurface = text => ({
@@ -135,7 +139,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       resubmit: () => ui.went.push('resubmit'),
       submitChecked: () => ui.went.push('submitChecked'),
     },
-    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll, user,
+    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll,
             editPath: '/edit/main/p', viewPath: '/page/main/p' },
   });
   return { s, surf, swap, clock, sent, answers, ui };
@@ -2610,11 +2614,9 @@ def test_a_copy_left_is_posted_again_before_the_first_auto_save():
     assert got["before"] == 1
     assert got["sent"] == [
         {"text": "# A\n\nalice\nmine\n", "keepalive": False, "fields": {
-            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1",
-            "editor_user": "alice"}},
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
         {"text": "newer\n", "keepalive": False, "fields": {
-            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1",
-            "editor_user": "alice"}},
+            "base": "# A\n\nalice\n", "file_hash": "h0", "merge": "1", "leaving": "1", "replay": "1"}},
         {"text": "# A\n\nalice\ntyped\n", "keepalive": False, "fields": {"file_hash": "h1", "merge": "1"}},
     ]
     assert got["left"] == []
@@ -2632,6 +2634,7 @@ def test_a_copy_left_is_posted_again_before_the_first_auto_save():
     ("answer(409, { error: 'file_changed', file_hash: 'h2' })", False, True, True, True),
     ("answer(500, 'boom', 'text/plain')", False, True, True, True),
     ("answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/login' })", False, True, True, True),
+    ("answer(401, 'Not saved: you’re no longer signed in.', 'text/plain')", False, True, True, True),
     ("'throw'", False, True, True, True),
     ("answer(400, 'bad', 'text/plain')", False, True, False, False),
     ("answer(403, 'no', 'text/plain')", False, True, False, False),
@@ -2662,7 +2665,7 @@ def test_a_copy_posted_again_goes_only_on_an_answer_that_says_the_server_has_it(
 
 def test_a_copy_refused_as_another_users_stays_for_its_own_user():
     """alice's session ended without Sign out and bob signed in: her stale
-    editor's replay names her (editor_user), so the server refuses it under
+    editor's replay names her (sendWrite), so the server refuses it under
     bob's session (403). Replay 4: the copy stays, not posted again by
     that editor, and alice's next editor of the page finds it."""
     got = editsync_run(f"""
@@ -2673,26 +2676,10 @@ def test_a_copy_refused_as_another_users_stays_for_its_own_user():
       e.clock.fire();
       await settle(); await settle();
       const next = copyStore({{ storage: () => e.storage, user: 'alice', now: () => 1000 }}).editor('p');
-      return {{ named: Object.fromEntries(e.sent[0].save).editor_user, posts: e.sent.filter(r => r.save && Object.fromEntries(r.save).replay).length,
+      return {{ posts: e.sent.filter(r => r.save && Object.fromEntries(r.save).replay).length,
                left: e.left(), next: next.waiting().map(c => c.key) }};
     """)
-    assert got == {"named": "alice", "posts": 1, "left": ["old"], "next": ["zone-copy|alice|p|old"]}
-
-
-def test_a_copy_names_its_user_as_signed_in_whatever_the_key_encodes():
-    """editor_user is the user as the body's data-user has it (the server
-    compares it with the signed-in user's name as is), not as its key
-    encodes it: a name with a '|', '%' or a letter outside ASCII."""
-    got = editsync_run("""
-      const st = fakeStorage();
-      const user = 'Zoë|50%';
-      const store = copyStore({ storage: () => st, user, now: () => 1000 });
-      store.editor('p').keep({ text: 'mine\\n', fields: [['leaving', '1']] });
-      const copy = store.editor('p').waiting()[0];
-      return { key: copy.key.startsWith('zone-copy|Zo%C3%AB%7C50%25|p|'),
-               named: Object.fromEntries(store.editor('p').data(copy)).editor_user };
-    """)
-    assert got == {"key": True, "named": "Zoë|50%"}
+    assert got == {"posts": 1, "left": ["old"], "next": ["zone-copy|alice|p|old"]}
 
 
 def test_a_copy_of_the_text_loaded_goes_unsent_and_a_new_page_takes_only_new_pages_copies():
@@ -2774,8 +2761,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null; };
       const posts = [];
       const replies = [];
-      globalThis.fetch = (url, { body, signal }) => {
-        posts.push({ url, data: [...body.entries()] });
+      globalThis.fetch = (url, { body, headers, signal }) => {
+        posts.push({ url, user: headers['Zone-Page-User'], data: [...body.entries()] });
         const r = replies.shift();
         if (r === 'hang') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
         return r === 'throw' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(r);
@@ -2808,7 +2795,7 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       timers.filter(t => t.fn).forEach(t => t.fn());
       await settle(); await settle();
       out.posts = posts.map(p => [p.url, p.data.find(([n]) => n === 'content')[1], p.data.some(([n, v]) => n === 'replay' && v === '1'),
-                                  p.data.find(([n]) => n === 'editor_user')?.[1] ?? null]);
+                                  p.user]);
       out.submitted = submitted.slice();
       // Back from the back/forward cache: the button as it was.
       h.pageshow({ persisted: true });
@@ -3049,51 +3036,6 @@ def test_a_copy_with_fields_this_code_cant_read_stops_no_auto_save():
     assert got == ["# A\n\nalice\nmine\n"]
 
 
-def test_every_save_names_the_user_the_editor_was_opened_for():
-    """Every save the editor posts names whom it was opened for
-    (editor_user, the form's input), so the server refuses it under
-    another user's session: the auto-save, its retry, the save on leaving
-    (leaving=1, and keep_left under the banner), Reload theirs, Keep mine
-    and Merge by hand's save; a copy posted again names its key's user,
-    once. Done's post sends the form, the input in it."""
-    got = editsync_run(f"""
-      const me = ['editor_user', 'alice'];
-      const names = r => r.save.filter(([n]) => n === 'editor_user').map(([, v]) => v);
-      const out = {{}};
-      const a = copyEditor({{ user: me }}, {{ left: [{REPLAY_COPY}] }});
-      a.answers.push(answer(200, {{ file_hash: 'h2' }}), answer(500, 'boom', 'text/plain'), answer(200, {{ file_hash: 'h3' }}));
-      await settle(); await settle();
-      a.surf.type('# A\\n\\nalice\\ntyped\\n');
-      a.s.cancelTimer();
-      await a.s.autoSave(); await settle();
-      a.clock.fire(); await settle(); await settle();
-      a.surf.type('# A\\n\\nalice\\nmore\\n');
-      a.s.leave(); await settle();
-      out.saves = a.sent.filter(r => r.save).map(r => [Object.fromEntries(r.save).replay ? 'replay' : 'save', names(r)]);
-      out.kept = a.copies().map(c => 'editor_user' in c.fields);
-      const k = editsyncEditor({{ user: me }});
-      k.surf.type('alice\\n');
-      k.s.leftDraft({{ left: {{ content: 'left', at: 'then' }} }});
-      k.s.leave(); await settle();
-      k.answers.push(answer(200, {{ file_hash: 'h2', set_aside: true, content: 'theirs\\n' }}));
-      await k.s.reloadTheirs(); await settle();
-      const o = editsyncEditor({{ user: me }});
-      o.surf.type('alice\\n');
-      o.s.leftDraft({{ left: {{ content: 'left', at: 'then' }} }});
-      o.answers.push(answer(200, {{ file_hash: 'h2' }}));
-      await o.s.keepMine(); await settle();
-      const m = editsyncEditor({{ user: me }});
-      m.s.leftDraft({{ conflict: '<<<' }});
-      m.answers.push(answer(409, {{ error: 'file_changed', file_hash: 'hX', conflict: '<<<<<<< a\\n' }}));
-      await m.s.mergeByHand();
-      out.others = [...k.sent, ...o.sent, ...m.sent].filter(r => r.save).map(r => names(r));
-      return out;
-    """)
-    assert got["saves"] == [["replay", ["alice"]], ["save", ["alice"]], ["save", ["alice"]], ["save", ["alice"]]]
-    assert got["kept"] == [False]
-    assert got["others"] and all(n == ["alice"] for n in got["others"])
-
-
 def test_the_calls_that_post_no_form_name_the_user_too():
     """Make task's tasks, their delete, the question whether the page
     changed and the last word on leaving name whom the page was opened for
@@ -3102,7 +3044,6 @@ def test_the_calls_that_post_no_form_name_the_user_too():
     none's not."""
     calls = SYNC_MJS.parent / "editorcalls.mjs"
     calls.write_text((SYNC.parent / "editorcalls.js").read_text(encoding="utf-8").replace("./pagewrite.js", "./pagewrite.mjs"), encoding="utf-8")
-    (SYNC_MJS.parent / "pagewrite.mjs").write_text((SYNC.parent / "pagewrite.js").read_text(encoding="utf-8"), encoding="utf-8")
     got = editsync_run(f"""
       const {{ editorCalls, notAllowed }} = await import({json.dumps(calls.as_uri())});
       const sent = [];
@@ -3133,7 +3074,7 @@ def test_a_save_after_a_lost_one_is_refused_as_another_users_not_retried():
     got = editsync_run("""
       const refused = () => answer(403, 'no longer signed in as alice', 'text/plain');
       const lost = async () => {
-        const e = editsyncEditor({ user: ['editor_user', 'alice'] });
+        const e = editsyncEditor();
         e.surf.type('mine\\n'); e.s.cancelTimer();
         e.answers.push('throw');
         await e.s.autoSave(); await settle(); e.s.cancelTimer();
@@ -3155,7 +3096,7 @@ def test_a_refused_question_takes_nothing_and_leaves_the_text():
     own and no try again set; what is typed after it is told by its save's
     refusal, once, and kept."""
     got = editsync_run("""
-      const e = editsyncEditor({ user: ['editor_user', 'alice'] });
+      const e = editsyncEditor();
       e.answers.push(answer(403, 'you’re no longer signed in as alice', 'text/plain'));
       await e.s.poll(); await settle();
       const asked = { text: e.surf.text, failed: e.ui.failed.length, timers: e.clock.pending(), editing: e.ui.editing };
@@ -3177,7 +3118,7 @@ def test_a_save_refused_as_another_users_keeps_its_copy_and_is_not_tried_again()
     backoff, its text kept as her copy, which her next editor of the page
     finds."""
     got = editsync_run("""
-      const e = copyEditor({ user: ['editor_user', 'alice'] });
+      const e = copyEditor();
       e.surf.type('# A\\n\\nalice\\ntyped\\n');
       e.s.cancelTimer();
       e.answers.push(answer(403, 'someone else is signed in in this browser now.', 'text/plain'));

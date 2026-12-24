@@ -561,19 +561,20 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
-// refuseOtherUsersSave: a save from an editor opened for another user
-// than the signed-in one (editor_user, the user the page was opened for,
-// "" for a visitor's: their session ended without Sign out, another
-// signed in in the same browser, their stale editor saving or posting a
-// copy again under this session) is refused, 403 (true), before anything
-// is read: theirs, never saved as this user's, its copy stays in the
-// browser for its own user. A save naming no user is the editor's from
-// before editor_user (still open across a deploy) and goes on; a replay
-// naming none is refused, as every replay names its copy's user.
+// refuseOtherUsersSave: a save from an editor open since before 0.10.0,
+// which names whom it was opened for in the form's editor_user ("" a
+// visitor's) and not in pageUserHeader or pageUserField, is refused, 403
+// (true), under another user's session: theirs, never saved as this user's,
+// its copy stays in the browser for its own user. A save naming no user
+// goes on, as any write does; a replay naming none is refused, as every
+// replay names its copy's user.
+//
+// To go after 0.10.0, with its words and calls: every editor opened from
+// 0.10.0 on is refused before its route is reached (otherUsersPage).
 func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
 	replay := r.PostFormValue("replay") == "1" // parses the form
 	named, ok := r.PostForm["editor_user"]
-	if !ok && !replay {
+	if !ok && (!replay || len(r.Header[pageUserHeader]) > 0) {
 		return false
 	}
 	if ok && pageIsOf(named[0], userOf(r).Name) {

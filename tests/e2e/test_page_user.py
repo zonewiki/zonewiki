@@ -538,3 +538,58 @@ def test_done_for_another_user_says_why_once_and_keeps_the_text(alices, wiki, th
     assert banner.text_content().count("Not saved:") == 1
     assert "Hers" in editor.text()
     assert wiki.read("main/plans") == "# Plans\n"
+
+
+@pytest.mark.parametrize("then", ["bob", "no one"])
+def test_every_save_of_the_editor_names_the_pages_user(alices, wiki, then):
+    """The auto-save, a copy kept in the browser posted again (kept as the
+    script before the deploy kept it) and the save on leaving are refused as
+    any write of alice's page is, before anything is done for who is signed in
+    now. Both texts stay hers, and are saved once she is back."""
+    page = alices
+    plans = "# Plans\n\nFirst.\n\nSecond.\n\nThird.\n"
+    wiki.write("main/plans", plans)
+    page.goto("/edit/main/plans")
+    page.evaluate("""([base, text]) => localStorage.setItem('zone-copy|alice|main%2Fplans|old', JSON.stringify({ v: 1, at: Date.now(), text, base,
+        fields: [['file_hash', document.getElementById('section-file-hash').value], ['merge', '1'], ['leaving', '1']] }))""",
+                  [plans, plans.replace("Third.", "Third, kept.")])
+    answers = []
+    page.on("response", lambda r: answers.append(r) if "/api/save/" in r.url else None)
+    page.route("**/api/save/**", lambda r: r.abort())
+    with page.expect_event("requestfailed", lambda r: "/api/save/" in r.url):   # the copy, tried again in 2 s
+        page.reload()
+    if then == "bob":
+        signs_in(page, "bob")
+    else:
+        page.context.clear_cookies()
+    page.unroute("**/api/save/**")
+    editor = page_editor(page)
+    editor.caret_after("First")
+    page.keyboard.type(", hers")
+    banner = page.locator("#save-failed")
+    expect(banner).to_contain_text("you’re no longer signed in as alice in this browser." if then == "bob"
+                                   else "you’re no longer signed in. Log in again in another tab", timeout=10000)
+    wait_until(page, lambda: answers, settled=False)
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    wait_until(page, lambda: any(b'"leaving"' in r.request.post_data_buffer and b'"replay"' not in r.request.post_data_buffer
+                                 for r in answers), settled=False)
+    refused = list(answers)
+    replays = [b'"replay"' in r.request.post_data_buffer for r in refused]
+    assert True in replays and False in replays
+    for r in refused:
+        assert r.request.headers["zone-page-user"] == "alice"
+        assert b"editor_user" not in r.request.post_data_buffer
+        assert r.status == (403 if then == "bob" else 401)
+        assert r.text().startswith(WHY)
+        assert "set-cookie" not in r.headers or then == "no one"   # the dead session's cookies are forgotten
+    assert banner.text_content().count("Not saved:") == 1
+    assert "First, hers" in editor.text()
+    assert wiki.read("main/plans") == plans
+    kept = page.evaluate("Object.entries(localStorage).filter(([k]) => k.startsWith('zone-copy|')).map(([k, v]) => [k.split('|')[1], JSON.parse(v).text]).sort()")
+    assert [who for who, _ in kept] == ["alice", "alice"]
+    assert any("Third, kept." in text for _, text in kept) and any("First, hers" in text for _, text in kept)
+    signs_in(page, "alice")
+    if then == "bob":
+        page.reload()   # refused for good: her next editor posts them
+    both = plans.replace("First.", "First, hers.").replace("Third.", "Third, kept.")
+    wait_until(page, lambda: wiki.read("main/plans") == both, settled=False)

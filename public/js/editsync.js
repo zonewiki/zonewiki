@@ -30,8 +30,7 @@
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
 //   and linkFields as pairs, section: null or {start, end, idx, heading},
 //   canSave, canPoll, editPath and viewPath: the editor's and the page's
-//   paths, which Done's post is sent on to; user: the pair naming whom
-//   the editor was opened for, editor_user, or null).
+//   paths, which Done's post is sent on to).
 //
 // Its one import, the line diff, is import-free too, so a test runs it in
 // Node (tests/test_editsync.py).
@@ -69,8 +68,9 @@ const retryDelay = failures => Math.min(RETRY_FIRST * 2 ** failures, 30000);
 // page, too large): told, not tried again.
 const refusedForGood = status => [400, 403, 404, 413].includes(status);
 
-// An answer sent on to the login page, or a 401 (Done's form, which names
-// its page's user: js/forms.js): the session has ended.
+// A 401 (the server's to a write that names its page's user, or sendWrite's
+// for the login page: js/pagewrite.js), or the login page itself: the session
+// has ended.
 const signedOut = res => res?.status === 401 || (!!res?.redirected && new URL(res.url).pathname === '/login');
 
 // A hidden input's value as the DOM would hold it.
@@ -149,13 +149,6 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     out.push(['merge', '1']);
     return out;
   }
-
-  // A save of this editor's, posted with the user it was opened for
-  // (page.user): the server refuses it under another user's session
-  // (alice's ended, bob signed in in this browser), so her text is never
-  // saved as his. A copy posted again names its own user (copies.data),
-  // and is kept without it.
-  const sendSave = (data, opts) => transport.save(page.user ? [...data, page.user] : data, opts);
 
   // The save on leaving the page: refused, its text is kept for this user
   // and offered on the next visit (the server's leftDraft).
@@ -238,7 +231,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   const isSaved = body => typeof body?.file_hash === 'string';
   function postSave(data, opts, isAnswer = isSaved) {
     return timed(SAVE_LIMIT, async signal => {
-      const res = await sendSave(data, { ...opts, signal });
+      const res = await transport.save(data, { ...opts, signal });
       if (!res.ok) return { ok: false, status: res.status, res: await readRefusal(res) };
       const body = res.headers.get('content-type')?.includes('json') ? await res.json() : undefined;
       if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\'s answer'), { res });
@@ -856,7 +849,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     const data = [['content', sent.content], ...saveFields(), ...leavingFields()];
     if (inConflict) {
       data.push(['keep_left', '1']);
-      sendSave(data, { keepalive: true }).catch(() => {});
+      transport.save(data, { keepalive: true }).catch(() => {});
       return;
     }
     // Not a beacon: if the page comes back from the back/forward cache, this

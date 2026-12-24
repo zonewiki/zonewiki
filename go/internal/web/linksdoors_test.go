@@ -173,27 +173,12 @@ func TestLinksDoorsMarksPerReaderOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// The new page's banners name whom the editor was opened for, and their
-// posts (Did you mean, Make it a page of @dev) are refused under another
-// user's session, the link left as it is.
+// The new page's banners (Did you mean, Make it a page of @dev), as an editor
+// open since before a deploy posts them, naming its user in editor_user, are
+// refused under another user's session, the link left as it is.
 func TestLinksDoorsAnotherUsersBannersPointNoLink(t *testing.T) {
 	d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
 	on, was := d.rel("dev", "b"), d.text("dev", "b")
-	names := `<input type="hidden" name="editor_user" value="alice">`
-	for action, at := range map[string]string{
-		"/relink":   "/page/" + d.rel("dev", "nope") + "?on=" + url.QueryEscape(on),
-		"/link-new": "/edit/" + d.rel("main", "nope") + "?from=group:dev&on=" + url.QueryEscape(on),
-	} {
-		w := d.do("alice", "GET", at, nil)
-		if w.Code == http.StatusFound {
-			w = d.do("alice", "GET", w.Header().Get("Location"), nil)
-		}
-		body := w.Body.String()
-		_, form, ok := strings.Cut(body, `action="`+action+`"`)
-		if form, _, _ = strings.Cut(form, "</form>"); !ok || !strings.Contains(form, names) {
-			t.Errorf("%s's form at %s (there: %v) names no one: %.600s", action, at, ok, form)
-		}
-	}
 	for action, form := range map[string]url.Values{
 		"/relink":   {"on": {on}, "slug": {d.rel("dev", "nope")}, "target": {d.rel("ops", "nope")}, "editor_user": {"bob"}},
 		"/link-new": {"on": {on}, "slug": {d.rel("main", "nope")}, "editor_user": {"bob"}},
