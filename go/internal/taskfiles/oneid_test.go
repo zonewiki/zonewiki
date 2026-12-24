@@ -1,0 +1,69 @@
+package taskfiles
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
+)
+
+// oneIDStore: the shared file with a and x, alice's with her own x.
+func oneIDStore(t *testing.T) (f *fixture, moved *[]Moved) {
+	t.Helper()
+	f = newStore(t, "alice")
+	f.put(t, "main/_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
+	f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
+	moved = new([]Moved)
+	f.Carry = func(m []Moved) ([]storage.Write, []storage.Expect, error) {
+		*moved = append(*moved, m...)
+		return nil, nil, nil
+	}
+	return f, moved
+}
+
+// Two owners' tasks of one id changed in one write are none moved: what is
+// kept beside the one (its uploads) doesn't go to the other's space.
+func TestTwoTasksOfOneIDChangedTogetherAreNotMoved(t *testing.T) {
+	f, moved := oneIDStore(t)
+	mine, theirs := task("x", taskmodel.UserOwner("alice"), ""), task("x", taskmodel.SharedOwner(), "")
+	mine.Tags, theirs.Tags = []string{"t"}, []string{"t"}
+	if err := durableMovesWrite(f, []*Task{task("a", taskmodel.SharedOwner(), ""), theirs, mine}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(*moved) != 0 {
+		t.Errorf("moved: %+v", *moved)
+	}
+}
+
+// A task filed where its owner to be has another of its id is refused,
+// nothing written; but not where that other is an open move's old copy,
+// hidden or shown again, which the task moved back takes the place of.
+func TestATaskIsNotFiledBesideAnotherOfItsID(t *testing.T) {
+	const main, own = "main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json"
+	old := OpenMove{ID: "s1", Placed: []string{own}, Open: []string{main}}
+	hidden, shown := old, old
+	hidden.Moved, shown.Shown = []string{"x"}, []string{"x"}
+	for name, c := range map[string]struct {
+		moves []OpenMove
+		twice bool // the old copy is read, so the write has both
+		want  error
+	}{"another": {nil, true, ErrIDTaken}, "an old copy": {[]OpenMove{hidden}, false, nil}, "an old copy shown": {[]OpenMove{shown}, true, nil}} {
+		f, _ := oneIDStore(t)
+		f.OpenMoves = func() ([]OpenMove, error) { return c.moves, nil }
+		f.GiveBack = func(string, []string, bool) error { return nil }
+		f.CloseMove = func(string) error { return nil }
+		back := task("x", taskmodel.SharedOwner(), "")
+		back.Title = "X moved back"
+		tasks := []*Task{task("a", taskmodel.SharedOwner(), "")}
+		if c.twice {
+			tasks = append(tasks, task("x", taskmodel.SharedOwner(), ""))
+		}
+		if err := durableMovesWrite(f, append(tasks, back), nil); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if held := f.ids(t, own); slices.Contains(held, "x") != (c.want != nil) {
+			t.Errorf("%s: alice's file holds %v", name, held)
+		}
+	}
+}

@@ -858,7 +858,9 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // its tasks gone from it), but ErrChanged where the sequence closed
 // itself (closeGivenBack: an empty list's, its registry changed by hand):
 // the start has nothing to do, and trying again works. Where the list is
-// gone already and the rest isn't whole, it is ErrListGone.
+// gone already and the rest isn't whole, it is ErrListGone, but err itself
+// where a file couldn't be taken back (storage.ErrTakeBack: noted as
+// written, so no start finishes it).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := s.takingLists(regs)
 	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
@@ -867,7 +869,8 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	}
 	whole := s.movedWhole(tl, d, nil)
 	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
-		if !s.leftOpen(tl, regs) {
+		// Where the open moves can't be told it isn't said to be closed.
+		if open, unread := s.leftOpen(tl, regs); unread == nil && !open {
 			oplog.Logf("%s: not made, its lists changed meanwhile: %v", message, err)
 			return "", ErrChanged
 		}
@@ -883,12 +886,22 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
 	if len(tl.takes) > 0 && len(taking) == 0 {
-		return "", ErrListGone
+		return listGoneAnswer(d, err)
 	}
 	if len(taking) > 0 && s.sequenceLeft(tl, err) {
 		return "", ErrListPartly
 	}
 	return "", ErrChanged
+}
+
+// listGoneAnswer: madeInPartAnswer's where the list is gone and the rest
+// isn't whole: err itself where a file couldn't be taken back, as no start
+// ends that (in place in part, said as that).
+func listGoneAnswer(d storage.Landed, err error) (string, error) {
+	if errors.Is(err, storage.ErrTakeBack) {
+		return string(d.Version), err
+	}
+	return "", ErrListGone
 }
 
 // sequenceLeft: a landing that failed to commit (err) also left a task
@@ -899,15 +912,19 @@ func (s *Store) sequenceLeft(tl *taskLanding, err error) bool {
 	if errors.Is(err, storage.ErrTakeBack) {
 		return false
 	}
-	return s.leftOpen(tl, nil)
+	open, unread := s.leftOpen(tl, nil)
+	return unread == nil && open
 }
 
 // leftOpen: an open move has a task file of tl's, or one of regs, out of
-// place (openLosses).
-func (s *Store) leftOpen(tl *taskLanding, regs []string) bool {
+// place (openLosses); err where the open moves can't be told.
+func (s *Store) leftOpen(tl *taskLanding, regs []string) (bool, error) {
 	open, err := s.openLosses()
-	return err == nil && (slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] }) ||
-		slices.ContainsFunc(regs, func(rel string) bool { return open[rel] }))
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] }) ||
+		slices.ContainsFunc(regs, func(rel string) bool { return open[rel] }), nil
 }
 
 // openLosses: the rels of the files of the open moves' parts not in

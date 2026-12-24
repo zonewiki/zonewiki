@@ -187,7 +187,8 @@ var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile,
 	"listschanged": tasks.ErrListsChanged, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
 
 // listGoneCode: the code of ErrListGone, said on the view of a list that
-// isn't there (tasksPageViewOf), as a list gone has no dialog.
+// isn't there (tasksPageViewOf), as a list gone has no dialog, while a
+// change is open there (Tasks.ListGoneInPart): not again from a bookmark.
 const listGoneCode = "listgone"
 
 // landingRefusedCode: err's code in landingRefusals; "" for any other.

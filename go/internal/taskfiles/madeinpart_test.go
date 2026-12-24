@@ -170,6 +170,45 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 	}
 }
 
+// A list's delete whose list is gone says that a start finishes the rest,
+// but not where a file couldn't be taken back: no start does; and a move
+// whose open moves can't be told isn't said to have closed itself.
+func TestMadeInPartAnswerWhereNoStartFinishesIt(t *testing.T) {
+	stuck := errors.Join(errors.New("no space left on device"), storage.ErrTakeBack)
+	for name, c := range map[string]struct{ err, want, not error }{
+		"the start's":        {storage.ErrChanged, ErrListGone, storage.ErrTakeBack},
+		"not taken back":     {stuck, storage.ErrTakeBack, ErrListGone},
+		"moves told no more": {errors.New("no space left on device"), ErrListStays, ErrChanged},
+	} {
+		f, moves, _ := madeInPartStore(t)
+		*moves = madeInPartMove("a")
+		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1, takes: []string{"main/_tasks/lists.json"}}
+		var regs []string
+		f.Lock()
+		if c.want == ErrListStays {
+			*moves = madeInPartMove("x")
+			paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			regs = []string{f.relIn(paths[0])}
+			// Told while the move is looked at, not after.
+			told, asked := f.OpenMoves, 0
+			f.OpenMoves = func() ([]OpenMove, error) {
+				if asked++; asked > 1 {
+					return nil, errors.New("unreadable")
+				}
+				return told()
+			}
+		}
+		_, err := f.madeInPartAnswer(asker.User("alice"), "Delete list #x", tl, regs, storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}, madeInPartErr{c.err})
+		f.Unlock()
+		if !errors.Is(err, c.want) || errors.Is(err, c.not) {
+			t.Errorf("%s: answered %v, want %v", name, err, c.want)
+		}
+	}
+}
+
 // A write that moves x from the shared file to alice's, landed across
 // stores in part (alice's file placed, the shared file's part left), is
 // saved where the sequence's intent hides x's old copy: every reader

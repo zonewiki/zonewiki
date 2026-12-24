@@ -77,14 +77,28 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 
 // A delete that left its list gone and a part of it undone goes back to a
 // view of no list, which has no dialog: the view says it by its code, and no
-// other code's words.
+// other code's words. Not once a start ended the change: the address stays in
+// a bookmark; nor for a space alice doesn't see.
 func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
 	d := newHeldBackWiki(t)
 	r := httptest.NewRequest("POST", "/tasks/delete-list", nil)
 	w := httptest.NewRecorder()
 	listRefused(w, r, taskfiles.ErrListGone, "attic", "delete_to", "")
 	back := w.Header().Get("Location")
-	for at, want := range map[string]bool{back: true, "/tasks?list=attic": false, "/tasks?list=attic&refused=liststays": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
+	open := true
+	d.wk.Access.TaskFiles.OpenMoves = func() ([]taskfiles.OpenMove, error) {
+		if !open {
+			return nil, nil
+		}
+		return []taskfiles.OpenMove{{ID: "s1", Placed: []string{"main/_tasks/lists.json", "cellar/_tasks/lists.json"}, Open: []string{"main/_tasks/closed.json"}}}, nil
+	}
+	defer func() {
+		open = false
+		if got := d.form(back, nil); strings.Contains(got.Body.String(), "list-gone-in-part") {
+			t.Error("said again after the start")
+		}
+	}()
+	for at, want := range map[string]bool{back: true, "/tasks?list=cellar/attic&refused=listgone": false, "/tasks?list=attic": false, "/tasks?list=attic&refused=liststays": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
 		got := d.form(at, nil)
 		body := html.UnescapeString(got.Body.String())
 		if said := strings.Contains(body, `id="list-gone-in-part">`+taskfiles.ErrListGone.Error()); said != want || strings.Contains(body, taskfiles.ErrListStays.Error()) {

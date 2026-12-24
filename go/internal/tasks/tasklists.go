@@ -1234,7 +1234,22 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	}
 	unpinned := tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil)
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
-	return n, err
+	if gone {
+		if unpinned != nil {
+			oplog.Logf("a deleted list's pins stay: %v", unpinned)
+		}
+		return n, err // its own words alone
+	}
+	return n, errors.Join(err, unpinned)
+}
+
+// ListGoneInPart: a change of the lists of the space ref names a list in,
+// one user sees, is made in part and not finished yet, which a list no
+// longer there may be of (taskfiles.ErrListGone); false once a start ended
+// it, and for a space user doesn't see, whatever is open there.
+func (tk *Tasks) ListGoneInPart(user access.Asker, ref string) bool {
+	owner, _, named := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), tk.InboxOwner(user))
+	return named && tk.Sees(tk.OwnerPlace(owner), user) && tk.TaskFiles.ListsPartOpen(owner)
 }
 
 // listOwnStoreSays: what each store's part of a list op landing across
