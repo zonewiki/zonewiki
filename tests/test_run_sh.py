@@ -700,6 +700,7 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
 @pytest.mark.parametrize("changed,packages,guards", [
     ("go/main.go", ".", ""), ("go/testdata/a.txt", ".", ""), ("zonefiles.go", ".", ""),
     ("go/internal/wiki/wiki.go", "./internal/wiki", "1"), ("docs/spec/a.md", "", "1"), ("public/a.css", "", "1"),
+    ("scripts/guardnames.sh", "", "1"),  # it says which tests are guards
     # A guard alone brings the guards; one of a package below, its package.
     ("go/a_guard_test.go", "", "1"), ("go/main_test.go", ".", ""),
     ("go/internal/wiki/a_guard_test.go", "./internal/wiki", "1")])
@@ -874,6 +875,26 @@ def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path):
     r = subprocess.run(args + ["-noguards"], cwd=repo, env={**env, "GO_FAILS": " test -run "}, capture_output=True,
                        text=True, timeout=30)
     assert r.returncode == 1 and "before a commit" not in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize("changed,packages", [
+    (["go/a_guard_test.go"], "."), (["go/a_guard_test.go", "go/internal/wiki/wiki.go"], ". ./internal/wiki")])
+def test_quick_noguards_runs_a_changed_guard_by_run(sandbox, tmp_path, changed, packages):
+    # The guard being tried: never "Nothing to check", nor left out unsaid.
+    repo, env, log = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    _git(repo, "branch", "-M", "main")
+    (repo / "go/internal/wiki").mkdir(parents=True)
+    (repo / "go/internal/wiki/wiki.go").write_text("package wiki\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    for f in changed:
+        (repo / f).write_text((repo / f).read_text() + "// changed\n")
+    r = subprocess.run(["./run.sh", "quick", "-run", "TestHeld", "-noguards"], cwd=repo, env=env, capture_output=True,
+                       text=True, timeout=30)
+    assert r.returncode == 0 and "Nothing to check" not in r.stderr, r.stderr
+    calls = stub_log.read_text().splitlines()
+    assert f"go test -run TestHeld {packages}" in calls and GUARDS_RUN not in calls, calls
 
 
 def test_quick_noguards_is_refused_without_run(sandbox):

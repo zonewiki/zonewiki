@@ -38,7 +38,8 @@ type layerRow struct {
 	// by: the only packages whose files, tests too, import it; nil: any.
 	by []string
 	// not: what its code (not its tests) may not import though it is lower,
-	// since that would pass an access question by.
+	// since that would pass an access question by, or, in a row with noFiles,
+	// read or write files for it.
 	not []string
 	// only: all it may import, its tests testsToo besides; nil: what its
 	// level allows.
@@ -89,16 +90,18 @@ var layers = []layerRow{
 		by: []string{".", "internal/content", "internal/mcp", "internal/search", "internal/shared", "internal/tasks", "internal/wiki", "internal/wiki/wikitest"}},
 	{dir: "internal/taskfiles", level: 3, testsToo: []string{"internal/gitstore"}}, // its tests' store
 
-	{dir: "internal/place", level: 4, noFiles: true},
+	{dir: "internal/place", level: 4, noFiles: true,
+		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/storage"}},
 
 	{dir: "internal/layouttest", level: 5, testsOnly: true},
-	{dir: "internal/people", level: 5},
+	{dir: "internal/people", level: 5, not: []string{"internal/taskfiles"}},
 
 	{dir: "internal/tasksyntax", level: 6},
 
 	{dir: "internal/history", level: 7, not: []string{"internal/taskfiles"}},
 	{dir: "internal/pagefiles", level: 7, not: []string{"internal/taskfiles"}},
-	{dir: "internal/tasklogic", level: 7, noFiles: true, not: []string{"internal/taskfiles"}},
+	{dir: "internal/tasklogic", level: 7, noFiles: true,
+		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/storage", "internal/taskfiles"}},
 
 	{dir: "internal/storage/storagetest", level: 8, testsOnly: true},
 
@@ -229,7 +232,7 @@ func layerRefuses(row *layerRow, dir string, test bool) string {
 	case to.by != nil && !slices.Contains(to.by, row.dir):
 		return "only " + strings.Join(to.by, ", ") + " may import " + dir
 	case !test && slices.Contains(row.not, dir):
-		return row.dir + " importing " + dir + " would pass by who may see it"
+		return "the row of " + row.dir + " says it may not, though " + dir + " is lower"
 	case to.level >= row.level:
 		return dir + " isn't below " + row.dir
 	}

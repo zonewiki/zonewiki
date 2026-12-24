@@ -1396,12 +1396,14 @@ var peopleForAnyone = []string{
 	"MsgSpaceFileEmpty", "MsgSpaceNoFile", "MsgGroupNameInvalid", "MsgGroupNameRule",
 	// Groups: who is in a group (not a place) is held by
 	// TestMembershipIsAskedInOnePlace where it says so. KeepsAdmin, IsAdmin and
-	// HasAdmin say the role admin; the rest say what a word is.
+	// HasAdmin say the role admin, Groups the names of all groups, with no one in
+	// them; the rest say what a word is.
 	"Settings.MemberOf", "Settings.GroupsOf", "Settings.GroupMembers", "Settings.DirectMembers", "Settings.OwnerOf", "Settings.Groups",
 	"Settings.IsAdmin", "Settings.HasAdmin", "KeepsAdmin", "ParseGroups", "ParseNames", "GroupNameKept", "GroupNameWhy", "NoGroupsName", "NoGroupsWord",
 	// Accounts, sign-in and tasks' assignees: about one user, not who is in a
-	// place. Settings.Names says that a key is a place the settings have, not who
-	// is in it.
+	// place. AssignableUsers gives the names of all users a task may go to, and no
+	// place of theirs. Settings.Names says that a key is a place the settings
+	// have, not who is in it.
 	"Settings.AuthOn", "Settings.Names", "Settings.Authenticate", "Settings.UserByEmail", "Settings.SharedAccount", "Settings.Assignable",
 	"Settings.NotAssignable", "Settings.AssignableUsers", "Settings.CanBeTold", "Settings.MailChoices", "Settings.MayViewerDigest",
 	"Settings.UploadLimit", "Settings.LoadsFrom", "RoleAdmin", "RoleEditor", "RoleViewer", "Roles", "WithArticle", "ReservedNameMsg",

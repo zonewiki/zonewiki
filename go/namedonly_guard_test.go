@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,33 +20,38 @@ type namedRow struct {
 	in      []string
 	why     string
 	instead string
-	// of: the package that declares the names, for a name other things have
-	// too: where the types are known, only its names count.
+	// of: the package that declares each of the names, from go/; on: its
+	// types that each have them as a method, nil for names of the package's
+	// own.
 	of string
+	on []string
+	// onlyOf: other things have the name too: where the types are known, only
+	// of's counts.
+	onlyOf bool
 }
 
 // namedOnly: what is named only in a few places, since a use elsewhere
 // compiles and passes a question or a lock by.
 var namedOnly = []namedRow{
-	{names: []string{"SplitStores"}, in: []string{"internal/wiki/wikitest/spacestores.go"},
+	{names: []string{"SplitStores"}, of: "internal/store", on: []string{"Store"}, in: []string{"internal/wiki/wikitest/spacestores.go"},
 		why:     "it changes the stores under a running wiki, which are set as it starts",
 		instead: "Only a test splits a wiki, through wikitest.OnStores."},
-	{names: []string{"PagesByHand"}, in: []string{"internal/wiki/wikitest/wikitest.go"},
+	{names: []string{"PagesByHand"}, of: "internal/store", on: []string{"Store"}, in: []string{"internal/wiki/wikitest/wikitest.go"},
 		why:     "it writes pages with no access check, author, hook or page lock, and on SQLite closes them under a running wiki",
 		instead: "Only a test puts pages in by hand, through wikitest's New; land a write through the wiki."},
-	{names: []string{"ShaRE"}, in: []string{"internal/history/", "transferstate.go"}, // an imported git repository's watch marks
+	{names: []string{"ShaRE"}, of: "internal/history", in: []string{"internal/history/", "transferstate.go"}, // an imported git repository's watch marks
 		why:     "a store that names its versions otherwise (the SQLite store, in decimal) would have every revision, diff and restore refused",
 		instead: "Ask storage.VersionForm (or Shared.Version, Shared.PageVersion) before a version handed in reaches the history."},
-	{names: []string{"OpenPages"}, in: []string{"internal/access/pagepaths.go (*Access).wikiPages"},
+	{names: []string{"OpenPages"}, of: "internal/store", on: []string{"Store"}, in: []string{"internal/access/pagepaths.go (*Access).wikiPages"},
 		why:     "the store keeps the name rules of its first opening, so another caller's would hold for the access layer's pages",
 		instead: "Ask Access.PageStore for the pages, which opens them on the access layer's name rules."},
-	{names: []string{"NewsAllAs", "NewsIn", "NewsAllIn"}, in: []string{"internal/tasklogic/", "internal/tasks/"},
+	{names: []string{"NewsAllAs", "NewsIn", "NewsAllIn"}, of: "internal/tasklogic", in: []string{"internal/tasklogic/", "internal/tasks/"},
 		why:     "it tells a task's news to whoever its caller says the reader is, past the wiki's Private check",
 		instead: "Ask the wiki (NewsFor, NewsAll), which asks who they are to the task."},
-	{names: []string{"Words"}, of: "zonewiki/internal/embeds", in: []string{"internal/embeds/", "internal/search/"},
+	{names: []string{"Words"}, of: "internal/embeds", on: []string{"Kind", "Kinds"}, onlyOf: true, in: []string{"internal/embeds/", "internal/search/"},
 		why:     "it reads the tasks of any page it is handed, asking no one; search filters its texts by reader",
 		instead: "Name of the kinds what reads no task (Strip, IsEmbed), or show the page's text to its reader through the renderer."},
-	{names: []string{"WithPagesLocked"}, in: []string{"internal/web/", "internal/shared/sharedtest/",
+	{names: []string{"WithPagesLocked"}, of: "internal/shared", on: []string{"Shared"}, in: []string{"internal/web/", "internal/shared/sharedtest/",
 		// The start, before a door is open, and the idle saves' loop, beside none.
 		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts"},
 		why:     "only a door takes the page writes' lock: a layer that took it below one that holds it would wait for ever",
@@ -53,12 +59,18 @@ var namedOnly = []namedRow{
 }
 
 // TestNamedOnlyWhereListed: no Go file under go/ but the tests, whatever
-// its build tags, writes a name of namedOnly but where its row says, and
-// each place listed still does. A name counts wherever it is written (a
-// call, a method value, of any receiver, an interface's method) but in
-// its function's own declaration. Not seen: the same thing reached by
-// another name, a function value handed on from a place listed, reflection.
+// its build tags, writes a name of namedOnly but where its row says, each
+// place listed still does, and each name is still declared where its row
+// says (a renamed one would be held nowhere). A name counts wherever it is
+// written (a call, a method value, of any receiver, an interface's method)
+// but in its function's own declaration. Not seen: the same thing reached
+// by another name, a function value handed on from a place listed,
+// reflection, and in a row with onlyOf (Words) the method of an interface
+// declared outside of's package, though it is given of's type.
 func TestNamedOnlyWhereListed(t *testing.T) {
+	if len(namedOnly) == 0 {
+		t.Fatal("namedOnly is empty: it holds no name to its places")
+	}
 	s := readTypedSource(t)
 	files := map[string]*ast.File{} // every file, those go build takes with their types
 	for _, dir := range goFolders(t) {
@@ -79,11 +91,14 @@ func TestNamedOnlyWhereListed(t *testing.T) {
 		}
 	}
 	for _, row := range namedOnly {
+		for _, name := range row.gone(typedSource.im.pkgs["zonewiki/"+row.of]) {
+			t.Errorf("namedOnly names %s, which isn't declared there: name what it is now, or take it out", name)
+		}
 		used := map[string]bool{}
 		for name, f := range files {
 			in, outside := namedUses(row, name, f, func(id *ast.Ident) bool {
 				obj := s.info.Uses[id]
-				return row.of == "" || s.files[name] == nil || obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == row.of
+				return !row.onlyOf || s.files[name] == nil || obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "zonewiki/"+row.of
 			})
 			for _, place := range in {
 				used[place] = true
@@ -98,6 +113,27 @@ func TestNamedOnlyWhereListed(t *testing.T) {
 			}
 		}
 	}
+}
+
+// gone: the names of row that pkg, its of, doesn't declare, each as
+// "internal/store Store.OpenPages"; all of them where pkg is nil.
+func (row namedRow) gone(pkg *types.Package) []string {
+	var gone []string
+	for _, name := range row.names {
+		if row.on == nil && (pkg == nil || pkg.Scope().Lookup(name) == nil) {
+			gone = append(gone, row.of+" "+name)
+		}
+		for _, on := range row.on {
+			var method types.Object
+			if pkg != nil && pkg.Scope().Lookup(on) != nil {
+				method, _, _ = types.LookupFieldOrMethod(pkg.Scope().Lookup(on).Type(), true, pkg, name)
+			}
+			if method == nil || method.Pkg() != pkg {
+				gone = append(gone, row.of+" "+on+"."+name)
+			}
+		}
+	}
+	return gone
 }
 
 // namedUses: where the file f at path writes a name of row that is one of
@@ -141,7 +177,11 @@ func namedUses(row namedRow, path string, f *ast.File, is func(*ast.Ident) bool)
 // lock is told by its receiver too, and may not hand the lock out: the
 // lines namedUses finds outside its row.
 func TestNamedOnlyCatchesAWrapper(t *testing.T) {
-	lock := namedOnly[slices.IndexFunc(namedOnly, func(r namedRow) bool { return r.names[0] == "WithPagesLocked" })]
+	at := slices.IndexFunc(namedOnly, func(r namedRow) bool { return slices.Contains(r.names, "WithPagesLocked") })
+	if at < 0 {
+		t.Fatal("namedOnly has no row of WithPagesLocked: any layer may take the page writes' lock")
+	}
+	lock := namedOnly[at]
 	for _, c := range []struct {
 		path, src string
 		in        int

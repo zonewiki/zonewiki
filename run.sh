@@ -582,7 +582,8 @@ case "${1:-up}" in
     # names (scripts/guardnames.sh), not narrowed by -run: a guard a change
     # breaks shows while building. The root's other tests (export, format,
     # adopt) run at the join unless it is named or changed. -noguards, only
-    # with -run and not with the root package named, leaves the guards out.
+    # with -run and not with the root package named, leaves the guards out,
+    # but what -run names of the root where a guard itself changed.
     # No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
@@ -628,8 +629,12 @@ case "${1:-up}" in
         untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard) || exit 1
       while IFS= read -r f; do
         # A guard of the root's (changed, new, renamed or gone) holds the
-        # source, not the root's own code: the guards by name are its run.
-        if [[ $f == go/*_guard_test.go && $f != go/*/* ]]; then guards=1; continue; fi
+        # source, not the root's own code: the guards by name are its run;
+        # with -noguards, what -run names of the root (the guard being tried).
+        if [[ $f == go/*_guard_test.go && $f != go/*/* ]]; then
+          if [[ -n $noguards ]]; then pkgs+=(.); else guards=1; fi
+          continue
+        fi
         case "$f" in
           # The package a file is part of (a template or testdata too): the
           # nearest folder up that still has Go files, the root left to root.
@@ -640,7 +645,7 @@ case "${1:-up}" in
             while [[ $d == go/* ]] && ! compgen -G "$d/*.go" >/dev/null; do d=$(dirname "$d"); done
             [[ $d != go/* ]] && pkgs+=(.) || pkgs+=("./${d#go/}") ;;
           zonefiles.go) pkgs+=(.) ;;
-          docs/*|public/*) guards=1 ;;
+          docs/*|public/*|scripts/guardnames.sh) guards=1 ;;
         esac
         case "$f" in
           tests/e2e/*|tests/test_tasks_core.py) ;;
