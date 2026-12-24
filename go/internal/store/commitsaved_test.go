@@ -366,12 +366,14 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 	}
 }
 
-// A file of a change across spaces still open isn't committed, and its
-// store looked at again by the next start; what else was saved there is.
-func TestCommitSavedLeavesAnOpenChangesFile(t *testing.T) {
+// While a change across spaces is still open that a start may yet finish,
+// nothing is committed in the stores it reaches into, its own files or
+// others, and they are looked at again by the next start. One left for an
+// admin holds nothing back.
+func TestCommitSavedLeavesAnOpenChangesStores(t *testing.T) {
 	m := newMendStart(t)
 	m.commitSavedLand(routedText("plans/a.md", "1\n"))
-	m.commitSavedMove("dev", func(step Step, l Landing) error {
+	m.commitSavedMove("dev", func(step Step, _ Landing) error {
 		if step == StepIntent {
 			return errors.New("killed")
 		}
@@ -379,18 +381,26 @@ func TestCommitSavedLeavesAnOpenChangesFile(t *testing.T) {
 	})
 	m.commitSavedLose("plans", m.made["plans"][0])
 	log := finishStderr(t, func() { m.mendHistories(time.Minute); m.CommitSaved() }) // as where it couldn't be finished
-	if entry, status := m.commitSavedEntries("plans", m.made["plans"][0]); entry != commitSavedSays+" A a.md" || status != "M p.md" {
+	if entry, status := m.commitSavedEntries("plans", m.made["plans"][0]); entry != "" || status != "M p.md ?? a.md" {
 		t.Errorf("committed %q, left %q", entry, status)
 	}
-	if m.whole() != "[dev]" || !m.commitSavedNoted("plans") || !strings.Contains(log, "still open") {
+	if m.whole() != "[]" || !m.commitSavedNoted("plans") || !m.commitSavedNoted("dev") || strings.Count(log, "still open") != 2 {
 		t.Errorf("the mark names %s, log %s", m.whole(), log)
 	}
-	if err := os.RemoveAll(m.StatePath(sequencesFolder)); err != nil {
+	path := filepath.Join(sequenceIntentDirs(t, m.Store)[0], "intent.json")
+	var f intentFile
+	if err := readJSON(path, &f); err != nil {
+		t.Fatal(err)
+	}
+	for i := range f.Parts {
+		f.Parts[i].State = partLeft
+	}
+	if err := writeJSONDurable(path, f); err != nil {
 		t.Fatal(err)
 	}
 	m.commitSavedStart()
 	if _, status := m.commitSavedEntries("plans", m.made["plans"][0]); status != "" || m.whole() != "[dev plans]" {
-		t.Errorf("none open: left %q, the mark names %s", status, m.whole())
+		t.Errorf("left for an admin: uncommitted %q, the mark names %s", status, m.whole())
 	}
 }
 

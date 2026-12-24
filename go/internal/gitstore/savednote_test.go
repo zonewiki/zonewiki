@@ -837,6 +837,23 @@ func TestLookForMade(t *testing.T) {
 	if fmt.Sprint(there) != "[true true false false false]" {
 		t.Errorf("there: %v", there)
 	}
+	last := lines[2].Made
+	for _, c := range []struct {
+		name string
+		do   func()
+		want bool
+	}{
+		{"on another branch alone", func() { syncNamesGit(t, st, "branch", "other", last) }, false},
+		{"a merge's second parent", func() {
+			merge := syncNamesGit(t, st, "-c", "user.name=h", "-c", "user.email=h@h", "commit-tree", "-m", "By hand", "-p", "HEAD", "-p", last, last+"^{tree}")
+			syncNamesGit(t, st, "update-ref", "HEAD", merge)
+		}, true},
+	} {
+		c.do()
+		if err := LookForMade(git, lines); err != nil || !lines[0].There || !lines[1].There || lines[2].There != c.want {
+			t.Errorf("%s: there %v %v %v, %v", c.name, lines[0].There, lines[1].There, lines[2].There, err)
+		}
+	}
 	syncNamesGit(t, st, "symbolic-ref", "HEAD", "refs/heads/none")
 	if err := LookForMade(git, lines); err == nil {
 		t.Error("HEAD without a commit: no error")

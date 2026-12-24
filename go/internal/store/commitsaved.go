@@ -6,6 +6,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
@@ -32,7 +34,8 @@ type startMend struct {
 // writes the mark that they were checked. A store where that fails stays
 // out of the mark, so the next start does all of it again, as it does after
 // a kill anywhere before the mark; and so does one made or listed since the
-// check, in which nothing is committed. For a start, once the changes an
+// check, in which nothing is committed, and each an open sequence still
+// holds (heldByOpen). For a start, once the changes an
 // earlier run left open are finished, before anything else of it commits;
 // its caller holds the page writes' and the task files' lock.
 func (st *Store) CommitSaved() {
@@ -40,16 +43,20 @@ func (st *Store) CommitSaved() {
 	if m == nil {
 		return
 	}
-	var open map[string]bool
+	var held map[storage.StoreKey]bool
 	var unread error
 	if len(m.due) > 0 {
-		open, unread = st.OpenSequenceRels()
+		held, unread = st.heldByOpen()
 	}
 	var failed []storage.StoreKey
 	for _, r := range m.due {
 		err := unread
-		if err == nil {
-			err = r.commitSaved(open)
+		switch {
+		case err != nil:
+		case held[r.key]:
+			err = errors.New("a change across spaces that reaches into it is still open")
+		default:
+			err = r.commitSaved()
 		}
 		if err != nil {
 			oplog.Logf("git: what was saved in %s before a power cut may not all be committed (%v): the next start looks again", r.dir(), err)
@@ -57,6 +64,30 @@ func (st *Store) CommitSaved() {
 		}
 	}
 	st.markChecked(m, failed)
+}
+
+// heldByOpen: the stores of each sequence still open that a later start may
+// finish: it tells a first part a cut left half placed by the store's note
+// and HEAD as they are now (cutTook), and the sequence's files may be half
+// of a change. An error where one can't be read: never "none open".
+func (st *Store) heldByOpen() (map[storage.StoreKey]bool, error) {
+	open, err := st.OpenSequences()
+	if err != nil {
+		return nil, err
+	}
+	held := map[storage.StoreKey]bool{}
+	for _, o := range open {
+		if o.Unreadable {
+			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
+		}
+		if !slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return !p.Placed() && !p.Left() && !p.Kept }) {
+			continue
+		}
+		for _, p := range o.Parts {
+			held[storage.StoreKey(p.Store)] = true
+		}
+	}
+	return held, nil
 }
 
 // markChecked: m's mark written where it changed, without failed and the
@@ -94,12 +125,12 @@ func (st *Store) markChecked(m *startMend, failed []storage.StoreKey) {
 // then its saved note removed. The .git is synced where nothing was
 // committed too: a run stopped here may have made the commit. The note
 // stays, with an error, while a file is held back.
-func (r *repo) commitSaved(open map[string]bool) error {
+func (r *repo) commitSaved() error {
 	lines, err := gitstore.SavedLines(r.dir())
 	if err != nil || len(lines) == 0 {
 		return err
 	}
-	left, err := r.savedLeft(lines, open)
+	left, err := r.savedLeft(lines)
 	if err != nil {
 		return err
 	}
@@ -109,11 +140,8 @@ func (r *repo) commitSaved(open map[string]bool) error {
 		}
 		oplog.Logf("git: committed what was saved in %s and lost its commit in a power cut (files: %d)", r.dir(), len(left.paths))
 	}
-	switch {
-	case len(left.untold) > 0:
+	if len(left.untold) > 0 {
 		return fmt.Errorf("files that can't be read, looked at or listed: %q", left.untold)
-	case left.open > 0:
-		return fmt.Errorf("a change across spaces that is still open keeps files back: %d", left.open)
 	}
 	if err := r.gitRepo().SyncWhole(); err != nil {
 		return err
@@ -124,7 +152,6 @@ func (r *repo) commitSaved(open map[string]bool) error {
 // lostFiles: a store's files whose commit a power cut took.
 type lostFiles struct {
 	paths  []string // to commit
-	open   int      // how many more an open change across stores holds back
 	untold []string // rels of the store that can't be read or looked at, or that git may not have listed
 }
 
@@ -132,9 +159,8 @@ type lostFiles struct {
 // whose commit isn't in the history (gitstore.LieAsSaved), and aren't as
 // committed. A draft, a file changed by hand or saved over is not as noted,
 // and stays as it is. Git is asked for the lines' commits only where there
-// is such a file. An error where one that can't be told is in open: its
-// store then waits for the change.
-func (r *repo) savedLeft(lines []gitstore.SavedLine, open map[string]bool) (lostFiles, error) {
+// is such a file.
+func (r *repo) savedLeft(lines []gitstore.SavedLine) (lostFiles, error) {
 	pages, err := r.st.openPagesNow()
 	if err != nil {
 		return lostFiles{}, err
@@ -147,25 +173,19 @@ func (r *repo) savedLeft(lines []gitstore.SavedLine, open map[string]bool) (lost
 	if err != nil {
 		return lostFiles{}, err
 	}
-	left := r.asSaved(lines, listed, open)
-	if len(left.paths)+left.open+len(left.untold) == 0 {
+	left := r.asSaved(lines, listed)
+	if len(left.paths)+len(left.untold) == 0 {
 		return left, nil
 	}
 	if err := gitstore.LookForMade(r, lines); err != nil {
 		return lostFiles{}, err
 	}
-	left = r.asSaved(lines, listed, open)
-	for rel := range open {
-		if inner, ok := router.RelsOf(r.key).Inner(rel); ok && slices.Contains(left.untold, inner) {
-			return lostFiles{}, fmt.Errorf("a file of a change across spaces that is still open can't be looked at: %s", inner)
-		}
-	}
-	return left, nil
+	return r.asSaved(lines, listed), nil
 }
 
 // asSaved: savedLeft's files by lines as they are marked, listed being what
 // git says isn't committed.
-func (r *repo) asSaved(lines []gitstore.SavedLine, listed []storage.Unversioned, open map[string]bool) lostFiles {
+func (r *repo) asSaved(lines []gitstore.SavedLine, listed []storage.Unversioned) lostFiles {
 	lie, untold := gitstore.LieAsSaved(r.dir(), lines)
 	left := lostFiles{untold: untold}
 	named := map[string]bool{}
@@ -176,8 +196,6 @@ func (r *repo) asSaved(lines []gitstore.SavedLine, listed []storage.Unversioned,
 		at := filepath.Join(r.dir(), filepath.FromSlash(inner))
 		switch {
 		case !noted || gone != (u.How == storage.Removed): // the other: git sees none behind a link on the way
-		case open[u.Rel]:
-			left.open++
 		case !gone && !canOpen(at):
 			left.untold = append(left.untold, inner)
 		default:
@@ -185,7 +203,7 @@ func (r *repo) asSaved(lines []gitstore.SavedLine, listed []storage.Unversioned,
 		}
 	}
 	for rel, gone := range lie {
-		if !gone && !named[rel] && !foldersOpen(r.dir(), rel) {
+		if !gone && !named[rel] && !foldersListed(r.dir(), rel) {
 			left.untold = append(left.untold, rel)
 		}
 	}
@@ -193,15 +211,19 @@ func (r *repo) asSaved(lines []gitstore.SavedLine, listed []storage.Unversioned,
 	return left
 }
 
-// foldersOpen: whether each folder from rel's up to root can be read: git
-// passes over one that can't, and doesn't name what isn't committed in it.
-func foldersOpen(root, rel string) bool {
+// foldersListed: whether git lists what is in each folder from rel's up to
+// root: it passes over one that can't be read, and names one that is a
+// repository of its own only as a whole, if at all.
+func foldersListed(root, rel string) bool {
 	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
 		if !canOpen(filepath.Join(root, filepath.FromSlash(dir))) {
 			return false
 		}
 		if dir == "." || dir == "/" {
 			return true
+		}
+		if own, err := history.HasGitDir(filepath.Join(root, filepath.FromSlash(dir))); own || err != nil {
+			return false
 		}
 	}
 }

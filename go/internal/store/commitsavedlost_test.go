@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,6 +165,13 @@ func TestCommitSavedHoldsBackAFileItCantTell(t *testing.T) {
 			m.commitSavedLand(routedText("dev/sub/in/b.md", "1\n"), storage.Write{Rel: "dev/sub/a.md"})
 			return mode("sub", 0o311, 0o755)(m)
 		},
+		"in a repository of its own": func(m *mendStart) func() {
+			sub := filepath.Join(m.Cfg.Data, "dev", "sub")
+			if out, err := exec.Command("git", "init", "-q", sub).CombinedOutput(); err != nil {
+				m.t.Fatalf("%v: %s", err, out)
+			}
+			return func() { _ = os.Rename(filepath.Join(sub, ".git"), filepath.Join(m.t.TempDir(), "git")) }
+		},
 		"behind a link to itself": func(m *mendStart) func() {
 			sub, away := filepath.Join(m.Cfg.Data, "dev", "sub"), filepath.Join(m.t.TempDir(), "sub")
 			if err := errors.Join(os.Rename(sub, away), os.Symlink("sub", sub)); err != nil {
@@ -194,29 +202,6 @@ func TestCommitSavedHoldsBackAFileItCantTell(t *testing.T) {
 				t.Errorf("told again: %q, left %q, the mark names %s, log %s", entries, status, m.whole(), log)
 			}
 		})
-	}
-}
-
-// A file that can't be looked at and is one of an open change holds back
-// all of its store.
-func TestCommitSavedHoldsBackAnOpenChangesStore(t *testing.T) {
-	m := newMendStart(t)
-	m.commitSavedLand(routedText("plans/sub/a.md", "1\n"))
-	l := Landing{User: "alice", Writes: []storage.Write{{Rel: "plans/sub/a.md"}, routedText("dev/a.md", "1\n")},
-		Expect: []storage.Expect{{Rel: "plans/sub/a.md", At: sequenceIntentStamp(t, m.Store, "plans/sub/a.md")}, {Rel: "dev/a.md"}}}
-	m.Steps = func(Step, Landing) error { return errors.New("killed") }
-	_, _ = m.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-	m.Steps = nil
-	m.commitSavedLose("plans", m.made["plans"][0])
-	sub := filepath.Join(m.Cfg.Data, "plans", "sub")
-	_ = os.Chmod(sub, 0)
-	t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
-	if _, err := os.Lstat(filepath.Join(sub, "a.md")); err == nil {
-		t.Skip("this user reads anything")
-	}
-	log := finishStderr(t, func() { m.mendHistories(time.Minute); m.CommitSaved() })
-	if len(sequenceIntentDirs(t, m.Store)) != 1 || m.head("plans") != m.made["plans"][0] || m.whole() != "[dev]" || !m.commitSavedNoted("plans") {
-		t.Errorf("plans at %s, the mark names %s, log %s", m.head("plans"), m.whole(), log)
 	}
 }
 
@@ -295,6 +280,36 @@ func TestCommitSavedFinishesAHalfPlacedMove(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A half placed move a start can't finish for a passing reason, here an old
+// space's folder it can't read, is finished by the next one: nothing was
+// committed meanwhile in the store its first part stands in, though other
+// saves there lost their commit, and the note is kept.
+func TestCommitSavedKeepsAHalfPlacedMoveForTheNextStart(t *testing.T) {
+	m := commitSavedHalf(t, "dev", false)
+	plans, at := filepath.Join(m.Cfg.Data, "plans"), m.head("dev")
+	_ = os.Chmod(plans, 0)
+	t.Cleanup(func() { _ = os.Chmod(plans, 0o755) })
+	if _, err := os.ReadDir(plans); err == nil {
+		t.Skip("this user reads anything")
+	}
+	log := finishStderr(t, func() {
+		m.mendHistories(time.Minute)
+		_ = m.FinishSequences(t.Context())
+		m.CommitSaved()
+	})
+	if m.head("dev") != at || !m.commitSavedNoted("dev") || strings.Contains(m.whole(), "dev") || !strings.Contains(log, "still open") {
+		t.Errorf("not to be finished: dev from %s to %s, the note there %v, the mark names %s; log %s", at, m.head("dev"), m.commitSavedNoted("dev"), m.whole(), log)
+	}
+	_ = os.Chmod(plans, 0o755)
+	log = m.commitSavedStart()
+	if old, moved, open := m.commitSavedPlaces("dev"); old != "" || moved != "# 1\n" || open != 0 || m.whole() != "[dev plans]" {
+		t.Errorf("the next start: the old place has %q, the new one %q, open %d, the mark names %s; log %s", old, moved, open, m.whole(), log)
+	}
+	if _, status := m.commitSavedEntries("dev", at); status != "" {
+		t.Errorf("left %q", status)
 	}
 }
 
