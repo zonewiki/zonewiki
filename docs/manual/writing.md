@@ -321,7 +321,7 @@ Zonewiki reads Markdown as GitHub does (GitHub Flavored Markdown), plus a few ad
 | `> quoted` | a quote |
 | `[text](https://example.com)` | a link |
 | `![description](image.png)` | an image |
-| `\| a \| b \|` lines with `\|---\|---\|` | a table |
+| `\| a \| b \|` lines with `\|---\|---\|` | a table (`:-:` centres a column, `--:` sets it to the right) |
 | `---` on its own line | a horizontal rule |
 | `text[^1]` and `[^1]: note` | a footnote |
 

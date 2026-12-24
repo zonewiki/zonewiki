@@ -574,7 +574,8 @@ Clicking a column header of a table in a page's article sorts its rows: ascendin
 View only: the file is never changed and nothing is remembered.
 A column whose non-empty cells are all numbers (`tableCellNumber`: `-2`, `9.5`, `1,200`, `50 %`, `€3`) sorts numerically, any other column with a numeric-aware, case-insensitive collator (`item 9` before `item 10`, ISO dates in order).
 Empty cells go last in both directions.
-The state is the header's `aria-sort`, which the CSS turns into ▲/▼ (↕ on hover).
+The state is the header's `aria-sort`, which the CSS turns into ▲/▼ (↕ on hover), before a right-aligned header's text and after any other's, so the text keeps its alignment.
+A column's alignment (`:-:`, `--:`) shows in the view, the preview, the visual editor and in print, the header with its cells.
 Only `article.page-content` tables with a header, one body, at least two rows and no merged cells (raw-HTML `colspan`/`rowspan`) are made sortable; the editor preview is not.
 Clicks are delegated, so presentation slides (cloned from the article) sort too.
 

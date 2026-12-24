@@ -1369,15 +1369,26 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
    column starts where the text does. */
 .page-content :is(th, td) { padding: .5625rem .75rem .5625rem 0; border-bottom: 1px solid var(--border); text-align: left; }
 .page-content th { font-size: var(--text-xs); font-weight: 600; color: var(--muted); border-bottom-color: var(--border-strong); }
+/* A column's alignment (|:-:|, |--:|): the page's cells have it as align, the
+   visual editor's as a style. A right-aligned last column ends where the
+   table does. */
+.page-content :is(th, td)[align="center"] { text-align: center; }
+.page-content :is(th, td)[align="right"] { text-align: right; }
+.page-content :is(th, td):is([align="right"], [style*="text-align: right"]):last-child { padding-right: 0; }
 /* Sortable tables (zonewiki.js): the arrow shows the sort; a faint ↕ on hover
-   says the header can be clicked. */
-.sortable-table thead th { cursor: pointer; user-select: none; }
-.sortable-table thead th::after { content: ''; margin-left: .35em; font-size: .8em; color: var(--muted); }
-.sortable-table thead th[aria-sort="ascending"]::after  { content: '▲'; }
-.sortable-table thead th[aria-sort="descending"]::after { content: '▼'; }
+   says the header can be clicked. It stands before a right-aligned header,
+   which keeps its end over its cells', and takes no room beside a centred one. */
+.sortable-table thead th { --sort-arrow: ''; cursor: pointer; user-select: none; }
+.sortable-table thead th[aria-sort="ascending"]  { --sort-arrow: '▲'; }
+.sortable-table thead th[aria-sort="descending"] { --sort-arrow: '▼'; }
 @media (hover: hover) {
-  .sortable-table thead th[aria-sort="none"]:hover::after { content: '↕'; }
+  .sortable-table thead th[aria-sort="none"]:hover { --sort-arrow: '↕'; }
 }
+.sortable-table thead th:not([align="right"])::after, .sortable-table thead th[align="right"]::before {
+  content: var(--sort-arrow); margin-left: .35em; font-size: .8em; color: var(--muted);
+}
+.sortable-table thead th[align="right"]::before { margin: 0 .35em 0 0; }
+.sortable-table thead th[align="center"]::after { display: inline-block; width: 0; margin: 0 -.1em 0 .1em; white-space: nowrap; }
 
 /* ── Links ─────────────────────────────────────────────────────────────────── */
 
