@@ -52,6 +52,30 @@ def test_chip_checkbox_completes_and_undo_reopens(page, wiki):
     assert [e["event"] for e in _tasks_task(wiki, t["id"])["history"]] == ["created"]
 
 
+def test_a_chip_ticked_while_signed_out_goes_back_and_says_so(page, wiki):
+    t = _task(page, title="Call the plumber")
+    wiki.write("main/notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
+    page.context.clear_cookies()
+    page.locator(".task-ref-check").click()
+    expect(page.locator(".task-undo-toast")).to_contain_text("You are signed out.")
+    expect(page.locator(".task-ref-check")).not_to_be_checked()
+    assert not _tasks_task(wiki, t["id"])["closed_at"]
+
+
+def test_a_chips_undo_while_signed_out_says_so(page, wiki):
+    t = _task(page, title="Call the plumber")
+    wiki.write("main/notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
+    page.locator(".task-ref-check").click()
+    toast = page.locator(".task-undo-toast")
+    expect(toast).to_contain_text("Done “Call the plumber”")
+    page.context.clear_cookies()
+    toast.get_by_role("button", name="Undo").click()
+    expect(toast).to_contain_text("You are signed out.")
+    expect(page.locator(".task-ref-check")).to_be_checked()
+
+
 def test_a_chips_title_is_a_link_in_text_and_text_in_a_checklist_row(page, wiki):
     ref = f"[[task:{_task(page, title='Call the plumber')['id'][:8]}]]"
     wiki.write("main/notes", f"# Notes\n\nToday: {ref}, then [this](https://example.org/).\n\n- {ref}\n")

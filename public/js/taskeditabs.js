@@ -20,7 +20,7 @@
 // with its sets: shared the list's, changed by who manages it, own the
 // viewer's of it; its saves name the list ({list}), never All tasks'.
 import TasksCore from '../tasks-core.js';
-import { closeOnBackdropClick, sendJson } from './util.js';
+import { SIGNED_OUT_WORDS, atSignIn, closeOnBackdropClick, sendJson } from './util.js';
 import { showNotice } from './taskutil.js';
 import { sharingOn } from './actions.js';
 
@@ -144,6 +144,7 @@ async function save(which, after, view) {
   try {
     res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
+  if (atSignIn(res)) return SIGNED_OUT_WORDS;
   if (res.ok) { reload(view); return ''; }
   const refused = await res.json().catch(() => ({}));
   if (refused.tabs_changed) {

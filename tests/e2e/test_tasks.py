@@ -883,6 +883,36 @@ def test_a_tab_refused_for_another_reason_keeps_what_was_typed(page, wiki):
     expect(page.locator("#task-tab-modal [name=name]")).to_have_value("Now")
 
 
+def test_a_tab_saved_while_signed_out_keeps_what_was_typed(page, wiki):
+    """The session gone, the save is sent to the sign-in page: that is no
+    save. The dialog says so and keeps the name; signed in again, Save
+    writes it."""
+    tabs_edit_mine(page)
+    signed_in = page.context.cookies()
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    page.context.clear_cookies()
+    tabs_edit_save(page, name="Now")
+    dialog = page.locator("#task-tab-modal")
+    expect(dialog).to_contain_text("You are signed out.")
+    expect(dialog.locator("[name=name]")).to_have_value("Now")
+    page.context.add_cookies(signed_in)
+    tabs_edit_save(page, name="Now")
+    expect(dialog).to_be_hidden()
+    expect(tabs_edit_names(page).filter(has_text="Now")).to_have_count(1)
+
+
+def test_settings_saved_while_signed_out_keep_what_was_chosen(page, wiki):
+    """As a tab's save: the settings dialog says it and stays as chosen."""
+    page.goto("/tasks?list=mine")
+    open_list_settings(page)
+    dialog = page.locator("#task-settings-modal")
+    dialog.locator("[name=view]").select_option("open")
+    page.context.clear_cookies()
+    dialog.get_by_role("button", name="Save").click()
+    expect(dialog).to_contain_text("You are signed out.")
+    expect(dialog.locator("[name=view]")).to_have_value("open")
+
+
 def test_the_owner_saves_a_tab_for_everyone(page, wiki):
     """The main space's owner: Save as tab on All tasks, for Everyone, adds
     to everyone's set, in the shared registry, whose tabs offer Move and

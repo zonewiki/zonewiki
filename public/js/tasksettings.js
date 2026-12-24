@@ -11,7 +11,7 @@
 // Only what was changed is sent, so the other settings stay as written.
 // The menu's other items: the list's tasks as a file, Export (for whoever
 // sees them) and Import… (for who may write them: data-writes).
-import { closeOnBackdropClick, sendJson } from './util.js';
+import { SIGNED_OUT_WORDS, atSignIn, closeOnBackdropClick, sendJson } from './util.js';
 import { cleanList as listName } from './mdtext.js';
 import { showNotice } from './taskutil.js';
 import { refreshDueBadge } from './chrome.js';
@@ -296,6 +296,7 @@ export function initTaskSettings(app) {
   // went through.
   async function post(body) {
     const res = await sendJson('/api/tasks/settings', body);
+    if (atSignIn(res)) return SIGNED_OUT_WORDS;
     if (res.ok) return '';
     return (await res.json().catch(() => ({}))).error || 'The settings couldn’t be saved.';
   }

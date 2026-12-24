@@ -776,7 +776,7 @@ func (body tasksSettingsBody) namesOnePlace() bool {
 // Inbox, {list, set} for a list's own settings
 // (list: its ref); set: the params to change, "" taking one out. A set of
 // tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok} or
-// {error}.
+// {error}, with tabs_changed where the tabs aren't was_tabs any more.
 func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	var body tasksSettingsBody
 	raw, err := io.ReadAll(r.Body)

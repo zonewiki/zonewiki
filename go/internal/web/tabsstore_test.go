@@ -214,3 +214,21 @@ func TestSettingsBodyNamesOnePlace(t *testing.T) {
 		t.Errorf("All tasks alone: %d", code)
 	}
 }
+
+// A tabs save from another set says tabs_changed; another 409 of the route doesn't.
+func TestTabsChangedIsSaid(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	sv := web(wk)
+	post := func(body string) (int, string) {
+		w := httptest.NewRecorder()
+		underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), "alice"))
+		return w.Code, w.Body.String()
+	}
+	if code, said := post(`{"mine": true, "was_tabs": [{"name": "Other", "filter": "#x"}], "tabs": [{"name": "Open", "open": "1"}]}`); code != http.StatusConflict || !strings.Contains(said, `"tabs_changed": true`) && !strings.Contains(said, `"tabs_changed":true`) {
+		t.Errorf("another set: %d %s", code, said)
+	}
+	if code, said := post(`{"mine": true, "was": "view=Soon", "set": {"view": "open"}}`); code != http.StatusConflict || strings.Contains(said, "tabs_changed") {
+		t.Errorf("other settings: %d %s", code, said)
+	}
+}

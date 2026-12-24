@@ -409,6 +409,7 @@ the article carries a key per checkbox (`data-task-keys`: `render.TaskLineKeys`,
 and a toggle sends its index and its key;
 the server ticks the item at that index if its line has that key, else the one item whose line has it (the page changed since the view loaded),
 and if none or several do, answers 409 and the toast says "The page changed: reload to tick this" with a Reload button (the checkbox goes back).
+A tick refused for another reason (another 409 too) says "Could not save the checkbox"; signed out meanwhile (the tick sent on to `/login`), the toast says "You are signed out. Sign in in another tab, then try again here." The checkbox goes back each time.
 The key is checked on every tick, so a tick after one found elsewhere still goes by its own line.
 Which item an index means is the renderer's count (Checkbox index mapping, under How it works).
 

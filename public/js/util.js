@@ -347,6 +347,13 @@ export function sendJson(path, body, { method = 'POST', headers = {}, ...opts } 
   return fetch(path, { ...opts, method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
 
+// The session ended: the server sends a write on to the sign-in page, which
+// the browser follows (an OK page, not the answer asked for): no save.
+// Whether res is that page, and what is said then.
+/** @param {Response} res */
+export const atSignIn = res => new URL(res.url, location.href).pathname === '/login';
+export const SIGNED_OUT_WORDS = 'You are signed out. Sign in in another tab, then try again here.';
+
 // PUT fields of a task.
 /** @param {string} id @param {Record<string, unknown>} body */
 export const putTask = (id, body) => sendJson(`/api/tasks/${encodeURIComponent(id)}`, body, { method: 'PUT' });
