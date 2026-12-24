@@ -901,7 +901,10 @@ func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
 		return err
 	}
 	first := tasklogic.FirstOfIDs(slices.Concat(active, closed), map[string]bool{id: true}, func(*access.Task) bool { return true })
-	return tk.deleteLocked(user, active, closed, first, message)
+	if err := tk.mayDeleteEach(user, first); err != nil {
+		return err
+	}
+	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, first...), tasklogic.Without(closed, first...), message)
 }
 
 // MayChangeTask: user may write in the space the task t is in (one of two
@@ -923,20 +926,23 @@ func (tk *Tasks) DeleteTasksLocked(user access.Asker, ids map[string]bool, messa
 	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), ids, func(t *access.Task) bool {
 		return tk.MayDeleteTask(user, t) && tk.MayChangeTask(user, t)
 	})
-	return tk.deleteLocked(user, active, closed, gone, message)
+	if err := tk.mayDeleteEach(user, gone); err != nil {
+		return err
+	}
+	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...), message)
 }
 
-// deleteLocked: the tasks gone deleted from the open tasks active and the
-// closed ones, read for the write, or none where user may not delete one of
-// them. Each is remembered, so an undo brings it back (RememberBy).
-func (tk *Tasks) deleteLocked(user access.Asker, active, closed, gone []*access.Task, message string) error {
+// mayDeleteEach: ErrNotYours where user may not delete one of the tasks gone;
+// else each is remembered, so an undo of their delete brings it back
+// (RememberBy).
+func (tk *Tasks) mayDeleteEach(user access.Asker, gone []*access.Task) error {
 	for _, t := range gone {
 		if !tk.MayDeleteTask(user, t) {
 			return tasklogic.ErrNotYours
 		}
 		tk.RememberBy(t)
 	}
-	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...), message)
+	return nil
 }
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them
