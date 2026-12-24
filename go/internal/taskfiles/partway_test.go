@@ -285,7 +285,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 			if _, err := f.read(src); m.New || err != nil {
 				continue
 			}
-			writes = append(writes, storage.Write{Rel: dest, From: src, MayFail: true})
+			writes = append(writes, storage.Write{Rel: dest, From: src})
 			r.carried = append(r.carried, src, dest)
 		}
 		return writes, nil, nil

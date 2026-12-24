@@ -150,12 +150,11 @@ type Store struct {
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved): a task's files,
 	// kept in its owner's folder too, as moves (Write.From) the write's
-	// landing places after the task files, each MayFail (one that fails
-	// stays where it was, logged: MendTaskFiles at the next start); into
-	// another store a copy of its bytes (Body), placed with the task
-	// files' gains, and its removal, after them, with the Expects they
-	// rest on (taskLanding.with), neither MayFail (a copy that fails
-	// refuses the move; a removal that fails is the start's). An error (what goes along can't be told)
+	// landing places after the task files; into another store, or onto a
+	// file's name, a copy of its bytes (Body), placed with the task
+	// files' gains, and its removal, after them; with the Expects they
+	// rest on (taskLanding.with), none MayFail (one that fails
+	// refuses the write; a removal that fails is the start's). An error (what goes along can't be told)
 	// refuses the write before anything moves; nil: nothing goes along.
 	Carry func(moved []Moved) ([]storage.Write, []storage.Expect, error)
 	// Filed: the tasks ids (in lower case) lie in files a landing placed,

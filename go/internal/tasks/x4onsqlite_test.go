@@ -176,3 +176,10 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 		t.Errorf("the text failing, read: %q", text)
 	}
 }
+
+// TestACarryOntoAFileThereKeepsBoth on SQLite, where a move within the
+// one store has the file there in its way.
+func TestOnSQLiteACarryOntoAFileThereKeepsBoth(t *testing.T) {
+	x4OnSQLite(t, "TestACarryOntoAFileThereKeepsBoth")
+	carryOntoAFileThere(t)
+}

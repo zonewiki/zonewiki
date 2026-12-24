@@ -67,7 +67,7 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 	}
 	for _, rest := range carried {
 		at := dest + "/" + rest
-		// A file there stays (carryTaskFiles); an empty folder, which no
+		// A file there goes beside (carriedUpload); an empty folder, which no
 		// listing shows, lies there where a disk keeps it (FolderLies).
 		kind, listed := there[at]
 		if kind == storage.KindLink || folderListed(there, at) || !listed && tk.FolderLies(at) {

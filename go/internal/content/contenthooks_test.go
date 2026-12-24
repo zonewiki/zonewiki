@@ -37,7 +37,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	// SQLite's one store a move.
 	carried := err == nil && len(writes) == 2 && writes[0].Rel == to && writes[1].Rel == storeRel(cn, from)
 	if storetest.KeptWhole() {
-		carried = err == nil && len(writes) == 1 && writes[0].MayFail && writes[0].Rel == to && writes[0].From == storeRel(cn, from)
+		carried = err == nil && len(writes) == 1 && !writes[0].MayFail && writes[0].Rel == to && writes[0].From == storeRel(cn, from)
 	}
 	if !carried {
 		t.Errorf("the carry is %+v, %v, want a.png carried to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)

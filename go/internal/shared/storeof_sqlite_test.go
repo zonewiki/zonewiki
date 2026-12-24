@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"slices"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -21,7 +22,9 @@ func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
 	if writes, _, _ := cn.carriedUpload(e, "spaces/_assets/a.png"); len(writes) > 0 && writes[0].From != "" {
 		t.Errorf("carried to a rel in no store: %+v, a move within one store", writes)
 	}
-	if writes, _, err := cn.carriedUpload(e, "dev/_assets/a.png"); err != nil || len(writes) != 1 || writes[0].From != e.Rel {
-		t.Errorf("carried to dev, in the one store: %+v %v, want a move", writes, err)
+	writes, expect, err := cn.carriedUpload(e, "dev/_assets/a.png")
+	if err != nil || len(writes) != 1 || writes[0].From != e.Rel || writes[0].MayFail ||
+		!slices.Contains(expect, storage.Expect{Rel: "dev/_assets/a.png"}) || !slices.Contains(expect, storage.Expect{Rel: e.Rel, At: e.At}) {
+		t.Errorf("carried to dev, in the one store: %+v %+v %v, want a move that may not fail, onto no file, of the file as listed", writes, expect, err)
 	}
 }

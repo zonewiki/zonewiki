@@ -73,17 +73,15 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // space's (TaskFilesFolder; for a task first filed, from its dialog's
 // uploader's own space, where its files waited: ClaimUnsaved), so that
 // who sees the task sees them and no one else: each upload in it a move
-// (Write.From) in the write's landing (taskfiles.Store.Carry), MayFail,
-// with no Expect where it goes; into another store a copy and the old
-// file's removal, expected as listed, neither MayFail (carriedUpload).
-// What the folder it goes to has in the way refuses the move before it is written (mayCarryTaskFiles); a file there
-// all the same (an upload since) fails that move alone: the file there
-// stays untouched, the carried one where it was, said in the log, and
-// MendTaskFiles takes it at the next start. A folder whose files can't
-// all be listed refuses the write (never "no files"); what the store
-// names no upload (a link, a file beside _assets) stays, logged. A task
-// whose id is no folder's name (TaskFilesFolder) keeps no files: none go
-// with it, logged.
+// (Write.From) in the write's landing (taskfiles.Store.Carry), or a copy
+// and the old file's removal (carriedUpload); none MayFail, so the task
+// never lands without one of its files. A folder in the way there, or a
+// file in a folder's, refuses the move before it is written
+// (mayCarryTaskFiles); a file of an upload's name goes beside. A folder
+// whose files can't all be listed refuses the write (never "no files");
+// what the store names no upload (a link, a file beside _assets) stays,
+// logged. A task whose id is no folder's name (TaskFilesFolder) keeps no
+// files: none go with it, logged.
 func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error) {
 	var writes []storage.Write
 	var expect []storage.Expect
@@ -135,13 +133,13 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 }
 
 // carriedUpload: what carries the upload e to the rel to (carryTaskFiles):
-// a move (Write.From) within its store; across stores, which no move
-// crosses, a copy of its bytes at to (a Body, its new store's part, the
-// first) and its removal after (its old store's part), expecting it as
-// listed (e.At), so a file changed since is left, never taken away, and
-// at to as looked at now (a file there since refuses the move, nothing
-// written).
-// Neither MayFail: a copy that fails fails its part whole, the task's
+// a move (Write.From) within its store where no file is at to; across
+// stores, which no move crosses, or where one is, a copy of its bytes at
+// to (a Body, its new store's part, the first) and its removal after (its
+// old store's part). Each expects it as listed (e.At), so a file changed
+// since is left, never taken away, and at to what was looked at now (a
+// file there since refuses the move, nothing written).
+// None MayFail: a copy that fails fails its part whole, the task's
 // gain with it, so the move is refused before anything is written (the
 // first part: store.LandSequence) and no task lands without its files;
 // a removal that fails leaves its part pending, the intent open, for the
@@ -152,19 +150,22 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // away the move back is refused (ErrMoveUnfinished); otherwise it
 // stays, as it is where its bytes are e's (nothing copied), else beside
 // under a free name (movedAside), e's bytes at to, the name the task
-// links: never refused for good. An error where to or the open moves
+// links: never refused for good. Copies then within one store too: two
+// moves, to's beside and e's to to, would name to twice, which a landing
+// refuses (storage.NamedTwice). An error where to or the open moves
 // can't be looked at.
 func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []storage.Expect, error) {
 	files := sh.FileStore()
-	from, _, fromOK := sh.StoreOf(e.Rel)
-	if into, _, intoOK := sh.StoreOf(to); from == into && fromOK == intoOK { // a rel in no store is never in one with a rel in one
-		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil, nil
-	}
 	copied := storage.Write{Rel: to, Body: sh.FileBody(e.Rel), Size: e.Size}
 	removed, listed := storage.Write{Rel: e.Rel}, storage.Expect{Rel: e.Rel, At: e.At}
 	there, err := files.Stat(context.Background(), to)
 	if errors.Is(err, storage.ErrNotExist) {
-		return []storage.Write{copied, removed}, []storage.Expect{{Rel: to}, listed}, nil
+		free := []storage.Expect{{Rel: to}, listed}
+		from, _, fromOK := sh.StoreOf(e.Rel)
+		if into, _, intoOK := sh.StoreOf(to); from == into && fromOK == intoOK { // a rel in no store is never in one with a rel in one
+			return []storage.Write{{Rel: to, From: e.Rel}}, free, nil
+		}
+		return []storage.Write{copied, removed}, free, nil
 	} else if err != nil {
 		return nil, nil, err
 	}
@@ -183,7 +184,7 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 		oplog.Logf("the task's upload %s finds a file of the task there, the same bytes: kept", to)
 		return []storage.Write{removed}, []storage.Expect{stays, listed}, nil
 	}
-	aside, err := movedAside(files, to)
+	aside, err := movedAside(files, to, e.Rel)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -211,18 +212,24 @@ func (sh *Shared) FileBody(rel string) func(io.Writer) error {
 }
 
 // movedAside: a free name beside rel (its stem, "-2", "-3"…, its
-// suffix, as MendTaskFiles names one), for an old upload kept beside a
-// moved one (carriedUpload); an error where a name can't be looked at.
-func movedAside(files storage.Files, rel string) (string, error) {
+// suffix), for an old upload kept beside the one moved there from from
+// (carriedUpload): one no file has beside from either, as that file moves
+// along and takes its name; an error where a name can't be looked at.
+func movedAside(files storage.Files, rel, from string) (string, error) {
 	ext := pagefiles.Suffix(path.Base(rel))
-	stem := strings.TrimSuffix(rel, ext)
 	for n := 2; ; n++ {
-		at := stem + "-" + strconv.Itoa(n) + ext
-		_, err := files.Stat(context.Background(), at)
-		if errors.Is(err, storage.ErrNotExist) {
-			return at, nil
-		} else if err != nil {
-			return "", err
+		free := 0
+		beside := "-" + strconv.Itoa(n) + ext
+		for _, at := range []string{rel, from} {
+			_, err := files.Stat(context.Background(), strings.TrimSuffix(at, ext)+beside)
+			if errors.Is(err, storage.ErrNotExist) {
+				free++
+			} else if err != nil {
+				return "", err
+			}
+		}
+		if free == 2 {
+			return strings.TrimSuffix(rel, ext) + beside, nil
 		}
 	}
 }

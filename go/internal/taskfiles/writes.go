@@ -708,10 +708,8 @@ func sameTasks(raw []byte, text string) bool {
 // taken again while the files are placed (Placing): a reader may see what
 // the holder wrote before the landing's files, never a task between two
 // of them. What goes along with the tasks filed under another owner
-// (Carry) goes in the same landing, after the task files, each move
-// MayFail: one that fails (something there already) is logged and stays,
-// the tasks' write goes ahead; what goes along that can't be told
-// refuses the write before anything moves. A landing refused before it placed
+// (Carry) goes in the same landing, all or none with them; what goes
+// along that can't be told refuses the write before anything moves. A landing refused before it placed
 // anything (an Expect, room, busy, a stage that failed) or taken back
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
@@ -745,9 +743,6 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 		Writes: slices.Concat(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
-	for _, f := range d.Failed { // only a carried file may fail
-		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
-	}
 	switch {
 	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
