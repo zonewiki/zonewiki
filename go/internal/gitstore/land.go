@@ -45,11 +45,14 @@ type Options struct {
 	// (ZONE_SYNC).
 	Sync bool
 	// SyncWhole: all of the repository on disk, for a landing that Keeps a
-	// text (syncKept); nil: such a landing fails where Sync is.
+	// text, and before a write where KeptUnsynced says so (syncKept); nil:
+	// such a landing fails where Sync is.
 	SyncWhole func() error
-	// KeptUnsynced: the last SyncWhole failed, so every Land asks it again
-	// before it places anything: one for all of the repository's landings,
-	// under the commit lock; nil: not remembered.
+	// KeptUnsynced: a commit that took in a text which lay there already (of
+	// a landing that places nothing itself, or that Keeps) isn't known to be
+	// on disk, so the next Land with writes asks SyncWhole before it places
+	// any, and is refused where that fails: one for all of the repository's
+	// landings, under the commit lock; nil: not remembered.
 	KeptUnsynced *bool
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
@@ -226,7 +229,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		err = p.lookBefore()
 	}
 	if err == nil {
-		err = s.opts.keptSynced()
+		err = s.opts.keptSynced(l)
 	}
 	if err != nil {
 		return storage.Landed{}, err

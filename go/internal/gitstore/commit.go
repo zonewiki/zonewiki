@@ -79,7 +79,11 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	if err = o.step(storage.StepCommit, l); err != nil {
 		return d, err
 	}
-	if d, err = commitRels(o, rules, root, l, rels); err != nil {
+	d, err = commitRels(o, rules, root, l, rels)
+	if err != nil || len(d.Changed) > 0 { // one that failed may be made all the same
+		o.syncDue(l)
+	}
+	if err != nil {
 		return storage.Landed{}, err
 	}
 	good = true
@@ -94,9 +98,20 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	return d, nil
 }
 
-// syncKept: the repository whole on disk, for a landing that Keeps a text,
-// under the commit lock: no git of Zonewiki's removes anything there
-// meanwhile. An error: not known to be, noted (KeptUnsynced).
+// syncDue notes (KeptUnsynced) that l's commit is to be on disk before a
+// write is placed, where it took in texts that lay there already: l places
+// nothing itself, or Keeps one. Such a text may be old, and the write after
+// l finds it committed. Not for a landing that places its own.
+func (o *Options) syncDue(l storage.Landing) {
+	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Writes) == 0) {
+		*o.KeptUnsynced = true
+	}
+}
+
+// syncKept: the repository whole on disk, for a landing that Keeps a text
+// or one after a commit that is due (syncDue), under the commit lock: no git
+// of Zonewiki's removes anything there meanwhile. An error: not known to be,
+// noted (KeptUnsynced).
 func (o *Options) syncKept() error {
 	if !o.Sync {
 		return nil
@@ -114,10 +129,12 @@ func (o *Options) syncKept() error {
 	return nil
 }
 
-// keptSynced: before a Land places anything: syncKept again where it failed
-// last, as the text kept then counts as committed and nobody keeps it anew.
-func (o *Options) keptSynced() error {
-	if o.KeptUnsynced == nil || !*o.KeptUnsynced {
+// keptSynced: before a Land places l's writes: syncKept where it is due
+// (syncDue) or failed last, as the text committed then counts as committed
+// and nobody keeps it anew. A landing that places nothing writes over none,
+// so many of them (Commit all, a file each) cost one sync, the next write's.
+func (o *Options) keptSynced(l storage.Landing) error {
+	if len(l.Writes) == 0 || o.KeptUnsynced == nil || !*o.KeptUnsynced {
 		return nil
 	}
 	return o.syncKept()

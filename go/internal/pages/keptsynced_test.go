@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -12,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -47,6 +49,10 @@ func TestAKeptTextIsSyncedBeforeItIsWrittenOver(t *testing.T) {
 			_, err := cn.CommitOthersDrafts(ph, alice, nil, []string{path})
 			return err
 		}},
+		"CommitOthersDrafts, a group's the writer isn't in": {layouttest.Space("dev", "g.md"), func(cn *Pages, ph shared.PagesHeld, path string) error {
+			_, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil, []string{path})
+			return err
+		}},
 		"a deletion": {"main/p.md", func(cn *Pages, ph shared.PagesHeld, _ string) error {
 			_, err := cn.DeletePageOp(ph, alice, "main/p", "")
 			return err
@@ -61,6 +67,10 @@ func TestAKeptTextIsSyncedBeforeItIsWrittenOver(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := unversionedWiki(t)
+			if group := layouttest.Space("dev", "g.md"); c.rel == group {
+				pastContentCommitPage(t, cn, group, "# Ours\n", "Create g")
+				putFile(t, cn, group, []byte("# Ours, by hand\n"))
+			}
 			ph := sharedtest.HoldPages(t, cn)
 			cn.Cfg.Sync = true
 			key, _, _ := place.StoreOf(c.rel)
@@ -96,5 +106,60 @@ func TestAKeptTextIsSyncedBeforeItIsWrittenOver(t *testing.T) {
 				t.Errorf("the page holds %q (%v), want %q", now, err, was)
 			}
 		})
+	}
+}
+
+// A hand edit committed by Commit is on disk in the history before the first
+// write over it, which is refused with the page as it was where that can't
+// be; the write after it syncs nothing of git's.
+func TestAWriteSyncsWhatCommitCommitted(t *testing.T) {
+	storeOnDiskOnly(t, "git's files synced")
+	cn := unversionedWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	cn.Cfg.Sync = true
+	alice := access.AsUser("alice")
+	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
+	branch := filepath.Join(cn.Cfg.Data, "main", ".git", strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "symbolic-ref", "HEAD").Stdout))
+	text := func() string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	was, broken := text(), errors.New("the disk refuses")
+	var held []string // what the page held at each sync of the branch
+	real := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = real })
+	atomicfile.SyncFile = func(f *os.File) error {
+		if f.Name() != branch {
+			return nil
+		}
+		held = append(held, text())
+		return broken
+	}
+	write := func(text string) error {
+		at, err := cn.PageStamp("main/p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = cn.LandFiles(ph, alice, []shared.FileLand{{Path: path, Text: &text, At: at}}, shared.FileWrites{}, store.Landing{User: "alice", Message: "Update p"})
+		return err
+	}
+	if err := cn.CommitFile(ph, alice, "main/p.md"); err != nil || len(held) != 0 {
+		t.Fatalf("%v, the branch synced %d times", err, len(held))
+	}
+	if err := write("# Over it\n"); !errors.Is(err, broken) || text() != was {
+		t.Errorf("not synced: %v, the page holds %q", err, text())
+	}
+	broken = nil
+	if err := write("# Over it\n"); err != nil {
+		t.Error(err)
+	}
+	if !slices.Equal(held, []string{was, was}) {
+		t.Errorf("the page at each sync of the branch: %q", held)
+	}
+	if err := write("# Once more\n"); err != nil || len(held) != 2 {
+		t.Errorf("the write after it: %v, the branch synced %d times more", err, len(held)-2)
 	}
 }
