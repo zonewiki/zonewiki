@@ -18,7 +18,7 @@
 // On a phone the bar scrolls sideways instead of folding.
 
 import { putHtml } from '../html.js';
-import { FORMAT_ICONS, ICONS } from '../icons.js';
+import { ICONS } from '../icons.js';
 
 // Where a block style can't keep what the blocks hold, it is refused (its
 // item disabled): a table cell is one line of markdown, so it takes no
@@ -63,6 +63,7 @@ function button(label, content, onClick, { pressed = false, cls = 'fmt-btn' } = 
   b.title = label;
   b.setAttribute('aria-label', label);
   if (typeof content === 'string') b.textContent = content;
+  else if (content instanceof Node) b.append(content);
   else putHtml(b, content);
   if (pressed) b.setAttribute('aria-pressed', 'false');
   // The editor keeps its selection (and a phone its keyboard).
@@ -70,6 +71,10 @@ function button(label, content, onClick, { pressed = false, cls = 'fmt-btn' } = 
   b.addEventListener('click', onClick);
   return b;
 }
+
+// The formatting bar's drawing of a construct (its data-fmt): that bar is on
+// the editor's page too, hidden (partials/format_bar.html).
+const drawn = fmt => document.querySelector(`#format-bar [data-fmt="${fmt}"] svg`).cloneNode(true);
 
 function sep() {
   const s = document.createElement('span');
@@ -164,8 +169,8 @@ export function visualToolbar(editor, { actions = {} } = {}) {
   });
 
   // A toggle whose aria-pressed follows isActive(name).
-  const toggle = (label, icon, name, cmd, can = () => true) => {
-    const b = button(label, FORMAT_ICONS[icon], () => { if (can(editor)) run(cmd)(); }, { pressed: true });
+  const toggle = (label, fmt, name, cmd, can = () => true) => {
+    const b = button(label, drawn(fmt), () => { if (can(editor)) run(cmd)(); }, { pressed: true });
     updates.push(() => {
       b.setAttribute('aria-pressed', String(editor.isActive(name)));
       b.disabled = !can(editor);
@@ -173,7 +178,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
     return b;
   };
   // An editor's own action, or nothing.
-  const action = (key, label) => (typeof actions[key] === 'function' ? button(label, FORMAT_ICONS[key], () => actions[key]()) : null);
+  const action = (key, label) => (typeof actions[key] === 'function' ? button(label, drawn(key), () => actions[key]()) : null);
 
   const marks = [
     toggle('Bold (Ctrl+B)', 'bold', 'bold', c => c.toggleBold()),
@@ -182,13 +187,13 @@ export function visualToolbar(editor, { actions = {} } = {}) {
     action('link', 'Link (Ctrl+K)'),
   ];
   const lists = [
-    toggle('Bulleted list', 'bulletList', 'bulletList', c => c.toggleBulletList(), e => !inTable(e)),
-    toggle('Numbered list', 'orderedList', 'orderedList', c => c.toggleOrderedList(), e => !inTable(e)),
-    toggle('Checklist', 'taskList', 'taskList', c => c.toggleTaskList(), e => !inTable(e)),
+    toggle('Bulleted list', 'ul', 'bulletList', c => c.toggleBulletList(), e => !inTable(e)),
+    toggle('Numbered list', 'ol', 'orderedList', c => c.toggleOrderedList(), e => !inTable(e)),
+    toggle('Checklist', 'task', 'taskList', c => c.toggleTaskList(), e => !inTable(e)),
   ];
 
   // The table, and its controls while the caret is in one.
-  const tableBtn = button('Table', FORMAT_ICONS.table, run(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })));
+  const tableBtn = button('Table', drawn('table'), run(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })));
   const tableCtl = document.createElement('span');
   tableCtl.className = 'zv-table-controls';
   tableCtl.setAttribute('role', 'group');
@@ -207,8 +212,8 @@ export function visualToolbar(editor, { actions = {} } = {}) {
     tableBtn.hidden = inTable;
   });
 
-  const undo = button('Undo (Ctrl+Z)', FORMAT_ICONS.undo, run(c => c.undo()));
-  const redo = button('Redo (Ctrl+Shift+Z)', FORMAT_ICONS.redo, run(c => c.redo()));
+  const undo = button('Undo (Ctrl+Z)', ICONS.undo, run(c => c.undo()));
+  const redo = button('Redo (Ctrl+Shift+Z)', ICONS.redo, run(c => c.redo()));
   updates.push(() => {
     undo.disabled = !editor.can().undo();
     redo.disabled = !editor.can().redo();

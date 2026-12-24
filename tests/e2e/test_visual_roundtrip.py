@@ -172,7 +172,7 @@ CHECK = """orig => {
 def visual_rt_mount(page, wiki):
     """A page with the visual surface on a div of its own (window.visualRt)."""
     wiki.write("main/scratch", "# Scratch\n\nNothing here.\n")
-    page.goto("/page/main/scratch")
+    page.goto("/edit/main/scratch")   # where the formatting bar is, whose drawings the toolbar takes
     page.evaluate(MOUNT, EMBED_KINDS)
 
 

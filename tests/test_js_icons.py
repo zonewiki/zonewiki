@@ -44,8 +44,7 @@ def _in_node(tmp: Path, code: str) -> object:
 @functools.cache
 def _icons(tmp: Path) -> dict:
     """Every icon by its name, as it stands in a template beside a text that needs escaping."""
-    return _in_node(tmp, "const all = [...Object.entries(I.ICONS), ...Object.entries(I.FORMAT_ICONS).map(([k, v]) => ['format ' + k, v])];"
-                    "out = Object.fromEntries(all.map(([k, v]) =>"
+    return _in_node(tmp, "out = Object.fromEntries(Object.entries(I.ICONS).map(([k, v]) =>"
                     " [k, v instanceof H.Html ? String(H.html`<b title=\"${'<i>'}\">${v}${'<i>'}</b>`) : 'not html``']))")
 
 

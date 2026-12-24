@@ -49,7 +49,7 @@ PATCH_TEXTUAL = ("", "## ", "# ")
 def patch_open(page, wiki):
     """A page to run the cases in."""
     wiki.write("main/scratch", "# Scratch\n\nNothing here.\n")
-    page.goto("/page/main/scratch")
+    page.goto("/edit/main/scratch")   # where the formatting bar is, whose drawings the toolbar takes
 
 
 # ── Cases ─────────────────────────────────────────────────────────────────────

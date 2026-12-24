@@ -1305,7 +1305,7 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 
 ### The visual editor's toolbar
 
-`visualToolbar(editor, {host, actions})` in `js/visual/toolbar.js` makes one bar for the visual surface:
+`visualToolbar(editor, {actions})` in `js/visual/toolbar.js` makes one bar for the visual surface, its drawings the formatting bar's (on the page too, hidden; Undo and Redo, which that bar hasn't, are in `js/icons.js`):
 
 - **Style** (a menu: Text, Heading 1–3, Quote, Code), **Bold** (`Ctrl+B`), **Italic** (`Ctrl+I`), **Strikethrough**, **Link** (`Ctrl+K`);
 - **Bulleted list**, **Numbered list**, **Checklist**;
