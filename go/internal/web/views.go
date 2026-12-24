@@ -106,7 +106,7 @@ var partials = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS,
 var views = func() map[string]*template.Template {
 	views := map[string]*template.Template{}
 	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "folder.html", "notes.html",
-		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
+		"hidden.html", "nosuchpage.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
 		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "forgot.html", "assistant.html",
 		"password.html", "appearance.html", "email.html", "usage.html", "oauth.html", "help.html",
@@ -1030,9 +1030,19 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		data = &view{}
 	}
 	data.setShell(sh)
+	drawView(w, status, name, data, o.undrawn)
+}
+
+// drawView draws the view name of data in its layout and answers with it.
+// Where the template fails undrawn answers, a 500 where it is nil.
+func drawView(w http.ResponseWriter, status int, name string, data viewData, undrawn func()) {
 	var buf bytes.Buffer
 	if err := views[name].ExecuteTemplate(&buf, "layout", data); err != nil {
 		oplog.Logf("rendering %s: %v", name, err)
+		if undrawn != nil {
+			undrawn()
+			return
+		}
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -1061,9 +1071,13 @@ func (sv *Server) team(s *wiki.Settings, me string) bool {
 //
 // settings: the view is one of the settings pages, this tab of theirs
 // (settingsTabs).
+//
+// undrawn: answers in place of a 500 where the view can't be drawn
+// (drawView).
 type shell struct {
 	editing, noActions, wide, badgeInForm bool
 	settings                              string
+	undrawn                               func()
 }
 
 // settingsTab: one of the settings pages, a tab of the row they share.
@@ -1223,7 +1237,8 @@ func (sv *Server) hiddenPageView(w http.ResponseWriter, rq *shared.Req) {
 		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Hidden page", Href: ""}}, "", false, "", "")})
 }
 
-// hiddenView: a page not for sharing, in sharing mode (hidden.html).
+// hiddenView: a page not for sharing, in sharing mode (hidden.html), and
+// the answer for no page (nosuchpage.html): the crumb alone.
 type hiddenView struct {
 	view
 	BreadcrumbHTML template.HTML

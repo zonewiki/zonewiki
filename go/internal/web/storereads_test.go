@@ -216,7 +216,7 @@ func TestAFolderViewThatCantBeListedIsAnError(t *testing.T) {
 		if w.Code != c.code || strings.Contains(w.Body.String(), "shut") {
 			t.Errorf("%s, %s, sharing %v: %d %.200s; want %d", c.user, c.folder, c.sharing, w.Code, w.Body.String(), c.code)
 		}
-		if c.code == http.StatusNotFound && w.Body.String() != "404 page not found\n" {
+		if c.code == http.StatusNotFound && !strings.Contains(w.Body.String(), noSuchPageSaid) {
 			t.Errorf("%s, %s, sharing %v: %.200q; want the words for a folder that never was", c.user, c.folder, c.sharing, w.Body.String())
 		}
 	}

@@ -136,8 +136,10 @@ func formerAddressSame(t *testing.T, who string, do func(who, method, target str
 				return do(who, method, strings.ReplaceAll(path, "SLUG", slug))
 			}
 			w, never := ask(c.former), ask(c.never)
-			said := formerAddressAs(fmt.Sprint(w.Code, w.Header(), w.Body), c.former)
-			if said != formerAddressAs(fmt.Sprint(never.Code, never.Header(), never.Body), c.never) {
+			// Alike as they are (the sidebar of who asks may name a space as
+			// the address does), or but for the address repeated.
+			said, saidNever := fmt.Sprint(w.Code, w.Header(), w.Body), fmt.Sprint(never.Code, never.Header(), never.Body)
+			if said != saidNever && formerAddressAs(said, c.former) != formerAddressAs(saidNever, c.never) {
 				t.Errorf("%q, %s: %s answers %d %v %q,\n%s %d %v %q", who, door, c.former, w.Code, w.Header(), w.Body, c.never, never.Code, never.Header(), never.Body)
 			}
 			if !inSpace && who != "" && method != "POST" && w.Code < 400 && !strings.Contains(door, "/login") {

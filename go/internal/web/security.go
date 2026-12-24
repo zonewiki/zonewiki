@@ -148,6 +148,10 @@ func partOfPage(r *http.Request) bool {
 	return true
 }
 
+// byScript: a script's fetch asks, not someone opening a page, as far as
+// the browser says so (partOfPage: over plain http it doesn't).
+func byScript(r *http.Request) bool { return r.Header.Get("Sec-Fetch-Dest") == "empty" }
+
 // What a page may run and load. Pages render their raw HTML as written, and
 // pages are also written by AI clients (MCP), which may have read a prompt
 // injection: a <script>, an onerror= or a javascript: link in a page would

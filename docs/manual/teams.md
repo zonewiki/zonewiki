@@ -75,7 +75,7 @@ Not its tags, not its links, not its name.
 | `<name>/` | the people on the space's member list | two people and its title |
 | `main/` | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else two people and its title |
 
-To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
+To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says "There is no such page, or you can't see it.", the same as for a page that never was.
 A link to it shows as plain words.
 The line above a page's title says who reads and who writes it, after a lock or two people; click a space's to open its home.
 The lock always means only you: a space of yours that others could join shows two people even while you are its only member.

@@ -30,6 +30,14 @@ For a `:`, a device's name or a `~` outside the users' folder (`~alice/x`, as th
 A page of a space the asker sees whose folder can't be read is none of these: the page, its preview, its editor and its past are 500 with "A part of the wiki you see couldn't be read …", a save or another change 500 with "Nothing was changed …"; who doesn't see the space gets the 404 of no page.
 A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 
+### No such page
+
+The address of a page (its view, editor, history, a version, a diff), a folder or a space (`/groups/<space>`, `/private/…`) that isn't there, or that the asker may not see, is one 404 for both (`noSuchPage`).
+Opened in a browser it comes in the frame of any page: the asker's own sidebar, "There is no such page, or you can't see it." and a link home.
+The answer doesn't repeat the address, and the frame doesn't go by it: the sidebar opens no space for it, and a visitor's Sign in leads to `/login` alone, not back to it.
+A script's fetch (`Sec-Fetch-Dest: empty`), the API, a POST, and a frame that can't be drawn get the bare "404 page not found"; so do the settings, admin and help pages and any address of no route.
+Over plain `http://` a browser doesn't say that a script asks (`docs/spec/security.md`), so a script gets the frame there.
+
 ### Pages and the editor
 
 | Method | Path                  | Description                                     |

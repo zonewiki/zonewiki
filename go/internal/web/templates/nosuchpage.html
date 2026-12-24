@@ -1,0 +1,11 @@
+{{- /* The address of a page, a folder or a space that isn't there, or that
+    who asks may not see (noSuchPage): one answer for both, so nothing here
+    goes by the address, and no stop in the navigation trail. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "body"}}
+<header class="page-header"><h1>No such page</h1></header>
+<article class="page-content">
+<p>There is no such page, or you can't see it.</p>
+<p><a href="/">Go to the home page</a></p>
+</article>
+{{end}}

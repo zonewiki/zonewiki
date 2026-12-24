@@ -122,7 +122,7 @@ func (sv *Server) folderNotThere(w http.ResponseWriter, r *http.Request, rq *sha
 		serverError(w, r, err)
 		return
 	}
-	http.NotFound(w, r)
+	sv.noSuchPage(w, r)
 }
 
 // folderCrumbs: the crumbs of the folder dir ("" or "." the wiki's top)

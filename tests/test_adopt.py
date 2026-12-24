@@ -196,7 +196,9 @@ def test_adopt_then_serve(tmp_path):
         assert status == 200 and "Second draft of the page" in body, (status, body[:400])
         bob = adopt_sign_in(port, "bob")
         for path in ("/page/dev/page", "/history/dev/page"):
-            assert adopt_get(port, path, bob) == adopt_get(port, "/page/dev/nothere", bob) == (404, "404 page not found\n"), path
+            status, body = adopt_get(port, path, bob)
+            assert (status, body) == adopt_get(port, "/page/dev/nothere", bob) and status == 404, (path, status, body[:400])
+            assert "There is no such page, or you can't see it." in body, path
     finally:
         adopt_stop(proc)
 

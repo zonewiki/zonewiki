@@ -154,7 +154,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sv.wk.Store.Cfg.Caps.History {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	path := sv.wk.Access.PagePathKey(slug)
@@ -214,7 +214,7 @@ func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, rq *shared.R
 	case err != nil:
 		serverError(w, r, err)
 	case len(entries) == 0 && !pageExists:
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 	default:
 		return entries, true
 	}
@@ -228,7 +228,7 @@ func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, rq *shared.R
 func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.Req) (slug, sha, path string, entries []wiki.GitEntry, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	if !ok {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return "", "", "", nil, false
 	}
 	if sv.refuseUnsafeName(w, slug) {
@@ -237,7 +237,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 	switch {
 	case sv.refusePast(w, r, rq, slug):
 	case !sv.wk.Store.Cfg.Caps.History:
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 	default:
 		id, isVersion := sv.wk.Shared.PageVersion(slug, sha)
 		if path = sv.wk.Access.PagePathKey(slug); !isVersion || path == "" {
@@ -283,7 +283,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		found = gone
 	}
 	if !found {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	restoreSha := sha
@@ -325,7 +325,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	}
 	i := history.VersionIndex(entries, sha)
 	if i < 0 { // no version of the page's log (as revisionView)
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	diff, found := sv.wk.Pages.VersionDiff(r.Context(), path, entries, sha)
@@ -342,7 +342,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)
@@ -442,7 +442,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sv.wk.Store.Cfg.Caps.History {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	// The page's key (PagePathKey: its file on git, the path its name has
@@ -451,14 +451,14 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	path := sv.wk.Access.PagePathKey(slug)
 	if path == "" {
 		if !sv.refuseUnread(w, r, slug) {
-			http.NotFound(w, r)
+			sv.noSuchPage(w, r)
 		}
 		return
 	}
 	content, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
 	case pages.IsNoPage(err):
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	case err != nil:
 		partUnread(w, r, err, "")

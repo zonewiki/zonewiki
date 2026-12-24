@@ -1590,7 +1590,7 @@ Zonewiki logs each folder in `~/` of no user when it starts (`StrayPrivate`), an
 A user's private space without its file isn't among them: an admin is told no name of a private space.
 So is what lies in a folder `spaces/` at the top. `private/` and `groups/` there, the folders a user's and a group's pages were kept in before `spaces/`, are the main space's (in format 4 `main/private/` and `main/groups/`) (History from before spaces/, below).
 
-**Opening another user's page** (view, editor, history, a version, a diff, the search preview) is a plain 404, the same as for a page that doesn't exist, for every slug in their folder (`refusePage`), so it doesn't tell what exists there.
+**Opening another user's page** (view, editor, history, a version, a diff, the search preview) is a 404, the same as for a page that doesn't exist, for every slug in their folder (`refusePage`; No such page in `docs/spec/routes.md`), so it doesn't tell what exists there.
 Sharing mode's "Hidden page" stays for pages `noshare` hides.
 
 **Changing another user's page** is refused the same way, 404 (`CanWrite`; `refuseWrite` in the routes): save and auto-save, new page, rename, delete, restore a version, toggle a checkbox; committing one of their files is a 400 "File is not uncommitted", as for a file with nothing to commit (`visibleUncommitted`).

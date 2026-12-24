@@ -6,9 +6,30 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 )
+
+// noSuchPage answers the address of a page, a folder or a space that isn't
+// there, or that who asks may not see: 404, one answer for both. Opened in
+// a browser it comes in the frame of any page, which is made of who asks
+// alone: a request of its own at the wiki's top, so that nothing in it
+// (the sidebar's open place, the way to sign in) goes by the address, nor
+// by what was read before the refusal. Bare for a change, for the API and
+// for a script's fetch (byScript), whose caller reads the text, and where
+// the frame can't be drawn.
+func (sv *Server) noSuchPage(w http.ResponseWriter, r *http.Request) {
+	bare := func() { http.NotFound(w, r) }
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.HasPrefix(r.URL.Path, "/api/") || byScript(r) {
+		bare()
+		return
+	}
+	rq := sv.newReq(r)
+	rq.Asked.Path, rq.Asked.SignIn = "/", "/login"
+	sv.page(w, rq, http.StatusNotFound, "nosuchpage.html", "No such page", shell{undrawn: bare}, &hiddenView{
+		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "No such page", Href: ""}}, "", false, "", "")})
+}
 
 // refuseFound: refusePage for the doors that read a page's history (its
 // versions, a version, a diff, what is uncommitted in it): also 404 for a
@@ -31,7 +52,7 @@ func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.
 func (sv *Server) refuseShown(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string, sees func() bool) bool {
 	switch seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing, slug, sees); {
 	case !seen:
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 	case hidden:
 		sv.hiddenPageView(w, rq)
 	default:
@@ -52,7 +73,7 @@ func (sv *Server) refuseNamed(w http.ResponseWriter, r *http.Request, slug strin
 	case access.NameKept:
 		return false
 	case access.NameUnseen:
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 	case access.NameUnjudged:
 		sv.nameUnread(w, r, slug)
 	default:
@@ -100,7 +121,7 @@ func (sv *Server) refuseWrite(w http.ResponseWriter, r *http.Request, slug strin
 		http.Error(w, sv.wk.Access.ReadOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
 		return true
 	case !sv.wk.Access.CanWrite(userOf(r), slug):
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return true
 	}
 	return false

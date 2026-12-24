@@ -32,7 +32,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if home == "" || !sv.wk.Access.Writes(sv.wk.Access.PlaceOf(home), user) {
-		http.NotFound(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
+		sv.noSuchPage(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
 		return
 	}
 	// A home that can't be looked at is neither there nor made anew; one a
@@ -50,7 +50,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		slug, err = sv.wk.Pages.EnsurePrivateHome(ph, user, space)
 	})
 	if slug == "" && err == nil {
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	if pe, ok := refusal.RefusalOf(err); ok { // a file in the way, told only to its owner
@@ -79,7 +79,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/spaces?done=made&space="+url.QueryEscape(group), http.StatusSeeOther)
 			return
 		}
-		http.NotFound(w, r)
+		sv.noSuchPage(w, r)
 		return
 	}
 	there, err := sv.wk.Pages.PageThere(sv.newReq(r), slug)
@@ -89,7 +89,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if !there {
 		if !sv.wk.Access.CanWrite(user, slug) {
-			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
+			sv.noSuchPage(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
 		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -97,7 +97,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		})
 		if pe, refused := refusal.RefusalOf(err); refused {
 			if pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly {
-				http.NotFound(w, r) // its write taken away since the check above
+				sv.noSuchPage(w, r) // its write taken away since the check above
 			} else {
 				http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // a full wiki, as /private says it
 			}
