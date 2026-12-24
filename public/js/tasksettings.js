@@ -428,9 +428,11 @@ export function initTaskSettings(app) {
         const lost = out.unassigned
           ? `; ${out.unassigned === 1 ? '1 was' : `${out.unassigned} were`} assigned to people who can't be given tasks here` : '';
         app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}.`, async () => {
-          const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids });
-          if (gone.ok) reload(); else showNotice(await whyNot(gone, 'The import couldn\u2019t be undone.'));
-          return gone.ok;
+          const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids }).catch(() => null);
+          if (gone?.ok) { reload(); return true; }
+          showNotice(gone ? await whyNot(gone, 'The import couldn\u2019t be undone.')
+            : 'The import couldn\u2019t be undone: no answer from Zonewiki');
+          return false;
         });
         return;
       }

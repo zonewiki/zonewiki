@@ -6,7 +6,7 @@ import { sendWrite } from './pagewrite.js';
 import { copyText, openMenu, sendJson } from './util.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml } from './html.js';
-import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, signedOut, subtaskCounts, todayStr } from './taskutil.js';
+import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
 
 export function initTaskMenu(app) {
 const { st } = app;
@@ -215,22 +215,20 @@ function taskHref(task) {
   return `/tasks?${params}`;
 }
 
-/** @param {{order: string[], moves: object[]}} body @param {() => void} putBack */
-async function postReorder(body, putBack) {
+/** @param {{order: string[], moves: object[]}} body */
+async function postReorder(body) {
   // The moves, which the server places in the order it has now: a list's
   // order is everyone's, and My tasks' the user's own on every device, so a
   // view that is stale here never puts its old order back. My tasks' is
-  // kept as theirs (mine): no task is written. The new order shows at once;
-  // one not saved goes back to the one before (putBack), then to the
-  // server's, where that can be read (signed out it can't).
+  // kept as theirs (mine): no task is written. Whether it was saved; where
+  // not, the reason has been said.
   if (app.ownsOrder) app.setOwnOrder(body.order || []);
   body = { moves: body.moves || [], ...(app.ownsOrder ? { mine: true } : {}) };
   const res = await sendJson('/api/tasks/reorder', body).catch(() => null);
-  if (!res) showNotice('Order not saved: no answer from Zonewiki');
-  else if (!res.ok) await noticeFromResponse(res, 'Order not saved');
-  else if (!signedOut(res)) { app.refreshOtherInstances(app.instanceId); return; }
-  putBack();
-  await app.refresh().catch(() => {});
+  if (res?.ok) { app.refreshOtherInstances(app.instanceId); return true; }
+  if (res) await noticeFromResponse(res, 'Order not saved');
+  else showNotice('Order not saved: no answer from Zonewiki');
+  return false;
 }
 
 // A start date after the task's deadline: the task would start after it is

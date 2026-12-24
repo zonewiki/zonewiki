@@ -190,11 +190,20 @@ func TestWhosePageMayWrite(t *testing.T) {
 	}
 }
 
-// Of a visitor's page the words claim no one signed in: with no session (the
-// wiki closed since) no one has.
-func TestAVisitorsPageIsRefusedInWordsTrueWithoutASession(t *testing.T) {
-	if why := otherPageRefused(""); strings.Contains(why, "has signed in") || !strings.Contains(why, "Reload the page") {
-		t.Error(why)
+// The same words come with the 403 and the 401, so they claim neither that
+// someone is signed in now nor that no one is; of a page that names no one,
+// nor how it was opened.
+func TestTheRefusalsWordsAreTrueWhoeverIsSignedIn(t *testing.T) {
+	for _, named := range []string{"alice", "", "<b>"} {
+		why := otherPageRefused(named)
+		for _, claim := range []string{"signed in now", "has signed in", "someone", "without signing in"} {
+			if strings.Contains(why, claim) {
+				t.Errorf("for %q: %q in %s", named, claim, why)
+			}
+		}
+		if !strings.Contains(strings.ToLower(why), "reload the page to go on") {
+			t.Errorf("for %q: %s", named, why)
+		}
 	}
 }
 

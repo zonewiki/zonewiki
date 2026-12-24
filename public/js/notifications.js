@@ -27,10 +27,8 @@ if (page) {
       const res = await sendWrite(form.action, { body, signal: AbortSignal.timeout(20000) });
       const why = res.ok ? '' : await whyNot(res.clone(), '');
       const text = await res.text();   // left unread, the page that comes back keeps its connection
-      const at = new URL(res.url);
-      if (at.pathname === '/login') return 'You are signed out. Sign in in another tab, then try again here.';
       if (why) return why;
-      if (!res.ok || at.searchParams.get('done') !== 'saved') {
+      if (!res.ok || new URL(res.url).searchParams.get('done') !== 'saved') {
         // Why, where the page that came back says it; its last error, after the address it may ask for.
         const errors = new DOMParser().parseFromString(text, 'text/html').querySelectorAll('.email-page > .users-error');
         return [...errors].at(-1)?.textContent ?? `Zonewiki refused it (${res.status}).`;

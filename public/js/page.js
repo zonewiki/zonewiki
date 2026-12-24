@@ -164,34 +164,45 @@ document.addEventListener('change', e => {
     // the preview that follows it.
     if (!tickPreviewBox(idx)) e.target.checked = !e.target.checked;
   } else {
-    // Page view: persist the toggle, with an undo toast — a mis-tap on a
-    // phone otherwise edits the file silently. Undo is a second toggle.
-    const cb = e.target;
-    const post = () => toggleCheckboxOnServer(idx).then(failed => {
-      if (!failed) return;
-      cb.checked = !cb.checked;
-      if (failed === 'changed') {
-        showToast('The page changed: reload to tick this', () => window.location.reload(), 'Reload');
-      } else {
-        showToast(failed);
-      }
-    });
-    post();
-    const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
-    const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
-    showToast(`${cb.checked ? 'Checked' : 'Unchecked'} “${label}”`, () => {
-      cb.checked = !cb.checked;
-      post();
-    });
+    tickOnPage(e.target, idx);
   }
 });
+
+// Page view: persist the toggle of cb, the page's checkbox idx, and once it is
+// saved offer to undo it — a mis-tap on a phone otherwise edits the file
+// silently. Undo is a second toggle, so there is none for a tick that isn't
+// saved, nor for one the box was changed again after. One refused puts the box
+// back and is offered again; not where it may have been done all the same (no
+// answer, an error of the server's): a third toggle might take it back.
+async function tickOnPage(cb, idx) {
+  const on = cb.checked;
+  const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
+  const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
+  // Whether it was saved; else the box is back, and the reason said.
+  const save = async again => {
+    const { failed, sure } = await toggleCheckboxOnServer(idx);
+    if (!failed) return true;
+    cb.checked = !cb.checked;
+    if (failed === 'changed') showToast('The page changed: reload to tick this', () => window.location.reload(), 'Reload');
+    else showToast(failed, sure && cb.checked === on ? again : undefined);
+    return false;
+  };
+  const undo = () => {
+    if (cb.checked !== on) return;
+    cb.checked = !on;
+    save(undo);
+  };
+  if (await save() && cb.checked === on) showToast(`${on ? 'Checked' : 'Unchecked'} “${label}”`, undo);
+}
 
 // Toggles are chained, so an undo can never overtake the toggle it reverts
 // (the server flips whatever state the file has when the request arrives).
 // Each sends its line's key, as this view has it: on a page changed
 // since, the server finds the item by its line ('changed': not there once;
 // a 409 for another reason says its own, as reloading wouldn't help).
-// Answers why it wasn't saved, '' where it was.
+// Answers why it wasn't saved (failed, '' where it was), and whether that is
+// sure: refused, not without an answer or by an error of the server's.
+/** @type {Promise<{failed: string, sure: boolean}|void>} */
 let checkboxQueue = Promise.resolve();
 function toggleCheckboxOnServer(idx) {
   const slug = window.location.pathname.replace(/^\/page\//, '');
@@ -202,10 +213,11 @@ function toggleCheckboxOnServer(idx) {
   checkboxQueue = checkboxQueue
     .then(() => sendWrite(`/api/toggle-checkbox/${slug}`, { body: data }))
     .then(async r => {
-      if (r.status === 409 && (await r.clone().json().catch(() => null))?.error === 'page_changed') return 'changed';
-      return r.ok ? '' : whyNot(r, 'Could not save the checkbox');
+      const changed = r.status === 409 && (await r.clone().json().catch(() => null))?.error === 'page_changed';
+      const failed = r.ok ? '' : changed ? 'changed' : await whyNot(r, 'Could not save the checkbox');
+      return { failed, sure: r.status < 500 };
     })
-    .catch(() => 'Could not save the checkbox');
+    .catch(() => ({ failed: 'Could not save the checkbox', sure: false }));
   return checkboxQueue;
 }
 

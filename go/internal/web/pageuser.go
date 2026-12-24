@@ -44,18 +44,20 @@ func pageIsOf(named, user string) bool {
 }
 
 // otherPageRefused: why a write from a page opened for named ("" a
-// visitor's) wasn't done, in words that fit any page. A visitor's is refused
-// as someone has signed in since, or as the wiki is no longer public: the
-// words are true of both. It never says who is signed in now, and repeats named only where it is a user's name: the
-// header is the request's to make up.
+// visitor's) wasn't done, in words that fit any page and are true with the 403
+// and the 401 alike: someone else may be signed in now, or no one. A page that
+// names no one is refused as someone has signed in since, or as the wiki is no
+// longer public. They never say who is signed in now, nor whether anyone is, and
+// repeat named only where it is a user's name: the header is the request's to
+// make up.
 func otherPageRefused(named string) string {
 	if named == "" {
-		return "Not saved: this page was opened without signing in, and nothing can be saved from it any more. Reload the page to go on."
+		return "Not saved: nothing can be saved from this page as it was opened. Reload the page to go on."
 	}
 	as, again := "", ""
 	if place.UserNameRE.MatchString(named) {
 		as, again = " as "+named, " as "+named+" again"
 	}
 	return "Not saved: you’re no longer signed in" + as + " in this browser. Sign in" + again +
-		", or reload the page to go on as whoever is signed in now."
+		", or reload the page to go on."
 }

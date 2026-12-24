@@ -222,9 +222,11 @@ What is then done in the old tab is not done as the new user: every write a page
 | A signed-in user, or a public wiki's visitor | 403 | goes on |
 | No one (a closed wiki, the session over) | 401, whoever it names | without the header: sent to `/login` |
 
-- The refusal is plain text that fits any page: "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice again, or reload the page to go on as whoever is signed in now.", or, of a visitor's page, "Not saved: this page was opened without signing in, and nothing can be saved from it any more. Reload the page to go on." It never says who is signed in now, and repeats the name sent only where it is one a user can have.
+- The refusal is plain text that fits any page: "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice again, or reload the page to go on.", or, of a page that names no one, "Not saved: nothing can be saved from this page as it was opened. Reload the page to go on." The words are the same with the 403 and the 401, never say who is signed in now or whether anyone is, and repeat the name sent only where it is one a user can have.
 - The page shows it where it shows any refusal (`whyNot`), puts back what it had drawn as done, and keeps what was typed.
 - 401 and not the sign-in page: a script would follow the redirect and read its 200 as "saved".
+- A write can still be sent to `/login`: a visitor's that the wiki doesn't take from visitors (`visitorGate`), or any by a proxy with a sign-in there.
+  `sendWrite` answers a 401 of its own then, "Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page.", so no script reads that page as "saved".
 - A save of the editor's text names its user in its form instead (`editor_user`, below), as a copy posted again names its own user, not the page's.
 - A write without the header goes on: a form the browser posts itself (nothing in it says whom the page was opened for), a script from before a deploy, a program with a session. An assistant's token is asked nothing: it comes from no page.
 - Reads name no one: an old tab that asks for its tasks again gets those of who is signed in now.

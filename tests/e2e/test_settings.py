@@ -264,6 +264,8 @@ def break_the_boxes(page, how):
             route.fallback()
         elif how == "no connection":
             route.abort()
+        elif how == "a proxy's sign-in":
+            route.fulfill(status=302, headers={"Location": "/login"})
         elif how == "another page":
             route.fulfill(status=200, body="Welcome to the hotel's network")
         else:
@@ -392,7 +394,7 @@ def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
     assert len(asked) == 1
 
 
-@pytest.mark.parametrize("how", ["no connection", "refused", "signed out", "another page"])
+@pytest.mark.parametrize("how", ["no connection", "refused", "signed out", "a proxy's sign-in", "another page"])
 def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
     """Save says so and keeps what is entered; so does saving the address,
     which then changes nothing."""
@@ -404,7 +406,7 @@ def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
     break_the_boxes(page, how)
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator('.notify-form [role="alert"]')).to_contain_text(
-        "Not saved: you’re no longer signed in as" if how == "signed out" else "Not saved.")
+        {"signed out": "Not saved: you’re no longer signed in as", "a proxy's sign-in": "Not saved: this needs signing in."}.get(how, "Not saved."))
     expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Save and send the link").click()
     expect(page.locator('form[action="/email"] [role="alert"]')).to_contain_text("Nothing was changed or sent")

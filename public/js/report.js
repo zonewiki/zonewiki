@@ -126,7 +126,7 @@ function wireReport() {
     window.addEventListener('beforeunload', askToLeave);
     try {
       const resp = await sendWrite('/api/report', { body });
-      // A session that ended answers with the login page: that is not sent.
+      // Sent on elsewhere than /login (a refusal: sendWrite), as by a proxy to its own sign-in: that is not sent.
       if (resp.redirected) say('You are signed out: the report wasn’t sent. Sign in in another tab, then send it again.');
       else if (!resp.ok) say((await resp.text()).trim() || 'The report wasn’t sent. Try again later.');
       else {

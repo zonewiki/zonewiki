@@ -94,7 +94,7 @@ def test_a_write_names_the_pages_user_as_it_is_made(tmp_path):
     names, kept = page_user_run(tmp_path, """
         const { sendWrite, pageUserHeader } = await js('pagewrite.js');
         const calls = [];
-        globalThis.fetch = async (path, opts) => { calls.push([path, opts]); };
+        globalThis.fetch = async (path, opts) => { calls.push([path, opts]); return new Response(); };
         const signal = AbortSignal.timeout(1000);
         await sendWrite('/api/notes', { body: 'x' });
         delete document.body.dataset.user;   // a visitor's page: said too, as no one
@@ -125,6 +125,29 @@ def test_why_a_write_was_refused_in_the_servers_words(tmp_path, status, kind, bo
     assert page_user_run(tmp_path, f"""
         const {{ whyNot }} = await js('pagewrite.js');
         out = await whyNot(new Response({json.dumps(body)}, {{ status: {status}, headers: {{ 'Content-Type': {json.dumps(kind)} }} }}), 'Not done');""") == said
+
+
+SIGN_IN = "Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page."
+
+
+# A write sent on to a sign-in page (a visitor's the wiki doesn't take, a proxy's):
+# the page it ends at is no answer to it, however well it was served.
+@pytest.mark.parametrize("url, redirected, status, said", [
+    ("http://localhost/login?next=%2F", True, 401, SIGN_IN),
+    ("http://localhost/login", True, 401, SIGN_IN),
+    ("http://localhost/notifications?done=saved", True, 200, "the page"),
+    ("http://localhost/page/main/login", True, 200, "the page"),
+    ("http://localhost/api/notes", False, 200, "the page"),
+    ("", False, 200, "the page")])
+def test_a_write_sent_to_a_sign_in_page_is_refused(tmp_path, url, redirected, status, said):
+    out = page_user_run(tmp_path, f"""
+        const {{ sendWrite, whyNot }} = await js('pagewrite.js');
+        const page = new Response('the page', {{ headers: {{ 'Content-Type': 'text/plain' }} }});
+        Object.defineProperties(page, {{ url: {{ value: {json.dumps(url)} }}, redirected: {{ value: {json.dumps(redirected)} }} }});
+        globalThis.fetch = async () => page;
+        const res = await sendWrite('/api/notes');
+        out = [res.status, res.ok, await whyNot(res, 'Not done'), page.bodyUsed];""")
+    assert out == [status, status == 200, said, True]
 
 
 def test_tasks_not_completed_are_said_and_offer_no_undo(tmp_path):
@@ -179,6 +202,53 @@ def test_an_order_not_saved_goes_back_where_nothing_can_be_read(tmp_path, own, a
     assert moved == [["a", 2], ["b", 3], ["c", 1], ["new", 0]]
     assert after == ([["a", 0], ["b", 1], ["c", 2], ["new", None]] if words else moved)
     assert owned[-1:] == ([] if not own else ["a,b,c" if words else "new,c,a,b"])
+
+
+# Several moves on their way, one refused: the tasks are read again once, when
+# the last is answered, so one that was saved is shown where it is. A move made
+# while they are read is read after its own answer.
+@pytest.mark.parametrize("moves", ["refused, saved", "saved, refused", "refused, one saved while the tasks are read"])
+def test_a_saved_move_beside_a_refused_one_is_shown(tmp_path, moves):
+    said, order, reads, server = page_user_run(tmp_path, TASK_DATA + f"""
+        const {{ initTaskOrder }} = await js('taskorder.js');
+        const {{ default: TasksCore }} = await import('./public/tasks-core.js');
+        const at = pairs => pairs.map(([id, sort_order]) => ({{ id, title: id, sort_order }}));
+        const order = () => app.st.tasks.map(t => [t.id, t.sort_order]).sort();
+        Object.assign(app, initTaskOrder(app), {{ openOrder: TasksCore.byOpenOrder }});
+        app.st.tasks = at([['a', 0], ['b', 1], ['c', 2]]);
+        tasks = at([['a', 0], ['b', 1], ['c', 2]]);
+        app.st.selectedIds.add('c');
+        // Each move's answer, and each read's, comes when it is let go.
+        const plain = globalThis.fetch, answers = [], reads = [];
+        globalThis.fetch = (path, opts = {{}}) => new Promise(done => {{
+          if (opts.method) answers.push(saved => {{
+            reply = saved ? () => new Response(null, {{ status: 204 }}) : refuse;
+            if (saved) tasks = at([['a', 1], ['b', 2], ['c', 0]]);
+            done(plain(path, opts));
+          }});
+          else if (path === '/api/tasks') {{ const then = Response.json(tasks); reads.push(() => done(then)); }}
+          else done(new Response('', {{ status: 404 }}));   // the people, the closed ones' count
+        }});
+        const readNow = async () => {{ reads.at(-1)?.(); await settle(); }};
+        const moves = {json.dumps(moves)};
+        app.orderKeyMove('up', ['a', 'b', 'c']);
+        if (moves.endsWith('read')) {{
+          answers[0](false); await settle();
+          app.orderKeyMove('up', ['a', 'b', 'c']);
+          await readNow();
+          answers[1](true); await settle();
+        }} else {{
+          app.orderKeyMove('up', ['a', 'c', 'b']);
+          answers[0](moves.startsWith('saved')); await settle();
+          const early = reads.length;
+          answers[1](moves.endsWith('saved')); await settle();
+          if (early) throw new Error('read before the last answer');
+        }}
+        await readNow();
+        out = [said, order(), reads.length, tasks.map(t => [t.id, t.sort_order])];""", TASK_STUBS)
+    assert said == [WHY]
+    assert order == server == [["a", 1], ["b", 2], ["c", 0]]
+    assert reads == (2 if moves.endswith("read") else 1)
 
 
 # What offers an Undo as one write of a task has gone through.
@@ -261,6 +331,32 @@ def test_a_batch_without_an_answer_says_so(tmp_path):
         reply = unanswered;
         out = [await app.setImportance(['a', 'b'], 'high'), said];""", TASK_STUBS) == [
             False, ["Not saved: no answer from Zonewiki"]]
+
+
+def test_an_import_not_undone_says_why_and_can_be_undone_again(tmp_path):
+    refused, lost, well = page_user_run(tmp_path, TASK_APP + """
+        const { initTaskSettings } = await js('tasksettings.js');
+        app.appEl.dataset.writes = '1';
+        globalThis.FormData = class {};
+        document.getElementById = id => els[id] ??= Object.assign(element(), { value: '', showModal() {}, focus() {}, setAttribute() {} });
+        document.getElementById('task-settings-form');
+        const get = document.getElementById;
+        document.getElementById = id => id.startsWith('task-settings') ? null : get(id);
+        initTaskSettings(app);
+        reply = () => Response.json({ added: 2, ids: ['x', 'y'], skipped: 0 });
+        els['task-import-form'].on.submit({ preventDefault() {} });
+        await settle();
+        const undo = async answer => {
+          said.length = 0;
+          reply = answer;
+          app.triggerUndo();
+          await settle();
+          return [said.splice(0), !!app.st.pendingUndo];
+        };
+        out = [await undo(refuse), await undo(unanswered), await undo(() => new Response(null, { status: 204 }))];""", TASK_STUBS)
+    assert refused == [[WHY, "Imported 2 tasks.", "Undo"], True]
+    assert lost == [["The import couldn’t be undone: no answer from Zonewiki", "Imported 2 tasks.", "Undo"], True]
+    assert well == [[], False]
 
 
 def test_a_list_not_made_says_why_and_keeps_its_name(tmp_path):

@@ -75,10 +75,10 @@ export async function askedWrite(send, ask) {
   return res;
 }
 
-// The request was sent on to a sign-in page, which the browser follows (an OK
-// page, not the answer asked for): a read by Zonewiki, the session over; a
-// write, which Zonewiki refuses (js/pagewrite.js), by a proxy. Said so, and
-// true; the page is read to its end, so the request ends too.
+// The read was sent on to the sign-in page, the session over, and the browser
+// followed (an OK page, not the answer asked for). Said so, and true; the
+// page is read to its end, so the request ends too. (A write's answer is a
+// 401 then: sendWrite in js/pagewrite.js.)
 export function signedOut(res) {
   if (new URL(res.url, location.href).pathname !== '/login') return false;
   res.text().catch(() => {});

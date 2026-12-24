@@ -423,7 +423,6 @@ async function createTask(data) {
     showNotice(NO_ANSWER);
     return null;
   }
-  if (signedOut(res)) return null;
   const made = !res.ok && unanswered.has(data.id) ? await madeMeanwhile(data.id) : null;
   if (made) {
     res.text().catch(() => {});
@@ -514,7 +513,6 @@ async function writeTask(id, data, { quiet = false } = {}) {
     res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (!res) return { task: null, why: 'no' };
-  if (signedOut(res)) return { task: null, why: 'refused' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
   if (res.ok && updated?.id !== id) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
@@ -760,7 +758,6 @@ async function completeTasks(ids, completed, wontDo = false) {
   try {
     res = await sendJson('/api/tasks/batch-complete', wontDo ? { ids, completed, wont_do: true } : { ids, completed });
   } catch (_) { showNotice(NO_ANSWER); return false; }
-  if (signedOut(res)) return false;
   if (!res.ok) { await noticeFromResponse(res, `Could not ${completed ? 'complete' : 'reopen'} the tasks`); return false; }
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();

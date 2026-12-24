@@ -652,6 +652,7 @@ A task without a place (`sort_order` null: a file edited by hand, an import, an 
 
 A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`PlaceTasks`, `placeBetween` in `go/internal/tasks/tasks.go`; `sort_order` is a number, not a count), writing no other task.
 So a list that is stale in someone's browser doesn't put its old order back over what a colleague ranked meanwhile; neighbours that are no longer in that order leave `after` to say where, and a neighbour of another space counts as none.
+The new order shows at once; a move not saved says why, and the list goes back to the order before the first move still on its way, then, once the last of them is answered, to the server's, since another of them may have been saved (`moveAnswered`).
 My tasks' order, which is one user's own, is changed by moves too, so that a phone doesn't put its old order back over what was ranked at the desk (My tasks' own order).
 
 **A move is the only way an order changes.**
@@ -1245,7 +1246,7 @@ A new task's create comes back the same way when it is refused or gets no answer
 
 Rejected writes show the server's error as a toast (`showNotice`).
 A task's write that gets no answer (the network gone, the server down), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused (`createTask`, `updateTask` in `js/taskdata.js`).
-One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one a proxy sends to a sign-in page (`signedOut`: "You are signed out. Sign in in another tab, then try again here."): the dialog comes back with what was typed, and Save after signing in writes it.
+One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one sent to the sign-in page ("Not saved: this needs signing in. …"): the dialog comes back with what was typed, and Save after signing in writes it.
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,

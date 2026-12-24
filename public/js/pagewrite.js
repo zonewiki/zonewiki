@@ -14,10 +14,18 @@ export const pageUser = () => document.body.dataset.user || '';
 /** @returns {Record<string, string>} */
 export const pageUserHeader = () => ({ 'Zone-Page-User': pageUser() });
 
-// A write (a POST, or the method said), with fetch's options and answer.
+// A write (a POST, or the method said), with fetch's options and answer. One
+// sent on to a sign-in page (a visitor's that needs a user, or a proxy's
+// doing) wasn't done, and that page's 200 would read as "saved": the answer
+// is then a 401 that says so, true whoever the page was opened for.
 /** @param {string} path @param {RequestInit & {headers?: Record<string, string>}} [opts] */
-export const sendWrite = (path, { method = 'POST', headers = {}, ...opts } = {}) =>
-  fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
+export async function sendWrite(path, { method = 'POST', headers = {}, ...opts } = {}) {
+  const res = await fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
+  if (!res.redirected || new URL(res.url).pathname !== '/login') return res;
+  res.text().catch(() => {});   // left unread, it would hold its connection
+  return new Response('Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page.',
+    { status: 401, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
 
 // Why a write was refused, in the server's words ({"error": …}, or a short
 // plain text), else fallback: a page of HTML says nothing here, nor does an

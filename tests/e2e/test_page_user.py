@@ -5,7 +5,7 @@ there is refused and says why, what she typed stays, and nothing is bob's."""
 from datetime import date
 
 import pytest
-from conftest import box_of, make_list, settle
+from conftest import box_of, make_list, settle, wait_until
 from editor_driver import page_editor, task_comment
 from playwright.sync_api import expect
 
@@ -73,6 +73,107 @@ def test_a_tab_left_open_writes_nothing_as_who_signed_in_since(alices, wiki):
 def refuse(page, path):
     """Every request for path is answered as the write of another user's page is."""
     page.route(path, lambda r: r.fulfill(status=403, content_type="text/plain; charset=utf-8", body=WHY + "\n"))
+
+
+@pytest.mark.parametrize("opened", ["view", "edit"])
+def test_a_visitors_tick_the_wiki_doesnt_take_isnt_shown_as_saved(alices, wiki, monkeypatch, opened):
+    """Such a write is sent to /login, whose page is no "saved". By a key on a
+    wiki visitors only read, by the mouse on a page opened as they still edited it."""
+    page = alices
+    page.request.post("/logout")
+    wiki.write("main/shopping", "# Shopping\n\n- [ ] Milk\n")
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": opened})
+    page.goto("/page/main/shopping")
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+    box = page.locator("article .task-list-item-checkbox")
+    if opened == "edit":
+        box.click()
+    else:
+        box.focus()
+        page.keyboard.press("Space")
+    expect(page.locator(".raw-toast")).to_have_text(["Not saved: this needs signing in. Sign in in another tab, then try again here, or reload the page."])
+    expect(box).not_to_be_checked()
+    assert wiki.read("main/shopping") == "# Shopping\n\n- [ ] Milk\n"
+
+
+def test_a_page_ticks_undo_is_offered_once_it_is_saved(page, wiki):
+    wiki.write("main/shopping", "# Shopping\n\n- [ ] Milk\n- [ ] Tea\n")
+    page.goto("/page/main/shopping")
+    milk, tea = (page.locator("article .task-list-item-checkbox").nth(i) for i in (0, 1))
+    toggle, toasts = "**/api/toggle-checkbox/**", page.locator(".raw-toast")
+    held = []
+    page.route(toggle, lambda r: held.append(r))
+
+    def answered(status=None):
+        """The one toggle on its way is answered: refused, or by the wiki."""
+        wait_until(page, lambda: held, settled=False)
+        route = held.pop()
+        if status:
+            route.fulfill(status=status, body="busy", content_type="text/plain")
+        else:
+            route.continue_()
+
+    # Refused: the box changed at once, goes back, and there never was an Undo.
+    milk.click()
+    expect(milk).to_be_checked()
+    wait_until(page, lambda: held, settled=False)
+    expect(toasts).to_have_count(0)
+    answered(503)
+    expect(toasts).to_have_text(["Could not save the checkbox"])
+    expect(milk).not_to_be_checked()
+
+    # Two boxes in a row, the first refused: the second is saved, and alone undone.
+    milk.click()
+    tea.click()
+    answered(403)
+    expect(milk).not_to_be_checked()
+    expect(tea).to_be_checked()
+    answered()
+    undo = undo_toast(page, "Checked “Tea”")
+    expect(undo).to_be_visible()
+    assert "- [ ] Milk" in wiki.read("main/shopping") and "- [x] Tea" in wiki.read("main/shopping")
+
+    # One box twice: "Checked" is no longer true as it is answered, so only the last is undone.
+    milk.click()
+    milk.click()
+    answered()
+    wait_until(page, lambda: held, settled=False)   # the second is sent once the first is answered
+    expect(undo_toast(page, "Checked “Milk”")).to_have_count(0)
+    expect(milk).not_to_be_checked()
+    answered()
+    undo_toast(page, "Unchecked “Milk”").get_by_role("button").click()
+    expect(milk).to_be_checked()
+    answered()
+    wait_until(page, lambda: "- [x] Milk" in wiki.read("main/shopping"))
+    expect(milk).to_be_checked()
+
+
+def test_a_page_ticks_refused_undo_goes_back_and_can_be_tried_again(page, wiki):
+    wiki.write("main/shopping", "# Shopping\n\n- [ ] Milk\n")
+    page.goto("/page/main/shopping")
+    box, toggle = page.locator("article .task-list-item-checkbox"), "**/api/toggle-checkbox/**"
+    box.click()
+    undo_toast(page, "Checked “Milk”").wait_for()
+    refuse(page, toggle)
+    undo_toast(page, "Checked “Milk”").get_by_role("button").click()
+    again = undo_toast(page, WHY)
+    expect(again).to_be_visible()
+    expect(box).to_be_checked()
+    assert "- [x] Milk" in wiki.read("main/shopping")
+    page.unroute(toggle)
+    with page.expect_response(toggle):
+        again.get_by_role("button").click()
+    expect(box).not_to_be_checked()
+    wait_until(page, lambda: "- [ ] Milk" in wiki.read("main/shopping"))
+
+    # Without an answer it may have been done, and a second toggle would undo that: not again.
+    box.click()
+    undo_toast(page, "Checked “Milk”").wait_for()
+    page.route(toggle, lambda r: r.abort())
+    undo_toast(page, "Checked “Milk”").get_by_role("button").click()
+    expect(page.locator(".raw-toast")).to_have_text(["Could not save the checkbox"])
+    expect(page.get_by_role("button", name="Undo")).to_have_count(0)
+    expect(box).to_be_checked()
 
 
 def test_a_refused_order_of_the_pins_goes_back_and_says_why(page, wiki):

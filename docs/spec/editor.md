@@ -384,7 +384,9 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 `- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/internal/render/markdown.go`, rendered without `disabled`).
 
-- Clicking a checkbox in page view toggles the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo"; undo is a second toggle).
+- Clicking a checkbox in page view toggles the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo"; undo is a second toggle) once it is saved.
+  The box changes at once; a toggle refused or not answered puts it back and says why.
+  An undo that is refused is offered again, not one without a sure answer (none, or an error of the server's): a second toggle might take back the first (`tickOnPage` in `js/page.js`).
 - Ticking also records when and by whom: it appends `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->` (or adds ` d:… by:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
   the name is the signed-in user's, and a tick no one is named for writes no `by:`.
   The page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`);

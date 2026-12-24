@@ -42,9 +42,12 @@ function shownIds() {
 // (TasksCore.orderMoves), so it places them in the order it has by then, a
 // task not yet placed where it is shown, and a list that is stale here
 // (someone ranked meanwhile) doesn't put its old order back.
-// Not saved, the order goes back to the one before (putBack): of several
-// moves on their way, the one before the first of them.
-let saving = 0;
+// The new order shows at once. Not saved, it goes back to the one before
+// (putBack): of several moves on their way, the one before the first of them,
+// then to the server's, where that can be read (signed out it can't), once the
+// last of them is answered: one of them may have been saved.
+let saving = 0;       // the moves on their way
+let stale = false;    // one of them wasn't saved, and the tasks not read since the last was answered
 /** @type {Map<string, number|null|undefined>} */
 let saved = new Map();   // task id → its sort_order then
 const placed = () => [...st.tasks, ...st.ticked.values()];
@@ -54,6 +57,14 @@ function putBack() {
     app.setOwnOrder([...saved].filter(([, at]) => at != null).sort((a, b) => a[1] - b[1]).map(([id]) => id));
   }
   app.render();
+}
+/** @param {boolean} ok */
+async function moveAnswered(ok) {
+  saving--;
+  if (!ok) { stale = true; putBack(); }
+  if (saving || !stale) return;
+  await app.refresh().catch(() => {});
+  if (!saving) stale = false;   // else a move was made meanwhile: read again after it
 }
 function placeShown(shown, moved) {
   const old = manualOrderIds();
@@ -66,7 +77,7 @@ function placeShown(shown, moved) {
   // which is in no order of its.
   const open = new Set(st.tasks.filter(t => !t.closed_at).map(t => t.id));
   const live = order.filter(id => open.has(id));
-  app.postReorder({ order: live, moves: TasksCore.orderMoves(live, moved) }, putBack).finally(() => { saving--; });
+  app.postReorder({ order: live, moves: TasksCore.orderMoves(live, moved) }).then(moveAnswered);
   app.render();
 }
 

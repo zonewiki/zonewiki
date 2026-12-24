@@ -69,7 +69,7 @@ func TestAnotherUsersEditorMakesAndDeletesNoTask(t *testing.T) {
 		want  string
 	}{
 		{&alice, "Not saved: you’re no longer signed in as alice in this browser"},
-		{&visitor, "Not saved: this page was opened without signing in"},
+		{&visitor, "Not saved: nothing can be saved from this page as it was opened"},
 	} {
 		for path, body := range map[string]string{"/api/tasks": `{"title": "Made"}`, "/api/tasks/batch-delete": remove} {
 			w := otherEditorPost(t, wk, "bob", c.named, path, body)

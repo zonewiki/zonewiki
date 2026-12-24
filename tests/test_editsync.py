@@ -3104,7 +3104,7 @@ def test_the_calls_that_post_no_form_name_the_user_too():
     got = editsync_run(f"""
       const {{ editorCalls, notAllowed }} = await import({json.dumps(calls.as_uri())});
       const sent = [];
-      globalThis.fetch = async (url, opts) => {{ sent.push([opts.method, url, opts.headers['Zone-Page-User'] ?? null, opts.body ?? null]); }};
+      globalThis.fetch = async (url, opts) => {{ sent.push([opts.method, url, opts.headers['Zone-Page-User'] ?? null, opts.body ?? null]); return answer(204, ''); }};
       const c = editorCalls('/api/page-hash/main/p');
       for (const user of ['alice', '']) {{
         globalThis.document = {{ body: {{ dataset: user ? {{ user }} : {{}} }} }};
