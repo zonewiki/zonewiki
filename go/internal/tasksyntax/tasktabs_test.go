@@ -28,8 +28,8 @@ func tabsStoreSet(names ...string) []TaskTab {
 }
 
 // A tab's name, filter, group, sort and limit, accepted or refused as the
-// shared cases say (go/testdata/tab_cases.json; the browser's pre-check
-// will run them too); a taken one is kept as a set keeps it.
+// cases say (go/testdata/tab_cases.json); a taken one is kept as a set
+// keeps it.
 func TestTabCases(t *testing.T) {
 	raw, err := os.ReadFile("../../testdata/tab_cases.json")
 	if err != nil {
@@ -60,7 +60,8 @@ func TestTabCases(t *testing.T) {
 
 // A set: My tasks' and everyone's of All tasks hold Open once and a first
 // tab (which can't go), one's own of All tasks only filter tabs, none
-// too; names unique in any case; at most 12 besides Open.
+// too; names unique in any case; at most 12 besides Open. The tab dialog
+// shows why a set is refused in these words.
 func TestCheckTabs(t *testing.T) {
 	many := make([]string, 13)
 	for i := range many {
@@ -70,31 +71,34 @@ func TestCheckTabs(t *testing.T) {
 		why  string
 		tabs []TaskTab
 		s    TabSet
-		ok   bool
+		says string // why not, "" taken
 	}{
-		{"Open and a first tab", tabsStoreSet("Today"), MineTabs, true},
-		{"Open placed after", append(tabsStoreSet("Today")[1:], TaskTab{Name: "Open", Open: true}), SharedAllTabs, true},
-		{"twelve", tabsStoreSet(many[:12]...), MineTabs, true},
-		{"thirteen", tabsStoreSet(many...), MineTabs, false},
-		{"Open alone", tabsStoreSet(), MineTabs, true},
-		{"the Inbox's: Open alone", tabsStoreSet(), InboxTabs, true},
-		{"the Inbox's: Open with a limit", []TaskTab{{Name: "Open", Open: true, Limit: "20"}}, InboxTabs, true},
-		{"a list's: Open alone", tabsStoreSet(), SharedAllTabs, true},
-		{"Open with a filter", []TaskTab{{Name: "Open", Open: true, Filter: "#a"}}, MineTabs, false},
-		{"the Inbox's: no Open", tabsStoreSet("Soon")[1:], InboxTabs, false},
-		{"none", nil, SharedAllTabs, false},
-		{"no Open", tabsStoreSet("Today")[1:], MineTabs, false},
-		{"Open twice", append(tabsStoreSet("Today"), TaskTab{Name: "Backlog", Open: true}), MineTabs, false},
-		{"a name twice", tabsStoreSet("Work", "work "), MineTabs, false},
-		{"a bad tab", append(tabsStoreSet("Today"), TaskTab{Name: "x", Sort: "importance"}), MineTabs, false},
-		{"own: filter tabs", tabsStoreSet("Mine")[1:], OwnAllTabs, true},
-		{"own: none", []TaskTab{}, OwnAllTabs, true},
-		{"own: twelve", tabsStoreSet(many[:12]...)[1:], OwnAllTabs, true},
-		{"own: thirteen", tabsStoreSet(many...)[1:], OwnAllTabs, false},
-		{"own: no Open", tabsStoreSet("Mine"), OwnAllTabs, false},
+		{"Open and a first tab", tabsStoreSet("Today"), MineTabs, ""},
+		{"Open placed after", append(tabsStoreSet("Today")[1:], TaskTab{Name: "Open", Open: true}), SharedAllTabs, ""},
+		{"twelve", tabsStoreSet(many[:12]...), MineTabs, ""},
+		{"thirteen", tabsStoreSet(many...), MineTabs, "A set has at most 12 tabs besides Open"},
+		{"Open alone", tabsStoreSet(), MineTabs, ""},
+		{"the Inbox's: Open alone", tabsStoreSet(), InboxTabs, ""},
+		{"the Inbox's: Open with a limit", []TaskTab{{Name: "Open", Open: true, Limit: "20"}}, InboxTabs, ""},
+		{"a list's: Open alone", tabsStoreSet(), SharedAllTabs, ""},
+		{"Open with a filter", []TaskTab{{Name: "Open", Open: true, Filter: "#a"}}, MineTabs, "The Open tab shows every open task: it has a name and a WIP limit, nothing else"},
+		{"the Inbox's: no Open", tabsStoreSet("Soon")[1:], InboxTabs, "A set of tabs has the Open tab once"},
+		{"none", nil, SharedAllTabs, "A set of tabs has the Open tab once"},
+		{"no Open", tabsStoreSet("Today")[1:], MineTabs, "A set of tabs has the Open tab once"},
+		{"Open twice", append(tabsStoreSet("Today"), TaskTab{Name: "Backlog", Open: true}), MineTabs, "A set of tabs has the Open tab once"},
+		{"a name twice", tabsStoreSet("Work", "WORK "), MineTabs, "Two tabs are called WORK: each tab has a name of its own"},
+		{"a bad tab", append(tabsStoreSet("Today"), TaskTab{Name: "x", Sort: "importance"}), MineTabs, `Not a value for sort: "importance"`},
+		{"own: filter tabs", tabsStoreSet("Mine")[1:], OwnAllTabs, ""},
+		{"own: none", []TaskTab{}, OwnAllTabs, ""},
+		{"own: twelve", tabsStoreSet(many[:12]...)[1:], OwnAllTabs, ""},
+		{"own: thirteen", tabsStoreSet(many...)[1:], OwnAllTabs, "A set has at most 12 tabs besides Open"},
+		{"own: no Open", tabsStoreSet("Mine"), OwnAllTabs, "Your own tabs of All tasks are filter tabs: the Open tab is everyone's"},
+		{"no name", append(tabsStoreSet("Today"), TaskTab{Name: " "}), MineTabs, "A tab's name has 1 to 30 characters, without [ ] ` or a line break"},
+		{"a bad filter", append(tabsStoreSet("Today"), TaskTab{Name: "x", Filter: "[[x]]"}), MineTabs, "A tab's filter has at most 300 characters, without [ ] ` or a line break"},
+		{"a bad limit", []TaskTab{{Name: "Open", Open: true, Limit: "100"}}, MineTabs, "The limit is a number from 1 to 99"},
 	} {
 		got, err := CheckTabs(c.tabs, c.s)
-		if (err == nil) != c.ok || err != nil && !tabsStoreRefused(err, refusal.RefusedInvalid) {
+		if (err == nil) != (c.says == "") || err != nil && (!tabsStoreRefused(err, refusal.RefusedInvalid) || err.Error() != c.says) {
 			t.Errorf("%s: %v", c.why, err)
 		}
 		if err == nil && len(got) != len(c.tabs) {

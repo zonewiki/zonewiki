@@ -54,7 +54,7 @@ const (
 // A view's tabs (CheckTabs, ErrTabsChanged).
 const (
 	msgTabNameInvalid   said.Message = "A tab's name has 1 to 30 characters, without [ ] ` or a line break"
-	msgTabOpenHasMore   said.Message = "The Open tab shows every open task: it has a name and nothing else"
+	msgTabOpenHasMore   said.Message = "The Open tab shows every open task: it has a name and a WIP limit, nothing else"
 	msgTabFilterInvalid said.Message = "A tab's filter has at most 300 characters, without [ ] ` or a line break"
 	msgTabNameTaken     said.Message = "Two tabs are called %s: each tab has a name of its own"
 	msgTabsOwnNoOpen    said.Message = "Your own tabs of All tasks are filter tabs: the Open tab is everyone's"

@@ -229,10 +229,41 @@ def test_a_tab_is_renamed(page, wiki):
     tabs_edit_save(page, name="Jobs")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Jobs"])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Jobs"])
-    # A name taken, in any case: the dialog says so, nothing is sent.
+    # A name taken, in any case: the dialog says so.
     tabs_edit_menu(page, "Jobs").get_by_role("menuitem", name="Rename…").click()
     tabs_edit_save(page, name="today")
     expect(page.locator("#task-tab-error")).to_have_text("Two tabs are called today: each tab has a name of its own")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_a_refused_tab_keeps_what_was_typed(page, wiki, width):
+    """The server checks a tab: the dialog stays open with its reason in
+    view, what was typed and the focus where it was (Save pressed by
+    keyboard), and the next save goes."""
+    tabs_edit_mine(page)
+    page.set_viewport_size({"width": width, "height": 800})
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
+    dialog, error = page.locator("#task-tab-modal"), page.locator("#task-tab-error")
+    typed = {"name": "Jobs", "filter": "[[x]]", "group": "list", "sort": "due", "limit": "3"}
+    for name, value in typed.items():
+        field = dialog.locator(f"[name={name}]")
+        field.select_option(value) if name in ("group", "sort") else field.fill(value)
+    save = dialog.get_by_role("button", name="Save")
+    save.focus()
+    with page.expect_response("**/api/tasks/settings") as answer:
+        page.keyboard.press("Enter")
+    assert answer.value.status == 400
+    expect(error).to_have_text(answer.value.json()["error"])
+    expect(error).to_contain_text("A tab's filter has at most 300 characters")
+    expect(error).to_be_in_viewport()
+    for name, value in typed.items():
+        expect(dialog.locator(f"[name={name}]")).to_have_value(value)
+    expect(save).to_be_focused()
+    dialog.locator("[name=filter]").fill("#home")
+    dialog.locator("[name=filter]").press("Enter")
+    jobs = page.locator("#tasks-tabs [role=tab]", has_text="Jobs")
+    expect(jobs).to_have_attribute("data-tab-filter", "#home")
+    expect(jobs).to_have_attribute("data-tab-limit", "3")
 
 
 def test_a_tabs_words_are_edited(page, wiki):

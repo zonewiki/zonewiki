@@ -6,8 +6,8 @@
 // Use everyone's tabs. The server says which sets the viewer may save
 // (data-tabs-whose on the tab control: mine, inbox, own, shared) and each
 // set as a save's was_tabs wants it (data-tabs-mine, -inbox, -shared, -own). A change sends
-// the whole set (TasksCore.tabsAfter, which pre-checks it) to POST
-// /api/tasks/settings, which decides: offering is no check. After a save
+// the whole set (TasksCore.tabsAfter) to POST
+// /api/tasks/settings, which checks it: offering is no check. After a save
 // the page loads again and forgets what this browser tab chose
 // (forgetSession), so no tab index outlives its set.
 // Add a tab… in the ⋯ menu adds one from presets (Today, Tomorrow, Next 7
@@ -100,16 +100,17 @@ function sayWhere(where) {
 }
 whomEl.addEventListener('change', () => sayWhere(''));
 f.name.addEventListener('input', () => { if (whereOf) sayWhere(''); });
-const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value, whom: f.whom.value });
+const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value });
 // One save at a time: a second Enter while the first is on its way would
-// send the same was_tabs and come back a conflict.
-const saveBtn = form.querySelector('[type=submit]');
+// send the same was_tabs and come back a conflict. (Save isn't disabled
+// meanwhile: it would lose the focus, and a refusal keeps the dialog open.)
+let saving = false;
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  if (saveBtn.disabled) return;
-  saveBtn.disabled = true;
+  if (saving) return;
+  saving = true;
   let message;
-  try { message = await onSave(read()); } finally { saveBtn.disabled = false; }
+  try { message = await onSave(read(), f.whom.value); } finally { saving = false; }
   errorEl.textContent = message;
   errorEl.hidden = !message;
 });
@@ -152,7 +153,7 @@ const notify = async pending => { const message = await pending; if (message) sh
 
 // ── Save as tab ──
 // Adds tab (named) to the set for whom, opening it.
-const addTab = (whom, tab) => { const set = newSet(whom); return save(set, tabsAfter('add', sets[set] || [], { tab }, set === 'own'), tab.name); };
+const addTab = (whom, tab) => { const set = newSet(whom); return save(set, tabsAfter('add', sets[set] || [], { tab }), tab.name); };
 // Adds preset tab for whom at once, but asks first where it would hide
 // everyone's tab of its name (hidesWords), with the name to change.
 function addPreset(whom, tab) {
@@ -164,7 +165,7 @@ function saveAsTab(whom = 'own') {
   const tab = { filter: app.viewerFilter(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
   const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
   ask('Save as tab', tab, { whom: choice, where: set => `${shows}, grouped and in the order shown, as ${newWords(set)}.` },
-    v => addTab(v.whom, { ...tab, name: v.name }));
+    (v, forWhom) => addTab(forWhom, { ...tab, name: v.name }));
   if (choice) { f.whom.value = whom; sayWhere(''); }
 }
 
@@ -229,19 +230,19 @@ function editTab(t) {
   const tab = (sets[t.set] || []).find(x => same(x.name, t.name)) || { name: t.name, ...t.shown };
   const where = asOwn ? 'Saved as a tab of yours of this name: it takes the place of everyone’s, for you.' : '';
   ask('Edit tab', tab, { more: !t.open, limit: true, fixedName: asOwn, where }, v => save(which,
-    asOwn ? tabsAfter('add', sets.own, { tab: v }, true) : tabsAfter('edit', sets[which], { name: t.name, tab: v }, which === 'own'), t.open ? 'open' : v.name));
+    asOwn ? tabsAfter('add', sets.own, { tab: v }) : tabsAfter('edit', sets[which], { name: t.name, tab: v }), t.open ? 'open' : v.name));
 }
 function runTab(t, action) {
-  const set = sets[t.set] || [], own = t.set === 'own';
+  const set = sets[t.set] || [];
   if (action === 'rename') {
     // Says, as the name is typed, where it would hide everyone's (hidesWords).
-    ask('Rename tab', { name: t.name }, { set: t.set, where: () => '' }, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), t.open ? 'open' : v.name));
+    ask('Rename tab', { name: t.name }, { set: t.set, where: () => '' }, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }), t.open ? 'open' : v.name));
   } else if (action === 'edit') {
     editTab(t);
   } else if (action === 'left' || action === 'right') {
-    notify(save(t.set, tabsAfter('move', set, { name: t.name, by: action === 'left' ? -1 : 1 }, own), t.name));
+    notify(save(t.set, tabsAfter('move', set, { name: t.name, by: action === 'left' ? -1 : 1 }), t.name));
   } else if (action === 'delete') {
-    notify(save(t.set, tabsAfter('delete', set, { name: t.name }, own), ''));
+    notify(save(t.set, tabsAfter('delete', set, { name: t.name }), ''));
   }
 }
 function tabMenu(btn, anchor, at) {

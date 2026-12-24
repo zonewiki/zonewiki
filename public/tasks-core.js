@@ -380,74 +380,16 @@ function tabMark(name) {
 }
 
 // ── A set of tabs, as the browser changes it ──
-// The pre-check of a save (POST /api/tasks/settings with tabs), in the
-// server's words: checkTab and CheckTabs in go/internal/tasksyntax/tasktabs.go,
-// the same cases (go/testdata/tab_cases.json). The server decides.
-const TAB_GROUPS = ['none', 'day', 'person', 'list'];
-const TAB_SORTS = ['manual', 'due', 'created'];
-const TABS_MAX = 12;
-const TAB_WORDS = {
-  name: 'A tab’s name has 1 to 30 characters, without [ ] ` or a line break',
-  open: 'The Open tab shows every open task: it has a name and a WIP limit, nothing else',
-  filter: 'A tab’s filter has at most 300 characters, without [ ] ` or a line break',
-  limit: 'The limit is a number from 1 to 99',
-  ownOpen: 'Your own tabs of All tasks are filter tabs: the Open tab is everyone’s',
-  openOnce: 'A set of tabs has the Open tab once',
-  none: 'No tab of that name',
-};
-const value = (k, v) => `Not a value for ${k}: "${v}"`;
-// s has at most n characters, no control character, no [ ] or backtick.
-const tabText = (s, n) => [...s].length <= n && !/[[\]`\u0000-\u001f\u007f-\u009f]/.test(s);
-
-/** @typedef {{name?: string, open?: string, filter?: string, group?: string, sort?: string, limit?: string, error?: string}} TabChecked */
-// A tab as a set keeps it (trimmed, group and sort lower case, what is
-// empty left out), or { error } why it can't be one.
-/** @returns {TabChecked} */
-function checkTab(t) {
-  const s = k => String(t[k] ?? '').trim();
-  const tab = { name: s('name'), ...(t.open && t.open !== '0' ? { open: '1' } : {}), filter: s('filter'),
-    group: s('group').toLowerCase(), sort: s('sort').toLowerCase(), limit: s('limit') };
-  const n = Number(tab.limit);
-  const error = !tab.name || !tabText(tab.name, 30) ? TAB_WORDS.name
-    : tab.open && tab.filter + tab.group + tab.sort ? TAB_WORDS.open
-    : !tabText(tab.filter, 300) ? TAB_WORDS.filter
-    : tab.group && !TAB_GROUPS.includes(tab.group) ? value('group', tab.group)
-    : tab.sort && !TAB_SORTS.includes(tab.sort) ? value('sort', tab.sort)
-    : tab.limit && !(/^\d+$/.test(tab.limit) && n >= 1 && n <= 99) ? TAB_WORDS.limit : '';
-  if (error) return { error };
-  for (const k of ['filter', 'group', 'sort', 'limit']) if (!tab[k]) delete tab[k];
-  return tab;
-}
-
-// A set of tabs as a save takes it ({ tabs }), or { error }: each tab as
-// checkTab says, names unique in any case; own (one's own of All tasks):
-// filter tabs only, none too; else Open once, with filter tabs or none.
-function checkTabs(set, own = false) {
-  const tabs = [], names = new Set();
-  for (const t of set) {
-    const tab = checkTab(t);
-    if (tab.error) return tab;
-    const name = String(tab.name);
-    if (names.has(name.toLowerCase())) return { error: `Two tabs are called ${name}: each tab has a name of its own` };
-    names.add(name.toLowerCase());
-    tabs.push(tab);
-  }
-  const opens = tabs.filter(t => t.open).length;
-  const error = own && opens ? TAB_WORDS.ownOpen
-    : !own && opens !== 1 ? TAB_WORDS.openOnce
-    : tabs.length - opens > TABS_MAX ? `A set has at most ${TABS_MAX} tabs besides Open` : '';
-  return error ? { error } : { tabs };
-}
-
-// The set after op ({ tabs } or { error }), set as the page has it (data-tabs-*):
+// The set after op ({ tabs }, or { error }: no tab of that name), set as the
+// page has it (data-tabs-*); whether it can be saved the server says (CheckTabs):
 // 'add' arg.tab last; 'rename' the tab arg.name to arg.to; 'edit' the tab
 // arg.name replaced by arg.tab (Open stays Open); 'move' it arg.by places
-// (-1 left, 1 right); 'delete' it, any filter tab (Open stays: checkTabs).
-// Tabs are found by name, in any case. own: as checkTabs.
-function tabsAfter(op, set, arg = {}, own = false) {
+// (-1 left, 1 right); 'delete' it.
+// Tabs are found by name, in any case.
+function tabsAfter(op, set, arg = {}) {
   const tabs = (set || []).map(t => ({ ...t }));
   const at = tabs.findIndex(t => String(t.name).toLowerCase() === String(arg.name ?? '').trim().toLowerCase());
-  if (op !== 'add' && at < 0) return { error: TAB_WORDS.none };
+  if (op !== 'add' && at < 0) return { error: 'No tab of that name' };
   if (op === 'add') tabs.push({ ...arg.tab });
   else if (op === 'rename') tabs[at].name = arg.to;
   else if (op === 'edit') tabs[at] = tabs[at].open ? { name: arg.tab.name, open: '1', limit: arg.tab.limit } : { ...arg.tab };
@@ -456,7 +398,7 @@ function tabsAfter(op, set, arg = {}, own = false) {
     if (to < 0 || to >= tabs.length) return { tabs: set };
     [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
   } else if (op === 'delete') tabs.splice(at, 1);
-  return checkTabs(tabs, own);
+  return { tabs };
 }
 
 // A list word's part as an address is read: cleaned as a list's name is
@@ -1293,7 +1235,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, checkTab, checkTabs, tabsAfter,
+  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
   formOf, mergeOpened,
 };
