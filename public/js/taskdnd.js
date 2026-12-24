@@ -46,50 +46,22 @@ app.listEl.addEventListener('drop', e => {
   dropAt?.(item, side);
 });
 
-// Plan board: make cards draggable; the list-level dragover/drop handlers
-// (attached once at init) re-plan the task to the section it's dropped on.
-// A drop on a card in a section (`data-ordered`) lands above or below it,
-// as on Open: on another day it also starts the task there (another
-// person's section assigns it, another list's moves it: dropWrite).
-// Elsewhere a drop on a card is a drop on its section.
-const orderedCard = item => !!app.boardDivider(item)?.dataset.ordered;
-function setupBoardDragAndDrop() {
-  async function executeBoardItemDrop(target, side) {
-    const targetId = target.dataset.id;
-    if (!st.draggedId || targetId === st.draggedId) return;
-    const id = st.draggedId;
-    const draggedEl = app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
-    const draggedDiv = draggedEl && app.boardDivider(draggedEl);
-    const targetDiv = app.boardDivider(target);
-    app.clearBoardDropOver();
-    if (!targetDiv?.dataset.dropBucket) return;
-    const same = draggedDiv === targetDiv;
-    // Later is a range: a task from elsewhere asks for its date first, as
-    // on the heading, and lands where Open's order puts it.
-    const writes = targetDiv.dataset.dropDay || targetDiv.dataset.dropPerson !== undefined || targetDiv.dataset.dropList !== undefined;
-    if (!targetDiv.dataset.ordered || (!same && !writes)) {
-      if (!same) app.dropOnBucket(id, targetDiv);
-      return;
-    }
-    const list = app.planSectionIds(targetDiv).filter(x => x !== id);
-    list.splice(list.indexOf(targetId) + (side === 'after' ? 1 : 0), 0, id);
-    if (!same && !await app.dropWrite(id, targetDiv)) return;
-    if (app.sameSpace(id, targetId)) app.placeShown(list, [id]);   // by another space's task: no move in the order
-  }
-
+// Wires the cards of a view that has just been drawn, for the mouse and
+// (st.touchDrop) for a finger. drop(target, side) does what a drop on a card,
+// on that side of it, does; sided(card): whether it lands above or below that
+// card, at the line, else the card lights up; target(el): what a finger over
+// el would drop on (the mouse's drops on no card are the list's own: tasks.js).
+function wireCards({ drop, sided = () => true, target = el => el.closest('.task-item[data-drag]') }) {
+  const dropOn = (on, side) => { if (st.draggedId && on.dataset.id !== st.draggedId) drop(on, side); };
+  dropAt = dropOn;
   st.touchDrop = {
-    sided: t => t.classList.contains('task-item') && orderedCard(t),
+    sided,
     target: el => {
-      const item = el.closest('.task-item');
-      if (item) return item.dataset.id === st.draggedId ? null : item;
-      const div = app.boardDivider(el);
-      return div && div.dataset.dropBucket ? div : null;
+      const on = target(el);
+      return on?.dataset.id === st.draggedId ? null : on;
     },
-    drop: (target, side) => target.classList.contains('task-item')
-      ? executeBoardItemDrop(target, side) : app.dropOnBucket(st.draggedId, target),
+    drop: dropOn,
   };
-
-  dropAt = executeBoardItemDrop;
 
   app.listEl.querySelectorAll('.task-item[data-drag]').forEach(item => {
     item.addEventListener('dragstart', e => {
@@ -113,12 +85,12 @@ function setupBoardDragAndDrop() {
       app.follow();
     });
     item.addEventListener('dragover', e => {
-      if (!st.draggedId) return;
+      if (!st.draggedId) return;   // not a card's drag (a link, a file): no line, no drop
       e.preventDefault();
       e.stopPropagation();  // suppress list-level bucket-highlight when over a task item
       e.dataTransfer.dropEffect = 'move';
       if (item.dataset.id === st.draggedId) { markDrop(null); return; }
-      if (!orderedCard(item)) { markDrop(null); item.classList.add('task-drag-over'); return; }
+      if (!sided(item)) { markDrop(null); item.classList.add('task-drag-over'); return; }
       app.clearBoardDropOver();
       markDrop(item, app.dropSide(item, e.clientY));
     });
@@ -128,59 +100,53 @@ function setupBoardDragAndDrop() {
       e.stopPropagation();  // prevent list-level handler from also firing
       item.classList.remove('task-drag-over');
       markDrop(null);
-      executeBoardItemDrop(item, app.dropSide(item, e.clientY));
+      dropOn(item, app.dropSide(item, e.clientY));
     });
+  });
+}
+
+// Plan board: make cards draggable; the list-level dragover/drop handlers
+// (attached once at init) re-plan the task to the section it's dropped on.
+// A drop on a card in a section (`data-ordered`) lands above or below it,
+// as on Open: on another day it also starts the task there (another
+// person's section assigns it, another list's moves it: dropWrite).
+// Elsewhere a drop on a card is a drop on its section.
+const orderedCard = item => !!app.boardDivider(item)?.dataset.ordered;
+function setupBoardDragAndDrop() {
+  async function executeBoardItemDrop(target, side) {
+    const id = st.draggedId, targetId = target.dataset.id;
+    const draggedEl = app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
+    const draggedDiv = draggedEl && app.boardDivider(draggedEl);
+    const targetDiv = app.boardDivider(target);
+    app.clearBoardDropOver();
+    if (!targetDiv?.dataset.dropBucket) return;
+    const same = draggedDiv === targetDiv;
+    // Later is a range: a task from elsewhere asks for its date first, as
+    // on the heading, and lands where Open's order puts it.
+    const writes = targetDiv.dataset.dropDay || targetDiv.dataset.dropPerson !== undefined || targetDiv.dataset.dropList !== undefined;
+    if (!targetDiv.dataset.ordered || (!same && !writes)) {
+      if (!same) app.dropOnBucket(id, targetDiv);
+      return;
+    }
+    const list = app.planSectionIds(targetDiv).filter(x => x !== id);
+    list.splice(list.indexOf(targetId) + (side === 'after' ? 1 : 0), 0, id);
+    if (!same && !await app.dropWrite(id, targetDiv)) return;
+    if (app.sameSpace(id, targetId)) app.placeShown(list, [id]);   // by another space's task: no move in the order
+  }
+
+  wireCards({
+    sided: orderedCard,
+    target: el => {
+      const div = app.boardDivider(el);
+      return el.closest('.task-item') || (div?.dataset.dropBucket ? div : null);
+    },
+    drop: (target, side) => target.classList.contains('task-item')
+      ? executeBoardItemDrop(target, side) : app.dropOnBucket(st.draggedId, target),
   });
 }
 
 // Open and Today: a card dropped on a card lands above or below it.
-function setupDragAndDrop() {
-  function executeDrop(targetId, side) {
-    if (!st.draggedId || targetId === st.draggedId) return;
-    app.orderDrop(targetId, side);
-  }
-  st.touchDrop = {
-    sided: true,
-    target: el => {
-      const item = el.closest('.task-item[data-drag]');
-      return item && item.dataset.id !== st.draggedId ? item : null;
-    },
-    drop: (target, side) => executeDrop(target.dataset.id, side),
-  };
-
-  dropAt = (target, side) => executeDrop(target.dataset.id, side);
-
-  const items = app.listEl.querySelectorAll('.task-item[data-drag]');
-  items.forEach(item => {
-    item.addEventListener('dragstart', e => {
-      if (st.lastPointerType === 'touch' || st.selectMode) { e.preventDefault(); return; }
-      if (e.target !== item) return;   // a link or picture in the card, dragged as itself: not the card
-      st.pressPending = null;   // dragged: the press doesn't expand it
-      st.draggedId = item.dataset.id;
-      item.classList.add('task-dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      carryChip(e, item);
-    });
-    item.addEventListener('dragend', () => {
-      item.classList.remove('task-dragging');
-      st.draggedId = null;
-      st.pressed = false;   // the press this drag began with: a drag has no mouseup
-      markDrop(null);
-      app.follow();
-    });
-    item.addEventListener('dragover', e => {
-      if (!st.draggedId) return;   // not a card's drag (a link, a file): no line, no drop
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      markDrop(item.dataset.id === st.draggedId ? null : item, app.dropSide(item, e.clientY));
-    });
-    item.addEventListener('drop', e => {
-      e.preventDefault();
-      markDrop(null);
-      executeDrop(item.dataset.id, app.dropSide(item, e.clientY));
-    });
-  });
-}
+const setupDragAndDrop = () => wireCards({ drop: (target, side) => app.orderDrop(target.dataset.id, side) });
 
 return { setupBoardDragAndDrop, setupDragAndDrop };
 }

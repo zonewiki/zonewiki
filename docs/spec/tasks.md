@@ -1426,7 +1426,7 @@ With the mouse the chip is the browser's drag image (`carryChip`, `setDragImage`
 Where it lands in an order is a line on the divider at that side of the card dropped on, with a dot at its left end (The manual order).
 The line is on one card at a time and changes only when that card or its side does (`markDrop`): it stays while the pointer crosses the card's insides, whose `dragleave`s bubble up to the card, and where the list itself is under it, no card (beside a heading); a drop there lands at the line, with the mouse and on touch.
 
-Wiring: `setupBoardDragAndDrop` per card plus list-level handlers attached once.
+Wiring: `wireCards` per card, the same on the Plan board (`setupBoardDragAndDrop`) and in a plain list (`setupDragAndDrop`), told what a drop does; plus the board's list-level handlers attached once.
 
 ### Cards
 

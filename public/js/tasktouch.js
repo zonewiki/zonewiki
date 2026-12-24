@@ -83,7 +83,7 @@ function touchDropTarget(x, y) {
 }
 function setTouchTarget(target) {
   // In a sorted list the side of the card under the finger matters too.
-  const sided = target && (typeof st.touchDrop?.sided === 'function' ? st.touchDrop.sided(target) : st.touchDrop?.sided);
+  const sided = target && st.touchDrop?.sided(target);
   const side = sided && target.classList.contains('task-item')
     ? dropSide(target, st.touchDrag.y) : null;
   if (target === st.touchDrag.target && side === st.touchDrag.side) return;
