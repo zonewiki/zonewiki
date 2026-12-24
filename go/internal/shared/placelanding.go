@@ -60,7 +60,8 @@ type FileLand struct {
 	Body func(w io.Writer) error
 	Size int64
 	At   storage.Stamp
-	// From: the file moved to path as it is (storage.Write.From), at the
+	// From: the file moved to path, as it is or with Text its new text
+	// (storage.Write.From), at the
 	// stamp it was read at (FromAt), path expecting at; MayFail: its
 	// failure doesn't stop the rest (storage.Write.MayFail: filesLanded's
 	// failed).

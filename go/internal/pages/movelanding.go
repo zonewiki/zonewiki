@@ -32,7 +32,8 @@ import (
 // with message (all or none): each page that keeps its text moved as it
 // is (storage.Write.From), one whose text changes (its links re-based,
 // its lists kept, its links at the copies of the uploads it takes along:
-// planUploads, takenText) written at its new name and taken away at its
+// planUploads, takenText) moved with that text (From and Text), or, where
+// it leaves its store, written at its new name and taken away at its
 // old; the copies, streamed from their files (Write.Body), asking for
 // room as any add; the pages and task files beside the moved pages whose
 // links user writes (RepointedApart; PlanLocked). Each new name expects
@@ -309,8 +310,9 @@ func movesChained(pairs [][2]string, paths map[string]string) error {
 // mover's landing (texts: the moved pages' new texts, their old files
 // taken away, the re-pointed pages the mover writes beside where the
 // pages went, MayFail); and the re-pointed pages of the other places
-// (theirs), written after it; dests: every moved page's new file, each
-// expected absent (its zero stamp), never at a stamp of at; plain: the
+// (theirs), written after it; dests: every moved page's old file by its
+// new one, each new one expected absent (its zero stamp), never at a
+// stamp of at; plain: the
 // links each moved page's text makes plain (rebaseLinks), by its slug,
 // which the move's question lists (shared.MoveQuestion).
 type moveFiles struct {
@@ -319,7 +321,7 @@ type moveFiles struct {
 	keptText      map[string]*string // a page moved as it is: its text as read, by its new file
 	texts, theirs []pagefiles.FileWrite
 	at            map[string]storage.Stamp
-	dests         map[string]bool
+	dests         map[string]string
 }
 
 // over: the texts the files of m hold once the move is made, nil for one
@@ -351,7 +353,7 @@ func (m moveFiles) written() (own, links []string) {
 // known. Another page that can't be read keeps its links (errs:
 // linkErrors).
 func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths map[string]string, into func(place.Place) bool, to []place.Place, plan UploadPlan) (moveFiles, []error, error) {
-	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}, keptText: map[string]*string{}, plain: map[string][]string{}}
+	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]string{}, keptText: map[string]*string{}, plain: map[string][]string{}}
 	texts := map[string]pagefiles.FileWrite{} // a moved page's new text by its new file
 	var repointed []pagefiles.FileWrite
 	pages, errs := pg.relinkPages(into, slices.Sorted(maps.Keys(moves)))
@@ -379,7 +381,7 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 		}
 	}
 	for _, pr := range pairs {
-		m.dests[pr[1]] = true
+		m.dests[pr[1]] = pr[0]
 		if _, read := m.at[pr[0]]; !read {
 			return m, nil, &pagefiles.FileErr{Path: pr[0], Err: errPagesUnlisted}
 		}
@@ -447,25 +449,33 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 // moveLands: the files the mover's landing of m writes (landMove), and
 // the uploads' copies there already it expects as found (there: their
 // paths, copyLands): m's kept pages
-// moved as they are (each one written with its text as read at its new
-// name and taken away at its old, where across, it moves across stores,
-// and their stores differ), m's texts, each expecting its read's stamp
-// (a moved page's new file: absent), and the copies of plan not there
-// yet.
+// moved as they are, its moved pages with a new text moved with it (one
+// write, so the store's history has the move: SQLite's knows no other),
+// m's other texts, each expecting its read's stamp, and the copies of
+// plan not there yet. Where across, it moves across stores, and a page's
+// two stores differ, it is written at its new name (expected absent) and
+// taken away at its old.
 func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []shared.FileLand, expect []storage.Expect, there []string) {
+	apart := func(from, to string) bool { return across && pg.storeOfFile(from) != pg.storeOfFile(to) }
 	for _, k := range m.kept {
-		if across && pg.storeOfFile(k[0]) != pg.storeOfFile(k[1]) {
+		if apart(k[0], k[1]) {
 			files = append(files, shared.FileLand{Path: k[1], Text: m.keptText[k[1]]}, shared.FileLand{Path: k[0], At: m.at[k[0]]})
 			continue
 		}
 		files = append(files, shared.FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
 	}
+	gone := map[string]bool{} // the old files their moves take away
 	for _, f := range m.texts {
-		at := m.at[f.Path]
-		if m.dests[f.Path] {
-			at = storage.Stamp{} // a moved page's new file: expected absent
+		land := shared.FileLand{Path: f.Path, Text: f.Text, At: m.at[f.Path], MayFail: f.MayFail}
+		if from, moved := m.dests[f.Path]; moved {
+			land.At = storage.Stamp{} // a moved page's new file: expected absent
+			if !apart(from, f.Path) {
+				land.From, land.FromAt, gone[from] = from, m.at[from], true
+			}
+		} else if f.Text == nil && gone[f.Path] {
+			continue
 		}
-		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
+		files = append(files, land)
 	}
 	copies, expect, there := pg.copyLands(plan)
 	return append(files, copies...), expect, there
