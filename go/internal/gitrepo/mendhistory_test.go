@@ -538,9 +538,9 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 	h.back(h.landings[4].Made)
 }
 
-// The branch's file is a landing's only by its time: written from the
-// line's second to a minute after; before it where the landing made no
-// commit. Both sides of each limit.
+// What a branch's file held is told only by its time: from the line's
+// second to a minute after what the landing made, if it made any; before
+// it, where it is torn, what the landing found. Both sides of each limit.
 func TestMendHistoryAsksWhenTheBranchWasWritten(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	tear := func(h *mendHist) { mendIndexWrite(h.t, h.ref(), nil) }
@@ -558,14 +558,15 @@ func TestMendHistoryAsksWhenTheBranchWasWritten(t *testing.T) {
 		since int64
 		ok    bool
 	}{
-		{"torn, made", tear, 6, -1, false},
+		{"torn, made", tear, 5, -3600, true},
+		{"torn, made", tear, 5, -1, true},
 		{"torn, made", tear, 6, 0, true},
 		{"torn, made", tear, 6, 60, true},
 		{"torn, made", tear, 6, 61, false},
 		{"torn, none made", none, 6, -1, true},
 		{"torn, none made", none, 6, 0, false},
-		{"torn, none made", none, 6, 5, false},
-		{"torn, not closed", func(h *mendHist) { open(h); tear(h) }, 5, -1, false},
+		{"torn, none made", none, 6, 61, false},
+		{"torn, not closed", func(h *mendHist) { open(h); tear(h) }, 5, -1, true},
 		{"torn, not closed", func(h *mendHist) { open(h); tear(h) }, 5, 0, true},
 		{"torn, not closed", func(h *mendHist) { open(h); tear(h) }, 5, 60, true},
 		{"torn, not closed", func(h *mendHist) { open(h); tear(h) }, 5, 61, false},
@@ -602,6 +603,11 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 	noLog := func(h *mendHist) { h.remove(h.path("logs/refs/heads/m")) }
 	tear := func(h *mendHist) { mendIndexWrite(h.t, h.ref(), nil); h.wrote(h.now) }
 	made := func(at int) string { return whole.landings[at-1].Made }
+	beside := func(h *mendHist) { // a person's on what the last landing found, whose file is on disk, torn
+		h.git("commit", "-q", "--amend", "-m", "own")
+		tear(h)
+		h.wrote(h.now - 1)
+	}
 	for _, c := range []struct {
 		name string
 		do   func(h *mendHist)
@@ -636,6 +642,34 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			tear(h)
 		}, made(6)},
 		{"no log", func(h *mendHist) { noLog(h); tear(h) }, made(6)},
+		{"written before, made", func(h *mendHist) { tear(h); h.wrote(h.now - 1) }, made(5)},
+		{"written before, made, a commit beside it, no log", func(h *mendHist) { beside(h); noLog(h) }, ""},
+		{"written before, made and lost, a commit beside it, no log", func(h *mendHist) {
+			beside(h)
+			noLog(h)
+			h.empty(made(6))
+		}, ""},
+		{"written before, made, a commit on it, no log", func(h *mendHist) { own(h); noLog(h); tear(h); h.wrote(h.now - 2) }, ""},
+		{"written before, made, a commit lost, in the log", func(h *mendHist) {
+			own(h)
+			h.remove(h.object("HEAD"))
+			tear(h)
+			h.wrote(h.now - 2)
+		}, ""},
+		{"written before, not closed, a commit beside it, no log", func(h *mendHist) { h.open(); beside(h); noLog(h) }, ""},
+		{"written before, not closed, a commit on it, no log", func(h *mendHist) {
+			h.open()
+			own(h)
+			noLog(h)
+			tear(h)
+			h.wrote(h.now - 2)
+		}, ""},
+		{"written before, none made, a commit there, no log", func(h *mendHist) {
+			h.landings = append(h.landings, SavedLanding{At: h.now + 5, Head: made(6), Closed: true})
+			own(h)
+			noLog(h)
+			tear(h)
+		}, ""},
 		{"not closed, its own commit there", func(h *mendHist) { h.open(); h.logCut(1); tear(h) }, made(5)},
 		{"not closed, two commits there", func(h *mendHist) {
 			h.open()
@@ -726,6 +760,14 @@ func TestMendHistoryAndTheClock(t *testing.T) {
 		both.emptySince(2)
 		both.cantTell("10 minutes")
 	}
+	// Given up unseen, by the branch's file alone, a landing's commit counts too.
+	h := mendHistRepo(t, 0, 1)
+	h.now += 3600
+	h.save(8)
+	h.emptySince(2)
+	mendIndexWrite(t, h.ref(), nil)
+	h.wrote(h.now - 1)
+	h.cantTell("10 minutes")
 }
 
 // Another git that was at work beside it is seen: what it made whole, and a

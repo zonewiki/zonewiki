@@ -76,7 +76,7 @@ type historyMend struct {
 	timeout  time.Duration
 	landings []SavedLanding          // the oldest first
 	stop     func(step string) error // a test's stop after a step
-	children map[string]int          // of the whole loose commits: how many name an id as a parent
+	children map[string][]string     // the whole loose commits that name an id as a parent
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -250,7 +250,7 @@ var looseFolderRe = regexp.MustCompile(`^[0-9a-f]{2}$`)
 // Counts the whole commits' parents (children). An error where a folder or
 // file can't be read.
 func (m *historyMend) readLoose() (torn []string, err error) {
-	m.children = map[string]int{}
+	m.children = map[string][]string{}
 	folders, err := os.ReadDir(m.path("objects"))
 	if err != nil {
 		return nil, err
@@ -280,7 +280,7 @@ func (m *historyMend) readLoose() (torn []string, err error) {
 				torn = append(torn, id)
 			}
 			for _, p := range parents {
-				m.children[p]++
+				m.children[p] = append(m.children[p], id)
 			}
 		}
 	}
@@ -560,32 +560,41 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 	return "", 0, fmt.Errorf("the lost commit %s isn't Zonewiki's, or not known to be", x)
 }
 
-// lastLanding: where the last landing left the branch, whose file is torn
-// or names a lost commit no line of the note does: the commit it made, or
-// the branch's id before it where it made none or that isn't known; and
-// its time where a commit of it may be given up so, else 0. Only where the
-// file's time says that it wrote it last, and nothing shows that someone
-// else committed since (othersWork).
+// lastLanding: where the last landing says the branch was, whose file is
+// torn or names a lost commit no line of the note does; and its time where
+// a commit of its is given up so, else 0. The file's time tells which:
+//   - a torn one written before the landing held what that found, its Head,
+//     however it ended: what was written since never reached the disk.
+//     (Head is Made's parent: a person's commit made in between, then,
+//     which is newer than what the file held, and no step too far back.)
+//   - up to a minute after: the commit it made, or Head where that isn't
+//     known;
+//   - else, or once a landing made none, someone else wrote it: an error.
+//
+// An error too where something shows someone else's commit (othersWork).
 func (m *historyMend) lastLanding() (to string, at int64, err error) {
 	if len(m.landings) == 0 {
 		return "", 0, errors.New("the branch's last commit is lost, and there is no saved note")
 	}
 	last := m.landings[len(m.landings)-1]
+	none := last.Closed && last.Made == ""
 	written := m.written.Unix()
 	switch {
 	case m.written.IsZero():
 		return "", 0, errors.New("the branch has no file of its own, so when it was written isn't known")
-	case last.Closed && last.Made == "":
-		if written >= last.At {
-			return "", 0, errors.New("the branch was written after the last save, which made no commit")
-		}
+	case written < last.At && m.torn:
+		to = last.Head
 	case written < last.At || written > last.At+landingTakes:
 		return "", 0, errors.New("the branch wasn't written by the last save")
+	case none:
+		return "", 0, errors.New("the branch was written after the last save, which made no commit")
+	default:
+		to = cmp.Or(last.Made, last.Head)
 	}
-	if to = cmp.Or(last.Made, last.Head); to == "" {
+	if to == "" {
 		return "", 0, errors.New("the last save doesn't say where the branch was")
 	}
-	if !last.Closed {
+	if !none && to != last.Made {
 		at = last.At
 	}
 	return to, at, m.othersWork(last, to)
@@ -593,34 +602,43 @@ func (m *historyMend) lastLanding() (to string, at int64, err error) {
 
 var logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(\t.*)?\n$`)
 
-// othersWork: an error where something shows a commit on to that isn't the
-// landing last's: a whole loose one (one is its own, where how it ended
-// isn't known), or the branch's log. A log that only ends earlier lost its
-// end in the cut.
+// othersWork: an error where something shows a commit since to that isn't
+// the landing last's: a whole loose one on to, or on the landing's own, or
+// the branch's log. The landing's own is Made, or where how it ended isn't
+// known the one on to. A log that only ends earlier lost its end in the cut.
 func (m *historyMend) othersWork(last SavedLanding, to string) error {
-	own := 0
-	if !last.Closed {
-		own = 1
+	on, own := m.children[to], last.Made
+	if !last.Closed && len(on) == 1 {
+		own = on[0]
 	}
-	if m.children[to] > own {
+	if slices.ContainsFunc(on, func(c string) bool { return c != own }) || len(m.children[own]) > 0 {
 		return fmt.Errorf("someone else's commit stands on %s", to)
 	}
-	b, err := os.ReadFile(m.path("logs", m.ref))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	end, after, err := m.logEnd(last.Made)
+	if err != nil {
 		return err
-	}
-	end, after := "", false // the log's last id; it comes after last.Made's
-	for line := range strings.Lines(string(b)) {
-		if l := logLineRe.FindStringSubmatch(line); l != nil {
-			after = l[1] != last.Made && (after || last.Made != "" && end == last.Made)
-			end = l[1]
-		}
 	}
 	known := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end == l.Made || end == l.Head })
 	if after || end != "" && !known {
 		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end)
 	}
 	return nil
+}
+
+// logEnd: the last id in the whole lines of the branch's log ("": none), and
+// whether it comes after a line that names made.
+func (m *historyMend) logEnd(made string) (end string, after bool, err error) {
+	b, err := os.ReadFile(m.path("logs", m.ref))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", false, err
+	}
+	for line := range strings.Lines(string(b)) {
+		if l := logLineRe.FindStringSubmatch(line); l != nil {
+			after = l[1] != made && (after || made != "" && end == made)
+			end = l[1]
+		}
+	}
+	return end, after, nil
 }
 
 // goBack puts the branch at to, on disk before it returns: torn by a
