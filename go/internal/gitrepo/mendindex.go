@@ -25,8 +25,8 @@ import (
 // or why it couldn't, or that it left one that may be damaged; "" where
 // there was nothing to do. No file of the working tree is changed, so what
 // isn't committed yet shows as uncommitted. The damaged one is kept as
-// index.damaged, in place of an earlier one unless it is empty. Any other
-// fault is left to whatever git call meets it.
+// index.damaged, in place of an earlier one unless it is empty or only
+// zeros. Any other fault is left to whatever git call meets it.
 // Nothing is done beside an index.lock: its git may be writing the index.
 // The new index is written whole beside the old one first, so a run
 // stopped anywhere here leaves a damaged or a missing one, which the next
@@ -42,7 +42,7 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 		if was, left = r.indexDamage(ctx, timeout, b); was == "" {
 			return left
 		}
-		if _, err := os.Lstat(index + ".damaged"); len(b) > 0 || errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(index + ".damaged"); len(bytes.Trim(b, "\x00")) > 0 || errors.Is(err, fs.ErrNotExist) {
 			kept = index + ".damaged"
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -65,7 +65,8 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 		err = os.Rename(made, index)
 	}
 	if err != nil {
-		return fmt.Sprintf("git's index %s is %s and could not be built anew (%v): saves there may not be committed until it is", index, was, err)
+		return fmt.Sprintf("git's index %s is %s and could not be built anew (%v): saves there may not be committed until it is; "+
+			"if nothing was ever committed there, stop Zonewiki and any git there, move that file away and start again, else mend what git names first", index, was, err)
 	}
 	if kept != "" {
 		was += ", now kept as " + kept
@@ -82,7 +83,9 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 // compares the checksum only in fsck: any other call takes an index cut
 // short for a whole one, and the next commit fails. One without a checksum
 // (index.skipHash) any call reads as well as fsck, which would read all
-// objects for it each time, and fail where one is missing.
+// objects for it each time, and fail where one is missing; but one the
+// mending built, which holds no file times, can end in zeros too where it
+// is cut short, and git then reads files without an object id out of it.
 func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) (damage, left string) {
 	ask := []string{"fsck", "--cache", "--connectivity-only", "--no-dangling", "--no-reflogs", "--no-progress", "HEAD^{tree}"}
 	for _, h := range []hash.Hash{sha1.New(), sha256.New()} {
@@ -92,7 +95,7 @@ func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) 
 			return "", ""
 		}
 		if bytes.Equal(b[end:], make([]byte, h.Size())) {
-			ask = []string{"ls-files", "--", ".git"} // names no file: git tracks none there
+			ask = []string{"ls-files", "-s"}
 		}
 	}
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}, ask...)
@@ -102,9 +105,15 @@ func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) 
 		}
 	}
 	if res.Code == 0 {
+		for line := range strings.Lines(res.Stdout) { // of ls-files alone: "mode id stage\tpath"
+			if f := strings.Fields(line); len(f) > 1 && strings.Trim(f[1], "0") == "" {
+				return "damaged: a file without an object id", ""
+			}
+		}
 		return "", ""
 	}
 	return "", fmt.Sprintf("git's index %s may be damaged and was left as it is: git %s ended with code %d (%s); if saves there aren't "+
-		"committed, stop Zonewiki, move that file and any index.lock beside it away and start again: a missing one is built anew",
+		"committed, mend a fault git names first, or else stop Zonewiki and any git there, move that file and any index.lock beside it "+
+		"away and start again: a missing one is built anew",
 		filepath.Join(r.Dir, ".git", "index"), ask[0], res.Code, cmp.Or(strings.TrimSpace(res.Stderr), "it said nothing"))
 }

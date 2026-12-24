@@ -286,7 +286,7 @@ func TestMendIndexSaysWhatGitCantTell(t *testing.T) {
 	mendIndexWrite(t, index, []byte("torn"))
 	mendIndexGitScript(t, "[ \"$1\" = fsck ] && exit 139")
 	said := r.MendIndex(t.Context(), time.Minute)
-	for _, words := range []string{index + " may be damaged and was left", "code 139", "move that file and any index.lock beside it away"} {
+	for _, words := range []string{index + " may be damaged and was left", "code 139", "stop Zonewiki and any git there", "move that file and any index.lock beside it away"} {
 		if !strings.Contains(said, words) {
 			t.Errorf("%q isn't in %q", words, said)
 		}
@@ -303,20 +303,78 @@ func TestMendIndexSaysWhatGitCantTell(t *testing.T) {
 	mendIndexNext(t, r)
 }
 
-// An empty index doesn't take the place of the damaged one kept before,
-// which may still hold what was staged.
+// An index with nothing in it, empty or only zeros, doesn't take the place
+// of the damaged one kept before, which may still hold what was staged.
 func TestMendIndexKeepsTheEarlierOneBeforeAnEmptyOne(t *testing.T) {
+	for name, bad := range map[string][]byte{"empty": nil, "only zeros": make([]byte, 500)} {
+		t.Run(name, func(t *testing.T) {
+			r, index := mendIndexRepo(t)
+			mendIndexWrite(t, index+".damaged", []byte("earlier"))
+			mendIndexWrite(t, index, bad)
+			said := r.MendIndex(t.Context(), time.Minute)
+			if !strings.HasPrefix(said, "built") || strings.Contains(said, "kept") {
+				t.Errorf("said %q", said)
+			}
+			if got := string(mendIndexRead(t, index+".damaged")); got != "earlier" {
+				t.Errorf("kept %q", got)
+			}
+			if got := must(t, r, Call{}, "status", "--porcelain"); got != "" {
+				t.Errorf("uncommitted: %s", got)
+			}
+		})
+	}
+}
+
+// An index the mending built, cut short before the next save, is damaged
+// wherever the cut is: git's read-tree writes no file times, so it can end
+// in zeros as one written without a checksum does, and git then reads
+// files without an object id out of it.
+func TestMendIndexSeesItsOwnOneCutShort(t *testing.T) {
 	r, index := mendIndexRepo(t)
-	mendIndexWrite(t, index+".damaged", []byte("earlier"))
+	if err := os.Remove(index); err != nil {
+		t.Fatal(err)
+	}
+	if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") {
+		t.Fatalf("said %q", said)
+	}
+	whole, cuts := mendIndexRead(t, index), 0
+	for n := range whole {
+		if n < 20 || !bytes.Equal(whole[n-20:n], make([]byte, 20)) {
+			continue // no checksum left out: fsck's (TestMendIndexBuildsADamagedOneAnew)
+		}
+		cuts++
+		mendIndexWrite(t, index, whole[:n])
+		if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") {
+			t.Errorf("cut to %d of %d bytes: said %q", n, len(whole), said)
+		}
+	}
+	if cuts == 0 {
+		t.Error("no cut ends in zeros")
+	}
+	mendIndexNext(t, r)
+}
+
+// With no commit there is nothing to build a damaged index from: it and
+// the one kept before stay, and the line says what helps, which does.
+func TestMendIndexSaysWhatHelpsWithoutACommit(t *testing.T) {
+	r, index := mendIndexRepo(t)
+	must(t, r, Call{}, "symbolic-ref", "HEAD", "refs/heads/none")
 	mendIndexWrite(t, index, nil)
+	mendIndexWrite(t, index+".damaged", []byte("earlier"))
 	said := r.MendIndex(t.Context(), time.Minute)
-	if !strings.HasPrefix(said, "built") || strings.Contains(said, "kept") {
-		t.Errorf("said %q", said)
+	for _, words := range []string{"could not be built anew", "if nothing was ever committed there, stop Zonewiki and any git there, move that file away"} {
+		if !strings.Contains(said, words) {
+			t.Errorf("%q isn't in %q", words, said)
+		}
 	}
-	if got := string(mendIndexRead(t, index+".damaged")); got != "earlier" {
-		t.Errorf("kept %q", got)
+	if now, kept := mendIndexRead(t, index), string(mendIndexRead(t, index+".damaged")); now == nil || len(now) > 0 || kept != "earlier" {
+		t.Errorf("the index is %q, the one kept %q", now, kept)
 	}
-	if got := must(t, r, Call{}, "status", "--porcelain"); got != "" {
-		t.Errorf("uncommitted: %s", got)
+	if err := os.Remove(index); err != nil {
+		t.Fatal(err)
 	}
+	if said := r.MendIndex(t.Context(), time.Minute); said != "" {
+		t.Errorf("with the index moved away: said %q", said)
+	}
+	mendIndexNext(t, r)
 }

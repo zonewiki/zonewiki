@@ -1725,16 +1725,17 @@ Each start mends it, space by space, after the stale lock and before its first g
 
 - Only an index git calls corrupt or too small is damaged, or one that is missing where there is a commit.
   Any other fault (no permission, no `HEAD`, a missing object, a full disk) is left as it is, and so is an index beside an `index.lock`, whose git may be writing it: the next start looks again.
-- Where git fails on an index without calling it damaged (it crashes on some, or runs out of time), the index stays, and the log says so and what to do: stop Zonewiki, move `.git/index` and any `.git/index.lock` (a git that crashed in a save leaves one) away and start again, as a missing index is built anew.
+- Where git fails on an index without calling it damaged (it crashes on some, or runs out of time), the index stays, and the log says so and what to do: mend a fault git names first (no `HEAD`, a config it can't read), or else stop Zonewiki and any git there, move `.git/index` and any `.git/index.lock` (a git that crashed in a save leaves one) away and start again, as a missing index is built anew.
 - A space whose `.git` is a file naming its repository (`gitdir:`) isn't looked at.
 - An index that ends in its own checksum is whole, and git isn't asked, so a healthy space costs no git call.
   For any other, `git fsck` is asked: every other command takes most indexes cut short for whole ones, and only the commit fails.
-- git builds the new one from the last commit beside the old (`index.new`), then the damaged one is moved to `.git/index.damaged`, in place of an earlier one (an empty one isn't kept where there is an earlier one), and the new one takes its name.
+  One that ends in zeros instead was written without a checksum (`index.skipHash`), or is a new one cut short: `git ls-files -s` is asked, and a file without an object id in it is damage too.
+- git builds the new one from the last commit beside the old (`index.new`), then the damaged one is moved to `.git/index.damaged`, in place of an earlier one (one that is empty or only zeros isn't kept where there is an earlier one), and the new one takes its name.
   A start stopped in between leaves a damaged index or none, which the next start mends.
 - No file of the wiki is touched: what was changed, added or deleted and not committed shows as uncommitted.
   What was only staged with git (`git add`, then changed or deleted on disk) has to be staged again: `GIT_INDEX_FILE=.git/index.damaged git ls-files -s` may still list it.
   Marks only the index holds go too (`skip-worktree`, `assume-unchanged`, `git add -N`): in a sparse checkout the files left out then show as deleted, until `git sparse-checkout reapply`.
-- The log says it in one line, or why the index couldn't be built anew.
+- The log says it in one line, or why the index couldn't be built anew and what helps: in a repository without a commit, moving the damaged one away.
 
 ### When Zonewiki packs
 
