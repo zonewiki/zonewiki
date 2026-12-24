@@ -149,11 +149,16 @@ compose() {
 # failed, as it takes two calls of podman. Asked by a call: a socket's file
 # stays behind when its service ends. Not where DOCKER_HOST names another, nor
 # where Podman runs in a machine (macOS), whose socket isn't systemd's here.
+# Each call gets 5 seconds, where there is a timeout (macOS has none): a
+# socket may take the call and never answer.
 podman_socket_down() {
-  local socket
+  local socket limit=""
   [[ $ENGINE == podman && -z "${DOCKER_HOST:-}" ]] || return 1
-  socket=$($ENGINE info --format '{{if not .Host.ServiceIsRemote}}{{.Host.RemoteSocket.Path}}{{end}}' 2>/dev/null) || return 1
-  [[ -n "$socket" ]] && ! $ENGINE --url "unix://${socket#unix://}" version >/dev/null 2>&1
+  if command -v timeout >/dev/null 2>&1; then
+    limit="timeout 5"
+  fi
+  socket=$($limit $ENGINE info --format '{{if not .Host.ServiceIsRemote}}{{.Host.RemoteSocket.Path}}{{end}}' 2>/dev/null) || return 1
+  [[ -n "$socket" ]] && ! $limit $ENGINE --url "unix://${socket#unix://}" version >/dev/null 2>&1
 }
 
 # The wiki folder from .env, default ~/zonewiki, with ~ expanded (compose

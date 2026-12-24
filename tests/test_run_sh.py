@@ -1599,12 +1599,13 @@ def test_up_says_running_only_once_zonewiki_listens(beside_compose):
 # A podman whose compose fails as docker-compose does without Podman's
 # socket (FAKE_PROVIDER: what `compose version` names), and whose socket
 # answers only where FAKE_SOCKET is up. FAKE_REMOTE: Podman runs in a
-# machine, which run.sh's template asks.
+# machine, which run.sh's template asks. FAKE_HANGS: the call that never ends.
 SOCKET_ENGINE = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   "compose version") echo "$FAKE_PROVIDER" ;;
   compose*) echo "failed to connect to the docker API" >&2; exit 17 ;;
+  "$FAKE_HANGS"*) exec sleep 30 ;;
   info*"{{if not .Host.ServiceIsRemote}}"*) [ -n "$FAKE_REMOTE" ] || echo "$FAKE_SOCKET_PATH" ;;
   info*) echo "$FAKE_SOCKET_PATH" ;;
   "--url unix:///run/fake.sock version") [ "$FAKE_SOCKET" = up ] || exit 125 ;;
@@ -1618,7 +1619,7 @@ def _socket_engine(env, tmp_path, **fakes):
     (tmp_path / "bin" / "podman").write_text(SOCKET_ENGINE)
     env.pop("DOCKER_HOST", None)
     env.update({"FAKE_PROVIDER": "Docker Compose version 5.8.1", "FAKE_SOCKET_PATH": "/run/fake.sock",
-                "FAKE_SOCKET": "down", **fakes})
+                "FAKE_SOCKET": "down", "FAKE_HANGS": "nothing", **fakes})
 
 
 @pytest.mark.parametrize("provider, path, socket, more_env, said", [
@@ -1653,6 +1654,33 @@ def test_the_way_to_podmans_socket_is_roots_own_for_root(beside_compose, tmp_pat
     _stub(tmp_path / "bin", "id", f"echo {uid}\n")
     r = subprocess.run(["./run.sh", "down"], cwd=folder, env=env, capture_output=True, text=True)
     assert r.returncode == 17 and start in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize("hangs, said", [("info", False), ("--url", True)])
+def test_a_podman_that_hangs_holds_run_sh_for_seconds_only(beside_compose, tmp_path, hangs, said):
+    # A timeout of its own on PATH: it notes run.sh's limit and waits less.
+    folder, env, log = beside_compose
+    _socket_engine(env, tmp_path, FAKE_HANGS=hangs)
+    real = shutil.which("timeout", path=env["PATH"])
+    _stub(tmp_path / "bin", "timeout", f'echo "limit $1" >> "$FAKE_LOG"\nshift\nexec {real} 0.3 "$@"\n')
+    r = subprocess.run(["./run.sh", "down"], cwd=folder, env=env, capture_output=True, text=True, timeout=20)
+    assert r.returncode == 17 and ("podman.socket" in r.stderr) == said, r.stderr
+    assert set(_engine_calls(log, "limit")) == {"limit 5"}
+
+
+def test_podmans_socket_is_asked_where_there_is_no_timeout(beside_compose, tmp_path):
+    # macOS has none: the commands of PATH without it.
+    folder, env, _ = beside_compose
+    _socket_engine(env, tmp_path)
+    few = tmp_path / "few"
+    few.mkdir()
+    for d in env["PATH"].split(os.pathsep):
+        for f in Path(d).glob("*"):
+            if f.name != "timeout" and not os.path.lexists(few / f.name):
+                (few / f.name).symlink_to(f)
+    env["PATH"] = str(few)
+    r = subprocess.run(["./run.sh", "down"], cwd=folder, env=env, capture_output=True, text=True)
+    assert r.returncode == 17 and "podman.socket" in r.stderr and "timeout" not in r.stderr, r.stderr
 
 
 def test_a_compose_that_works_asks_nothing_of_podmans_socket(beside_compose):
