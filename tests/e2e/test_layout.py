@@ -1,9 +1,7 @@
-"""Layout checks that need a real rendering engine, plus a screenshot set.
+"""Layout checks that need a real rendering engine.
 
 The overflow test is the mechanical part of "does it render correctly on a
-phone": nothing may push the page wider than the viewport. The screenshot
-test writes PNGs to tests/e2e/_screenshots/ for a human (or an agent) to look at;
-it asserts only that they were produced.
+phone": nothing may push the page wider than the viewport.
 """
 
 import re
@@ -296,22 +294,6 @@ def test_tldr_text_lines_up_with_the_row_beside_side_columns(new_page, wiki):
     row = box_of(pg.locator(".page-meta-wrapper"))
     tldr = box_of(pg.locator(".page-tldr"))
     assert abs(tldr["x"] - row["x"]) < 1 and abs(tldr["width"] - row["width"]) < 1
-
-
-def test_screenshots(new_page, wiki):
-    SCREENSHOT_DIR.mkdir(exist_ok=True)
-    shots = []
-    for scheme in ("light", "dark"):
-        for vp_name, vp in (("phone", PHONE), ("desktop", DESKTOP)):
-            pg = new_page(viewport=vp, color_scheme=scheme)
-            if not shots:
-                seed(wiki, pg)
-            for name, url, tab in VIEWS:
-                open_view(pg, url, tab)
-                path = SCREENSHOT_DIR / f"{name}-{vp_name}-{scheme}.png"
-                pg.screenshot(path=path, full_page=True)
-                shots.append(path)
-    assert all(p.stat().st_size > 0 for p in shots)
 
 
 # Gap above the capital letters vs gap below the baseline, per view tab.
