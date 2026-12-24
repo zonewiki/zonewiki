@@ -653,13 +653,14 @@ func (tk *Tasks) CompleteTask(user access.Asker, t *access.Task, at string, acti
 
 // UncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
-// since (tasklogic.UntouchedSpawn) or is another owner's (of another task
-// of t's id); protect ids are never removed.
-func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, active []*access.Task, protect map[string]bool) []*access.Task {
+// since (tasklogic.UntouchedSpawn) or is of another owner's task of t's id
+// (ofAnother); from: whose t was as the write read it; protect ids are
+// never removed.
+func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, from access.Owner, active []*access.Task, protect map[string]bool) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.Owner == t.Owner && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] && !tk.ofAnother(a, from) {
 				continue
 			}
 			kept = append(kept, a)
@@ -669,6 +670,18 @@ func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, active []*acc
 	t.ClosedAt, t.WontDo = "", false
 	tk.LogEvent(t, user.Name, "reopened", "", "")
 	return active
+}
+
+// ofAnother: the next copy a may be of its own owner's task of the id it was
+// spawned from, not of the one of from: that owner has one, open, closed or
+// archived, or not every task file can be read now. By the records
+// (TaskRecords), so no closed file is read for it.
+func (tk *Tasks) ofAnother(a *access.Task, from access.Owner) bool {
+	if a.Owner == from {
+		return false // an owner's files keep one task of an id
+	}
+	all, _, whole := tk.TaskRecords()
+	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.Task.ID == a.SpawnedFrom && d.Task.Owner == a.Owner })
 }
 
 // taskRecords: the tasks user sees as their records (TaskRecords: the task

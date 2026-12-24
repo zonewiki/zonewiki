@@ -687,7 +687,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj
 	for _, x := range active {
 		was[x.ID] = true
 	}
-	active, closed = tk.MoveStatus(user, t, data, st, active, closed)
+	active, closed = tk.MoveStatus(user, t, space, data, st, active, closed)
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write); without one, a task that came
 	// into another space goes on top there, as a new one does (tasklogic.PutOnTop).
@@ -756,7 +756,8 @@ func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) 
 // the open tasks (active) and the closed ones, which it returns: skipped
 // (the next occurrence spawned), closed as won't do, completed (a keep task
 // back in the pool), or reopened. A status it has already changes nothing.
-func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+// from: whose it was as the write read it (UncompleteTask).
+func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, from access.Owner, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
 	switch {
 	case st.Skip && t.IsOpen():
 		// Skip this occurrence: archived as won't-do, the next one spawned
@@ -780,7 +781,7 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj,
 			closed = append(closed, t)
 		} else if !st.WontDo && !t.IsOpen() {
 			// Reopen (also takes away what a skip spawned).
-			active = tk.UncompleteTask(user, t, active, nil)
+			active = tk.UncompleteTask(user, t, from, active, nil)
 			closed = tasklogic.Without(closed, t)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})
@@ -797,7 +798,7 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj,
 				active = append(active, spawned)
 			}
 		case !st.Done && !t.IsOpen():
-			active = tk.UncompleteTask(user, t, active, nil)
+			active = tk.UncompleteTask(user, t, from, active, nil)
 			closed = tasklogic.Without(closed, t)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})

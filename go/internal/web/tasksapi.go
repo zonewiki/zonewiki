@@ -795,7 +795,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	} else {
 		moving := asked(tasklogic.SelectTasks(closed, func(t *access.Task) bool { return !t.IsOpen() }))
 		for _, t := range moving {
-			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, active, set)
+			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, t.Owner, active, set)
 			updated = append(updated, t)
 		}
 		closed = tasklogic.Without(closed, moving...)

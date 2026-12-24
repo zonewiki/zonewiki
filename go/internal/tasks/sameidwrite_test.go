@@ -173,3 +173,79 @@ func sameIDReopen(t *testing.T) {
 		}
 	}
 }
+
+// A closed repeating task that went to another space takes its untouched next
+// copy away when it is reopened there, or on its way there; not where the
+// space the copy is in has a task of its id, also one in an archive.
+func TestAReopenTakesTheNextCopyLeftInAnotherSpace(t *testing.T) { sameIDReopenMoved(t) }
+
+func TestSQLiteAReopenTakesTheNextCopyLeftInAnotherSpace(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAReopenTakesTheNextCopyLeftInAnotherSpace")
+	sameIDReopenMoved(t)
+}
+
+func sameIDReopenMoved(t *testing.T) {
+	main, garden := taskmodel.SharedOwner(), taskmodel.SpaceOwner("garden")
+	rec := &taskmodel.Recurrence{Type: "daily"}
+	water := func(o access.Owner, list, closed string) *access.Task {
+		return &access.Task{ID: sameIDWritten, Title: "Water", List: list, Owner: o, DueDate: "2026-01-05", CreatedAt: "2026-01-01T00:00:00Z", ClosedAt: closed, Recurrence: rec}
+	}
+	open := func(cn *Tasks, o access.Owner) (ids []string) {
+		tasks, _, err := cn.TaskFiles.OwnerTasksStrict(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range tasks {
+			ids = append(ids, x.ID)
+		}
+		return ids
+	}
+	write := func(cn *Tasks, data jsonobj.Obj) error {
+		_, err := cn.UpdateTask(access.AsUser("alice"), sameIDWritten, data, "")
+		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+			data.Set("confirm", ask.Yes())
+			_, err = cn.UpdateTask(access.AsUser("alice"), sameIDWritten, data, "")
+		}
+		return err
+	}
+	for name, steps := range map[string][]jsonobj.Obj{
+		"moved, then reopened": {{"list": []byte(`"garden/beds"`)}, {"completed": []byte("false")}},
+		"reopened on its way":  {{"list": []byte(`"garden/beds"`), "completed": []byte("false")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := sameIDWiki(t, nil)
+			storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "tasks.json"), water(main, "board", ""))
+			if err := sameIDUpdate(cn, "completed", true); err != nil || len(open(cn, main)) != 1 {
+				t.Fatalf("no next copy on the board: %v", err)
+			}
+			for _, data := range steps {
+				if err := write(cn, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := open(cn, main); len(got) != 0 {
+				t.Errorf("the next copy stays on the board: %v", got)
+			}
+			if got := open(cn, garden); len(got) != 1 || got[0] != sameIDWritten {
+				t.Errorf("open in garden: %v", got)
+			}
+		})
+	}
+	t.Run("another's archived", func(t *testing.T) {
+		cn := sameIDWiki(t, nil)
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "closed.json"), water(main, "board", "2099-01-01T00:00:00Z"))
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(garden, "beds", "closed-2020-01.json"), water(garden, "beds", "2020-01-05T10:00:00"))
+		next := water(garden, "beds", "")
+		next.ID, next.SpawnedFrom, next.History = strings.Replace(sameIDWritten, "e5", "f2", 1), sameIDWritten, []taskmodel.HistoryEntry{{At: "2026-01-02T00:00:00", Event: "repeat"}}
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(garden, "beds", "tasks.json"), next)
+		if err := sameIDUpdate(cn, "completed", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := open(cn, garden); len(got) != 1 || got[0] != next.ID {
+			t.Errorf("open in garden: %v, want its own next copy", got)
+		}
+		if got := open(cn, main); len(got) != 1 || got[0] != sameIDWritten {
+			t.Errorf("open on the board: %v", got)
+		}
+	})
+}
