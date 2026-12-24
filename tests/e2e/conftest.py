@@ -109,15 +109,22 @@ def base_url():
 
 
 @pytest.fixture()
-def wiki(git_wiki_dir, base_url, tmp_path_factory):
-    """A server on a fresh wiki directory with its own git repo
-    (tests/conftest.py)."""
+def wiki_server(wiki_dir, git_settings, base_url, tmp_path_factory):
+    """The test's server, on a fresh wiki directory: its start gives the
+    wiki its git repo."""
     global _go
     _go = LiveServer(tmp_path_factory.mktemp("go") / "server.log", int(base_url.rsplit(":", 1)[1]))
     _go.ensure()
-    yield Wiki(git_wiki_dir)
+    yield
     _go.stop()
     _go = None
+
+
+@pytest.fixture()
+def wiki(wiki_server, git_wiki_dir):
+    """A server on a fresh wiki directory with its own git repo. The server
+    first: git_wiki_dir (tests/conftest.py) then starts none of its own."""
+    return Wiki(git_wiki_dir)
 
 
 class Wiki:
