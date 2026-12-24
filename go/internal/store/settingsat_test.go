@@ -7,14 +7,17 @@ import (
 	"zonewiki/internal/people"
 )
 
-// settingsAt reads the .zone folder it is given. A config it can't read
-// is an error, never default settings.
-func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
-	stage := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stage, "config"), []byte("[user alice]\npassword = "+people.HashPassword("pw")+"\n"), 0o600); err != nil {
+// SettingsIn reads the .zone folder of the data folder it is given. A
+// config it can't read is an error, never default settings.
+func TestSettingsInReadsTheFolderGiven(t *testing.T) {
+	data := t.TempDir()
+	if err := os.Mkdir(StateDirIn(data), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	s, err := settingsAt(stage)
+	if err := os.WriteFile(filepath.Join(StateDirIn(data), "config"), []byte("[user alice]\npassword = "+people.HashPassword("pw")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := SettingsIn(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,10 +25,10 @@ func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
 		t.Fatalf("users %v: alice from the folder given missing", s.Users)
 	}
 	broken := t.TempDir()
-	if err := os.Mkdir(filepath.Join(broken, "config"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(StateDirIn(broken), "config"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := settingsAt(broken); err == nil {
+	if s, err := SettingsIn(broken); err == nil {
 		t.Fatalf("a config that can't be read gave settings %+v, want an error", s)
 	}
 }

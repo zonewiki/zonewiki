@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -125,17 +124,18 @@ func TestMakeSpaceRepoFailsWithoutItsAttributes(t *testing.T) {
 				return makeRepoRun(dir).Git(append(slices.Clone(env), more...), args...)
 			}}
 			attributes, run := filepath.Join(dir, ".git", "info", "attributes"), whole
-			run.Writing = func(write func() error) error {
-				if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-					return write() // the folder's step, before git init
+			run.Git = func(more []string, args ...string) GitResult {
+				res := whole.Git(more, args...)
+				if args[0] != "init" {
+					return res
 				}
 				if how == "stopped before" {
-					return errors.New("stopped")
+					return GitResult{Code: 1, Stderr: "stopped"} // its .git made by then
 				}
 				if err := os.MkdirAll(attributes, 0o777); err != nil {
 					t.Fatal(err)
 				}
-				return write()
+				return res
 			}
 			if sha, err := MakeSpaceRepo(dir, "a", 1700000000, run); err == nil || sha != "" {
 				t.Errorf("made without its attributes: %q, %v", sha, err)

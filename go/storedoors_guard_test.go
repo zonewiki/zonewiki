@@ -5,7 +5,7 @@ package main
 // wiki) may name as store.X. They are the 36 names the wiki forwarded to
 // them as wiki.X (storenames.go, gone since Wiki holds its Store as a
 // named field) but Opener, which is main's (storeForMain), and after
-// them the format's progress names. The store's methods and fields
+// them the names added since. The store's methods and fields
 // aren't listed: a door reaches them on the wiki's own
 // Store (wk.Store.X), as it reached them as wk.X before. The package
 // exports no variable (TestEveryLayerNameIsOnAList/Store), so a door can't write
@@ -24,19 +24,13 @@ var storeForDoors = []string{
 	"ServerZone", "StateDirIn", "TrimNewlines",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatIn",
-	// The root file for which an older Zonewiki refuses the wiki, written
-	// first by the format's switch.
 	// The word that the wiki is not named yet, beside it: an export asks
 	// it for the archive's list, an import writes it from there.
 	"FormatSaidIn", "UnnamedIn", "WriteUnnamedIn",
 	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFileNow", "LockFolder",
-	// How far a format of a stopped wiki's folder got (its format file
-	// and journal, read with no Store; they make, open and write
-	// nothing), the journal's name and steps and the stage's folder,
-	// which the format command writes and reformat's stage leaves out,
-	// the cut-off check the format and an import ask, and the check of
-	// the format a start and the commands share (FormatRefusalIn).
+	// The check of the format of a wiki's folder, which a start and the
+	// commands share (FormatRefusalIn): no Store, nothing written.
 	"FormatRefusalIn",
 	// The /git/ door's (step 9): the refusal it writes, and the errors of
 	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),
@@ -47,12 +41,12 @@ var storeForDoors = []string{
 	// in .zone/tmp (no Store, no wiki's file: never the folder
 	// adopted), the entries of its head, and its history's authors.
 	"StagedRepo", "StagedHistory", "TreeEntry", "ZoneAuthorsIn",
-	// A space's repository made in a folder in place, which the format's
-	// stage (a stopped wiki, no Store) and the commits it makes use.
+	// A space's repository made in a folder in place, with no Store, as
+	// a test's store (storetest) makes its own.
 	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun",
 	// The list of the repositories Zonewiki made, written whole by its one
-	// writer, which the format's switch (a stopped wiki, no Store) and an
-	// adopt call under the settings lock they hold; a line and its words.
+	// writer, which its callers call under the settings lock; a line and
+	// its words.
 	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt", "RepoByImport",
 	"ListImported", // the import lists what it brought (the settings judge)
 	// The temp folder an adopt stages a repository in (Store.NewAdoptTemp).
@@ -101,7 +95,7 @@ var storeNotForDoors = []string{
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",
-	// The database's files and name, the format's steps, a start's kinds,
+	// The database's files and name, a format's number, a start's kinds,
 	// a landing and its steps, the spool's bound, a line of a mail.
 	"DBFiles", "DBName", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
 	"Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",

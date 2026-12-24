@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The owner check without a Store (the format's): nil on a folder of the
+// The owner check without a Store: nil on a folder of the
 // user who runs, an error naming the folder once another user owns it,
 // or the repository its .git file names; a folder not there is left to
 // the checks after it.

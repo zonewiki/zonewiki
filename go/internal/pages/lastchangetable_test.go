@@ -17,7 +17,7 @@ import (
 
 // lastChangeTableSplit: pages on the stores main and dev (a store per space,
 // each its own repository whose first commit, Zonewiki's, holds its pages,
-// their files' time lastChangeTableOld, as the format's stage keeps it),
+// their files' time lastChangeTableOld, as 0.9's change to format 4 kept it),
 // alice and bob its users. Skipped without git, or where the wiki is kept
 // in another store.
 func lastChangeTableSplit(t *testing.T, pages map[string]string) *Pages {
@@ -89,7 +89,7 @@ func lastChangeTableWrite(t *testing.T, pg *Pages, key, root string, rows map[st
 	}
 }
 
-// A page whose last commit is its repository's first (the format's) says
+// A page whose last commit is its repository's first says
 // who changed it as the last-change table has it, by its rel inside its
 // store; a page the table doesn't name, Zonewiki's commit (no one); once
 // the page is changed again, that change. A table that can't be read
@@ -179,8 +179,8 @@ func TestLastChangeTableOtherRootNamesNoOne(t *testing.T) {
 }
 
 // A page whose file is newer than its old last commit (written since,
-// by whom isn't known) names no one after the format, as it did before,
-// though its file is older than the format's first commit.
+// by whom isn't known) names no one in its repository, as it did before,
+// though its file is older than the repository's first commit.
 func TestLastChangeTableFileNewerThanOldCommit(t *testing.T) {
 	pg := lastChangeTableSplitAt(t, map[string]string{"main/a": "# A\n", "main/n": "# N\n", "dev/x": "# X\n"}, map[string]time.Time{"main/n": time.Unix(1650000000, 0)})
 	row := history.LastChange{Author: "alice", Email: history.AuthorEmail("alice"), At: 1600000000, Sha: "old1"}

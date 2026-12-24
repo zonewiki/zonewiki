@@ -75,8 +75,8 @@ func TestMakeSpaceRepoExcludesState(t *testing.T) {
 	}
 }
 
-// One key at one time makes one sha, in any folder: the format's rerun
-// after a kill makes the stage again and finds the same first commits.
+// One key at one time makes one sha, in any folder: nothing of the folder
+// or the run goes into the first commit.
 func TestMakeSpaceRepoSameShaAgain(t *testing.T) {
 	t.Parallel()
 	var shas []string

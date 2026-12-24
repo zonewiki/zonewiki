@@ -41,7 +41,7 @@ func transferR6Dev(t *testing.T, wk *wiki.Wiki) {
 }
 
 // transferReposListed: keys on the list of the repositories Zonewiki
-// made in the wiki's folder data, as the format's switch puts them.
+// made in the wiki's folder data.
 func transferReposListed(t *testing.T, data string, keys ...string) {
 	t.Helper()
 	for _, k := range keys {

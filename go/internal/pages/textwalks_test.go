@@ -248,7 +248,7 @@ func TestWalkLinksTakeASpacedUploadWhole(t *testing.T) {
 }
 
 // A raw-HTML link the move's walk leaves out (a space in the value) is
-// handed to the format's walk all the same, decoded (review 2, N1).
+// handed to href all the same, decoded (review 2, N1).
 func TestWalkLinksHandRefusedAttrLinks(t *testing.T) {
 	t.Parallel()
 	text := "<a href=\"/page/spaces/dev/Big Idea\">b</a> <a href=\"/page/a&amp;b c#h\">c</a>"

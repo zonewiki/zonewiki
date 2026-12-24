@@ -17,9 +17,9 @@ import (
 )
 
 // RepoMakeError: why MakeSpaceRepo stopped. Kind says at which step:
-// "folder" (the folder or its .gitignore can't be made, or the caller's
-// Writing stopped it there: Cause that error), "init" (git init fails:
-// Cause git's words) or "git" (a later git step); Err its words, which
+// "folder" (the folder or its .gitignore can't be made: Cause that
+// error), "init" (git init fails: Cause git's words) or "git" (a later git
+// step); Err its words, which
 // name no caller's step, so a caller may say them in its own.
 type RepoMakeError struct {
 	Kind  string
@@ -35,13 +35,10 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 
 // SpaceRepoRun: how MakeSpaceRepo runs what it does. Git runs git in the
 // folder with env added (nil Git: no git on this host, so the folder is
-// all that is made). Writing runs one write of files (nil: at once); a
-// caller that must keep a signal off a write holds its lock in it, and
-// Git takes its own.
+// all that is made).
 type SpaceRepoRun struct {
-	Git     func(env []string, args ...string) GitResult
-	Writing func(write func() error) error
-	Sync    bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
+	Git  func(env []string, args ...string) GitResult
+	Sync bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
 }
 
 // zonewikiCommitter: the environment of a commit by Zonewiki itself,
@@ -59,14 +56,9 @@ func zonewikiCommitter(at int64) []string {
 // commit of all its files by Zonewiki at at (commitwords.
 // SpaceHistoryStarted, the key in a trailer, so no two repositories
 // share a sha). Its first sha, "" without git. A *RepoMakeError for a
-// failure, a stop of run's Writing at the folder's step too (as the
-// format said it); one at the exclude rules' passes through as it is.
+// failure.
 func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) {
-	writing := run.Writing
-	if writing == nil {
-		writing = func(write func() error) error { return write() }
-	}
-	if err := writing(func() error { return makeSpaceFolder(dir) }); err != nil {
+	if err := makeSpaceFolder(dir); err != nil {
 		return "", &RepoMakeError{"folder", fmt.Errorf("the folder of %s can't be made (%w)", key, err), err}
 	}
 	if run.Git == nil {
@@ -76,16 +68,9 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		cause := errors.New(strings.TrimSpace(res.Stderr))
 		return "", &RepoMakeError{"init", fmt.Errorf("git init in the folder of %s fails: %w", key, cause), cause}
 	}
-	var asStored error
-	if err := writing(func() error {
-		history.ExcludeState(dir)
-		asStored = history.KeepFilesAsStored(dir, run.Sync)
-		return nil
-	}); err != nil {
-		return "", err
-	}
-	if asStored != nil {
-		return "", &RepoMakeError{"git", fmt.Errorf("the attributes of the repository of %s can't be written: %w", key, asStored), nil}
+	history.ExcludeState(dir)
+	if err := history.KeepFilesAsStored(dir, run.Sync); err != nil {
+		return "", &RepoMakeError{"git", fmt.Errorf("the attributes of the repository of %s can't be written: %w", key, err), nil}
 	}
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
 	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."},

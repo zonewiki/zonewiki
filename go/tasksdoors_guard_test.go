@@ -35,7 +35,7 @@ var tasksNotForDoors = []string{
 	// The wiki's messages about lists and assignees.
 	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken",
 	"MsgTaskAssigneeNotInGroup", "MsgTaskAssigneeReads", "MsgTaskNoInbox",
-	// The tasks-checked mark's lines, which the format writes per repo.
+	// The tasks-checked mark's lines, a commit per store.
 	"TasksCheckedMark", "TasksMarkHeads",
 }
 

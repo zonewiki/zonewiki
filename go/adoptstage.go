@@ -228,7 +228,7 @@ func (r *adoptRun) removeTemp() (said string, removed bool) {
 // folder and exit 4, the wiki and the source as they were. One that comes
 // as the watch ends (endWatch) does nothing: the run goes on to its end.
 func (r *adoptRun) onSignal() {
-	stop, done := onInterruptExit(adoptExitStopped, nil, func() {
+	stop, done := onInterruptExit(adoptExitStopped, func() {
 		if r.placing {
 			select {} // the run ends the process
 		}
