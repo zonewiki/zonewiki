@@ -401,7 +401,7 @@ func (st *Store) tempFolders(prefix string) (tmps []string, err error) {
 // finished or removed is left and logged; only main/'s stops the start,
 // which would else call main/ lost: one that says so and can't be finished,
 // or one that can't be read and may be (mayBeMains). Where only the removal
-// failed, main/'s goes on too: nothing in tmp is needed.
+// failed, main/'s goes on too, but where it is still whole (dropFinished).
 func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	m, whole, err := readStoreTemp(tmp)
 	if err != nil && m.Key == "" && st.mayBeMains(tmp) {
@@ -423,9 +423,8 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 		did = "its folder is in place already"
 	}
 	if err == nil {
-		if left := dropStoreTemp(tmp); left != nil {
-			oplog.Logf("left %s, of %s a stop cut off as it was made (%s): it can't be removed (%v). Nothing in it is needed: "+
-				"remove it, or mend that and start again", tmp, of, did, left)
+		var left bool
+		if left, err = dropFinished(m, tmp, of, did); left {
 			return nil
 		}
 	}
@@ -442,6 +441,26 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 		oplog.Logf("left %s, of %s a stop cut off as it was made: %v. Mend that and start again", tmp, of, err)
 	}
 	return nil
+}
+
+// dropFinished: the temp folder tmp of m, no longer needed, removed
+// (dropStoreTemp); where it can't be, left and logged (of whom it is and
+// what was done with it, of and did). But an error for main/'s that still
+// holds its line and its repository, or can't be read to tell: a later
+// start could put that empty main/ in the place of one that is away, whose
+// loss it has to say.
+func dropFinished(m RepoMade, tmp, of, did string) (left bool, err error) {
+	if err = dropStoreTemp(tmp); err == nil {
+		return false, nil
+	}
+	if m.Key == string(mainStore) {
+		if now, whole, unread := readStoreTemp(tmp); unread != nil || whole && now.Key == m.Key {
+			return false, err
+		}
+	}
+	oplog.Logf("left %s, of %s a stop cut off as it was made (%s): it can't be removed (%v). Nothing in it is needed: "+
+		"remove it, or mend that and start again", tmp, of, did, err)
+	return true, nil
 }
 
 // sayAdoptCutOff: logged of a temp folder finished or cleared, where its

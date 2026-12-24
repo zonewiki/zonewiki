@@ -509,6 +509,35 @@ func TestFinishTempsMainInPlaceItsLeftoverStays(t *testing.T) {
 	firstWriteTmpEmpty(t, next)
 }
 
+// main/'s temp folder still whole, a copy of it at main/, and it can't be
+// removed: the start stops, as a later one would put it in the place of a
+// main/ that is away. Once it can be removed the start goes on.
+func TestFinishTempsMainsWholeLeftoverStops(t *testing.T) {
+	st := initFolderStore(t)
+	st.Cfg.Init = false
+	finishTempsKilled(t, st, stepListStore, func() error { return st.StartFolder(st.Settings()) })
+	es, err := os.ReadDir(st.StatePath("tmp"))
+	if err != nil || len(es) != 1 {
+		t.Fatalf(".zone/tmp holds %v (%v), want one temp folder", es, err)
+	}
+	tmp := filepath.Join(st.StatePath("tmp"), es[0].Name())
+	if err := os.CopyFS(filepath.Join(st.Cfg.Data, "main"), os.DirFS(filepath.Join(tmp, storeTempRepo))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(tmp, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
+	if _, err := startUnnamedNext(t, st, false, true); err == nil || !strings.Contains(err.Error(), tmp) {
+		t.Errorf("the start: %v, want it stopped, naming %s", err, tmp)
+	}
+	if err := os.Chmod(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := finishTempsNext(t, st)
+	firstWriteTmpEmpty(t, next)
+}
+
 // A temp folder whose line is anything but one whole line of the list (an
 // older Zonewiki's bare key, an empty file, two lines) was never listed:
 // taken away, though the list names the key.
