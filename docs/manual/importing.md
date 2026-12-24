@@ -48,6 +48,7 @@ An archive that is a `.tar.gz` must be unpacked and zipped again: Zonewiki takes
 ### From a folder of Markdown
 
 Zip the folder as for an Obsidian vault above.
+Images and files written as in Obsidian, `![[picture.png]]`, come over too; for the rest of Obsidian's own syntax, zip the whole vault, with its `.obsidian/` folder.
 An app that exports notes as Markdown files (an "Export as Markdown" or similar) gives such a folder; how much of its own syntax comes over depends on the app, and the report says what was lost.
 
 ## Importing a zip

@@ -247,15 +247,16 @@ func (c *converter) links(n *note, text string) string {
 	})
 }
 
-// wikilink: [[Note]], [[Note#Section|alias]], and in a vault ![[embed]].
+// wikilink: [[Note]], [[Note#Section|alias]] and ![[embed]]; outside a
+// vault an embed only of a file that is there (embedsFile).
 func (c *converter) wikilink(n *note, m string, embed bool, inner string) string {
-	if embed && !c.obsidian {
-		return m
-	}
 	inTable := strings.Contains(inner, `\|`) // a wikilink in a table's row
 	target, alias, hasAlias := strings.Cut(strings.ReplaceAll(inner, `\|`, "|"), "|")
 	name, section, _ := strings.Cut(target, "#")
 	name, section, alias = strings.TrimSpace(name), strings.TrimSpace(section), strings.TrimSpace(alias)
+	if embed && !c.obsidian && !c.embedsFile(n, name) {
+		return m
+	}
 	if name == "" { // [[#Section]]: this note's own
 		if strings.HasPrefix(section, "^") {
 			c.add(&c.rep.Lost, fmt.Sprintf("%s: %s, a block reference, is a link to nothing", code(n.src), code(m)))
@@ -310,6 +311,16 @@ func (c *converter) wikilink(n *note, m string, embed bool, inner string) string
 		out = strings.ReplaceAll(out, "|", `\|`)
 	}
 	return out
+}
+
+// embedsFile: ![[name]] in n finds a file, not a note (resolve); nothing
+// is reported of the look, as the embed may stay as written.
+func (c *converter) embedsFile(n *note, name string) bool {
+	was := c.collect
+	c.collect = true
+	src, ok := c.resolve(n, name, false, "")
+	c.collect = was
+	return ok && c.bySrc[src] == nil
 }
 
 // mdLink: [text](target "title") and ![alt](target) to a note or a file

@@ -654,15 +654,15 @@ There is no timer of its own: the next import request, or the next start, does i
 
 | In | What is converted |
 |---|---|
-| Any folder | Paths and titles; links between the notes (wikilinks and markdown links, relative ones too); images and files the notes link to; frontmatter |
-| An Obsidian vault | Also inline `#tags`, `%%comments%%`, `==highlights==`, embeds (`![[…]]`), block references, the callout kinds |
+| Any folder | Paths and titles; links between the notes (wikilinks and markdown links, relative ones too); images and files the notes link to or embed (`![[pic.png]]`); frontmatter |
+| An Obsidian vault | Also inline `#tags`, `%%comments%%`, `==highlights==`, embedded notes (`![[Note]]`), block references, the callout kinds |
 | A DokuWiki | Its pages and media, its links, headings and inline formatting to markdown (A DokuWiki, below) |
 
 A folder is an Obsidian vault when it has an `.obsidian/` folder, or when the caller says so (`Options.Obsidian`: an unpacking that left `.obsidian/` out saw it).
 A folder is a DokuWiki when it holds `pages/` with a `.txt` page in it (DokuWiki's `data/` folder zipped) or `data/pages/` with one (a whole install zipped), and no markdown note (`.md`) anywhere, but in a whole install's own code (`lib/`, `inc/`, `vendor/`, `bin/`, `conf/`, whose `README.md` files are no notes) and in its `media/`, `media_attic/` and `attic/` beside `pages/` (a `.md` file uploaded as media is no note).
 A folder with notes is markdown notes, whatever else it holds: its `.txt` files are files like any other, left out unless a note links to them.
 A folder that can't be read while this is looked at fails the import, never taken for one kind or the other.
-In any other folder Obsidian's syntax is left as written.
+In any other folder Obsidian's syntax is left as written, but for an embedded file (What imported links become).
 Notion, Logseq and Dendron exports are folders like any other.
 
 ### Paths and titles of imported pages
@@ -721,7 +721,7 @@ Code is left alone (`mdtext.MaskCode`).
 
 The URL is the file's in the uploads of the place the pages go to.
 A wikilink in a table's row, written with `\|`, keeps `\|` in what it becomes.
-`![[…]]` is an embed only in an Obsidian vault; in another folder it stays as written.
+In a folder that is no Obsidian vault, `![[…]]` is an embed only where it finds a file of the folder (a part of a vault zipped, without its `.obsidian/`); of a note, or of nothing, it stays as written and isn't reported.
 
 ### Imported files
 

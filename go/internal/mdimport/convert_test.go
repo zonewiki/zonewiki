@@ -313,6 +313,53 @@ func TestWikilinks(t *testing.T) {
 	}
 }
 
+// In a folder that is no vault, ![[file]] is an embed where the file is
+// in the folder, found as a vault finds it; an embedded note, a file that
+// isn't there and code stay as written, and the report says nothing of
+// them.
+func TestAFileEmbeddedInAPlainFolder(t *testing.T) {
+	plan := convert(t, false, map[string]string{
+		"Trip.md": strings.Join([]string{
+			"# Trip",
+			"![[map.png]] ![[MAP.png|a map|300]] ![[plan.pdf]]",
+			"| ![[map.png\\|100]] |",
+			"![[Dup]] ![[Dup#Part]] ![[nowhere.png]] ![[#Part]] ==marks==",
+			"`![[code.png]]`",
+			"![[twice.png]]",
+		}, "\n") + "\n",
+		"a/Dup.md":      "# 1\n",
+		"b/Dup.md":      "# 2\n",
+		"img/map.png":   "x",
+		"img/plan.pdf":  "x",
+		"img/code.png":  "x",
+		"a/twice.png":   "x",
+		"b/c/twice.png": "x",
+	})
+	want := strings.Join([]string{
+		"# Trip",
+		"![](/_assets/map.png) ![a map|300](/_assets/map.png) [plan.pdf](/_assets/plan.pdf)",
+		"| ![\\|100](/_assets/map.png) |",
+		"![[Dup]] ![[Dup#Part]] ![[nowhere.png]] ![[#Part]] ==marks==",
+		"`![[code.png]]`",
+		"![](/_assets/twice.png)",
+	}, "\n") + "\n"
+	if got := page(t, plan, "my-vault/trip"); got != want {
+		t.Errorf("trip:\n%s\nwant\n%s", got, want)
+	}
+	wantFiles := []File{{"a/twice.png", "twice.png"}, {"img/map.png", "map.png"}, {"img/plan.pdf", "plan.pdf"}}
+	if !reflect.DeepEqual(plan.Files, wantFiles) {
+		t.Errorf("files %v, want %v", plan.Files, wantFiles)
+	}
+	wantReport := Report{
+		Source:    Markdown,
+		Ambiguous: []string{"`Trip.md`: `![[twice.png]]` could be `a/twice.png` or `b/c/twice.png`; it links to `a/twice.png`"},
+		LeftOut:   []string{"`b/c/twice.png`: no note links to it", "`img/code.png`: no note links to it"},
+	}
+	if !reflect.DeepEqual(plan.Report, wantReport) {
+		t.Errorf("report\n%+v\nwant\n%+v", plan.Report, wantReport)
+	}
+}
+
 func TestShortestPathWinsOutsideTheFolder(t *testing.T) {
 	plan := convert(t, false, map[string]string{
 		"deep/er/Dup.md": "# 1\n",
