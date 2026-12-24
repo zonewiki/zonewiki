@@ -388,8 +388,7 @@ func (r *repo) folderError() error {
 	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout},
 		"-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
 	if res.Code != 0 {
-		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository, "+
-			"or remove it to start a new history", git, strings.TrimSpace(res.Stderr))
+		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository", git, strings.TrimSpace(res.Stderr))
 	}
 	// A bare repository (git clone --mirror into .git) has no working tree
 	// for the wiki's files: every add and commit would fail.

@@ -538,6 +538,21 @@ func TestMendHistoryTakesNoGitsWord(t *testing.T) {
 			t.Errorf("state %d, done %v: %s", state, done, said)
 		}
 	})
+	// Killed or dead at the index alone, and naming no lost object: not
+	// whole, but where the index is damaged itself, which is MendIndex's.
+	zeros := whole.copied(t)
+	zeros.put("index", strings.Repeat("\x00", 200))
+	for _, end := range []string{"kill -9 $$", "echo 'fatal: unable to create thread' >&2; exit 128"} {
+		t.Run("the index: "+end, func(t *testing.T) {
+			mendIndexGitScript(t, `case " $* " in *" --cache "*) `+end+`;; esac`)
+			if state, done, said := index.r.MendHistory(context.Background(), time.Minute, index.landings); state != HistoryCantTell || done {
+				t.Errorf("state %d, done %v: %s", state, done, said)
+			}
+			if state, done, said := zeros.r.MendHistory(context.Background(), time.Minute, zeros.landings); state != HistoryWhole || !done || said != "" {
+				t.Errorf("a damaged index: state %d, done %v: %s", state, done, said)
+			}
+		})
+	}
 	for name, body := range map[string]string{
 		"fails":                    `exit 1`,
 		"calls a text lost":        `echo "missing blob ` + whole.git("rev-parse", "HEAD:same.md") + `"; exit 2`,

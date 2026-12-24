@@ -8,8 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -31,7 +34,7 @@ const mendSideBySide = 8
 type booted struct {
 	Boot   string                      `json:"boot"`
 	Folder string                      `json:"folder"` // its folderID: another disk may be mounted there
-	Whole  map[storage.StoreKey]string `json:"whole"`  // each one's .git's folderID; never null in a mark written whole
+	Whole  map[storage.StoreKey]string `json:"whole"`  // each one's gitID; never null in a mark written whole
 }
 
 // mendHistories checks the stores' histories and repairs what a power cut
@@ -59,7 +62,8 @@ func (st *Store) mendHistories(limit time.Duration) {
 	if err != nil {
 		oplog.Logf("git: which boot of the machine this is can't be told (%v): every start checks every history", err)
 	}
-	was := st.readBooted().wholeIn(now)
+	mark, _ := st.readBooted() // one not read names no store
+	was := mark.wholeIn(now)
 	due := st.toCheck(rs, was, now.Whole)
 	for _, key := range notWhole(due, limit) {
 		delete(now.Whole, key)
@@ -70,6 +74,21 @@ func (st *Store) mendHistories(limit time.Duration) {
 	if err := st.writeBooted(now); err != nil {
 		oplog.Logf("git: the mark that the histories were checked can't be written (%v): the next start checks them again", err)
 	}
+}
+
+// gitID: which repository the store's .git is: its folderID, and the change
+// time of its HEAD, as a copy put back may get the same inode. A save
+// writes no HEAD; a switch of the branch does, and costs one check.
+func (r *repo) gitID() (string, error) {
+	id, err := folderID(r.gitDir())
+	if err != nil {
+		return "", err
+	}
+	head, err := os.Lstat(filepath.Join(r.gitDir(), "HEAD"))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s:%d", id, ChangeTime(head).UnixNano()), nil
 }
 
 // wholeIn: the stores the mark names, nil where it isn't of now's boot and
@@ -86,7 +105,7 @@ func (was booted) wholeIn(now booted) map[storage.StoreKey]string {
 // store that can't be opened: gone, or maybe not its own (the scan said it).
 func (st *Store) toCheck(rs []*repo, was, now map[storage.StoreKey]string) (due []*repo) {
 	for _, r := range rs {
-		id, err := folderID(r.gitDir())
+		id, err := r.gitID()
 		if err != nil || st.unopenableErr(r.key) != nil {
 			continue
 		}
@@ -189,14 +208,18 @@ func bootedNow(data string) (booted, error) {
 }
 
 // readBooted: the mark; one of no boot, so that every store is checked,
-// where it is missing, can't be read or isn't understood.
-func (st *Store) readBooted() booted {
+// where it is missing or isn't understood, with an error where it is there
+// and can't be read.
+func (st *Store) readBooted() (booted, error) {
 	b, err := os.ReadFile(st.StatePath(bootedName))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
 	var was booted
 	if err != nil || json.Unmarshal(b, &was) != nil {
-		return booted{}
+		return booted{}, err
 	}
-	return was
+	return was, nil
 }
 
 // writeBooted: the mark written, for its owner alone: it names private
@@ -211,14 +234,16 @@ func (st *Store) writeBooted(mark booted) error {
 
 // checkAtNextStart takes the store key out of the mark: it came back while
 // Zonewiki runs, maybe from a disk that lost power, on the same device and
-// inode, so the next start checks it.
+// inode, so the next start checks it. Where that can't be, the log says so.
 func (st *Store) checkAtNextStart(key storage.StoreKey) {
-	was := st.readBooted()
-	if _, there := was.Whole[key]; !there {
+	was, err := st.readBooted()
+	if _, there := was.Whole[key]; err == nil && !there {
 		return
 	}
-	delete(was.Whole, key)
-	if err := st.writeBooted(was); err != nil {
-		oplog.Logf("git: the mark %s can't be written (%v): remove it, or the next start may not check the history in %s, which came back", st.StatePath(bootedName), err, st.repoOf(key).dir())
+	if delete(was.Whole, key); err == nil {
+		err = st.writeBooted(was)
+	}
+	if err != nil {
+		oplog.Logf("git: the mark %s can't be read or written (%v): remove it, or the next start may not check the history in %s, which came back", st.StatePath(bootedName), err, st.repoOf(key).dir())
 	}
 }

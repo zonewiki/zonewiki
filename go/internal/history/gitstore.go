@@ -74,8 +74,7 @@ func HasGitDir(data string) (bool, error) {
 		return false, nil
 	}
 	if _, err := os.Stat(git); err != nil {
-		return false, fmt.Errorf("the wiki's %s is there but can't be read (%v): restore the repository it names, "+
-			"or remove it to start a new history", git, err)
+		return false, fmt.Errorf("the wiki's %s is there but can't be read (%v): restore the repository it names", git, err)
 	}
 	return true, nil
 }

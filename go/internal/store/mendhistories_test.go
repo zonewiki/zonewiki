@@ -133,7 +133,7 @@ func TestMendHistoriesOnceABoot(t *testing.T) {
 	if again != "" {
 		t.Errorf("a second start says %q", again)
 	}
-	now := m.readBooted()
+	now, _ := m.readBooted()
 	mark := func(boot, folder string, whole map[storage.StoreKey]string) string {
 		j, _ := json.Marshal(booted{boot, folder, whole})
 		return string(j)
@@ -157,6 +157,38 @@ func TestMendHistoriesOnceABoot(t *testing.T) {
 		if log, asked := m.mend(time.Minute); asked != c.asked || log != "" || m.whole() != "[dev plans]" {
 			t.Errorf("%s: asked %q, want %q; the mark names %s, log %q", c.name, asked, c.asked, m.whole(), log)
 		}
+	}
+}
+
+// A copy of a .git put back under the same inode has another HEAD, and is
+// checked; a save writes none.
+func TestMendHistoriesChecksACopyUnderTheSameInode(t *testing.T) {
+	m := newMendStart(t)
+	m.mend(time.Minute)
+	if _, err := firstWriteLand(t, m.Store, "dev/p.md", "# more\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, asked := m.mend(time.Minute); asked != "" {
+		t.Errorf("after a save: asked %q", asked)
+	}
+	head, err := os.ReadFile(m.path("dev", "HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.write(m.path("dev", "HEAD"), string(head))
+	if _, asked := m.mend(time.Minute); asked != "dev" || m.whole() != "[dev plans]" {
+		t.Errorf("another HEAD: asked %q, the mark names %s", asked, m.whole())
+	}
+}
+
+// A mark that can't be read as a store comes back is said.
+func TestAStoreComingBackSaysAMarkNotRead(t *testing.T) {
+	m := newMendStart(t)
+	if err := os.MkdirAll(m.StatePath(bootedName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if log := finishStderr(t, func() { m.checkAtNextStart("dev") }); strings.Count(log, "\n") != 1 || !strings.Contains(log, "can't be read") {
+		t.Errorf("log %q", log)
 	}
 }
 

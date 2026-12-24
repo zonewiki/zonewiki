@@ -174,9 +174,6 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 		said = append(said, fmt.Sprintf("set %d torn objects of %s aside in %s: its last commit doesn't need them", len(torn), m.Dir, m.path(tornFolder)))
 	}
 	checked := m.check("--cache", "HEAD")
-	if checked.Code == TimedOut {
-		return 0, "", errors.New("the check of the index ran out of time")
-	}
 	lost, err := m.lost(checked)
 	if err != nil {
 		return 0, "", err
@@ -185,6 +182,12 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 	b, err := os.ReadFile(index)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, "", err
+	}
+	named := missingRe.MatchString(checked.Stdout + "\n" + checked.Stderr)
+	died := checked.Code < 0 || checked.Code >= 128 // killed, or its own fatal error
+	// One without its own checksum is damaged itself: MendIndex's.
+	if checked.Code == TimedOut || died && !named && ownSum(b) > 0 {
+		return 0, "", fmt.Errorf("the check of the index ended with code %d (%s)", checked.Code, cmp.Or(strings.TrimSpace(checked.Stderr), "it said nothing"))
 	}
 	if slices.ContainsFunc(lost, func(id string) bool { return holds(b, id) }) {
 		state = HistoryMended
