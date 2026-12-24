@@ -652,6 +652,18 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 
 `./run.sh test` leaves the Node tests to `./run.sh e2e`.
 
+### What a narrow run misses
+
+`./run.sh quick`, with or without names, doesn't pick these for such a change; name them:
+
+| The change | Run too |
+|---|---|
+| A new element id in a template, script or style | `go/internal/render` (its list is `elementids.go`) |
+| A CSS variable only JavaScript sets | `tests/test_look.py` (`SET_FROM_JS`) |
+| A new tab of the settings | the tab lists in `tests/test_settings_pages.py`, `tests/e2e/test_mobile_nav.py` and `tests/e2e/test_private.py` |
+| One more import in a script of `public/js/` | the Node tests that load it with stubs, such as `tests/test_js_links.py` for `completion.js` |
+| A new browser test | `tests/test_e2e_harness.py` |
+
 ### Parallelism
 
 Both `./run.sh test` and `./run.sh e2e` run in parallel with pytest-xdist: `test` with `-n auto` (a worker per CPU), `e2e` with a worker per two CPUs (each runs its own Chromium; at one per CPU the browsers starve and timing-sensitive tests fail).
