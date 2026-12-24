@@ -28,14 +28,17 @@ def last_half_minute(ages: list[float], o1_o2_hold: bool) -> bool:
     return o1_o2_hold and all(age <= AGE for age in ages)
 
 
-def persons_commit(log_text: str, ledger: Ledger, k: int, o1_holds: bool) -> bool:
-    """The start's log names the lost commit, a person made it here, it wasn't
-    synced (git's own way, or the cut came before the sync ended), it was at
-    most AGE old at the cut before op k, and every last text is there."""
+def persons_commit(log_text: str, ledger: Ledger, k: int, o1_holds: bool) -> str:
+    """The commit this is met for, "" where it isn't: the start's log names it
+    as lost, a person made it here, it wasn't synced (git's own way, or the cut
+    came before the sync ended), it was at most AGE old at the cut before op k,
+    and every last text is there. It speaks of this commit alone: whatever else
+    the history lost is asked by itself."""
     lost = _LOST.search(log_text)
-    return bool(lost) and o1_holds and any(
+    met = bool(lost) and o1_holds and any(
         mark["how"] == "persons" and mark["sha"] == lost[1] and not (mark["synced"] and ledger.is_answered(i, k))
         and ledger.time(k) - ledger.time(ledger.sent[i]) <= AGE for i, mark in ledger.begun_by(k))
+    return lost[1] if met else ""
 
 
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:

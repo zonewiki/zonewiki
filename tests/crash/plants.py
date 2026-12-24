@@ -20,18 +20,29 @@ class Plant:
     file: str
     old: str
     new: str
-    oracles: tuple[str, ...]    # any of them may name it
+    # An oracle and the beginning of what it says is lost, as only this fault
+    # makes it: any oracle's finding could be one of Zonewiki's own.
+    finds: tuple[tuple[str, str], ...]
+
+    def names(self, key: str) -> bool:
+        """Whether a finding's key is of this fault."""
+        oracle, _, lost = key.split(" | ", 2)
+        return any(oracle == its and lost.startswith(begins) for its, begins in self.finds)
 
 
 PLANTS = {
     "P1": Plant("a text isn't synced before its rename", "go/internal/atomicfile/batch.go",
-                "if err == nil && synced {\n\t\terr = SyncFile(tmp)", "if err == nil && synced && false {\n\t\terr = SyncFile(tmp)", ("O1",)),
+                "if err == nil && synced {\n\t\terr = SyncFile(tmp)", "if err == nil && synced && false {\n\t\terr = SyncFile(tmp)",
+                (("O1", "page empty"), ("O1", "page cut"), ("O1", "upload other"))),
     "P2": Plant("the write's folders and the note aren't synced", "go/internal/gitstore/commit.go",
-                "if err := note.syncWith(root, files, paths); err != nil {", "if err := error(nil); err != nil {", ("O1",)),
+                "if err := note.syncWith(root, files, paths); err != nil {", "if err := error(nil); err != nil {",
+                (("O1", "page old"), ("O1", "page gone"), ("O1", "page back"), ("O1", "upload gone"), ("O1", "task other"))),
     "P4": Plant("broken histories aren't mended", "go/internal/store/mendhistories.go",
-                "_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)", "_, done, said := landings, true, \"\"", ("O5", "O6")),
+                "_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)", "_, done, said := landings, true, \"\"",
+                (("O5", "history broken: the log doesn't say"),)),
     "P5": Plant("saved texts aren't committed at the start", "go/internal/wiki/startup.go",
-                "\twk.Store.CommitSaved()\n", "", ("O6",)),
+                "\twk.Store.CommitSaved()\n", "",
+                (("O6", "page uncommitted"), ("O6", "upload uncommitted"), ("O6", "noted file uncommitted"))),
 }
 
 

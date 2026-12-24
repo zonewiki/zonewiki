@@ -16,7 +16,7 @@ from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, d
 from tests.crash.image import image
 from tests.crash.ledger import Ledger, look
 from tests.crash.ops import Epoch, set_up
-from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here
+from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, where
 from tests.crash.record import Recording, load, record
 from tests.crash.trace import HarnessError
 
@@ -26,27 +26,59 @@ def run(spec: dict) -> None:
     that what was found is there though a later one fails or hangs. spec: seed,
     epoch, base, out, cuts, known (findings kept often enough)."""
     out = Path(spec["out"])
-    result = {"cuts": 0, "kills": 0, "limits": {}, "findings": [], "cut_errors": [], "harness": None, "seconds": {}}
+    result = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None, "seconds": {}}
+    (out / RESERVE).write_bytes(bytes(1 << 20))
     try:
         _run(spec, out, result)
     except HarnessError as e:
         result["harness"] = str(e)[:3000]
     except Exception as e:
-        result["harness"] = _where(e)
+        result["harness"] = where(e)
     _write(out, result)
 
 
-def _where(e: Exception) -> str:
-    at, inner = e.__traceback__, None
-    while at:
-        inner, at = at, at.tb_next
-    return f"{type(e).__name__} at {Path(inner.tb_frame.f_code.co_filename).name}:{inner.tb_lineno}: {e}"[:3000]
+RESERVE = "reserve"     # room for the result on a full disk
 
 
 def _write(out: Path, result: dict) -> None:
     new = out / "result.new"
-    new.write_text(json.dumps(result), encoding="utf-8")
+    try:
+        new.write_text(json.dumps(result), encoding="utf-8")
+    except OSError:
+        (out / RESERVE).unlink(missing_ok=True)
+        new.write_text(json.dumps(result), encoding="utf-8")
     new.rename(out / "result.json")
+
+
+class Found:
+    """What an epoch found, written to its result at once: only then are the
+    folders made, whose failing takes nothing away."""
+
+    def __init__(self, spec: dict, out: Path, result: dict):
+        self.spec, self.out, self.result = spec, out, result
+
+    def add(self, verdict: Verdict, what: str, folder) -> None:
+        """folder: makes the findings' folder, and says where."""
+        result = self.result
+        for name, counts in (("limits", verdict.met), ("unasked", verdict.unasked)):
+            for said, n in counts.items():
+                result[name][said] = result[name].get(said, 0) + n
+        if verdict.errors:
+            self.error(what, "; ".join(verdict.errors))
+        new = [{**asdict(f), "key": f.key(), "folder": ""} for f in verdict.findings]
+        result["findings"] += new
+        _write(self.out, result)
+        if unknown := [said for said in new if said["key"] not in self.spec["known"]]:
+            try:
+                there = str(folder())
+                for said in unknown:    # a cut's findings share one folder
+                    said["folder"] = there
+            except Exception as e:
+                self.error(what, f"a finding's folder couldn't be made: {where(e)}")
+            _write(self.out, result)
+
+    def error(self, what: str, said: str) -> None:
+        self.result["cut_errors"].append(f"{what}: {said}")
 
 
 def _run(spec: dict, out: Path, result: dict) -> None:
@@ -57,61 +89,83 @@ def _run(spec: dict, out: Path, result: dict) -> None:
     set_up(wiki)
     begun = time.monotonic()
     plan = Epoch(rng, f"zqt-{spec['epoch']}")
-    rec = record(wiki, out / "recording", plan)
-    lines = lines_of(wiki)
-    (rec.folder / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
-    ledger = ledger_of(rec)
+    found = Found(spec, out, result)
+    try:
+        rec = record(wiki, out / "recording", plan)
+        lines = lines_of(wiki)
+        (rec.folder / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+        ledger, end = ledger_of(rec), whole(rec.log)
+    except Exception:       # what the wiki did wrong before it stays found
+        if plan.s and (wrong := live(plan.s.marks)):
+            found.add(Verdict(wrong), "the recording", lambda: keep_unread(out, plan.s.marks))
+        raise
     result["seconds"]["record"] = time.monotonic() - begun
     result["did"] = Counter(m["name"] for m in rec.marks)
-    end = whole(rec.log)
-
-    def found(verdict: Verdict, cut: Cut, killed: bool, before: Path | None = None) -> None:
-        for name, n in verdict.met.items():
-            result["limits"][name] = result["limits"].get(name, 0) + n
-        kept = False
-        for f in verdict.findings:
-            said = {**asdict(f), "key": f.key(), "folder": ""}
-            if f.key() not in spec["known"] and not kept:   # a cut's findings share one folder
-                said["folder"] = str(keep(out, spec, rec, cut, killed, verdict, before))
-                kept = True
-            result["findings"].append(said)
-        _write(out, result)
 
     if wrong := live(rec.marks):
-        found(Verdict(wrong, log=(rec.folder / "server.log").read_text(errors="replace")), end, False)
+        verdict = Verdict(wrong, log=(rec.folder / "server.log").read_text(errors="replace"))
+        found.add(verdict, "the run", lambda: keep(out, spec, rec, end, False, verdict, None))
+    late = sum(m.get("late", False) for m in rec.marks)
+    if late:
+        result["unasked"]["live: a stop in the run, as the server still ran 5 s after SIGTERM and was killed"] = late
+
+    def judged(what: str, folder: Path, cut: Cut, config: Path, before: Path | None = None) -> bool:
+        """Whether all that could be asked was."""
+        try:
+            verdict = judge(folder, ledger, cut.at, lines, config, out / "judge.log", killed=bool(before))
+        except Exception as e:      # this cut's alone
+            found.error(what, where(e))
+            return False
+        found.add(verdict, what, lambda: keep(out, spec, rec, cut, bool(before), verdict, before))
+        return not verdict.errors
+
+    def cleared(what: str, *folders: Path) -> None:
+        for folder in folders:
+            try:
+                _remove(folder)
+            except Exception as e:
+                found.error(what, where(e))
+
     if plan.ends == "kill":
         # In place, as the kill left it: the same folder, the same boot.
         before = out / "before"
-        shutil.copytree(wiki, before, symlinks=True)
-        found(judge(wiki, ledger, len(rec.log.ops), lines, before / ".zone" / "config", out / "kill.log", killed=True), end, True, before)
-        result["kills"] += 1
-        _remove(before)
-    _remove(wiki)
+        try:
+            shutil.copytree(wiki, before, symlinks=True)
+            result["kills"] += judged("the kill", wiki, end, before / ".zone" / "config", before)
+        except OSError as e:
+            found.error("the kill", where(e))
+        cleared("the kill", before)
+    cleared("the kill", wiki)
     begun = time.monotonic()
     for n in range(spec["cuts"]):
-        folder, log = out / "image", out / f"cut-{n}.log"
+        folder, what = out / f"image-{n}", f"cut {n}"
+        (out / "judge.log").unlink(missing_ok=True)
         try:
             cut = pick(rec.log, ledger, n, rng)
             image(rec.log, cut, folder)
-            verdict = judge(folder, ledger, cut.at, lines, rec.folder / "base" / ".zone" / "config", log)
-        except Exception as e:      # this cut's alone
-            result["cut_errors"].append(f"cut {n}: {_where(e)}")
-            verdict = None
-        if verdict:
-            result["cuts"] += 1
-            found(verdict, cut, False)
-        if folder.exists():
-            _remove(folder)
-        log.unlink(missing_ok=True)
+        except Exception as e:
+            found.error(what, where(e))
+        else:
+            result["cuts"] += judged(what, folder, cut, rec.folder / "base" / ".zone" / "config")
+        cleared(what, folder)
         _write(out, result)
     result["seconds"]["cuts"] = time.monotonic() - begun
 
 
 def _remove(folder: Path) -> None:
-    """A folder of an epoch's, made here."""
-    if not folder.name or folder.name not in ("wiki", "image", "before", "again"):
+    """A folder of an epoch's, made here. A git that outlived its server may
+    still write there for a moment."""
+    if folder.name not in ("wiki", "before", "again") and not folder.name.startswith("image-"):
         raise HarnessError(f"not a folder to remove: {folder}")
-    shutil.rmtree(folder)
+    for wait in (0.1, 0.5, 2, None):
+        try:
+            if folder.exists():
+                shutil.rmtree(folder)
+            return
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def ledger_of(rec: Recording) -> Ledger:
@@ -152,10 +206,18 @@ def worst(log: Log, at: int, profile: str, rng: random.Random) -> Cut:
 def keep(out: Path, spec: dict, rec: Recording, cut: Cut, killed: bool, verdict: Verdict, before: Path | None) -> Path:
     """Writes all that a finding takes to be judged again to a folder in out;
     the hunt moves it."""
-    first = verdict.findings[0]
     n = len([p for p in out.iterdir() if p.name.startswith("found-")])
     to = out / f"found-{n}"
     to.mkdir()
+    try:
+        _fill(to, out, spec, rec, cut, killed, verdict, before)
+    except Exception:       # a half one takes the room the rest may need
+        shutil.rmtree(to, ignore_errors=True)
+        raise
+    return to
+
+
+def _fill(to: Path, out: Path, spec: dict, rec: Recording, cut: Cut, killed: bool, verdict: Verdict, before: Path | None) -> None:
     with open(rec.folder / "trace", "rb") as trace, gzip.open(to / "trace.gz", "wb", compresslevel=3) as packed:
         shutil.copyfileobj(trace, packed)
     for name in ("recording.json", "lines.json", "server.log"):
@@ -165,12 +227,26 @@ def keep(out: Path, spec: dict, rec: Recording, cut: Cut, killed: bool, verdict:
     if killed:
         _tar(before, to / "image.tar.gz")
     else:
-        image(rec.log, cut, out / "again")
-        _tar(out / "again", to / "image.tar.gz")
-        _remove(out / "again")
+        try:
+            image(rec.log, cut, out / "again")
+            _tar(out / "again", to / "image.tar.gz")
+        finally:
+            _remove(out / "again")
     (to / "judge.log").write_text(verdict.log)
     (to / "report.txt").write_text(report(rec, cut, killed, verdict, spec), encoding="utf-8")
-    (to / "finding.json").write_text(json.dumps({"key": first.key(), "findings": [asdict(f) for f in verdict.findings]}, indent=1))
+    (to / "finding.json").write_text(json.dumps({"key": verdict.findings[0].key(), "findings": [asdict(f) for f in verdict.findings]}, indent=1))
+
+
+def keep_unread(out: Path, marks: list[dict]) -> Path:
+    """The folder of a finding of a run that can't be read as a recording: what
+    there is of it, which judge can't take."""
+    to = out / "found-unread"
+    to.mkdir()
+    for name in ("trace", "server.log"):
+        if (there := out / "recording" / name).exists():
+            with open(there, "rb") as whole_one, gzip.open(to / f"{name}.gz", "wb", compresslevel=3) as packed:
+                shutil.copyfileobj(whole_one, packed)
+    (to / "marks.json").write_text(json.dumps(marks, indent=1))
     return to
 
 
@@ -187,7 +263,8 @@ def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict)
            f"{len(cut.data)} files with contents lost", ""]
     for f in verdict.findings:
         out += [f"FINDING {f.key()}", f"  {f.said}", f"  promised: {SPEC[f.oracle]}", ""]
-    out.append(f"limits met beside it: {dict(verdict.met) or 'none'}")
+    out += [f"limits met beside it: {dict(verdict.met) or 'none'}", f"not asked: {dict(verdict.unasked) or 'nothing'}",
+            f"errors of the harness beside it: {verdict.errors or 'none'}"]
     out += ["", "operations (a: answered before the cut, s: sent, -: later), their run, and seconds before the cut:"]
     now = ledger.time(cut.at)
     for i, m in enumerate(rec.marks):

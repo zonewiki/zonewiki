@@ -35,9 +35,13 @@ class Hands:
                 holder.close()      # the server's copy stays open: gone with it
         return {"host": self.server.host, "port": self.server.port, "pid": self.server.proc.pid}
 
-    def wait(self, limit: float) -> int:
-        """Until the server has ended by itself: its exit code."""
-        code = self.server.proc.wait(limit)
+    def wait(self, limit: float) -> int | str:
+        """Until the server has ended by itself: its exit code; "late" where it
+        hasn't in time, and is stopped."""
+        try:
+            code = self.server.proc.wait(limit)
+        except subprocess.TimeoutExpired:
+            code = "late"
         self.stop()
         return code
 
@@ -51,10 +55,14 @@ class Hands:
             time.sleep(0.01)
         age_locks(self.wiki)
 
-    def stop(self) -> None:
-        if self.server:
-            self.server.stop()
-            self.server = None
+    def stop(self) -> int | str:
+        """The server's exit code, "late" where it had to be killed. It takes
+        no SIGTERM for itself: ended by that is ended well."""
+        if not self.server:
+            return 0
+        self.server.stop()
+        code, self.server = self.server.proc.returncode, None
+        return "late" if code == -signal.SIGKILL else 0 if code == -signal.SIGTERM else code
 
     def kill(self, group: bool) -> None:
         """SIGKILL to the server, or to its git children with it."""
@@ -95,17 +103,20 @@ class Hands:
     def delete(self, path: str) -> None:
         (self.wiki / path).unlink()
 
-    def commit(self, path: str, message: str, synced: bool) -> str:
+    def commit(self, path: str, message: str, synced: bool, own: bool) -> str:
         """git commit of one file, in the repository it is in: its id. synced:
         all of its .git is on disk after it. git leaves that to the system by
         default, and with core.fsync=all it syncs an object before it has its
-        name, and no folder, so a file system may still lose it."""
+        name, and no folder, so a file system may still lose it. own: under the
+        user.name the repository's settings give, not the person's."""
         top = (self.wiki / path).parent
         while not (top / ".git").exists():
             if top == self.wiki:
                 raise FileNotFoundError(f"{path} is in no repository")
             top = top.parent
-        git = ["git", "-C", str(top), "-c", "safe.directory=*", "-c", "user.name=hand", "-c", "user.email=hand@example.com"]
+        git = ["git", "-C", str(top), "-c", "safe.directory=*"]
+        if not own:
+            git += ["-c", "user.name=hand", "-c", "user.email=hand@example.com"]
         if synced:
             git += ["-c", "core.fsync=all"]
         name = str((self.wiki / path).relative_to(top))

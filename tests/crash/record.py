@@ -87,15 +87,16 @@ class Session:
         self._server = SimpleNamespace(host=said["host"], port=said["port"],
                                        proc=SimpleNamespace(pid=said["pid"], poll=lambda: None))
 
-    def stop(self) -> None:
-        self.order("stop")
+    def stop(self) -> int | str:
+        """The server's exit code, "late" where it had to be killed."""
         self._server = None
+        return self.order("stop")
 
-    def idle(self) -> None:
-        """Waits until the server, started with ZONE_IDLE_EXIT, has exited."""
-        if code := self.order("wait", limit=60):
-            raise HarnessError(f"the idle server exited with {code}")
+    def idle(self) -> int | str:
+        """Waits until the server, started with ZONE_IDLE_EXIT, has exited: its
+        code, "late" where it doesn't."""
         self._server = None
+        return self.order("wait", limit=60)
 
     def kill(self, group: bool = False) -> None:
         """SIGKILL to the server alone (its git goes on), or to both."""
@@ -114,8 +115,8 @@ class Session:
     def delete(self, path: str) -> None:
         self.order("delete", path=path)
 
-    def commit(self, path: str, message: str, synced: bool = True) -> str:
-        return self.order("commit", path=path, message=message, synced=synced)
+    def commit(self, path: str, message: str, synced: bool = True, own: bool = False) -> str:
+        return self.order("commit", path=path, message=message, synced=synced, own=own)
 
     def length(self) -> int:
         """How long the trace is now: Log.at_line of it is the moment. What a

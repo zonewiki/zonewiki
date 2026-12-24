@@ -3,6 +3,7 @@ limits, the hunt's own counting), on small folders and repositories made by
 hand: each oracle passes a whole one and fails a spoilt one, each limit is met at
 its edge and not beyond it. No server, no strace: those run by ./run.sh crash."""
 
+import hashlib
 import json
 import os
 import random
@@ -13,7 +14,8 @@ from collections import Counter
 import pytest
 
 from tests.crash import __main__ as crash
-from tests.crash import hunt, limits, ops, oracles, plants
+from tests.crash import epoch, hands, hunt, limits, ops, oracles, plants
+from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Ledger, look
@@ -332,6 +334,268 @@ def test_putoff_due_sync_forgotten(synced_at):
     assert met()
 
 
+# judge() around a server that isn't one.
+
+class ServedAsLeft:
+    """What oracles.Serving is to judge(): a server that did says things to its
+    log (did) and answers nothing: with error, or as one that has ended."""
+    did, error, up = staticmethod(lambda folder, log: None), ConnectionRefusedError("refused"), True
+
+    def __init__(self, folder, log):
+        self.folder, self.log, self.took, self.late, self.proc = folder, log, 0.1, False, self
+        type(self).did(folder, log)
+        self.client = oracles.Asked(self, self) if hasattr(oracles, "Asked") else self
+
+    def wait(self, limit):
+        return 2
+
+    def get(self, path, **more):
+        raise self.error
+
+    post = get
+
+    def stop(self):
+        pass
+
+
+@pytest.fixture
+def judged(repo, monkeypatch):
+    """judge() of a wiki whose history is old commits, a person's (at 8 s,
+    where the cut is at 10) and a save on it. A change spoils it before."""
+    now = 1_700_000_000
+    for n in range(3):
+        repo.save(f"old {n}", at=now - 100 + n)
+    sha = repo.save("by hand", name="q.md", at=now + 8)
+    repo.save("new", at=now + 9)
+    (repo.wiki / ".zone").mkdir()
+    (repo.wiki / "config").write_text("")
+    lines = oracles.lines_of(repo.wiki)
+    marks = ((PERSONS, 8, 9, [], {"sha": sha, "synced": False}), (VERSION, 9, 10, "new"))
+    base = {("page", "main/q.md"): ["by hand"], ("page", P): ["old 2"]}
+
+    def judge(change=lambda: None, log="", error=None, did=None, up=True, more=()):
+        change()
+        ledger = judged_ledger(*marks, *more, times=[float(now + i) for i in range(STEPS)])
+        ledger.base = base
+        served = type("Served", (ServedAsLeft,), {"error": error or ServedAsLeft.error, "up": up, "did": staticmethod(
+            did or (lambda folder, to: to.write_text((to.read_text() if to.exists() else "") + log.format(repo=repo.repo, sha=sha))))})
+        monkeypatch.setattr(oracles, "Serving", served)
+        verdict = oracles.judge(repo.wiki, ledger, 11, lines, repo.wiki / "config", repo.wiki / "log")
+        return verdict, [f"{f.oracle} {f.lost}" for f in verdict.findings if f.lost != "died while serving"]
+
+    judge.sha, judge.repo = sha, repo
+    return judge
+
+
+LEFT_LOST = ("the history in {repo} isn't whole, or that can't be told, and was left as it is (the lost commit {sha} isn't Zonewiki's, "
+             "or not known to be): saves there may not be committed; torn objects, if any, are in x\n")
+
+
+@pytest.mark.parametrize("error, how", [(ConnectionResetError("reset"), "died while serving"), (TimeoutError("120 s"), "hung while serving")])
+def test_a_server_that_answers_no_more_is_a_finding_beside_the_others(judged, error, how):
+    verdict, found = judged(lambda: (judged.repo.repo / "p.md").write_text(""), "panic: no\n", error)
+    assert "O1 page empty" in found and "O7 panic" in found and not verdict.errors
+    said, = (f for f in verdict.findings if f.lost == how)
+    assert "GET /admin" in said.said and "panic: no" in said.said and (how[:4] == "hung" or "ended with 2" in said.said)
+    assert verdict.unasked["a save after the start: the server answers no more"] == 1
+
+
+def test_a_git_that_cant_read_what_is_left_takes_no_finding_with_it(judged, monkeypatch):
+    def spoil():
+        (judged.repo.repo / "p.md").write_text("")
+        (judged.repo.repo / ".git/index").write_bytes(b"no index")
+
+    verdict, found = judged(spoil)
+    assert found[:2] == ["O1 page empty", "O5 git can't read what the start left"] and not verdict.errors
+    monkeypatch.setattr(oracles, "o5_kept", lambda *a: 1 / 0)       # and the harness's own fault
+    verdict, found = judged()
+    assert "O1 page empty" in found and "ZeroDivisionError" in verdict.errors[0]
+
+
+def test_a_start_refused_still_has_its_texts_asked(judged):
+    verdict, found = judged(lambda: (judged.repo.repo / "p.md").unlink(), up=False)
+    assert found == ["O7 refused to start", "O1 page gone"]
+    assert {said[:2] for said in verdict.unasked} == {"O2", "O5", "O6", "O7"}
+
+
+def test_a_persons_commit_lost_hides_no_other_loss(judged):
+    verdict, found = judged(lambda: judged.repo.torn(judged.sha), LEFT_LOST)
+    assert found == [] and verdict.met[limits.PERSONS_COMMIT] == 1 and verdict.unasked["O6: saves of the last 40 s, as the history was left broken"] == 1
+    # The save on it, a second old, is the last half minute's: that limit's.
+    head = (judged.repo.repo / ".git/refs/heads/main").read_text().strip()
+    (judged.repo.repo / ".git/objects" / head[:2] / head[2:]).unlink()
+    verdict, found = judged(log=LEFT_LOST)
+    assert found == [] and verdict.met == {limits.PERSONS_COMMIT: 1, limits.LAST_HALF_MINUTE: 1}
+
+
+def test_an_old_commit_lost_beside_a_persons_is_found(judged):
+    old = judged.repo.git("rev-parse", "HEAD~3")
+    judged.repo.torn(judged.sha)
+    verdict, found = judged(lambda: judged.repo.torn(old), LEFT_LOST)
+    assert found == ["O5 old commits gone"] and verdict.met[limits.PERSONS_COMMIT] == 1
+
+
+def test_o2_is_asked_beside_a_persons_commit_lost(judged):
+    judged.repo.torn(judged.sha)
+    verdict, found = judged(log=LEFT_LOST, more=((SAFE, 2, 3, "a hand's", {"open": [P]}), (VERSION, 4, 5, "new")))
+    assert "O2 safe text kept for the write" in found and verdict.met[limits.PERSONS_COMMIT] == 1
+
+
+def test_o6_of_a_history_left_broken_asks_for_the_saves_of_before(repo):
+    repo.save("old")
+    (repo.repo / "p.md").write_text("new")
+    ledger = judged_ledger((VERSION, 1, 3, "new"))
+    for left, found in ((None, 1), (2.0, 1), (-1.0, 0)):
+        assert len(oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), set(), left=left)) == found
+
+
+def test_a_whole_history_the_start_calls_broken_is_a_finding(judged):
+    verdict, found = judged(log=LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", "some (new) bug"))
+    assert found == ["O5 a whole history left as broken: some (new) bug"] and verdict.findings[0].op == "commit by hand, not synced yet"
+    # One whose reason names a commit is keyed by whose that is: here Zonewiki's.
+    other = judged.repo.git("rev-parse", "HEAD")
+    verdict, _ = judged(log=LEFT_LOST.replace("{sha}", other))
+    assert verdict.findings[0].op == "none"
+
+
+def test_a_task_file_an_old_version_has_is_not_uncommitted(repo):
+    # A branch a cut left without its commit has every file otherwise.
+    (repo.repo / "_tasks").mkdir()
+    repo.save("[]", "_tasks/tasks.json")
+    objects = oracles.history(repo.repo).objects
+    (repo.repo / ".git/refs/heads/main").unlink()
+    for text, found in (("[]", 0), ("[ ]", 1)):
+        (repo.repo / "_tasks/tasks.json").write_text(text)
+        assert len(oracles.o6(judged_ledger(), 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=0.0)) == found
+
+
+def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
+    said = {"/page/main/p": (200, "zqt-1-1. zqt-1-2."), "/page/main/q": (404, "No such page")}
+
+    class Answer:
+        def __init__(self, status, text):
+            self.status_code, self.text, self.headers = status, text, {"Location": text} if status == 302 else {}
+
+        def get_data(self, as_text=False):
+            return self.text if as_text else self.text.encode()
+
+        def get_json(self):
+            return []
+
+    class Server:
+        def get(self, path, **more):
+            return Answer(*said.get(path, (200, "")))
+
+        client = property(lambda self: self)
+
+    ledger = judged_ledger((VERSION, 1, 2, "old"), (VERSION, 3, 4, [["page", "main/q.md", None], ["page", P, "x"], ["upload", "main/_assets/a.bin", "1 a"]], {"run": 2}))
+    there = {("page", P): ["zqt-1-1.\n\nzqt-1-2.\n"], ("upload", "main/_assets/a.bin"): [f"1 {hashlib.sha256(b'a').hexdigest()}"]}
+
+    def found():
+        v = oracles.Verdict()
+        oracles._served(Server(), ledger, 9, there, v)
+        return [f.said.split(" was")[0] for f in v.findings]
+
+    assert found() == ["GET /uploads/main/a.bin"]
+    said["/uploads/main/a.bin"] = 200, "a"
+    assert found() == []
+    for gone in ((200, '<form action="/restore-deleted/main/q/1">'), (302, "/edit/main/q")):
+        said["/page/main/q"] = gone
+        assert found() == []
+    said.update({"/page/main/q": (200, "text"), "/page/main/p": (200, "zqt-1-1.")})
+    assert sorted(found()) == ["GET /page/main/p", "GET /page/main/q"]
+
+
+def test_a_start_that_didnt_check_leaves_o6_unasked_and_counted(judged):
+    (judged.repo.repo / ".git/zonewiki-saved").write_text("{}\n")
+    verdict, found = judged(log="the history in {repo} isn't checked for what a power cut broke: no\n")
+    assert found == [] and verdict.unasked["O6: saves of the last 40 s, as the start didn't check the history"] == 1
+
+
+# What an operation may do.
+
+def test_an_operation_does_its_own_thing_whole_or_not_at_all():
+    page, other, upload = ("page", P), ("page", "main/q.md"), ("upload", "main/_assets/a.bin")
+    had = {page: ["old"], other: ["other"], ("task", "t"): ["open"], ("task", "two"): ["open", "closed"]}
+
+    def right(want, *did, answered=False):
+        return not ledgers.beyond([[*thing, value] for thing, value in did], had, want, answered)
+
+    save = {page: {"new"}}
+    assert right(save) and right(save, (page, "new")) and right(save, (page, "new"), answered=True)
+    assert not right(save, answered=True)                               # answered, and nothing came of it
+    assert not right(save, (page, "")) and not right(save, (page, "ne")) and not right(save, (page, None))
+    assert not right(save, (other, None)) and not right(save, (page, "new"), (other, ""))
+    assert not right({}, (page, None), answered=True) and right({}, answered=True)      # a start, a stop, a commit
+    delete = {page: {None}}
+    assert right(delete, (page, None), answered=True) and not right(delete, answered=True) and not right(delete, (page, ""))
+    made = {("upload", None): {"1 a"}}
+    assert right(made, (upload, "1 a"), answered=True) and not right(made, answered=True) and not right(made, (upload, "0 b"))
+    assert not right({upload: {"1 a"}}, answered=True)
+    # A close of a task that is closed changes nothing; one moved by a killed
+    # write is in two files, and later in one.
+    task, two = ("task", "t"), ("task", "two")
+    assert right({task: {"open"}}, answered=True) and not right({task: {"closed"}}, answered=True)
+    assert right({task: {"closed"}}, (task, "closed\nopen")) and not right({task: {"closed"}}, (task, "closed\nopen"), answered=True)
+    assert not right({task: {"closed"}}, (task, None)) and not right({task: {"closed"}}, (task, "else\nopen"))
+    assert right({}, (two, "closed"), answered=True) and not right({}, (two, None), answered=True) and not right({}, (two, "x"), answered=True)
+
+
+def test_a_task_a_kill_left_in_two_files_is_there_as_either():
+    ledger = judged_ledger((VERSION, 1, None, [["task", "t", "closed\nopen"]]), base=())
+    for there in (["open"], ["closed"], ["closed", "open"]):
+        assert oracles.o1(ledger, 9, {("task", "t"): there}, killed=True) == []
+
+
+class KilledSession:
+    """A session whose server is killed at a request, after spoil()."""
+
+    def __init__(self, spoil):
+        self.marks, self.spoil = [], spoil
+
+    def length(self):
+        return 1
+
+    def ask(self):
+        self.spoil()
+        raise ConnectionResetError
+
+    def kill(self, group=False):
+        pass
+
+    settle = kill
+
+
+@pytest.mark.parametrize("text, other, wrong", [("whole", "q", False), ("", "q", True), ("whole", None, True), ("old", "q", False)])
+def test_what_a_kill_spoils_is_wrong(repo, text, other, wrong):
+    repo.save("old")
+    repo.save("q", "q.md")
+
+    def spoil():
+        (repo.repo / "p.md").write_text(text)
+        if other is None:
+            (repo.repo / "q.md").unlink()
+
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.s, plan.wiki, plan.there, plan.open = KilledSession(spoil), repo.wiki, look(repo.wiki), []
+    plan.do("save", VERSION, plan.s.ask, {("page", P): {"whole"}}, kill=0.0)
+    mark, = plan.s.marks
+    assert ("wrong" in mark) == wrong and mark["ended"] is None
+    plan.do("start", "", lambda: (repo.repo / "p.md").unlink())     # a start that loses a page
+    assert "had no part in" in plan.s.marks[-1]["wrong"]
+
+
+@pytest.mark.parametrize("own, name", [(False, "hand"), (True, "Zonewiki")])
+def test_a_persons_commit_may_be_under_the_repositorys_own_name(repo, own, name):
+    repo.git("config", "user.name", "Zonewiki")
+    repo.git("config", "user.email", "z@localhost")
+    (repo.repo / "p.md").write_text("by hand")
+    sha = hands.Hands(repo.wiki, repo.wiki / "log").commit(P, "by hand", False, own)
+    assert repo.git("log", "-1", "--format=%H %an %cn") == f"{sha} {name} {name}"
+    plans = [ops.Epoch(random.Random(n), "zqt-1") for n in range(200)]
+    assert 70 < sum(plan.own for plan in plans) < 130
+
+
 # Cuts, counting, plants.
 
 @pytest.mark.parametrize("seed", range(5))
@@ -343,6 +607,86 @@ def test_the_cuts_drawn_are_possible(seed):
     for profile in PROFILES:
         cut = worst(ledger.log, 9, profile, rng)
         assert cut.commit == earliest_commit(ledger.log, 9, profile) and state(ledger.log, cut) != state(ledger.log, whole(ledger.log, 9))
+
+
+def found_in(tmp_path):
+    result = {"limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None}
+    return epoch.Found({"known": ["O5 | none | known"]}, tmp_path, result), result
+
+
+def test_a_finding_stays_though_its_folder_cant_be_made(tmp_path):
+    def full():
+        assert len(json.loads((tmp_path / "result.json").read_text())["findings"]) == 3     # written before
+        raise OSError(28, "No space left on device")
+
+    found, result = found_in(tmp_path)
+    verdict = oracles.Verdict([oracles.Finding("O5", "none", "known", ""), oracles.Finding("O1", "save", "page gone", ""), oracles.Finding("O6", "none", "x", "")])
+    verdict.skip("O6", "why")
+    verdict.errors.append("the harness's own")
+    found.add(verdict, "cut 3", full)
+    said = json.loads((tmp_path / "result.json").read_text())
+    assert [f["key"] for f in said["findings"]] == ["O5 | none | known", "O1 | save | page gone", "O6 | none | x"] and said["unasked"] == {"O6: why": 1}
+    assert said["cut_errors"][0] == "cut 3: the harness's own" and "No space left" in said["cut_errors"][1] and len(said["cut_errors"]) == 2
+    verdict.errors.clear()
+    found.add(verdict, "cut 4", lambda: "there")        # each kind not known has the folder
+    assert [f["folder"] for f in result["findings"][3:]] == ["", "there", "there"]
+
+
+def test_a_result_is_written_on_a_full_disk(tmp_path, monkeypatch):
+    (tmp_path / epoch.RESERVE).write_text("x")
+    write = type(tmp_path).write_text
+
+    def full(self, *args, **more):
+        if (tmp_path / epoch.RESERVE).exists():
+            raise OSError(28, "No space left on device")
+        return write(self, *args, **more)
+
+    monkeypatch.setattr(type(tmp_path), "write_text", full)
+    epoch._write(tmp_path, {"cuts": 1})
+    assert json.loads((tmp_path / "result.json").read_text()) == {"cuts": 1}
+
+
+def test_a_recording_that_fails_keeps_what_was_wrong_before_it(tmp_path, monkeypatch):
+    (tmp_path / "base").mkdir()
+    (tmp_path / "out").mkdir()
+
+    def record(wiki, out, plan):
+        plan.s = KilledSession(None)
+        plan.s.marks.append({"name": "save", "run": 1, "wrong": "a page is gone"})
+        raise HarnessError("the trace can't be read")
+
+    monkeypatch.setattr(epoch, "record", record)
+    epoch.run({"seed": 1, "epoch": 1, "base": str(tmp_path / "base"), "out": str(tmp_path / "out"), "cuts": 3, "known": []})
+    said = json.loads((tmp_path / "out/result.json").read_text())
+    assert [f["oracle"] for f in said["findings"]] == ["live"] and said["harness"] == "the trace can't be read"
+    assert (tmp_path / "out/found-unread/marks.json").exists()
+
+
+def test_what_wasnt_asked_and_the_time_waited_are_in_the_summary():
+    totals = hunt.Totals()
+    for _ in range(2):
+        totals.add({**result(), "unasked": {"O6: the start didn't check": 3}})
+    totals.waited, totals.went = 29.0, 60.0
+    said = totals.summary(60)
+    assert "     6 O6: the start didn't check" in said and "waited for room or memory: 29 s of 60 s" in said and totals.code() == 0
+    totals.waited = 31.0
+    assert totals.code() == 2
+
+
+def test_a_hunt_counts_the_time_it_waits_for_memory(tmp_path, monkeypatch):
+    monkeypatch.setattr(hunt, "available", lambda: 0)
+    h = hunt.Hunt(tmp_path, 1, 1, None)
+    h.go(0.5)
+    assert 0.2 < h.totals.waited <= h.totals.went and h.totals.code() == 2
+
+
+def test_an_epoch_that_ended_badly_is_an_error_though_it_wrote_a_result(tmp_path):
+    (tmp_path / "result.json").write_text(json.dumps(result()))
+    (tmp_path / "epoch.log").write_text("killed")
+    proc = subprocess.Popen(["sh", "-c", "exit 137"])
+    proc.wait()
+    said = hunt.Hunt(tmp_path, 1, 1, None).result(hunt.Running(1, proc, tmp_path, 0), "")
+    assert "ended with 137" in said["harness"] and said["cuts"] == 20
 
 
 def result(cuts=20, harness=None, findings=(), cut_errors=()):
@@ -379,8 +723,11 @@ def test_the_same_finding_is_kept_three_times_and_then_counted(tmp_path, monkeyp
     for epoch in range(5):
         h.keep_one(hunt.Running(epoch, None, tmp_path, 0), found)
     assert len(list(keep.iterdir())) == 3 and capsys.readouterr().out.count("FINDING") == 1
+    # Another kind of the same cut names the same folder.
+    h.keep_one(hunt.Running(2, None, tmp_path, 0), {**found, "key": "O6 | none | beside"})
+    assert len(list(keep.iterdir())) == 3 and h.totals.folders["O6 | none | beside"][0] in map(str, keep.iterdir())
     monkeypatch.setattr(hunt, "KEEP_MAX", 350)
-    h.keep_one(hunt.Running(9, None, tmp_path, 0), {**found, "key": "O5 | none | other"})
+    h.keep_one(hunt.Running(9, None, tmp_path, 0), {**found, "key": "O5 | none | other", "folder": str(there) + "/"})
     assert len(list(keep.iterdir())) == 3 and "full" in h.totals.folders["O5 | none | other"][0]
 
 
@@ -441,9 +788,16 @@ def test_a_plants_place_is_there_once(name, tmp_path):
     plant = plants.PLANTS[name]
     said = json.loads(plants.overlay(plant, tmp_path).read_text())["Replace"]
     (source, changed), = said.items()
-    assert open(source).read() != open(changed).read() and set(plant.oracles) <= oracles.SPEC.keys()
+    assert open(source).read() != open(changed).read() and {oracle for oracle, _ in plant.finds} <= oracles.SPEC.keys()
     with pytest.raises(HarnessError, match="0 times"):
         plants.overlay(plants.Plant("", plant.file, "not in this file", "", ()), tmp_path)
+
+
+def test_a_plant_is_caught_by_its_own_finding_alone():
+    p4 = plants.PLANTS["P4"]
+    assert p4.names("O5 | none | history broken: the log doesn't say")
+    for main in ("history broken: the branch's log ends at N, which isn't Zonewiki's", "a whole commit given up", "old commits gone"):
+        assert not any(p.names(f"O5 | none | {main}") for p in plants.PLANTS.values())
 
 
 def test_refusals_are_told_from_answers():

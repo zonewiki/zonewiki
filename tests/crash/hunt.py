@@ -34,6 +34,7 @@ MEMORY_START, MEMORY_GO = 12 << 30, 3 << 30     # available: to begin, and for a
 DISK_START = 20 << 30
 WORK_GO = 700 << 20             # free where the wikis lie, for another epoch
 ERRORS_MAX = 0.01               # of the epochs, or the cuts: over it the harness failed
+WAITED_MAX = 0.5                # of the time, for room or memory: over it too
 
 NOTHING, FOUND, FAILED = 0, 1, 2
 
@@ -49,6 +50,9 @@ class Totals:
     folders: dict[str, list[str]] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)     # epochs that failed
     cut_errors: list[str] = field(default_factory=list)
+    unasked: Counter = field(default_factory=Counter)   # "O6: why it wasn't asked": of how many cuts
+    waited: float = 0.0                                 # seconds in which no epoch could begin, for room or memory
+    went: float = 0.0                                   # of so many
 
     def add(self, result: dict) -> None:
         self.epochs += 1
@@ -56,27 +60,32 @@ class Totals:
         self.kills += result["kills"]
         self.did.update(result.get("did", {}))
         self.limits.update(result["limits"])
+        self.unasked.update(result.get("unasked", {}))
         self.found.update(f["key"] for f in result["findings"])
         self.cut_errors += result["cut_errors"]
         if result["harness"]:
             self.errors.append(result["harness"])
 
     def code(self) -> int:
-        """2 also where nothing was judged: that is no pass."""
-        if not self.cuts or len(self.errors) > ERRORS_MAX * self.epochs or len(self.cut_errors) > ERRORS_MAX * (self.cuts + len(self.cut_errors)):
+        """2 also where nothing was judged, or half the time went by waiting:
+        that is no pass."""
+        if self.waited > WAITED_MAX * self.went or not self.cuts or len(self.errors) > ERRORS_MAX * self.epochs or len(self.cut_errors) > ERRORS_MAX * (self.cuts + len(self.cut_errors)):
             return FAILED
         return FOUND if self.found else NOTHING
 
     def line(self, passed: float) -> str:
         met = ", ".join(f"{name} {n}" for name, n in sorted(self.limits.items())) or "none"
         return (f"{passed / 60:.0f} min: {self.epochs} epochs, {self.kills} kills judged, {self.cuts} cuts, "
-                f"{sum(self.found.values())} findings ({len(self.found)} kinds), limits met: {met}, "
+                f"{sum(self.found.values())} findings ({len(self.found)} kinds), limits met: {met}, not asked: {sum(self.unasked.values())}, "
                 f"harness errors: {len(self.errors)} epochs, {len(self.cut_errors)} cuts")
 
     def summary(self, passed: float) -> str:
         out = ["", "SUMMARY", self.line(passed), f"cuts an hour: {self.cuts / max(passed, 1) * 3600:.0f}",
                "operations: " + ", ".join(f"{name} {n}" for name, n in sorted(self.did.items())), "limits met (counted, no findings):"]
         out += [f"  {self.limits[name]:6} {name}: {said}" for name, said in SAID.items()]
+        out.append("not asked, of cuts and kills judged, by oracle:" + ("" if self.unasked else " nothing"))
+        out += [f"  {n:6} {said}" for said, n in sorted(self.unasked.items())]
+        out.append(f"waited for room or memory: {self.waited:.0f} s of {self.went:.0f} s")
         out.append("findings:" if self.found else "findings: none")
         for key, n in self.found.most_common():
             out += [f"  {n:6} {key}", f"         promised: {SPEC[key.split(' | ')[0]]}"]
@@ -87,7 +96,7 @@ class Totals:
                 out += [f"  {n:6} {said}" for said, n in Counter(_kind(e) for e in errors).most_common(12)]
         code = self.code()
         out.append({NOTHING: "ended: nothing found", FOUND: "ended: findings about Zonewiki",
-                    FAILED: "ended: THE HARNESS FAILED (over 1 % errors, or no cut judged)"}[code] + f" (exit code {code})")
+                    FAILED: "ended: THE HARNESS FAILED (over 1 % errors, no cut judged, or half of the time spent waiting)"}[code] + f" (exit code {code})")
         return "\n".join(out)
 
 
@@ -199,6 +208,7 @@ class Hunt:
         self.next = 0
         self.kept = size(keep) if keep else 0
         self.seen: list[dict] = []      # a plant's findings
+        self.moved: dict[tuple[int, str], str] = {}     # an epoch's folder: where it is kept
 
     def make_base(self) -> None:
         self.base.mkdir()
@@ -244,12 +254,14 @@ class Hunt:
             shutil.rmtree(r.out, ignore_errors=True)
 
     def result(self, r: Running, why: str) -> dict:
-        empty = {"cuts": 0, "kills": 0, "limits": {}, "findings": [], "cut_errors": [], "harness": None}
+        empty = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None}
         try:
             result = {**empty, **json.loads((r.out / "result.json").read_text())}
         except (OSError, ValueError):
             result = empty
             why = why or f"the epoch ended with {r.proc.returncode} and no result"
+        if r.proc and r.proc.returncode:    # after it had written some
+            why = why or f"the epoch ended with {r.proc.returncode}"
         if why:
             result["harness"] = f"{why}; its output ends: " + (r.out / "epoch.log").read_text(errors="replace")[-1500:]
         for f in result["findings"]:
@@ -265,6 +277,10 @@ class Hunt:
             print(f"FINDING {found['key']} (seed {self.seed}, epoch {r.epoch})\n  {found['said'][:1000]}", flush=True)
         if not self.keep or not found["folder"] or len(folders) >= SAME:
             return
+        if there := self.moved.get((r.epoch, found["folder"])):     # another finding of the same cut
+            if there not in folders:
+                folders.append(there)
+            return
         there = Path(found["folder"])
         needs = size(there)
         if self.kept + needs > KEEP_MAX:
@@ -278,24 +294,31 @@ class Hunt:
             self.totals.errors.append(f"a finding's folder couldn't be kept: {e}")
             return
         self.kept += needs
+        self.moved[r.epoch, found["folder"]] = str(to)
         folders.append(str(to))
         if new:
             print(f"  kept in {to}", flush=True)
 
     def go(self, seconds: float, until=lambda hunt: False) -> float:
         """Hunts until the time is up, or until says so. The seconds it took."""
-        begun = said = time.monotonic()
+        begun = said = last = time.monotonic()
+        waits = False
         try:
             while True:
                 self.collect()
                 now = time.monotonic()
+                self.totals.went = now - begun
+                self.totals.waited += (now - last) * waits
+                last, waits = now, False
                 over = now - begun >= seconds or until(self)
                 if over and (not self.running or until(self) or now - begun >= seconds + EPOCH_MAX):
                     break
                 if not over and len(self.running) < self.jobs:
                     if available() > MEMORY_GO and shutil.disk_usage(self.work).free > WORK_GO:
                         self.launch()
-                    elif now - said >= 60:
+                    else:
+                        waits = True
+                    if waits and now - said >= 60:
                         print(f"waiting for memory: {available() >> 20} MB available, "
                               f"{shutil.disk_usage(self.work).free >> 20} MB free in {self.work}", flush=True)
                 if now - said >= 60:
@@ -342,6 +365,8 @@ def hunt(work: Path, seed: int | None, seconds: float, jobs: int) -> int:
 
 def judge(work: Path, name: str) -> int:
     folder = Path(name) if (Path(name) / "cut.json").is_file() else keep_folder() / Path(name).name
+    if not (folder / "cut.json").is_file() and (folder / "marks.json").is_file():
+        raise HarnessError(f"{folder} is of a run that couldn't be read as a recording: read its marks.json (\"wrong\") and logs")
     if not (folder / "cut.json").is_file():
         raise HarnessError(f"no finding's folder: {name} (they lie in {keep_folder()})")
     was = json.loads((folder / "finding.json").read_text())["key"]
@@ -349,13 +374,13 @@ def judge(work: Path, name: str) -> int:
     verdict = judge_again(folder, work / "judge")
     for f in verdict.findings:
         print(f"FINDING {f.key()}\n  {f.said}\n  promised: {SPEC[f.oracle]}")
-    print(f"limits met: {dict(verdict.met) or 'none'}")
+    print(f"limits met: {dict(verdict.met) or 'none'}\nnot asked: {dict(verdict.unasked) or 'nothing'}\nerrors of the harness: {verdict.errors or 'none'}")
     print("the server's log:\n" + verdict.log[-3000:])
-    return FOUND if verdict.findings else NOTHING
+    return FOUND if verdict.findings else FAILED if verdict.errors else NOTHING
 
 
 def plant(work: Path, names: list[str], seed: int | None, jobs: int) -> int:
-    """Each plant hunted until an oracle named for it finds it."""
+    """Each plant hunted until a finding named for it comes."""
     if unknown := [n for n in names if n not in plants.PLANTS]:
         raise HarnessError(f"no plant {unknown[0]!r}: {', '.join(plants.PLANTS)}")
     missed = 0
@@ -368,11 +393,11 @@ def plant(work: Path, names: list[str], seed: int | None, jobs: int) -> int:
             binary.__globals__["_binary"] = None
             h = Hunt(there, 1 if seed is None else seed, jobs, None, name)
             h.make_base()
-            took = h.go(plants.LIMIT, lambda h, p=p: any(f["oracle"] in p.oracles for f in h.seen))
+            took = h.go(plants.LIMIT, lambda h, p=p: any(p.names(f["key"]) for f in h.seen))
             by = Counter(f["key"] for f in h.seen)
-            caught = [key for key in by if key.split(" | ")[0] in p.oracles]
+            caught = [key for key in by if p.names(key)]
             missed += not caught
-            print(f"{name} ({p.what}): " + (f"caught by {caught[0]}" if caught else f"NOT CAUGHT by {' or '.join(p.oracles)}") +
+            print(f"{name} ({p.what}): " + (f"caught by {caught[0]}" if caught else f"NOT CAUGHT by {' or '.join(map(str, p.finds))}") +
                   f" after {took:.0f} s, {h.totals.cuts} cuts; all it found: {dict(by)}; harness errors: {h.totals.errors + h.totals.cut_errors}", flush=True)
             shutil.rmtree(there, ignore_errors=True)
     return FAILED if missed else NOTHING

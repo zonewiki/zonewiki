@@ -4,12 +4,20 @@ after an answer is what that answer promised: each mark says what its operation
 changed, read from the disk (tests/crash/ledger.py). Every text holds a token
 of its own.
 
-A thing that is wrong before any cut (a 500, a dropped connection without a
-kill, an answer whose text isn't on disk, a refusal that changed something, a
-start that fails) goes into the mark as `wrong`."""
+What an operation wants to change is said before it is sent, and what it did is
+held against that: a kill leaves its own thing whole or as it was, and a start,
+a stop, a kill or a commit changes no page, upload or task (deployment.md
+"Which writes are synced"). That a killed one's change has no commit yet is
+allowed, and asked by O6.
 
+A thing that is wrong before any cut (that, a 500, a dropped connection without
+a kill, a refusal that changed something, a start that fails, an exit with an
+error) goes into the mark as `wrong`."""
+
+import hashlib
 import http.client
 import io
+import json
 import os
 import random
 import re
@@ -19,7 +27,7 @@ import time
 from pathlib import Path
 
 from tests import settings
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, look
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, beyond, look
 from tests.crash.record import Session
 from tests.crash.trace import HarnessError
 
@@ -47,11 +55,17 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, timeout=60)
 
 
+class GitFault(HarnessError):
+    """git can't read a repository Zonewiki left. By itself no fault of the
+    harness: whoever asks says what it means."""
+
+
 def uncommitted(wiki: Path, space: str = "main") -> list[str]:
     """The files git has otherwise in the space's newest version."""
     r = git(wiki / space, "status", "--porcelain=v1", "-z", "-uall", "--no-renames")
     if r.returncode:
-        raise HarnessError(f"git status in {space}: {r.stderr.decode(errors='replace').strip()[:300]}")
+        raise (GitFault if r.returncode > 0 else HarnessError)(
+            f"git status in {space} ended with {r.returncode}: {r.stderr.decode(errors='replace').strip()[:300]}")
     return sorted(f"{space}/{line[3:]}" for line in r.stdout.decode(errors="replace").split("\0") if line)
 
 
@@ -146,6 +160,9 @@ class Epoch:
     def __init__(self, rng: random.Random, prefix: str):
         self.rng, self.prefix = rng, prefix
         self.synced = rng.random() < 0.8        # git by hand, in all of the epoch
+        # Under the repository's own user.name, as a real person's git in a
+        # space takes it: Zonewiki's. Only the mark tells such a commit.
+        self.own = rng.random() < 0.5
         # The saved note and git tell times by the second. Work at a machine's
         # pace puts a person's commit into the second of a save, which people
         # seldom do: in most epochs it stands alone in its second.
@@ -154,12 +171,13 @@ class Epoch:
         self.many = rng.random() < 0.1          # over 50 commits in one run: packing by their number
         self.run = 0
         self.ends = ""
+        self.s: Session | None = None
 
     def __call__(self, s: Session) -> None:
         self.s, self.wiki = s, Path(settings.ZONE_DATA)
         self.user = User(s.client, self.rng, self.prefix)
         self.there, self.open = look(self.wiki), uncommitted(self.wiki)
-        self.gone: set[str] = set()     # pages deleted here
+        self.gone: dict[str, tuple[set[str], bool]] = {}    # pages deleted here: what they held; whether answered
         self.stopped = False
         runs = 1 if self.many else self.rng.choice((1, 2, 2, 3, 4))
         for n in range(runs):
@@ -178,10 +196,10 @@ class Epoch:
 
     # Marks.
 
-    def do(self, name: str, how: str, act, token: str = "", kill: float | None = None, **more):
+    def do(self, name: str, how: str, act, want: Want | None = None, kill: float | None = None, **more):
         """One operation and its mark. act gives an answer, or anything else
-        where it isn't a request. token: what its change must hold. kill: the
-        server is killed that long after the operation began."""
+        where it isn't a request. want: what it may change; nothing if left
+        out. kill: the server is killed that long after the operation began."""
         s, began, box = self.s, self.s.length(), {}
 
         def ask() -> None:
@@ -205,43 +223,46 @@ class Epoch:
                 raise HarnessError(f"{name} still waits for its answer though the server was killed")
         if "error" in box:
             raise box["error"]
+        answer = box.get("got")
+        if kill is not None and getattr(answer, "status_code", 0) >= 500:   # said as its git was killed beside it
+            answer, box["lost"] = None, ConnectionResetError(f"answered {answer.status_code} as it was killed")
         ended = None if "lost" in box else s.length()
         slept = "lost" in box and kill is None and "ZONE_IDLE_EXIT" in settings.ENV
         if slept and isinstance(box["lost"], ConnectionRefusedError):
             raise Slept     # nothing was sent
         if kill is not None:
             s.settle()
-        there, opened = look(self.wiki), uncommitted(self.wiki)
+        there, opened, fault = look(self.wiki), self.open, ""
+        try:
+            opened = uncommitted(self.wiki)
+        except GitFault as e:
+            fault = f"after {name}: {e}"
         did = [[*thing, "\n".join(there[thing]) if thing in there else None]
                for thing in sorted(there.keys() | self.there.keys()) if there.get(thing) != self.there.get(thing)]
         mark = {"name": name, "how": how, "run": self.run, "begun": began, "ended": ended, "did": did, "open": opened, **more}
-        answer = box.get("got")
         if hasattr(answer, "status_code"):
             mark["status"] = answer.status_code
-        if wrong := self._wrong(name, answer, box.get("lost"), did, token, kill):
-            if not slept:
-                mark["wrong"] = wrong
+        if wrong := self._wrong(name, answer, box.get("lost"), did, want or {}, slept or kill is not None) or fault:
+            mark["wrong"] = wrong
         self.there, self.open = there, opened
         s.marks.append(mark)
         if slept:
             raise Slept
         return answer
 
-    @staticmethod
-    def _wrong(name: str, answer, lost, did: list, token: str, kill: float | None) -> str:
-        if lost:
-            return "" if kill is not None else f"{name} got no answer: {type(lost).__name__}: {lost}"[:1500]
-        if not hasattr(answer, "status_code"):
-            return ""
-        if answer.status_code >= 500:
-            return f"{name} was answered {answer.status_code}: {answer.get_data(as_text=True)[:500]}"
-        if refused(answer):
-            return f"{name} was refused ({answer.status_code}) and changed {[d[:2] for d in did]}" if did else ""
-        if len(did) > 1:
-            return f"{name} changed more than its own: {[d[:2] for d in did]}"
-        if token and not any(token in (d[2] or "") for d in did):
-            return f"{name} was answered {answer.status_code}, and its text isn't on disk"
-        return ""
+    def _wrong(self, name: str, answer, lost, did: list, want: Want, cut: bool) -> str:
+        """cut: the server was killed, or exited idle, while it was asked."""
+        if lost and not cut:
+            return f"{name} got no answer: {type(lost).__name__}: {lost}"[:1500]
+        status = getattr(answer, "status_code", None)
+        if status and status >= 500:
+            return f"{name} was answered {status}: {answer.get_data(as_text=True)[:500]}"
+        if status and refused(answer):
+            said = beyond(did, self.there, {}, True)
+            return f"{name} was refused ({status}), and {said}" if said else ""
+        said = beyond(did, self.there, want, not lost)
+        how = "was killed" if lost else f"was answered {status}" if status else "was done"
+        return f"{name} {how}, and {said}" if said else ""
 
     # Runs.
 
@@ -259,8 +280,12 @@ class Epoch:
 
         self.do("start", "", begin)
         if self.stopped:
-            self.s.marks[-1]["wrong"] = "the server didn't start"
+            self._add_wrong("the server didn't start")
         return not self.stopped
+
+    def _add_wrong(self, said: str) -> None:
+        mark = self.s.marks[-1]
+        mark["wrong"] = "; ".join(filter(None, (mark.get("wrong"), said)))
 
     def end(self, how: str) -> None:
         self.ends = how
@@ -268,12 +293,18 @@ class Epoch:
             if self.rng.random() < 0.7:     # while it works
                 self.one(kill=self.rng.uniform(0, 0.15))
             else:
-                self.do("kill", "", lambda: self.s.kill(group=self.rng.random() < 0.5))
-                self.s.settle()
+                def kill() -> None:
+                    self.s.kill(group=self.rng.random() < 0.5)
+                    self.s.settle()
+
+                self.do("kill", "", kill)
         elif how == "idle":     # commits the drafts by itself
-            self.do("idle exit", COMMIT, self.s.idle)
-        else:
-            self.do("stop", COMMIT, self.s.stop)
+            if code := self.do("idle exit", COMMIT, self.s.idle):
+                self._add_wrong("the idle server " + ("didn't exit in a minute" if code == "late" else f"exited with {code}"))
+        elif (code := self.do("stop", COMMIT, self.s.stop)) == "late":  # killed after 5 s: the machine may be busy
+            self.s.marks[-1]["late"] = True
+        elif code:
+            self._add_wrong(f"the server exited with {code} when stopped")
 
     # Operations.
 
@@ -299,13 +330,20 @@ class Epoch:
     def save(self, kill, page: str = "") -> bool:
         page, token = page or self._page(), self.user.token()
         text = self.user.text(token)
-        self.do("save", VERSION, lambda: self.user.save(page, text), token, kill)
+        self.do("save", VERSION, lambda: self.user.save(page, text), self._holds(page, text), kill)
         return True
+
+    @staticmethod
+    def _holds(page: str, *texts: str | None) -> Want:
+        return {("page", f"{page}.md"): set(texts)}
+
+    def _text(self, page: str) -> str:
+        return self.there.get(("page", f"{page}.md"), [""])[0]
 
     def autosave(self, kill) -> bool:
         page, token = self._page(), self.user.token()
         text = self.user.text(token)
-        self.do("autosave", DRAFT, lambda: self.user.autosave(page, text), token, kill)
+        self.do("autosave", DRAFT, lambda: self.user.autosave(page, text), self._holds(page, text), kill)
         return True
 
     def new(self, kill) -> bool:
@@ -313,48 +351,57 @@ class Epoch:
         name = "n" + token.strip(".").removeprefix("zqt-")
         folder = self.rng.choice(("", "", "deep/", f"{name}/er/"))
         if self.rng.random() < 0.3:     # the dialog's: a heading alone, its name the token
-            self.do("new", VERSION, lambda: self.user.post("/new", data={"slug": f"main/{folder}{name}"}), kill=kill)
+            page = f"main/{folder}{name}"
+            self.do("new", VERSION, lambda: self.user.post("/new", data={"slug": page}), self._holds(page, f"# {page.title()}\n\n"), kill)
         else:
             text = self.user.text(token)
-            self.do("new", VERSION, lambda: self.user.save(f"main/{folder}{name}", text), token, kill)
+            page = f"main/{folder}{name}"
+            self.do("new", VERSION, lambda: self.user.save(page, text), self._holds(page, text), kill)
         return True
 
     def append(self, kill) -> bool:
         page, token = self._page(), self.user.token()
-        self.do("append", VERSION, lambda: self.user.append(page, token), token, kill)
+        text = self._text(page).rstrip("\n") + f"\n\n{token}\n"
+        self.do("append", VERSION, lambda: self.user.append(page, token), self._holds(page, text), kill)
         return True
 
     def delete(self, kill) -> bool:
         if len(self.pages()) < 4:
             return False
         page = self._page()
-        self.do("delete", VERSION, lambda: self.user.post(f"/delete/{page}"), kill=kill)
-        self.gone.add(page)
+        held = self._text(page)
+        self.do("delete", VERSION, lambda: self.user.post(f"/delete/{page}"), self._holds(page, None), kill)
+        self.gone[page] = {held}, kill is None
         return True
 
     def restore(self, kill) -> bool:
-        gone = sorted(self.gone - set(self.pages()))
+        gone = sorted(self.gone.keys() - set(self.pages()))
         if not gone:
             return False
         page = self.rng.choice(gone)
-        self.do("restore", VERSION, lambda: self.user.restore(page), kill=kill)
+        texts, sure = self.gone[page]
+        # A killed deletion may have no version to restore from.
+        self.do("restore", VERSION, lambda: self.user.restore(page), self._holds(page, *texts, *(() if sure else (None,))), kill)
         return True
 
     def make_task(self, kill) -> bool:
         token = self.user.token()
-        self.do("make task", VERSION, lambda: self.user.make_task(token), token, kill)
+        self.do("make task", VERSION, lambda: self.user.make_task(token), {("task", None): {json.dumps([token, "", False, LIST])}}, kill)
         return True
 
-    def _change(self, name: str, kill, token: str = "", **fields) -> bool:
+    def _change(self, name: str, kill, **fields) -> bool:
         if not (tasks := self.tasks()):
             return False
         task = self.rng.choice(tasks)
-        self.do(name, VERSION, lambda: self.user.client.put(f"/api/tasks/{task}", json=fields, headers=HOST), token, kill)
+        values = set()
+        for value in self.there["task", task]:      # after a kill it may be in two files
+            title, description, closed, its = json.loads(value)
+            values.add(json.dumps([fields.get("title", title), fields.get("description", description), fields.get("completed", closed), its]))
+        self.do(name, VERSION, lambda: self.user.client.put(f"/api/tasks/{task}", json=fields, headers=HOST), {("task", task): values}, kill)
         return True
 
     def change_task(self, kill) -> bool:
-        token = self.user.token()
-        return self._change("change task", kill, token, **{self.rng.choice(("title", "description")): token})
+        return self._change("change task", kill, **{self.rng.choice(("title", "description")): self.user.token()})
 
     def close_task(self, kill) -> bool:
         return self._change("close task", kill, completed=self.rng.random() < 0.8)
@@ -363,13 +410,14 @@ class Epoch:
         if len(tasks := self.tasks()) < 2:
             return False
         task = self.rng.choice(tasks)
-        self.do("delete task", VERSION, lambda: self.user.client.delete(f"/api/tasks/{task}", headers=HOST), kill=kill)
+        self.do("delete task", VERSION, lambda: self.user.client.delete(f"/api/tasks/{task}", headers=HOST), {("task", task): {None}}, kill)
         return True
 
     def upload(self, kill) -> bool:
         name = self.user.token().strip(".") + ".bin"
         data = self.rng.randbytes(self.rng.choice((1, 100, 4096, 5000, 60_000, 300_000)))
-        self.do("upload", VERSION, lambda: self.user.upload(name, data), kill=kill)
+        want = {("upload", f"main/_assets/{name}"): {f"{len(data)} {hashlib.sha256(data).hexdigest()}"}}
+        self.do("upload", VERSION, lambda: self.user.upload(name, data), want, kill)
         return True
 
     def edit_in_place(self, kill=None) -> bool:
@@ -380,15 +428,16 @@ class Epoch:
 
     def _by_hand(self, safely: bool, page: str = "") -> bool:
         page, token = page or self._page(), self.user.token()
-        text = self.user.text(token).encode()
-        self.do("edit by hand", SAFE if safely else PLACE, lambda: self.s.write(f"{page}.md", text, safely), token)
+        text = self.user.text(token)
+        self.do("edit by hand", SAFE if safely else PLACE, lambda: self.s.write(f"{page}.md", text.encode(), safely), self._holds(page, text))
         return True
 
     def remove_by_hand(self, kill=None) -> bool:
         if len(self.pages()) < 4:
             return False
         page = self._page()
-        self.do("delete by hand", REMOVED, lambda: self.s.delete(f"{page}.md"))
+        self.do("delete by hand", REMOVED, lambda: self.s.delete(f"{page}.md"), self._holds(page, None))
+        self.gone.pop(page, None)
         return True
 
     def commit_by_hand(self, kill=None) -> bool:
@@ -400,7 +449,7 @@ class Epoch:
         name = self.rng.choice(texts)
         if self.apart:
             time.sleep(1.1)
-        sha = self.do("commit by hand", PERSONS, lambda: self.s.commit(name, "by hand", self.synced), synced=self.synced)
+        sha = self.do("commit by hand", PERSONS, lambda: self.s.commit(name, "by hand", self.synced, self.own), synced=self.synced, own=self.own)
         self.s.marks[-1]["sha"] = sha
         if self.apart:
             time.sleep(1.1)
@@ -417,9 +466,8 @@ class Epoch:
         if self.rng.random() < 0.5:
             self._by_hand(self.rng.random() < 0.5, page)
         else:
-            token = self.user.token()
-            text = self.user.text(token)
-            self.do("autosave", DRAFT, lambda: self.user.autosave(page, text), token)
+            text = self.user.text(self.user.token())
+            self.do("autosave", DRAFT, lambda: self.user.autosave(page, text), self._holds(page, text))
         if self.rng.random() < 0.5:
             self.do("commit file", COMMIT, lambda: self.user.post("/api/commit-file", json={"filepath": f"{page}.md"}))
         else:

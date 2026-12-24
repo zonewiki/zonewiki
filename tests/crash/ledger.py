@@ -10,6 +10,10 @@ value, or None where it went]. For a cut at op k:
 - sent before k and not answered: may hold, whole or not at all;
 - not sent, or refused: must not hold.
 
+`did` is read from the disk, so ops.py asks of each mark, as it is made, that
+its operation could do that (beyond): what a kill or a start spoilt is a
+finding there, and no truth here.
+
 A person's edits promise less, as nothing of Zonewiki's syncs them: each may
 hold or not until Zonewiki writes or commits the file, or for AGE. One in place
 also spoils what the file held: it may then hold anything (unjudged)."""
@@ -58,6 +62,46 @@ def _tasks(path: Path) -> list[tuple[str, str]]:
         return [(f"{path.name} can't be read", type(e).__name__)]
 
 
+def held(kind: str, value: str | None) -> set[str | None]:
+    """The values in what a mark says of a thing: a task that a kill left in
+    two files has a line for each."""
+    return set(value.split("\n")) if kind == "task" and value is not None else {value}
+
+
+# What an operation may change: each thing, and what it may hold then, None:
+# gone. A thing Zonewiki names is (kind, None): one that wasn't there.
+Want = dict[tuple[str, str | None], set[str | None]]
+
+
+def beyond(did: list, had: dict[Thing, list[str]], want: Want, answered: bool) -> str:
+    """What an operation did to what was there (had) that it may not, or, once
+    answered, didn't though it had to; "" where all is right. One not answered
+    has done a thing whole or not at all; a task it moves between two files may
+    be in both (tasks.md "The task files"), and is in one of them again after a
+    later write or a start."""
+    left = dict(want)
+    for kind, name, value in did:
+        was = had.get((kind, name), [])
+        key = (kind, name) if (kind, name) in left or was else (kind, None)
+        now = held(kind, value)
+        if key in left and (value in left[key] or not answered and now <= left[key] | set(was)):
+            del left[key]
+        elif not (kind == "task" and len(was) > 1 and value in was):
+            return f"{kind} {name} held {short(was)} and holds {short(value)}" + (
+                f", not {' or '.join(short(v) for v in left[key])}" if key in left else ", which it had no part in")
+    for (kind, name), values in left.items() if answered else ():
+        if name is None or not values & set(had.get((kind, name)) or [None]):
+            return f"{kind} {name or 'of its own'} doesn't hold {' or '.join(short(v) for v in values)}"
+    return ""
+
+
+def short(value) -> str:
+    if value is None or value == []:
+        return "nothing"
+    text = value if isinstance(value, str) else "\n".join(value)
+    return repr(text) if len(text) < 200 else f"{text[:80]!r}… ({len(text)} characters)"
+
+
 @dataclass
 class Allowed:
     values: set[str | None]     # what may be there, None: nothing
@@ -93,7 +137,8 @@ class Ledger:
 
     def allowed(self, k: int, killed: bool = False) -> dict[Thing, Allowed]:
         """What each thing may hold after a cut at k. killed: after a kill
-        there instead, which loses nothing: each mark says what was found."""
+        there instead, which loses nothing: each mark says what was found,
+        and ops.py has asked whether it may."""
         out = {thing: Allowed(set(values)) for thing, values in self.base.items()}
         now = self.time(k)
         for i, mark in self.begun_by(k):
@@ -103,9 +148,9 @@ class Ledger:
                 a = out.setdefault((kind, name), Allowed({None}))
                 a.last = mark
                 if done and (killed or old or mark["how"] not in HAND):
-                    a.values, a.unjudged = {value}, False
+                    a.values, a.unjudged = held(kind, value), False
                 else:
-                    a.values.add(value)
+                    a.values |= held(kind, value)
                     a.unjudged |= mark["how"] == PLACE
             if done and mark["how"] == COMMIT:     # synced with the folder: what lay there
                 for name in self.committed(i):
