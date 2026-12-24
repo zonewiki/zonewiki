@@ -2,14 +2,17 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -222,4 +225,71 @@ func TestNewsIsNoFieldOfATask(t *testing.T) {
 	if err != nil || strings.Contains(string(b), "mallory") {
 		t.Errorf("a file's own news is told: %v %s", err, b)
 	}
+}
+
+// In sharing mode nothing says that a task has news, a number included: the
+// filter's is:updated and the scope of Updates hold no task, and the counts
+// have none; the filter's other words stay the user's. Outside it each says
+// what bob did.
+func TestNoFilterOrCountTellsNewsInSharingMode(t *testing.T) {
+	nw := newTaskNewsWiki(t)
+	*nw.now = time.Date(2025, 11, 3, 9, 0, 0, 0, time.UTC)
+	nw.ask("bob", "PUT", "/api/tasks/"+nw.task("Last year's").ID, `{"completed": true}`)
+	*nw.now = time.Date(2026, 3, 12, 9, 0, 0, 0, time.UTC)
+	open, closed := nw.task("Shop"), nw.task("Bake")
+	nw.ask("alice", "PUT", "/api/tasks/"+closed.ID, `{"assignee": "alice"}`)
+	nw.ask("bob", "PUT", "/api/tasks/"+closed.ID, `{"completed": true}`)
+	// The titles of an answer's tasks, and its numbers and years.
+	said := func(answer string) string {
+		var tasks []struct{ Title string }
+		var under struct {
+			Tasks        []struct{ Title string }
+			Total, Count int
+			New, Updates int
+			Years        []string
+		}
+		if json.Unmarshal([]byte(answer), &tasks) != nil {
+			if err := json.Unmarshal([]byte(answer), &under); err != nil {
+				t.Fatal(err, answer)
+			}
+			tasks = under.Tasks
+		}
+		var titles []string
+		for _, task := range tasks {
+			titles = append(titles, task.Title)
+		}
+		slices.Sort(titles)
+		return fmt.Sprint(titles, under.Total, under.Count, under.New, under.Updates, under.Years)
+	}
+	for _, c := range []struct{ target, want, sharing string }{
+		{"/api/tasks?updates=1", "[Bake Shop] 0 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks?list=%7Cupdates", "[Bake Shop] 0 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks?lists=%7Cupdates", "[Bake Shop] 0 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/closed?limit=5&q=is:updated", "[Bake] 1 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/closed?limit=5&q=is:updated+@me", "[Bake] 1 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/closed?limit=5&q=@me", "[Bake] 1 0 0 0 []", "[Bake] 1 0 0 0 []"},
+		{"/api/tasks/closed?limit=5&updates=1", "[Bake] 1 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/closed-years?updates=1", "[] 0 0 0 0 [2026 2025]", "[] 0 0 0 0 [2026]"},
+		{"/api/tasks/closed-count?updates=1", "[] 0 1 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/export?updates=1", "[Bake Last year's Shop] 0 0 0 0 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/due-count", "[] 0 0 2 2 []", "[] 0 0 0 0 []"},
+		{"/api/tasks/due-count?places=1", "[] 0 0 2 2 []", "[] 0 0 0 0 []"},
+	} {
+		if got := said(nw.ask("alice", "GET", c.target, "")); got != c.want {
+			t.Errorf("%s: %s, want %s", c.target, got, c.want)
+		}
+		r := withUser(httptest.NewRequest("GET", c.target, nil), "alice")
+		r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+		if got := said(nw.answer(r)); got != c.sharing {
+			t.Errorf("%s in sharing mode: %s, want %s", c.target, got, c.sharing)
+		}
+	}
+	// The tasks a page brings along, for Updates' scope written in an embed.
+	for sharing, want := range map[bool]string{false: "[Bake Shop] 0 0 0 0 []", true: "[] 0 0 0 0 []"} {
+		_, data, _ := strings.Cut(nw.sv.tasksInitial(&shared.Req{User: access.AsUser("alice"), Sharing: sharing}, tasksyntax.UpdatesScope), ">")
+		if got := said(strings.TrimSuffix(data, "</script>")); got != want {
+			t.Errorf("a page's tasks, sharing mode %v: %s, want %s", sharing, got, want)
+		}
+	}
+	nw.expect("Shop, afterwards", nw.newsIn(nw.ask("alice", "GET", "/api/tasks", ""), open.ID), &bobsComment)
 }

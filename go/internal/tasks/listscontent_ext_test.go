@@ -240,13 +240,13 @@ func TestFilterCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = taskmodel.UserOwner("anna")
 		}
-		if got := cn.ParseTaskFilter(c.Q, owner(c.Home)).Matches(cn, task, access.AsUser("anna")); got != c.Want {
+		if got := cn.ParseTaskFilter(c.Q, owner(c.Home)).Matches(cn, task, access.AsUser("anna"), access.AsUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
 		}
 		// A case of date words alone is search_tasks' too (DateWords),
 		// where a day that names none is refused before any task is read.
 		if f, rest, bad := cn.DateWords(c.Q, cn.Today()); strings.TrimSpace(rest) == "" && bad == "" {
-			if got := f.Matches(cn, task, access.AsUser("anna")); got != c.Want {
+			if got := f.Matches(cn, task, access.AsUser("anna"), access.AsUser("anna")); got != c.Want {
 				t.Errorf("%s (%q), as search_tasks' date words: %v, want %v", c.Name, c.Q, got, c.Want)
 			}
 		}
@@ -639,7 +639,7 @@ func TestDateWordsLeaveTheRestOfTheQuery(t *testing.T) {
 		t.Errorf("rest %q, bad %q", got, bad)
 	}
 	for due, want := range map[string]bool{"2026-12-11": true, "2026-12-12": false} {
-		if got := f.Matches(cn, &access.Task{Title: "t", DueDate: due}, access.AsUser("")); got != want {
+		if got := f.Matches(cn, &access.Task{Title: "t", DueDate: due}, access.AsUser(""), access.AsUser("")); got != want {
 			t.Errorf("due %s: %v", due, got)
 		}
 	}

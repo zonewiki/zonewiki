@@ -949,7 +949,7 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `-list:shop` | the tasks not in it |
 | `list:inbox` | the tasks in no list, the Inbox, as `list:none` says too |
 | `!high` (or `!`), `!low` | the tasks of that importance |
-| `is:updated` | the tasks with news for you |
+| `is:updated` | the tasks with news for you; none in sharing mode |
 | `is:following` | the tasks you follow (Following a task) |
 | `from:anna` | the tasks anna made (`created_by`); `from:me` your own, `from:a\|b` either's, `-from:anna` not hers; a private task is its user's own making |
 | `@anna` | the tasks assigned to anna; `@anna\|bob` either's, `-@anna` not hers, `@me` yours, `@none` no one's (Assigning tasks in `docs/spec/users.md`) |
@@ -1724,6 +1724,7 @@ shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`NewsFor` in `go/internal/tasks/tasklogic.go`, its cases in `go/testdata/news_cases.json`; `go/internal/news/notify.go`).
 The server alone has the rule: wherever it answers with tasks, each carries its news for who asks (`news`: `CardOf` in `go/internal/tasklogic/tasklogic.go`, put in by `APITask`): the latest (`kind`, `by`, `at`), all of it in words (`said`) and the latest comment among it (`comment_by`, `comment`).
 There is no `news` where there is none, for a visitor, in an export, and in sharing mode, where what others wrote to you isn't shown.
+Nothing else says there that a task has news either, a number included: `is:updated` and the scope of Updates (`?updates=1`) match no task (`newsReader` in `go/internal/web/tasksapi.go`), and the counts have no `new`.
 
 ### Whose news it is
 

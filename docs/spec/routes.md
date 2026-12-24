@@ -450,7 +450,7 @@ Nothing else changes an order here: an order sent whole (`order`) and a place as
 
 ### The due count
 
-`GET /api/tasks/due-count` gives tasks due today + overdue, and tasks in Today, of My tasks (see Modules in `docs/spec/navigation.md`), `title`, the links' tooltip with these counts in words, and `new` when there are tasks someone else gave the user that they haven't touched yet (no key at zero).
+`GET /api/tasks/due-count` gives tasks due today + overdue, and tasks in Today, of My tasks (see Modules in `docs/spec/navigation.md`), `title`, the links' tooltip with these counts in words, and `new` when there are tasks someone else gave the user that they haven't touched yet (no key at zero, nor in sharing mode).
 The `Zone-Tasks` header is a word that changes with every write of tasks or lists (Keeping lists current in `docs/spec/tasks.md`).
 `?places=1` adds `places`, the same counts of each place in the list switcher by its key (`list:<ref>`, `mine`: My tasks, `inbox`: the Inbox; Lists in `docs/spec/tasks.md`).
 

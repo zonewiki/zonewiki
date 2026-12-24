@@ -235,12 +235,13 @@ func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 }
 
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
-// t is only read.
-func (f taskFilter) Matches(tk *Tasks, t *access.Task, user access.Asker) bool {
+// is:updated goes by the news for reader: user, or nobody where none may be
+// told (sharing mode). t is only read.
+func (f taskFilter) Matches(tk *Tasks, t *access.Task, user, reader access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && tk.NewsFor(t, user).Kind == "" {
+	if f.updated && tk.NewsFor(t, reader).Kind == "" {
 		return false
 	}
 	if f.following && !tk.FollowedBy(t, user.Name) && tk.ListSince(t, user.Name) == "" {

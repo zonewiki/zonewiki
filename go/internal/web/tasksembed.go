@@ -945,6 +945,9 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 // description rendered. A list of every task ("": All tasks, a tag's view)
 // takes them all.
 func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
+	if rq != nil && rq.Sharing { // Updates holds no task then (newsReader)
+		scopes = slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == tasksyntax.UpdatesScope })
+	}
 	word := sv.wk.Tasks.TasksWord(rq.Who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
 	tasks := sv.wk.Tasks.ViewTasks(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq), sv.wk.Tasks.TaskListsFor(rq), func() []*access.Task { return sv.wk.Tasks.RecentClosedFor(rq) }, scopes...)
 	block := map[string]any{}
@@ -1007,14 +1010,20 @@ func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 // taskCounts: the open tasks in Focus (started, or due today or earlier)
 // and of those how many are overdue or due today, of My tasks (MineFilter):
 // what the Tasks links open. With no list in the wiki that is every task.
+// New only where the request has Updates: the counts kept are the user's,
+// in sharing mode too.
 func (sv *Server) taskCounts(rq *shared.Req) wiki.TaskCounts {
-	return sv.wk.Tasks.KeptCountsFor(rq, "mine", func() wiki.TaskCounts {
+	kept := sv.wk.Tasks.KeptCountsFor(rq, "mine", func() wiki.TaskCounts {
 		c := sv.countTasks(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq), sv.wk.Tasks.TaskListsFor(rq), mineScopeParams)
 		// New: every task with news for the user, wherever it is and also one
 		// closed lately: what they gave away is not in My tasks.
 		c.New = len(sv.wk.Tasks.UpdatesFor(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq), sv.wk.Tasks.RecentClosedFor(rq)))
 		return c
 	})
+	if !sv.wk.Tasks.HasUpdatesFor(rq) {
+		kept.New = 0
+	}
+	return kept
 }
 
 // updatesParams: the params of the task app on Updates (/updates): its
