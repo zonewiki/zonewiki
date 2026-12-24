@@ -15,10 +15,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
 
@@ -215,41 +215,11 @@ func filesAsTheyLie(root string, rels []string) map[string]*[2]int64 {
 	return files
 }
 
-// headID: the id HEAD is at in gitDir, read from git's files without a
-// process: HEAD itself (detached), its branch's file, or its line in
-// packed-refs. "" where that isn't told: no commit yet, a file that can't
-// be read or is torn, reftable.
+// headID: the id HEAD is at in gitDir (gitrepo.HeadID), "" where that
+// isn't told.
 func headID(gitDir string) string {
-	head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-	if err != nil {
-		return ""
-	}
-	id := strings.TrimSpace(string(head))
-	if ref, ok := strings.CutPrefix(id, "ref:"); ok {
-		ref = strings.TrimSpace(ref)
-		if !strings.HasPrefix(ref, "refs/") {
-			return ""
-		}
-		loose, err := os.ReadFile(filepath.Join(gitDir, filepath.FromSlash(ref)))
-		if id = strings.TrimSpace(string(loose)); notThere(err) {
-			id = packedID(gitDir, ref)
-		}
-	}
-	if !fullID(storage.Version(id)) {
-		return ""
-	}
+	_, id := gitrepo.HeadID(gitDir)
 	return id
-}
-
-// packedID: ref's id in gitDir's packed-refs, "" where it has none.
-func packedID(gitDir, ref string) string {
-	packed, _ := os.ReadFile(filepath.Join(gitDir, "packed-refs"))
-	for line := range strings.Lines(string(packed)) {
-		if id, name, _ := strings.Cut(strings.TrimSpace(line), " "); name == ref {
-			return id
-		}
-	}
-	return ""
 }
 
 // SavedLines: the saved note of the store in root, the oldest first (its

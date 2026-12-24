@@ -46,6 +46,13 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
+	return r.buildIndex(ctx, timeout, index, was, kept)
+}
+
+// buildIndex: git's index at index built anew from the last commit, the old
+// one, which was was ("missing", or its damage), moved to kept ("": not
+// kept), and what it did in words, or why it couldn't.
+func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was, kept string) (said string) {
 	made := index + ".new"
 	_ = os.Remove(made + ".lock") // a stopped run's: no other git writes this one
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C", "GIT_INDEX_FILE=.git/index.new"}}, "read-tree", "HEAD")
