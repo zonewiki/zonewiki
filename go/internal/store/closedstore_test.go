@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -257,11 +258,11 @@ func TestAUsersFolderThatCantBeListedClosesTheirsAlone(t *testing.T) {
 
 // Stores in the table whose user's folder can't be listed any more stay as
 // they were, neither closed nor taken for lost; one its user no longer has
-// leaves the table, and comes back closed, not lost.
+// leaves the table, and comes back closed, not lost, then with its history.
 func TestAUsersFolderThatCantBeListedKeepsWhatWasThere(t *testing.T) {
 	st := makerStore(t)
 	st.KeepStoresMade()
-	was := makerMade(t, st)
+	was, lines := makerMade(t, st), reposListOf(t, st)
 	alice := filepath.Join(st.Cfg.Data, "~", "alice")
 	lostStoreMust(t, os.Chmod(alice, 0))
 	t.Cleanup(func() { _ = os.Chmod(alice, 0o777) })
@@ -279,6 +280,34 @@ func TestAUsersFolderThatCantBeListedKeepsWhatWasThere(t *testing.T) {
 	finishStderr(t, func() { makerTake(st) })
 	if keys := takeFolderKeys(st); slices.Contains(keys, "~/alice/home") || st.closedErr("~/alice/home") == nil {
 		t.Errorf("alice there again: the stores %q, her home closed: %v", keys, st.closedErr("~/alice/home"))
+	}
+	lostStoreMust(t, os.Chmod(alice, 0o777))
+	makerTake(st)
+	if made := makerMade(t, st); !slices.Equal(made, was) || !maps.Equal(reposListOf(t, st), lines) {
+		t.Errorf("her folder there again: the stores %q, the list %v; want %q, %v, no history begun anew", made, reposListOf(t, st), was, lines)
+	}
+}
+
+// A store on the list of those Zonewiki made, moved away by hand while its
+// user was none, a file or a link in its place as they are there again: its
+// history is ours and only away, so it is never passed over as another's
+// (router.ErrNotOurs: a sign-up would get a name it holds).
+func TestAFileInPlaceOfAStoreMadeHidesItsHistory(t *testing.T) {
+	for name, put := range map[string]func(dir string) error{
+		"a file": func(dir string) error { return os.WriteFile(dir, nil, 0o666) },
+		"a link": func(dir string) error { return os.Symlink(t.TempDir(), dir) },
+	} {
+		st := makerStore(t)
+		st.KeepStoresMade()
+		home := filepath.Join(st.Cfg.Data, "~", "alice", "home")
+		delete(st.Settings().Users, "alice")
+		makerTake(st)
+		lostStoreMust(t, os.Rename(home, filepath.Join(t.TempDir(), "home")), put(home))
+		st.Settings().Users["alice"] = &User{Name: "alice"}
+		finishStderr(t, func() { makerTake(st) })
+		if why := st.closedErr("~/alice/home"); why == nil || errors.Is(why, router.ErrNotOurs) {
+			t.Errorf("%s: closed: %v; want closed, its history as one that can't be told", name, why)
+		}
 	}
 }
 

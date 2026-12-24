@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -170,5 +171,34 @@ func TestAPlaceLeftIsRefusedWhereItsStoreIsClosed(t *testing.T) {
 	closedHere(t, ac, "ops", false)
 	if err := ac.PlaceLeftRefused("ops"); err == nil {
 		t.Error("ops, another's repository at its place: not refused")
+	}
+}
+
+// bob's private space, ended, whose store is closed: where that can't be
+// told, neither can the ids of its tasks, never read as none (a task put
+// back or imported could take one of theirs); another's repository there
+// holds none, and holds nobody up.
+func TestAnEndedSpaceThatCantBeToldHoldsTaskIds(t *testing.T) {
+	const key = "~/bob/journal"
+	for _, cantTell := range []bool{false, true} {
+		ac := unmadeNamedAccess(t)
+		writeSpaceFile(t, ac, "~bob/journal", "title = Journal\nended = yes\n")
+		storetest.Unmade(t, ac.Store, key)
+		dir := filepath.Join(ac.Cfg.Data, filepath.FromSlash(key))
+		mustDo(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o777))
+		if cantTell {
+			if !modetest.FolderModeHolds(t) {
+				t.Skip("a folder's mode holds back nobody here")
+			}
+			mustDo(t, os.Chmod(dir, 0))
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o777) })
+		}
+		storetest.ReadAgain(ac.Store)
+		if parts, err := ac.EveryPart(); err != nil || !slices.Contains(parts, key) || slices.Contains(ac.HistoryKeys(), storage.StoreKey(key)) {
+			t.Fatalf("%s isn't closed: the parts %q (%v), the stores %q", key, parts, err, ac.HistoryKeys())
+		}
+		if ids, err := ac.TaskFiles.IDsLocked(); (err != nil) != cantTell {
+			t.Errorf("can't be told %v: the ids taken %v, %v", cantTell, ids, err)
+		}
 	}
 }

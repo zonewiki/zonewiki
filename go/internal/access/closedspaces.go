@@ -12,6 +12,7 @@ import (
 	"strings"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -22,7 +23,9 @@ import (
 // ClosedSpaces); and those of the made spaces it leaves out though the
 // settings list them now, as it may have been asked before a change of
 // them. No reader's: their ids alone are taken from their tasks. An error
-// where a user's folders can't all be listed, never fewer; and where a made
+// where a user's folders can't all be listed, or a closed store that Folders
+// leaves out may hold something (HistoriesIn of the whole wiki passes over
+// one never ours alone), never fewer; and where a made
 // space's file is there but no file that can be looked at (a link, a
 // folder), or none of them can be told (MadeUnread), or a space's folder is
 // there and its file isn't (UnlistedSpaces), or the folder of a space
@@ -48,6 +51,9 @@ func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 				out = append(out, o)
 			}
 		}
+	}
+	if err := ac.HistoriesIn(storage.LogAsk{In: storage.Whole()}, func(storage.History) error { return nil }); err != nil {
+		return nil, fmt.Errorf("a space that may hold tasks can't be told: %w", err)
 	}
 	return out, nil
 }
