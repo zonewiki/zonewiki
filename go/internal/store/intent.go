@@ -85,8 +85,9 @@ type intentFile struct {
 // where the start left it for a reason other than its files, that
 // reason (leftWhy's); on a loss left behind a gain that failed,
 // whyGainFailed; and on a part landed though a MayFail write of it
-// failed, whyWriteFailed: logged at each later start (logLeft), shown
-// on the admin page (OpenSequences).
+// failed, whyWriteFailed, or whose moved tasks are gone since
+// (whyCopyGone, whyCopyClosed): logged at each later start (logLeft),
+// shown on the admin page (OpenSequences).
 type intentPart struct {
 	Store   storage.StoreKey `json:"store"`
 	Before  string           `json:"before"`
@@ -421,7 +422,7 @@ func writeJSONDurable(path string, v any) error {
 
 // FinishSequences: the start's, for a wiki of several stores: each
 // intent an earlier run left in .zone/sequences finished forward
-// (finishSequence), in the order of their ids, each that can't be
+// (finishSequence), the oldest first (oldestFirst), each that can't be
 // logged and left as it is (one line each: errLogged's are logged
 // already). Called before anything else lands, under the page writes'
 // lock and then the task files' (the caller's: no sequence lands
@@ -437,7 +438,7 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 	case err != nil:
 		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", top, err)
 	}
-	for _, e := range es {
+	for _, e := range oldestFirst(st.Cfg.Data, top, es) {
 		if st.sequenceEntryStray(top, e) {
 			continue
 		}
@@ -446,6 +447,20 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// oldestFirst: es, the entries of the sequences' folder top (of the wiki
+// in data), in the order their intents were made (At, to the second), so
+// a move is finished before one planned on it (overShown); one that can't
+// be read first, its error finishSequence's to say.
+func oldestFirst(data, top string, es []os.DirEntry) []os.DirEntry {
+	at := map[string]string{}
+	for _, e := range es {
+		if in, _, err := readSequence(data, filepath.Join(top, e.Name())); err == nil {
+			at[e.Name()] = in.f.At
+		}
+	}
+	return slices.SortedStableFunc(slices.Values(es), func(a, b os.DirEntry) int { return cmp.Compare(at[a.Name()], at[b.Name()]) })
 }
 
 // openLoss: a part of an open sequence (its intent, kept: FinishSequences)
@@ -625,16 +640,18 @@ var errLogged = errors.New("logged")
 //   - noted landed or written: passed over; noted left: logged, never
 //     landed, a loss noted done once its old copies are gone (clearLeft);
 //   - its store no longer one of the wiki's: left (leftWhy);
-//   - a loss, or what comes before one, where a file a gain before it put is
-//     gone: left (goneGain), as another file made there since would else pass
-//     for the new copy at a later start; where one can't be read, pending;
+//   - a loss, or what comes before one, or any part of moved tasks, where a
+//     file a gain before it put is gone: left (goneGain), as another file
+//     made there since would else pass for the new copy at a later start;
+//     where one can't be read, pending;
 //   - part 1 with no part noted: finishFirst, which may find that nothing
 //     happened (the folder removed) or that it isn't to land (left);
 //   - every file as the part leaves it: noted with its commit, or what is
 //     uncommitted taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
 //     user, message and trailer (replayPart), a loss and what comes before
-//     one only where the new space isn't closed (intoClosed), else left;
+//     one, or any part of moved tasks, only where the new space isn't closed,
+//     and none over an old copy shown again (laterBarred), else left;
 //   - else left (leave), with the losses after it where it gains.
 //
 // The walk stops at a gain left, and at a part that can't be read or
@@ -685,7 +702,7 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
-	why, err := st.goneGain(ctx, pages, files, i) // before anything can stop the walk: a later start may find another file there
+	why, err := st.goneGain(ctx, pages, in, files, i) // before anything can stop the walk: a later start may find another file there
 	if why = cmp.Or(st.leftWhy(p, f, keys), why); why != "" {
 		return false, in.leave(i, files, why)
 	}
@@ -703,10 +720,8 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 		return false, st.finishPlaced(ctx, pages, in, i, f, j)
 	case i == 0 || j.expect == nil:
 		return false, in.leave(i, files, j.why)
-	case slices.ContainsFunc(files[i:], partFile.loses):
-		why, err = st.intoClosed(in, files)
 	}
-	switch {
+	switch why, err = st.laterBarred(in, files, i); {
 	case err != nil:
 		return false, err
 	case why != "":
@@ -788,11 +803,15 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 
 // firstBarred: why the first part of in (files[0]) isn't landed whatever
 // its own files hold: since the stop the new space was closed (intoClosed),
-// or a file at an old place changed, where in moves tasks (changedSince),
-// or deleted, where not all of the part is in place (whole; goneSince); ""
+// not all of it is in place and it would write over an old copy shown again
+// (overShown), or a file at an old place changed, where in moves tasks
+// (changedSince), or deleted, where not all of the part is in place (whole; goneSince); ""
 // where none of these, an error where that can't be told.
 func (st *Store) firstBarred(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, whole bool) (string, error) {
-	why, err := st.intoClosed(in, files)
+	why, err := st.intoClosed(in, files, 0)
+	if why == "" && err == nil && !whole {
+		why, err = st.overShown(in, files[0])
+	}
 	switch {
 	case why != "" || err != nil:
 		return why, err
@@ -838,27 +857,32 @@ func goneSince(ctx context.Context, pages Pages, files []partFile) (string, erro
 	return "", nil
 }
 
-// intoClosed: why in (files), which takes files out of one store, isn't
-// finished into another (firstBarred, finishPart): that one's space
+// intoClosed: why part i of in (files), which takes files out of one store,
+// isn't finished into another (firstBarred, laterBarred): that one's space
 // is closed or deleted for good (ended, by hand while Zonewiki was stopped:
 // Zonewiki's own closing waits for the sequence), where no one would see
 // them. Of tasks, whose old files are mostly rewritten, not taken away, the
-// first part's space is always asked. An archived one takes them. An error
+// spaces of the first part and of those before part i are always asked, and
+// the closed ones' parts marked (loseCopy). An archived one takes them. An error
 // where its file can't be read whole, or isn't there (storeListed): it is no
 // one's then, and may be closed.
-func (st *Store) intoClosed(in *sequenceIntent, files []partFile) (string, error) {
-	s := st.Settings()
-	for i, f := range files {
-		gains := in.f.Kind == SequenceTasks && i == 0 ||
+func (st *Store) intoClosed(in *sequenceIntent, files []partFile, i int) (string, error) {
+	s, closed := st.Settings(), ""
+	for n, f := range files {
+		gains := in.f.Kind == SequenceTasks && n <= max(i-1, 0) ||
 			slices.ContainsFunc(files, func(l partFile) bool { return l.loses() && l.Store != f.Store })
 		if s == nil || f.loses() || !gains {
 			continue
 		}
-		if why, err := spaceClosed(s, f.Store); why != "" || err != nil {
-			return why, err
+		switch why, err := spaceClosed(s, f.Store); {
+		case why != "":
+			closed = cmp.Or(closed, why)
+			in.loseCopy(n, whyCopyClosed)
+		case err != nil && closed == "":
+			return "", err
 		}
 	}
-	return "", nil
+	return closed, nil
 }
 
 // spaceClosed: that the space of the store key is closed, by its file as s
@@ -1023,39 +1047,6 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 		return nil
 	}
 	return errLogged
-}
-
-// goneGain: why files[i], a loss or a part before one (a list's entry
-// leaves its old lists.json before its task files go), doesn't follow those
-// before it, all in place: a file one of them put (partEnds: not taken away)
-// isn't there now, whatever the others hold; "" where all are or i is
-// neither, an error where none is gone and one can't be read. One that pages
-// say isn't there while something is at its place on disk can't be read: its
-// store isn't listed now (its space's file or its user gone), and may be again.
-func (st *Store) goneGain(ctx context.Context, pages Pages, files []partFile, i int) (string, error) {
-	if !slices.ContainsFunc(files[i:], partFile.loses) {
-		return "", nil
-	}
-	var untold error
-	for _, f := range files[:i] {
-		end, rels := partEnds(f)
-		for _, rel := range rels {
-			if end[rel].gone {
-				continue
-			}
-			switch now, err := sequenceRead(ctx, pages, rel); {
-			case err != nil:
-				untold = fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
-			case now.sum == "":
-				if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-					untold = fmt.Errorf("its gain in the store %q can't be read: something is at its place, but the wiki may list no such space now", f.Store)
-					continue
-				}
-				return fmt.Sprintf("a file it put in the store %q is gone: the old copy stays", f.Store), nil
-			}
-		}
-	}
-	return "", untold
 }
 
 // replayPart: f, part i of in, landed now as it was recorded, but for

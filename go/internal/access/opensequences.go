@@ -61,9 +61,10 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 // landings (store.SequenceTasks, OpenSequences) in the order they were
 // made, its id, the files of its parts in place and of the others, of
 // these those the start may still land (pending, not kept behind a gain
-// left), and the ids it moved (movedIDs), as its intent recorded them:
-// never from the files as they are now, which a later write changes;
-// but those a later write put back (store.OpenSequence.Back). An error
+// left), and the ids it moved whose old copies it hides (movedIDs), as its
+// intent recorded them: never from the files as they are now, which a later
+// write changes; but those a later write put back (store.OpenSequence.Back).
+// Shown where a part of it lost its new copies (CopyLost). An error
 // where the open sequences can't be listed or one's intent can't be read
 // (logged), in the words a write is refused with (pagefiles.SequenceUnread):
 // what it moved can't be told, so it fails closed (writes refused, each id
@@ -85,7 +86,7 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 		if o.Kind != store.SequenceTasks {
 			continue
 		}
-		m := taskfiles.OpenMove{ID: o.ID}
+		m := taskfiles.OpenMove{ID: o.ID, Shown: slices.ContainsFunc(o.Parts, store.OpenPart.CopyLost)}
 		for _, p := range o.Parts {
 			switch {
 			case p.Placed():
@@ -112,6 +113,13 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 // parts not in place name in their trailers (the tasks they changed)
 // where these name every one (no More-Tasks), so a task the files that
 // lose kept is never taken for moved; sorted.
+//
+// The one rule for which old copies an open move hides, whatever the state
+// of the part that was to take them away (pending, or left for any reason):
+// those of the tasks its parts in place put, but not of a part whose tasks
+// a start found gone or in a closed space (store.OpenPart.CopyLost). Those
+// are shown at the old place again, to its readers, and the next write of
+// the old file keeps them.
 func movedIDs(parts []store.OpenPart) []string {
 	held := map[string]bool{}
 	named, all := map[string]bool{}, true
@@ -122,6 +130,9 @@ func movedIDs(parts []store.OpenPart) []string {
 			for _, id := range mark.Tasks {
 				named[id] = true
 			}
+			continue
+		}
+		if p.CopyLost() {
 			continue
 		}
 		for _, text := range p.Texts {

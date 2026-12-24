@@ -24,12 +24,15 @@ import (
 // the rels of the files of its parts in place (Placed) and of those not
 // (Open: left or pending), of these those the start may still land
 // (Pending), each as its part names them, and the ids of the tasks it
-// moved (Moved), as its intent recorded them: never as the files are
+// moved and whose old copies it hides (Moved), as its intent recorded them: never as the files are
 // now, so a task closed, deleted or moved on from its new file doesn't
-// bring its old copy back; but none a later write put back (GiveBack).
+// bring its old copy back; but none a later write put back (GiveBack), nor
+// any whose new copy a start found gone (Shown: the move has such, and
+// only an admin closes it: closeGivenBack).
 type OpenMove struct {
 	ID                           string
 	Placed, Open, Pending, Moved []string
+	Shown                        bool
 }
 
 // openMoves: OpenMoves' answer, kept while a write is in progress
@@ -327,7 +330,8 @@ func (s *Store) OldCopyAt(rel string) (open, pending bool, err error) {
 // keeps beside its own: carriedUpload), and none of those files holds a
 // task it moved and still hides (Moved, without those given back:
 // stillHides, a file that can't be read keeping it open): its left
-// parts' files are the tasks' again, no admin's to take away. Logged
+// parts' files are the tasks' again, no admin's to take away. Never one
+// that shows an old copy again (Shown): the new one may come back. Logged
 // where that fails: the move stays open, as it was, or is closed with
 // only its intent's folder left, which the next start removes.
 func (s *Store) closeGivenBack(l storage.Landing) {
@@ -348,7 +352,7 @@ func (s *Store) closeGivenBack(l storage.Landing) {
 		took[e.Rel] = true
 	}
 	for _, m := range moves {
-		if len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
+		if m.Shown || len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
 			continue
 		}
 		if hides, err := s.stillHides(m); hides || err != nil {

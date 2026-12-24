@@ -1,0 +1,204 @@
+// What the start asks of a stopped sequence's new copies before it takes
+// an old one away: whether they are still there (goneGain), and of moved
+// tasks what makes one count as lost, so its old copy is shown again
+// (OpenPart.CopyLost).
+
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
+)
+
+// The reasons noted in the Why of a part in place that put moved tasks,
+// with the part after it that is left for one (loseCopy): the tasks it
+// put no longer hide their old copies (OpenPart.CopyLost).
+const (
+	whyCopyGone   = "the tasks it put there are gone since, not by a change Zonewiki knows: their old copies count again"
+	whyCopyClosed = "its space is closed since: the old copies of the tasks it put there count again"
+)
+
+// loseCopy: part n of in, in place, marked why (whyCopyGone,
+// whyCopyClosed) where in moves tasks; written with the note of the part
+// left for it (leave).
+func (in *sequenceIntent) loseCopy(n int, why string) {
+	if in.f.Kind == SequenceTasks && in.f.Parts[n].placed() {
+		in.f.Parts[n].Why = why
+	}
+}
+
+// CopyLost: whether p put moved tasks that are no longer there for
+// anyone, as a start found it (whyCopyGone, whyCopyClosed): their old
+// copies aren't hidden (access.openTaskMoves), until an admin removes the
+// sequence's record.
+func (p OpenPart) CopyLost() bool {
+	return p.Placed() && (p.Why == whyCopyGone || p.Why == whyCopyClosed)
+}
+
+// goneGain: why part i of in (files[i]), a loss, a part before one (a
+// list's entry leaves its old lists.json before its task files go) or any
+// of moved tasks (their old file is mostly rewritten, not taken away),
+// doesn't follow those before it, all in place: a file one of them put
+// (partEnds: not taken away) isn't there now, whatever the others hold, of
+// moved tasks one not meant to go (unmeant), each such part marked where a
+// task file is (loseCopy); "" where all are or i is none of these, an
+// error where none is gone and one can't be read.
+func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
+	tasks := in.f.Kind == SequenceTasks
+	if !tasks && !slices.ContainsFunc(files[i:], partFile.loses) {
+		return "", nil
+	}
+	var why string
+	var untold error
+	for n, f := range files[:i] {
+		now, err := st.gainNow(ctx, pages, f)
+		if tasks {
+			var asked error
+			now, asked = unmeant(ctx, pages, in.f.Parts[n], now)
+			err = errors.Join(err, asked)
+		}
+		switch {
+		case len(now.gone) > 0 && why == "":
+			why = fmt.Sprintf("a file it put in the store %q is gone: the old copy stays", f.Store)
+		case now.lost && why == "":
+			why = fmt.Sprintf("the history of the store %q no longer has the change that put its files there, and they are others now: the old copy stays", f.Store)
+		case err != nil:
+			untold = err
+		}
+		if now.lost || slices.ContainsFunc(now.gone, f.putsText) {
+			in.loseCopy(n, whyCopyGone)
+		}
+	}
+	if why != "" {
+		return why, nil
+	}
+	return "", untold
+}
+
+// gainFiles: the files a part in place put, as they are now: those not
+// there (gone), those with other bytes than it put (changed); lost: its
+// history no longer has it, so what is there may be from before it.
+type gainFiles struct {
+	gone, changed []string
+	lost          bool
+}
+
+// gainNow: the files f, a part in place, put (partEnds: not taken away),
+// as they are now; an error where one can't be read, with what the others
+// are. One that pages say isn't there while something is at its place on
+// disk can't be read: its store isn't listed now (its space's file or its
+// user gone), and may be again.
+func (st *Store) gainNow(ctx context.Context, pages Pages, f partFile) (now gainFiles, untold error) {
+	end, rels := partEnds(f)
+	for _, rel := range rels {
+		if end[rel].gone {
+			continue
+		}
+		read, err := sequenceRead(ctx, pages, rel)
+		switch {
+		case err != nil:
+			untold = fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
+		case read.sum != "" && !end[rel].holds(read):
+			now.changed = append(now.changed, rel)
+		case read.sum == "":
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); err == nil {
+				untold = fmt.Errorf("its gain in the store %q can't be read: something is at its place, but the wiki may list no such space now", f.Store)
+				continue
+			}
+			now.gone = append(now.gone, rel)
+		}
+	}
+	return now, untold
+}
+
+// unmeant: now, the files of the part p of moved tasks, without those
+// gone on purpose, as its store's history tells: the newest version after
+// p's that touched the file took it away. All stay where it tells no such
+// thing: no version noted, p's no longer in that history (lost, also where
+// another file is there: a space put back from an older copy), or, logged,
+// a history that can't be asked: gone and not told why is never read as
+// meant. An error where only changed files are to be told of and it can't
+// be asked. Files as p put them ask nothing.
+func unmeant(ctx context.Context, pages Pages, p intentPart, now gainFiles) (gainFiles, error) {
+	if p.Version == "" || len(now.gone)+len(now.changed) == 0 {
+		return now, nil
+	}
+	h, err := pages.HistoryOf(p.Store)
+	var stay []string
+	for _, rel := range slices.Concat(now.gone, now.changed) {
+		meant := false
+		if err == nil {
+			err = h.Log(ctx, storage.LogAsk{Rel: rel, After: storage.Version(p.Version), Max: 1, Files: true}, func(c storage.Change) bool {
+				meant = slices.ContainsFunc(c.Files, func(f storage.FileChange) bool { return f.Rel == rel && f.How == storage.Removed })
+				return false
+			})
+		}
+		if slices.Contains(now.gone, rel) && (err != nil || !meant) {
+			stay = append(stay, rel)
+		}
+	}
+	now.gone = stay
+	switch {
+	case errors.Is(err, storage.ErrNoVersion):
+		now.lost = true
+	case err != nil && len(stay) > 0:
+		oplog.Logf("whether the files %v were taken away on purpose can't be told, so their old copies stay: %v", stay, err)
+	case err != nil:
+		return now, fmt.Errorf("the history of the store %q can't be asked for its gain: %w", p.Store, err)
+	}
+	return now, nil
+}
+
+// putsText: whether a write of f puts a text at rel: a task file, no
+// upload.
+func (f partFile) putsText(rel string) bool {
+	return slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Rel == rel && w.Text != nil })
+}
+
+// laterBarred: why part i of in (files[i]), after the first and as it was
+// recorded, isn't landed all the same: it takes an old copy away, or comes
+// before one that does, or is one of moved tasks, and the new space was
+// closed since (intoClosed); or it would write over a copy shown again
+// (overShown). An error where that can't be told.
+func (st *Store) laterBarred(in *sequenceIntent, files []partFile, i int) (string, error) {
+	if in.f.Kind == SequenceTasks || slices.ContainsFunc(files[i:], partFile.loses) {
+		if why, err := st.intoClosed(in, files, i); why != "" || err != nil {
+			return why, err
+		}
+	}
+	return st.overShown(in, files[i])
+}
+
+// overShown: why f, a part of in still to land, is left: it writes a file
+// where an earlier move's old copy is shown again (CopyLost). It was
+// written down while that copy was hidden, so it lacks it, and landing it
+// would drop the only one. "" where it writes no such file, an error where
+// the open sequences can't be told.
+func (st *Store) overShown(in *sequenceIntent, f partFile) (string, error) {
+	open, err := st.OpenSequences()
+	if err != nil {
+		return "", err
+	}
+	for _, o := range open {
+		switch {
+		case o.ID == in.f.ID || o.Kind != SequenceTasks && !o.Unreadable:
+			continue
+		case o.Unreadable:
+			return "", fmt.Errorf("whether the open sequence %s keeps an old copy its files hold can't be told: it can't be read", o.ID)
+		case !slices.ContainsFunc(o.Parts, OpenPart.CopyLost):
+			continue
+		}
+		for _, p := range o.Parts {
+			if !p.Placed() && slices.ContainsFunc(f.Writes, func(w partWrite) bool { return slices.Contains(p.Rels, w.Rel) }) {
+				return fmt.Sprintf("a file it writes in the store %q keeps an old copy the open sequence %s shows again", f.Store, o.ID), nil
+			}
+		}
+	}
+	return "", nil
+}
