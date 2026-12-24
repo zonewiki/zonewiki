@@ -328,28 +328,51 @@ func TestMendIndexKeepsTheEarlierOneBeforeAnEmptyOne(t *testing.T) {
 // An index the mending built, cut short before the next save, is damaged
 // wherever the cut is: git's read-tree writes no file times, so it can end
 // in zeros as one written without a checksum does, and git then reads
-// files without an object id out of it.
+// files without an object id out of it. It doesn't take the place of the
+// one kept at the power cut before, which lists what was only staged.
 func TestMendIndexSeesItsOwnOneCutShort(t *testing.T) {
 	r, index := mendIndexRepo(t)
-	if err := os.Remove(index); err != nil {
+	staged := filepath.Join(r.Dir, "staged.md")
+	mendIndexWrite(t, staged, []byte("# staged\n"))
+	must(t, r, Call{}, "add", "--", "staged.md")
+	if err := os.Remove(staged); err != nil {
 		t.Fatal(err)
 	}
+	first := mendIndexRead(t, index)
+	first = first[:len(first)-1]
+	mendIndexWrite(t, index, first)
 	if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") {
 		t.Fatalf("said %q", said)
 	}
-	whole, cuts := mendIndexRead(t, index), 0
+	whole, cuts, last := mendIndexRead(t, index), 0, 0
 	for n := range whole {
 		if n < 20 || !bytes.Equal(whole[n-20:n], make([]byte, 20)) {
 			continue // no checksum left out: fsck's (TestMendIndexBuildsADamagedOneAnew)
 		}
-		cuts++
+		cuts, last = cuts+1, n
 		mendIndexWrite(t, index, whole[:n])
-		if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") {
+		if said := r.MendIndex(t.Context(), time.Minute); !strings.HasPrefix(said, "built") || strings.Contains(said, "kept") {
 			t.Errorf("cut to %d of %d bytes: said %q", n, len(whole), said)
 		}
 	}
 	if cuts == 0 {
-		t.Error("no cut ends in zeros")
+		t.Fatal("no cut ends in zeros")
+	}
+	kept := Repo{Dir: r.Dir, Env: []string{"GIT_INDEX_FILE=.git/index.damaged"}}
+	if got := must(t, kept, Call{}, "ls-files"); !strings.Contains(got, "staged.md\n") {
+		t.Errorf("index.damaged lists %q, not what was staged before the first power cut", got)
+	}
+
+	// With none kept before, it is.
+	if err := os.Remove(index + ".damaged"); err != nil {
+		t.Fatal(err)
+	}
+	mendIndexWrite(t, index, whole[:last])
+	if said := r.MendIndex(t.Context(), time.Minute); !strings.Contains(said, "kept as "+index+".damaged") {
+		t.Errorf("none kept before: said %q", said)
+	}
+	if !bytes.Equal(mendIndexRead(t, index+".damaged"), whole[:last]) {
+		t.Error("none kept before: index.damaged isn't the damaged index")
 	}
 	mendIndexNext(t, r)
 }

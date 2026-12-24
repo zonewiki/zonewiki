@@ -25,8 +25,8 @@ import (
 // or why it couldn't, or that it left one that may be damaged; "" where
 // there was nothing to do. No file of the working tree is changed, so what
 // isn't committed yet shows as uncommitted. The damaged one is kept as
-// index.damaged, in place of an earlier one unless it is empty or only
-// zeros. Any other fault is left to whatever git call meets it.
+// index.damaged (keepDamagedAs). Any other fault is left to whatever git
+// call meets it.
 // Nothing is done beside an index.lock: its git may be writing the index.
 // The new index is written whole beside the old one first, so a run
 // stopped anywhere here leaves a damaged or a missing one, which the next
@@ -42,9 +42,7 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 		if was, left = r.indexDamage(ctx, timeout, b); was == "" {
 			return left
 		}
-		if _, err := os.Lstat(index + ".damaged"); len(bytes.Trim(b, "\x00")) > 0 || errors.Is(err, fs.ErrNotExist) {
-			kept = index + ".damaged"
-		}
+		kept = keepDamagedAs(index, was, b)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
@@ -74,6 +72,26 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 	return fmt.Sprintf("built git's index %s anew from the last commit (it was %s): files changed since show as uncommitted, "+
 		"and what was only staged with git has to be staged again", index, was)
 }
+
+// keepDamagedAs: where the damaged index, its damage was and its bytes b,
+// is kept: index.damaged, also in place of one kept before; but that one,
+// which may list what was only staged, stays ("") where this one is empty,
+// only zeros or one the mending built itself, cut short (noObjectID).
+func keepDamagedAs(index, was string, b []byte) string {
+	kept := index + ".damaged"
+	if was == noObjectID || len(bytes.Trim(b, "\x00")) == 0 {
+		if _, err := os.Lstat(kept); !errors.Is(err, fs.ErrNotExist) {
+			return ""
+		}
+	}
+	return kept
+}
+
+// noObjectID: indexDamage's word for an index cut short where it ends in
+// zeros. Only one that holds no file times does, as the mending builds it;
+// it lists what was only staged just where that was after the mending and
+// before the next save.
+const noObjectID = "damaged: a file without an object id"
 
 // indexDamage: git's words for why it can't read its index, whose bytes
 // are b; "" where it can. Where git fails without saying that (a timeout,
@@ -107,7 +125,7 @@ func (r Repo) indexDamage(ctx context.Context, timeout time.Duration, b []byte) 
 	if res.Code == 0 {
 		for line := range strings.Lines(res.Stdout) { // of ls-files alone: "mode id stage\tpath"
 			if f := strings.Fields(line); len(f) > 1 && strings.Trim(f[1], "0") == "" {
-				return "damaged: a file without an object id", ""
+				return noObjectID, ""
 			}
 		}
 		return "", ""
