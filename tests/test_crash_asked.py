@@ -9,8 +9,8 @@ import subprocess
 import pytest
 
 from tests import test_crash_spaces as made
-from tests.crash import oracles, spaces
-from tests.crash.ledger import look, space_of
+from tests.crash import limits, oracles, spaces
+from tests.crash.ledger import PERSONS, SAFE, look, space_of
 
 LISTS = {"main": "members = everyone:writes, admins:owns\n", "dev": "members = tester:owns, carol:reads\n"}
 FILES = {"main/p.md": "zqt-1-1.\n", "dev/a.md": "zqt-1-2.\n", "dev/b.md": "zqt-1-3.\n", "dev/_assets/x.bin": "x"}
@@ -161,6 +161,15 @@ def test_a_page_of_each_space_is_asked_for_its_history_and_an_old_version(asked,
     assert found.startswith(f"O3 {NEVER} reads again: a")
 
 
+def test_a_space_whose_pages_git_gives_no_history_of_is_counted_and_one_without_pages_isnt(asked):
+    said = "O3: a page's history and old version, as git gives none of the space"
+    subprocess.run(["git", "init", "-q", str(asked.wiki / "empty")], check=True)
+    assert said not in asked().unasked
+    head = subprocess.run(["git", "-C", str(asked.wiki / "dev"), "symbolic-ref", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    (asked.wiki / "dev/.git" / head).unlink()
+    assert asked().unasked[said] == 1
+
+
 def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
     """A move from dev that a start took back, after main had a version with it."""
     move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
@@ -171,3 +180,18 @@ def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
     (asked.wiki / "main/a.md").unlink()
     commit(asked.wiki / "main")
     assert LEAKED[1] not in keys(asked(made.moved(None, [], move=move), shown=leak))
+
+
+def test_changes_failing_beside_a_persons_commit_on_a_lost_one_is_part_of_that_limit(asked):
+    dev = asked.wiki / "dev"
+    shas = []
+    for _ in range(2):
+        commit(dev)
+        shas.append(subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
+    under, sha = shas
+    marks = ("edit by hand", SAFE, 1, 2, [], {"open": ["dev/b.md"]}), ("commit by hand", PERSONS, 3, 4, [], {"sha": sha, "space": "dev"})
+    log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (someone else's commit {sha} is newer than the last save): "
+           "saves there may not be committed; torn objects, if any, are in x\n")
+    verdict = asked(*marks, change=lambda wiki: (dev / ".git/objects" / under[:2] / under[2:]).unlink(), log=log, k=5,
+                    shown={("carol", "/changes"): (500, "")})
+    assert keys(verdict) == [] and verdict.met == {limits.ON_LOST: 2}

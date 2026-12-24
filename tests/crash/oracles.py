@@ -616,12 +616,13 @@ class _Ask:
         """A page of each space with the last commit that changed it."""
         out = {}
         for space in spaces(self.folder):
-            for name in sorted(name for kind, name in self.there if kind == "page" and space_of(name) == space):
+            pages = sorted(name for kind, name in self.there if kind == "page" and space_of(name) == space)
+            for name in pages:
                 said = git(self.folder / space, "log", "-1", "--format=%H", "HEAD", "--", name.removeprefix(f"{space}/")).stdout.decode().strip()
                 if said:
                     out[name] = said
                     break
-            else:
+            if pages and not any(name in out for name in pages):
                 self.v.skip("O3", "a page's history and old version, as git gives none of the space")
         return out
 
