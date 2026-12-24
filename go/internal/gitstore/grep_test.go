@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -135,6 +136,33 @@ func TestGitstoreGrepIgnoresACommittedGitattributes(t *testing.T) {
 	}
 	if hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "needle", In: storage.In("main")}); err != nil || fmt.Sprint(hits) != "[{main/a 1 needle}]" {
 		t.Errorf("%v, %v", hits, err)
+	}
+}
+
+// Where git can't say whether the wiki's folder is a repository (here one it
+// calls another user's), the grep is refused, never run as in a folder with
+// none, where a committed .gitattributes would hide pages. Not parallel: it
+// sets PATH.
+func TestGitstoreGrepIsRefusedWhereGitCantTellARepository(t *testing.T) {
+	dir, _ := historyMovedRepo(t, "alice")
+	historyGitWrite(t, dir, "main/a.md", "needle\n")
+	st, err := Open(dir, storagetest.Rules(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --git-dir) echo 'fatal: detected dubious ownership' >&2; exit 128;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "needle", In: storage.In("main")})
+	if hits != nil || err == nil || !strings.Contains(err.Error(), "dubious ownership") {
+		t.Errorf("%v, %v; want no hits and git's words", hits, err)
 	}
 }
 

@@ -137,6 +137,7 @@ func TestCloneBesideUpkeep(t *testing.T) {
 		}
 	})
 	go func() { wg.Wait(); close(done) }()
+	defer wg.Wait() // a clone that fails ends the test here, and they report to it
 	tmp := t.TempDir()
 	clones := 0
 	for running := true; running || clones < 10; clones++ {
@@ -149,7 +150,6 @@ func TestCloneBesideUpkeep(t *testing.T) {
 			t.Fatalf("clone %d: %s", clones, msg)
 		}
 	}
-	<-done
 }
 
 // cloneBesideFiles: every file of the git folder gd with its size and
