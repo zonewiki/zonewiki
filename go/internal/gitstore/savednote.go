@@ -45,11 +45,15 @@ type SavedLine struct {
 
 // savedEnd: the note's second kind of line, closing the landing's before
 // it. Made is there in each, "" for none; Parent is Made's, "" for the
-// repository's first commit or where git didn't say.
+// repository's first commit, parentUnknown where git didn't say.
 type savedEnd struct {
 	Made   *string `json:"made"`
 	Parent string  `json:"parent,omitempty"`
 }
+
+// parentUnknown: in place of the id of a commit's parent, where git made
+// the commit and couldn't say it: no way back leads past such a commit.
+const parentUnknown = "unknown"
 
 // savedNote: the note while a landing is under way, its line written. Nil:
 // the landing has none (not synced, no git, no .git folder), and each
@@ -147,17 +151,14 @@ func (n *savedNote) add(line []byte) (err error) {
 	return err
 }
 
-// syncWith: the folders of paths under root (atomicfile.SyncDirs) and the
-// note synced side by side, .git with them where the note was empty: its
-// name may be new.
-func (n *savedNote) syncWith(root string, paths []string) error {
-	if n == nil {
-		return atomicfile.SyncDirs(root, paths...)
+// syncWith: files, the folders of paths under root and the note synced side
+// by side (atomicfile.SyncDirsAndFiles), .git with them: nothing else puts
+// the note's name on the disk.
+func (n *savedNote) syncWith(root string, files, paths []string) error {
+	if n != nil {
+		files, paths = append(files, n.path), append(paths, filepath.Dir(n.path))
 	}
-	if n.was == 0 {
-		paths = append(paths, filepath.Dir(n.path))
-	}
-	return atomicfile.SyncDirsAndFile(root, n.path, paths...)
+	return atomicfile.SyncDirsAndFiles(root, files, paths...)
 }
 
 // SyncSaved: the saved note of the store in root on disk as it is, the line
@@ -171,7 +172,7 @@ func SyncSaved(root string) error {
 		return nil
 	}
 	if err == nil {
-		err = atomicfile.SyncDirsAndFile(filepath.Dir(path), path)
+		err = atomicfile.SyncDirsAndFiles(filepath.Dir(path), []string{path})
 	}
 	if err != nil {
 		return fmt.Errorf("the saved note not synced: %w", err)
@@ -368,7 +369,7 @@ func parseSaved(b []byte) []SavedLine {
 			last := &lines[len(lines)-1]
 			last.Closed, last.Made = true, *end.Made
 			if last.Made != "" {
-				last.Head = end.Parent
+				last.Head = strings.TrimPrefix(end.Parent, parentUnknown)
 			}
 		}
 		open = false

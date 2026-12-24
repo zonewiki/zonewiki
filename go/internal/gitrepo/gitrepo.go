@@ -171,13 +171,17 @@ func hookEventsOff() []configPair {
 	return pairs
 }
 
-// syncPairs: what a Repo that syncs adds to basePairs: git syncs its objects
-// and packs, their indexes and its refs, each before its rename. Not the
-// index: git commit renames a second one, never synced, over the one it
-// would sync. Not "all,-index": git takes away what is disabled first, then
-// adds, so all wins. The names (the folders) git never syncs: whoever
-// commits or packs does.
-var syncPairs = []configPair{{"core.fsync", "objects,derived-metadata,reference"}}
+// syncPairs: what a Repo that syncs adds to basePairs: git syncs its packs,
+// their indexes and the commit-graph, each before its rename, as what they
+// stand for is removed after. Neither a loose object nor a ref: what a
+// power cut takes of those a start mends (MendHistory), and commits the
+// texts anew (store's CommitSaved). Not the index: a start builds a damaged
+// one anew (MendIndex). The names (the folders) git never syncs: whoever
+// packs does (SyncPacks). Not "none,pack": git passes over none in a list.
+var syncPairs = []configPair{{"core.fsync", "pack,derived-metadata,-loose-object,-reference"}}
+
+// syncRefPairs: syncPairs for a Repo that has refs synced too (syncRefs).
+var syncRefPairs = []configPair{{"core.fsync", "objects,derived-metadata,reference"}}
 
 // configEnv: pairs as git's environment, GIT_CONFIG_COUNT their number and
 // each one's index its place in pairs.
@@ -383,7 +387,7 @@ func (r Repo) TimeToJoin() bool {
 // Beside commits, like Pack: it removes nothing (no -d), so nobody waits
 // for it, however long the history is, but while it lists the packs to
 // drop (commits: the commit lock, held a glob's time); what is committed
-// meanwhile stays loose, or in a bulk landing's own pack, for the next
+// meanwhile stays loose, or in a pack git add wrote (a big file's), for the next
 // Pack or Join. It reads every object, so it takes as long as
 // the repository is large, on half of the machine's processors (the other
 // half answers requests); uploads are left out of the comparing
@@ -404,7 +408,7 @@ func (r Repo) TimeToJoin() bool {
 func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Locker) (old []string, res Result) {
 	r.removeStaleTemps()
 	// The packs to drop are listed under the commit lock, and git reads
-	// what to join after that: a bulk landing's pack (git add's, renamed
+	// what to join after that: a pack git add writes (a big file's, renamed
 	// in before the index names its blobs) is then either not listed, or
 	// listed with its commit made, its blobs joined. Listed beside the
 	// landing, its blobs were left out of the join and dropped with it.
@@ -463,8 +467,7 @@ func (r Repo) SyncPacks() Result {
 }
 
 // SyncWhole: all of the repository's own folder on disk, where r syncs
-// (atomicfile.SyncTree): git init syncs neither HEAD nor config, git no
-// folder, and what is synced after a commit is folders alone. For a
+// (atomicfile.SyncTree): git syncs only packs, and no folder. For a
 // repository made or added to in place, before it is taken as the wiki's.
 func (r Repo) SyncWhole() error {
 	if !r.Sync {
@@ -784,11 +787,15 @@ type Repo struct {
 	// Env: what every call in this repository adds to git's environment,
 	// before a call's own (the wiki's timezone, TZ).
 	Env []string
-	// Sync: git syncs what it writes (core.fsync: objects, packs, refs;
-	// syncPairs) before it says it is done, as ZONE_SYNC asks
-	// (Config.Sync). Through the environment (syncPairs), never the
-	// repository's config, which the user may share with their own git.
+	// Sync: git syncs the packs it writes (core.fsync: syncPairs) before
+	// it says it is done, as ZONE_SYNC asks (Config.Sync), and a whole
+	// repository or its packs' folder can be (SyncWhole, SyncPacks).
+	// Through the environment, never the repository's config, which the
+	// user may share with their own git.
 	Sync bool
+	// syncRefs: git syncs its loose objects and refs too: for the branch
+	// a repair puts back (historyMend.goBack).
+	syncRefs bool
 	// Find: git looks for the repository itself, as it does by default:
 	// from Dir up through the folders above it. Without it every call
 	// names Dir's own (GIT_DIR=<Dir>/.git, GIT_WORK_TREE=<Dir>, Dir made
@@ -807,8 +814,8 @@ type Repo struct {
 
 // env: the environment of a call in r: baseEnv, r's repository named
 // (unless r is to Find it), r.Env and the call's own, a later one of a name
-// winning (os/exec), and last the settings (basePairs, and syncPairs when r
-// syncs), so that no Env drops one (GIT_CONFIG_COUNT=0) or puts another in
+// winning (os/exec), and last the settings (basePairs, and syncPairs or
+// syncRefPairs when r syncs), so that no Env drops one (GIT_CONFIG_COUNT=0) or puts another in
 // its place. An error when Dir can't be made absolute (no working
 // directory).
 func (r Repo) env(call Call) ([]string, error) {
@@ -823,7 +830,10 @@ func (r Repo) env(call Call) ([]string, error) {
 	env = append(append(env, r.Env...), call.Env...)
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_PARAMETERS=") })
 	pairs := basePairs
-	if r.Sync {
+	switch {
+	case r.syncRefs:
+		pairs = append(slices.Clone(basePairs), syncRefPairs...)
+	case r.Sync:
 		pairs = append(slices.Clone(basePairs), syncPairs...)
 	}
 	return append(env, configEnv(pairs)...), nil

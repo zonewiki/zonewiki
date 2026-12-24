@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,14 +61,14 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// A Repo that syncs (ZONE_SYNC) has git sync what it writes
+// A Repo that syncs (ZONE_SYNC) has git sync the packs it writes
 // (syncPairs), through git's environment: the repository's config
 // is left as it was, and git's other settings stay. Without Sync git
 // keeps its default.
 func TestARepoThatSyncsHasGitSync(t *testing.T) {
 	r := repo(t)
 	call := Call{Timeout: time.Minute}
-	for sync, want := range map[bool]string{true: "objects,derived-metadata,reference", false: ""} {
+	for sync, want := range map[bool]string{true: "pack,derived-metadata,-loose-object,-reference", false: ""} {
 		r.Sync = sync
 		if res := r.Run(context.Background(), call, "config", "--get", "core.fsync"); strings.TrimSpace(res.Stdout) != want {
 			t.Errorf("Sync %v: core.fsync = %q, want %q", sync, res.Stdout, want)
@@ -81,24 +82,12 @@ func TestARepoThatSyncsHasGitSync(t *testing.T) {
 	}
 }
 
-// A commit of a Repo that syncs syncs each new object and the branch, and
-// not the index: git's own count (its trace), one for each loose object the
-// commit made and one for the branch.
-func TestGitSyncsNoIndex(t *testing.T) {
-	r := repo(t)
-	call := Call{Timeout: time.Minute}
-	objects := func() int {
-		loose, err := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "[0-9a-f][0-9a-f]", "*"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(loose)
-	}
-	commitFiles(t, r, call, 0, 1)
-	before := objects()
+// gitSyncs: how many files the gits of run synced, by git's own trace.
+func gitSyncs(t *testing.T, r Repo, run func(r Repo)) int {
+	t.Helper()
 	trace := filepath.Join(t.TempDir(), "trace")
-	r.Sync, r.Env = true, []string{"GIT_TRACE2_EVENT=" + trace}
-	commitFiles(t, r, call, 1, 2)
+	r.Env = []string{"GIT_TRACE2_EVENT=" + trace}
+	run(r)
 	b, err := os.ReadFile(trace)
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +105,46 @@ func TestGitSyncsNoIndex(t *testing.T) {
 			synced += e.Count
 		}
 	}
-	if want := objects() - before + 1; synced != want || want != 5 { // two blobs, a tree, a commit, the branch
-		t.Errorf("git synced %d times, want %d (5)", synced, want)
+	return synced
+}
+
+// A commit of a Repo that syncs syncs nothing of git's, of a few files or of
+// many. A repack, a commit-graph and a join sync as much as with every
+// object synced (syncRefs, as all did once): what they stand for is removed
+// after them.
+func TestGitSyncsItsPacksAlone(t *testing.T) {
+	call := Call{Timeout: time.Minute}
+	r := repo(t)
+	r.Sync = true
+	for i, n := range []int{2, 40} {
+		if got := gitSyncs(t, r, func(r Repo) { commitFiles(t, r, call, i*100, n) }); got != 0 {
+			t.Errorf("a commit of %d files: git synced %d times", n, got)
+		}
+	}
+	packs := map[bool][]int{}
+	for _, all := range []bool{false, true} {
+		r := repo(t)
+		r.Sync, r.syncRefs = true, all
+		for i := range 2 {
+			commitFiles(t, r, call, i*10, 1)
+			packs[all] = append(packs[all], gitSyncs(t, r, func(r Repo) {
+				if res := r.Pack(context.Background(), time.Minute); res.Code != 0 {
+					t.Fatalf("%+v", res)
+				}
+			}))
+		}
+		packs[all] = append(packs[all], gitSyncs(t, r, func(r Repo) {
+			if res := r.WriteGraph(context.Background(), time.Minute); res.Code != 0 {
+				t.Fatalf("%+v", res)
+			}
+		}), gitSyncs(t, r, func(r Repo) {
+			if old, res := r.Join(context.Background(), time.Minute, new(sync.Mutex)); res.Code != 0 || len(old) == 0 {
+				t.Fatalf("%q, %+v", old, res)
+			}
+		}))
+	}
+	if !slices.Equal(packs[false], packs[true]) || slices.Min(packs[false]) == 0 {
+		t.Errorf("two repacks, a commit-graph and a join sync %v times, with all objects synced %v", packs[false], packs[true])
 	}
 }
 

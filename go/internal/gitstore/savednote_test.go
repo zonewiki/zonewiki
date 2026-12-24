@@ -221,12 +221,12 @@ func TestSavedNoteWithoutAHeadStillSaves(t *testing.T) {
 	}
 }
 
-// The note is synced once a save, before git commits; .git with it only
-// where the note is new.
+// The note is synced once a save, before git commits, and .git with it,
+// which holds its name.
 func TestSavedNoteIsSyncedBeforeTheCommit(t *testing.T) {
 	st, _, path := savedNoteStore(t)
 	gitDir := filepath.Dir(path)
-	for i, want := range [][]string{{".", savedNoteName}, {savedNoteName}} {
+	for i, want := range [][]string{{".", savedNoteName}, {".", savedNoteName}} {
 		var mu sync.Mutex
 		var before []string
 		head := headID(gitDir)
@@ -626,6 +626,32 @@ func TestSavedNoteOfACommitNotNamedIsClosed(t *testing.T) {
 	d, err := syncNamesLand(st, "# B\n")
 	if lines := savedNoteLines(t, st); err != nil || d.Version == "" || len(lines) != 1 || !lines[0].Closed || lines[0].Made != "" {
 		t.Errorf("%+v, %v; lines %+v", d, err, lines)
+	}
+}
+
+// A commit whose id git told in full and whose parent it couldn't say isn't
+// noted as a repository's first: its parent is written as unknown, no id a
+// way back could take, and told to no caller.
+func TestSavedNoteOfAnUnknownParent(t *testing.T) {
+	t.Parallel()
+	st, _, path := savedNoteStore(t)
+	git := st.opts.Git
+	st.opts.Git = gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+		switch {
+		case args[0] == "log":
+			return gitrepo.Result{Code: 128}
+		case slices.Contains(args, "commit"): // as with core.abbrev=no
+			r.Stdout = "[main " + strings.TrimSpace(git.RunGit("rev-parse", "HEAD").Stdout) + "] Save a\n"
+		}
+		return r
+	}}
+	d, err := syncNamesLand(st, "# B\n")
+	head := headID(filepath.Dir(path))
+	if err != nil || string(d.Version) != head || d.Parent != "" {
+		t.Errorf("%+v, %v; HEAD %s", d, err, head)
+	}
+	if lines := savedNoteLines(t, st); len(lines) != 1 || lines[0].Made != head || lines[0].Head != "" || !strings.Contains(savedNoteBytes(t, path), `"parent":"unknown"`) {
+		t.Errorf("%+v, the note %q", lines, savedNoteBytes(t, path))
 	}
 }
 

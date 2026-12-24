@@ -111,8 +111,10 @@ A broken task file stops changes to its tasks until it is fixed, so no task is l
 
 The wiki folder is the whole wiki; nothing of it is kept anywhere else.
 Back up the whole folder, including each space's `.git/` and `.zone/`.
-A save is on disk, its commit too, before Zonewiki says it is saved, so a crash or a power cut takes only what wasn't confirmed yet.
-Only with the setting `ZONE_SYNC=off` can it take the last seconds of saves as well, and damage the repository.
+What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
+A power cut can take the history entries of about the last half minute, and with them a text you had saved and then changed again or deleted in that time.
+The next start puts the history right by itself: what lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
+Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
 A power cut can also damage git's list of a space's files (`.git/index`), and saves there then stay uncommitted.
 Restart Zonewiki: it builds the list anew, changes none of your files and says so in the log.
 Anything you had only staged with `git add` has to be staged again.
@@ -124,6 +126,9 @@ Anything you had only staged with `git add` has to be staged again.
 | `git push` of each space to a remote | Its pages, uploads and tasks with all their history, but not `.zone/` |
 
 A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway, so stop Zonewiki first or use a snapshot.
+A snapshot taken while Zonewiki runs is like a power cut: its newest history entries may be missing or damaged.
+Zonewiki puts that right at its first start with the copy in another place, or after the machine was restarted.
+If you roll the wiki folder back in its own place and don't restart the machine, Zonewiki doesn't check it by itself: stop Zonewiki before you roll back, delete `.zone/booted` after it, and start again.
 
 ### Pushing to a git remote
 
@@ -139,6 +144,7 @@ git push origin HEAD
 Do the same in each space you want to push, each to a remote of its own.
 The push copies everything committed; changes not committed yet aren't in it.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
+A power cut can take history entries here that you had pushed already. Your next push is then refused: fetch and merge, then push again.
 
 The setting `git-remote` of earlier versions does nothing now; if it is still set, the log says at each start that it is ignored.
 

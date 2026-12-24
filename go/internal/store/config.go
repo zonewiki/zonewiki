@@ -87,9 +87,10 @@ type Config struct {
 	Mail   MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
 	// Sync: a write is on disk before Zonewiki says it is done (ZONE_SYNC,
 	// on unless off): each file's bytes synced where it is written
-	// (atomicfile.WriteSynced), its folders by Land (SyncDirs), git's
-	// objects, index and refs by git (gitrepo.Repo.Sync). Off, a power cut
-	// can lose saves Zonewiki called saved and damage the repository.
+	// (atomicfile.WriteSynced), its folders and its line in the
+	// saved note by Land, git's packs by git (gitrepo.Repo.Sync). Its
+	// commit isn't: a start makes up for one a power cut took (CommitSaved).
+	// Off, a power cut can lose saves Zonewiki called saved for good.
 	Sync bool
 }
 

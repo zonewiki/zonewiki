@@ -648,7 +648,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	}
 	file, was := m.path(m.ref), cmp.Or(m.id, "a torn file")
 	if !m.torn {
-		m.Sync = true
+		m.syncRefs = true
 		if res := m.ask("update-ref", "-m", "zonewiki: back to the newest whole commit", m.ref, to, m.id); res.Code != 0 {
 			return "", fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}

@@ -113,7 +113,7 @@ func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 	}
 }
 
-// With ZONE_SYNC on (Config.Sync), Land syncs the page's folders, those
+// With ZONE_SYNC on (Config.Sync), Land syncs a page in place and its folders, those
 // the write made among them, up to the store's folder; a sync the disk refuses
 // fails the write before git is asked: an error, the draft kept. Not
 // parallel: it swaps atomicfile.SyncFile.
@@ -154,7 +154,7 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	}
 	fail, synced, steps = false, nil, nil
 	if sha, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || sha == "" ||
-		!slices.Equal(before, []string{"main", "main/.git", "main/.git/zonewiki-saved", "main/d", "main/d/e"}) { // the saved note beside the folders
+		!slices.Equal(before, []string{"main", "main/.git", "main/.git/zonewiki-saved", "main/d", "main/d/e", "main/d/e/p.md"}) { // the saved note and the page beside the folders
 		t.Errorf("Land: %q, %v, synced before git %q", sha, err, before)
 	}
 }
@@ -172,7 +172,7 @@ func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
 	if err := os.WriteFile(p, []byte("text\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(st.Cfg.Data, "main"), filepath.Join(st.Cfg.Data, "main", "d")}
+	want := []string{filepath.Join(st.Cfg.Data, "main"), filepath.Join(st.Cfg.Data, "main", "d"), p}
 	if _, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || !slices.Equal(slices.Sorted(slices.Values(synced())), want) {
 		t.Errorf("Land without git: %v, synced %q, want %q", err, synced(), want)
 	}

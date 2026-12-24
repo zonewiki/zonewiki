@@ -27,7 +27,7 @@ import (
 type GitResult = gitrepo.Result
 
 // gitRepo: the repository as git runs in it, at its folder.
-// It syncs what git writes where ZONE_SYNC is on (gitrepo.Repo.Sync).
+// Git syncs its packs where ZONE_SYNC is on (gitrepo.Repo.Sync).
 func (r *repo) gitRepo() gitrepo.Repo {
 	return gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}
 }

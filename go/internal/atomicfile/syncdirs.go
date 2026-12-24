@@ -1,7 +1,6 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it), SyncDirsAndFile, these and one file beside
-// them, SyncFiles, files with theirs, SyncFoldersIn,
-// a folder and those in it, and SyncTree, a whole folder; the writes themselves are atomicfile.go.
+// in internal/store calls it), SyncDirsAndFiles, these and files beside
+// them, SyncFiles, files with theirs, and SyncTree, a whole folder; the writes themselves are atomicfile.go.
 
 package atomicfile
 
@@ -11,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 )
@@ -32,14 +30,13 @@ import (
 // or opened, a sync the disk refuses) is returned: the write stands on
 // disk, not known to be durable.
 func SyncDirs(top string, paths ...string) error {
-	return SyncDirsAndFile(top, "", paths...)
+	return SyncDirsAndFiles(top, nil, paths...)
 }
 
-// SyncDirsAndFile: SyncDirs of paths and, side by side with the folders,
-// the file at file ("": none) synced: any failure of its is an error, as
-// of a text's own sync (closeStaged), also its absence and a filesystem
-// that can't.
-func SyncDirsAndFile(top, file string, paths ...string) error {
+// SyncDirsAndFiles: SyncDirs of paths and, side by side with the folders,
+// each of files synced: any failure of one is an error, as of a text's own
+// sync (closeStaged), also its absence and a filesystem that can't.
+func SyncDirsAndFiles(top string, files []string, paths ...string) error {
 	top = filepath.Clean(top)
 	rels := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -64,13 +61,12 @@ func SyncDirsAndFile(top, file string, paths ...string) error {
 			}
 		}
 	}
-	errs := make([]error, len(dirs)+1)
+	errs := make([]error, len(dirs)+len(files))
 	sideBySide(len(errs), func(i int) {
-		switch {
-		case i < len(dirs):
+		if i < len(dirs) {
 			errs[i] = syncPath(dirs[i])
-		case file != "":
-			errs[i] = syncStrictly(file)
+		} else {
+			errs[i] = syncStrictly(files[i-len(dirs)])
 		}
 	})
 	return errors.Join(errs...)
@@ -90,26 +86,6 @@ func SyncFiles(top string, paths ...string) error {
 		return err
 	}
 	return SyncDirs(top, paths...)
-}
-
-// SyncFoldersIn: the folder dir and every folder in it, not those below
-// them (a link is none), on disk. One in it that is gone by its turn is
-// passed over (git gc beside a save takes away the folders of objects/ it
-// emptied; dir, which held its name, is synced all the same); any other
-// error, and dir gone, is one, as in SyncDirs.
-func SyncFoldersIn(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return !e.IsDir() })
-	errs := make([]error, len(entries))
-	sideBySide(len(entries), func(i int) {
-		if err := syncPath(filepath.Join(dir, entries[i].Name())); !errors.Is(err, os.ErrNotExist) {
-			errs[i] = err
-		}
-	})
-	return errors.Join(append(errs, syncPath(dir))...)
 }
 
 // SyncTree: all under the folder top on disk, before a rename moves it into

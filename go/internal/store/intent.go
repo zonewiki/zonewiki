@@ -797,27 +797,12 @@ func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceInte
 	case err != nil:
 		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
 	case v != "":
-		return st.noteFound(in, i, v)
+		return in.note(i, partLanded, v, nil, "")
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
 		f.Also = nil
 	}
 	return st.replayPart(ctx, in, i, f, j)
-}
-
-// noteFound: part i of in noted as landed by v, a commit found in its
-// store that a kill left without its note: its names are synced first
-// (gitstore.SyncCommitted), as the kill may have come before that. An error
-// where they can't be: nothing noted, the next start tries again.
-func (st *Store) noteFound(in *sequenceIntent, i int, v storage.Version) error {
-	p := in.f.Parts[i]
-	if openStore == nil && st.Cfg.Sync {
-		r := st.repoOf(storage.StoreKey(p.Store))
-		if err := gitstore.SyncCommitted(r, r.dir()); err != nil {
-			return fmt.Errorf("its part in the store %q is committed, the commit can't be synced to disk (%w): nothing after it lands", p.Store, err)
-		}
-	}
-	return in.note(i, partLanded, v, nil, "")
 }
 
 // finishFirst: part 1 of in (files[0], judged j), every part pending: a

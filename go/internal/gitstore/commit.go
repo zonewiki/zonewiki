@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
@@ -85,12 +84,18 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	}
 	good = true
 	note.close(d)
-	return committed(o, root, l, rels, d)
+	if d.Parent == parentUnknown {
+		d.Parent = ""
+	}
+	committed(o, l, rels, d)
+	return d, nil
 }
 
 // synced: the hook's step sync, then (where o.Sync) the landing's line in
-// the saved note, and rels' folders and the note synced side by side. The
-// note is handed back with an error too.
+// the saved note, and synced side by side the note, rels' folders and the
+// files of l.Also, which are in place already, by whatever hand: git syncs
+// no text, and the texts l's own writes put are synced before they are
+// placed (stage). The note is handed back with an error too.
 func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNote, error) {
 	if err := o.step(storage.StepSync, l); err != nil || !o.Sync {
 		return nil, err
@@ -103,7 +108,14 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 	for i, rel := range rels {
 		paths[i] = filepath.Join(root, filepath.FromSlash(rel))
 	}
-	if err := note.syncWith(root, paths); err != nil {
+	var files []string
+	for _, rel := range l.Also {
+		file := filepath.Join(root, filepath.FromSlash(rel))
+		if st, err := os.Lstat(file); err == nil && st.Mode().IsRegular() { // commitCandidates says of one that can't be looked at
+			files = append(files, file)
+		}
+	}
+	if err := note.syncWith(root, files, paths); err != nil {
 		return note, fmt.Errorf("commit %q: the folders not synced: %w", l.Message, err)
 	}
 	return note, nil
@@ -117,68 +129,23 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	if err != nil || len(candidates) == 0 {
 		return storage.Landed{}, err
 	}
-	changed, err := stageCandidates(o, root, l.Message, candidates)
+	changed, err := stageCandidates(o.Git, l.Message, candidates)
 	if err != nil || len(changed) == 0 {
 		return storage.Landed{}, err
 	}
 	return commitChanged(o, l, changed)
 }
 
-// committed: what follows l's commit d: its names synced (SyncCommitted),
-// the drafts of rels forgotten and the hook called (also for a commit git
-// didn't name: Version ""). Where nothing was committed no hook, but
-// synced too, a deletion git has already as well: the commit that has it
-// may be one whose sync failed or was cut off. An error of SyncCommitted's:
-// the commit stands, and is told, without a version
-// (storage.ErrCommitUnsynced).
-func committed(o *Options, root string, l storage.Landing, rels []string, d storage.Landed) (storage.Landed, error) {
-	var unsynced error
-	if o.Sync && len(rels) > 0 {
-		unsynced = SyncCommitted(o.Git, root)
-	}
+// committed: what follows l's commit d: the drafts of rels forgotten and the
+// hook called (also for a commit git didn't name: Version ""), no hook where
+// nothing was committed.
+func committed(o *Options, l storage.Landing, rels []string, d storage.Landed) {
 	if o.Drafts != nil {
 		o.Drafts.ForgetDrafts(rels...)
 	}
 	if len(d.Changed) > 0 && o.Hooks.Landed != nil { // a commit made, named or not
 		o.Hooks.Landed(l, d)
 	}
-	if unsynced != nil {
-		return storage.Landed{}, fmt.Errorf("commit %q: %w: %w", l.Message, storage.ErrCommitUnsynced, unsynced)
-	}
-	return d, nil
-}
-
-// SyncCommitted: the names of the commits of the repository in root, up to
-// the newest, on disk: git syncs an object and a ref before it renames them, never the
-// folder after, so a power cut could take away the commit of a save said
-// done. First the objects' folders, all of them (an unchanged one costs next to
-// nothing, and an object git finds there may be one whose folder a stop
-// left unsynced; one that vanishes meanwhile is passed over), then those of HEAD's branch, up to .git: a branch with
-// slashes in its name may have new ones, and .git holds packed-refs and a
-// detached HEAD (git symbolic-ref's exit 1). Nothing where .git or its
-// objects are no folder of their own (a .git file that names the repository
-// elsewhere); one that can't be looked at is an error.
-func SyncCommitted(git Git, root string) error {
-	gitDir := filepath.Join(root, ".git")
-	objects := filepath.Join(gitDir, "objects")
-	switch st, err := os.Lstat(objects); {
-	case notThere(err) || err == nil && !st.IsDir():
-		return nil
-	case err != nil:
-		return err
-	}
-	if err := atomicfile.SyncFoldersIn(objects); err != nil {
-		return err
-	}
-	ref := "HEAD"
-	switch r := git.RunGit("symbolic-ref", "-q", "HEAD"); r.Code {
-	case 0:
-		ref = strings.TrimSpace(r.Stdout)
-	case 1: // detached
-	default:
-		return fmt.Errorf("git symbolic-ref failed: %s", strings.TrimSpace(r.Stderr))
-	}
-	return atomicfile.SyncDirs(gitDir, filepath.Join(gitDir, filepath.FromSlash(ref)))
 }
 
 // commitCandidates: those of rels (under root; "." the whole wiki) a
@@ -249,31 +216,14 @@ func commitFailed(message, what string, r gitrepo.Result) error {
 }
 
 // stageCandidates stages the candidates (git add) and says which of them
-// changed: the commit's paths, none when the files are as committed. With
-// o.Sync, packMin of them or more are a bulk landing: git add writes their
-// blobs into one pack (core.bigFileThreshold=1, git's bulk checkin), synced
-// once with its index, instead of syncing each loose object, and the packs'
-// folder is synced after it: git syncs the pack before its rename, not the
-// folder after, so a host's crash could keep the commit that names them
-// and lose the pack's name.
-func stageCandidates(o *Options, root, message string, candidates []string) ([]string, error) {
-	add := []string{"--literal-pathspecs", "add", "-A"}
-	packDir := filepath.Join(root, ".git", "objects", "pack")
-	bulk := o.Sync && len(candidates) >= packMin && isFolder(packDir)
-	if bulk {
-		add = append([]string{"-c", "core.bigFileThreshold=1"}, add...)
-	}
-	if r := o.Git.RunGitPaths(candidates, add...); r.Code != 0 {
+// changed: the commit's paths, none when the files are as committed.
+func stageCandidates(git Git, message string, candidates []string) ([]string, error) {
+	if r := git.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
 		return nil, commitFailed(message, "add", r)
 	}
-	r := o.Git.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
+	r := git.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
 		return nil, commitFailed(message, "diff", r)
-	}
-	if bulk {
-		if err := atomicfile.SyncDirs(packDir, packDir); err != nil {
-			return nil, fmt.Errorf("commit %q: the packs' folder not synced: %w", message, err)
-		}
 	}
 	var changed []string
 	for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -284,19 +234,6 @@ func stageCandidates(o *Options, root, message string, candidates []string) ([]s
 	return changed, nil
 }
 
-// packMin: how many files a landing has from which it is a bulk one
-// (stageCandidates): git's own sync of a loose object costs about 6 ms
-// each on a disk, a pack's a few syncs whatever it holds.
-const packMin = 32
-
-// isFolder: p is a folder (no link to one). Only there a bulk landing
-// knows the packs' folder to sync: a .git that names its repository
-// elsewhere (a gitdir file) lands each object on its own.
-func isFolder(p string) bool {
-	st, err := os.Lstat(p)
-	return err == nil && st.IsDir()
-}
-
 // committedRE: the commit git commit says it made ("[main 3b1b793] Update
 // task"), as history.CommittedRE.
 var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
@@ -304,8 +241,8 @@ var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 // commitChanged commits the staged paths changed, by l's user: the
 // version (its full sha) and its parent (HEAD before it, "" for the
 // first), asked of git after the commit; where git can't say them, the
-// version as git commit named it, no parent, and nobody told. An error
-// when git commit fails.
+// version as git commit named it, its parent parentUnknown (the note's to
+// say, no caller's), and nobody told. An error when git commit fails.
 func commitChanged(o *Options, l storage.Landing, changed []string) (storage.Landed, error) {
 	args := []string{"--literal-pathspecs", "commit", "--allow-empty-message", "-m", l.Message}
 	if o.Author != nil {
@@ -329,7 +266,7 @@ func commitChanged(o *Options, l storage.Landing, changed []string) (storage.Lan
 			d.Parent = storage.Version(f[1])
 		}
 	} else {
-		d.Tells = false
+		d.Parent, d.Tells = parentUnknown, false
 	}
 	return d, nil
 }
