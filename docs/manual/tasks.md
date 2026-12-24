@@ -86,7 +86,8 @@ Changing a field by hand takes its word out of the title.
 ## The views
 
 A task list has tabs and a link to the closed tasks.
-A new list starts with one tab, **Open**; your **My tasks** starts with **Open** and **Today**.
+A new list starts with one tab, **Open**; your **My tasks**, there once the wiki has a list, starts with **Open** and **Today**.
+**All tasks**, which a new wiki opens, has **Open** alone, with a **Today** section on its **Plan** board.
 
 - **Open** is every open task.
 - **Today** is what you're working on now: tasks that start today or earlier, are due today, or are overdue.
@@ -326,6 +327,7 @@ It can't be renamed, deleted or shared.
 ### My tasks
 
 **My tasks** is your home view, where the Tasks link in the top bar goes and what its badge counts.
+It comes with the first task list: until there is one, the link opens **All tasks**.
 It holds what is yours to do: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them.
 A viewer, who is given no tasks, has no My tasks: their Tasks link opens **All tasks**.

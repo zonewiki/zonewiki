@@ -12,7 +12,8 @@ On a computer, the sidebar at the left of every page has:
 - **Updates**, a bell, with how many things are new for you ([Updates](#updates));
 - **Notes**, and **Private**, your private pages;
 - **Spaces**: **Wiki** (or your wiki's title) and the spaces you're in;
-- **Tasks**: **My tasks**, with how many are due, and the list you had open last; on the Tasks page, all your lists;
+- **Tasks**: **My tasks**, with how many are due, and the list you had open last; on the Tasks page, all your lists
+  (until there is a task list, **All tasks** alone);
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
 A globe beside the logo says that the wiki can be reached from other computers.
@@ -112,7 +113,7 @@ The number on the **Tasks** pill (and the phone's Tasks tab) is how many of your
 Point at the pill for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
 The pill goes to **My tasks**: your own tasks and the shared ones assigned to you.
-A viewer has no My tasks: their pill goes to **All tasks**.
+Until there is a task list, and for a viewer, there is no My tasks: the pill goes to **All tasks**.
 Once you open another list, it brings you back to that list instead, until you close the browser.
 The counts are always of My tasks (a viewer's of **All tasks**), and update every minute.
 See [Tasks](tasks.md).
@@ -150,7 +151,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `S` (Shift+s) | Sharing mode on and off |
 | `g` then `h` | Go to the home page |
 | `g` then `n` | Go to Notes |
-| `g` then `t` | Go to Tasks (My tasks, or the list you were on last) |
+| `g` then `t` | Go to Tasks (My tasks, or the list you were on last; All tasks until there is a list) |
 | `g` then `a` | Go to All tasks |
 | `g` then `u` | Go to Updates |
 | `g` then `c` | Go to Changes |

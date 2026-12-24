@@ -84,16 +84,18 @@ That makes the task "Call Ben", starting tomorrow, due on Friday, tagged `#work`
 The fields below the title show what Zonewiki understood as you type.
 Click **Save**: the task goes to your **Inbox**, and you stay on the page you were on.
 
-Without a date of your own, the task starts today, so it shows up in **Today** in Tasks.
+Without a date of your own, the task starts today, so it shows up under **Today** in Tasks.
 The number on the **Tasks** pill counts what's due.
 
 ## Plan your day
 
 Click **Tasks** (or press `g`, then `t`).
-**Today** shows what you planned for today, and what is due or overdue.
-On **Open**, switch from **Flat** to **Plan**: a board with a section for each day.
-Drag a task from **Unplanned** onto a day, and it's on Today when that day comes.
+A new wiki opens **All tasks** as a **Plan**: a board with a section for each day (**Flat** beside it shows one plain list).
+**Today** there is what you planned for today, and what is due or overdue.
+Drag a task from **Unplanned** onto a day, and it's under Today when that day comes.
 Tick a task's box when it's done.
+
+Once there is a task list, **Tasks** opens **My tasks** instead, where **Today** is a tab of its own.
 
 [Tasks](tasks.md) has the rest, such as lists, repeating tasks, your own saved views, assigning tasks and showing tasks on a page.
 
