@@ -3006,6 +3006,57 @@ def test_every_save_names_the_user_the_editor_was_opened_for():
     assert got["others"] and all(n == ["alice"] for n in got["others"])
 
 
+def test_the_calls_that_post_no_form_name_the_user_too():
+    """Make task's tasks, their delete, the question whether the page
+    changed and the last word on leaving name whom the page was opened for
+    in a header (js/editorcalls.js; a visitor empty, no one where the page
+    doesn't say), and js/editor.js makes them there only. A refusal's
+    words are told, any other answer's or none's not."""
+    calls = SYNC_MJS.parent / "editorcalls.mjs"
+    calls.write_text((SYNC.parent / "editorcalls.js").read_text(encoding="utf-8"), encoding="utf-8")
+    got = editsync_run(f"""
+      const {{ editorCalls, notAllowed }} = await import({json.dumps(calls.as_uri())});
+      const sent = [];
+      globalThis.fetch = async (url, opts) => {{ sent.push([opts.method, url, opts.headers['Zone-Editor-User'] ?? null, opts.body ?? null]); }};
+      for (const user of ['alice', '', null]) {{
+        const c = editorCalls(user, '/api/page-hash/main/p');
+        await c.makeTask({{ title: 'T' }}); await c.deleteTasks(['a']);
+        await c.hash({{ hash: 'h1' }}, {{}}); await c.leaving();
+      }}
+      const said = [];
+      for (const res of [answer(403, {{ error: 'Not yours' }}), answer(403, null), answer(404, {{ error: 'gone' }}), answer(204, ''), null]) said.push(await notAllowed(res));
+      return {{ sent, said }};
+    """)
+    assert got["sent"] == [["POST", url, user, body] for user in ("alice", "", None) for url, body in (
+        ("/api/tasks", '{"title":"T"}'), ("/api/tasks/batch-delete", '{"ids":["a"]}'),
+        ("/api/page-hash/main/p?hash=h1", None), ("/api/page-hash/main/p?leaving=1", None))]
+    assert got["said"] == ["Not yours", "Not allowed", "", "", ""]
+    editor = (SYNC.parent / "editor.js").read_text(encoding="utf-8")
+    assert "editorCalls(document.getElementById('editor-user')?.value ?? null, pageHashUrl)" in editor
+    assert "'/api/tasks" not in editor and "fetch(`${pageHashUrl}" not in editor
+
+
+def test_a_refused_question_takes_nothing_and_leaves_the_text():
+    """The question whether the page changed refused (403, another user
+    signed in): nothing taken, no one shown as editing, no notice of its
+    own and no try again set; what is typed after it is told by its save's
+    refusal, once, and kept."""
+    got = editsync_run("""
+      const e = editsyncEditor({ user: ['editor_user', 'alice'] });
+      e.answers.push(answer(403, 'you’re no longer signed in as alice', 'text/plain'));
+      await e.s.poll(); await settle();
+      const asked = { text: e.surf.text, failed: e.ui.failed.length, timers: e.clock.pending(), editing: e.ui.editing };
+      e.surf.type('typed\\n');
+      const refused = () => answer(403, 'you’re no longer signed in as alice', 'text/plain');
+      e.answers.push(refused(), refused(), refused());
+      e.s.cancelTimer();
+      await e.s.autoSave(); await e.s.poll(); await e.s.autoSave(); await settle();
+      return { asked, text: e.surf.text, failed: e.ui.failed.length, timers: e.clock.pending() };
+    """)
+    assert got == {"asked": {"text": "# A\n\nalice\n", "failed": 0, "timers": [], "editing": []},
+                   "text": "typed\n", "failed": 1, "timers": []}
+
+
 def test_a_save_refused_as_another_users_keeps_its_copy_and_is_not_tried_again():
     """alice's session ended and bob signed in in this browser: her open
     editor's save is refused (403, the server's words for it the Not saved

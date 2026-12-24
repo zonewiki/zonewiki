@@ -573,15 +573,37 @@ func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
 	if !ok && !replay {
 		return false
 	}
-	user := userOf(r).Name
-	if user == store.Visitor {
-		user = "" // a visitor's page names no one (the shell's data-user)
-	}
-	if ok && named[0] == user {
+	if ok && editorIsOf(r, named[0]) {
 		return false
 	}
 	http.Error(w, otherUserSaveRefused(r.PostFormValue("editor_user")), http.StatusForbidden)
 	return true
+}
+
+// editorIsOf: whether an editor opened for named ("" a visitor's) is the
+// signed-in user's.
+func editorIsOf(r *http.Request, named string) bool {
+	user := userOf(r).Name
+	if user == store.Visitor {
+		user = "" // a visitor's page names no one (the shell's data-user)
+	}
+	return named == user
+}
+
+// editorUserHeader names the user the editor was opened for on its calls
+// that post no form (js/editorcalls.js), as editor_user does on a save.
+const editorUserHeader = "Zone-Editor-User"
+
+// otherUsersCall: why a call of an editor opened for another user than the
+// signed-in one is refused (refuseOtherUsersSave's rule and words, the name
+// from editorUserHeader), "" where it goes on: the user's own editor's, or
+// one naming no user (the task app's, a script's from before a deploy).
+func otherUsersCall(r *http.Request) string {
+	named, ok := r.Header[editorUserHeader]
+	if !ok || editorIsOf(r, named[0]) {
+		return ""
+	}
+	return otherUserSaveRefused(named[0])
 }
 
 // otherUserSaveRefused: why a save from the editor of named ("" a
@@ -727,7 +749,8 @@ func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 
 // apiPageHash: POST /api/page-hash/{slug}: the page's hash now, for an open
 // editor asking whether someone changed it since (Live changes in
-// docs/spec/editor.md), to whoever may open its editor. With hash, the one
+// docs/spec/editor.md), to whoever may open its editor, and not from an
+// editor opened for another user (otherUsersCall). With hash, the one
 // the editor holds, and the page changed since: also its text (the
 // section whose heading line is h, and its range) and who changed it; kept
 // as a given base for the editor's next save to merge from where no list
@@ -748,6 +771,10 @@ func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refuseNamed(w, r, slug) {
+		return
+	}
+	if why := otherUsersCall(r); why != "" { // before anything of the page is read or noted
+		http.Error(w, why, http.StatusForbidden)
 		return
 	}
 	if sv.refusePage(w, r, rq, slug) || sv.refuseWrite(w, r, slug) {

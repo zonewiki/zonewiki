@@ -80,6 +80,19 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 	}
 }
 
+// editorsTasksRoute: tasksRoute for a write the page editor makes too, not
+// done for an editor opened for another user (otherUsersCall): 403
+// {"error": …}.
+func editorsTasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if why := otherUsersCall(r); why != "" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Not saved: " + why})
+			return
+		}
+		tasksRoute(h)(w, r)
+	}
+}
+
 // tasksRouteHeld: tasksRoute for a handler that writes under the page lock
 // (writesPages), which hands it the lock's value.
 func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error) func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
@@ -222,7 +235,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(sv.apiClosedYears))
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(sv.apiClosedCount))
 	mux.HandleFunc("GET /api/tasks/due-count", sv.apiDueCount)
-	mux.HandleFunc("POST /api/tasks", tasksRoute(sv.apiCreateTask))
+	mux.HandleFunc("POST /api/tasks", editorsTasksRoute(sv.apiCreateTask))
 	mux.HandleFunc("GET /api/tasks/{id}/card", tasksRoute(sv.apiTaskCard))
 	mux.HandleFunc("PUT /api/tasks/{id}", tasksRoute(sv.apiUpdateTask))
 	mux.HandleFunc("POST /api/tasks/{id}/toggle-check", tasksRoute(sv.apiToggleCheck))
@@ -230,7 +243,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/tasks/{id}/comments/{cid}", tasksRoute(sv.apiEditComment))
 	mux.HandleFunc("DELETE /api/tasks/{id}/comments/{cid}", tasksRoute(sv.apiDeleteComment))
 	mux.HandleFunc("DELETE /api/tasks/{id}", tasksRoute(sv.apiDeleteTask))
-	mux.HandleFunc("POST /api/tasks/batch-delete", tasksRoute(sv.apiBatchDelete))
+	mux.HandleFunc("POST /api/tasks/batch-delete", editorsTasksRoute(sv.apiBatchDelete))
 	// Restore and import can put tasks into a space: under the page lock, as an
 	// upload is, so none lands in a space as it ends (spaceEndRoute).
 	mux.HandleFunc("POST /api/tasks/restore", sv.writesPages(tasksRouteHeld(sv.apiRestore)))

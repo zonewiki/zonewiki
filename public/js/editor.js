@@ -11,6 +11,7 @@ import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { editSync, POLL_EVERY } from './editsync.js';
 import { pageCopies } from './editcopy.js';
+import { editorCalls, notAllowed } from './editorcalls.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { scrollHint } from './scrollhint.js';
@@ -93,6 +94,11 @@ if (editorTextarea && previewPane) {
   // The line typed on, or moved to by the keys, stops below the bars
   // that stick at the window's top: the root's scroll padding (style.css).
 
+  // Live changes (docs/spec/editor.md): what the editor asks every POLL_EVERY
+  // while the tab is in front and used (js/editsync.js's poll).
+  const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
+  const calls = editorCalls(document.getElementById('editor-user')?.value ?? null, pageHashUrl);
+
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
   // the live task where the text was. It opens the task app's edit modal (from
@@ -126,9 +132,9 @@ if (editorTextarea && previewPane) {
       const placed = block.replace(text);
       const msg = created.length === 1 ? `Task “${todo[0].title}” created` : `${created.length} tasks created`;
       showToast(msg, async () => {
-        await fetch('/api/tasks/batch-delete', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
-        });
+        // Not allowed: the tasks are still there, and so is their reference.
+        const why = await notAllowed(await calls.deleteTasks(created));
+        if (why) { showToast(why); return; }
         if (placed.text() === text) placed.replace(original);
       });
     };
@@ -143,11 +149,7 @@ if (editorTextarea && previewPane) {
           const tasks = Array.isArray(made) ? made : [made];
           if (tasks.some(t => !t) || !sync.holds(at)) {
             const ids = tasks.filter(Boolean).map(t => t.id);
-            if (ids.length) {
-              fetch('/api/tasks/batch-delete', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
-              });
-            }
+            if (ids.length) calls.deleteTasks(ids);
             showToast(tasks.some(t => !t) ? 'Could not create the tasks'
                                                    : 'The text changed meanwhile; try again');
             return;
@@ -162,24 +164,20 @@ if (editorTextarea && previewPane) {
     // Without the task app (it failed to load): create right away.
     const today = localDate();
     const created = [];
+    let why = '';
     for (const it of todo) {
       const q = TasksCore.parseQuickAdd(it.text, today);
       const body = { title: q.title, tags: q.tags, start_date: q.start_date, due_date: q.due_date, description };
-      const res = await fetch('/api/tasks', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      }).catch(() => null);
-      if (!res?.ok) break;
+      const res = await calls.makeTask(body).catch(() => null);
+      if (!res?.ok) { why = await notAllowed(res); break; }
       it.id = (await res.json()).id;
       it.title = q.title;
       created.push(it.id);
     }
-    const deleteCreated = () => created.length && fetch('/api/tasks/batch-delete', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
-    });
     // Typed on while the tasks were being created: the range is stale.
     if (created.length < todo.length || !sync.holds(at)) {
-      await deleteCreated();
-      showToast(created.length < todo.length ? 'Could not create the task'
+      if (created.length) await calls.deleteTasks(created);
+      showToast(created.length < todo.length ? why || 'Could not create the task'
                                                      : 'The text changed meanwhile; try again');
       return;
     }
@@ -203,9 +201,6 @@ if (editorTextarea && previewPane) {
     else e.formData.delete('content');
   });
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
-  // Live changes (docs/spec/editor.md): what the editor asks every POLL_EVERY
-  // while the tab is in front and used (js/editsync.js's poll).
-  const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
   const saveDot = document.getElementById('save-dot');
   const sectionHashEl = document.getElementById('section-file-hash');
   const sectionStartEl = document.getElementById('section-start-char');
@@ -244,8 +239,8 @@ if (editorTextarea && previewPane) {
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
     transport: {
       save: (pairs, { keepalive, signal }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive, signal }),
-      hash: (query, { signal }) => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual', signal }),
-      leaving: () => fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }),
+      hash: calls.hash,
+      leaving: calls.leaving,
       // Done's form (and a link's), posted with the text.
       post: (text, { signal }) => {
         const body = new FormData(editorForm);
