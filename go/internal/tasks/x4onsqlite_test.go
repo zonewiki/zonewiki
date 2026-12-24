@@ -19,7 +19,7 @@ import (
 // TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead on SQLite: bob's task
 // file a row the store can't read.
 func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
 	cn := membersWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	teamList(t, ph, cn, "alice")
@@ -41,7 +41,7 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 // TestTasksMtimesTellAFolderItCantRead on SQLite: alice's
 // task folder's rows can't be read.
 func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestTasksMtimesTellAFolderItCantRead")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestTasksMtimesTellAFolderItCantRead")
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
@@ -58,7 +58,7 @@ func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 // unread, but the tasks aren't whole; the key is another once it can be,
 // though its stamp isn't.
 func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "")
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Own", true)
@@ -83,7 +83,7 @@ func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 // TestTaskRecordsKeepAnUnlistedListsSavedArchive on SQLite: the list's
 // folder's rows can't be listed.
 func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
 	cn := testTasks(t, map[string]string{"main/notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
@@ -117,7 +117,7 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 // users' folders' rows can't be read (a store without folders has no
 // file in a folder's place).
 func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
 	cn := b3cTaskFilesWiki(t)
 	if cn.TaskFolderElsewhere("t-alice", taskmodel.SpaceOwner("dev")) == false {
 		t.Fatal("to start with: a task restored into dev takes up alice's files")
@@ -131,7 +131,7 @@ func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) 
 // TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto on SQLite: the
 // main space's task files' rows can't be read.
 func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
 	cn := b3cTaskFilesWiki(t)
 	alice := access.AsUser("alice")
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
@@ -154,7 +154,7 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 // TestUndoHistoryTaskReadsFailClosed on SQLite: the store's log and the
 // task file's text failing.
 func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestUndoHistoryTaskReadsFailClosed")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestUndoHistoryTaskReadsFailClosed")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
@@ -181,6 +181,6 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 // TestACarryOntoAFileThereKeepsBoth on SQLite, where a move within the
 // one store has the file there in its way.
 func TestOnSQLiteACarryOntoAFileThereKeepsBoth(t *testing.T) {
-	x4OnSQLite(t, "TestACarryOntoAFileThereKeepsBoth")
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestACarryOntoAFileThereKeepsBoth")
 	carryOntoAFileThere(t)
 }

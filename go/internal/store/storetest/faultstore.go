@@ -274,3 +274,18 @@ func WrapStores(t *testing.T, writersSQLiteOpen func(testing.TB) func(db string,
 		return open[len(open)-1]
 	}
 }
+
+// OnSQLite: the SQLite store's opener swapped in for the rest of the test
+// (WrapStores, which writersSQLiteOpen is handed to), each store it opens a
+// FaultStore asking *fault (nil: none fails); skipped in a build without the
+// tag sqlitestore, git's store's case being the disk's tests (of: which).
+// inner: the store under the double opened last and still open, to land on
+// beside the wiki's own landings.
+func OnSQLite(t *testing.T, writersSQLiteOpen func(testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error), of string) (fault *Fault, inner func() storage.Store) {
+	t.Helper()
+	fault = new(Fault)
+	inner = WrapStores(t, writersSQLiteOpen, "the SQLite store's case of "+of+", which is git's", func(s storage.Store) storage.Store {
+		return FaultStore{Store: s, Fault: fault}
+	})
+	return fault, inner
+}

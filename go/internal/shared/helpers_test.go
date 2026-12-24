@@ -392,20 +392,6 @@ func writersLand(t *testing.T, cn *Shared, user, rel, text string, draft bool) {
 	}
 }
 
-// x4OnSQLite: the SQLite store's opener swapped in for the rest of the
-// test (storetest.WrapStores), each store it opens an storetest.FaultStore asking *fault (nil:
-// none fails); skipped in a build without the tag sqlitestore, git's
-// store's case being the disk's tests (of: which). inner: the store under the double opened last and still open,
-// to land on beside the wiki's own landings.
-func x4OnSQLite(t *testing.T, of string) (fault *storetest.Fault, inner func() storage.Store) {
-	t.Helper()
-	fault = new(storetest.Fault)
-	inner = storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store's case of "+of+", which is git's", func(s storage.Store) storage.Store {
-		return storetest.FaultStore{Store: s, Fault: fault}
-	})
-	return fault, inner
-}
-
 // configContent: a test content with this settings file, Zonewiki started
 // on it, and a space's file for each group it names (WriteGroupSpaces).
 func configContent(t *testing.T, text string) (*Shared, string) {

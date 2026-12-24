@@ -91,7 +91,7 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 					if c.disk {
 						t.Skip("only a disk holds it")
 					}
-					fault, _ = x4OnSQLite(t, "")
+					fault, _ = storetest.OnSQLite(t, writersSQLiteOpen, "")
 				}
 				cn := testTasks(t, nil)
 				withGroups(t, cn, nil, "alice", "bob:dev")
@@ -165,7 +165,7 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 // taken for gone.
 func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
 	if writersSQLiteOpen != nil {
-		x4OnSQLite(t, "")
+		storetest.OnSQLite(t, writersSQLiteOpen, "")
 	}
 	cn := testTasks(t, nil)
 	withGroups(t, cn, nil, "alice", "bob:dev")
@@ -188,7 +188,7 @@ func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
 // and again once one was mended in between.
 func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 	if writersSQLiteOpen != nil {
-		x4OnSQLite(t, "")
+		storetest.OnSQLite(t, writersSQLiteOpen, "")
 	}
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")

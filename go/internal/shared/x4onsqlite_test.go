@@ -11,7 +11,7 @@ import (
 // on SQLite: the store's Diff, Unversioned or Log fails; an error, or ok
 // false, never "no change".
 func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestUncommittedDiffOfAPage and TestPageChangeOfAPage")
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestUncommittedDiffOfAPage and TestPageChangeOfAPage")
 	cn := importOpContent(t)
 	cn.PageStore()
 	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)

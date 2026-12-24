@@ -1584,20 +1584,6 @@ func x3Subjects(t testing.TB, cn *Tasks) []string {
 	return out
 }
 
-// x4OnSQLite: the SQLite store's opener swapped in for the rest of the
-// test (storetest.WrapStores), each store it opens an storetest.FaultStore asking *fault (nil:
-// none fails); skipped in a build without the tag sqlitestore, git's
-// store's case being the disk's tests (of: which). inner: the store under the double opened last and still open,
-// to land on beside the wiki's own landings.
-func x4OnSQLite(t *testing.T, of string) (fault *storetest.Fault, inner func() storage.Store) {
-	t.Helper()
-	fault = new(storetest.Fault)
-	inner = storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store's case of "+of+", which is git's", func(s storage.Store) storage.Store {
-		return storetest.FaultStore{Store: s, Fault: fault}
-	})
-	return fault, inner
-}
-
 // x4ReadDisk: the file at p on disk (a cache of Zonewiki's own, kept
 // beside any store), "" where it isn't there.
 func x4ReadDisk(t *testing.T, p string) string {

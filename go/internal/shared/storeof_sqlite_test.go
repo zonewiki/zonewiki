@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // On SQLite, where a space's rel and a rel no space keeps both have the
@@ -11,7 +12,7 @@ import (
 // never moved there as within one store (Write.From): a rel in no store
 // is never in one with a rel in one.
 func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
-	x4OnSQLite(t, "carriedUpload's store test")
+	storetest.OnSQLite(t, writersSQLiteOpen, "carriedUpload's store test")
 	cn := importOpContent(t)
 	cn.PageStore()
 	if err := cn.StartFolder(cn.Settings()); err != nil {

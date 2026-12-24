@@ -90,7 +90,7 @@ func r5MarkHead(t *testing.T, tk *Tasks, key storage.StoreKey) storage.Version {
 // line with the bare version id. A start takes it, so it reads no task
 // files again, until a task file changes past Zonewiki.
 func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
-	x4OnSQLite(t, "TestR5MarkHasALinePerStore")
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestR5MarkHasALinePerStore")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
 	storeByHand(t, tk, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
@@ -120,7 +120,7 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 // (TestAStartCommitsATaskFileLeftUncommitted): it alone, a page's draft
 // staying its writer's.
 func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
-	x4OnSQLite(t, "TestAStartCommitsATaskFileLeftUncommitted")
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAStartCommitsATaskFileLeftUncommitted")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
 	withUsers(t, tk, "alice")
