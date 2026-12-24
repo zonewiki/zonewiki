@@ -751,7 +751,6 @@ func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) 
 // (the next occurrence spawned), closed as won't do, completed (a keep task
 // back in the pool), or reopened. A status it has already changes nothing.
 func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
-	id := t.ID
 	switch {
 	case st.Skip && t.IsOpen():
 		// Skip this occurrence: archived as won't-do, the next one spawned
@@ -760,7 +759,7 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj,
 		spawned := tk.spawnRecurring(user, t, active, true)
 		t.ClosedAt = tk.Timestamp()
 		t.WontDo = true
-		active = tasklogic.Without(active, id)
+		active = tasklogic.Without(active, t)
 		closed = append(closed, t)
 		if spawned != nil {
 			active = append(active, spawned)
@@ -771,12 +770,12 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj,
 			t.ClosedAt = tk.Timestamp()
 			t.WontDo = true
 			tk.LogEvent(t, user.Name, "wontdo", "", "")
-			active = tasklogic.Without(active, id)
+			active = tasklogic.Without(active, t)
 			closed = append(closed, t)
 		} else if !st.WontDo && !t.IsOpen() {
 			// Reopen (also takes away what a skip spawned).
 			active = tk.UncompleteTask(user, t, active, nil)
-			closed = tasklogic.Without(closed, id)
+			closed = tasklogic.Without(closed, t)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})
 		}
@@ -786,14 +785,14 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj,
 			tk.KeepDone(user, t) // stays open, back in the pool
 		case st.Done && t.IsOpen():
 			spawned := tk.CompleteTask(user, t, "", active)
-			active = tasklogic.Without(active, id)
+			active = tasklogic.Without(active, t)
 			closed = append(closed, t)
 			if spawned != nil {
 				active = append(active, spawned)
 			}
 		case !st.Done && !t.IsOpen():
 			active = tk.UncompleteTask(user, t, active, nil)
-			closed = tasklogic.Without(closed, id)
+			closed = tasklogic.Without(closed, t)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})
 		}
@@ -883,32 +882,53 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with
-// message; it takes TaskFiles' lock (DeleteTasksLocked).
+// message, or does nothing where they see none; it takes TaskFiles' lock.
+// Of two owners' tasks of one id it is the first, as for every write by an
+// id (FindForWriteLocked), and the rights are asked for that one.
 func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	return tk.DeleteTasksLocked(user, map[string]bool{id: true}, message)
+	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(user, id)
+	if err != nil {
+		return err
+	}
+	first := tasklogic.FirstOfIDs(slices.Concat(active, closed), map[string]bool{id: true}, func(*access.Task) bool { return true })
+	return tk.deleteLocked(user, active, closed, first, message)
+}
+
+// MayChangeTask: user may write in the space the task t is in (one of two
+// owners' tasks of one id: tasklogic.FirstOfIDs).
+func (tk *Tasks) MayChangeTask(user access.Asker, t *access.Task) bool {
+	return tk.MayWriteTasksAt(user, tk.OwnerPlace(t.Owner)) == nil
 }
 
 // DeleteTasksLocked deletes the tasks ids for good, open or closed, in one
-// commit with message; the caller holds TaskFiles' lock. If one of them is
-// one user may not delete (mayDeleteTask: a task someone else made is closed
-// instead), nothing is deleted. Each is remembered, so an undo brings it
-// back (RememberBy).
+// commit with message; the caller holds TaskFiles' lock. Of two owners'
+// tasks of one id only the first that user may delete goes. If one of them
+// is one user may not delete (mayDeleteTask: a task someone else made is
+// closed instead), nothing is deleted.
 func (tk *Tasks) DeleteTasksLocked(user access.Asker, ids map[string]bool, message string) error {
 	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return err
 	}
-	for _, t := range slices.Concat(active, closed) {
-		if ids[t.ID] {
-			if !tk.MayDeleteTask(user, t) {
-				return tasklogic.ErrNotYours
-			}
-			tk.RememberBy(t) // the undo restores it
+	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), ids, func(t *access.Task) bool {
+		return tk.MayDeleteTask(user, t) && tk.MayChangeTask(user, t)
+	})
+	return tk.deleteLocked(user, active, closed, gone, message)
+}
+
+// deleteLocked: the tasks gone deleted from the open tasks active and the
+// closed ones, read for the write, or none where user may not delete one of
+// them. Each is remembered, so an undo brings it back (RememberBy).
+func (tk *Tasks) deleteLocked(user access.Asker, active, closed, gone []*access.Task, message string) error {
+	for _, t := range gone {
+		if !tk.MayDeleteTask(user, t) {
+			return tasklogic.ErrNotYours
 		}
+		tk.RememberBy(t)
 	}
-	return tk.TaskFiles.WriteBothLocked(user, tasklogic.WithoutIDs(active, ids), tasklogic.WithoutIDs(closed, ids), message)
+	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...), message)
 }
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them
@@ -1183,7 +1203,7 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 	}
 	lists := tk.TaskLists(user)
 	tw := &tasklogic.TaskUndoWrite{}
-	put := map[string]bool{}
+	var gone, back []*access.Task // as they are now, and as they are put back
 	for _, u := range plan {
 		cur := current[u.ID]
 		if cur == nil && u.Left == nil && every[strings.ToLower(u.ID)] { // there again, where user doesn't see it
@@ -1198,7 +1218,12 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 		if err := tk.MayUndoTask(user, u, cur, lists); err != nil {
 			return nil, err
 		}
-		put[u.ID] = true
+		if cur != nil {
+			gone = append(gone, cur)
+		}
+		if u.To != nil {
+			back = append(back, u.To.Clone())
+		}
 		switch {
 		case u.To == nil:
 			tw.Gone = append(tw.Gone, u.Title().String())
@@ -1208,15 +1233,12 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 			tw.Back = append(tw.Back, u.Title().String())
 		}
 	}
-	undone := func(t *access.Task) bool { return put[t.ID] && t.Owner == current[t.ID].Owner }
-	tw.Active, tw.Closed = slices.DeleteFunc(active, undone), slices.DeleteFunc(closed, undone)
-	for _, u := range plan {
-		if put[u.ID] && u.To != nil {
-			if t := u.To.Clone(); t.IsOpen() {
-				tw.Active = append(tw.Active, t)
-			} else {
-				tw.Closed = append(tw.Closed, t)
-			}
+	tw.Active, tw.Closed = tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...)
+	for _, t := range back {
+		if t.IsOpen() {
+			tw.Active = append(tw.Active, t)
+		} else {
+			tw.Closed = append(tw.Closed, t)
 		}
 	}
 	return tw, nil

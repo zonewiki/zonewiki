@@ -761,23 +761,28 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	}
 	stamp := sv.wk.Tasks.Timestamp()
 	updated := []*access.Task{}
+	// Of two owners' tasks of one id the first the user may change (of those
+	// the call changes: open ones to close, closed ones to reopen).
+	open := func(t *access.Task) bool { return t.IsOpen() }
+	asked := func(tasks []*access.Task) []*access.Task {
+		return tasklogic.FirstOfIDs(tasks, set, func(t *access.Task) bool { return sv.wk.Tasks.MayChangeTask(userOf(r), t) })
+	}
 	if wontDo {
-		moving, movingIDs := tasklogic.SelectTasks(active, func(t *access.Task) bool { return set[t.ID] && t.IsOpen() })
+		moving := asked(tasklogic.SelectTasks(active, open))
 		for _, t := range moving {
 			t.ClosedAt, t.WontDo = stamp, true
 			sv.wk.Tasks.LogEvent(t, userOf(r).Name, "wontdo", "", "")
 			updated = append(updated, t)
 		}
-		active = tasklogic.WithoutIDs(active, movingIDs)
+		active = tasklogic.Without(active, moving...)
 		closed = append(closed, moving...)
 	} else if markCompleted {
-		for _, t := range active {
-			if set[t.ID] && t.Keep && t.IsOpen() {
-				sv.wk.Tasks.KeepDone(userOf(r), t) // stays open, back in the pool
-				updated = append(updated, t)
-			}
+		done := asked(tasklogic.SelectTasks(active, open))
+		for _, t := range tasklogic.SelectTasks(done, func(t *access.Task) bool { return t.Keep }) {
+			sv.wk.Tasks.KeepDone(userOf(r), t) // stays open, back in the pool
+			updated = append(updated, t)
 		}
-		moving, movingIDs := tasklogic.SelectTasks(active, func(t *access.Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
+		moving := tasklogic.SelectTasks(done, func(t *access.Task) bool { return !t.Keep })
 		var spawned []*access.Task
 		for _, t := range moving {
 			if s := sv.wk.Tasks.CompleteTask(userOf(r), t, stamp, active); s != nil {
@@ -785,15 +790,15 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 			}
 			updated = append(updated, t)
 		}
-		active = append(tasklogic.WithoutIDs(active, movingIDs), spawned...)
+		active = append(tasklogic.Without(active, moving...), spawned...)
 		closed = append(closed, moving...)
 	} else {
-		moving, movingIDs := tasklogic.SelectTasks(closed, func(t *access.Task) bool { return set[t.ID] && !t.IsOpen() })
+		moving := asked(tasklogic.SelectTasks(closed, func(t *access.Task) bool { return !t.IsOpen() }))
 		for _, t := range moving {
 			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, active, set)
 			updated = append(updated, t)
 		}
-		closed = tasklogic.WithoutIDs(closed, movingIDs)
+		closed = tasklogic.Without(closed, moving...)
 		active = append(active, moving...)
 		tasklogic.PlaceReopened(active, moving)
 	}

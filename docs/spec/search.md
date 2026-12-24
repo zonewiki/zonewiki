@@ -342,6 +342,9 @@ which the tasks' readers use too (`taskRecords`, `FindTasks`); `TaskSearchDocs()
 A record is one owner's task: two owners' tasks of one id (task files copied by hand, a pull, a backup put back) are two records, so a reader finds their own whatever another space has under its id (`oneRecordEach`).
 What needs one task by an id takes the first of those its asker sees (`ResolveTaskRefs`, `TasksByID`, `TasksOfIDs`, `FindTasks`), the one an update (a batch one too) or a comment by the id changes (`FindForWriteLocked`): the records are in the order it looks in.
 So who sees both finds both, in `search_tasks` too, under one id and link, and by that id only the first can be opened or updated; a place in the manual order goes to the last, and tags given to several tasks at once to both.
+A write by the id takes the first alone out of the files it lies in, the other stays as it is: ticked, skipped, closed as won't do, reopened or deleted (`tasklogic.Without`, `TestAWriteByAnIDKeepsTheOtherOwnersTask`), and a repeating task's next copy goes with the reopened one of its own owner only.
+Several ids closed, reopened or deleted at once take of each id one task: the first their user may change, of those the call changes (open ones to close, closed ones to reopen; to delete, the first they may delete), and where they may change none the call is refused (`FirstOfIDs`, `TestABatchCompleteKeepsTheOtherOwnersTask`).
+A task goes nowhere another of its id lies already (All or none, in `docs/spec/tasks.md`).
 Only while the open moves can't be told does an id have one record among all owners, as the other may be a moved task's old copy (Reading and writing in `docs/spec/tasks.md`).
 The sum is the semantic index's hash of the task, so a task is embedded again only when its text changes.
 

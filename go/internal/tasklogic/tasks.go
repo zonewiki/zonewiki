@@ -289,20 +289,36 @@ func FirstNonEmpty(a, b string) string {
 	return b
 }
 
-// Without: tasks but the one whose id is id.
-func Without(tasks []*taskmodel.Task, id string) []*taskmodel.Task {
-	return WithoutIDs(tasks, map[string]bool{id: true})
-}
-
-// WithoutIDs: tasks but those with an id in ids.
-func WithoutIDs(tasks []*taskmodel.Task, ids map[string]bool) []*taskmodel.Task {
+// Without: tasks but those of gone, the tasks themselves, never by their
+// id: two owners' tasks can have one, and a write that takes one out of
+// what it files would drop the other.
+func Without(tasks []*taskmodel.Task, gone ...*taskmodel.Task) []*taskmodel.Task {
 	out := make([]*taskmodel.Task, 0, len(tasks))
+	set := make(map[*taskmodel.Task]bool, len(gone))
+	for _, t := range gone {
+		set[t] = true
+	}
 	for _, t := range tasks {
-		if !ids[t.ID] {
+		if !set[t] {
 			out = append(out, t)
 		}
 	}
 	return out
+}
+
+// FirstOfIDs: of tasks, one of each id in ids, in their order: the first
+// that may takes, else the first (whose write is then refused): of two
+// owners' tasks of one id a write of several takes one, as a write of one.
+func FirstOfIDs(tasks []*taskmodel.Task, ids map[string]bool, may func(*taskmodel.Task) bool) []*taskmodel.Task {
+	first, able := map[string]*taskmodel.Task{}, map[string]bool{}
+	for _, t := range tasks {
+		if ids[t.ID] && !able[t.ID] {
+			if ok := may(t); ok || first[t.ID] == nil {
+				first[t.ID], able[t.ID] = t, ok
+			}
+		}
+	}
+	return SelectTasks(tasks, func(t *taskmodel.Task) bool { return first[t.ID] == t })
 }
 
 // StatusChange: the status a write of a task asks for, from its skip,
@@ -422,17 +438,15 @@ func IDSet(ids []string) map[string]bool {
 	return set
 }
 
-// SelectTasks: the tasks that pass keep, and their ids.
-func SelectTasks(tasks []*taskmodel.Task, keep func(*taskmodel.Task) bool) ([]*taskmodel.Task, map[string]bool) {
+// SelectTasks: the tasks that pass keep.
+func SelectTasks(tasks []*taskmodel.Task, keep func(*taskmodel.Task) bool) []*taskmodel.Task {
 	var out []*taskmodel.Task
-	ids := map[string]bool{}
 	for _, t := range tasks {
 		if keep(t) {
 			out = append(out, t)
-			ids[t.ID] = true
 		}
 	}
-	return out, ids
+	return out
 }
 
 // manualOrder: the manual order as a write places tasks in it. Each space

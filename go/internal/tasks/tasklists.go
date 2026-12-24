@@ -1122,12 +1122,12 @@ func (tk *Tasks) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target
 	}
 	if wontDo {
 		stamp := tk.Timestamp()
-		closing, closingIDs := tasklogic.SelectTasks(active, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner && t.IsOpen() })
+		closing := tasklogic.SelectTasks(active, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner && t.IsOpen() })
 		for _, t := range closing {
 			t.ClosedAt, t.WontDo = stamp, true
 			tk.LogEvent(t, user.Name, "wontdo", "", "")
 		}
-		active = tasklogic.WithoutIDs(active, closingIDs)
+		active = tasklogic.Without(active, closing...)
 		closed = append(closed, closing...)
 	}
 	plan.Active, plan.Closed = active, closed

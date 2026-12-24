@@ -29,6 +29,7 @@ package taskfiles
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -233,15 +234,38 @@ type Store struct {
 }
 
 // touchedTasks: of each task a write's files held or hold, by id, what the
-// first file that held it had (was) and what the file that holds it has now
-// (now), whose those files are (wasOf, nowOf: FileOwner), the rels of every
-// file of the write's that held or holds it (rels), and the ids in the
-// order they came.
+// first file of each owner's that held it had (was) and what the one that
+// holds it has now (now; FileOwner: two owners' tasks can have one id), the
+// rels of every file of the write's that held or holds it (rels), and the
+// ids in the order they came.
 type touchedTasks struct {
-	was, now     map[string]*Task
-	wasOf, nowOf map[string]Owner
-	rels         map[string][]string
-	order        []string
+	was, now map[string]map[Owner]*Task
+	owners   []Owner // of those files, in the order they came
+	rels     map[string][]string
+	order    []string
+}
+
+// sides: of the id, the owners it left (lost) and those it came to
+// (gained): those whose files didn't hold it or, where one lost it, held
+// another state of it (a stopped move's old copy the moved one replaces).
+func (t *touchedTasks) sides(id string) (lost, gained []Owner) {
+	was, now := t.was[id], t.now[id]
+	for _, o := range t.owners {
+		if was[o] != nil && now[o] == nil {
+			lost = append(lost, o)
+		}
+	}
+	for _, o := range t.owners {
+		if now[o] != nil && (was[o] == nil || len(lost) > 0 && !now[o].Same(was[o])) {
+			gained = append(gained, o)
+		}
+	}
+	return lost, gained
+}
+
+// changed: some owner's task of the id isn't as it was, or where it was.
+func (t *touchedTasks) changed(id string) bool {
+	return !maps.EqualFunc(t.was[id], t.now[id], (*Task).Same)
 }
 
 // Touch: a task a write changed (Touched) and the rels of the write's
@@ -314,16 +338,17 @@ func (s *Store) Unlock() {
 func (s *Store) note(path string, old, tasks []*Task) {
 	t := &s.touched
 	if t.was == nil {
-		t.was, t.now = map[string]*Task{}, map[string]*Task{}
-		t.wasOf, t.nowOf, t.rels = map[string]Owner{}, map[string]Owner{}, map[string][]string{}
+		t.was, t.now, t.rels = map[string]map[Owner]*Task{}, map[string]map[Owner]*Task{}, map[string][]string{}
 	}
 	rel, _ := s.relOf(path)
 	owner, _ := s.FileOwner(rel)
+	if !slices.Contains(t.owners, owner) {
+		t.owners = append(t.owners, owner)
+	}
 	add := func(id string) {
-		if _, ok := t.was[id]; !ok {
-			if _, ok := t.now[id]; !ok {
-				t.order = append(t.order, id)
-			}
+		if t.was[id] == nil {
+			t.was[id], t.now[id] = map[Owner]*Task{}, map[Owner]*Task{}
+			t.order = append(t.order, id)
 		}
 		if !slices.Contains(t.rels[id], rel) {
 			t.rels[id] = append(t.rels[id], rel)
@@ -331,13 +356,13 @@ func (s *Store) note(path string, old, tasks []*Task) {
 	}
 	for _, x := range old {
 		add(x.ID)
-		if _, ok := t.was[x.ID]; !ok {
-			t.was[x.ID], t.wasOf[x.ID] = x, owner
+		if t.was[x.ID][owner] == nil {
+			t.was[x.ID][owner] = x
 		}
 	}
 	for _, x := range tasks {
 		add(x.ID)
-		t.now[x.ID], t.nowOf[x.ID] = x, owner
+		t.now[x.ID][owner] = x
 	}
 }
 
@@ -345,17 +370,14 @@ func (s *Store) note(path string, old, tasks []*Task) {
 // first filed at all, in the order it came to them (Moved); it forgets
 // nothing (Touched does).
 func (s *Store) moved() []Moved {
-	t := s.touched
 	var out []Moved
-	for _, id := range t.order {
-		to, nok := t.nowOf[id]
-		from, wok := t.wasOf[id]
-		switch {
-		case !nok:
-		case !wok:
-			out = append(out, Moved{ID: id, To: to, New: true})
-		case from != to:
-			out = append(out, Moved{ID: id, From: from, To: to})
+	for _, id := range s.touched.order {
+		switch lost, gained := s.touched.sides(id); {
+		case len(gained) == 0:
+		case len(lost) == 0:
+			out = append(out, Moved{ID: id, To: gained[0], New: true})
+		default:
+			out = append(out, Moved{ID: id, From: lost[0], To: gained[0]})
 		}
 	}
 	return out
@@ -364,7 +386,7 @@ func (s *Store) moved() []Moved {
 // Touched: the ids of the tasks the write in progress changed so far, in
 // the order it came to them, and forgets them (for its commit): a task it
 // made, deleted, changed (Same) or filed under another owner (its files'
-// owners, wasOf and nowOf: the owner is in no file, so Same can't tell),
+// owners: the owner is in no file, so Same can't tell),
 // wherever it is kept now; not one that only moved between one owner's
 // files (a month's archive) or whose file was written for another's sake.
 func (s *Store) Touched() []string { return s.touches().IDs() }
@@ -375,9 +397,7 @@ func (s *Store) touches() Touches {
 	s.touched = touchedTasks{}
 	var out Touches
 	for _, id := range t.order {
-		was, wok := t.was[id]
-		now, nok := t.now[id]
-		if !wok || !nok || !now.Same(was) || t.wasOf[id] != t.nowOf[id] {
+		if t.changed(id) {
 			out = append(out, Touch{ID: id, Rels: t.rels[id]})
 		}
 	}

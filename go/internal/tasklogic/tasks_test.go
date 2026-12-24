@@ -171,18 +171,34 @@ func TestTaskComment(t *testing.T) {
 	}
 }
 
-// The tasks keep passes and their ids, in their order; none passing,
-// none and an empty set.
+// The tasks keep passes, in their order; none passing, none.
 func TestSelectTasks(t *testing.T) {
 	t.Parallel()
 	tasks := []*taskmodel.Task{{ID: "a", Assignee: "bo"}, {ID: "b"}, {ID: "c", Assignee: "bo"}}
-	got, ids := SelectTasks(tasks, func(x *taskmodel.Task) bool { return x.Assignee == "bo" })
-	if len(got) != 2 || got[0] != tasks[0] || got[1] != tasks[2] || len(ids) != 2 || !ids["a"] || !ids["c"] || ids["b"] {
-		t.Errorf("%v %v", got, ids)
+	got := SelectTasks(tasks, func(x *taskmodel.Task) bool { return x.Assignee == "bo" })
+	if len(got) != 2 || got[0] != tasks[0] || got[1] != tasks[2] {
+		t.Errorf("%v", got)
 	}
-	got, ids = SelectTasks(tasks, func(*taskmodel.Task) bool { return false })
-	if got != nil || len(ids) != 0 {
-		t.Errorf("none: %v %v", got, ids)
+	got = SelectTasks(tasks, func(*taskmodel.Task) bool { return false })
+	if got != nil {
+		t.Errorf("none: %v", got)
+	}
+}
+
+// Of two tasks of one id, Without takes out the one given, and FirstOfIDs
+// gives the first that may be changed, else the first; one of each id.
+func TestTwoTasksOfOneIDAreToldApart(t *testing.T) {
+	t.Parallel()
+	a, b, other := &taskmodel.Task{ID: "x", Title: "a"}, &taskmodel.Task{ID: "x", Title: "b"}, &taskmodel.Task{ID: "y"}
+	tasks := []*taskmodel.Task{a, other, b}
+	if got := Without(tasks, b); !slices.Equal(got, []*taskmodel.Task{a, other}) {
+		t.Errorf("without b: %v", got)
+	}
+	for title, want := range map[string]*taskmodel.Task{"a": a, "b": b, "none": a} {
+		got := FirstOfIDs(tasks, IDSet([]string{"x", "z"}), func(x *taskmodel.Task) bool { return x.Title == title })
+		if !slices.Equal(got, []*taskmodel.Task{want}) {
+			t.Errorf("may change %s: %v, want %s", title, got, want.Title)
+		}
 	}
 }
 

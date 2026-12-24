@@ -653,12 +653,13 @@ func (tk *Tasks) CompleteTask(user access.Asker, t *access.Task, at string, acti
 
 // UncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
-// since (tasklogic.UntouchedSpawn); protect ids are never removed.
+// since (tasklogic.UntouchedSpawn) or is another owner's (of another task
+// of t's id); protect ids are never removed.
 func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, active []*access.Task, protect map[string]bool) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.Owner == t.Owner && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] {
 				continue
 			}
 			kept = append(kept, a)

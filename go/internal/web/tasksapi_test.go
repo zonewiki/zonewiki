@@ -89,3 +89,46 @@ func TestABatchUpdateChangesTheTaskReadByItsID(t *testing.T) {
 		})
 	}
 }
+
+// Of two owners' tasks of one id a batch of one closes, or reopens, the
+// first that can be, and the other stays, in its file: also where the one
+// is a keep task, which stays open, and the other isn't.
+func TestABatchCompleteKeepsTheOtherOwnersTask(t *testing.T) {
+	const id, kept, shut = "0a1b2c3d-0000-4000-8000-0000000000e1", `,"keep":true`, `,"closed_at":"2099-01-01T00:00:00Z"`
+	shared, own := taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
+	for name, c := range map[string]struct{ body, main, mine, wantMain, wantMine string }{
+		"done":             {"", "", "", "closed", "open"},
+		"won't do":         {`,"wont_do":true`, "", "", "closed", "open"},
+		"done, first kept": {"", kept, "", "open", "open"},
+		"done, other kept": {"", "", kept, "closed", "open"},
+		"reopened":         {`,"completed":false`, shut, shut, "open", "closed"},
+		"one to reopen":    {`,"completed":false`, "", shut, "open", "open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := wikitest.New(t, nil)
+			wikitest.WithUsers(t, wk, "alice")
+			storetest.GitOn(t, wk.Store, "~/alice/home")
+			for o, more := range map[access.Owner]string{shared: c.main, own: c.mine} {
+				path := wk.Access.TaskFiles.OpenPath(o)
+				if more == shut {
+					path = filepath.Join(filepath.Dir(path), "closed.json")
+				}
+				suiteByHand(t, wk, path, `[{"id":"`+id+`","title":"of `+o.String()+`"`+more+`}]`)
+			}
+			w := httptest.NewRecorder()
+			r := withUser(httptest.NewRequest("POST", "/api/tasks/batch-complete", strings.NewReader(`{"ids":["`+id+`"]`+c.body+`}`)), "alice")
+			if err := web(wk).apiBatchComplete(w, r); err != nil {
+				t.Fatal(err)
+			}
+			for o, want := range map[access.Owner]string{shared: c.wantMain, own: c.wantMine} {
+				open, closed, err := wk.Access.TaskFiles.OwnerTasksStrict(o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(open)+len(closed) != 1 || (len(open) == 1) != (want == "open") {
+					t.Errorf("%s's: %d open, %d closed, want it %s", o, len(open), len(closed), want)
+				}
+			}
+		})
+	}
+}
