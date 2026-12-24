@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
@@ -255,6 +256,26 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(sv.apiBatchUpdate))
 }
 
+// apiTask and apiTasks: tasks as every route answers them to who asks, with
+// their news for them (tasks.APITask), in sharing mode with none
+// (newsReader).
+func (sv *Server) apiTask(r *http.Request, t *access.Task) tasks.APITask {
+	return sv.wk.Tasks.APITaskFor(newsReader(userOf(r), sharingOn(r)), t)
+}
+
+func (sv *Server) apiTasks(r *http.Request, ts []*access.Task) []tasks.APITask {
+	return sv.wk.Tasks.APITasks(newsReader(userOf(r), sharingOn(r)), ts)
+}
+
+// newsReader: user, or in sharing mode nobody: what others wrote to the user
+// isn't shown then (HasUpdatesFor).
+func newsReader(user asker.Asker, sharing bool) asker.Asker {
+	if sharing {
+		return asker.Asker{}
+	}
+	return user
+}
+
 // heldScopes: the scopes of the lists a page holds, as its requests name
 // them (?held=a,b: js/chrome.js pageScopes); none: every task.
 func heldScopes(r *http.Request) []string {
@@ -301,10 +322,10 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// ?with=order: {tasks, order}, with the user's own order of My tasks
 	// (MineOrder), which that view lays over the lists' order.
 	if r.URL.Query().Get("with") == "order" {
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(tasks), "order": sv.wk.Tasks.MineOrder(user)})
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, tasks), "order": sv.wk.Tasks.MineOrder(user)})
 		return nil
 	}
-	writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(tasks))
+	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
 	return nil
 }
 
@@ -339,7 +360,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	// user sees.
 	q := r.URL.Query()
 	if q.Get("limit") == "" {
-		writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)))
+		writeJSON(w, http.StatusOK, sv.apiTasks(r, sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)))
 		return nil
 	}
 	limit, err := strconv.Atoi(q.Get("limit"))
@@ -351,7 +372,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	in, filter := sv.wk.Tasks.ScopeFilter(user, sv.queryScope(r, lists), lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, page), "total": total})
 	return nil
 }
 
@@ -411,7 +432,7 @@ func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusCreated, sv.apiTask(r, t))
 	return nil
 }
 
@@ -426,7 +447,7 @@ func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
 	return nil
 }
 
@@ -448,7 +469,7 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
 	return nil
 }
 
@@ -467,7 +488,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusCreated, sv.apiTask(r, t))
 	return nil
 }
 
@@ -506,7 +527,7 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(tasks))
+	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
 	return nil
 }
 
@@ -557,7 +578,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
 	return nil
 }
 
@@ -580,7 +601,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
 	return nil
 }
 
@@ -621,7 +642,7 @@ func (sv *Server) apiRestore(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, sv.wk.Tasks.APITasks(restored))
+	writeJSON(w, http.StatusCreated, sv.apiTasks(r, restored))
 	return nil
 }
 
@@ -655,7 +676,8 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	// a " in it can't end the file name and add one of its own.
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment",
 		map[string]string{"filename": "zone-tasks-" + name + "-" + tasksyntax.IsoDay(sv.wk.Tasks.Today()) + ".json"}))
-	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": sv.wk.Tasks.Timestamp(), "tasks": sv.wk.Tasks.APITasks(tasks)})
+	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": sv.wk.Tasks.Timestamp(),
+		"tasks": sv.wk.Tasks.APITasks(asker.Asker{}, tasks)}) // a file, for whoever gets it: nobody's news
 	return nil
 }
 
@@ -767,7 +789,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(updated))
+	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
 	return nil
 }
 
@@ -931,6 +953,6 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 			sv.wk.News.TellMentioned(userOf(r).Name, t, mentioned[t])
 		}
 	}
-	writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(updated))
+	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
 	return nil
 }

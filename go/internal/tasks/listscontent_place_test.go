@@ -90,7 +90,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	inSpace := newTestTask(t, ph, cn, "alice", "In the space", false, "list", "dev/devplans")
 	inMain := newTestTask(t, ph, cn, "alice", "In the main space", false)
 	for task, want := range map[*access.Task]string{inSpace: `"space":"dev"`, inMain: `"space":"main"`} {
-		b, err := json.Marshal(APITask{Task: task, Cn: cn})
+		b, err := json.Marshal(cn.APITaskFor(access.Asker{}, task))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	}
 	// A key of that name kept from a file is no second one.
 	inSpace.Extra = map[string]json.RawMessage{"space": json.RawMessage(`"main"`)}
-	if b, _ := json.Marshal(APITask{Task: inSpace, Cn: cn}); strings.Count(string(b), `"space"`) != 1 || !strings.Contains(string(b), `"space":"dev"`) {
+	if b, _ := json.Marshal(cn.APITaskFor(access.Asker{}, inSpace)); strings.Count(string(b), `"space"`) != 1 || !strings.Contains(string(b), `"space":"dev"`) {
 		t.Errorf("with a space in the file: %s", b)
 	}
 }

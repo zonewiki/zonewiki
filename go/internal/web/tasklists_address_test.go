@@ -47,7 +47,7 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "In dev", false, "list", "dev/todo")
 	})
-	b, err := json.Marshal(wk.Tasks.APITasks([]*access.Task{task})[0])
+	b, err := json.Marshal(wk.Tasks.APITaskFor(alice, task))
 	if err != nil {
 		t.Fatal(err)
 	}

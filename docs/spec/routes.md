@@ -391,6 +391,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 
 `GET /api/tasks` reads `_tasks/tasks.json` and each list's `_tasks/lists/<name>/tasks.json`.
 
+- A task that has news for who asks has it as `news`, here and wherever else a task is answered but in an export (News on your tasks in `docs/spec/tasks.md`).
 - `?held=a,b`: the lists the page holds, for the `Zone-Tasks` word.
 - `?list=<ref>` (`inbox`, `mine` and `all` among them), `?lists=a|b`, `?updates=1`: those a view of that scope shows (what a task list loads); Updates' are the tasks with news for who asks, the closed ones of this month and the last among them.
 - `?with=order`: `{ tasks, order }`, with the user's own order of My tasks (task ids; Lists → My tasks in `docs/spec/tasks.md`).

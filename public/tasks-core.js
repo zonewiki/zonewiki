@@ -37,8 +37,12 @@
  * @property {TaskComment[]} comments
  * @property {boolean} [private]
  * @property {string} [space]  a made space's task: its name (go/internal/tasks/taskalias.go)
+ * @property {News} [news]  none: nothing new for the user
  */
-/** @typedef {{kind: string, by: string, at: string, text?: string}} News */
+// What the task has for the user that they haven't seen (CardNews in
+// go/internal/tasklogic/tasklogic.go): the latest, all of it in words, and
+// the latest comment among it.
+/** @typedef {{kind: string, by: string, at: string, said: string, comment_by?: string, comment?: string}} News */
 // Who is signed in and who a task can be given to (js/taskutil.js people);
 // writers: by the space, who writes there, or who reads alone with readers;
 // members: by a group's list, who sees it.
@@ -538,146 +542,6 @@ function inMine(t, out, who) {
   return !out;
 }
 
-// What a shared task has for the user that they haven't seen (newsFor in
-// go/internal/wiki/tasklogic.go, which counts such tasks on the Tasks links;
-// go/testdata/news_cases.json runs through both): { kind, by, at }, or
-// null. The user has to do with a task they are assigned, that they made
-// (created_by) or that they follow (followers: who follows is told what
-// who made it is told); a mention reaches them whatever the task. What counts is
-// someone else's and after the last thing the user did on the task
-// (anything of theirs in its history, "seen" among it, which the app logs
-// when they open the task: markSeen in js/taskdata.js; or a comment of
-// theirs): it was given to them ('given': its card says "new"), a comment
-// ('comment'), a mention of them ('mention'), it was closed or reopened
-// ('closed', 'reopened'), its due date set, moved or taken away ('due') or
-// its description changed ('described'), for its assignee its start date
-// changed ('start'), not when it came with giving the
-// task to them (one write, one minute), nor the news after it was given
-// (it stays 'given'), and for who made it or follows it
-// that it was given to someone else ('handed'). Not a tag, nor the start date to anyone but the assignee,
-// the title or the order; no time takes
-// it away. The latest is the news. History entries are in order, comments
-// are, and between the two the minute decides: within one minute a comment
-// of the user's own, or their look at the task ("seen"), counts as the
-// later one. A look says which comment was the last one then (its `to`: a
-// comment's id, '-' for none), and every comment after that one is news,
-// whatever the minute; a look whose comment is gone goes by the minute.
-// people (the page's, as assigneeGone reads them): an assignee for whom
-// the task counts as no one's is told nothing as the one who has it.
-// A change of the task's dates or description: comes with giving it, and
-// doesn't take the place of 'given' (lesserNews in go/internal/wiki/tasklogic.go).
-const LESSER = new Set(['due', 'described', 'start']);
-/** @param {Task} t @param {string} me @param {string} [since] @param {People|null} [people] @returns {News|null} */
-function newsFor(t, me, since = '', people = null) {
-  const all = newsAll(t, me, since, people);
-  if (!all.length) return null;
-  // The latest, except that a due date or description changed after the
-  // task was given leaves it given: its card still says "new" (headline in
-  // go/internal/wiki/tasklogic.go).
-  let i = all.length - 1;
-  while (i >= 0 && LESSER.has(all[i].kind)) i--;
-  const { kind, by, at } = i >= 0 && all[i].kind === 'given' ? all[i] : all[all.length - 1];
-  return { kind, by, at };
-}
-
-// Everything the task has for the user that they haven't seen, the oldest
-// first (newsAll in go/internal/wiki/tasklogic.go; the same cases): newsFor's rule, which
-// keeps the last of them. Each is { kind, by, at }, a comment with its text.
-// What Updates says on a card: all that happened since the user last looked.
-// since: the minute the user began to follow the task's list ('' not, or
-// they unfollowed the task; listSince in go/internal/wiki/listfollow.go): they are told
-// what who follows the task is told, and that someone else added it
-// ('added'), of what came from then on.
-/** @param {Task} t @param {string} me @param {string} [since] @param {People|null} [people] @returns {News[]} */
-function newsAll(t, me, since = '', people = null) {
-  if (!me || !t || t.private) return [];
-  const minute = at => String(at || '').slice(0, 16);
-  const history = t.history || [], comments = t.comments || [];
-  const open = !t.closed_at;
-  const has = (t.assignee || '').toLowerCase() === me && !assigneeGone(t, people);
-  const made = (t.created_by || '') === me || (t.followers || []).includes(me);
-  const told = at => has || made || (!!since && at >= since);
-  let mine = -1, myAct = '', sawIt = false, sawComment = '', lastAssigned = -1;
-  history.forEach((e, i) => {
-    if (e.by === me) { mine = i; myAct = minute(e.at); sawIt = e.event === 'seen'; sawComment = sawIt ? e.to || '' : ''; }
-    if (e.event === 'assigned') lastAssigned = i;
-  });
-  let myComment = -1, said = '';
-  comments.forEach((c, i) => { if (c.by === me) { myComment = i; said = minute(c.at); } });
-  /** @type {News[]} */
-  const all = [];
-  const take = (kind, by, at, text) => { all.push(text === undefined ? { kind, by, at } : { kind, by, at, text }); };
-  for (let i = mine + 1; i < history.length; i++) {
-    const e = history[i], at = minute(e.at);
-    if (!e.by || e.by === me || (said && at <= said)) continue;
-    const to = (e.to || '').toLowerCase();
-    if (e.event === 'assigned') {
-      if (has && to === me && i === lastAssigned && open) take('given', e.by, at);
-      else if ((made || (since && at >= since)) && to && to !== me) take('handed', e.by, at);
-    } else if (e.event === 'created') {
-      if (has && lastAssigned < 0 && open) take('given', e.by, at);
-      else if (since && at >= since) take('added', e.by, at);
-    } else if (e.event === 'done' || e.event === 'wontdo') {
-      if (told(at) && !open) take('closed', e.by, at);
-    } else if (e.event === 'reopened') {
-      if (told(at) && open) take('reopened', e.by, at);
-    } else if (e.event === 'mentioned') {
-      if (to === me) take('mention', e.by, at);
-    } else if (e.event === 'due' || e.event === 'described') {
-      if (told(at)) take(e.event, e.by, at);
-    } else if (e.event === 'start') {
-      if (has) take('start', e.by, at);   // the assignee's alone: someone else planned it for them
-    }
-  }
-  // A date or description that came with giving the task to the user (by
-  // the same person, in the same minute) is part of the task given.
-  const given = new Set(all.filter(n => n.kind === 'given').map(n => `${n.by}|${n.at}`));
-  for (let i = all.length - 1; i >= 0; i--) {
-    if (LESSER.has(all[i].kind) && given.has(`${all[i].by}|${all[i].at}`)) all.splice(i, 1);
-  }
-  if (has || made || since) {
-    let from = myComment + 1, after = sawComment === '-';
-    const saw = sawComment ? comments.findIndex(c => c.id && c.id === sawComment) : -1;
-    if (saw >= 0) { from = Math.max(from, saw + 1); after = true; }
-    for (const c of comments.slice(from)) {
-      const at = minute(c.at);
-      if (c.by && c.by !== me && told(at) && (after || !myAct || at > myAct || (at === myAct && !sawIt))) take('comment', c.by, at, c.text || '');
-    }
-  }
-  // By the minute; within one, the history's before the comments, each in
-  // its order (the sort is stable), so the last is the news.
-  return all.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
-}
-
-// What newsAll's list says, in words: "bob commented twice · anna closed
-// it" (newsText in go/internal/wiki/tasklogic.go; the same cases). What one person did
-// several times in a row is said once with how often; a comment that
-// mentions the user is the mention alone (both are logged, in one minute).
-// you: how the user is called ("you" on their card, "the user" to their
-// assistant); sep: what stands between two things.
-const NEWS_WORDS = { given: 'gave it to YOU', comment: 'commented', mention: 'mentioned YOU', closed: 'closed it',
-  reopened: 'reopened it', handed: 'gave it to someone else', due: 'changed the due date', described: 'changed the description',
-  added: 'added it', start: 'moved the start' };
-function newsText(all, you = 'you', sep = ' · ') {
-  const said = [];
-  for (const n of all || []) {
-    if (n.kind === 'comment' && all.some(m => m.kind === 'mention' && m.by === n.by && m.at === n.at)) continue;
-    const last = said[said.length - 1];
-    if (last && last.kind === n.kind && last.by === n.by) last.n++;
-    else said.push({ kind: n.kind, by: n.by, n: 1 });
-  }
-  return said.map(s => `${s.by} ${(NEWS_WORDS[s.kind] || s.kind).replace('YOU', you)}` +
-    (s.n === 2 ? ' twice' : s.n > 2 ? ` ${s.n} times` : '')).join(sep);
-}
-
-// A task someone else gave the user that they haven't opened: the news its
-// card calls "new". Returns who gave it and when ({ at, by }), or null.
-/** @param {Task} t @param {string} me */
-function givenToMe(t, me) {
-  const news = newsFor(t, me);
-  return news && news.kind === 'given' ? { at: news.at, by: news.by } : null;
-}
-
 // A task's importance: 'high', 'low', or '' for normal (what most are).
 // As a word, in the filter and at the end of a new task's title: `!` or
 // `!high`, `!low`.
@@ -689,7 +553,7 @@ function importanceWord(w) {
 /** @param {Task} t */
 function matchesFilter(t, f) {
   if (f.importance && (t.importance || '') !== f.importance) return false;
-  if (f.updated && !newsFor(t, f.people?.me, f.people?.listSince?.(t), f.people)) return false;
+  if (f.updated && !t.news) return false;
   if (f.following && !(f.people?.me && ((t.followers || []).includes(f.people.me) || f.people.listSince?.(t)))) return false;
   if (f.text && !(t.title || '').toLowerCase().includes(f.text) &&
       !(t.description || '').toLowerCase().includes(f.text)) return false;
@@ -1233,7 +1097,7 @@ function mergeOpened(base, seen, typed, now, sent) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,

@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -28,47 +29,63 @@ type (
 // APITask: a task as the API and the browser get it: as in its file but
 // for "list", its list's address (ListRef: private/<name> for its user's
 // own list, <space>/<name> for a space's), "private" (whether it is its
-// user's own) and "space", the key of the space its texts' links resolve
+// user's own), "space", the key of the space its texts' links resolve
 // from (place.OwnerSpace: "dev", "main", "~/u/home"), for every task that
-// has one: what a snapshot of it carries back (placeSnapshot). Its JSON is
-// MarshalJSON's (json.Marshaler).
+// has one: what a snapshot of it carries back (placeSnapshot); and "news",
+// what it has for the one who is answered (NewsAll), where there is any.
+// Made by APITasks and APITaskFor alone, which have to be told who that is.
+// Its JSON is MarshalJSON's (json.Marshaler).
 type APITask struct {
-	*access.Task        // the task as its file has it
-	Cn           *Tasks // the content of the wiki it is of, whose settings and looks its JSON depends on
+	task   *access.Task // the task as its file has it
+	tk     *Tasks       // the wiki's it is of, whose settings and looks its JSON depends on
+	reader access.Asker // whose news it says; no name: nobody's
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
-	cn := a.Cn
-	// In its history who looked at it (HistoryWithSeen).
-	t := *a.Task
+	// In its history who looked at it (historyWithSeen).
+	t := *a.task
 	if t.List != "" {
 		t.List = tasksyntax.ListRef(t.Owner, t.List)
 	}
-	t.History = cn.historyWithSeen(a.Task)
+	t.History = a.tk.historyWithSeen(a.task)
 	if len(t.Followers) > 0 {
-		t.Followers = cn.followersTold(a.Task) // those who are told: the others are told nothing
+		t.Followers = a.tk.followersTold(a.task) // those who are told: the others are told nothing
 	}
-	space, ok := place.OwnerSpace(t.Owner)
-	if _, kept := t.Extra["space"]; kept {
-		t.Extra = maps.Clone(t.Extra)
-		delete(t.Extra, "space") // a key of that name kept from a file says no space
-	}
+	// Keys of these names kept from a file say no space and no news.
+	t.Extra = maps.Clone(t.Extra)
+	delete(t.Extra, "space")
+	delete(t.Extra, "news")
 	b, err := t.JSON(true)
-	if err != nil || !ok {
-		return b, err
-	}
-	name, err := jsonobj.MarshalText(space)
 	if err != nil {
 		return nil, err
 	}
-	return append(append(b[:len(b)-1], `,"space":`...), append(name, '}')...), nil
+	with := func(key string, v any) {
+		if text, e := jsonobj.MarshalText(v); e != nil {
+			err = e
+		} else {
+			b = append(append(append(b[:len(b)-1], `,"`+key+`":`...), text...), '}')
+		}
+	}
+	if space, ok := place.OwnerSpace(t.Owner); ok {
+		with("space", space)
+	}
+	if news := tasklogic.CardOf(a.tk.newsOver(a.task, t.History, a.reader)); news != nil {
+		with("news", news)
+	}
+	return b, err
 }
 
-// APITasks: tasks as the API answers them.
-func (tk *Tasks) APITasks(tasks []*access.Task) []APITask {
+// APITaskFor: the task t as the API answers it to reader, with its news for
+// them (no name: with nobody's).
+func (tk *Tasks) APITaskFor(reader access.Asker, t *access.Task) APITask {
+	return APITask{t, tk, reader}
+}
+
+// APITasks: tasks as the API answers them to reader (APITaskFor).
+func (tk *Tasks) APITasks(reader access.Asker, tasks []*access.Task) []APITask {
 	out := make([]APITask, len(tasks))
 	for i, t := range tasks {
-		out[i] = APITask{t, tk}
+		out[i] = tk.APITaskFor(reader, t)
 	}
 	return out
 }

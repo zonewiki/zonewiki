@@ -968,7 +968,7 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	if len(tasks) > lazyTextsFrom {
 		return taskData(block)
 	}
-	block["word"], block["order"], block["tasks"] = word, sv.wk.Tasks.MineOrder(rq.Who()), sv.wk.Tasks.APITasks(tasks)
+	block["word"], block["order"], block["tasks"] = word, sv.wk.Tasks.MineOrder(rq.Who()), sv.wk.Tasks.APITasks(newsReader(rq.Who(), rq != nil && rq.Sharing), tasks)
 	block["notes"], block["comments"] = sv.renderNotes(rq, taskTexts(tasks, false), false), sv.renderNotes(rq, taskTexts(tasks, true), true)
 	return taskData(block)
 }

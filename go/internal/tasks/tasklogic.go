@@ -341,9 +341,9 @@ func (tk *Tasks) snapshotPrivate(user access.Asker, snap jsonobj.Obj) (bool, err
 // later one. A look says which comment was the last one then (its "to": a
 // comment's id, tasklogic.NoComment for none; taskseen.go), and every comment after
 // that one is news, whatever the minute: one written a moment after the
-// look is not lost. A look whose comment is gone goes by the minute. The
-// browser has the same rule
-// (TasksCore.newsFor; go/testdata/news_cases.json runs through both).
+// look is not lost. A look whose comment is gone goes by the minute.
+// go/testdata/news_cases.json has the cases. The browser is sent the news
+// with the task (APITask) and has no rule of its own.
 func (tk *Tasks) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
 	all := tk.NewsAll(t, user)
 	if len(all) == 0 {
@@ -355,17 +355,22 @@ func (tk *Tasks) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
 // NewsAll: everything a shared task has for user that they haven't seen,
 // the oldest first: NewsFor's rule, which keeps the last of them. What
 // Updates says on a card and search_tasks of a task: all that happened
-// since the user last looked (newsText). The browser has the same
-// (TasksCore.newsAll; the shared cases).
+// since the user last looked (NewsText).
 func (tk *Tasks) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
-	if user.Name == "" || t.Private() {
+	return tk.newsOver(t, tk.historyWithSeen(t), user)
+}
+
+// newsOver: NewsAll over history, the task's with the looks in it
+// (historyWithSeen). None for who has no Updates (a visitor, no name).
+func (tk *Tasks) newsOver(t *access.Task, history []HistoryEntry, user access.Asker) []tasklogic.News {
+	if !tk.hasUpdates(user) || t.Private() {
 		return nil
 	}
 	// Who they are to it as TaskAsTold says, asked of them alone (toldRoles);
 	// with who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
 	has, made := tk.toldRoles(t, user.Name)
-	return tasklogic.NewsAllAs(t, tk.historyWithSeen(t), user, tk.ListSince(t, user.Name), has, made)
+	return tasklogic.NewsAllAs(t, history, user, tk.ListSince(t, user.Name), has, made)
 }
 
 // UpdatesFor: the tasks with news for user (NewsFor): of the open tasks

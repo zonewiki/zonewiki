@@ -31,7 +31,7 @@ import { toast } from './util.js';
  * @typedef {object} TaskState
  * @property {Task[]} tasks
  * @property {Map<string, Task>} ticked
- * @property {Map<string, News|null>} news
+ * @property {Map<string, News|undefined>} news
  * @property {(() => unknown)|null} pendingUndo
  * @property {string} activeView
  * @property {TaskTab|null} tab
@@ -204,8 +204,8 @@ async function fetchTasks({ forForm = false } = {}) {
       // came with (st.news); and those shown before that have none anymore
       // (read since: the server no longer answers them), as they are held, so
       // a card stays until the page is left.
-      fetched = all.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t), people));
-      for (const t of fetched) st.news.set(t.id, app.newsOf(t));
+      fetched = all.filter(t => t.news);
+      for (const t of fetched) st.news.set(t.id, t.news);
       const have = new Set(fetched.map(t => t.id));
       fetched.push(...st.tasks.filter(t => st.news.has(t.id) && !have.has(t.id)));
     } else {
@@ -442,15 +442,15 @@ async function createTask(data, names = {}) {
 
 // A task someone gave the user, which they now open (its dialog, its
 // details): the server is told, once, and logs "seen" in its history. So
-// it is no longer new to them (TasksCore.givenToMe: its card's mark, the
+// it is no longer new to them (its news: its card's mark, the
 // Tasks links' count), and whoever gave it sees that it arrived.
 const seenSent = new Set();
 /** @param {string} id */
 function markSeen(id) {
-  const task = st.tasks.find(t => t.id === id);
-  if (!task || !TasksCore.newsFor(task, people.me, people.listSince(task), people)) return null;
+  const news = st.tasks.find(t => t.id === id)?.news;
+  if (!news) return null;
   // Once for one piece of news: a second look at the same news says nothing.
-  const news = /** @type {News} */ (TasksCore.newsFor(task, people.me, people.listSince(task), people)), key = [id, news.kind, news.by, news.at].join('|');
+  const key = [id, news.kind, news.by, news.at].join('|');
   if (seenSent.has(key)) return null;
   seenSent.add(key);
   return updateTask(id, { seen: true });   // the task as it is now, for who shows its history
@@ -460,7 +460,7 @@ function markSeen(id) {
 // it, in the place of the one held, so its card stays, read. Answers the
 // ids of the tasks read. markUnseen takes such looks back (Mark unread on
 // a card, Undo after Mark all read): the tasks have their news again.
-const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t), people));
+const updatesNow = () => st.tasks.filter(t => t.news);
 const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
 /** @param {string[]} ids */
 function markUnseen(ids) {
@@ -553,7 +553,7 @@ async function setFollow(id, follow) {
 }
 // In a list the user follows, the server keeps the task's Unfollow as
 // theirs (setTaskUnfollowed in go/internal/wiki/listfollow.go): so does the page, before
-// the write, so that the card it draws has the news as it is then; put back
+// the write, so that the menu and is:following have it as it is then; put back
 // when the write fails.
 /** @param {string} id @param {boolean} follow */
 async function writeFollow(id, follow) {

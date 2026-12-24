@@ -59,8 +59,9 @@ const MineHref = "/tasks?list=mine"
 const UpdatesHref = "/updates"
 
 // News: what someone else did on a task that user has to do with and
-// hasn't seen: its kind, who did it and when ("" kind: nothing).
-type News struct{ Kind, By, At string }
+// hasn't seen: its kind, who did it and when ("" kind: nothing), and a
+// comment's text.
+type News struct{ Kind, By, At, Text string }
 
 // The kinds of news: a task given to the user (its card says "new"), a
 // comment, a mention of them, the task closed or reopened, its due date or
@@ -78,6 +79,38 @@ const (
 	newsStart     = "start"
 	newsAdded     = "added"
 )
+
+// CardNews: a task's news as its card says it, sent with the task to the one
+// it is for (tasks.APITask): the latest (Headline), all of it in words
+// (NewsText), and the latest comment among it, its author and its text on
+// one line, cut.
+type CardNews struct {
+	Kind      string `json:"kind"`
+	By        string `json:"by"`
+	At        string `json:"at"`
+	Said      string `json:"said"`
+	CommentBy string `json:"comment_by,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+}
+
+// cardCommentMax: the most of a comment a card says, in characters.
+const cardCommentMax = 400
+
+// CardOf: all as a card says it; nil for no news.
+func CardOf(all []News) *CardNews {
+	if len(all) == 0 {
+		return nil
+	}
+	n := Headline(all)
+	card := &CardNews{Kind: n.Kind, By: n.By, At: n.At, Said: NewsText(all, "you", " · ")}
+	for _, c := range slices.Backward(all) {
+		if text := strings.Join(strings.Fields(c.Text), " "); text != "" {
+			card.CommentBy, card.Comment = c.By, mdtext.RunePrefix(text, cardCommentMax)
+			break
+		}
+	}
+	return card
+}
 
 // NewsIn: NewsFor over a history that has the looks in it, as the API
 // answers it (and the shared cases write it), for a user who follows the
@@ -98,7 +131,7 @@ func lesserNews(kind string) bool {
 
 // headline: the news of all, the latest, except that a due date or a
 // description changed after the task was given to the user leaves it given:
-// its card still says "new" (TasksCore.newsFor, the shared cases).
+// its card still says "new".
 func Headline(all []News) News {
 	i := len(all) - 1
 	for i >= 0 && lesserNews(all[i].Kind) {
@@ -111,7 +144,7 @@ func Headline(all []News) News {
 }
 
 // NewsText: what all says, in words: "bob commented twice, anna closed it"
-// (TasksCore.newsText; the shared cases). What one person did several times
+// (go/testdata/news_cases.json). What one person did several times
 // in a row is said once with how often; a comment that mentions the user is
 // the mention alone (both are logged, in one minute). you: how the user is
 // called; sep: what stands between two things.
@@ -225,7 +258,7 @@ func (r newsReader) told(at string) bool { return r.has || r.made || r.since != 
 func (r newsReader) ofHistory(history []taskmodel.HistoryEntry) []News {
 	t, user, has, made, since := r.t, r.user, r.has, r.made, r.since
 	var all []News
-	take := func(kind, by, at string) { all = append(all, News{kind, by, at}) }
+	take := func(kind, by, at string) { all = append(all, News{Kind: kind, By: by, At: at}) }
 	for i := r.mine + 1; i < len(history); i++ {
 		e := history[i]
 		at := minuteOf(e.At)
@@ -285,11 +318,11 @@ func withoutGivenParts(all []News) []News {
 	given := map[News]bool{}
 	for _, n := range all {
 		if n.Kind == newsGiven {
-			given[News{"", n.By, n.At}] = true
+			given[News{By: n.By, At: n.At}] = true
 		}
 	}
 	return slices.DeleteFunc(all, func(n News) bool {
-		return lesserNews(n.Kind) && given[News{"", n.By, n.At}]
+		return lesserNews(n.Kind) && given[News{By: n.By, At: n.At}]
 	})
 }
 
@@ -307,7 +340,7 @@ func (r newsReader) ofComments() []News {
 	}
 	for _, c := range comments[from:] {
 		if at := minuteOf(c.At); c.By != "" && c.By != r.user && r.told(at) && (after || r.myAct == "" || at > r.myAct || at == r.myAct && !r.sawIt) {
-			all = append(all, News{NewsComment, c.By, at})
+			all = append(all, News{Kind: NewsComment, By: c.By, At: at, Text: c.Text})
 		}
 	}
 	return all

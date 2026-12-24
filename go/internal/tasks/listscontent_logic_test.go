@@ -71,7 +71,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if storeHas(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))) {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(APITask{Task: mine, Cn: cn})
+	b, _ := json.Marshal(cn.APITaskFor(access.Asker{}, mine))
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}
@@ -267,9 +267,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	}
 }
 
-// The rule for a task someone gave a user, case by case: the cases the
-// browser's rule runs through too (newsFor in tasks-core.js,
-// tests/test_tasks_core.py).
+// The rule for a task's news, case by case.
 func TestNewsCases(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)

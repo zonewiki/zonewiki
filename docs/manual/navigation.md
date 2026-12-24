@@ -271,7 +271,7 @@ Sharing mode is for showing your screen to others, in a call or on a projector.
 The page you're on stays as it is, but what would show *other* pages is hidden:
 
 - Backlinks, Linked tasks, Related, Links to and Files;
-- the Tasks counts and the uncommitted count;
+- the Tasks counts, what is new on a task ("bob commented"), and the uncommitted count;
 - the search dialog's lists (it shows nothing until you type);
 - the names of your spaces: **All your spaces** opens the list of your spaces without a menu, search's **Where** offers no space, and the ⋯ menu has no **Move to space…**.
 

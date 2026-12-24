@@ -24,7 +24,7 @@ func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
 		taskmodel.UserOwner("alice"): `"space":"~/alice/home"`,
 		{}:                           "",
 	} {
-		b, err := APITask{Task: &access.Task{ID: "t", Title: "T", Owner: o}, Cn: cn}.MarshalJSON()
+		b, err := cn.APITaskFor(access.Asker{}, &access.Task{ID: "t", Title: "T", Owner: o}).MarshalJSON()
 		if err != nil {
 			t.Fatal(err)
 		}

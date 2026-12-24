@@ -700,68 +700,15 @@ class TestAssignee:
         assert self.quick("Call Sam @me", "{me: 'me', users: new Set(['alice'])}") == ("Call Sam @me", "", False)
 
 
-class TestNewsCases:
-    """newsFor, case by case; the server's rule (newsFor in go/internal/tasks/tasklogic.go,
-    which counts such tasks on the Tasks links) runs through the same cases
-    (go/testdata/news_cases.json)."""
-
-    CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "news_cases.json").read_text(encoding="utf-8"))
-
-    def test_the_cases_the_server_has(self):
-        got = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsFor(c.task, 'anna', c.list_since) || {{}}).kind || '')")
-        wrong = [(c["name"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
-        assert not wrong and len(got) > 30
-        given = run_core(f"{json.dumps(self.CASES)}.map(c => !!TasksCore.givenToMe(c.task, 'anna'))")
-        assert given == [c["want"] == "given" for c in self.CASES]
-
-    def test_who_has_a_task_that_counts_as_no_ones_is_told_nothing_as_its_assignee(self):
-        """anna only reads the main space now: the task given to her counts
-        as no one's (assigneeGone), and its news isn't hers as its assignee."""
-        task = next(c["task"] for c in self.CASES if c["want"] == "given")
-        people = "{users: new Set(['anna', 'bob']), writers: {main: {readers: true, names: [%s]}}}"
-        assert run_core(f"TasksCore.assigneeGone({json.dumps(task)}, {people % repr('anna')})") is True
-        assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('anna')})") is None
-        # Back among who writes there (carl alone reads), it is hers as before.
-        assert run_core(f"TasksCore.newsFor({json.dumps(task)}, 'anna', '', {people % repr('carl')})")["kind"] == "given"
-        # is:updated finds it as Updates shows it: not while it is no one's.
-        people = "{me: 'anna', listSince: () => '', users: new Set(['anna', 'bob']), writers: {main: {readers: true, names: [%s]}}}"
-        updated = "TasksCore.matchesFilter(%s, TasksCore.parseFilter('is:updated', %s))"
-        assert run_core(updated % (json.dumps(task), people % repr("anna"))) is False
-        assert run_core(updated % (json.dumps(task), people % repr("carl"))) is True
-
-    def test_all_of_a_tasks_news_in_words(self):
-        """newsAll and newsText: everything since the user last looked, the
-        oldest first, as its card in Updates says it; the cases with a text."""
-        said = [c for c in self.CASES if "text" in c]
-        got = run_core(f"{json.dumps(said)}.map(c => TasksCore.newsText(TasksCore.newsAll(c.task, 'anna', c.list_since)))")
-        wrong = [(c["name"], g) for c, g in zip(said, got) if g != c["text"]]
-        assert not wrong and len(said) >= 8
-        # The last of them is the news (a due date or description changed
-        # after the task was given leaves it given), and a comment comes with its text.
-        every = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsAll(c.task, 'anna', c.list_since).pop() || {{}}).kind || '')")
-        headline = lambda c, last: "given" if c["want"] == "given" and last in ("due", "described", "start") else last
-        assert [headline(c, k) for c, k in zip(self.CASES, every)] == [c["want"] for c in self.CASES]
-        task = next(c["task"] for c in said if c["text"] == "bob commented twice · carl commented")
-        assert run_core(f"TasksCore.newsAll({json.dumps(task)}, 'anna').map(n => n.text)") == ["x", "y", "z"]
-        # To an assistant the user is "the user", and the parts stand in a sentence.
-        assert run_core(f"TasksCore.newsText(TasksCore.newsAll({json.dumps(next(c['task'] for c in said if c['text'] == 'bob gave it to you'))}, 'anna'), 'the user', ', ')") == "bob gave it to the user"
-
-
-class TestGivenToMe:
-    """givenToMe: a task someone else gave the user, which they haven't
-    touched since; its card says "new". From the task's history alone."""
-
-    ME = "'anna', '2026-07-26'"
-    GAVE = "{at: '2026-07-25T10:00', event: 'assigned', by: 'bob', from: null, to: 'anna'}"
-
-    def given(self, task: str, who: str = ME):
-        return run_core(f"TasksCore.givenToMe({task}, {who})")
-
-    def test_a_task_someone_assigned_or_made_for_me(self):
-        assert self.given(f"{{assignee: 'anna', history: [{self.GAVE}]}}") == {"at": "2026-07-25T10:00", "by": "bob"}
-        made = "{assignee: 'anna', history: [{at: '2026-07-24T09:00', event: 'created', by: 'bob'}]}"
-        assert self.given(made) == {"at": "2026-07-24T09:00", "by": "bob"}
-        assert self.given("{history: [{at: '2026-07-24T09:00', event: 'created', by: 'bob'}]}", "''") is None  # no one is signed in
+def test_is_updated_goes_by_the_news_the_server_sent():
+    """A task's news comes with it (news: CardNews in
+    go/internal/tasklogic/tasklogic.go); the browser works out none itself."""
+    comment = {"at": "2026-07-25T10:00", "by": "bob", "text": "x"}
+    tasks = [{"id": "a", "news": {"kind": "comment", "by": "bob", "at": "2026-07-25T10:00", "said": "bob commented"}},
+             {"id": "b", "created_by": "anna", "comments": [comment]}]
+    people = "{me: 'anna', listSince: () => '', users: new Set(['anna', 'bob'])}"
+    assert run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.matchesFilter(t, "
+                    f"TasksCore.parseFilter('is:updated', {people}))).map(t => t.id)") == ["a"]
 
 
 class TestOrderMoves:

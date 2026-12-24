@@ -176,12 +176,12 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // in its space, reading it or not in it at all, which the browser can't
   // tell apart (people.writers).
   const unseen = leftList && people.members?.[task.list || '']?.includes(assignee.toLowerCase()) === false;
-  // What the task has for you that you haven't seen (TasksCore.newsFor): a
+  // What the task has for you that you haven't seen (its news): a
   // task someone gave you is marked new, any other news says what it is.
   // In Updates a task read since keeps its mark, quiet (app.newsOf), and one
   // not read yet has Mark read: the news seen without opening the task.
   const news = app.newsOf(task);
-  const unread = !!news && !!TasksCore.newsFor(task, people.me, people.listSince(task), people);
+  const unread = !!task.news;
   const NEWS = { comment: 'commented', mention: 'mentioned you', closed: 'closed it', reopened: 'reopened it', handed: 'gave it on', due: 'moved the date', described: 'changed it', added: 'added it', start: 'moved the start' };
   const readCls = news && !unread ? ' task-news-read' : '';
   // In Updates the card says it all on a line of its own: everything since
@@ -195,10 +195,9 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const readBtn = inUpdates && news && app.appEl.dataset.writes === '1'
     ? html`<button type="button" class="task-read-btn" data-id="${task.id}" data-read="${unread ? '' : '1'}" title="${
       unread ? 'Mark as read, without opening it' : 'Mark as unread again'}">${unread ? 'Mark read' : 'Mark unread'}</button>` : '';
-  const said = inUpdates && news ? (news.all || []).filter(n => n.kind === 'comment' && (n.text || '').trim()).pop() : null;
   const newsHtml = inUpdates && news
-    ? html`<div class="task-news${readCls}"><span class="task-news-what">${TasksCore.newsText(news.all || [news])}</span><span class="task-news-when" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`}">${ago(news.at)}</span>${readBtn}${
-        said ? html`<div class="task-news-comment" title="${`${said.by}'s comment`}">${said.text.trim().replace(/\s+/g, ' ').slice(0, 400)}</div>` : ''}</div>`
+    ? html`<div class="task-news${readCls}"><span class="task-news-what">${news.said}</span><span class="task-news-when" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`}">${ago(news.at)}</span>${readBtn}${
+        news.comment ? html`<div class="task-news-comment" title="${`${news.comment_by}'s comment`}">${news.comment}</div>` : ''}</div>`
     : '';
   const newDisplay = !news || inUpdates ? ''
     : news.kind === 'given'
@@ -379,7 +378,7 @@ function listHTML(orderedTasks) {
   // task read since is muted (task-read).
   else if (st.activeView === 'updates') {
     const [shown, more] = windowed('updates', displayTasks);
-    out.push(shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me, people.listSince(t), people) ? '' : ' task-read'))), more);
+    out.push(shown.map(t => taskHTML(t, false, 'task-update' + (t.news ? '' : ' task-read'))), more);
     displayTasks = [];
   }
   out.push(displayTasks.map(t => taskHTML(t)));

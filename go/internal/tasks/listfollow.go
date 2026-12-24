@@ -64,7 +64,7 @@ func (tk *Tasks) ListFollowers(t *access.Task) []string {
 }
 
 // FollowsList: the lists user follows, by how they name them (ListInfo.Ref),
-// with since when: what the browser's news rule is given (data-list-follows),
+// with since when: what the browser goes by for is:following (data-lists),
 // of the lists they see.
 func (tk *Tasks) FollowsList(user access.Asker, lists map[string]tasksyntax.ListInfo) map[string]string {
 	w := tk.WatchesOf(user.Name)

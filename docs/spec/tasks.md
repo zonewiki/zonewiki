@@ -1721,7 +1721,9 @@ shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
 ## News on your tasks
 
-What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`newsFor` in `go/internal/tasks/tasklogic.go`, `TasksCore.newsFor` in the browser: one rule, `go/testdata/news_cases.json` runs through both; `go/internal/news/notify.go`).
+What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`NewsFor` in `go/internal/tasks/tasklogic.go`, its cases in `go/testdata/news_cases.json`; `go/internal/news/notify.go`).
+The server alone has the rule: wherever it answers with tasks, each carries its news for who asks (`news`: `CardOf` in `go/internal/tasklogic/tasklogic.go`, put in by `APITask`): the latest (`kind`, `by`, `at`), all of it in words (`said`) and the latest comment among it (`comment_by`, `comment`).
+There is no `news` where there is none, for a visitor, in an export, and in sharing mode, where what others wrote to you isn't shown.
 
 ### Whose news it is
 
@@ -1782,7 +1784,8 @@ A task you follow with its list says so in its dialog ("👁 Followed by you (wi
 An assistant follows a list for its user with `watch_page` and `#team` (`docs/spec/mcp.md`).
 
 How: what you follow is yours, as what you watch is (Watching pages in `docs/spec/navigation.md`): your watch file, `.zone/watch/<user>.json`, has `lists` (each by its place and name, `"#team"`, `"@sales#leads"`, with the minute you began, as a history entry writes it) and `unfollowed` (the ids of the tasks you unfollowed in them); no commit, nothing in the list's registry or its tasks (`go/internal/tasks/listfollow.go`).
-The news rule is given that minute for the task's list (`listSince`; in the browser the list's `following` in `data-lists` and the ids in `data-unfollowed`, `people.listSince`), and counts what came from then on (`NewsAllIn`, `TasksCore.newsAll`; the shared cases have it as `list_since`).
+The news rule is given that minute for the task's list (`ListSince`), and counts what came from then on (`NewsAllIn`; the cases have it as `list_since`).
+The browser has it too (the list's `following` in `data-lists` and the ids in `data-unfollowed`, `people.listSince`), for `is:following` and a task's **Unfollow**.
 The server keeps an index of who follows which list, made again when a watch file changes (`ListFollowsLocked`), so the rule asks no file per task.
 A comment's mail goes to who follows the list as to who follows the task (`tellComment`, `ListFollowers`); there is no mail of its own for a task added: the morning's mail has it with the rest.
 
@@ -1797,7 +1800,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 ### Updates
 
 **Updates** (`/updates`) is where the news is: a page of its own, reached by the bell from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
-Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
+Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`), wherever it is and whatever its dates,
 the ones that aren't yours to do among them: what you gave away (someone commented, it was done), what mentions you, what you follow, a task closed this month or last.
 It is not a view of Tasks and has no entry in its list switcher (a place there that left Tasks for a page without its lists jumped; the bell is on every page): `/tasks?updates=1`, where it was, redirects there.
 My tasks and the lists show what is to do, and no news but the mark on a card (The marks and the counts).
@@ -1837,8 +1840,8 @@ The task app shows them as one view (`data-init-updates`; `st.activeView` is `up
 What a task had when it came is kept while the page is open (`st.news`, `app.newsOf`): a task read since has no news by the rule, and is still in the view (`inScope`), drawn with the news it had (`.task-read`, `.task-news-read`); a reload of the list (another tab's write, the minute's check) keeps those cards as they are held (`fetchTasks`).
 **Mark read** is `markSeen`, **Mark all read** `markAllSeen`, each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`); **Mark unread** and **Undo** are `markUnseen`, a `seen` that is false, which takes the user's last look back (What you have seen).
 The page's button is the page's (`js/updates.js`): it asks the task app to read or put back its tasks (`zone:updates-read`, `zone:updates-unread`), and the task app says after every draw how many cards it holds and how many are unread (`zone:updates-tasks`, `tellUpdates` in `js/taskrender.js`), which the Tasks section's heading and the filter field go by.
-The line is `TasksCore.newsText` of `TasksCore.newsAll` (`.task-news`, with `.task-news-what`, `.task-news-when` and `.task-news-comment`, a row `news` of the card's grid in `tasks.css`): `newsAll` is the rule of the news (The marks and the counts) keeping everything it counts, by the minute, where `newsFor` keeps the last; a comment comes with its text.
-The server has both too (`NewsAll`, `NewsText` in `go/internal/tasks/tasklogic.go`), for what `search_tasks` says of a task, and `go/testdata/news_cases.json` runs through both, the words included.
+The line is the `said` of the task's `news` (`NewsText` of `NewsAll` in `go/internal/tasks/tasklogic.go`; `.task-news`, with `.task-news-what`, `.task-news-when` and `.task-news-comment`, a row `news` of the card's grid in `tasks.css`): `NewsAll` is the rule of the news (The marks and the counts) keeping everything it counts, by the minute, where `NewsFor` keeps the last; a comment comes with its text, of which the card gets one line of at most 400 characters.
+What `search_tasks` says of a task is the same two.
 
 ### The marks and the counts
 
@@ -1927,7 +1930,7 @@ A mail that fails is in Zonewiki's log, and not sent again.
 What you have seen is yours, not the task's (`go/internal/tasks/taskseen.go`): a look is kept in Zonewiki's folder, `.zone/seen/<user>.json` (`{"<task id>": {"at": "2026-11-15T09:30", "after": "…", "comment": "…"}}`: when, which entry of the task's history was its last then, since a history's times are to the minute and what happens after a look within its minute is news, and the last comment it saw), out of git, one look a user and task.
 A look keeps the one it took the place of (`before`; an empty one where there was none), which is what taking it back restores (`unseeTask`, the `seen` that is false: Mark unread and Undo on Updates); a look taken back can't be taken back again.
 It writes no task file, makes no commit and changes no list's word: nobody's list loads again because someone looked, and no reader is a commit's author.
-The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so the browser's rule and the History are as they were; a history a client sends back (an undo) is kept without them (`sentHistory`).
+The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so a task's History has them; a history a client sends back (an undo) is kept without them (`sentHistory`).
 A file names at most 300 tasks before those that can have no news anymore go (gone, or closed for two months: `canHaveNews`).
 Lost with Zonewiki's folder, tasks show their news again and nothing else happens.
 A `seen` entry in a task's own file (written by hand) is none: looks are only those in `.zone/seen/`.
@@ -2098,7 +2101,7 @@ Its tasks are given only to the members who write in its space, not to one who r
 
 Who no longer writes in the list's space no longer has its tasks (`assigneeGone` in `go/internal/tasks/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members` and `people.writers`): someone who left the group, a list moved to a group they aren't in, a member who reads the space alone now. A closed or archived space's tasks stay whose they were; a closed space's are seen by no one until it is reopened.
 The task keeps the name and **counts as no one's**, in nobody's My tasks (nor its due count, nor the morning mail's due items: `MineFilter`, `TasksCore.inMine`), as the task of someone who can no longer be given tasks does: the name struck through on the card ("Assigned to bob, who doesn't see this list anymore: it counts as no one's", or "who doesn't write in this list anymore" where he is still among the list's members but doesn't write in its space: the browser can't tell one who only reads it from one not in it) and in the dialog, under Unassigned By person, in the list's "N unassigned", found by `@none` and still by `@bob`, said so to an assistant; so it comes up where the team looks for what nobody has, and is handed on.
-Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (in `go/internal/tasks/tasks.go` `toldRoles`, which `NewsFor` asks of its reader alone, and `TaskAsTold`, what the comment's mail reads, by the same rule; `TasksCore.newsFor` with the page's people); a mention still reaches them.
+Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (in `go/internal/tasks/tasks.go` `toldRoles`, which `NewsFor` asks of its reader alone, and `TaskAsTold`, what the comment's mail reads, by the same rule); a mention still reaches them.
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 (A name kept on a task its bearer can't see, and shown as theirs, would be a task that looks taken care of and isn't.)
 

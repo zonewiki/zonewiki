@@ -4,8 +4,7 @@ Who follows is told what who made it is told (a comment, closed, reopened,
 its due date or description changed, given on), in the app and by mail
 (what is mailed), without the task being
 theirs to do. Kept in the task (followers); only oneself; only who sees it.
-The rule's cases are in go/testdata/news_cases.json, run through the server
-and the browser."""
+The rule's cases are in go/testdata/news_cases.json."""
 
 import json
 import time
