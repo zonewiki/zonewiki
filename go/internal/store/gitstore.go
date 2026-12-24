@@ -1027,7 +1027,7 @@ func (r *repo) lonePack(git []string, dir, base string, mend bool) error {
 // git's own temp files.
 func (r *repo) indexPack(git []string, dir, base string) error {
 	temp := filepath.Join(dir, "tmp_idx_zonewiki")
-	got := r.RunGitEnv(history.GitTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
+	got := r.RunGitEnv(history.PackTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
 		append(git, "index-pack", "--no-rev-index", "-o", temp, filepath.Join(dir, base+".pack"))...)
 	if got.Code != 0 {
 		return errors.New(cmp.Or(strings.TrimSpace(got.Stderr), fmt.Sprintf("git ended with code %d", got.Code)))
