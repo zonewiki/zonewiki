@@ -577,7 +577,7 @@ case "${1:-up}" in
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
     # go test's, for a flaky or order-bound test) [-noguards]: without packages or
     # files, what differs from main (committed or not) picks them, the root
-    # package where a file of its own does. Any change to go/, docs/ or
+    # package where a file of its own does (a guard alone: the guards). Any change to go/, docs/ or
     # public/, and any Go package tested, brings the root's guards, by their
     # names (scripts/guardnames.sh), not narrowed by -run: a guard a change
     # breaks shows while building. The root's other tests (export, format,
@@ -627,6 +627,9 @@ case "${1:-up}" in
       changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") &&
         untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard) || exit 1
       while IFS= read -r f; do
+        # A guard of the root's (changed, new, renamed or gone) holds the
+        # source, not the root's own code: the guards by name are its run.
+        if [[ $f == go/*_guard_test.go && $f != go/*/* ]]; then guards=1; continue; fi
         case "$f" in
           # The package a file is part of (a template or testdata too): the
           # nearest folder up that still has Go files, the root left to root.
@@ -730,6 +733,7 @@ case "${1:-up}" in
          echo "==> go test . (the guards alone)" >&2
          # No names is a failed run, never one of every test or none.
          (names=$(scripts/guardnames.sh) && cd go &&
+           f=$(gofmt -l ./*_guard_test.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test -run "$names" .) || note "go test . (the guards)"
        fi
        if [ -n "$QUICK_PYTEST" ]; then

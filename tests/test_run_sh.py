@@ -699,7 +699,10 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
 
 @pytest.mark.parametrize("changed,packages,guards", [
     ("go/main.go", ".", ""), ("go/testdata/a.txt", ".", ""), ("zonefiles.go", ".", ""),
-    ("go/internal/wiki/wiki.go", "./internal/wiki", "1"), ("docs/spec/a.md", "", "1"), ("public/a.css", "", "1")])
+    ("go/internal/wiki/wiki.go", "./internal/wiki", "1"), ("docs/spec/a.md", "", "1"), ("public/a.css", "", "1"),
+    # A guard alone brings the guards; one of a package below, its package.
+    ("go/a_guard_test.go", "", "1"), ("go/main_test.go", ".", ""),
+    ("go/internal/wiki/a_guard_test.go", "./internal/wiki", "1")])
 def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, changed, packages, guards):
     repo, env, log = sandbox
     _git(repo, "branch", "-M", "main")
@@ -713,6 +716,30 @@ def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, chang
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
     assert f"-e QUICK_PKGS={packages} -e " in run and f"-e QUICK_GUARDS={guards} -e " in run
+
+
+def test_quick_runs_the_guards_for_a_new_and_a_renamed_one(sandbox):
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
+    (repo / "go").mkdir(exist_ok=True)
+    (repo / "go/old_guard_test.go").write_text("package x // a guard, long enough to be told as renamed\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    for change in (lambda: _git(repo, "mv", "go/old_guard_test.go", "go/new_guard_test.go"),
+                   lambda: (repo / "go/more_guard_test.go").write_text("package x\n")):
+        change()
+        log.write_text("")
+        r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr
+        run = _quick_run(log)
+        assert "-e QUICK_PKGS= -e " in run and "-e QUICK_GUARDS=1 -e " in run
+    # With a file of the root's own, the whole package, guards and all.
+    (repo / "go/main.go").write_text("package x\n")
+    log.write_text("")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert "-e QUICK_PKGS=. -e " in run and "-e QUICK_GUARDS= -e " in run
 
 
 def test_quick_fails_where_the_guards_cant_be_named(sandbox, tmp_path):
