@@ -181,7 +181,8 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 
 // A folder whose pages couldn't all be listed is no folder that isn't:
 // its view is an error, not a 404. One in a place the asker doesn't see
-// answers 404 still, as one that isn't.
+// answers 404 still, as one that isn't, and so does every one in sharing
+// mode, which would tell of a folder it hides.
 func TestAFolderViewThatCantBeListedIsAnError(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder that can't be read")
@@ -195,19 +196,28 @@ func TestAFolderViewThatCantBeListedIsAnError(t *testing.T) {
 	sv := web(wk)
 	for _, c := range []struct {
 		user, folder string
+		sharing      bool
 		code         int
 	}{
-		{"alice", "~/alice/home/shut", http.StatusInternalServerError},
-		{"alice", "main/none", http.StatusNotFound},
-		{"bob", "~/alice/home/shut", http.StatusNotFound},
-		{"bob", "~/alice/home/none", http.StatusNotFound},
+		{"alice", "~/alice/home/shut", false, http.StatusInternalServerError},
+		{"alice", "~/alice/home/shut", true, http.StatusNotFound},
+		{"alice", "~/alice/home/none", true, http.StatusNotFound},
+		{"alice", "main/none", false, http.StatusNotFound},
+		{"bob", "~/alice/home/shut", false, http.StatusNotFound},
+		{"bob", "~/alice/home/none", false, http.StatusNotFound},
 	} {
 		r := withUser(httptest.NewRequest("GET", "/folder/"+c.folder, nil), c.user)
 		r.SetPathValue("path", c.folder)
+		if c.sharing {
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+		}
 		w := httptest.NewRecorder()
 		sv.folderPage(w, r)
 		if w.Code != c.code || strings.Contains(w.Body.String(), "shut") {
-			t.Errorf("%s, %s: %d %.200s; want %d", c.user, c.folder, w.Code, w.Body.String(), c.code)
+			t.Errorf("%s, %s, sharing %v: %d %.200s; want %d", c.user, c.folder, c.sharing, w.Code, w.Body.String(), c.code)
+		}
+		if c.code == http.StatusNotFound && w.Body.String() != "404 page not found\n" {
+			t.Errorf("%s, %s, sharing %v: %.200q; want the words for a folder that never was", c.user, c.folder, c.sharing, w.Body.String())
 		}
 	}
 }
