@@ -171,9 +171,8 @@ func taskMoveGoneM1(ac *Access, who string) string {
 // m1's move to dev stopped after dev's part, and dev's history no longer
 // has that part, or its file is gone, while dev still holds m1, in the same
 // file, another or a closed one, or may, in one that can't be read: bob, who
-// reads main alone, never reads m1, alice at most dev's, also after a write
-// of main. Dev without it, m1 is main's again.
-func TestTaskMoveGoneHiddenWhileTheNewSpaceHoldsIt(t *testing.T) {
+// reads main alone, never reads m1, alice at most dev's; the record stays.
+func TestTaskMoveGoneHiddenWhereTheNewSpaceHoldsIt(t *testing.T) {
 	for name, c := range map[string]struct {
 		hand  func(t *testing.T, ac *Access, path string)
 		alice string // what of m1 she reads in dev
@@ -205,22 +204,12 @@ func TestTaskMoveGoneHiddenWhileTheNewSpaceHoldsIt(t *testing.T) {
 			if c.alice != "" {
 				want = taskmodel.SpaceOwner("dev").String() + " " + c.alice
 			}
-			for range 2 {
-				taskMove4g3Start(t, ac)
-				if bob, alice := taskMoveGoneM1(ac, "bob"), taskMoveGoneM1(ac, "alice"); bob != "" || alice != want {
-					t.Errorf("bob reads m1 as %q, alice as %q; want none and %q", bob, alice, want)
-				}
-				if n := len(taskMove4g1Intents(t, ac)); n != 1 {
-					t.Errorf("%d records, want the move's", n)
-				}
-				if name != "squashed" {
-					return
-				}
-				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
-				if shared := taskmodel.SharedOwner().String() + " Moves"; taskMoveGoneM1(ac, "bob") != shared {
-					t.Errorf("dev without it: bob reads m1 as %q, want %q", taskMoveGoneM1(ac, "bob"), shared)
-				}
-				mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json"), []byte(`[{"id":"m1","title":"Secret now"}]`+"\n"), 0o644))
+			taskMove4g3Start(t, ac)
+			if bob, alice := taskMoveGoneM1(ac, "bob"), taskMoveGoneM1(ac, "alice"); bob != "" || alice != want {
+				t.Errorf("bob reads m1 as %q, alice as %q; want none and %q", bob, alice, want)
+			}
+			if n := len(taskMove4g1Intents(t, ac)); n != 1 {
+				t.Errorf("%d records, want the move's", n)
 			}
 		})
 	}
@@ -228,7 +217,8 @@ func TestTaskMoveGoneHiddenWhileTheNewSpaceHoldsIt(t *testing.T) {
 
 // m1 back in dev by hand after a start showed main's again, then moved back
 // to main while dev's file can't be written: one copy is read, main's, which
-// the old move no longer hides.
+// the old move doesn't hide, not after the next start either, though dev's file
+// still holds m1 as that start asks.
 func TestTaskMoveGoneMovedBack(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
@@ -248,17 +238,22 @@ func TestTaskMoveGoneMovedBack(t *testing.T) {
 	mustDo(t, os.Chmod(filepath.Dir(path), 0o755))
 	mustDo(t, err)
 	want := taskmodel.SharedOwner().String() + " Back"
-	for _, who := range []string{"alice", "bob"} {
-		if got := taskMoveGoneM1(ac, who); got != want {
-			t.Errorf("%s reads m1 as %q, want %q", who, got, want)
+	for _, when := range []string{"moved back", "the next start"} {
+		for _, who := range []string{"alice", "bob"} {
+			if got := taskMoveGoneM1(ac, who); got != want {
+				t.Errorf("%s: %s reads m1 as %q, want %q", when, who, got, want)
+			}
 		}
+		ac.Steps = nil
+		taskMove4g3Start(t, ac)
 	}
 }
 
 // A move whose part in main is left, or would be, as main's file was edited
-// by hand, and then dev's copy is lost: the next start sees it, bob reads m1
-// in main again, a write there keeps it, and the record stays. Where the
-// write comes before that start the record stays too.
+// by hand, and then dev is closed, or its copy goes. Closed, bob reads m1 in
+// main again at the next start, a write there keeps it, and the record stays.
+// Gone, a start had found it there, so main's stays hidden, and the write that
+// drops it closes the record, before the next start or after.
 func TestTaskMoveGoneAfterItsPartWasLeft(t *testing.T) {
 	for _, name := range []string{"gone", "closed", "closed and edited at once", "gone, written first"} {
 		t.Run(name, func(t *testing.T) {
@@ -276,17 +271,20 @@ func TestTaskMoveGoneAfterItsPartWasLeft(t *testing.T) {
 			} else {
 				writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
 			}
-			first := name == "gone, written first"
-			if !first {
+			want, records := taskmodel.SharedOwner().String()+" Moves", 1
+			if strings.HasPrefix(name, "gone") {
+				want, records = "", 0
+			}
+			if name != "gone, written first" {
 				taskMove4g3Start(t, ac)
 			}
 			taskMove4g3Edit(t, ac, "Stays, retitled")
 			taskMove4g3Start(t, ac)
-			if got, want := taskMoveGoneM1(ac, "bob"), taskmodel.SharedOwner().String()+" Moves"; !first && got != want {
+			if got := taskMoveGoneM1(ac, "bob"); got != want {
 				t.Errorf("bob reads m1 as %q, want %q", got, want)
 			}
-			if n := len(taskMove4g1Intents(t, ac)); n != 1 {
-				t.Errorf("%d records, want the move's", n)
+			if n := len(taskMove4g1Intents(t, ac)); n != records {
+				t.Errorf("%d records, want %d", n, records)
 			}
 		})
 	}

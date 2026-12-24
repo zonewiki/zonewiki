@@ -26,7 +26,8 @@ type OpenSequence struct {
 	ID, Kind, At string
 	Unreadable   bool
 	Parts        []OpenPart
-	Back         []string // intentFile.Back: never shown
+	Back         []string        // intentFile.Back: never shown
+	Copies       map[string]bool // intentFile.Copies: never shown
 	// Erase, Stage: a space's intent's (SequenceSpace, no parts): the key
 	// of the space being deleted for good and the stage reached; KeyTaken: something is at that key beside or after the
 	// folder being deleted, which Zonewiki never touches, so the
@@ -134,15 +135,20 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 			open = append(open, st.openSpace(in))
 			continue
 		}
-		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back}
-		stopped := false
-		for i, p := range in.f.Parts {
-			o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels()))), Message: files[i].Message, Texts: files[i].texts()})
-			stopped = stopped || p.State == partLeft && !files[i].loses() || !knownState(p.State)
-		}
-		open = append(open, o)
+		open = append(open, openOf(in, files))
 	}
 	return open, nil
+}
+
+// openOf: the intent in, of the parts files, as OpenSequences lists it.
+func openOf(in *sequenceIntent, files []partFile) OpenSequence {
+	o := OpenSequence{ID: filepath.Base(in.dir), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back, Copies: in.f.Copies}
+	stopped := false
+	for i, p := range in.f.Parts {
+		o.Parts = append(o.Parts, OpenPart{Store: string(p.Store), State: p.State, Why: p.Why, Kept: stopped && p.State == partPending, Rels: slices.Compact(slices.Sorted(slices.Values(files[i].rels()))), Message: files[i].Message, Texts: files[i].texts()})
+		stopped = stopped || p.State == partLeft && !files[i].loses() || !knownState(p.State)
+	}
+	return o
 }
 
 // openSpace: the space's intent in as OpenSequences lists it: the key

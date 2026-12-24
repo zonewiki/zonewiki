@@ -136,13 +136,60 @@ func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 		f.put(t, "main/_tasks/tasks.json", body)
 		f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
 		f.OpenMoves = func() ([]OpenMove, error) {
-			return []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json", "main/_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}, Into: map[string][]string{"x": {"~/alice/home/_tasks/tasks.json"}}}}, nil
+			return []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json", "main/_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
 		}
 		var closed []string
 		f.CloseMove = func(id string) error { closed = append(closed, id); return nil }
 		f.closeGivenBack(storage.Landing{Writes: []storage.Write{{Rel: "main/_tasks/tasks.json"}}, Expect: []storage.Expect{{Rel: "main/_tasks/files/x/_assets/a.png"}}})
 		if want := strings.HasPrefix(body, `[{"id":"a"`); want != (len(closed) == 1) {
 			t.Errorf("%s: closed %v, want closed %v", body, closed, want)
+		}
+	}
+}
+
+// Nor is one closed no start has found the new copies of, or found one gone.
+func TestOpenMovesUnsettledOrShownStaysOpen(t *testing.T) {
+	for want, m := range []OpenMove{{Moved: []string{"x"}, Unsettled: true}, {Shown: []string{"x"}}, {Moved: []string{"x"}}} {
+		f := newStore(t, "alice")
+		f.put(t, "main/_tasks/tasks.json", `[{"id":"a","title":"A"}]`)
+		m.ID, m.Open = "s1", []string{"main/_tasks/tasks.json"}
+		f.OpenMoves = func() ([]OpenMove, error) { return []OpenMove{m}, nil }
+		closed := 0
+		f.CloseMove = func(string) error { closed++; return nil }
+		f.closeGivenBack(storage.Landing{Writes: []storage.Write{{Rel: "main/_tasks/tasks.json"}}})
+		if closed != want/2 {
+			t.Errorf("%+v: closed %d times, want %d", m, closed, want/2)
+		}
+	}
+}
+
+// A task whose old copy is shown again is given back by a write that takes it
+// out of another owner's file, so no later start hides it; not by one that
+// leaves it where it was, or reopens it there.
+func TestOpenMovesAShownTaskIsGivenBackWhereMoved(t *testing.T) {
+	const main, closed, own = "main/_tasks/tasks.json", "main/_tasks/closed.json", "~/alice/home/_tasks/tasks.json"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"moved back": {map[string]string{main: `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, own: `[{"id":"x","title":"X"}]`}, []string{"s1"}},
+		"left there": {map[string]string{main: `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, own: `[{"id":"b","title":"B"}]`}, nil},
+		"reopened":   {map[string]string{main: `[{"id":"a","title":"A"}]`, closed: `[{"id":"x","title":"X","closed_at":"2026-12-20T10:00:00"}]`}, nil},
+	} {
+		f := newStore(t, "alice")
+		for rel, body := range c.files {
+			f.put(t, rel, body)
+		}
+		f.OpenMoves = func() ([]OpenMove, error) {
+			return []OpenMove{{ID: "s1", Placed: []string{own}, Open: []string{main}, Shown: []string{"x"}}}, nil
+		}
+		var back []string
+		f.GiveBack = func(id string, _ []string, _ bool) error { back = append(back, id); return nil }
+		f.Lock()
+		err := f.WriteBothLocked(asker.User("alice"), []*Task{{ID: "a", Title: "A", Owner: taskmodel.SharedOwner()}, {ID: "x", Title: "X now", Owner: taskmodel.SharedOwner()}}, nil, "Edit task")
+		f.Unlock()
+		if err != nil || !slices.Equal(back, c.want) {
+			t.Errorf("%s: %v, given back in %q, want %q", name, err, back, c.want)
 		}
 	}
 }

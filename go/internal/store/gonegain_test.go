@@ -183,6 +183,19 @@ func TestFinishMovedTaskGoneHoldsALaterMoveBack(t *testing.T) {
 	}
 }
 
+// Two moves out of one file, both stopped, their new copies there: neither
+// waits for the other for good. The first lands; the second, whose old file is
+// then no longer as it read it, is left.
+func TestFinishMovedTasksOfOneFileDontWaitForEachOther(t *testing.T) {
+	st, main, _, _ := routedStore(t)
+	goneGainTwo(t, st)
+	finishStart(t, st)
+	dir, f := sequenceIntentOf(t, st)
+	if filepath.Base(dir) != "0000000000000001" || f.Parts[1].State != partLeft || sequenceFile(main, goneGainOld) != "# rest\n" {
+		t.Errorf("intent %s, parts %+v, main's file %q; want the first landed, the second left", dir, f.Parts, sequenceFile(main, goneGainOld))
+	}
+}
+
 // A first part half in place that would write such a file is left too: a
 // task moved into the old file while the first move's copy was hidden there.
 func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {

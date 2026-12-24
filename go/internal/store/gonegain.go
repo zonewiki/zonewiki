@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,8 +20,8 @@ import (
 )
 
 // The reasons noted in the Why of a part in place that put moved tasks,
-// with the part after it that is left for one (loseCopy): the tasks it
-// put no longer hide their old copies (OpenPart.CopyLost).
+// with the part after it that is left for one (loseCopy): whether the tasks
+// it put hide their old copies is asked anew (OpenPart.CopyLost).
 const (
 	whyCopyGone   = "the tasks it put there are gone since, not by a change Zonewiki knows: look for them at the old place, or in either space's history"
 	whyCopyClosed = "its space is closed since: look for the tasks it put there at the old place, or in either space's history"
@@ -35,23 +36,34 @@ func (in *sequenceIntent) loseCopy(n int, why string) {
 	}
 }
 
-// CopyLost: whether p put moved tasks a start found gone (whyCopyGone):
-// their old copies are hidden only where the new space still holds them; or
-// in a space closed since (whyCopyClosed): not hidden (access.openTaskMoves).
+// CopyLost: whether p put moved tasks in a file a start found gone
+// (whyCopyGone), or in a space closed since (whyCopyClosed): their old copies
+// may be shown again (SettleCopies).
 func (p OpenPart) CopyLost() (gone, closed bool) {
 	return p.Placed() && p.Why == whyCopyGone, p.Placed() && p.Why == whyCopyClosed
 }
 
 // copiesLost: why part i of in, not in place, doesn't follow those before
 // it: a file one of them put is gone (goneGain) or, of moved tasks, its space
-// closed (intoClosed), each such part marked (loseCopy). Asked before
-// anything else of the part. The error: what can't be told, beside it.
+// closed (intoClosed), each such part marked (loseCopy), and which new copies
+// are there (SettleCopies), noted in the record at once where any of it is
+// new. Asked before anything else of the part. The error: what can't be told
+// or noted, beside it.
 func (st *Store) copiesLost(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (string, error) {
+	before := slices.Clone(in.f.Parts)
 	why, err := st.goneGain(ctx, pages, in, files, i)
 	if i == 0 || in.f.Kind != SequenceTasks { // the first's space firstBarred asks, a page's finishPart
 		return why, err
 	}
 	closed, cerr := st.intoClosed(in, files, i)
+	copies := in.f.Copies
+	if st.SettleCopies != nil {
+		copies = st.SettleCopies(openOf(in, files), err == nil)
+	}
+	if !slices.Equal(before, in.f.Parts) || !maps.Equal(copies, in.f.Copies) {
+		in.f.Copies = copies
+		cerr = errors.Join(cerr, writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f))
+	}
 	return cmp.Or(why, closed), errors.Join(err, cerr)
 }
 
@@ -62,10 +74,9 @@ func (st *Store) copiesLost(ctx context.Context, pages Pages, in *sequenceIntent
 func (st *Store) stillLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) error {
 	p, why := &in.f.Parts[i], ""
 	if in.f.Kind == SequenceTasks {
-		before := slices.Clone(in.f.Parts)
 		lost, err := st.copiesLost(ctx, pages, in, files, i)
-		p.Why, why = cmp.Or(p.Why, lost), lost
-		if !slices.Equal(before, in.f.Parts) {
+		if why = lost; p.Why == "" && lost != "" {
+			p.Why = lost
 			err = errors.Join(err, in.note(i, partLeft, "", nil, ""))
 		}
 		if err != nil {
@@ -196,11 +207,13 @@ func (f partFile) putsText(rel string) bool {
 }
 
 // overShown: why f, a part of in still to land, is left: it writes a file
-// where an earlier move's old copy is shown again (CopyLost). It was written down while that copy was hidden, so it lacks it, and landing it
-// would drop the only one. "" where it writes no such file, nothing asked
-// where it writes no task file at all. An error where the open sequences
-// can't be told, and where it waits for an earlier move (At; of the same
-// time none, or two would wait for each other) that is still to write there.
+// where an earlier move's old copy is shown again, or may be at a later start
+// (CopyLost). It was written down while that copy was hidden, so it lacks it,
+// and landing it would drop the only one. "" where it writes no such file,
+// nothing asked where it writes no task file at all. An error where the open
+// sequences can't be told, and where it waits for an earlier move (At; of the
+// same time none, or two would wait for each other) that is still to write
+// there.
 func (st *Store) overShown(in *sequenceIntent, f partFile) (string, error) {
 	if !slices.ContainsFunc(f.Writes, func(w partWrite) bool { return tasksyntax.IsTaskFile(w.Rel) }) {
 		return "", nil

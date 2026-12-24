@@ -24,19 +24,17 @@ import (
 // the rels of the files of its parts in place (Placed) and of those not
 // (Open: left or pending), of these those the start may still land
 // (Pending), each as its part names them, and the ids of the tasks it
-// moved and whose old copies it hides (Moved), as its intent recorded them: never as the files are
-// now, so a task closed, deleted or moved on from its new file doesn't
-// bring its old copy back; but none a later write put back (GiveBack).
-// Gone: those it moved whose new copies a start found gone, hidden only
-// while the new space holds them (hides). Into: by the id of each of Moved
-// and Gone, files of the part that put it, which tell its new space. Shown:
-// a start found new copies gone or in a closed space, so only an admin
-// closes the move (closeGivenBack).
+// moved and whose old copies it hides (Moved), as its intent recorded them
+// and the starts noted: never as the files are now, so a task closed, deleted
+// or moved on from its new file doesn't bring its old copy back; but none a
+// later write put back (GiveBack). Shown: those it moved whose old copies are
+// read again, as a start didn't find the new ones or found their space closed,
+// so only an admin closes the move (closeGivenBack). Unsettled: no start has
+// found the new copy of one of Moved yet.
 type OpenMove struct {
-	ID                                 string
-	Placed, Open, Pending, Moved, Gone []string
-	Into                               map[string][]string
-	Shown                              bool
+	ID                                  string
+	Placed, Open, Pending, Moved, Shown []string
+	Unsettled                           bool
 }
 
 // openMoves: OpenMoves' answer, kept while a write is in progress
@@ -217,32 +215,21 @@ func (s *Store) superseded(rel string) (map[string]bool, error) {
 		if out == nil {
 			out = map[string]bool{}
 		}
-		maps.Copy(out, s.hides(m))
+		for _, id := range m.Moved {
+			out[id] = true
+		}
 	}
 	return out, err
 }
 
-// hides: the ids of the tasks whose old copies m hides now: Moved, and of
-// Gone those the new space holds after all, or may (newCopyThere).
-func (s *Store) hides(m OpenMove) map[string]bool {
-	ids := map[string]bool{}
-	for _, id := range m.Moved {
-		ids[id] = true
-	}
-	for _, id := range m.Gone {
-		if there, told := s.newCopyThere(m, id); there || !told {
-			ids[id] = true
-		}
-	}
-	return ids
-}
-
-// newCopyThere: whether a task file, any, of the space m moved the task id
-// into holds it now; told false where it isn't found and not all of them
-// can be read or listed, or the space is no one's now: never "not there".
-func (s *Store) newCopyThere(m OpenMove, id string) (there, told bool) {
+// HoldsTask: whether a task file, any, of the space the task files among rels
+// are of holds the task id now; told false where it isn't found and not all of
+// them can be read or listed, or the space is no one's now: never "not there".
+// Asked by a start alone, of the space a stopped move went into, under Lock
+// (access.settleCopies).
+func (s *Store) HoldsTask(rels []string, id string) (there, told bool) {
 	var owners []Owner
-	for _, rel := range m.Into[id] {
+	for _, rel := range rels {
 		if o, ok := s.FileOwner(rel); ok {
 			owners = append(owners, o)
 		}
@@ -276,6 +263,8 @@ func (m OpenMove) supersedes(rel string) bool {
 // and the start may still take it away (Pending): the move back waits
 // for that start; once its loss is left, or its file no longer holds
 // the task (a write dropped it), the write takes the old copy's place.
+// So is a task whose old copy there is shown again (Shown) and which the write
+// takes out of another owner's file: a later start may find it there still.
 // Where the open moves can't be told, untold's refusal.
 func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 	moves, err := s.moving()
@@ -292,11 +281,10 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 			if !m.supersedes(rel) {
 				continue
 			}
-			hidden := s.hides(m)
 			for _, t := range f.tasks {
-				switch {
-				case !hidden[t.ID]:
-				case slices.Contains(m.Pending, rel) && s.idsIn([]string{rel})[t.ID]:
+				switch shown := slices.Contains(m.Shown, t.ID); {
+				case !shown && !slices.Contains(m.Moved, t.ID), shown && !s.takenFrom(files, f.owner, t.ID):
+				case !shown && slices.Contains(m.Pending, rel) && s.idsIn([]string{rel})[t.ID]:
 					return nil, ErrMoveUnfinished
 				default:
 					if back == nil {
@@ -308,6 +296,16 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 		}
 	}
 	return back, nil
+}
+
+// takenFrom: whether one of the write's files, of another owner than to, holds
+// the task id now and isn't to after it.
+func (s *Store) takenFrom(files []planned, to Owner, id string) bool {
+	is := func(t *Task) bool { return t.ID == id }
+	return slices.ContainsFunc(files, func(f planned) bool {
+		held, _, _ := s.peekFile(f.path)
+		return f.owner != to && slices.ContainsFunc(held, is) && !slices.ContainsFunc(f.tasks, is)
+	})
 }
 
 // ErrMoveUnfinished: givenBack's refusal, and Carry's (OldCopyAt): a
@@ -370,9 +368,9 @@ func (s *Store) OldCopyAt(rel string) (open, pending bool, err error) {
 // keeps beside its own: carriedUpload), and none of those files holds a
 // task it moved and still hides (Moved, without those given back:
 // stillHides, a file that can't be read keeping it open): its left
-// parts' files are the tasks' again, no admin's to take away. Never one
-// whose new copies a start found lost (Shown), nor one that moved a task its
-// new space isn't seen to hold (newCopyThere): an admin is told. Logged
+// parts' files are the tasks' again, no admin's to take away. Never one with
+// an old copy shown again (Shown): an admin is told; nor one no start has
+// found all new copies of (Unsettled): the next one does, or tells. Logged
 // where that fails: the move stays open, as it was, or is closed with
 // only its intent's folder left, which the next start removes.
 func (s *Store) closeGivenBack(l storage.Landing) {
@@ -393,16 +391,13 @@ func (s *Store) closeGivenBack(l storage.Landing) {
 		took[e.Rel] = true
 	}
 	for _, m := range moves {
-		if m.Shown || len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
+		if len(m.Shown) > 0 || m.Unsettled || len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
 			continue
 		}
 		if hides, err := s.stillHides(m); hides || err != nil {
 			if err != nil {
 				oplog.Logf("task files: the move %s, whose files a move back took over, stays open: %v", m.ID, err)
 			}
-			continue
-		}
-		if slices.ContainsFunc(m.Moved, func(id string) bool { there, _ := s.newCopyThere(m, id); return !there }) {
 			continue
 		}
 		if err := s.CloseMove(m.ID); err != nil { // the move open still, or closed but for its folder, as err says

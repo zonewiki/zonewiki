@@ -62,15 +62,17 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 // landings (store.SequenceTasks, OpenSequences) in the order they were
 // made, its id, the files of its parts in place and of the others, of
 // these those the start may still land (pending, not kept behind a gain
-// left), and the ids it moved whose old copies it hides (movedIDs), as its
-// intent recorded them: not from the files as they are now, which a later
-// write changes, but for those whose new copies a start found gone (Gone),
-// where the task store looks; none a later write put back
-// (store.OpenSequence.Back). Shown where a part lost its copies. An error
-// where the open sequences can't be listed or one's intent can't be read
-// (logged), in the words a write is refused with (pagefiles.SequenceUnread):
-// what it moved can't be told, so it fails closed (writes refused, each id
-// read once), whatever its kind.
+// left), and the ids it moved, by the one rule for which old copies an open
+// move hides, whatever the state of the part that was to take them away
+// (pending, or left for any reason): those of the tasks its parts in place
+// put (movedIDs), but those whose new copy a start didn't find, or found in a
+// closed space (store.OpenSequence.Copies). These are shown at the old place
+// again, to its readers, and the next write of the old file keeps them. All as
+// its record says, not as the files are now; none a later write put back
+// (store.OpenSequence.Back). An error where the open sequences can't be listed
+// or one's intent can't be read (logged), in the words a write is refused with
+// (pagefiles.SequenceUnread): what it moved can't be told, so it fails closed
+// (writes refused, each id read once), whatever its kind.
 func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	open, err := ac.OpenSequences()
 	if err != nil {
@@ -93,8 +95,6 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 			switch {
 			case p.Placed():
 				m.Placed = append(m.Placed, p.Rels...)
-				gone, closed := p.CopyLost()
-				m.Shown = m.Shown || gone || closed
 			case p.Pending():
 				m.Pending = append(m.Pending, p.Rels...)
 				fallthrough
@@ -102,9 +102,17 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 				m.Open = append(m.Open, p.Rels...)
 			}
 		}
-		back := func(id string) bool { return slices.Contains(o.Back, id) }
-		m.Moved, m.Gone, m.Into = movedIDs(o.Parts)
-		m.Moved, m.Gone = slices.DeleteFunc(m.Moved, back), slices.DeleteFunc(m.Gone, back)
+		put := movedIDs(o.Parts)
+		for _, id := range slices.Sorted(maps.Keys(put)) {
+			there, noted := o.Copies[id]
+			switch {
+			case slices.Contains(o.Back, id):
+			case noted && !there:
+				m.Shown = append(m.Shown, id)
+			default:
+				m.Moved, m.Unsettled = append(m.Moved, id), m.Unsettled || !noted
+			}
+		}
 		moves = append(moves, m)
 	}
 	if len(unreadable) > 0 {
@@ -113,24 +121,14 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	return moves, nil
 }
 
-// movedIDs: the ids of the tasks the parts of a sequence moved: those
-// the texts of its parts in place hold (the task files they put; a
-// registry or anything else is no task list), narrowed to those the
-// parts not in place name in their trailers (the tasks they changed)
-// where these name every one (no More-Tasks), so a task the files that
-// lose kept is never taken for moved; sorted.
-//
-// The one rule for which old copies an open move hides, whatever the state
-// of the part that was to take them away (pending, or left for any reason):
-// those of the tasks its parts in place put (moved); not of a part whose
-// space a start found closed (store.OpenPart.CopyLost); and of one whose
-// tasks it found gone (gone) only while the new space holds the
-// task, or can't be read (taskfiles' hides). The others are shown at the old
-// place again, to its readers, and the next write of the old file keeps
-// them. into: the files of the part that put each.
-func movedIDs(parts []store.OpenPart) (moved, gone []string, into map[string][]string) {
-	lost := map[string]bool{}
-	into = map[string][]string{}
+// movedIDs: the tasks the parts of a sequence moved, by id the part that put
+// each: those the texts of its parts in place hold (the task files they put; a
+// registry or anything else is no task list), narrowed to those the parts not
+// in place name in their trailers (the tasks they changed) where these name
+// every one (no More-Tasks), so a task the files that lose kept is never taken
+// for moved.
+func movedIDs(parts []store.OpenPart) map[string]store.OpenPart {
+	put := map[string]store.OpenPart{}
 	named, all := map[string]bool{}, true
 	for _, p := range parts {
 		if !p.Placed() {
@@ -141,27 +139,44 @@ func movedIDs(parts []store.OpenPart) (moved, gone []string, into map[string][]s
 			}
 			continue
 		}
-		lostGone, closed := p.CopyLost()
-		if closed {
-			continue
-		}
 		for _, text := range p.Texts {
 			tasks, _ := taskmodel.Parse([]byte(text))
 			for _, t := range tasks {
-				into[t.ID], lost[t.ID] = p.Rels, lostGone
+				put[t.ID] = p
 			}
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(into)) {
-		switch {
-		case all && !named[id]:
-		case lost[id]:
-			gone = append(gone, id)
-		default:
-			moved = append(moved, id)
+	maps.DeleteFunc(put, func(id string, _ store.OpenPart) bool { return all && !named[id] })
+	return put
+}
+
+// settleCopies: the store's SettleCopies: what the starts before noted of the
+// tasks o moved (store.OpenSequence.Copies), and what this one adds: true, for
+// good, where the new space holds the task; where none of its files does, false
+// of a part marked gone, true of another (it was taken out on purpose), if that
+// is told. Of a space closed since, false, but for a task found before and no
+// longer there (deleted, or moved on). Where it can't be told (taskfiles'
+// HoldsTask) what was noted stays.
+func (ac *Access) settleCopies(o store.OpenSequence, told bool) map[string]bool {
+	copies := map[string]bool{}
+	maps.Copy(copies, o.Copies)
+	for id, p := range movedIDs(o.Parts) {
+		gone, closed := p.CopyLost()
+		if copies[id] && !closed {
+			continue
+		}
+		switch there, known := ac.TaskFiles.HoldsTask(p.Rels, id); {
+		case closed:
+			if there || known && !copies[id] {
+				copies[id] = false
+			}
+		case there:
+			copies[id] = true
+		case known && (gone || told):
+			copies[id] = !gone
 		}
 	}
-	return moved, gone, into
+	return copies
 }
 
 // giveTaskBack: the task store's GiveBack: the tasks ids noted as put

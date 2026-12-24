@@ -77,6 +77,10 @@ type intentFile struct {
 	// left or its file no longer held them (GiveBack): no longer what
 	// the sequence moved (access.openTaskMoves).
 	Back []string `json:"back,omitempty"`
+	// Copies: by the id of a task moved, whether a start found its new copy
+	// (copiesLost, SettleCopies): true, its old copy is hidden for good; false,
+	// it is shown until a later start finds the new one; none noted, hidden.
+	Copies map[string]bool `json:"copies,omitempty"`
 }
 
 // intentPart: a part's line in intent.json: its store, the store's head

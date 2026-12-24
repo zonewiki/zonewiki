@@ -149,6 +149,12 @@ type Store struct {
 	// stopping it there; set before the test writes. nil, as in Zonewiki
 	// itself: no stop.
 	Steps func(step Step, l Landing) error
+	// SettleCopies: which tasks the open move o has a new copy of, as its
+	// record is to note it (OpenSequence.Copies), asked at a start alone
+	// (copiesLost); told: whether each part not marked lost (CopyLost) is
+	// known to hold what it put but for what was taken out on purpose. Set by
+	// access, which reads tasks; nil: nothing is noted.
+	SettleCopies func(o OpenSequence, told bool) map[string]bool
 	// Routed: a test's look at every rel told its store (layoutOf: each
 	// read, stat, path or file of a page or file by its name), before the
 	// store is asked; set before the test reads. nil, as in Zonewiki
