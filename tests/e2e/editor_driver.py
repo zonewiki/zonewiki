@@ -447,10 +447,12 @@ def task_comment(scope) -> MarkdownField:
     return MarkdownField(scope.locator("#task-edit-comment"))
 
 
-def composed_key(locator, key: str):
+def composed_key(locator, key: str) -> bool:
     """The key as Safari sends the one that ends an input method's
-    composition: after it, told by its keyCode alone."""
-    locator.dispatch_event("keydown", {"key": key, "keyCode": 229, "bubbles": True, "cancelable": True})
+    composition: after it, told by its keyCode alone. Whether the page left
+    it to the browser."""
+    return locator.evaluate("(el, key) => el.dispatchEvent(new KeyboardEvent('keydown', "
+                            "{ key, keyCode: 229, bubbles: true, cancelable: true, composed: true }))", key)
 
 
 # The ⋯ menu's switch item, by the editor it switches to.

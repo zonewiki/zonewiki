@@ -23,6 +23,14 @@ export function whileUsed(fn, ms) {
 // it, told by the keyCode alone.
 /** @param {KeyboardEvent} e */
 export const composing = e => e.isComposing || e.keyCode === 229;
+// Such a key in a field does nothing of the page's: no list, menu or dialog
+// around it gets the key (this module is loaded before any that listens, so
+// this runs first). Only the keys a composition is steered with: Android says
+// 229 for every key, Backspace too. The visual editor's text, no field, sees to
+// its own.
+window.addEventListener('keydown', e => {
+  if (composing(e) && /^(Enter|Escape|Tab|Arrow\w+)$/.test(e.key) && e.target.matches?.('input, textarea')) e.stopImmediatePropagation();
+}, true);
 
 export function closeOnBackdropClick(dialog) {
   // A press that began in it and ends on the backdrop is a click on the dialog

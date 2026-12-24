@@ -19,6 +19,7 @@
 
 import { putHtml } from '../html.js';
 import { ICONS } from '../icons.js';
+import { composing } from '../util.js';
 
 // Where a block style can't keep what the blocks hold, it is refused (its
 // item disabled): a table cell is one line of markdown, so it takes no
@@ -333,7 +334,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
 export function escapeThenTab(host) {
   let escaped = false;
   host.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { escaped = true; return; }
+    if (e.key === 'Escape') { escaped = !composing(e); return; }
     if (e.key === 'Tab' && escaped) e.stopPropagation();   // the browser's own Tab, not the editor's
     if (e.key !== 'Shift') escaped = false;
   }, true);

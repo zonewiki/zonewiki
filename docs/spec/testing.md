@@ -609,7 +609,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `test_tasks.py` | tasks.md | The task app: views, boards, selection, drag, lists' dialogs and pills, long lists |
 | `test_touch.py` | tasks.md, editor.md | The task app and the editor on a touch phone |
 | `test_undo_mine.py` | editor.md | The page editor's markdown field undoes only the user's own input: their change landed above, below or in my line stays through Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y, the menu's beforeinput and the browser's own undo, until nothing of mine is left and in the next save; the caret where the step was; a step ends at a caret move or a 1 s pause; a paste, Tab, a bar command, a completion, an IME's composition and a text put in unmarked are a step each; a load leaves nothing to undo |
-| `test_usability.py` | tasks.md, editor.md | Filter field, phone toolbars, card swipes, a checkbox's undo |
+| `test_usability.py` | tasks.md, editor.md | Filter field, phone toolbars, card swipes, a checkbox's undo, an input method's keys |
 
 ## Shared case files
 

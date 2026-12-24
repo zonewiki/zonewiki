@@ -8,7 +8,9 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, filter_field, make_list, quick_touch, still, today_tabs, wait_until
-from editor_driver import page_editor
+from editor_driver import composed_key, page_editor
+from test_visual_editor import visual_editor_default, visual_editor_open
+from tests import layout, settings
 
 
 def card(page, title):
@@ -719,3 +721,113 @@ def test_swipe_starting_on_a_date(new_page, wiki):
     swipe(phone, chip, 150)
     wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
     expect(phone.locator(".tasks-datepicker")).to_have_count(0)
+
+
+# ── An input method's keys ───────────────────────────────────────────────────
+
+def composed_then_real(page, field, typed, key, offers=None):
+    """typed, then key as the one that ends a composition, which leaves the
+    field as it is (and the list it offers open), then the real key."""
+    expect(field).to_be_focused()
+    field.press_sequentially(typed)
+    if offers:
+        expect(offers.first).to_be_visible()
+    value, url = field.input_value(), page.url
+    assert composed_key(field, key), (key, value)
+    expect(field).to_be_focused()
+    expect(field).to_have_value(value)
+    if offers:
+        expect(offers.first).to_be_visible()
+    assert page.url == url
+    page.keyboard.press(key)
+
+
+def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatch):
+    """The Enter or Escape that ends an input method's composition is not the
+    list's, the menu's or the dialog's the field is in; the next one is."""
+    names = ["alice"] + [f"user{i:02d}" for i in range(14)]          # Assign… has a find field
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    for i in range(11):                                              # and so has All your spaces
+        (wiki.root / layout.member_list(f"s{i:02d}")).write_text("members = alice:writes\n")
+    monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in names})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    wiki.write("main/recipes", "# Recipes\n\n> [!NOTE]\n> Sauce.\n\n- salt\n- oil\n")
+    make_list(page, "team")
+    for title, tags in (("Cook", "work"), ("Dig", ""), ("Mow", "")):
+        assert page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "team"}).ok
+    page.goto("/tasks?list=team&view=open&group=none")
+    offered = page.locator(".tag-ac-item")
+
+    field = filter_field(page)
+    composed_then_real(page, field, "", "Escape")
+    expect(field).not_to_be_focused()
+
+    # The bulk tag dialog, by the list's Enter and by its own.
+    for title, typed, offers, tag in (("Dig", "wo", offered, "work"), ("Mow", "zzz", None, "zzz")):
+        card(page, title).locator(".task-title").click()
+        page.keyboard.press("t")
+        composed_then_real(page, page.locator("#bulk-tag-input"), typed, "Enter", offers)
+        expect(page.locator("#bulk-tag-input")).to_have_count(0)
+        wait_until(page, lambda title=title, tag=tag: task(page, title)["tags"] == [tag])
+
+    card(page, "Dig").locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name="Assign…").click()
+    find = page.locator("#bulk-assign-find")
+    composed_then_real(page, find, "r03", "ArrowDown")
+    expect(find).not_to_be_focused()
+    find.focus()
+    composed_then_real(page, find, "", "Enter")
+    wait_until(page, lambda: task(page, "Dig").get("assignee") == "user03")
+
+    # A task's title and Tags.
+    page.locator("#task-add-btn").click()
+    title, tags = page.locator("#task-edit-title"), page.locator("#task-edit-tags")
+    composed_then_real(page, title, "Call #wo", "Enter", offered)
+    expect(title).to_have_value("Call #work ")
+    tags.click()
+    composed_then_real(page, tags, "wo", "Escape", offered)
+    expect(offered).to_have_count(0)
+    tags.fill("")
+    composed_then_real(page, tags, "wo", "Enter", offered)
+    expect(tag_chips(page)).to_have_text(["#work"])
+    expect(tags).to_have_value("")
+
+    # The spaces' menu, the search dialog, a field of names.
+    page.goto("/groups")
+    pill, menu = page.locator('.module-switch .module-link[data-module="spaces"]'), page.locator(".spaces-menu")
+    find = menu.get_by_role("searchbox", name="Find a space")
+    pill.click()
+    composed_then_real(page, find, "s0", "Escape")
+    expect(menu).to_be_hidden()
+    page.locator(".settings-new > summary").click()
+    people = page.get_by_role("combobox", name="Who else is in it")
+    people.click()
+    composed_then_real(page, people, "user03", "Enter", page.locator("#new .pick-option"))
+    expect(page.locator("#new .pick-pill")).to_have_attribute("data-name", "user03")
+    composed_key(people, "Backspace")                                # Android's keyboards say 229 for every key
+    expect(page.locator("#new .pick-pill")).to_have_count(0)
+    pill.click()
+    composed_then_real(page, find, "s0", "Enter")
+    page.wait_for_url(f"**/page/{layout.space('s00', 'index')}")
+    page.keyboard.press("Control+p")
+    composed_then_real(page, page.locator("#modal-filter"), "recipes", "Enter",
+                       page.locator("#modal-page-list .page-list-item[data-slug='main/recipes']"))
+    page.wait_for_url("**/page/main/recipes*")
+
+    # The source of a block in the visual editor.
+    visual_editor_default(page)
+    visual_editor_open(page, "main/recipes")
+    page.locator(".zv-box-callout > .zv-box-edit").click()
+    source = page.locator(".zv-box-callout .zv-box-raw")
+    composed_then_real(page, source, "More. ", "Escape")
+    expect(source).to_have_count(0)
+    # And its text: Esc, then Tab leaves it.
+    text = page.get_by_role("textbox", name="Page text")
+    text.get_by_text("oil").click()
+    composed_key(text, "Escape")
+    page.keyboard.press("Tab")
+    expect(text).to_be_focused()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Tab")
+    expect(text).not_to_be_focused()
