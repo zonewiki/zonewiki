@@ -5,7 +5,6 @@
 #
 #   scripts/guardnames.sh [FOLDER]               (go/ without one)
 #   scripts/guardnames.sh --packages [FOLDER]    their packages instead (. ./internal/x), one a line
-#   scripts/guardnames.sh --below [FOLDER]       those packages without the root
 #
 # The names are read from the *_guard_test.go files, each matched whole:
 # ^(TestA|TestB)$. It fails without printing anything when it finds none
@@ -15,7 +14,7 @@
 # every package, and would drop that test too.
 set -e
 asked=
-case "$1" in --packages|--below) asked=$1; shift ;; esac
+if [ "$1" = --packages ]; then asked=$1; shift; fi
 cd "${1:-$(dirname "$0")/../go}"
 
 # Each reader's exit code counts, so none stands inside a pipe. The lists
@@ -43,12 +42,4 @@ if [ -z "$asked" ]; then
   printf '^(%s)$\n' "$names"
   exit
 fi
-packages=$(dirname $guards | sort -u)
-if [ "$asked" = --below ]; then
-  packages=$(printf '%s\n' "$packages" | sed '/^\.$/d')
-  if [ -z "$packages" ]; then
-    echo "scripts/guardnames.sh: no *_guard_test.go file below $(pwd): the packages' guards can't be found." >&2
-    exit 1
-  fi
-fi
-printf '%s\n' "$packages"
+dirname $guards | sort -u

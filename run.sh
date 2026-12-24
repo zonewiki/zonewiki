@@ -603,8 +603,8 @@ case "${1:-up}" in
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
     # go test's, for a flaky or order-bound test) [-noguards]: without packages or
     # files, what differs from main (committed or not) picks them, the root
-    # package where a file of its own does (a guard alone: the guards). Any change to go/, docs/ or
-    # public/, and any Go package tested, brings the guards, the root's and
+    # package where a file of its own does (a guard alone: the guards). Any file changed, whatever it is
+    # (the guards read more than Go), and any Go package tested, brings the guards, the root's and
     # those of every package with a *_guard_test.go, by their names
     # (scripts/guardnames.sh finds both), not narrowed by -run: a guard a
     # change breaks shows while building. The root's other tests (export, format,
@@ -656,7 +656,7 @@ case "${1:-up}" in
       [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
       ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
     fi
-    guards=
+    guards= changed= untracked=
     if [[ -z $named ]]; then
       # A failed git is an error, never "nothing changed".
       base=$(git merge-base HEAD main) || { echo "./run.sh quick: no merge base with main; name what to check." >&2; exit 1; }
@@ -669,7 +669,7 @@ case "${1:-up}" in
         # (one of a package below brings its package whole, as any file);
         # with -noguards, what -run names of the root (the guard being tried).
         if [[ $f == go/*_guard_test.go && $f != go/*/* ]]; then
-          if [[ -n $noguards ]]; then pkgs+=(.); else guards=--packages; fi
+          [[ -z $noguards ]] || pkgs+=(.)
           continue
         fi
         case "$f" in
@@ -685,7 +685,6 @@ case "${1:-up}" in
             # The SQLite store has no files without its tag: go list fails.
             [[ $f == *_test.go || $p == ./internal/sqlitestore || " $codechanged " == *" $p "* ]] || codechanged+=" $p" ;;
           zonefiles.go) pkgs+=(.) ;;
-          docs/*|public/*|scripts/guardnames.sh) guards=--packages ;;
         esac
         case "$f" in
           tests/e2e/*|tests/test_tasks_core.py) ;;
@@ -728,17 +727,10 @@ case "${1:-up}" in
     list=$(printf '%s\n' "${pyargs[@]}" | sort -u) pyargs=()
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
     [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
-    # The guards run apart whenever a Go package is tested: every package's
-    # (guards is what scripts/guardnames.sh is asked for), but the root's
-    # where the run has the root package whole (.), and none where it has
-    # all of them whole (./...), both without -run. Those of another package
-    # tested whole run in both: go test may answer for it from its cache,
-    # which doesn't see a change outside go/ (public/).
-    if [[ ${#pkgs[@]} -gt 0 || -n $tagged ]]; then guards=--packages; fi
-    if [[ -z $gorun ]]; then
-      if printf '%s\n' "${pkgs[@]}" | grep -qxF ./...; then guards=
-      elif printf '%s\n' "${pkgs[@]}" | grep -qxF .; then guards=--below; fi
-    fi
+    # Every package's guards run apart whenever a Go package is tested or a
+    # file changed, also beside their package tested whole (., ./...): go
+    # test may answer for it from its cache, which sees no change outside go/.
+    if [[ ${#pkgs[@]} -gt 0 || -n $tagged$changed$untracked ]]; then guards=1; fi
     [[ -z $noguards ]] || guards=
     if [[ ${#pkgs[@]} -eq 0 && -z $tagged && -z $guards && ${#pyargs[@]} -eq 0 ]]; then
       say "Nothing to check: no Go package or test file named, and none changed against main."
@@ -800,7 +792,7 @@ case "${1:-up}" in
          # or none.
          # -count=1: the guards read files outside the module go/ (AGENTS.md,
          # docs/), whose changes the test cache does not see.
-         (names=$(scripts/guardnames.sh) && guarded=$(scripts/guardnames.sh "$QUICK_GUARDS") && cd go &&
+         (names=$(scripts/guardnames.sh) && guarded=$(scripts/guardnames.sh --packages) && cd go &&
            echo "==> go test" $guarded "(the guards alone)" >&2 &&
            set -- && for p in $guarded; do set -- "$@" "$p"/*_guard_test.go; done &&
            f=$(gofmt -l "$@") && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&

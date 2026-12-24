@@ -562,12 +562,19 @@ def test_the_guards_names_are_told_from_every_other_test():
     for f in (REPO / "go").glob("*_test.go"):
         assert f.name.endswith("_guard_test.go") or not re.search(r'"go/|\.go"|packagePaths\(|read\w*(Source|GoFile)\(', f.read_text()), f.name
     # So is one below that reads another package's source, its templates or
-    # public/, told by the path or by the binary's copy. Not files_test.go:
-    # it holds the binary to public/, what a release is built from.
-    reads = re.compile(r'"(\.\./)+[\w/]*[\w*]+\.go"|"(\.\./)+(web/templates|public)\b|fs\.\w+\(BuiltInPublic')
-    below = [f for f in (REPO / "go" / "internal").rglob("*_test.go") if reads.search(f.read_text())]
-    assert len([f for f in below if f.name.endswith("_guard_test.go")]) >= 4, below
-    assert [f.name for f in below if not f.name.endswith("_guard_test.go")] == ["files_test.go"], below
+    # public/. Told by a path written out to a .go file, web/templates or
+    # public/, by a package's folder ("../wiki", "..", "wiki") or by the
+    # binary's copy of public/; a path made another way isn't seen. Not
+    # shared's files_test.go: it holds the binary to public/, what a release
+    # is built from.
+    internal = REPO / "go" / "internal"
+    packages = "|".join(sorted(d.name for d in internal.iterdir() if d.is_dir()))
+    reads = re.compile(r'"(\.\./)+[\w/]*[\w*]+\.go"|"(\.\./)+(web/templates|public)\b|fs\.\w+\(BuiltInPublic'
+                       rf'|"\.\.(/|", ")({packages})"')
+    assert all(reads.search(s) for s in ('ReadDir("../wiki")', 'Join("..", "wiki", "wiki.go")', 'Glob("../wiki/*.go")'))
+    below = [str(f.relative_to(internal)) for f in internal.rglob("*_test.go") if reads.search(f.read_text())]
+    assert "commitwords/commitwords_guard_test.go" in below
+    assert [f for f in below if not f.endswith("_guard_test.go")] == ["shared/files_test.go"], below
     store = "".join(p.read_text() for p in (REPO / "go" / "internal" / "store").glob("formatguard*_test.go"))
     product = re.findall(r"^func (Test\w+)\(", store, re.M)
     assert product and not set(product) & set(names)
@@ -587,17 +594,13 @@ def test_the_guards_packages_are_found_from_their_files(tmp_path):
     (tmp_path / "a_guard_test.go").write_text("func TestA(t *testing.T) {\n")
     (tmp_path / "x").mkdir()
     (tmp_path / "x" / "x_test.go").write_text("func TestX(t *testing.T) {\n")
-    # None below the root is no answer to "which are they".
     assert _guardnames("--packages", tmp_path).stdout == ".\n"
-    r = _guardnames("--below", tmp_path)
-    assert r.returncode == 1 and r.stdout == "" and "no *_guard_test.go file below" in r.stderr, r
     for name in ("a", "b"):
         (tmp_path / "x" / f"{name}_guard_test.go").write_text(f"func TestX{name}(t *testing.T) {{\n")
     assert _guardnames("--packages", tmp_path).stdout == ".\n./x\n"
-    assert _guardnames("--below", tmp_path).stdout == "./x\n"
 
 
-@pytest.mark.parametrize("asked", [(), ("--packages",), ("--below",)])
+@pytest.mark.parametrize("asked", [(), ("--packages",)])
 @pytest.mark.parametrize("fails", ["find", "sed", "grep"])
 def test_guards_that_cant_all_be_read_are_no_answer(tmp_path, asked, fails):
     # What was found beside a folder or file that can't be read isn't all:
@@ -791,33 +794,34 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
     assert "-e QUICK_PKGS=./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN= " in run and "-e QUICK_PYTEST=1 " in run
-    # The root's guards by name, not the package whole: no file of it changed.
-    assert "-e QUICK_GUARDS=--packages " in run
+    # Every package's guards by name, not the root whole: no file of it changed.
+    assert "-e QUICK_GUARDS=1 " in run
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
 
 
-@pytest.mark.parametrize("changed,packages,guards", [
-    # With the root whole, the guards of the packages below it alone.
-    ("go/main.go", ".", "--below"), ("go/testdata/a.txt", ".", "--below"), ("zonefiles.go", ".", "--below"),
-    ("go/internal/wiki/wiki.go", "./internal/wiki", "--packages"), ("docs/spec/a.md", "", "--packages"),
-    ("public/a.css", "", "--packages"),
-    ("scripts/guardnames.sh", "", "--packages"),  # it says which tests are guards
+@pytest.mark.parametrize("changed,packages", [
+    ("go/main.go", "."), ("go/testdata/a.txt", "."), ("zonefiles.go", "."),
+    ("go/internal/wiki/wiki.go", "./internal/wiki"),
     # A guard alone brings the guards; one of a package below, its package.
-    ("go/a_guard_test.go", "", "--packages"), ("go/main_test.go", ".", "--below"),
-    ("go/internal/wiki/a_guard_test.go", "./internal/wiki", "--packages")])
-def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, changed, packages, guards):
+    ("go/a_guard_test.go", ""), ("go/main_test.go", "."), ("go/internal/wiki/a_guard_test.go", "./internal/wiki"),
+    # Any other file brings the guards: they read more than go/, docs/ and
+    # public/, and no list says what.
+    ("docs/spec/a.md", ""), ("public/a.css", ""), ("AGENTS.md", ""), ("run.sh", ""), ("Containerfile", ""),
+    ("compose.yaml", ""), (".github/workflows/ci.yml", ""), ("tests/e2e/test_a.py", ""), ("a file", "")])
+def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, changed, packages):
     repo, env, log = sandbox
     _git(repo, "branch", "-M", "main")
     (repo / changed).parent.mkdir(parents=True, exist_ok=True)
     if changed.endswith(".go"):
         (repo / changed).write_text("package x\n")
+    script = (repo / "run.sh").read_text()
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "main")
-    (repo / changed).write_text("package x // changed\n")
+    (repo / changed).write_text(script + "# changed\n" if changed == "run.sh" else "package x // changed\n")
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert f"-e QUICK_PKGS={packages} -e " in run and f"-e QUICK_GUARDS={guards} -e " in run
+    assert f"-e QUICK_PKGS={packages} -e " in run and "-e QUICK_GUARDS=1 -e " in run
 
 
 def test_quick_runs_the_guards_for_a_new_and_a_renamed_one(sandbox):
@@ -834,14 +838,14 @@ def test_quick_runs_the_guards_for_a_new_and_a_renamed_one(sandbox):
         r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, r.stderr
         run = _quick_run(log)
-        assert "-e QUICK_PKGS= -e " in run and "-e QUICK_GUARDS=--packages -e " in run
-    # With a file of the root's own, the whole package, guards and all.
+        assert "-e QUICK_PKGS= -e " in run and "-e QUICK_GUARDS=1 -e " in run
+    # With a file of the root's own, the whole package, and the guards still.
     (repo / "go/main.go").write_text("package x\n")
     log.write_text("")
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=. -e " in run and "-e QUICK_GUARDS=--below -e " in run
+    assert "-e QUICK_PKGS=. -e " in run and "-e QUICK_GUARDS=1 -e " in run
 
 
 def test_quick_fails_where_the_guards_cant_be_named(sandbox, tmp_path):
@@ -849,27 +853,22 @@ def test_quick_fails_where_the_guards_cant_be_named(sandbox, tmp_path):
     repo, env, log = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
     (repo / "go" / "internal" / "below" / "b_guard_test.go").unlink()
-    # The root whole has its own guards; that none is found below it is red.
-    # Then none at all.
-    for package in ("go", "go/internal/wiki"):
-        stub_log.unlink(missing_ok=True)
-        r = subprocess.run(["./run.sh", "quick", package], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
-        assert r.returncode == 1 and "==> failed:\n  go test (the guards)\n" in r.stderr, r.stderr
-        assert not [c for c in stub_log.read_text().splitlines() if c.startswith("go test -count=1")]
-        (repo / "go" / "a_guard_test.go").unlink(missing_ok=True)
+    (repo / "go" / "a_guard_test.go").unlink()
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "==> failed:\n  go test (the guards)\n" in r.stderr, r.stderr
+    assert not [c for c in stub_log.read_text().splitlines() if c.startswith("go test -count=1")]
 
 
-@pytest.mark.parametrize("args, guards", [
-    (["go"], "go test -count=1 -run ^(TestHeld|TestHeldBelow)$ ./internal/below"),
-    (["go", "-run", "Move"], GUARDS_RUN), (["go/internal/below"], GUARDS_RUN), (["go/..."], None)])
-def test_quick_runs_every_packages_guards_in_one_run(sandbox, tmp_path, args, guards):
-    # The root's not twice where it is tested whole, nor any with ./....
+@pytest.mark.parametrize("args", [["go"], ["go/..."], ["go", "-run", "Move"], ["go/internal/below"]])
+def test_quick_runs_every_packages_guards_in_one_run(sandbox, tmp_path, args):
+    # Beside a package tested whole too, the root and ./... as any other: go
+    # test may answer for it from its cache, which sees no change outside go/.
     repo, env, log = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
     r = subprocess.run(["./run.sh", "quick", *args], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     calls = stub_log.read_text().splitlines()
-    assert [c for c in calls if c.startswith("go test -count=1")] == ([guards] if guards else []), calls
+    assert [c for c in calls if c.startswith("go test -count=1")] == [GUARDS_RUN], calls
 
 
 @pytest.mark.parametrize("unformatted", ["./a_guard_test.go", "./internal/below/b_guard_test.go"])
@@ -892,7 +891,7 @@ def test_quick_checks_the_sqlite_store_apart_with_its_tag(sandbox):
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=./internal/wiki -e QUICK_TAGGED=./internal/sqlitestore " in run and "-e QUICK_GUARDS=--packages " in run
+    assert "-e QUICK_PKGS=./internal/wiki -e QUICK_TAGGED=./internal/sqlitestore " in run and "-e QUICK_GUARDS=1 " in run
     assert "go test -tags sqlitestore" in run and "go vet -tags sqlitestore $QUICK_TAGGED" in run
 
 
