@@ -111,7 +111,8 @@ A broken task file stops changes to its tasks until it is fixed, so no task is l
 
 The wiki folder is the whole wiki; nothing of it is kept anywhere else.
 Back up the whole folder, including each space's `.git/` and `.zone/`.
-If the machine crashes or loses power, the last seconds of changes can be lost, commits too: like git, Zonewiki doesn't wait for the disk on every write.
+A save is on disk, its commit too, before Zonewiki says it is saved, so a crash or a power cut takes only what wasn't confirmed yet.
+Only with the setting `ZONE_SYNC=off` can it take the last seconds of saves as well, and damage the repository.
 
 | How | What you get |
 |-----|--------------|
