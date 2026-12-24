@@ -335,27 +335,40 @@ func (st *Store) finishTemps() error {
 // finishTemp: the first write whose temp folder is tmp finished where its
 // line is on list, the first commit included, and its repository not yet
 // renamed out (finishListed), then tmp removed. One that can't be read,
-// finished or removed is left and logged; main/'s alone stops the start,
-// which would else call main/ lost.
+// finished or removed is left and logged; only main/'s stops the start,
+// which would else call main/ lost: one that says so, or one that can't be
+// read while main/ isn't there (on the git store, which has a main/).
 func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	m, whole, err := readStoreTemp(tmp)
-	did := "never put in place"
-	if err == nil && m.Key != "" && list[m.Key] == m {
-		did = "in place already"
-		if whole {
-			did, err = st.finishListed(m, tmp)
+	if err != nil && m.Key == "" && openStore == nil {
+		if _, merr := os.Lstat(keyDir(st.Cfg.Data, mainStore)); errors.Is(merr, fs.ErrNotExist) {
+			return fmt.Errorf("%s can't be read (%v), and main/ isn't there: this may be the main space's folder, which a stop "+
+				"cut off as it was made. Make it readable and start again", tmp, err)
 		}
+	}
+	did, of := "", "a store"
+	if m.Key != "" {
+		of = fmt.Sprintf("the store %q", m.Key)
+	}
+	switch {
+	case err != nil:
+	case m.Key == "" || list[m.Key] != m:
+		did = st.unlistedTemp(list, tmp, whole)
+	case whole:
+		did, err = st.finishListed(m, tmp)
+	default:
+		did = "its folder is in place already"
 	}
 	if err == nil {
 		err = dropStoreTemp(tmp)
 	}
 	switch {
 	case err == nil:
-		oplog.Logf("took away %s, of a store (%q) a stop cut off on its first write: %s", tmp, m.Key, did)
+		oplog.Logf("took away %s, left by a stop as %s was made: %s", tmp, of, did)
 	case m.Key == string(mainStore):
 		return fmt.Errorf("%s, of the main space's folder a stop cut off as it was made, can't be finished (%v): mend that and start again", tmp, err)
 	default:
-		oplog.Logf("left %s, of a store (%q) a stop cut off on its first write: %v", tmp, m.Key, err)
+		oplog.Logf("left %s, of %s a stop cut off as it was made: %v. Mend that and start again", tmp, of, err)
 	}
 	return nil
 }
@@ -372,7 +385,7 @@ func readStoreTemp(tmp string) (m RepoMade, whole bool, err error) {
 	key, _, _ := strings.Cut(string(b), "\t")
 	list, _ := parseReposList(b)
 	if m = list[key]; m.line() != string(b) {
-		return RepoMade{}, false, nil
+		m = RepoMade{}
 	}
 	if _, err = os.Lstat(filepath.Join(tmp, storeTempRepo)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return m, false, err
@@ -380,36 +393,73 @@ func readStoreTemp(tmp string) (m RepoMade, whole bool, err error) {
 	return m, err == nil, nil
 }
 
+// unlistedTemp: for the log, what the temp folder tmp, its line not on the
+// list, was. Zonewiki 0.9.0 renamed a store's folder into place before it
+// listed it, and wrote the bare key beside it: where the repository is out
+// (not whole) and one lies at that key's place, off the list, the admin is
+// told what to do with it, as the scan calls it a foreign one; one on the
+// list may hold pages, and nothing is said of it.
+func (st *Store) unlistedTemp(list map[string]RepoMade, tmp string, whole bool) string {
+	b, _ := os.ReadFile(filepath.Join(tmp, storeTempLine))
+	if key := string(b); !whole && repoKeyOK(key) && list[key] == (RepoMade{}) {
+		dir := keyDir(st.Cfg.Data, storage.StoreKey(key))
+		if there, err := history.HasGitDir(dir); there && err == nil {
+			return fmt.Sprintf("an older Zonewiki put %s in place, but was stopped before it put %q on %s/%s. "+
+				"If nothing was added to that folder it holds no pages: move it away, and Zonewiki makes it anew",
+				dir, key, people.StateDirName, ReposListName)
+		}
+	}
+	return fmt.Sprintf("it holds no line of %s/%s, so nothing was put in place", people.StateDirName, ReposListName)
+}
+
 // finishListed: the store m, on the list and its repository still in the
 // temp folder tmp, put in place (moveListed) where nothing is there; what
 // it did, for the log. An entry that came to the place since is never
-// opened by m's line, which goes, unless it is m's own repository
-// (backErr: a copy of the wiki taken between the two). Made without git,
+// served by m's line, which goes, unless it is m's own repository
+// (notOwn: a copy of the wiki taken between the two). Made without git,
 // m has no first commit to tell it from an older space of the key whose
 // disk is away: neither put in place nor taken off the list, but main/
 // put in place, without which the wiki doesn't start. An error where tmp
-// is needed still.
+// is needed still: a link or a file on the way to the place (storeWay,
+// asked before git looks there), or a line that can't be taken off.
 func (st *Store) finishListed(m RepoMade, tmp string) (did string, err error) {
-	dir := keyDir(st.Cfg.Data, storage.StoreKey(m.Key))
+	if err := st.storeWay(storage.StoreKey(m.Key)); err != nil {
+		return "", err
+	}
+	dir, list := keyDir(st.Cfg.Data, storage.StoreKey(m.Key)), people.StateDirName+"/"+ReposListName
 	_, err = os.Lstat(dir)
 	switch gone := errors.Is(err, fs.ErrNotExist); {
 	case err != nil && !gone:
 		return "", err
-	case m.Sha == "" && (!gone || m.Key != string(mainStore)):
-		return "made without git, so its line on the list is left as it is", nil
+	case m.Sha == "" && !gone:
+		return fmt.Sprintf("made without git; %s is there, and its line stays on %s", dir, list), nil
+	case m.Sha == "" && m.Key != string(mainStore):
+		return fmt.Sprintf("made without git, so its line stays on %s and the space closed. If it never had pages, "+
+			"take that line out: its next write makes it", list), nil
 	case gone:
-		settled, err := st.moveListed(m, tmp, Landing{})
-		switch {
-		case !settled:
-			return "", err
-		case err != nil:
-			return fmt.Sprintf("it couldn't be put in place whole (%v)", err), nil
-		}
-		return "put in place at " + dir, nil
-	case st.repoOf(storage.StoreKey(m.Key)).backErr() == nil:
-		return "its repository is in place already", nil
+		return st.finishMove(m, tmp, dir)
 	}
-	return dir + " came since, so its line is off the list", unlistRepo(st.Cfg.Data, m)
+	why := st.repoOf(storage.StoreKey(m.Key)).notOwn(m.Sha)
+	if why == "" {
+		return "its own repository is in place already", nil
+	}
+	return fmt.Sprintf("%s is there already and %s, so it couldn't be judged the space's own. Its line is off %s; if the "+
+			"folder is the wiki's own space, put the line back, a tab between its parts: %s %s %s", dir, why, list, m.Key, m.How, m.Sha),
+		unlistRepo(st.Cfg.Data, m)
+}
+
+// finishMove: finishListed's moveListed of m to its place dir, free now.
+func (st *Store) finishMove(m RepoMade, tmp, dir string) (did string, err error) {
+	placed, settled, err := st.moveListed(m, tmp, Landing{})
+	switch {
+	case !settled:
+		return "", err
+	case err == nil:
+		return "put in place at " + dir, nil
+	case placed:
+		return fmt.Sprintf("put in place at %s, but the sync to disk failed (%v): check the disk", dir, err), nil
+	}
+	return fmt.Sprintf("it couldn't be put in place (%v), so its line is off the list and Zonewiki makes it anew", err), nil
 }
 
 // logNoOnes: each entry at the root of a wiki kept in a repository per

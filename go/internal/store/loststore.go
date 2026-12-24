@@ -143,19 +143,10 @@ func (r *repo) refusedJustNow() bool {
 }
 
 // backErr: why the .git in the folder of the store, which couldn't be
-// opened until now, doesn't open it while Zonewiki runs: it isn't the
-// store's own repository. That is a folder there (no link and no file
-// naming another), which git takes for a repository (folderError), with a
-// commit at HEAD, on the list of the repositories Zonewiki made, and
-// holding the first commit the list names (none for an import's). Read as
-// the store's, an empty .git or another's would say that the space has no
-// pages. A copy of the repository that is there while its pages are still
-// being copied can't be told. A start asks less (WikiFolderError).
+// opened until now, doesn't open it while Zonewiki runs: it isn't on the
+// list of the repositories Zonewiki made, or not the store's own (notOwn).
+// A start asks less (WikiFolderError).
 func (r *repo) backErr() error {
-	refuse := func(why string, args ...any) error {
-		return fmt.Errorf("the store %q stays closed: the repository in its folder %s %s. Restore the space beside the wiki "+
-			"and rename its folder into place", r.key, r.dir(), fmt.Sprintf(why, args...))
-	}
 	sha, listed, err := r.st.RepoFirstCommit(r.key)
 	switch {
 	case err != nil:
@@ -163,25 +154,40 @@ func (r *repo) backErr() error {
 	case !listed:
 		return foreignRepoErr(string(r.key), r.dir())
 	}
+	if why := r.notOwn(sha); why != "" {
+		return fmt.Errorf("the store %q stays closed: the repository in its folder %s %s. Restore the space beside the wiki "+
+			"and rename its folder into place; if its history was rewritten on purpose, start Zonewiki again to take it", r.key, r.dir(), why)
+	}
+	return nil
+}
+
+// notOwn: why what lies in the store's folder isn't its own repository, or
+// can't be told to be, as words that follow the folder's name; "" where it
+// is: a folder there (no link and no file naming another), which git takes
+// for a repository (folderError), with a commit at HEAD, and holding sha,
+// the first commit the list names ("": none, an import's). Read as the
+// store's, an empty .git or another's would say that the space has no
+// pages. A copy of the repository that is there while its pages are still
+// being copied can't be told.
+func (r *repo) notOwn(sha string) string {
 	if at, err := history.GitElsewhere(r.dir()); err != nil {
-		return refuse("can't be told (%v)", err)
+		return fmt.Sprintf("can't be told (%v)", err)
 	} else if at != "" {
-		return refuse("lies elsewhere (a link or a file names %s)", at)
+		return fmt.Sprintf("lies elsewhere (a link or a file names %s)", at)
 	}
 	if err := r.folderError(); err != nil {
-		return refuse("is none Zonewiki can use (%v)", err)
+		return fmt.Sprintf("is none Zonewiki can use (%v)", err)
 	}
 	holds := func(commit string) bool {
 		return r.RunGit("rev-parse", "--verify", "--quiet", "--end-of-options", commit+"^{commit}").Code == 0
 	}
 	if !holds("HEAD") {
-		return refuse("has no commit at HEAD that can be read")
+		return "has no commit at HEAD that can be read"
 	}
 	if sha != "" && !holds(sha) {
-		return refuse("lacks the space's first commit %s (%s/%s), so it is another repository; if its history was rewritten "+
-			"on purpose, start Zonewiki again to take it", sha, people.StateDirName, ReposListName)
+		return fmt.Sprintf("lacks the space's first commit %s (%s/%s), so it is another repository", sha, people.StateDirName, ReposListName)
 	}
-	return nil
+	return ""
 }
 
 // stillLost: in read, a scan's from at, each key that couldn't be opened

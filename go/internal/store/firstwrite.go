@@ -504,7 +504,7 @@ func (st *Store) putInPlace(m RepoMade, tmp string, l Landing) error {
 	settled := true
 	switch {
 	case err == nil:
-		settled, err = st.moveListed(m, tmp, l)
+		_, settled, err = st.moveListed(m, tmp, l)
 	case tried: // a write that failed may have put the line there
 		if uerr := unlistRepo(st.Cfg.Data, m); uerr != nil {
 			settled, err = false, errors.Join(err, uerr)
@@ -518,26 +518,30 @@ func (st *Store) putInPlace(m RepoMade, tmp string, l Landing) error {
 
 // moveListed: moveIn of m, on the list by its own line, that line taken
 // off again where the rename didn't happen; settled where it is in place
-// or off the list, so that tmp isn't needed any more, whatever err says.
-func (st *Store) moveListed(m RepoMade, tmp string, l Landing) (settled bool, err error) {
-	placed, err := st.moveIn(m, tmp, l)
-	if placed {
-		return true, err
+// (placed) or off the list, so that tmp isn't needed any more, whatever
+// err says.
+func (st *Store) moveListed(m RepoMade, tmp string, l Landing) (placed, settled bool, err error) {
+	if placed, err = st.moveIn(m, tmp, l); placed {
+		return true, true, err
 	}
 	if uerr := unlistRepo(st.Cfg.Data, m); uerr != nil {
-		return false, errors.Join(err, uerr)
+		return false, false, errors.Join(err, uerr)
 	}
-	return true, err
+	return false, true, err
 }
 
 // moveIn: the repository in the temp folder tmp renamed to m's place, the
-// user's folder made where needed, never over an entry there (placeFree;
+// user's folder made where needed, never through a link on the way
+// (storeWay) nor over an entry there (placeFree;
 // os.Rename itself replaces an empty folder at most, and unlike renameNew
 // works on every file system), then synced up to the wiki's folder
 // (Config.Sync), the test's stop asked before each (stepListStore,
 // stepSyncStore); placed once the rename is done, whatever follows.
 func (st *Store) moveIn(m RepoMade, tmp string, l Landing) (placed bool, err error) {
 	if err := st.landStep(stepListStore, l); err != nil {
+		return false, err
+	}
+	if err := st.storeWay(storage.StoreKey(m.Key)); err != nil {
 		return false, err
 	}
 	dir := keyDir(st.Cfg.Data, storage.StoreKey(m.Key))

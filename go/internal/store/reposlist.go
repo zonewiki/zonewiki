@@ -296,8 +296,11 @@ func editReposList(data string, edit func(map[string]RepoMade) (bool, error)) er
 		}
 		b.WriteString(m.line())
 	}
-	return atomicfile.WriteDurable(reposListPath(data), b.String(), 0o600)
+	return writeReposList(reposListPath(data), b.String(), 0o600)
 }
+
+// writeReposList writes the list; a test's fails once the line is there.
+var writeReposList = atomicfile.WriteDurable
 
 // foreignRepoErr: why the store key's folder dir, holding a repository
 // that isn't on the list of a wiki with its format file, is no key and

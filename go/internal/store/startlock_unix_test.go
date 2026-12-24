@@ -141,3 +141,38 @@ func TestStartRefusesTempFile(t *testing.T) {
 		t.Errorf(".zone/tmp after the refusal: %v, want the file kept", err)
 	}
 }
+
+// The start holds the settings lock, shared, while it finishes a cut-off
+// first write and while it lists and places a new wiki's main/, so that no
+// settings command, format or adopt runs beside it.
+func TestStartPlacesUnderTheSettingsLock(t *testing.T) {
+	newWiki := func(t *testing.T) (*Store, func() error) {
+		st := initFolderStore(t)
+		st.Cfg.Init = false
+		return st, func() error { return st.StartFolder(st.Settings()) }
+	}
+	cutOff := func(t *testing.T) (*Store, func() error) {
+		st := finishTempsStore(t, true)
+		finishTempsCut(t, st, "plans", stepListStore)
+		return st, st.finishTemps
+	}
+	for what, wiki := range map[string]func(*testing.T) (*Store, func() error){"a new wiki's main/": newWiki, "a cut-off space": cutOff} {
+		st, start := wiki(t)
+		asked := false
+		st.Steps = func(step Step, _ Landing) error {
+			if step == stepListStore {
+				asked = true
+				if unlock, err := LockFileNow(st.ConfigPath() + ".lock"); !errors.Is(err, ErrLockTaken) {
+					t.Errorf("%s: the settings lock is free: %v", what, err)
+					if err == nil {
+						unlock()
+					}
+				}
+			}
+			return nil
+		}
+		if err := start(); err != nil || !asked {
+			t.Errorf("%s: %v, placed %v", what, err, asked)
+		}
+	}
+}

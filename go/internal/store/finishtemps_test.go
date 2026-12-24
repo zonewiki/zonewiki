@@ -168,6 +168,7 @@ func TestFinishTempsForeignAtThePlace(t *testing.T) {
 		if slices.Contains(takeFolderKeys(next), storage.StoreKey(key)) || !strings.Contains(log, "zonewiki space adopt "+key) {
 			t.Errorf("%s: keys %v, want it no key and how to adopt it said: %s", key, takeFolderKeys(next), log)
 		}
+		finishSays(t, key, log, "lacks the space's first commit", "couldn't be judged the space's own")
 		if _, err := firstWriteLand(t, next, key+"/p.md", "x\n"); err == nil {
 			t.Errorf("%s: a write landed in a foreign repository", key)
 		}
