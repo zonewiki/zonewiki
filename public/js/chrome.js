@@ -291,34 +291,51 @@ if (tocButton) {
 // section with the wide thing doesn't move the column under the reader. A
 // table that can't be as narrow as the sheet it got, or as the list item or
 // quote it is in, scrolls in itself (.table-scrolls), at any width.
+// The visual editor's sheet goes by the same rule (js/editor.js).
+const bigWindow = matchMedia('(min-width: 78.75em)');   // the right column's (style.css, Side columns)
+
+// Whether something straight in text (a .page-content on the sheet) is wider
+// than the text.
+export function widerThanText(text) {
+  const limit = text.clientWidth + 1;
+  return [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')].some(el => el.offsetWidth > limit);
+}
+
+// The rule for col, a sheet: a function that sets its width for the window
+// as it is, asking needed() (the wider sheet on) until it was once.
+export function sheetWidth(col, needed) {
+  let wide = false;
+  return () => {
+    col.classList.toggle('sheet-wide', bigWindow.matches);
+    if (bigWindow.matches && !wide) {
+      wide = needed();
+      col.classList.toggle('sheet-wide', wide);
+    }
+  };
+}
+
 (function () {
   const col = document.querySelector('.page-grid > .page-col');
   const text = col && col.querySelector(':scope > .page-content');
   if (!text) return;
-  const big = matchMedia('(min-width: 78.75em)');   // the right column's (style.css, Side columns)
   const roomIn = el => {
     const style = getComputedStyle(el);
     return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
   };
-  let queued = false, wide = false;
+  const fitSheet = sheetWidth(col, () => widerThanText(text));
+  let queued = false;
   const update = () => {
     queued = false;
     const tables = [...text.querySelectorAll('table')];
     tables.forEach(t => t.classList.remove('table-scrolls'));
-    col.classList.toggle('sheet-wide', big.matches);
-    if (big.matches && !wide) {
-      const limit = text.clientWidth + 1;
-      wide = [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')]
-        .some(el => el.offsetWidth > limit);
-      col.classList.toggle('sheet-wide', wide);
-    }
+    fitSheet();
     // One straight on the page may be as wide as the sheet (style.css).
     tables.filter(t => t.offsetWidth > roomIn(t.parentElement === text ? col : t.parentElement))
       .forEach(t => t.classList.add('table-scrolls'));
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
   update();
-  big.addEventListener('change', queue);
+  bigWindow.addEventListener('change', queue);
   new ResizeObserver(queue).observe(text);
 }());
 

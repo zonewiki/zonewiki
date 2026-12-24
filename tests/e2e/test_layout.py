@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, TOUCH_PHONE, _new_page, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
-from editor_driver import page_editor
+from editor_driver import page_editor, switch_editor
 from test_page_text import text_style
 from test_sharing import sharing_on
 from test_visual_editor import visual_editor_default
@@ -1081,6 +1081,63 @@ def test_a_page_from_the_uncommitted_list_keeps_its_row(new_page, wiki):
     badge = page.locator("#uncommitted-badge")
     expect(badge).to_be_visible()
     assert abs(_right(box_of(badge)) - _right(box_of(page.locator(".top-bar")))) < 1
+
+
+@pytest.mark.parametrize("wide", ["table", "wrapping table", "code", ""])
+def test_the_visual_editors_sheet_is_as_wide_as_the_views(new_page, wiki, wide):
+    """A page whose view has the wider sheet, for a table or code wider than
+    the text, stands at the same place in the visual editor. Typing never
+    changes the sheet, though the view would then have another; the
+    markdown editor has none."""
+    block = {"table": UNBREAKABLE, "code": f"```\n{'x' * 300}\n```\n",
+             "wrapping table": f"| A | B |\n|---|---|\n| {'some words ' * 15} | {'and more ' * 15} |\n"}.get(wide, "")
+    wiki.write("main/sheet", f"# Sheet\n\nText.\n\n| Small | B |\n|---|---|\n| here | 2 |\n\n{block}")
+    page = new_page(viewport={"width": 1600, "height": 900})
+    page.goto("/page/main/sheet")
+    sheet = page.locator(".page-col")
+
+    def at():
+        box = box_of(sheet)
+        return round(box["x"]), round(box["width"])
+    view = at()
+    assert (view[1] > 768) == bool(wide), view
+    visual_editor_default(page)
+    page.goto("/edit/main/sheet")
+    cell = page.locator(".zv-host td", has_text="here")
+    expect(cell).to_be_visible()
+    assert at() == view
+    cell.click()
+    page.keyboard.type("unbreakable" * 12)
+    expect(cell).to_contain_text("unbreakable" * 12)
+    assert at() == view
+    switch_editor(page, "markdown")
+    expect(sheet).not_to_have_class(re.compile("sheet-wide"))
+
+
+def test_the_visual_editors_sheet_follows_the_window_as_the_views_does(new_page, wiki):
+    """Neither has the wider sheet below 1260px, and opened there each has
+    the one its page needs once the window is wider, then narrower again. A
+    table almost as wide as the text needs none at any width."""
+    for name, text in (("wide", UNBREAKABLE), ("near", f"| A |\n|---|\n| {'x' * 86} |\n")):
+        wiki.write(f"main/{name}", f"# Sheet\n\nText.\n\n{text}")
+    page = new_page(viewport={"width": 1100, "height": 900})
+    seen = {}
+    for where in ("page", "edit"):
+        if where == "edit":
+            visual_editor_default(page)
+        for name in ("wide", "near"):
+            page.set_viewport_size({"width": 1100, "height": 900})
+            page.goto(f"/{where}/main/{name}")
+            expect(page.locator(".page-content table:visible").first).to_be_visible()
+            for width in (1100, 1280, 1600, 1100, 1600):
+                page.set_viewport_size({"width": width, "height": 900})
+                still(page)
+                sheet = page.locator(".page-col")
+                seen.setdefault((where, name), []).append(
+                    ("sheet-wide" in sheet.get_attribute("class"), round(box_of(sheet)["width"])))
+    for name in ("wide", "near"):
+        assert seen["edit", name] == seen["page", name], (name, seen)
+    assert [wide for wide, _ in seen["page", "wide"]][::2] == [False, True, True], seen
 
 
 UNBROKEN = "Donaudampfschifffahrtsgesellschaftskapitän"

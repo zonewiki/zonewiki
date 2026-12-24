@@ -1,7 +1,7 @@
 import TasksCore from '../tasks-core.js';
 import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast, whileUsed } from './util.js';
-import { readTrail } from './chrome.js';
+import { readTrail, sheetWidth, widerThanText } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
 import { linkFromAnywhere, markdownBlocks, wikilinkHref } from './mdtext.js';
@@ -639,6 +639,24 @@ if (editorTextarea && previewPane) {
     return true;
   }
 
+  // The sheet in visual as wide as the page's view has it, by the view's
+  // rule (js/chrome.js): found out as visual comes and as the window is
+  // resized, so it never moves while someone types. Null: in markdown.
+  let fitSheet = null;
+  window.addEventListener('resize', () => fitSheet?.());
+  // A block in the editor is only as wide as the text, so copies of the wide
+  // ones are measured, set as the view sets them.
+  function hasWideBlock() {
+    const text = visualWrap.querySelector(':scope > .zv-host > .ProseMirror');
+    const copies = document.createElement('div');
+    copies.className = 'page-content';
+    copies.append(...[...text.querySelectorAll(':scope > pre, :scope > .tableWrapper > table')].map(b => b.cloneNode(true)));
+    visualWrap.append(copies);
+    const wide = widerThanText(copies);
+    copies.remove();
+    return wide;
+  }
+
   // Hide one surface, show the other, and make it the live one. The
   // preview is the markdown editor's: off in visual, back as it was.
   function showSurface(next) {
@@ -651,6 +669,9 @@ if (editorTextarea && previewPane) {
     document.getElementById('format-bar').hidden = toVisual;
     document.getElementById('mobile-preview-btn')?.toggleAttribute('hidden', toVisual);
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
+    const sheet = editorForm.closest('.page-col');
+    fitSheet = toVisual ? sheetWidth(sheet, hasWideBlock) : null;
+    if (fitSheet) fitSheet(); else sheet.classList.remove('sheet-wide');
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
     showSwitch();
