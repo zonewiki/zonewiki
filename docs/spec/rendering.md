@@ -984,7 +984,7 @@ They share code by `import`, not through `window`:
 | Module | Does |
 |---|---|
 | `js/forms.js` | Imported first: a submit only from a form where Zonewiki puts one (`submitAllowed`: not from a closed `<dialog>`, nor from a form in rendered text, `[data-rendered]`, but Zonewiki's own task lists'; A click submits only a form Zonewiki put there in `docs/spec/security.md`) |
-| `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, `pageOfHref`, `askJson`, … |
+| `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `openMenu` (every ⋯ menu, the user menu and the spaces': placed, its keys, the focus back) and `buttonMenu` on it for a menu the page brings along, `showToast`, `putTask`, `hashTarget`, `pageOfHref`, `askJson`, … |
 | `js/icons.js` | The interface's icons and signs (`ICONS`), as `html` markup, hidden from a screen reader; `named(name, label)` is one read by that name, `placeLabel(sign, label)` a place's label after its sign, which the server or the client knows of the place and which is never read out of the label. The server's are the `icon_…` and `sign_…` templates of `partials/icons.html` (`{{template "sign_due" "Due"}}` named) and `place_label`, the stylesheet's `--sign-…` ("Icons" in `style.css`); `tests/test_js_icons.py` keeps the drawings alike and signs written as characters out, but where only text can stand (an `<option>`, a title, a completion) |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |

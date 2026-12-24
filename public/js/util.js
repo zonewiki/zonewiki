@@ -250,6 +250,74 @@ export function showToast(msg, undo, label = 'Undo') {
   setTimeout(() => el.remove(), 6000);
 }
 
+// ── Menus ─────────────────────────────────────────────────────────────────────
+
+// Shows a menu and its backdrop, as a popover under `anchor`, right-aligned
+// (left: left-aligned) or at `at` ({x, y}, a right-click), flipped up if it
+// doesn't fit below; the narrow screens' bottom sheet is pure CSS and ignores
+// the place. ↑/↓ go round its lines, a find field among them and a row of
+// buttons (.task-menu-row) one line, entered at its first, along which →/←
+// go. Esc closes and returns the focus; tabLeaves: Tab closes too and goes on
+// from there. Returns close(refocus), which calls gone().
+export function openMenu(menu, backdrop, anchor, { at, left = false, tabLeaves = false, gone }) {
+  menu.hidden = backdrop.hidden = false;
+  const r = at ? { top: at.y, bottom: at.y, left: at.x } : anchor.getBoundingClientRect();
+  const m = menu.getBoundingClientRect();
+  const top = r.bottom + 4 + m.height > window.innerHeight ? r.top - 4 - m.height : r.bottom + 4;
+  menu.style.top = `${Math.max(4, top)}px`;
+  menu.style.left = `${Math.max(4, Math.min(at || left ? r.left : r.right - m.width, window.innerWidth - m.width - 4))}px`;
+
+  // Those that show: a find field hides some, a phone's menu has its own.
+  const lines = () => [...menu.querySelectorAll('input[type="search"], .task-menu-row, [role="menuitem"]:not(.task-menu-row *)')]
+    .filter(el => el.getClientRects().length);
+  const enter = (line, how) => (line?.matches('.task-menu-row') ? line.querySelector('button') : line)?.focus(how);
+  const step = (list, by) => {
+    const i = list.findIndex(el => el.contains(document.activeElement));
+    return list[(i + by + list.length) % list.length];
+  };
+  function close(refocus) {
+    document.removeEventListener('keydown', onKey, true);
+    menu.hidden = backdrop.hidden = true;
+    gone();   // first: a screen reader reads the button, closed, as it takes the focus
+    if (refocus) anchor?.focus({ preventScroll: true });
+  }
+  function onKey(e) {
+    if (e.key === 'Tab' && tabLeaves) { close(false); return; }
+    const row = document.activeElement.closest('.task-menu-row');
+    if (e.key === 'Escape') close(true);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') enter(step(lines(), e.key === 'ArrowDown' ? 1 : -1));
+    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && menu.contains(row)) step([...row.querySelectorAll('button')], e.key === 'ArrowRight' ? 1 : -1).focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  document.addEventListener('keydown', onKey, true);
+  enter(lines()[0], { preventScroll: true });   // (the arrows do scroll, in a menu higher than the window)
+  return close;
+}
+
+// A menu the page brings along hidden, and the buttons that open it: open(btn),
+// toggle(btn), and close(refocus), which returns the button it was open at.
+// A click on the backdrop closes it.
+export function buttonMenu(menu, backdrop, { left = false } = {}) {
+  let opener = null, shut = null;
+  function open(btn) {
+    opener = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    shut = openMenu(menu, backdrop, btn, { left, tabLeaves: true, gone: () => {
+      btn.setAttribute('aria-expanded', 'false');
+      opener = shut = null;
+    } });
+  }
+  function close(refocus) {
+    const btn = opener;
+    shut?.(refocus);
+    return btn;
+  }
+  backdrop.addEventListener('click', () => close(false));
+  return { open, close, toggle: btn => { if (close(false) !== btn) open(btn); } };
+}
+
 // PUT fields of a task (the task chips here, tasks.js's batched writes).
 export function putTask(id, body) {
   return fetch(`/api/tasks/${encodeURIComponent(id)}`, {

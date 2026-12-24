@@ -2,7 +2,7 @@
 // card's ⋯ menu (every card action in one place, by tap too), a Plan
 // header's menu of its due tasks, and the subtasks and deadline dialogs.
 // What it uses of the app comes in app (its state in app.st).
-import { copyText } from './util.js';
+import { copyText, openMenu } from './util.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml } from './html.js';
 import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
@@ -16,14 +16,8 @@ const { st } = app;
 
 st.taskMenu = null;
 
-function closeTaskMenu() {
-  if (!st.taskMenu) return;
-  st.taskMenu.backdrop.remove();
-  st.taskMenu.el.remove();
-  document.removeEventListener('keydown', st.taskMenu.onKey, true);
-  st.taskMenu.anchor?.focus({ preventScroll: true });
-  st.taskMenu = null;
-}
+// st.taskMenu, while one is open: closes it, the focus back on its anchor.
+const closeTaskMenu = () => st.taskMenu?.(true);
 
 // `at` ({x, y}, a right-click): the menu opens there instead of at the
 // anchor (the ⋯ button). On a card of a multi-selection the menu acts on
@@ -149,39 +143,12 @@ function showMenu(title, items, run, anchor, at) {
   })}`);
   document.body.append(backdrop, el);
 
-  // Desktop popover: under the button, right-aligned, flipped up if needed.
-  // (The narrow-screen bottom sheet is pure CSS and ignores these.)
-  const r = at ? { top: at.y, bottom: at.y, right: at.x } : anchor.getBoundingClientRect();
-  const m = el.getBoundingClientRect();
-  const top = r.bottom + 4 + m.height > window.innerHeight ? r.top - 4 - m.height : r.bottom + 4;
-  el.style.top = `${Math.max(4, top)}px`;
-  const left = at ? at.x : r.right - m.width;
-  el.style.left = `${Math.max(4, Math.min(left, window.innerWidth - m.width - 4))}px`;
-
-  const onKey = e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTaskMenu(); }
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      // Down and up go from line to line (a row of buttons is one line, entered at its first).
-      e.preventDefault(); e.stopPropagation();
-      const lines = [...el.querySelectorAll(':scope > button, :scope > .task-menu-row')];
-      const i = lines.indexOf(document.activeElement.closest('.task-menu-row') || document.activeElement);
-      const next = lines[(i + (e.key === 'ArrowDown' ? 1 : -1) + lines.length) % lines.length];
-      (next.matches('button') ? next : next.querySelector('button')).focus();
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      // Right and left along a row of buttons.
-      const row = document.activeElement.closest('.task-menu-row');
-      if (!row || !el.contains(row)) return;
-      e.preventDefault(); e.stopPropagation();
-      const btns = [...row.querySelectorAll('button')];
-      const i = btns.indexOf(document.activeElement);
-      btns[(i + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length].focus();
-    }
-  };
-  document.addEventListener('keydown', onKey, true);
+  st.taskMenu = openMenu(el, backdrop, anchor, { at, gone: () => {
+    backdrop.remove();
+    el.remove();
+    st.taskMenu = null;
+  } });
   backdrop.addEventListener('click', closeTaskMenu);
-  st.taskMenu = { el, backdrop, anchor, onKey };
-  el.querySelector('button')?.focus({ preventScroll: true });
-
   el.addEventListener('click', e => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (!action) return;

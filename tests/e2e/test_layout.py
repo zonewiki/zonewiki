@@ -1102,9 +1102,11 @@ def test_page_menu(page, wiki):
     expect(menu.get_by_role("menuitem", name="Present")).to_be_focused()
     page.keyboard.press("ArrowUp")                  # wraps to the last
     expect(menu.get_by_role("menuitem", name="Delete…")).to_be_focused()
+    more.evaluate("b => b.addEventListener('focus', () => { window.__atFocus = b.getAttribute('aria-expanded'); })")
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     expect(more).to_be_focused()
+    assert page.evaluate("window.__atFocus") == "false"     # closed already as a screen reader reads the button
     expect(more).to_have_attribute("aria-expanded", "false")
     # A click outside closes it.
     more.click()

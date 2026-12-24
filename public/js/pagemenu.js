@@ -1,4 +1,4 @@
-import { closeOnBackdropClick, copyText, showToast } from './util.js';
+import { buttonMenu, closeOnBackdropClick, copyText, showToast } from './util.js';
 import { fromNowhere, linkFor, promotedSlug, slugOf } from './mdtext.js';
 import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
@@ -53,57 +53,18 @@ async function printPage() {
 // ── Page ⋯ menu ───────────────────────────────────────────────────────────────
 // Present, History, Rename…, Delete… on a page view. One menu (#page-menu,
 // rendered hidden) for the page's ⋯ button: a popover under it, a bottom sheet on phones (the tasks'
-// .task-menu styles). ↑/↓ move, Esc closes and returns focus to the ⋯.
+// .task-menu styles; buttonMenu in js/util.js).
 
 (function () {
   const menu = document.getElementById('page-menu');
   const backdrop = document.querySelector('.page-menu-backdrop');
   if (!menu || !backdrop) return;
-  let opener = null;
-  // Those that show: On this page is a phone's.
-  const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(el => el.getClientRects().length);
-
-  function close(refocus) {
-    if (menu.hidden) return;
-    menu.hidden = backdrop.hidden = true;
-    document.removeEventListener('keydown', onKey, true);
-    opener?.setAttribute('aria-expanded', 'false');
-    if (refocus) opener?.focus();
-    opener = null;
-  }
-  function open(btn) {
-    opener = btn;
-    menu.hidden = backdrop.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    // Under the button, right-aligned, flipped up if it doesn't fit below.
-    const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
-    const top = r.bottom + 4 + m.height > window.innerHeight ? r.top - 4 - m.height : r.bottom + 4;
-    menu.style.top = `${Math.max(4, top)}px`;
-    menu.style.left = `${Math.max(4, Math.min(r.right - m.width, window.innerWidth - m.width - 4))}px`;
-    document.addEventListener('keydown', onKey, true);
-    items()[0]?.focus({ preventScroll: true });
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'Tab') close(false);
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault(); e.stopPropagation();
-      const list = items(), i = list.indexOf(document.activeElement);
-      list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
-    }
-  }
-
-  document.querySelectorAll('.page-menu-btn').forEach(btn => btn.addEventListener('click', () => {
-    const again = opener === btn;
-    close(false);
-    if (!again) open(btn);
-  }));
-  backdrop.addEventListener('click', () => close(false));
+  const { close, toggle } = buttonMenu(menu, backdrop);
+  document.querySelectorAll('.page-menu-btn').forEach(btn => btn.addEventListener('click', () => toggle(btn)));
   menu.addEventListener('click', e => {
     const item = e.target.closest('[role="menuitem"]');
     if (!item) return;
-    const btn = opener;
-    close(false);
+    const btn = close(false);
     if (item.dataset.action === 'contents') openToc(btn);
     else if (item.dataset.action === 'delete') document.getElementById('page-delete-dialog')?.showModal();
     else if (item.dataset.action === 'rename') openRename();

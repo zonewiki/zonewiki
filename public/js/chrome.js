@@ -1,4 +1,4 @@
-import { whileUsed } from './util.js';
+import { buttonMenu, whileUsed } from './util.js';
 
 // A line said once after a move (templates/folder.html, view.html, edit.html):
 // the parameters that brought it (data-said, parted by spaces) leave the
@@ -418,8 +418,8 @@ if (tasksLinks.length) {
 }
 
 // ── The user menu, and the spaces' ───────────────────────────────────────────
-// A menu rendered hidden, opened as a popover under the button that was
-// pressed. ↑/↓ move, Esc closes and returns focus. The user button
+// A menu rendered hidden, opened under the button that was pressed
+// (buttonMenu in js/util.js). The user button
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
 // who is signed in, Sign out); for who is in several spaces the sidebar's All your spaces opens
 // another (.spaces-menu: each space's home), where a click on the link
@@ -434,53 +434,19 @@ if (tasksLinks.length) {
 // it says (Private, where the private spaces have their own lines).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
-  let opener = null;
+  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true });
   const find = menu.querySelector('input[type="search"]');
   const all = [...menu.querySelectorAll('[role="menuitem"]')];
-  const items = () => all.filter(a => !a.hidden);
-  find?.addEventListener('input', () => {
+  const filter = () => {
     const q = find.value.trim().toLowerCase();
     all.filter(a => !a.matches('.spaces-menu-all')).forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
-  });
+  };
+  const emptyFind = () => { if (find) { find.value = ''; filter(); } };
+  find?.addEventListener('input', filter);
   find?.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && find.value.trim() !== '' && items().length > 1) { e.preventDefault(); items()[0].click(); }
+    const items = all.filter(a => !a.hidden);
+    if (e.key === 'Enter' && find.value.trim() !== '' && items.length > 1) { e.preventDefault(); items[0].click(); }
   });
-
-  function close(refocus) {
-    if (menu.hidden) return;
-    menu.hidden = backdrop.hidden = true;
-    document.removeEventListener('keydown', onKey, true);
-    opener?.setAttribute('aria-expanded', 'false');
-    if (refocus) opener?.focus();
-    opener = null;
-  }
-  function open(btn) {
-    opener = btn;
-    if (find) {
-      find.value = '';
-      find.dispatchEvent(new Event('input'));
-    }
-    menu.hidden = backdrop.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    // Under the button, flipped up if it doesn't fit below (the tab bar's,
-    // the user button), over it where neither has the room.
-    const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
-    const top = r.bottom + 4 + m.height > window.innerHeight ? r.top - 4 - m.height : r.bottom + 4;
-    menu.style.top = `${Math.max(4, top)}px`;
-    menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - m.width - 4))}px`;
-    document.addEventListener('keydown', onKey, true);
-    (find || items()[0])?.focus({ preventScroll: true });
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'Tab') close(false);
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault(); e.stopPropagation();
-      // The find field is in the round: ↑ from it goes to the last item, and back to it to type again.
-      const list = find ? [find, ...items()] : items(), i = list.indexOf(document.activeElement);
-      list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
-    }
-  }
   buttons.forEach(btn => {
     btn.addEventListener('click', e => {
       if (!opens(btn)) return;
@@ -489,16 +455,14 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
       }
-      const again = opener === btn;
-      close(false);
-      if (!again) open(btn);
+      emptyFind();
+      toggle(btn);
     });
     // ↓ on the button opens it too.
     btn.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' && menu.hidden && opens(btn)) { e.preventDefault(); open(btn); }
+      if (e.key === 'ArrowDown' && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); open(btn); }
     });
   });
-  backdrop.addEventListener('click', () => close(false));
   menu.addEventListener('click', e => { if (e.target !== find) close(false); });
 }
 popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
