@@ -30,3 +30,14 @@ func TestShortIDCutsOnlyAGitCommitsWholeID(t *testing.T) {
 		}
 	}
 }
+
+func TestTheVersionThatMadeThePageReadsCreated(t *testing.T) {
+	for msg, want := range map[string]string{"Update notes/b": "Created", "Save notes/b": "Created", "Move a here": "Move a here"} {
+		if got := VersionLabel(GitEntry{Msg: msg, Path: "notes/b.md", Created: true}, nil); got != want {
+			t.Errorf("%q of a page it makes reads %q, want %q", msg, got, want)
+		}
+	}
+	if got := VersionLabel(GitEntry{Msg: "Update notes/b", Path: "notes/b.md"}, nil); got != "Edited" {
+		t.Errorf("a later edit reads %q", got)
+	}
+}
