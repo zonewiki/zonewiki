@@ -1,7 +1,7 @@
 // The wiki's folder layout the browser code spells: the folder of every
 // space's pages and the mark of the folder in it that holds the users'
 // private ones (one character). Package place's SpacesDir and UserMark,
-// which a Go test (internal/shared/layoutjs_test.go) holds these to; no
+// which a Go test (internal/shared/layoutjs_guard_test.go) holds these to; no
 // other file of public/ spells spaces/ (the same test).
 export const SPACES = 'spaces';
 export const USER_MARK = '~';
