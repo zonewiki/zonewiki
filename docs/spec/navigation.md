@@ -295,22 +295,26 @@ Its dialog takes:
 |---|---|
 | **What went wrong?** | Required, at most 10,000 characters |
 | **Reply address** | Required; filled in with the user's confirmed mail address, and theirs to change |
-| **Screenshot** | Optional: a PNG, JPEG or WebP file the user picks, at most 5 MB. Zonewiki takes no picture of the screen itself |
+| **Screenshot** | Optional: a PNG, JPEG or WebP file the user picks, at most 5 MB. Zonewiki takes no picture of the screen itself. The file goes as it is, with what a photo holds besides (often the place it was taken): the dialog says so beside the field |
 
 **What gets sent**, folded, shows the rest of the mail word for word:
 
 - from the server: Zonewiki's version, the wiki's host name, the user's name. The form can't say these otherwise;
-- from the browser: the page's path (no query, none of its text), the browser's name for itself, the screen's and the window's size, and the last five errors of the page's scripts since it was loaded, with what an error quotes left out.
+- from the browser: the page's path (no query, none of its text, and "…" for the token of a welcome or a confirmation link), the browser's name for itself, the screen's and the window's size, and the last five errors of the page's scripts since it was loaded.
+  Of an error only its name (`TypeError`) and its place (the script's path and the line) go, never its message, which can quote a page's text or a search.
 
 Nothing else is added: a wiki holds what its users wouldn't publish, and whoever runs it is often not one of them.
 So the user sees all of it before it goes, and a page's text goes only if they paste it.
 
 **Send** says that the report is on its way once the mail server (or the mail folder) has it, or why it isn't; what was typed stays in the dialog until then.
-After five reports in a row a user waits a minute before the next, then twice as long each time, up to an hour, as after wrong passwords; a day without one clears it.
+While it is on its way the fields can't be changed; the dialog may be closed, and its next opening says how it went.
+After five reports in a row a user waits a minute before the next, then twice as long each time, up to an hour, as after wrong passwords; a day without one clears it, and so does an exit of a Zonewiki that exits when idle (The counts in `docs/spec/security.md`).
 
-`POST /api/report` (`go/internal/web/report.go`, the browser's part `public/js/report.js`) answers only a signed-in user; without the setting it isn't there.
+`POST /api/report` (`go/internal/web/report.go`, the browser's part `public/js/report.js`) answers only a signed-in user, one held at "confirm your address" too (Requiring a mail address in `docs/spec/users.md`); without the setting it isn't there.
 It reads the form part by part, each up to its limit, and tells the picture's kind by its bytes.
+The form has five minutes to come; after it the user is looked up again, and one disabled, removed or signed out meanwhile is sent to sign in, as anyone who isn't.
 Text, address and picture are neither stored nor logged; with the mail folder the mail's file is there until it is sent.
+A report that couldn't be sent is logged by the step it failed at and the mail server's reply code (`store.MailFailure`), never by the server's words, which may quote the report.
 Tests: `go/internal/web/report_test.go`, `tests/test_report.py`, `tests/e2e/test_report.py`.
 
 ### The settings pages

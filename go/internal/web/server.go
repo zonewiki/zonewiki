@@ -436,7 +436,9 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // idleLongEnough: nothing was asked for after, nothing runs, and nothing
 // that lives only in memory would be lost that someone counts on: a client
 // who guessed a password wrong is remembered by the throttles for a day,
-// and an exit would hand a guesser five new tries each time.
+// and an exit would hand a guesser five new tries each time. Not
+// reportThrottle's count, which an exit forgets: a wiki kept awake a day for
+// each problem report costs more than a few reports sooner.
 // Nor while the store's upkeep runs (StoreBusy: the repository is
 // packed): a join of its packs stopped halfway is its work lost, and done
 // again from the start the next time. Nor while the morning's mails go out (news's digest.go): a Zonewiki started for them
@@ -557,7 +559,9 @@ func (sv *Server) routes() *http.ServeMux {
 // address reaches where the wiki requires one (require-email, emailGate):
 // the Notifications tab and what sets and confirms the address, signing
 // out, their password (an account made with a temporary one changes it
-// first), and OAuth's pages, so an assistant can still be connected. What
+// first), OAuth's pages, so an assistant can still be connected, and a
+// problem report (report.go), which every signed-in user can send: whom the
+// confirmation's mail doesn't reach has one to report. What
 // needs no login (authExempt: /login, /logout, /public/ …) never has a
 // session's user, so it is let through anyway. A new route is closed to
 // them until it is listed here.
@@ -567,6 +571,7 @@ var emailExempt = map[string]bool{
 	"GET /email/confirm/{token}": true, "POST /email/confirm/{token}": true,
 	"POST /logout": true, "GET /password": true, "POST /password": true,
 	"GET /oauth/authorize": true, "POST /oauth/authorize": true,
+	"POST /api/report": true,
 }
 
 // emailGate holds a user signed in in the browser who has no confirmed mail

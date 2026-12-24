@@ -57,8 +57,8 @@ page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-ca
 page-privacy-dialog page-promote-cancel page-promote-dialog page-rail
 page-rename-cancel page-rename-dialog page-rename-input pick-menu
 report-browser report-cancel report-close report-dialog report-error
-report-facts report-form report-picture report-reply report-send
-report-sent report-text report-title present-btn promote-copied promote-folder promote-folders
+report-facts report-form report-picture report-picture-note report-reply
+report-send report-sent report-text report-title present-btn promote-copied promote-folder promote-folders
 promote-keep-date promote-link-from promote-name promote-slug
 same-name-banner same-name-new
 save-dot save-failed search-modal search-mode search-mode-help section-end-char section-file-hash

@@ -5,7 +5,9 @@
 // relay of its own. A file is whole or not there (written beside the
 // folder, then renamed into it), owner-only, and named so that the oldest
 // sorts first. Nobody fetching them mustn't fill the wiki: with
-// SpoolMax files waiting, a new mail is dropped, and the log says so.
+// SpoolMax files waiting, a new mail is dropped, and the log says so; a
+// problem report, which any user sends and which may have a picture, with
+// reportSpoolMax.
 
 package store
 
@@ -27,6 +29,10 @@ const spoolDirName = "outbox"
 
 // SpoolMax: the mails that wait in the folder, at most.
 const SpoolMax = 500
+
+// reportSpoolMax: the mails that may wait before a problem report is
+// refused: reports fill neither the disk nor the room of the other mail.
+const reportSpoolMax = SpoolMax / 10
 
 // SpooledMail: a mail as its file holds it. Who sends it writes the
 // headers; the first four fields are all Zonewiki says, but in a problem
@@ -56,7 +62,8 @@ func OneLine(s string) string {
 	return mdtext.RunePrefix(strings.Join(strings.Fields(s), " "), 120)
 }
 
-// SpoolMail writes a mail into the mail folder.
+// SpoolMail writes a mail into the mail folder; one with a ReplyTo is a
+// problem report.
 func (st *Store) SpoolMail(l Letter) error {
 	st.spoolMu.Lock()
 	defer st.spoolMu.Unlock()
@@ -68,9 +75,13 @@ func (st *Store) SpoolMail(l Letter) error {
 	if err != nil {
 		return err
 	}
-	if len(waiting) >= SpoolMax {
-		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
-			filepath.Join(people.StateDirName, spoolDirName), len(waiting), l.To, OneLine(l.Subject))
+	most := SpoolMax
+	if l.ReplyTo != "" {
+		most = reportSpoolMax
+	}
+	if len(waiting) >= most {
+		return &mailError{"mail folder full", fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
+			filepath.Join(people.StateDirName, spoolDirName), len(waiting), l.To, OneLine(l.Subject))}
 	}
 	t := st.Now()
 	b, err := json.Marshal(SpooledMail{To: l.To, Subject: strings.Join(strings.Fields(l.Subject), " "),
@@ -83,12 +94,12 @@ func (st *Store) SpoolMail(l Letter) error {
 	// Beside the folder, not in it: whoever empties the folder never sees
 	// half a mail, nor a file it doesn't know.
 	tmp := st.StatePath(spoolDirName + "-" + name + ".tmp")
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
-		return err
+	err = os.WriteFile(tmp, append(b, '\n'), 0o600)
+	if err == nil {
+		err = os.Rename(tmp, filepath.Join(dir, name))
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
-		os.Remove(tmp)
-		return err
+	if err != nil {
+		os.Remove(tmp) // on a full disk it holds a part of the mail
 	}
-	return nil
+	return err
 }

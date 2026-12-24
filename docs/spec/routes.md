@@ -8,7 +8,7 @@ Every route the server answers, by area (pages, notes, search, history, uploads,
 
 Every route wants a session, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
-With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
+With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, `/password`, signing out, OAuth's pages and `POST /api/report`, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
 A request for a part of a page (`Sec-Fetch-Dest`: an image, a style, a frame …) is answered 403 by every route but `/public/…`, the uploads' and `/help/screenshots/…` (A part of a page comes from few routes in `docs/spec/security.md`).
 

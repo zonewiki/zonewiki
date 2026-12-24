@@ -3,11 +3,13 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,18 +66,25 @@ func (a reportAsker) do(r *http.Request, user string) *httptest.ResponseRecorder
 	return w
 }
 
-func (a reportAsker) post(user string, parts ...string) *httptest.ResponseRecorder {
-	a.t.Helper()
+// reportFormBody: the form of parts, and its content type.
+func reportFormBody(t *testing.T, parts ...string) (*bytes.Buffer, string) {
+	t.Helper()
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
 	for i := 0; i < len(parts); i += 2 {
 		if err := mw.WriteField(parts[i], parts[i+1]); err != nil {
-			a.t.Fatal(err)
+			t.Fatal(err)
 		}
 	}
 	mw.Close()
-	r := httptest.NewRequest("POST", "/api/report", &b)
-	r.Header.Set("Content-Type", mw.FormDataContentType())
+	return &b, mw.FormDataContentType()
+}
+
+func (a reportAsker) post(user string, parts ...string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	b, kind := reportFormBody(a.t, parts...)
+	r := httptest.NewRequest("POST", "/api/report", b)
+	r.Header.Set("Content-Type", kind)
 	return a.do(r, user)
 }
 
@@ -256,36 +265,136 @@ func TestReportsWait(t *testing.T) {
 	if w := send("ed"); w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "in 2 minutes.") {
 		t.Errorf("right after it: %d %q", w.Code, w.Body)
 	}
+	at = at.Add(24 * time.Hour)
+	for i := range 5 {
+		if w := send("ed"); w.Code != http.StatusOK {
+			t.Errorf("a day later, report %d: %d", i+1, w.Code)
+		}
+	}
+	if w := send("ed"); w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "in 1 minute.") {
+		t.Errorf("a day later, the sixth: %d %q", w.Code, w.Body)
+	}
 }
 
-// A mail that didn't go out is told as that, and the log has nothing of
-// what the user gave, though the mail server's answer repeats it.
-func TestReportNotSent(t *testing.T) {
+// reportSMTP: a mail server on this machine that refuses every mail with
+// 554 and says, at once or (afterText) once it has the text.
+func reportSMTP(t *testing.T, afterText bool, says string) store.MailConfig {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	t.Cleanup(func() { ln.Close() })
+	serve := func(conn net.Conn) {
+		defer conn.Close()
+		c := textproto.NewConn(conn)
+		if !afterText {
+			_ = c.PrintfLine("554 %s", says)
+			return
+		}
+		_ = c.PrintfLine("220 fake")
+		for {
+			line, err := c.ReadLine()
+			if err != nil {
+				return
+			}
+			if line != "DATA" {
+				_ = c.PrintfLine("250 ok")
+				continue
+			}
+			_ = c.PrintfLine("354 go on")
+			_, _ = c.ReadDotLines()
+			_ = c.PrintfLine("554 %s", says)
+		}
+	}
 	go func() {
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			conn.Write([]byte("554 no mail from ed@example.org here\r\n"))
-			conn.Close()
+			go serve(conn)
 		}
 	}()
-	wk := reportWiki(t)
-	wk.Store.Cfg.Mail = store.MailConfig{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, TLS: "none", From: "wiki@example.org", ReportTo: reportTo}
-	a := newReportAsker(t, wk)
-	var w *httptest.ResponseRecorder
-	said := serverStateStderr(t, func() { w = a.post("ed", "text", "the secret words", "reply", "ed@example.org", "picture", reportPNG) })
-	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "couldn't be sent") || strings.Contains(w.Body.String(), "554") {
-		t.Errorf("%d %q", w.Code, w.Body)
+	return store.MailConfig{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, TLS: "none", From: "wiki@example.org", ReportTo: reportTo}
+}
+
+// A mail that didn't go out is told as that, and the log has the step and
+// the reply code alone: the mail server's answer repeats what the user gave.
+func TestReportNotSent(t *testing.T) {
+	const says = "no the secret words from Ed@Example.org ed@example.org here"
+	for logged, afterText := range map[string]bool{"(greeting, reply code 554)": false, "(text, reply code 554)": true} {
+		wk := reportWiki(t)
+		wk.Store.Cfg.Mail = reportSMTP(t, afterText, says)
+		a := newReportAsker(t, wk)
+		var w *httptest.ResponseRecorder
+		said := serverStateStderr(t, func() { w = a.post("ed", "text", "the secret words", "reply", "ed@example.org", "picture", reportPNG) })
+		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "couldn't be sent") || strings.Contains(w.Body.String(), "554") {
+			t.Errorf("%s: %d %q", logged, w.Code, w.Body)
+		}
+		if !strings.HasSuffix(said, "a problem report couldn't be sent "+logged+"\n") || strings.Contains(said, "secret") || strings.Contains(strings.ToLower(said), "ed@") {
+			t.Errorf("the log: %q, want %s", said, logged)
+		}
 	}
-	if !strings.Contains(said, "a problem report couldn't be sent") || !strings.Contains(said, "(the reply address)") || strings.Contains(said, "secret words") || strings.Contains(said, "ed@example.org") {
-		t.Errorf("the log: %q", said)
+}
+
+// reportBody: a form's body that does meanwhile as its reading starts.
+type reportBody struct {
+	io.Reader
+	meanwhile func()
+}
+
+func (b *reportBody) Read(p []byte) (int, error) {
+	if b.meanwhile != nil {
+		b.meanwhile()
+		b.meanwhile = nil
+	}
+	return b.Reader.Read(p)
+}
+
+// Who is disabled or removed while their form comes is answered as one who
+// may not send, and nothing is mailed.
+func TestReportUserGoneMeanwhile(t *testing.T) {
+	for name, meanwhile := range map[string]func(map[string]*wiki.User){
+		"disabled": func(users map[string]*wiki.User) { users["ed"].Disabled = true },
+		"removed":  func(users map[string]*wiki.User) { delete(users, "ed") },
+	} {
+		a := newReportAsker(t, reportWiki(t))
+		may := a.post("dora", "text", "It broke", "reply", "x@example.org")
+		body, kind := reportFormBody(t, "text", "It broke", "reply", "ed@example.org")
+		r := httptest.NewRequest("POST", "/api/report", &reportBody{body, func() { meanwhile(a.wk.Store.Settings().Users) }})
+		r.Header.Set("Content-Type", kind)
+		if w := a.do(r, "ed"); w.Code != may.Code || w.Header().Get("Location") != may.Header().Get("Location") {
+			t.Errorf("%s: %d %q, one who may not: %d %q", name, w.Code, w.Header().Get("Location"), may.Code, may.Header().Get("Location"))
+		}
+		if n := len(a.mails()); n != 0 {
+			t.Errorf("%s: %d mails", name, n)
+		}
+	}
+}
+
+// Where the wiki requires a mail address, who has none confirmed is held at
+// Notifications, but has the dialog there and can send; who isn't signed in,
+// waits for approval or is disabled still can't.
+func TestReportWithoutAnAddress(t *testing.T) {
+	wk := reportWiki(t)
+	wk.Store.Settings().RequireEmail = true
+	a := newReportAsker(t, wk)
+	if w := a.do(httptest.NewRequest("GET", "/help", nil), "ed"); w.Header().Get("Location") != notificationsHref {
+		t.Fatalf("ed isn't held: %d", w.Code)
+	}
+	if page := a.do(httptest.NewRequest("GET", notificationsHref, nil), "ed").Body.String(); !strings.Contains(page, `id="report-dialog"`) || !strings.Contains(page, "menu-report") {
+		t.Error("no dialog on Notifications")
+	}
+	for i, user := range []string{"ed", "vera"} {
+		if w := a.post(user, "text", "No mail comes", "reply", "x@example.org"); w.Code != http.StatusOK || len(a.mails()) != i+1 {
+			t.Errorf("%s: %d %s", user, w.Code, w.Body)
+		}
+	}
+	for _, user := range []string{"", "dora", "penny"} {
+		if w := a.post(user, "text", "It broke", "reply", "x@example.org"); w.Code < 300 || len(a.mails()) != 2 {
+			t.Errorf("%q: %d", user, w.Code)
+		}
 	}
 }
 

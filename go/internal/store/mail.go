@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -149,6 +150,33 @@ func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 	return st.SendLetter(m, Letter{To: to, Subject: subject, Body: body})
 }
 
+// mailError: why a mail didn't go out, and the step it failed at, a fixed
+// word of Zonewiki's (MailFailure).
+type mailError struct {
+	step string
+	err  error
+}
+
+func (e *mailError) Error() string { return e.err.Error() }
+func (e *mailError) Unwrap() error { return e.err }
+
+// MailFailure: what SendLetter's err says without anyone else's words: the
+// step it failed at and, where the mail server refused, its reply code. For
+// the log of a mail whose text and addresses mustn't be in it: a server's
+// answer may quote them.
+func MailFailure(err error) string {
+	step := "mail folder" // SpoolMail's, but for a full folder
+	var at *mailError
+	if errors.As(err, &at) {
+		step = at.step
+	}
+	var reply *textproto.Error
+	if errors.As(err, &reply) {
+		return fmt.Sprintf("%s, reply code %d", step, reply.Code)
+	}
+	return step
+}
+
 // SendLetter sends l: through the SMTP server, or as a file in the wiki's
 // mail folder (SpoolMail).
 func (st *Store) SendLetter(m MailConfig, l Letter) error {
@@ -157,9 +185,12 @@ func (st *Store) SendLetter(m MailConfig, l Letter) error {
 	}
 	to := l.To
 	if m.Host == "" {
-		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
+		return &mailError{"no mail server", errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")}
 	}
 	addr := net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
+	failed := func(step, doing string, err error) error {
+		return &mailError{step, fmt.Errorf("mail server %s: %s%w", addr, doing, err)}
+	}
 	dialer := &net.Dialer{Timeout: mailDialTimeout}
 	tlsConfig := &tls.Config{ServerName: m.Host, MinVersion: tls.VersionTLS12}
 	var conn net.Conn
@@ -170,46 +201,46 @@ func (st *Store) SendLetter(m MailConfig, l Letter) error {
 		conn, err = dialer.Dial("tcp", addr)
 	}
 	if err != nil {
-		return fmt.Errorf("mail server %s: %w", addr, err)
+		return failed("connection", "", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(mailTimeout))
 	c, err := smtp.NewClient(conn, m.Host)
 	if err != nil {
 		conn.Close()
-		return fmt.Errorf("mail server %s: %w", addr, err)
+		return failed("greeting", "", err)
 	}
 	defer c.Close()
 	if m.TLS == "starttls" {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return fmt.Errorf("mail server %s doesn't offer STARTTLS: use ZONE_SMTP_TLS=tls for port 465, "+
-				"or none for a server that takes mail unencrypted", addr)
+			return &mailError{"no STARTTLS", fmt.Errorf("mail server %s doesn't offer STARTTLS: use ZONE_SMTP_TLS=tls for port 465, "+
+				"or none for a server that takes mail unencrypted", addr)}
 		}
 		if err := c.StartTLS(tlsConfig); err != nil {
-			return fmt.Errorf("mail server %s: STARTTLS: %w", addr, err)
+			return failed("STARTTLS", "STARTTLS: ", err)
 		}
 	}
 	if m.User != "" {
 		// PlainAuth refuses to send the password unencrypted, except to
 		// this machine.
 		if err := c.Auth(smtp.PlainAuth("", m.User, m.Password, m.Host)); err != nil {
-			return fmt.Errorf("mail server %s: signing in as %s: %w", addr, m.User, err)
+			return failed("signing in", "signing in as "+m.User+": ", err)
 		}
 	}
 	if err := c.Mail(m.From); err != nil {
-		return fmt.Errorf("mail server %s: from %s: %w", addr, m.From, err)
+		return failed("sender", "from "+m.From+": ", err)
 	}
 	if err := c.Rcpt(to); err != nil {
-		return fmt.Errorf("mail server %s: to %s: %w", addr, to, err)
+		return failed("recipient", "to "+to+": ", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return fmt.Errorf("mail server %s: %w", addr, err)
+		return failed("text", "", err)
 	}
 	if _, err := w.Write([]byte(st.mailMessage(m.From, l))); err != nil {
-		return fmt.Errorf("mail server %s: %w", addr, err)
+		return failed("text", "", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("mail server %s: %w", addr, err)
+		return failed("text", "", err)
 	}
 	_ = c.Quit() // the server has the mail: how it says goodbye changes nothing
 	return nil

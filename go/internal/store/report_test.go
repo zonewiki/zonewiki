@@ -4,15 +4,20 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net/mail"
+	"net/textproto"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -207,5 +212,82 @@ func TestSpoolReport(t *testing.T) {
 	}
 	if got := read(); len(got) != 7 || got["picture"] != base64.StdEncoding.EncodeToString(l.Picture) || got["picture_type"] != "image/jpeg" {
 		t.Errorf("a report with a picture: %v", got)
+	}
+}
+
+// A report is refused once a tenth of the folder's mails wait; other mail
+// still has the rest of the room.
+func TestSpoolReportsLeaveRoom(t *testing.T) {
+	t.Parallel()
+	st := startedStore(t, nil)
+	report := Letter{To: "help@example.org", Subject: "s", Body: "b", ReplyTo: "ann@example.org"}
+	other := Letter{To: "ann@example.org", Subject: "s", Body: "b"}
+	for i := range SpoolMax / 10 {
+		l := other
+		if i%2 == 0 {
+			l = report
+		}
+		if err := st.SpoolMail(l); err != nil {
+			t.Fatalf("mail %d: %v", i+1, err)
+		}
+	}
+	if err := st.SpoolMail(report); err == nil || MailFailure(err) != "mail folder full" {
+		t.Errorf("a report more: %v", err)
+	}
+	if err := st.SpoolMail(other); err != nil {
+		t.Errorf("another mail: %v", err)
+	}
+}
+
+// A mail the disk has no room for (here a limit on a file's size) leaves
+// nothing of itself, in the folder or beside it. Not parallel: the limit is
+// the process's.
+func TestSpoolMailLeavesNoPart(t *testing.T) {
+	st := startedStore(t, nil)
+	signal.Ignore(syscall.SIGXFSZ)
+	defer signal.Reset(syscall.SIGXFSZ)
+	var was syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 1000, Max: was.Max}); err != nil {
+		t.Fatal(err)
+	}
+	err := st.SendLetter(MailConfig{Spool: true}, Letter{To: "a@example.org", Subject: "s", Body: strings.Repeat("secret ", 1000)})
+	if back := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was); back != nil {
+		t.Fatal(back)
+	}
+	if err == nil || MailFailure(err) != "mail folder" {
+		t.Errorf("%v", err)
+	}
+	for _, pattern := range []string{"outbox/*", "outbox-*"} {
+		if left, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".zone", pattern)); len(left) != 0 {
+			t.Errorf("left: %v", left)
+		}
+	}
+}
+
+// MailFailure has the step and the reply code, nothing a server said.
+func TestMailFailure(t *testing.T) {
+	t.Parallel()
+	st := startedStore(t, nil)
+	l := Letter{To: "ann@example.org", Subject: "s", Body: "b"}
+	if got := MailFailure(st.SendLetter(MailConfig{}, l)); got != "no mail server" {
+		t.Errorf("no server: %q", got)
+	}
+	s := startStoreSMTP(t, false)
+	if got := MailFailure(st.SendLetter(s.config("starttls"), l)); got != "no STARTTLS" {
+		t.Errorf("no STARTTLS: %q", got)
+	}
+	s.ln.Close()
+	if got := MailFailure(st.SendLetter(s.config("none"), l)); got != "connection" {
+		t.Errorf("nothing listens: %q", got)
+	}
+	refused := &mailError{"recipient", fmt.Errorf("mail server m: to ann@example.org: %w", &textproto.Error{Code: 550, Msg: "no ann@example.org"})}
+	if got := MailFailure(refused); got != "recipient, reply code 550" {
+		t.Errorf("a refusal: %q", got)
+	}
+	if got := MailFailure(errors.New("open /x: no space")); got != "mail folder" {
+		t.Errorf("any other: %q", got)
 	}
 }

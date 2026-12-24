@@ -22,6 +22,9 @@ var storeForDoors = []string{
 	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
 	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatIn",
 	"ServerZone", "StateDirIn", "TrimNewlines",
+	// Why a mail didn't go out, in words that hold nothing of it, for the
+	// log of a problem report (web's report.go): a pure function.
+	"MailFailure",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatIn",
 	// The word that the wiki is not named yet, beside it: an export asks

@@ -9,43 +9,50 @@ import { closeOnBackdropClick } from './util.js';
 const dialog = /** @type {HTMLDialogElement | null} */ (document.getElementById('report-dialog'));
 
 const ERRORS_KEPT = 5;
-const ERROR_LENGTH = 300;
 const PICTURE_MAX = 5 * 1024 * 1024;   // reportPictureMax (report.go)
 
 // The last errors of the page's scripts, the oldest first.
 /** @type {string[]} */
 const errors = [];
 
-// An address in an error without its host and what follows its path: a query
-// can hold words that were searched.
-const placeOf = url => String(url).replace(/^[a-z-]+:\/\/[^/]*/i, '').replace(/[?#].*$/, '');
+// A page's path as a report has it: an address that is a way in by itself (a
+// welcome or a confirmation link) without its token.
+const withoutToken = path => path.replace(/^\/(welcome|email\/confirm)\/.*/, '/$1/…');
 
-// What an error says, on one line. Text in double quotes is left out: a
-// parser's error quotes what it read, which can be a page's text.
-function wordsOf(message) {
-  return String(message).replace(/"[^]*"/g, '"…"').replace(/https?:\/\/\S+/g, placeOf).replace(/\s+/g, ' ').trim().slice(0, ERROR_LENGTH);
+// Where an error happened: its file's path and line, without the host and the
+// query, which can hold words that were searched; '' for no file.
+function placeOf(url, line) {
+  let path = '';
+  try { path = new URL(url).pathname; } catch { /* no address */ }
+  return path.startsWith('/') ? `${withoutToken(path)}:${line}` : '';   // not a data: address, which holds its text
 }
 
-function keepError(message, place) {
-  errors.push(wordsOf(message) + (place ? ` (${place})` : ''));
+// The place of an Error's first frame that names a script. Its message stands
+// in its stack too, and may look like a frame: it is taken out.
+function placeInStack(error) {
+  const [, url, line] = String(error.stack).replace(String(error.message), () => '')
+    .match(/([a-z-]+:\/\/[^\s()]+\.m?js(?:\?[^\s()]*)?):(\d+):\d+\)?$/m) ?? [];
+  return placeOf(url, line);
+}
+
+// Only an error's name and place are kept, never its message: that can quote
+// a page's text or a search. A name that doesn't look like one could too.
+function keepError(error, place) {
+  const name = error instanceof Error ? String(error.name) : '';
+  errors.push((/^[a-z][a-z0-9]{0,39}$/i.test(name) ? name : 'Error') + (place ? ` (${place})` : ''));
   if (errors.length > ERRORS_KEPT) errors.shift();
 }
 
 if (dialog) {
-  window.addEventListener('error', e => {
-    if (e.message) keepError(e.message, e.filename && `${placeOf(e.filename)}:${e.lineno}`);
-  });
-  window.addEventListener('unhandledrejection', e => {
-    const why = e.reason;
-    // Only an Error's name and message: anything else thrown could be data.
-    keepError(why instanceof Error ? `${why.name}: ${why.message}` : 'A promise was rejected', '');
-  });
+  window.addEventListener('error', e => keepError(e.error, placeOf(e.filename, e.lineno)));
+  window.addEventListener('unhandledrejection', e => keepError(e.reason, e.reason instanceof Error ? placeInStack(e.reason) : ''));
 }
 
-// The lines the browser adds: the page's path alone, never its query or text.
+// The lines the browser adds: the page's path alone, never its query, its
+// token or its text.
 function browserLines() {
   const lines = [
-    `Page: ${location.pathname}`,
+    `Page: ${withoutToken(location.pathname)}`,
     `Browser: ${navigator.userAgent}`,
     `Screen: ${screen.width}×${screen.height}, window ${window.innerWidth}×${window.innerHeight}`,
     errors.length ? 'Errors on this page:' : 'Errors on this page: none',
@@ -65,13 +72,23 @@ function wireReport() {
   const sent = get('report-sent');
 
   const say = message => { error.textContent = message; error.hidden = !message; };
+  const sending = on => {
+    for (const field of [text, reply, picture, send]) field.disabled = on;
+    send.textContent = on ? 'Sending…' : 'Send';
+  };
 
   document.querySelector('.menu-report')?.addEventListener('click', () => {
-    if (!sent.hidden) { sent.hidden = true; form.hidden = false; }
     // Not while one is on its way: what is shown is what is sent.
-    if (!send.disabled) { shown.textContent = browserLines(); say(''); }
+    if (!send.disabled) shown.textContent = browserLines();
     dialog.showModal();
-    text.focus();
+    (sent.hidden ? text : get('report-close')).focus();
+  });
+  // How a report went is told until the dialog closes: one that ended while
+  // it was closed is told at its next opening.
+  dialog.addEventListener('close', () => {
+    sent.hidden = true;
+    form.hidden = false;
+    say('');
   });
   closeOnBackdropClick(dialog);
   for (const id of ['report-cancel', 'report-close']) get(id).addEventListener('click', () => dialog.close());
@@ -87,8 +104,7 @@ function wireReport() {
     body.append('reply', reply.value);
     body.append('context', shown.textContent);
     if (file) body.append('picture', file, 'picture');   // not the file's own name
-    send.disabled = true;
-    send.textContent = 'Sending…';
+    sending(true);
     try {
       const resp = await fetch('/api/report', { method: 'POST', body });
       // A session that ended answers with the login page: that is not sent.
@@ -103,8 +119,7 @@ function wireReport() {
     } catch {
       say('Zonewiki didn’t answer: the report may not have been sent. Try again later.');
     } finally {
-      send.disabled = false;
-      send.textContent = 'Send';
+      sending(false);
     }
   });
 }

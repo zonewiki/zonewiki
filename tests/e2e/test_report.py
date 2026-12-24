@@ -35,6 +35,29 @@ def open_dialog(page):
     return dialog
 
 
+def raise_errors(page):
+    """Errors of scripts whose messages hold secret words, bare, quoted, in a
+    query and as a line of a stack; what may be told of them is their names
+    and places."""
+    page.evaluate("""() => {
+        const at = location.origin, words = `secret1 'secret2' "secret3" https://x.example/s?q=secret4`;
+        const thrown = (error, file, lineno) => window.dispatchEvent(new ErrorEvent('error',
+            {error, message: `${error?.name}: ${words}`, filename: at + file, lineno}));
+        const rejected = reason => window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection',
+            {promise: Promise.resolve(), reason}));
+        thrown(new TypeError(words), '/js/a.js?v=secret5', 7);
+        const message = `${words}\\n    at f (${at}/secret6.js:1:1)`, parse = new SyntaxError(message);
+        parse.stack = `SyntaxError: ${message}\\n    at JSON.parse (<anonymous>)\\n    at g (${at}/js/b.js?v=secret7:12:5)\\n    at h (${at}/js/z.js:1:1)`;
+        rejected(parse);
+        const named = new Error(words);
+        named.name = 'secret8 words';
+        named.stack = `g@${at}/js/c.js:3:1`;   // Firefox's and Safari's form
+        rejected(named);
+        rejected(words);
+        thrown(null, '/welcome/secret9', 1);
+    }""")
+
+
 def mails(wiki):
     return [json.loads(f.read_text()) for f in sorted((wiki.root / ".zone" / "outbox").glob("*.json"))]
 
@@ -43,15 +66,16 @@ def mails(wiki):
 def test_what_it_shows_is_what_is_sent(reports, new_page, wiki, context):
     page = signed_in(new_page(**context))
     page.goto("/search?q=quokkaflute")
-    # An error of a script's, which quotes a page's text and an address with a query.
-    page.evaluate("""() => window.dispatchEvent(new ErrorEvent('error', {
-        message: 'Unexpected token in "wombat words" at https://wiki.example.org/x?q=numbat', filename: location.origin + '/js/a.js?v=1', lineno: 7}))""")
+    raise_errors(page)
     dialog = open_dialog(page)
     dialog.get_by_text("What gets sent").click()
     facts, browser = page.locator("#report-facts").inner_text(), page.locator("#report-browser").inner_text()
     assert "User: alice" in facts
-    assert browser.startswith("Page: /search\n") and 'Unexpected token in "…" at /x (/js/a.js:7)' in browser
-    assert not any(word in facts + browser for word in ("quokkaflute", "wombat", "numbat"))
+    assert browser.startswith("Page: /search\n") and browser.split("Errors on this page:\n")[1].split("\n") == [
+        "  TypeError (/js/a.js:7)", "  SyntaxError (/js/b.js:12)", "  Error (/js/c.js:3)", "  Error", "  Error (/welcome/…:1)"]
+    assert "quokkaflute" not in facts + browser
+    expect(dialog.get_by_label("Screenshot")).to_have_accessible_description(
+        "A photo is sent with all its file holds, often the place it was taken too.")
     box = box_of(dialog)
     assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
     assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"]
@@ -62,6 +86,7 @@ def test_what_it_shows_is_what_is_sent(reports, new_page, wiki, context):
     expect(dialog.get_by_role("status")).to_have_text("Thank you, your report is on its way.")
     [mail] = mails(wiki)
     assert facts.strip() in mail["body"] and browser.strip() in mail["body"] and "The search is empty" in mail["body"]
+    assert "secret" not in facts + browser + mail["body"]
     assert mail["reply_to"] == "alice@example.org" and mail["picture_type"] == "image/png" and "holiday" not in str(mail)
     # The next one starts empty.
     dialog.get_by_role("button", name="Close").click()
@@ -101,6 +126,67 @@ def test_a_report_that_was_not_sent_stays_typed(reports, new_page, wiki):
     dialog.get_by_role("button", name="Send").click()
     expect(dialog.get_by_role("status")).to_be_visible()
     assert len(mails(wiki)) == 1
+
+
+def test_closed_while_it_is_on_its_way(reports, new_page, wiki):
+    page = signed_in(new_page())
+    page.goto("/help")
+    held = []
+    page.route("**/api/report", lambda route: held.append(route))
+    dialog = open_dialog(page)
+    text, send = dialog.get_by_label("What went wrong?"), page.locator("#report-send")
+    fields = [text, dialog.get_by_label("Reply address"), dialog.get_by_label("Screenshot"), send]
+
+    def send_and_close(n):
+        send.click()
+        for field in fields:
+            expect(field).to_be_disabled()
+        dialog.get_by_role("button", name="Cancel").click()
+        open_dialog(page)
+        expect(send).to_have_text("Sending…")
+        expect(text).to_be_disabled()
+        expect(text).to_have_value("It broke")
+        page.keyboard.press("Escape")
+        expect(page.locator("#report-dialog")).to_be_hidden()
+        assert len(held) == n
+
+    # It fails while the dialog is closed: the next opening says so, once.
+    text.fill("It broke")
+    send_and_close(1)
+    held[0].fulfill(status=502, body="No mail went out")
+    expect(page.locator("#report-send")).to_have_text("Send")
+    open_dialog(page)
+    expect(dialog.get_by_role("alert")).to_have_text("No mail went out")
+    dialog.get_by_role("button", name="Cancel").click()
+    open_dialog(page)
+    expect(page.locator("#report-error")).to_be_hidden()
+    expect(text).to_have_value("It broke")
+    # It goes out while the dialog is closed.
+    send_and_close(2)
+    held[1].continue_()
+    expect(page.locator("#report-send")).to_have_text("Send")
+    open_dialog(page)
+    expect(dialog.get_by_role("status")).to_have_text("Thank you, your report is on its way.")
+    dialog.get_by_role("button", name="Close").click()
+    open_dialog(page)
+    expect(dialog.get_by_role("status")).to_be_hidden()
+    expect(text).to_have_value("")
+    expect(text).to_be_enabled()
+    assert len(mails(wiki)) == 1
+
+
+def test_a_confirmation_links_token_is_left_out(reports, new_page, wiki):
+    # A welcome link's page has no user menu: its token is in raise_errors.
+    page = signed_in(new_page())
+    page.goto("/email/confirm/tokentokentoken")
+    dialog = open_dialog(page)
+    dialog.get_by_text("What gets sent").click()
+    assert page.locator("#report-browser").inner_text().startswith("Page: /email/confirm/…\n")
+    dialog.get_by_label("What went wrong?").fill("The link is dead")
+    dialog.get_by_role("button", name="Send").click()
+    expect(dialog.get_by_role("status")).to_be_visible()
+    [mail] = mails(wiki)
+    assert "Page: /email/confirm/…\n" in mail["body"] and "token" not in mail["body"]
 
 
 def test_without_the_setting_the_menu_has_no_such_item(page, wiki):

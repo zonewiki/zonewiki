@@ -2,7 +2,7 @@
 // tries of a password, a token or a link, counted per account and in all,
 // and how long its next try must wait. The web's server keeps one per
 // door (web.Server's loginThrottle, mcpThrottle, welcomeThrottle,
-// spaceNameThrottle); the handlers that check a try ask it (web's
+// spaceNameThrottle, reportThrottle); the handlers that check a try ask it (web's
 // password.go, login.go, oauth.go …).
 
 package store

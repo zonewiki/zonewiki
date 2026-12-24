@@ -12,7 +12,8 @@
       <label class="report-field">Reply address
         <input type="email" id="report-reply" value="{{.Email}}" maxlength="254" autocomplete="email" required></label>
       <label class="report-field">Screenshot (optional)
-        <input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp"></label>
+        <input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp" aria-describedby="report-picture-note"></label>
+      <p class="modal-desc" id="report-picture-note">A photo is sent with all its file holds, often the place it was taken too.</p>
       <details class="report-context">
         <summary>What gets sent</summary>
         <p class="modal-desc">What you enter above, and this:</p>

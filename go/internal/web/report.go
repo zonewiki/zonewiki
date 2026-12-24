@@ -37,6 +37,10 @@ const (
 	reportMax        = reportPictureMax + reportFormMax
 )
 
+// reportBodyWait: how long a report's form may take to come: 5 MB over a
+// slow phone's line.
+const reportBodyWait = 5 * time.Minute
+
 // reportPictures: the kinds of picture a report takes, told by their bytes.
 // No SVG: it can hold a script.
 var reportPictures = []string{"image/png", "image/jpeg", "image/webp"}
@@ -97,7 +101,8 @@ func (e *reportRefused) Error() string { return e.why }
 // user's reports one at a time, and after a few in a row each next one
 // waits (reportThrottle, by user), asked before the form is read. A form
 // that is refused doesn't count; a report given to the mail server does,
-// sent or not.
+// sent or not. The form may take minutes to come, so whether its sender is
+// still signed in, and a user, is asked again before it is mailed.
 func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r).Name
 	if sv.wk.Store.Settings().Users[user] == nil {
@@ -108,11 +113,17 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 		tooLargeError(w, reportMax)
 		return
 	}
+	readWithin(r, reportBodyWait)
 	r.Body = http.MaxBytesReader(w, r.Body, reportMax)
 	var err error
+	signedIn := true
 	_, wait := sv.reportThrottle.TryTold(sv.wk.Store, user, "", func() store.TryOutcome {
 		var rep *report
 		if rep, err = readReport(r); err != nil {
+			return store.TryNeither
+		}
+		sv.wk.Spaces.ReloadSettings()
+		if _, signedIn, _ = sv.signedIn(sv.wk.Store.Settings(), r); !signedIn {
 			return store.TryNeither
 		}
 		err = sv.mailReport(r.Host, user, rep)
@@ -122,6 +133,8 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case wait > 0:
 		http.Error(w, reportWait(wait), http.StatusTooManyRequests)
+	case !signedIn:
+		toLogin(w, r) // as checks answers one who isn't
 	case errors.As(err, &refused):
 		http.Error(w, refused.why, refused.status)
 	case tooLarge(err):
@@ -236,7 +249,8 @@ func plainText(b []byte) string {
 
 // mailReport mails the report of user, at the host asked for. Zonewiki's own
 // lines come first, where nothing typed can stand in for them. A failure is
-// logged without what the user gave: a mail server may repeat the address.
+// logged without the mail server's words: they may quote the text or an
+// address (store.MailFailure).
 func (sv *Server) mailReport(asked, user string, rep *report) error {
 	mail := sv.wk.Store.Cfg.Mail
 	var b strings.Builder
@@ -249,7 +263,7 @@ func (sv *Server) mailReport(asked, user string, rep *report) error {
 	err := sv.wk.Store.SendLetter(mail, store.Letter{To: mail.ReportTo, Subject: "Problem report from " + sv.reportHost(asked), Body: b.String(),
 		ReplyTo: rep.reply, Picture: rep.picture, PictureType: rep.pictureType})
 	if err != nil {
-		oplog.Logf("a problem report couldn't be sent: %s", strings.ReplaceAll(err.Error(), rep.reply, "(the reply address)"))
+		oplog.Logf("a problem report couldn't be sent (%s)", store.MailFailure(err))
 	}
 	return err
 }

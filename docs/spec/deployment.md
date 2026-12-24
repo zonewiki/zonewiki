@@ -760,7 +760,7 @@ It is for a Zonewiki that has no network of its own (a container without one), o
 | What it holds | One JSON object with four fields (a problem report has more: Problem reports, below): `to` (one address), `subject` (one line), `body` (plain text, `\n` line ends) and `at` (when it was written, RFC 3339, UTC) |
 | Its rights | The folder is the owner's alone (0700), a file too (0600) |
 | Whole or not there | A mail is written beside the folder (`.zone/outbox-….tmp`) and renamed into it: what is in the folder is a whole mail |
-| At most 500 | With 500 files waiting, a new mail is dropped and the log says which (to whom, its subject): nobody fetching them mustn't fill the wiki |
+| At most 500 | With 500 files waiting, a new mail is dropped and the log says which (to whom, its subject): nobody fetching them mustn't fill the wiki. A problem report is refused from 50 on, so reports leave the room to the other mail |
 
 Whoever sends a file writes the mail's headers (From, Date, Message-ID); Zonewiki says only who it is for and what it says.
 A sender should treat a file as what the wiki's users wrote (a task's title is in a subject), and send it once: Zonewiki never looks at the folder again.
