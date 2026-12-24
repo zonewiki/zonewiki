@@ -759,6 +759,17 @@ func TestHomesMadeFollowsAMadeHome(t *testing.T) {
 	says("a space and a private one", 0, func() { st.MakeStore("plans"); st.MakeStores() })
 	gone("~/alice/home", "~/carol/home", "plans")
 	says("a round of two homes", 1, st.MakeStores)
+	gone("~/alice/home", "~/carol/home")
+	var made atomic.Bool
+	st.Steps = func(at Step, _ Landing) error {
+		if at == stepMakeStore && !made.CompareAndSwap(false, true) {
+			return errors.New("full")
+		}
+		return nil
+	}
+	says("a round that made one home and failed at the other", 1, func() { finishStderr(t, st.MakeStores) })
+	st.Steps = nil
+	st.MakeStores()
 	gone("~/carol/home")
 	says("a home alone", 1, func() { st.MakeStore("~/carol/home") })
 	gone("~/carol/home")

@@ -1561,6 +1561,16 @@ def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
     page.locator("#upload-conflict-cancel").click()
     expect(box.locator(".zv-uploading")).to_have_count(0)
     assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](_assets/notes2.txt)\n"
+    # A refusal in plain text, a conflict too, is said as it is, no question.
+    said = []
+    page.once("dialog", lambda d: (said.append(d.message), d.dismiss()))
+    page.route("**/api/upload", lambda route: route.fulfill(status=409, content_type="text/plain; charset=utf-8", body="Nothing was <b>written"))
+    with page.expect_event("dialog"):
+        page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
+    expect(box.locator(".zv-uploading")).to_have_count(0)
+    expect(modal).to_be_hidden()
+    assert said == ["Nothing was <b>written"]
+    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](_assets/notes2.txt)\n"
 
 
 def test_make_task_in_the_visual_editor_puts_its_reference_there(page, wiki):

@@ -182,7 +182,7 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		return SequenceLanded{}, err
 	}
 	if err := st.sequenceAsked(l, parts); err != nil {
-		return SequenceLanded{}, err
+		return SequenceLanded{}, awayRefused(err)
 	}
 	if err := st.sequenceWaits(parts); err != nil {
 		return SequenceLanded{}, err
@@ -358,7 +358,7 @@ func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, sto
 
 // partState: the state in the intent of parts[i], p, whose landing
 // answered err (Left and Pending noted in s), or the error that ends
-// the sequence: part 1's as it is, a later gain's made in part, left
+// the sequence: part 1's as LandWrites says it, a later gain's made in part, left
 // where refused as changed (it won't land: nor will the losses after
 // it), else pending, to be tried again.
 func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) {
@@ -368,7 +368,7 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 	case errors.Is(err, storage.ErrNotCommitted):
 		return partWritten, nil
 	case i == 0:
-		return "", err
+		return "", pagefiles.StoreAway(err) // nothing written: its refusal
 	case p.Loses() && errors.Is(err, storage.ErrChanged):
 		s.Left = append(s.Left, p.Key)
 		return partLeft, nil
@@ -538,7 +538,7 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 // keyOf: the store rel lies in (storeFor of rel alone).
 func (st *Store) keyOf(rel string) (storage.StoreKey, error) {
 	key, err := st.storeFor(storage.Landing{Also: []string{rel}})
-	return key, awayRefused(err)
+	return key, awayRefused(awayNow(err))
 }
 
 // writeKeys: the store of each of ws; refused, the wiki's refusal

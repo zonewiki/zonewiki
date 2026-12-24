@@ -135,10 +135,14 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, err
 			return storage.Landed{}, err
 		}
 	}
-	return st.landWrites(ctx, l)
+	d, err := st.landWrites(ctx, l)
+	return d, pagefiles.StoreAway(err)
 }
 
-// landWrites: LandWrites, but for landWaits.
+// landWrites: LandWrites, but for landWaits; one in a store that isn't there
+// to write to now fails with the store's own error (storage.ErrStoreAway),
+// no refusal: a sequence's later part, or the start's, mustn't say that
+// nothing was written.
 func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	message := l.Message
 	defer func() {
@@ -226,9 +230,6 @@ func (st *Store) coWriterLines(l Landing) ([]string, error) {
 	var names, lines []string
 	for _, rel := range rels {
 		draft, err := st.Draft(rel)
-		if errors.Is(err, storage.ErrStoreAway) { // closed: nothing can be written there either
-			return nil, awayRefused(err)
-		}
 		if err != nil {
 			return nil, fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
 		}
@@ -343,17 +344,24 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	return key, pagefiles.AcrossStores(err)
 }
 
-// awayRefused: err, storeFor's or a draft's in a closed store, as its writer
-// is told it: a store not made yet, closed, or that can't be told is one
-// that can't be written to now (pagefiles.StoreAway: neither the store nor
-// why); the log says both. A change across stores, and a rel in none, as
-// they are.
-func awayRefused(err error) error {
-	if err == nil || errors.Is(err, storage.ErrAcrossStores) || errors.Is(err, storage.ErrBadName) {
+// awayNow: err, storeFor's, as storage.ErrStoreAway where the store isn't
+// made yet, is closed, or can't be told; a change across stores, and a rel
+// in none, as they are.
+func awayNow(err error) error {
+	if errors.Is(err, storage.ErrAcrossStores) || errors.Is(err, storage.ErrBadName) {
 		return err
 	}
-	oplog.Logf("a write refused: %v", err)
-	return pagefiles.StoreAway(away(err))
+	return away(err)
+}
+
+// awayRefused: err as its writer is told it where it is
+// storage.ErrStoreAway (pagefiles.StoreAway: neither the store nor why);
+// the log says both. Any other as it is. Only where nothing was written.
+func awayRefused(err error) error {
+	if errors.Is(err, storage.ErrStoreAway) {
+		oplog.Logf("a write refused: %v", err)
+	}
+	return pagefiles.StoreAway(err)
 }
 
 // landingStore: the store a lands in (storeFor), l's message set as it
@@ -361,7 +369,7 @@ func awayRefused(err error) error {
 func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error) {
 	key, err := st.storeFor(a)
 	if err != nil {
-		return "", awayRefused(err)
+		return "", awayNow(err)
 	}
 	message, err := st.otherStoresNamed(l.Message, key, landedRels(a))
 	if err != nil {

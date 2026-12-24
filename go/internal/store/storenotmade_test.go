@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -129,6 +130,43 @@ func TestNoWriteMakesAStore(t *testing.T) {
 					}
 					notMadeNothing(t, st, "a sequence, "+what+" "+key, head)
 				}
+			}
+		}
+	}
+}
+
+// A store that goes between two parts of a sequence: the first part is in
+// place, so the answer is that the change is made in part, never the refusal
+// that says nothing was written; of a part that puts and of one that takes
+// away. Before the first part it is that refusal, no intent left.
+func TestAStoreAwayAfterThePartBeforeIsNoRefusal(t *testing.T) {
+	for what, last := range map[string]storage.Write{"puts": routedText("plans/q.md", "# q\n"), "takes away": {Rel: "plans/old.md"}} {
+		for _, at := range []Step{StepIntent, StepPart} {
+			st := firstWriteStore(t, true)
+			for _, rel := range []string{"dev/first.md", "plans/old.md"} { // both stores made
+				if _, err := madeLand(t, st, rel, "# p\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st.Steps = func(step Step, _ Landing) error {
+				if step == at {
+					st.Steps = nil
+					st.repos.Lock()
+					defer st.repos.Unlock()
+					st.putKeysLocked(slices.DeleteFunc(slices.Clone(st.repos.keys), func(k storage.StoreKey) bool { return k == "plans" || at == StepIntent && k == "dev" }))
+				}
+				return nil
+			}
+			_, err := st.LandSequence(t.Context(), Landing{User: "alice", AsksNoRoom: true, Writes: []storage.Write{routedText("dev/n.md", "# n\n"), last}}, sequenceSays(SequenceMove))
+			_, lerr := os.Lstat(filepath.Join(st.Cfg.Data, "dev", "n.md"))
+			if written := lerr == nil; written != (at == StepPart) {
+				t.Fatalf("%s, %s: the first part written %v", what, at, written)
+			}
+			if _, refused := refusal.RefusalOf(err); refused != (at == StepIntent) || pagefiles.WrittenAnyway(err) != (at == StepPart) || !errors.Is(err, storage.ErrStoreAway) {
+				t.Errorf("%s, %s: %v (refused %v, written %v)", what, at, err, refused, pagefiles.WrittenAnyway(err))
+			}
+			if open, oerr := st.OpenSequences(); oerr != nil || len(open) != map[Step]int{StepPart: 1}[at] {
+				t.Errorf("%s, %s: %d sequences open (%v)", what, at, len(open), oerr)
 			}
 		}
 	}
