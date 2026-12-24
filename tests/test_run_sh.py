@@ -1598,31 +1598,41 @@ def test_up_says_running_only_once_zonewiki_listens(beside_compose):
 
 # A podman whose compose fails as docker-compose does without Podman's
 # socket (FAKE_PROVIDER: what `compose version` names), and whose socket
-# answers only where FAKE_SOCKET is up.
+# answers only where FAKE_SOCKET is up. FAKE_REMOTE: Podman runs in a
+# machine, which run.sh's template asks.
 SOCKET_ENGINE = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   "compose version") echo "$FAKE_PROVIDER" ;;
   compose*) echo "failed to connect to the docker API" >&2; exit 17 ;;
+  info*"{{if not .Host.ServiceIsRemote}}"*) [ -n "$FAKE_REMOTE" ] || echo "$FAKE_SOCKET_PATH" ;;
   info*) echo "$FAKE_SOCKET_PATH" ;;
   "--url unix:///run/fake.sock version") [ "$FAKE_SOCKET" = up ] || exit 125 ;;
+  --url*) exit 125 ;;
 esac
 """
+
+
+def _socket_engine(env, tmp_path, **fakes):
+    """SOCKET_ENGINE as podman: docker-compose without the socket, unless fakes say else."""
+    (tmp_path / "bin" / "podman").write_text(SOCKET_ENGINE)
+    env.pop("DOCKER_HOST", None)
+    env.update({"FAKE_PROVIDER": "Docker Compose version 5.8.1", "FAKE_SOCKET_PATH": "/run/fake.sock",
+                "FAKE_SOCKET": "down", **fakes})
 
 
 @pytest.mark.parametrize("provider, path, socket, more_env, said", [
     ("Docker Compose version 5.8.1", "/run/fake.sock", "down", {}, True),
     ("Docker Compose version 5.8.1", "unix:///run/fake.sock", "down", {}, True),
     ("Docker Compose version 5.8.1", "/run/fake.sock", "up", {}, False),    # compose failed for another reason
-    ("Docker Compose version 5.8.1", "", "down", {}, False),                # podman names no socket here (a Mac's)
+    ("Docker Compose version 5.8.1", "", "down", {}, False),                # podman names no socket
+    ("Docker Compose version 5.8.1", "/run/fake.sock", "down", {"FAKE_REMOTE": "1"}, False),  # a Mac's
     ("Docker Compose version 5.8.1", "/run/fake.sock", "down", {"DOCKER_HOST": "tcp://box:2375"}, False),
     ("podman-compose version 1.5.0", "/run/fake.sock", "down", {}, False),  # needs none
 ])
 def test_a_compose_without_podmans_socket_says_the_way_out(beside_compose, tmp_path, provider, path, socket, more_env, said):
     folder, env, log = beside_compose
-    (tmp_path / "bin" / "podman").write_text(SOCKET_ENGINE)
-    env.pop("DOCKER_HOST", None)
-    env.update(FAKE_PROVIDER=provider, FAKE_SOCKET_PATH=path, FAKE_SOCKET=socket, **more_env)
+    _socket_engine(env, tmp_path, FAKE_PROVIDER=provider, FAKE_SOCKET_PATH=path, FAKE_SOCKET=socket, **more_env)
     for args in (["up"], ["down"], ["user", "list"]):
         r = subprocess.run(["./run.sh", *args], cwd=folder, env=env, capture_output=True, text=True,
                            stdin=subprocess.DEVNULL)
@@ -1631,6 +1641,16 @@ def test_a_compose_without_podmans_socket_says_the_way_out(beside_compose, tmp_p
         hint = [l for l in r.stderr.splitlines() if "podman.socket" in l]
         assert len(hint) == said, (args, r.stderr)
         assert all("start podman.socket" in l and "install podman-compose" in l for l in hint), hint
+
+
+@pytest.mark.parametrize("uid, start", [("1000", "(systemctl --user start podman.socket)"),
+                                        ("0", "(systemctl start podman.socket)")])
+def test_the_way_to_podmans_socket_is_roots_own_for_root(beside_compose, tmp_path, uid, start):
+    folder, env, _ = beside_compose
+    _socket_engine(env, tmp_path)
+    _stub(tmp_path / "bin", "id", f"echo {uid}\n")
+    r = subprocess.run(["./run.sh", "down"], cwd=folder, env=env, capture_output=True, text=True)
+    assert r.returncode == 17 and start in r.stderr, r.stderr
 
 
 def test_a_compose_that_works_asks_nothing_of_podmans_socket(beside_compose):

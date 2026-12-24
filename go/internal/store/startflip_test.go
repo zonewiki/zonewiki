@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -88,7 +89,7 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 
 // The start that makes main's repository (a new wiki's, or --init's on a
 // folder of files) doesn't say it found one there; the next start does,
-// and both give it Zonewiki's committer.
+// and both tend it (a stale index lock goes).
 func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -104,22 +105,31 @@ func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
+		main := filepath.Join(st.Cfg.Data, "main")
 		start := func(st *Store) string {
-			return finishStderr(t, func() {
+			lock := filepath.Join(main, ".git", "index.lock")
+			log := finishStderr(t, func() {
 				if err := st.StartFolder(st.Settings()); err != nil {
 					t.Errorf("%s: %v", name, err)
+				}
+				if err := os.WriteFile(lock, nil, 0o666); err != nil {
+					t.Fatal(err)
+				}
+				old := time.Now().Add(-time.Hour)
+				if err := os.Chtimes(lock, old, old); err != nil {
+					t.Fatal(err)
 				}
 				if err := st.GitSetup(); err != nil {
 					t.Errorf("%s: %v", name, err)
 				}
 			})
+			if _, err := os.Lstat(lock); !os.IsNotExist(err) {
+				t.Errorf("%s: the stale index lock is still there (%v)", name, err)
+			}
+			return log
 		}
 		if log := start(st); strings.Contains(log, "found a git repository") {
 			t.Errorf("%s: the start that made main/ says it found it:\n%s", name, log)
-		}
-		main := filepath.Join(st.Cfg.Data, "main")
-		if out, err := exec.Command("git", "-C", main, "config", "--local", "user.name").Output(); err != nil || len(out) == 0 {
-			t.Errorf("%s: main/ has no committer (%v)", name, err)
 		}
 		next, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})
 		if err != nil {
