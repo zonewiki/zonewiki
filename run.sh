@@ -587,13 +587,14 @@ case "${1:-up}" in
     # with -run and not with the root package named, leaves the guards out,
     # but what -run names of the root where a guard itself changed.
     # The fault points' tests (-tags faultpoints) of the packages tested
-    # run too, and with nothing named those of a package that covers a
-    # changed one (scripts/faultpointtests.sh finds both), narrowed by -run.
+    # run too, and with nothing named those of a package that covers one
+    # with more than its tests changed (scripts/faultpointtests.sh finds
+    # both), narrowed by -run.
     # No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
     # so an unchanged package isn't tested again; scripts/gocache.sh caps it.
-    pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named= noguards=
+    pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named= noguards= codechanged=
     shift
     while [[ $# -gt 0 ]]; do
       # Go's own spelling, -shuffle=on, means the same as -shuffle on.
@@ -653,7 +654,10 @@ case "${1:-up}" in
             d=${f%%/testdata/*}
             [[ $d != "$f" ]] || d=$(dirname "$f")
             while [[ $d == go/* ]] && ! compgen -G "$d/*.go" >/dev/null; do d=$(dirname "$d"); done
-            [[ $d != go/* ]] && pkgs+=(.) || pkgs+=("./${d#go/}") ;;
+            [[ $d != go/* ]] && p=. || p=./${d#go/}
+            pkgs+=("$p")
+            # The SQLite store has no files without its tag: go list fails.
+            [[ $f == *_test.go || $p == ./internal/sqlitestore || " $codechanged " == *" $p "* ]] || codechanged+=" $p" ;;
           zonefiles.go) pkgs+=(.) ;;
           docs/*|public/*|scripts/guardnames.sh) guards=1 ;;
         esac
@@ -715,7 +719,7 @@ case "${1:-up}" in
     fuzz=()
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS ZONE_PROBE; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_TAGGED=$tagged" -e "QUICK_RUN=$gorun" \
-      -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" -e "QUICK_NAMED=$named" \
+      -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" -e "QUICK_CODECHANGED=${codechanged# }" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
       -e "QUICK_GUARDS=$guards" -e "QUICK_NOGUARDS=$noguards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
       'failed=
@@ -730,9 +734,7 @@ case "${1:-up}" in
            setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || note "go test $QUICK_PKGS"
        fi
        if [ -n "$QUICK_PKGS" ]; then
-         covering=--covering
-         [ -z "$QUICK_NAMED" ] || covering=
-         if faults=$(scripts/faultpointtests.sh --of "$QUICK_PKGS" $covering --run "$QUICK_RUN"); then
+         if faults=$(scripts/faultpointtests.sh --of "$QUICK_PKGS" --covering "$QUICK_CODECHANGED" --run "$QUICK_RUN"); then
            if [ -n "$faults" ]; then
              pkgs=${faults#* } run=${faults%% *}
              run=${run#-run=}

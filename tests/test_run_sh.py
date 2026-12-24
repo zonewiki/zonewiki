@@ -604,11 +604,15 @@ def test_every_fault_point_test_is_run(tmp_path):
     ("./internal/atomicfile", "./internal/atomicfile ./internal/content ./internal/gitstore ./internal/store"
                               " ./internal/taskfiles ./internal/wiki"),
     (". ./internal/news", ". ./internal/wiki"),
-    # Writes nothing itself; reached by the root's tests alone.
-    ("./internal/mdtext", ""), ("./internal/mcp", ""), ("./internal/web", "")])
+    # Doesn't import atomicfile itself, though the store's and the wiki's
+    # tests among others reach it: a limit (What a narrow run misses,
+    # docs/spec/testing.md).
+    ("./internal/mdtext", ""), ("./internal/router", ""),
+    # Reached by the root's tests alone.
+    ("./internal/mcp", ""), ("./internal/web", "")])
 def test_the_fault_point_tests_that_cover_a_package(changed, packages):
     # On the source itself: told by who imports whom, no list.
-    r = _faultpointtests("--of", changed, "--covering")
+    r = _faultpointtests("--of", changed, "--covering", changed)
     assert r.returncode == 0, r.stderr
     assert r.stdout.partition(")$ ")[2].strip() == packages, r.stdout
 
@@ -628,7 +632,7 @@ def test_the_fault_point_tests_are_found_where_git_answers_nothing(tmp_path):
                                         "func TestCut(t *testing.T) {\n}\n"}.items():
         (tmp_path / "internal" / name).parent.mkdir(parents=True)
         (tmp_path / "internal" / name).write_text(text)
-    r = _faultpointtests("--of", "./internal/kept", "--covering", tmp_path)
+    r = _faultpointtests("--of", "./internal/kept", "--covering", "./internal/kept", tmp_path)
     assert (r.returncode, r.stdout) == (0, "-run=^(TestCut)$ ./internal/cut\n"), r
 
 
@@ -872,7 +876,7 @@ def _noguards_stubs(repo, env, tmp_path):
     stubs = tmp_path / "stubs"
     stubs.mkdir()
     for name, text in {"go": STUB_GO, "gofmt": "#!/bin/sh\nexit 0\n",
-                       "setpriv": '#!/bin/sh\nshift\nexec "$@"\n',
+                       "setpriv": '#!/bin/sh\necho "$*" >> "$STUB_LOG.setpriv"\nshift\nexec "$@"\n',
                        "python3": '#!/bin/sh\necho "pytest $*" >> "$STUB_LOG"\nexit 0\n'}.items():
         (stubs / name).write_text(text)
         (stubs / name).chmod(0o755)
@@ -915,7 +919,8 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
 
 @pytest.mark.parametrize("args, run", [
     ([], "^(TestCut|TestKilled)$"), (["-run", "Cut"], "^(TestCut)$"), (["-run", "Cut", "-noguards"], "^(TestCut)$"),
-    (["-run", "Cut/a b"], "Cut/a b"), (["-count", "2"], "^(TestCut|TestKilled)$ -count 2"), (["-run", "Move"], None)])
+    (["-run", "Cut/a b"], "Cut/a b"), (["-count", "2"], "^(TestCut|TestKilled)$ -count 2"),
+    (["-shuffle", "7"], "^(TestCut|TestKilled)$ -shuffle 7"), (["-run", "Move"], None)])
 def test_quick_runs_the_fault_point_tests_of_a_package_it_tests(sandbox, tmp_path, args, run):
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
@@ -927,41 +932,68 @@ def test_quick_runs_the_fault_point_tests_of_a_package_it_tests(sandbox, tmp_pat
         calls = [c for c in stub_log.read_text().splitlines() if "faultpoints" in c]
         assert calls == (["go vet -tags faultpoints ./internal/cut", f"go test -tags faultpoints -run {run} ./internal/cut"]
                          if has else []), calls
+        # Without root's way past a file's mode: else the tests of a file
+        # that can't be read skip.
+        dropped = Path(f"{stub_log}.setpriv").read_text().splitlines()
+        assert not has or f"--bounding-set=-dac_override,-dac_read_search {calls[1]}" in dropped, dropped
 
 
-@pytest.mark.parametrize("named", [True, False])
-def test_quick_runs_the_fault_point_tests_that_cover_a_changed_package(sandbox, tmp_path, named):
-    # Where nothing is named; a package named is tested alone.
+@pytest.mark.parametrize("named, changed, covering", [
+    (False, "kept.go", True), (False, "kept_test.go", False), (True, "kept.go", False)])
+def test_quick_runs_the_fault_point_tests_that_cover_a_changed_package(sandbox, tmp_path, named, changed, covering):
+    # Where nothing is named and more than its tests changed; a package
+    # named is tested alone.
     repo, env, _ = sandbox
     env, stub_log = _noguards_stubs(repo, env, tmp_path)
     stub = tmp_path / "stubs" / "go"
     stub.write_text("""#!/bin/sh
 echo "go $*" >> "$STUB_LOG"
+case "$*" in $GO_LIST_FAILS) exit 1 ;; esac
 case "$*" in
   "list -m") echo zonewiki ;;
   "list "*" -test "*) echo "zonewiki/internal/cut.test fmt zonewiki/internal/kept" ;;
-  "list "*) [ -z "$GO_LIST_FAILS" ] || exit 1; echo "zonewiki/internal/kept fmt zonewiki/internal/atomicfile" ;;
+  "list "*) echo "zonewiki/internal/kept fmt zonewiki/internal/atomicfile" ;;
   "test "*" ./internal/cut") [ -z "$CUT_FAILS" ] || exit 1 ;;
 esac
 """)
     _git(repo, "branch", "-M", "main")
     (repo / "go/internal/kept").mkdir()
-    (repo / "go/internal/kept/kept.go").write_text("package kept\n")
+    for name in ("kept.go", "kept_test.go"):
+        (repo / "go/internal/kept" / name).write_text("package kept\n")
+    (repo / "go/internal/cut/cut.go").write_text("package cut\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "--no-verify", "-m", "main")
-    (repo / "go/internal/kept/kept.go").write_text("package kept // changed\n")
+    (repo / "go/internal/kept" / changed).write_text("package kept // changed\n")
     args = ["./run.sh", "quick", *(["go/internal/kept"] if named else [])]
     quick = lambda **more: subprocess.run(args, cwd=repo, env={**env, **more}, capture_output=True, text=True, timeout=30)
     r = quick()
     assert r.returncode == 0, r.stderr
     calls = stub_log.read_text().splitlines()
     assert "go test ./internal/kept" in calls and GUARDS_RUN in calls, calls
-    assert ("go test -tags faultpoints -run ^(TestCut|TestKilled)$ ./internal/cut" in calls) == (not named), calls
-    if not named:
-        # Red where one of them is, and where they can't be found.
-        for var, said in (("CUT_FAILS", "\n  go test -tags faultpoints ./internal/cut\n"), ("GO_LIST_FAILS", "\n  scripts/faultpointtests.sh ")):
-            r = quick(**{var: "1"})
-            assert r.returncode == 1 and said in r.stderr, r.stderr
+    assert ("go test -tags faultpoints -run ^(TestCut|TestKilled)$ ./internal/cut" in calls) == covering, calls
+    if covering:
+        # Red where one of them is, and where they can't be found: each go
+        # list in turn (the module, who imports atomicfile, who is reached).
+        unfound = "\n  scripts/faultpointtests.sh "
+        for var, value, said in (("CUT_FAILS", "1", "\n  go test -tags faultpoints ./internal/cut\n"),
+                                 ("GO_LIST_FAILS", "list -m", unfound), ("GO_LIST_FAILS", "list *.Imports*", unfound),
+                                 ("GO_LIST_FAILS", "list * -test *", unfound)):
+            r = quick(**{var: value})
+            assert r.returncode == 1 and said in r.stderr, (value, r.stderr)
+
+
+def test_quick_runs_a_changed_test_files_own_fault_point_tests(sandbox, tmp_path):
+    repo, env, _ = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    _git(repo, "branch", "-M", "main")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    with (repo / "go/internal/cut/x_faultpoints_test.go").open("a") as f:
+        f.write("// changed\n")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    calls = stub_log.read_text().splitlines()
+    assert "go test -tags faultpoints -run ^(TestCut|TestKilled)$ ./internal/cut" in calls, calls
 
 
 @pytest.mark.parametrize("spelled, package", [
