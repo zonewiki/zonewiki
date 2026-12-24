@@ -210,27 +210,33 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 // was a viewer isn't let through as someone the settings don't know.
 func TestASessionEndedWhileTheFirstFieldComesWritesNothing(t *testing.T) {
 	password := people.HashPassword("a-password-1")
-	for what, end := range map[string]func(*Server, *http.Cookie){
-		"signed out": func(sv *Server, cookie *http.Cookie) {
+	bob := "[user bob]\npassword = " + password + "\nrole = admin\n"
+	for what, end := range map[string]func(sv *Server, file string, cookie *http.Cookie){
+		"signed out": func(sv *Server, _ string, cookie *http.Cookie) {
 			r := httptest.NewRequest("POST", "http://localhost/logout", nil)
 			r.AddCookie(cookie)
 			sv.NewHandler().ServeHTTP(httptest.NewRecorder(), r)
 		},
-		"removed": func(sv *Server, _ *http.Cookie) {
+		"removed": func(sv *Server, _ string, _ *http.Cookie) {
 			change(t, sv.wk, func(f *settingsfile.File) { f.RemoveUser("carl") })()
 		},
-		"disabled": func(sv *Server, _ *http.Cookie) {
+		"disabled": func(sv *Server, _ string, _ *http.Cookie) {
 			change(t, sv.wk, func(f *settingsfile.File) { f.Set("carl", "disabled", "yes") })()
+		},
+		"removed in the file, no other request since": func(_ *Server, file string, _ *http.Cookie) {
+			if err := settingsfile.Write(file, bob); err != nil {
+				t.Error(err)
+			}
 		},
 	} {
 		for first, status := range map[string]int{pageUserField + "=carl": http.StatusUnauthorized, "content=Hers": http.StatusFound} {
-			wk, _ := wikitest.ConfigWiki(t, "[user bob]\npassword = "+password+"\nrole = admin\n[user carl]\npassword = "+password+"\nrole = viewer\n")
+			wk, file := wikitest.ConfigWiki(t, bob+"[user carl]\npassword = "+password+"\nrole = viewer\n")
 			now := wk.Store.Now()
 			wk.Store.Clock = func() time.Time { return now }
 			cookie := gateSession(t, wk, "carl")
 			now = now.Add(2 * 24 * time.Hour) // due to be renewed
 			sv := web(wk)
-			body := &swapBody{r: strings.NewReader(first), swap: func() { end(sv, cookie) }}
+			body := &swapBody{r: strings.NewReader(first), swap: func() { end(sv, file, cookie) }}
 			w := pageUserPost(sv.NewHandler(), cookie, "/edit/main/made", "application/x-www-form-urlencoded", body)
 			if w.Code != status || setupCookie(w) != nil {
 				t.Errorf("%s, %s: %d to %q, want %d, session %v", what, first, w.Code, w.Header().Get("Location"), status, setupCookie(w) != nil)

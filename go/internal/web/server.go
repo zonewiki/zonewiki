@@ -845,6 +845,8 @@ func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (*http.
 		unnamedRefused(w, err)
 		return r, false
 	}
+	// The checks' look at the settings file was before the wait too.
+	sv.wk.Spaces.ReloadSettings()
 	s := sv.wk.Store.Settings() // the one set the request is let in under (letIn)
 	user, ok, renew := sv.signedIn(s, r)
 	if !ok {
