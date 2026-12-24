@@ -343,7 +343,8 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	if err != nil && m.Key == "" && openStore == nil {
 		if _, merr := os.Lstat(keyDir(st.Cfg.Data, mainStore)); errors.Is(merr, fs.ErrNotExist) {
 			return fmt.Errorf("%s can't be read (%v), and main/ isn't there: this may be the main space's folder, which a stop "+
-				"cut off as it was made. Make it readable and start again", tmp, err)
+				"cut off as it was made. Make it readable, or move it out of %s/tmp, and start again",
+				tmp, err, people.StateDirName)
 		}
 	}
 	did, of := "", "a store"
@@ -361,6 +362,9 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	}
 	if err == nil {
 		err = dropStoreTemp(tmp)
+	}
+	if err != nil && did != "" {
+		err = fmt.Errorf("%w; before that: %s", err, did)
 	}
 	switch {
 	case err == nil:
@@ -443,7 +447,7 @@ func (st *Store) finishListed(m RepoMade, tmp string) (did string, err error) {
 	if why == "" {
 		return "its own repository is in place already", nil
 	}
-	return fmt.Sprintf("%s is there already and %s, so it couldn't be judged the space's own. Its line is off %s; if the "+
+	return fmt.Sprintf("%s is there already and %s, so it couldn't be judged the space's own. Its line goes off %s; if the "+
 			"folder is the wiki's own space, put the line back, a tab between its parts: %s %s %s", dir, why, list, m.Key, m.How, m.Sha),
 		unlistRepo(st.Cfg.Data, m)
 }

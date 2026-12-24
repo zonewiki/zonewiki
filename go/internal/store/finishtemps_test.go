@@ -178,6 +178,21 @@ func TestFinishTempsForeignAtThePlace(t *testing.T) {
 	}
 }
 
+// How a line that went is put back is said although the temp folder can't
+// be removed: the next start finds no line to say it of.
+func TestFinishTempsSaysHowTheLineGoesBack(t *testing.T) {
+	st := finishTempsStore(t, true)
+	tmp := finishTempsCut(t, st, "plans", stepListStore)
+	reposForeignRepo(t, st, "plans")
+	line := reposListOf(t, st)["plans"]
+	if err := os.Chmod(tmp, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
+	_, log := finishTempsNext(t, st)
+	finishSays(t, "plans", log, "left "+tmp, "put the line back", line.Sha)
+}
+
 // The same with a plain folder, its files kept; without git the line stays
 // (finishListed), and the folder too.
 func TestFinishTempsFolderAtThePlace(t *testing.T) {
