@@ -791,7 +791,7 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 			continue
 		}
 		found[id] = true
-		if tk.CanSeeTask(user, d.Task) && (seen[id] == nil || d.Task.IsOpen()) {
+		if tk.CanSeeTask(user, d.Task) && seen[id] == nil {
 			seen[id] = d.Task
 		}
 	}
@@ -810,14 +810,16 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 }
 
 // FindTasks: every task user sees whose id starts with prefix (lowercase);
-// only the one with exactly that id when there is one. Each whole, read
-// from its file.
+// only the one with exactly that id when there is one; of two they see of one
+// id the first, as a write by the id takes. Each whole, read from its file.
 func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
 	var found, exact []*access.Task
+	have := map[string]bool{}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
 		id := strings.ToLower(d.Task.ID)
-		if strings.HasPrefix(id, prefix) {
+		if strings.HasPrefix(id, prefix) && !have[d.Task.ID] {
+			have[d.Task.ID] = true
 			t := d.WholeTask()
 			found = append(found, t)
 			if id == prefix {

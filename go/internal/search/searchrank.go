@@ -185,14 +185,14 @@ func (sr *Search) RankedDocs(q *textsearch.Query, x *DocIndex, keep func(*Search
 		return firstN(sr.phraseFirst(ranked, q, x, keep), limit)
 	}
 	sr.Semantic.Poke()
-	pages, tasks := map[string]*SearchDoc{}, map[string]*SearchDoc{}
+	pages, tasks := map[string]*SearchDoc{}, []*SearchDoc(nil)
 	passes := x.filter(sr, q, keep)
 	for id, d := range x.All() {
 		if !passes(id, d) {
 			continue
 		}
 		if d.IsTask() {
-			tasks[d.TaskID()] = d
+			tasks = append(tasks, d)
 		} else {
 			pages[d.Slug] = d
 		}
@@ -298,10 +298,14 @@ type docScore struct {
 }
 
 // TaskHits: the semantic index's tasks among those given, as docs.
-func (sr *Search) TaskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
+func (sr *Search) TaskHits(q string, tasks []*SearchDoc, limit int) []docScore {
+	byKey := make(map[string]*SearchDoc, len(tasks))
+	for _, d := range tasks {
+		byKey[d.semTaskKey()] = d
+	}
 	var hits []docScore
-	for _, h := range sr.Semantic.SearchTasks(q, tasksyntax.KeySet(tasks), limit) {
-		hits = append(hits, docScore{tasks[h.ID], h.Score})
+	for _, h := range sr.Semantic.SearchTasks(q, tasksyntax.KeySet(byKey), limit) {
+		hits = append(hits, docScore{byKey[h.ID], h.Score})
 	}
 	return hits
 }

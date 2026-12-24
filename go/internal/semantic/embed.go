@@ -451,8 +451,9 @@ type Source struct {
 	MinScore func() *float64
 }
 
-// Task: a task for the semantic index: its id, the hash of its text (what
-// its vector is known by), and its text, read when it has no vector yet.
+// Task: a task for the semantic index: its id among all it is given (the
+// search's: owner and id), the hash of its text (what its vector is known
+// by), and its text, read when it has no vector yet.
 type Task struct {
 	ID, Hash string
 	Text     func() string

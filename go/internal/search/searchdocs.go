@@ -128,6 +128,13 @@ func (d *SearchDoc) TaskID() string {
 	return d.Task.ID
 }
 
+// semTaskKey: what the semantic index knows a task doc by: its owner and its
+// id, as two owners' tasks may have one id, and neither is to be ranked by
+// the other's text, which its reader may not see.
+func (d *SearchDoc) semTaskKey() string {
+	return d.Task.Owner.String() + "\x00" + d.Task.ID
+}
+
 // IndexTokens: what BM25 indexes the doc by: a page's or section's from its file
 // (indexed), a task's from its text.
 func (d *SearchDoc) IndexTokens(sr *Search) []string {

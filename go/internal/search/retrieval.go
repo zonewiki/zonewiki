@@ -213,7 +213,7 @@ func (sr *Search) Retrieve(rq *shared.Req, raw string, limit int, under string, 
 	if sr.Semantic != nil {
 		sr.Semantic.Poke()
 		text := q.RankingText()
-		bySlug, says, tasks := map[string][]*SearchDoc{}, map[string]bool{}, map[string]*SearchDoc{}
+		bySlug, says, tasks := map[string][]*SearchDoc{}, map[string]bool{}, []*SearchDoc(nil)
 		passes := x.filter(sr, q, nil)
 		for id, d := range x.All() {
 			switch {
@@ -221,7 +221,7 @@ func (sr *Search) Retrieve(rq *shared.Req, raw string, limit int, under string, 
 			case !d.IsTask() && pageOK(d.Slug):
 				bySlug[d.Slug], says[d.Slug] = append(bySlug[d.Slug], d), d.TaskRefs
 			case d.IsTask() && !pagesOnly && !hidden(d):
-				tasks[d.TaskID()] = d
+				tasks = append(tasks, d)
 			}
 		}
 		// A hit names its section by its key, which a doc works out from

@@ -191,8 +191,9 @@ type taskDocFile struct {
 // years to know them. A task that didn't change keeps its record, the same
 // pointer, so search can tell what did (TaskSearchDocs). The open ones
 // first, in the order they were made (as the store reads them), then this
-// month's closed ones, then the archives'; one task in two files (a write
-// that stopped between them) is one record, and an old copy an open move
+// month's closed ones, then the archives'; one task in two of its owner's
+// files (a write that stopped between them) is one record, two owners' tasks
+// of one id are two (oneRecordEach), and an old copy an open move
 // took to another file none (Look; made anew where the open moves
 // change: MovesWord). A folder that can't be listed is left out, logged once
 // per cause, and its owner is among unread: who sees their place
@@ -260,7 +261,7 @@ func (tk *Tasks) readTasks() tasksRead {
 			archived = append(archived, made.docs...)
 		}
 	}
-	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived)}
+	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived, moves == taskfiles.MovesUntold)}
 	read.kept = tk.keepUnread(walk, files, broken)
 	read.known = tk.knownUnread(walk, files, broken)
 	for _, path := range slices.Sorted(maps.Keys(broken)) {
@@ -380,16 +381,27 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 
 // oneRecordEach: the open records sorted as the store reads them (ownerRank,
 // then when made), then the closed, then the archived; a task's first
-// record only.
-func oneRecordEach(open, closed, archived []*TaskRecord) []*TaskRecord {
+// record only, of each owner's of an id: who may see which is asked later,
+// and one hidden from its reader hides no other. While the open moves can't
+// be told (untold) an id's first of all owners', as the store reads each id
+// once then (onceEach): the other may be a moved task's old copy.
+func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRecord {
 	slices.SortStableFunc(open, func(a, b *TaskRecord) int {
 		return cmp.Or(cmp.Compare(ownerRank(a.Task.Owner), ownerRank(b.Task.Owner)), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
 	})
-	seen := map[string]bool{}
+	type ownID struct {
+		owner access.Owner
+		id    string
+	}
+	seen := map[ownID]bool{}
 	all := []*TaskRecord{}
 	for _, r := range slices.Concat(open, closed, archived) {
-		if !seen[r.Task.ID] {
-			seen[r.Task.ID] = true
+		key := ownID{r.Task.Owner, r.Task.ID}
+		if untold {
+			key.owner = access.Owner{}
+		}
+		if !seen[key] {
+			seen[key] = true
 			all = append(all, r)
 		}
 	}

@@ -373,11 +373,7 @@ func (tl *Tools) rankTasks(rq *shared.Req, q *textsearch.Query, docs []*search.S
 	ranked := x.SearchWhere(q.Text, max(len(docs), 1), func(d *search.SearchDoc) bool { return among[d] })
 	if tl.wk.Search.Semantic != nil {
 		tl.wk.Search.Semantic.Poke()
-		byID := map[string]*search.SearchDoc{}
-		for _, d := range docs {
-			byID[d.TaskID()] = d
-		}
-		ranked = tl.wk.Search.Hybrid(ranked, search.BySimilarity(tl.wk.Search.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
+		ranked = tl.wk.Search.Hybrid(ranked, search.BySimilarity(tl.wk.Search.TaskHits(q.Text, docs, max(len(docs), 1))), q, x)
 	}
 	if err := tl.wk.Search.PagesListed(rq); err != nil { // a part that failed since
 		return nil, searchRefused(err)

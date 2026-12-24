@@ -905,6 +905,8 @@ A page's `<style>` styles that page.
 A task's notes and comments go with the task onto every page that shows its list, the reader's own among them.
 So a `<style>` there shows as text (`Env.NoStyle`, `renderNotes`); inline `style=` stays.
 
+A page's writer can lay an embedded task's checkbox under a click by styling: the reader ticks only what they may tick, and it can be undone.
+
 #### A page's ids and names are its own
 
 Zonewiki's scripts find their elements by id (`getElementById`), and the browser makes globals of names (`window.katex`).
@@ -1135,6 +1137,8 @@ A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/internal/
 
 The browser builds the task cards from these, so markup in them would be an element on every user's task list, a form among them (the same one click as a form in a page).
 The cards escape them as well (`html` in `public/js/html.js`), as a tasks file written by hand may hold anything.
+
+Restoring or making a task with an id that is taken tells that it is taken, to somebody who has the id already.
 
 **Nobody is brought in by a snapshot.**
 A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).

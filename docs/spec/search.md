@@ -339,6 +339,9 @@ Smaller than that would be another kind of doc for the search itself, not a lean
 
 **The records are the tasks' own, the docs search's** (`taskrecords.go`): `TaskRecords()` keeps every task's record (`TaskRecord`: the record, its file, its last activity, the SHA1 of its searchable text),
 which the tasks' readers use too (`taskRecords`, `FindTasks`); `TaskSearchDocs()` makes a doc of each, keyed by the task's id, title and that sum (`taskDoc`), and keeps it while its record is the same pointer.
+A record is one owner's task: two owners' tasks of one id (task files copied by hand, a pull, a backup put back) are two records, so a reader finds their own whatever another space has under its id (`oneRecordEach`).
+What needs one task by an id takes the first of those its asker sees (`ResolveTaskRefs`, `TasksByID`, `TasksOfIDs`, `FindTasks`).
+Only while the open moves can't be told does an id have one record among all owners, as the other may be a moved task's old copy (Reading and writing in `docs/spec/tasks.md`).
 The sum is the semantic index's hash of the task, so a task is embedded again only when its text changes.
 
 **Made file by file** (`TaskRecs.Files`): when a task file changes (its stamp as the walk of `taskfiles.Files` found it, `File.At`: on Linux its change time, size and inode, so a hand edit that sets the time back counts too), that file's records are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
@@ -527,7 +530,7 @@ the anchor stays the section's own heading's.
 `SemanticText` drops the frontmatter block, the H1 and the embeds whose words don't depend on the reader, the `[[tasks: …]]` directives (`Kinds.Strip` of the kinds not `ForReaders`; markup, not content: pages holding only a task list embed came out as each other's closest match) and puts tldr and tags first.
 
 **Tasks** are embedded too, one vector each, from their search text (title, description, comments, `#tags` and list; `semanticTasks`, the index's tasks function, started in `main` once the task files are set up),
-keyed by a hash of it in the same cache (`"tasks"`: id → hash), so only new or edited tasks are embedded.
+keyed by a hash of it in the same cache (`"tasks"`: owner and id → hash, so neither of two owners' tasks of one id is ranked by the other's text: `semTaskKey`), so only new or edited tasks are embedded.
 
 ### The vector cache
 

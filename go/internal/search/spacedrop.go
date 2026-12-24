@@ -69,7 +69,8 @@ func (sr *Search) dropSpaceIndex(key storage.StoreKey) error {
 // dropSpaceVectors: the space's pages, and every task that is no more,
 // taken out of the semantic search's cache, of the index that runs or, with
 // none, of the file an earlier one left. A task that can't be read just now
-// goes too, and is embedded again: whose a task is, the cache doesn't say.
+// goes too, and one an earlier Zonewiki's cache has by its id alone
+// (semTaskKey); each is embedded again.
 func (sr *Search) dropSpaceVectors(key storage.StoreKey) error {
 	now, _ := sr.semanticTasks()
 	ids := make(map[string]bool, len(now))

@@ -444,13 +444,16 @@ func (s *Store) withoutSuperseded(path string, tasks []*Task) ([]*Task, error) {
 	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool { return gone[t.ID] }), err
 }
 
+// MovesUntold: MovesWord's word where the open moves can't be told.
+const MovesUntold = "unknown"
+
 // MovesWord: the open moves (OpenMoves) as a word that changes where they
 // do, for who keeps what the task files' reads gave (the search's
-// records); "" for none, a word of its own where they can't be told.
+// records); "" for none, MovesUntold where they can't be told.
 func (s *Store) MovesWord() string {
 	moves, err := s.moving()
 	if err != nil {
-		return "unknown"
+		return MovesUntold
 	}
 	if len(moves) == 0 {
 		return ""
