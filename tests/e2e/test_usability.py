@@ -309,8 +309,13 @@ def phone_tasks(new_page, wiki, view="open", **fields):
     return phone
 
 
-TODAY = date.today().isoformat()
-NEXT_WEEK = (date.today() + timedelta(days=7)).isoformat()
+def today():
+    # Asked when it is needed, not once for the file: a run may pass midnight.
+    return date.today().isoformat()
+
+
+def next_week():
+    return (date.today() + timedelta(days=7)).isoformat()
 
 
 def test_swipe_right_on_open_starts_today(new_page, wiki):
@@ -320,20 +325,21 @@ def test_swipe_right_on_open_starts_today(new_page, wiki):
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
     assert c.get_attribute("data-swipe-label") == "Start today"
     send("touchEnd", [])
-    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
     expect(phone.locator(".task-undo-toast")).to_contain_text("Starts")
     expect(phone.locator("#task-edit-modal")).to_be_hidden()   # not also a tap
 
 
 def test_swipe_left_on_open_does_nothing(new_page, wiki):
-    phone = phone_tasks(new_page, wiki, start_date=NEXT_WEEK)
+    day = next_week()
+    phone = phone_tasks(new_page, wiki, start_date=day)
     c = card(phone, "Water plants")
     send = swipe(phone, c, -200, release=False)
     assert c.evaluate("el => el.style.transform") in ("", "translateX(0px)")
     expect(c).not_to_have_class(re.compile(r"\btask-swipe-armed\b"))
     send("touchEnd", [])
     phone.wait_for_timeout(300)
-    assert task(phone, "Water plants")["start_date"] == NEXT_WEEK
+    assert task(phone, "Water plants")["start_date"] == day
 
 
 def test_swipe_right_on_open_task_already_in_focus_does_nothing(new_page, wiki):
@@ -343,7 +349,7 @@ def test_swipe_right_on_open_task_already_in_focus_does_nothing(new_page, wiki):
     expect(c).not_to_have_class(re.compile(r"\btask-swipe-armed\b"))
     send("touchEnd", [])
     phone.wait_for_timeout(300)
-    assert task(phone, "Water plants")["start_date"] != TODAY
+    assert task(phone, "Water plants")["start_date"] != today()
 
 
 def test_swipe_right_on_plan_commits_carried_over_task_again(new_page, wiki):
@@ -353,11 +359,11 @@ def test_swipe_right_on_plan_commits_carried_over_task_again(new_page, wiki):
     send = swipe(phone, c, 200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
     send("touchEnd", [])
-    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
 
 
 def test_swipe_left_on_focus_moves_back_to_open(new_page, wiki):
-    phone = phone_tasks(new_page, wiki, view="focus", start_date=TODAY)
+    phone = phone_tasks(new_page, wiki, view="focus", start_date=today())
     c = card(phone, "Water plants")
     send = swipe(phone, c, -200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
@@ -383,34 +389,36 @@ def test_a_tab_of_more_days_than_today_swipes_as_open(new_page, wiki):
     send = swipe(phone, c, 200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
     send("touchEnd", [])
-    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
 
 
 def test_swipe_right_on_focus_does_nothing(new_page, wiki):
-    phone = phone_tasks(new_page, wiki, view="focus", start_date=TODAY)
+    day = today()
+    phone = phone_tasks(new_page, wiki, view="focus", start_date=day)
     c = card(phone, "Water plants")
     swipe(phone, c, 200)
     phone.wait_for_timeout(300)
     expect(c).not_to_have_class(re.compile(r"\btask-completing\b"))   # no swipe-to-done
     t = task(phone, "Water plants")
-    assert t["start_date"] == TODAY and not t["closed_at"]
+    assert t["start_date"] == day and not t["closed_at"]
 
 
 def test_due_task_cannot_be_swiped_out_of_focus(new_page, wiki):
+    day = today()
     # Clearing the start date would leave it for today: the deadline keeps it.
-    phone = phone_tasks(new_page, wiki, view="focus", start_date=TODAY, due_date=TODAY)
+    phone = phone_tasks(new_page, wiki, view="focus", start_date=day, due_date=day)
     c = card(phone, "Water plants")
     send = swipe(phone, c, -200, release=False)
     expect(c).not_to_have_class(re.compile(r"\btask-swipe-armed\b"))
     send("touchEnd", [])
     phone.wait_for_timeout(300)
-    assert task(phone, "Water plants")["start_date"] == TODAY
+    assert task(phone, "Water plants")["start_date"] == day
 
 
 def test_swipes_on_plan_go_both_ways(new_page, wiki):
-    phone = phone_tasks(new_page, wiki, view="plan", start_date=NEXT_WEEK)
+    phone = phone_tasks(new_page, wiki, view="plan", start_date=next_week())
     swipe(phone, card(phone, "Water plants"), 200)
-    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
     swipe(phone, card(phone, "Water plants"), -200)
     wait_until(phone, lambda: task(phone, "Water plants")["start_date"] is None)
 
@@ -706,8 +714,8 @@ def test_backspace_in_tags_field(page, wiki):
 def test_swipe_starting_on_a_date(new_page, wiki):
     # The dates sit on a card's first line, where a thumb starts a swipe: a
     # swipe from there works, and doesn't also open the date picker.
-    phone = phone_tasks(new_page, wiki, view="plan", start_date=NEXT_WEEK)
+    phone = phone_tasks(new_page, wiki, view="plan", start_date=next_week())
     chip = card(phone, "Water plants").locator(".task-clickable-date[data-field='start_date']")
     swipe(phone, chip, 150)
-    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == today())
     expect(phone.locator(".tasks-datepicker")).to_have_count(0)
