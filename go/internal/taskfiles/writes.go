@@ -631,15 +631,18 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 // refiledOnly: owner's files (planned) are to hold the tasks they hold
 // now, each as it is: its open files each the same tasks in the same
 // order, its closed ones together the same tasks, wherever each is filed.
-// False where one can't be read or a task is in two of them now.
+// An old copy an open move hides is none of them, as the plan was made without
+// it. False where one can't be read, the open moves can't be told or a task is
+// in two of them now.
 func (s *Store) refiledOnly(owner Owner, files []planned) bool {
 	now, to := map[string]*Task{}, map[string]*Task{}
 	for _, f := range files {
 		if f.owner != owner {
 			continue
 		}
-		kept, exists, ok := s.peekFile(f.path)
-		if exists && !ok || !f.closed && !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
+		held, exists, ok := s.peekFile(f.path)
+		kept, err := s.withoutSuperseded(f.path, held)
+		if err != nil || exists && !ok || !f.closed && !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
 			return false
 		}
 		for _, t := range kept {
