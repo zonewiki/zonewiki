@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -407,25 +408,12 @@ func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	}
 }
 
-// A landing carries the newest time of its files, but for a removed one's
-// and one later than the landing's second.
-func TestSavedLandingsNewestFile(t *testing.T) {
-	const at = 1790000000
-	file := func(ns int64) *[2]int64 { return &[2]int64{at*1e9 + ns, 1} }
-	for _, c := range []struct {
-		name  string
-		files map[string]*[2]int64
-		want  time.Time
-	}{
-		{"the newest", map[string]*[2]int64{"a": file(5), "b": file(7), "c": file(-5e9), "gone": nil}, time.Unix(at, 7)},
-		{"one in the future", map[string]*[2]int64{"a": file(5), "b": file(1e9)}, time.Unix(at, 5)},
-		{"only the future", map[string]*[2]int64{"b": file(1e9)}, time.Time{}},
-		{"only removed", map[string]*[2]int64{"gone": nil}, time.Time{}},
-		{"none", nil, time.Time{}},
-	} {
-		got := savedLandings([]gitstore.SavedLine{{At: at, Head: "h", Files: c.files, Closed: true, Made: "m"}})
-		if want := (gitrepo.SavedLanding{At: at, Head: "h", Closed: true, Made: "m", Newest: c.want}); len(got) != 1 || got[0] != want {
-			t.Errorf("%s: %+v, want %+v", c.name, got, want)
-		}
+// A landing carries all that the note's line says of it, its files too.
+func TestSavedLandingsCarryTheLine(t *testing.T) {
+	files := map[string]*[2]int64{"a.md": {5, 7}, "gone.md": nil}
+	got := savedLandings([]gitstore.SavedLine{{At: 9, Head: "h", Files: files, Closed: true, Made: "m"}, {At: 10}})
+	want := []gitrepo.SavedLanding{{At: 9, Head: "h", Closed: true, Made: "m", Files: files}, {At: 10}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
 	}
 }

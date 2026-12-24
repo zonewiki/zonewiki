@@ -129,7 +129,11 @@ func (h *mendHist) save(i int) {
 	h.git("commit", "-q", "-m", fmt.Sprintf("save %d", i))
 	h.wrote(h.now)
 	_, made := HeadID(h.path(""))
-	h.landings = append(h.landings, SavedLanding{At: h.now, Head: was, Closed: true, Made: made})
+	files := map[string]*[2]int64{}
+	for _, rel := range []string{fmt.Sprintf("p%d.md", i), "same.md"} {
+		files[rel] = &[2]int64{h.now * 1e9, int64(len(mendIndexRead(h.t, filepath.Join(h.r.Dir, rel))))}
+	}
+	h.landings = append(h.landings, SavedLanding{At: h.now, Head: was, Closed: true, Made: made, Files: files})
 }
 
 func (h *mendHist) last() *SavedLanding { return &h.landings[len(h.landings)-1] }
@@ -667,7 +671,9 @@ func TestMendHistoryAsksWhenTheBranchWasWritten(t *testing.T) {
 
 // Someone else's commit within the landing's minute is never given up: it
 // shows as a loose commit on the landing's or in the branch's log. A log
-// that lost its end, or none, refuses nothing.
+// that lost its end, or none, refuses nothing; nor does a commit that holds
+// just what the last save's open line says, another branch's too: it is
+// passed over, never taken.
 func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	own := func(h *mendHist) { h.person("commit", "-q", "--allow-empty", "-m", "own") }
@@ -824,7 +830,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			noLog(h)
 			tear(h)
 		}, ""},
-		{"not closed, its own commit there, the log without its end", func(h *mendHist) { h.open(); h.logCut(1); tear(h) }, ""},
+		{"not closed, its own commit there, the log without its end", func(h *mendHist) { h.open(); h.logCut(1); tear(h) }, made(5)},
 		{"not closed, its own commit there, a line on the same before it", func(h *mendHist) {
 			h.landings = slices.Insert(h.landings, 5, SavedLanding{At: h.now, Head: made(5)})
 			h.open()
@@ -1024,7 +1030,15 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			own(h)
 			h.empty("HEAD")
 			noLog(h)
-		}, ""},
+		}, made(5)},
+		{"not closed, a commit on it not whole that the branch names, no log", func(h *mendHist) {
+			h.open()
+			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n"))
+			h.git("add", "n.md")
+			own(h)
+			h.empty("HEAD^{tree}")
+			noLog(h)
+		}, made(6)},
 		{"not closed and lost, a commit on it whole but for its tree, no log", func(h *mendHist) {
 			h.open()
 			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n"))
@@ -1038,14 +1052,14 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.remove(h.path("refs/heads/side"))
 			log := h.path("logs/refs/heads/side")
 			mendIndexWrite(h.t, log, mendIndexRead(h.t, log)[:60])
-		}, ""},
+		}, made(5)},
 		{"not closed and lost, beside it another branch's commit, its file and log from before, no log", func(h *mendHist) {
 			h.git("branch", "side", made(3))
 			beside5(h, "")
-		}, ""},
+		}, made(5)},
 		{"not closed and lost, beside it a commit only fetched, no log", func(h *mendHist) {
 			h.put("FETCH_HEAD", beside5(h, "")+"\t\tbranch 'x' of elsewhere\n")
-		}, ""},
+		}, made(5)},
 		{"not closed and lost, beside it a commit on no branch, HEAD from before", func(h *mendHist) {
 			h.open()
 			h.git("checkout", "-q", "--detach", made(5))
@@ -1242,32 +1256,51 @@ func TestMendHistorySeesASwitch(t *testing.T) {
 	h.cantTell("HEAD was written")
 	h.headAt(h.now - 1)
 	h.back(whole.landings[5].Made)
+
+	h = whole.copied(t) // gone once the layout was looked at
+	h.empty("HEAD")
+	h.tear(h.now)
+	_, _, said := h.r.mendHistory(t.Context(), time.Minute, h.landings, func(step string) error {
+		if step == "aside" {
+			h.remove(h.path("HEAD"))
+		}
+		return nil
+	})
+	if !strings.Contains(said, "HEAD was written") {
+		t.Errorf("without HEAD: %s", said)
+	}
 }
 
 // In the last save's own second HEAD is from before it where it is older
 // than the save's newest file; in doubt it may have been switched.
 func TestMendHistorySeesASwitchInTheSavesSecond(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
-	at := func(ns int64) time.Time { return time.Unix(whole.now, ns) }
+	type files = map[string]*[2]int64
+	file := func(ns int64) *[2]int64 { return &[2]int64{whole.now*1e9 + ns, 1} }
 	for _, c := range []struct {
-		name         string
-		head, newest time.Time
-		back         bool
+		name  string
+		head  int64 // ns after the save's second began
+		files files
+		back  bool
 	}{
-		{"before the save", at(500), at(501), true},
-		{"after the save", at(502), at(501), false},
-		{"at the same time", at(501), at(501), false},
-		{"no file time", at(500), time.Time{}, false},
-		{"an old file", at(500), at(-1), false},
-		{"a time in whole seconds", at(0), at(501), false},
-		{"a second after the save", at(1e9 + 1), at(501), false},
-		{"a second before the save, no file time", at(-1), time.Time{}, true},
+		{"before the save", 500, files{"a": file(501)}, true},
+		{"before the newest of its files", 500, files{"a": file(5), "b": file(501), "c": file(-5e9), "gone": nil}, true},
+		{"after the save", 502, files{"a": file(501)}, false},
+		{"at the same time", 501, files{"a": file(501)}, false},
+		{"no file", 500, nil, false},
+		{"only a file removed", 500, files{"gone": nil}, false},
+		{"an old file", 500, files{"a": file(-1)}, false},
+		{"a file of the future", 500, files{"a": file(1e9)}, false},
+		{"a file of the future beside one written before", 500, files{"a": file(5), "b": file(1e9)}, false},
+		{"a time in whole seconds", 0, files{"a": file(501)}, false},
+		{"a second after the save", 1e9 + 1, files{"a": file(501)}, false},
+		{"a second before the save, no file", -1, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := whole.copied(t)
-			h.last().Newest = c.newest
+			h.last().Files = c.files
 			h.tear(h.now)
-			if err := os.Chtimes(h.path("HEAD"), c.head, c.head); err != nil {
+			if err := os.Chtimes(h.path("HEAD"), time.Unix(h.now, c.head), time.Unix(h.now, c.head)); err != nil {
 				t.Fatal(err)
 			}
 			if c.back {
@@ -1286,7 +1319,7 @@ func TestMendHistoryLeavesANewBranchInTheSavesSecond(t *testing.T) {
 	for _, ns := range []int64{500, 502} {
 		h := mendHistRepo(t, 0, 1)
 		h.git("checkout", "-q", "--orphan", "new")
-		h.last().Newest = time.Unix(h.now, 501)
+		h.last().Files = map[string]*[2]int64{"a": {h.now*1e9 + 501, 1}}
 		if err := os.Chtimes(h.path("HEAD"), time.Unix(h.now, ns), time.Unix(h.now, ns)); err != nil {
 			t.Fatal(err)
 		}
@@ -1400,6 +1433,14 @@ func TestMendHistorySaysWhatItGaveUp(t *testing.T) {
 			mendIndexWrite(h.t, h.ref(), []byte(whole.landings[5].Made+"\n"))
 			h.empty("HEAD")
 		}, "; commits given up: 2: own 6;"},
+		"torn, one not known, an earlier save's own beside it, not whole": {func(h *mendHist) {
+			h.step = 0
+			h.save(7)
+			h.empty("HEAD:p7.md")
+			h.git("reset", "-q", "--soft", "HEAD~1")
+			h.landings = append(h.landings, SavedLanding{At: h.now, Head: whole.landings[5].Made})
+			h.tear(h.now)
+		}, "; commits given up: at most 1;"},
 		"torn, and one is lost": {func(h *mendHist) { h.emptySince(1); h.tear(h.now) }, "; commits given up: 1: 6;"},
 	} {
 		h := whole.copied(t)
@@ -1537,6 +1578,9 @@ func TestMendHistoryAndTheClock(t *testing.T) {
 	h.save(8)
 	h.emptySince(2)
 	h.tear(h.now - 1)
+	h.cantTell("10 minutes")
+	h.open() // nor is it known then whether there was one
+	h.remove(h.log())
 	h.cantTell("10 minutes")
 }
 

@@ -163,15 +163,7 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 func savedLandings(lines []gitstore.SavedLine) []gitrepo.SavedLanding {
 	landings := make([]gitrepo.SavedLanding, len(lines))
 	for i, l := range lines {
-		landings[i] = gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made}
-		for _, f := range l.Files {
-			if f == nil { // removed
-				continue
-			}
-			if at := time.Unix(0, f[0]); at.Unix() <= l.At && at.After(landings[i].Newest) {
-				landings[i].Newest = at
-			}
-		}
+		landings[i] = gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made, Files: l.Files}
 	}
 	return landings
 }

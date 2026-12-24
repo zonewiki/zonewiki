@@ -43,9 +43,23 @@ type SavedLanding struct {
 	Head   string // the branch's id before it, Made's parent where Made is known; "": none, or not known
 	Closed bool   // how it ended is known: the commit Made, or none ("")
 	Made   string
-	// Newest: the newest time of its files, all written before it, but for
-	// those later than At's second, set by hand; zero: none.
-	Newest time.Time
+	// Files: what git was asked to commit, all written before At: a path in
+	// the repository -> its mtime (ns) and size; nil: not there.
+	Files map[string]*[2]int64
+}
+
+// newest: the newest time of its files, but for those later than At's
+// second, set by hand; zero: none.
+func (l SavedLanding) newest() (newest time.Time) {
+	for _, f := range l.Files {
+		if f == nil { // removed
+			continue
+		}
+		if at := time.Unix(0, f[0]); at.Unix() <= l.At && at.After(newest) {
+			newest = at
+		}
+	}
+	return newest
 }
 
 // HistoryState: what MendHistory found and did.
@@ -74,6 +88,7 @@ type historyMend struct {
 	stop     func(step string) error // a test's stop after a step
 	commits  map[string]commit       // the whole commits: the loose ones, and packed's
 	begun    []string                // those without a parent that othersWork left out
+	passed   string                  // the last landing's own by the note alone (passOver), which othersWork leaves out; "": none
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -497,7 +512,7 @@ func (m *historyMend) newBranch() bool {
 // before it; not one whose time has no part of a second, as a copy's may.
 func (m *historyMend) switched() bool {
 	at := m.headWritten()
-	return m.headSince() && (at.Nanosecond() == 0 || !at.Before(m.last().Newest))
+	return m.headSince() && (at.Nanosecond() == 0 || !at.Before(m.last().newest()))
 }
 
 // headSince: whether HEAD was written in the last landing's second or
@@ -545,29 +560,18 @@ func (m *historyMend) readBranch() error {
 	return nil
 }
 
-// wayBack: the newest whole commit, a step (before) at a time from the
-// branch's id, or where its file is torn from what the last landing left,
-// and the ids given up ("": not known). An error where a step isn't known,
-// or the commits given up lie more than lostSpan apart: no cut's; or where
-// someone else's work shows beside the last landing's, asked wherever the
-// way starts at a commit of the note.
+// wayBack: the newest whole commit, a step (before) at a time from where the
+// way starts, and the ids given up ("": not known). An error where a step
+// isn't known, or the commits given up lie more than lostSpan apart: no
+// cut's.
 func (m *historyMend) wayBack() (to string, given []string, err error) {
-	to = m.id
+	to, given, err = m.wayStart()
+	if err != nil {
+		return "", nil, err
+	}
 	var times []int64
-	if m.torn {
-		if to, err = m.lastLanding(); err != nil {
-			return "", nil, err
-		}
-		if last := m.last(); last.Made == "" && !last.Closed {
-			given, times = append(given, ""), append(times, last.At)
-		}
-	} else if m.noted(m.id) {
-		if err := m.othersWork(m.last()); err != nil {
-			return "", nil, err
-		}
-		if made := m.last().Made; made != "" && made != m.id { // the branch's file is an older one
-			given = append(given, made)
-		}
+	if m.torn && len(given) > 0 {
+		times = append(times, m.last().At)
 	}
 	for {
 		if slices.Contains(given, to) {
@@ -587,6 +591,36 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 		}
 		to = parent
 	}
+}
+
+// wayStart: where wayBack starts, the branch's id, or where its file is torn
+// what the last landing left, and what is given up beside the way: the last
+// landing's commit where the branch's file is an older one, or the one
+// passed over (passOver; "": not known whether there was one). An error
+// where someone else's work shows beside the last landing's, asked wherever
+// the way starts at a commit of the note.
+func (m *historyMend) wayStart() (to string, given []string, err error) {
+	_, whole := m.commits[m.id]
+	switch {
+	case m.torn:
+		if to, err = m.lastLanding(); err != nil {
+			return "", nil, err
+		}
+		if last := m.last(); last.Made == "" && !last.Closed {
+			given = append(given, m.passed)
+		}
+		return to, given, nil
+	case m.noted(m.id):
+		if err := m.othersWork(m.last()); err != nil {
+			return "", nil, err
+		}
+		if made := cmp.Or(m.last().Made, m.passed); made != "" && made != m.id {
+			given = append(given, made)
+		}
+	case !whole && m.passed != "": // before asks lastLanding
+		given = append(given, m.passed)
+	}
+	return m.id, given, nil
 }
 
 // before: the one step back from the commit x, which isn't whole (checked),
@@ -656,8 +690,9 @@ func (m *historyMend) lastLanding() (to string, err error) {
 // closed, and puts it in as Made: the one that a line of the branch's log,
 // or its file, shows as made on its Head in its minute, for no other landing.
 // An error where two show. None is put in for one that merely lies on Head:
-// no file can show that it wasn't another branch's, so othersWork refuses
-// for it. Reads the packs' commits too (packed).
+// no file can show that it wasn't another branch's, so it is passed over
+// (passOver), or othersWork refuses for it. Reads the packs' commits too
+// (packed).
 func (m *historyMend) ownCommit() error {
 	if len(m.landings) == 0 {
 		return nil
@@ -684,6 +719,9 @@ func (m *historyMend) ownCommit() error {
 		last.Made = l.to
 	}
 	m.landings = append(slices.Clone(m.landings[:len(m.landings)-1]), last)
+	if last.Made == "" {
+		m.passed = m.passOver(last)
+	}
 	return nil
 }
 
@@ -763,8 +801,8 @@ func (m *historyMend) noted(id string) bool {
 }
 
 // othersWork: an error where something shows a commit beside or after the
-// landing last's own: a whole one that no landing made, on its Head or on
-// its own, or anywhere else, not known and no older than last (on a lost
+// landing last's own: a whole one that no landing made, on its Head (but
+// for the one passed over), on its own or on that one, or anywhere else, not known and no older than last (on a lost
 // one, say), or the branch's log. One without a parent, newer than the torn
 // file, was never the branch's: git can't write over that, so each save
 // tried there begins anew.
@@ -776,8 +814,8 @@ func (m *historyMend) othersWork(last SavedLanding) error {
 	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
 		c := m.commits[id]
 		switch {
-		case own[id]:
-		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, last.Made):
+		case own[id], id == m.passed:
+		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, last.Made), slices.Contains(c.parents, m.passed):
 			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
 		case c.at < last.At || known[id]:
 		case len(c.parents) == 0 && m.torn && c.at > m.written.Unix():
