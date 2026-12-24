@@ -46,6 +46,11 @@ class HarnessError(Exception):
         self.unsure = unsure
 
 
+class Unprinted(HarnessError):
+    """strace didn't print an argument, but NULL, its address or a bare number:
+    the call's process was killed as it began it."""
+
+
 def command(log: Path) -> list[str]:
     """strace with its options, the command to trace still to come. read and
     close aren't traced (half the log): a descriptor counts only while the name
@@ -172,6 +177,8 @@ def _unhex(b: bytes) -> bytes:
 
 
 def _string(arg: bytes) -> bytes:
+    if arg == b"NULL" or arg.startswith(b"0x"):
+        raise Unprinted(f"not a whole string: {arg!r}")
     if not (arg.startswith(b'"') and arg.endswith(b'"')):
         raise HarnessError(f"not a whole string: {arg[:40]!r}…{arg[-10:]!r}")
     return _unhex(arg[1:-1])
@@ -322,7 +329,7 @@ class _Reader:
         if not m or m[1] == b"AT_FDCWD":
             return None
         if m[2] is None and call.name in _SYNCS | _WRITES | _MODES:
-            raise HarnessError(f"{call.name} on a descriptor without a name")
+            raise Unprinted(f"{call.name} on a descriptor without a name")
         if m[2] is None or self.parts(os.fsdecode(_unhex(m[2]))) is None:
             # Another file's number by now: its close isn't in the log.
             fds.pop(int(m[1]), None)
@@ -347,7 +354,7 @@ class _Reader:
         call.began = len(self.log.ops)
         call.process = self.processes[call.pid]
         self.pending[call.pid] = call
-        if call.ret is None and not call.failed and self.changes(call):
+        if call.ret is None and not call.failed and self.may_change(call):
             self.numbers[call] = self.unsure
             call.landed = self.unsure in self.landed
             self.unsure += 1
@@ -360,6 +367,17 @@ class _Reader:
         if call.ret is not None or call.landed:
             self.take(call)
         self.now = None
+
+    def may_change(self, call: Call) -> bool:
+        """changes, of a call never answered. One whose arguments weren't
+        printed may have been on the wiki or not: it is one of the unsure, and
+        as its taking effect can't be replayed, only a folder without it is
+        accounted for."""
+        try:
+            return self.changes(call)
+        except Unprinted:
+            self.count("killed calls whose arguments weren't printed")
+            return True
 
     def changes(self, call: Call) -> bool:
         """Whether call, had it succeeded, changed the wiki."""

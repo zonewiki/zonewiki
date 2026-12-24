@@ -14,12 +14,14 @@ LAST_HALF_MINUTE = "design-last-half-minute"
 PERSONS_COMMIT = "design-persons-commit-lost"
 DUE_SYNC = "putoff-due-sync-forgotten"
 YOUNG_LOCK = "design-young-lock"
+ON_LOST = "design-persons-on-lost"
 MOVE_LEFT = "putoff-move-left"
 MOVED_FILE = "putoff-moved-file"
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
     PERSONS_COMMIT: "a person's commit git didn't sync is lost, and the history it was the last of left as it is (one that can't be told)",
+    ON_LOST: "a person's whole commit stands on one of Zonewiki's the cut lost: the history is left to the admin, /changes fails for its readers",
     DUE_SYNC: "A restart forgets a due sync: a text committed by itself in one process, written over within 40 s by a later one, then a cut",
     YOUNG_LOCK: "a git's lock younger than a minute is left, with a line in the log; the start after the minute mends the rest",
     MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
@@ -47,6 +49,14 @@ def persons_commit(log_text: str, ledger: Ledger, k: int, o1_holds: bool) -> str
     return lost[1] if met else ""
 
 
+def persons_on_lost(named: set[str], standing: set[str], o1_holds: bool) -> bool:
+    """A history left as it is. named: the commits the log gives as its reason;
+    standing: a person's whole commits that stand on one of Zonewiki's the cut
+    lost, and the lost ones, as the image's objects say (oracles.on_lost). A
+    reason that names no commit, or any other, is something else's."""
+    return o1_holds and bool(named) and named <= standing
+
+
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
     """The text was committed by itself in an earlier process than the one that
     wrote over it, at most AGE before, and nothing synced that .git's branches
@@ -60,19 +70,18 @@ def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
     return not _synced(log, f"{space}/.git/refs/heads", committed, over)
 
 
-def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path, what: str, name: str) -> str:
+def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path, name: str) -> str:
     """The limit met for a move (mark i) whose record a start left open, "" for
-    none. what is wrong (spaces.stands), and with the page of which new name: a
-    limit is only ever that a page or task is in both spaces. The log names
-    the record as left or not finished, and:
+    none; name: the new one of the page asked for, where it is in both spaces.
+    The log names the record as left or not finished, and all pages and uploads
+    are over, whole: what is in neither space, or missing in the new one, is
+    beyond any limit. And:
 
-    - the page was edited by hand (moved_file), and all else is over, whole;
+    - the page was edited by hand (moved_file), and no other's old copy is cut;
     - or both copies of everything are whole; and one of its spaces is closed,
       or has no repository, or an earlier start left it open too and a save
       there came after."""
     move = ledger.marks[i]["move"]
-    if what not in ("page in both spaces", "task in both spaces"):
-        return ""
     if not all(re.search(rf"A sequence {re.escape(its)} (has its part in the store .* left|isn't finished)", log) for its in ids):
         return ""
     if any(there.get(thing) != [value] for thing, value in gives(move).items() if thing[0] in ("page", "upload") and value is not None):

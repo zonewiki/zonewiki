@@ -20,7 +20,8 @@ has answered, each of its things may hold what it had or what the move gives.
 
 A person's edits promise less, as nothing of Zonewiki's syncs them: each may
 hold or not until Zonewiki writes or commits the file, or for AGE. One in place
-also spoils what the file held: it may then hold anything (unjudged)."""
+also spoils what the file held: it may then hold anything (unjudged), but is
+there."""
 
 import hashlib
 import json

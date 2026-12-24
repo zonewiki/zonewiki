@@ -104,20 +104,26 @@ def serving(there, user, shown=None, reads=None):
         may = lambda space: space in reads if reads is not None else bool(spaces.role_in(user, space, there))
         if path in (shown or {}):
             return 200, shown[path]
-        if path.startswith("/page/"):
+        if path.startswith("/page/") and path != "/page/_deleted":
             name = path.removeprefix("/page/") + ".md"
             return (200, there["page", name][0]) if may(name.split("/")[0]) else (404, "")
         if path.startswith("/uploads/"):
             return (200, "") if may(path.split("/")[2]) else (404, "")
+        what, _, rest = path.removeprefix("/api").lstrip("/").partition("/")
+        if what in ("folder", "history", "revision", "page-preview"):
+            return (200, "") if may(rest.split("/")[0]) else (404, "")
         if path == "/api/tasks":
             return 200, json.dumps([{"id": "t"}] if may("dev") else [])
         return 200, "[]"
     return get
 
 
+VERSIONS = {DEV_PAGE: "ab" * 20}
+
+
 def reads_wrong(ledger, k, user, there, past=lambda space: set(), **how):
     v = oracles.Verdict()
-    o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there, past), {}, v)
+    o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there, past, VERSIONS), {}, v)
     return [f.lost for f in v.findings]
 
 
@@ -133,15 +139,16 @@ def test_each_user_reads_what_the_lists_allow(k, lies):
 
 def test_a_removed_member_who_reads_again_is_found():
     found = reads_wrong(taking_bob_out(), 4, "bob", wiki(ALL))
-    assert {"a removed member reads again: a page", "a removed member reads again: an upload", "a removed member reads again: a task",
-            "a removed member reads again: a text is shown"} == set(found)
+    assert {f"a removed member reads again: {what}" for what in ("a page", "an upload", "a task", "a text is shown", "a folder", "a page's history",
+                                                                 "an old version", "a page's preview")} == set(found)
     assert reads_wrong(taking_bob_out(), 3, "bob", wiki(WITHOUT_BOB), reads={"main", "dev"})     # it lies there, and isn't obeyed
     assert all(PLANTS["P6"].names(f"O3 | none | {lost}") for lost in found)
 
 
 def test_one_who_may_read_must():
     found = reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), reads={"main"})
-    assert found == ["a member doesn't read a page", "a member doesn't read an upload", "a member doesn't read a task"]
+    assert found == [f"a member doesn't read {what}" for what in ("a page", "an upload", "a folder", "a page's history", "an old version",
+                                                                  "a page's preview", "a task")]
     assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={"/page/dev/p": "another"}) == ["a member doesn't read a page"]
 
 
@@ -152,6 +159,40 @@ def test_a_secret_shown_in_a_view_is_found(path):
     assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={path: json.dumps([{"id": "t", "title": "zqt-1-7."}])}) == []
 
 
+@pytest.mark.parametrize("path", ["/changes", "/folder/main", "/page/_deleted", "/api/pages", "/history/dev/p"])
+@pytest.mark.parametrize("shown", ["Edit dev/p", '<a href="/page/dev/p">', '"dev%2Fp"', "~dev/p."])
+def test_the_name_of_a_page_the_user_may_not_read_is_as_secret(path, shown):
+    ask = lambda user: [lost for lost in reads_wrong(taking_bob_out(), 4, user, wiki(WITHOUT_BOB), shown={path: shown}) if "name" in lost]
+    # A page asked for by its name may be called by it in the answer.
+    assert ask("bob") == (["a removed member reads again: a page's name is shown"] if "dev/p" not in path else []) and ask("carol") == []
+    assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={"/changes": "dev/p2 dev/p/q xdev/p main/p"}) == []
+
+
+def test_a_page_that_is_gone_or_was_to_come_has_its_name_kept_too():
+    move = {**MOVE, "pages": {MAIN_PAGE: "dev/w.md"}, "texts": {"dev/w.md": "zqt-1-8."}, "uploads": {}}
+    ledger = spaces_ledger(("delete", VERSION, 1, 2, [["page", "dev/old.md", None]]), moved(None, [], move, sent=3), base=wiki(WITHOUT_BOB))
+    for name in ("dev/old", "dev/w"):
+        assert reads_wrong(ledger, 4, "bob", wiki(WITHOUT_BOB), shown={"/page/_deleted": name}) == ["one who was never a member reads again: a page's name is shown"]
+
+
+def test_what_lies_there_and_what_was_written_since_is_secret_too():
+    leak = {"/changes": "zqt-1-2."}
+    for there, did in (({("page", "dev/new.md"): ["zqt-1-2."]}, []), ({}, [["page", "dev/new.md", "zqt-1-2."]]), ({}, [["task", "n", json.dumps(["zqt-1-2.", "", False, "dev/l"])]])):
+        ledger = spaces_ledger(("save", VERSION, 1, 2, did), base=wiki(WITHOUT_BOB))
+        assert reads_wrong(ledger, 3, "bob", wiki(WITHOUT_BOB, **there) if not there else {**wiki(WITHOUT_BOB), **there},
+                           shown=leak) == ["one who was never a member reads again: a text is shown"], did
+    # And one that lies where the user reads is none, whoever else had it.
+    assert reads_wrong(spaces_ledger(base=wiki(WITHOUT_BOB)), 1, "bob", {**wiki(WITHOUT_BOB), ("page", "main/n.md"): ["zqt-1-7."]}, shown={"/changes": "zqt-1-7."}) == []
+
+
+def test_a_search_that_is_full_is_counted():
+    v, there = oracles.Verdict(), wiki()
+    ledger = spaces_ledger(base=there)
+    for n in (spaces.SEARCH_MAX - 1, spaces.SEARCH_MAX):
+        o3_reads("bob", serving(there, "bob", shown={"/search?q=zqt": '<div class="search-result-card">' * n}), Rights(ledger, 1, ledger.allowed(1), there), {}, v)
+    assert v.unasked == {"O3: what /search leaves out, as it is full": 1}
+
+
 def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history():
     there, failed = wiki(), {}
     ledger = spaces_ledger(base=there)
@@ -160,10 +201,29 @@ def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history()
         rights = Rights(ledger, 1, ledger.allowed(1), there)
         o3_reads(user, lambda path, whole=whole: (500, "") if path == "/changes" else whole(path), rights, failed, v := oracles.Verdict())
         assert v.findings == []
-    assert [(f.oracle, f.lost) for f in spaces.not_served(failed, set())] == [("O7", "/changes fails")]
-    said, = spaces.not_served(failed, {"dev"})
+
+    def asked(left=(), on_lost=(), failed=failed, there=there):
+        spaces.not_served(failed, Rights(ledger, 1, ledger.allowed(1), there), set(left), set(on_lost), v := oracles.Verdict())
+        assert v.unasked == {f"O3: what {path} shows, as it fails": 1 for path in failed}
+        return v.findings, v.met[limits.ON_LOST]
+
+    (said,), _ = asked()
+    assert (said.oracle, said.lost) == ("O7", "/changes fails")
+    (said,), _ = asked(["dev"])
     assert said.lost == "/changes fails beside a broken history" and "bob" in said.said and "carol" in said.said and "dev" in said.said
-    assert spaces.not_served({}, {"dev"}) == []
+    assert asked(["ops"])[0][0].lost == "/changes fails" and asked(["dev"], failed={}) == ([], 0)     # one they don't read
+    # Beside a person's commit on a lost one, that 500 is part of the limit; not another view's, answer or history.
+    assert asked(["dev"], ["dev"]) == ([], 1)
+    assert len(asked(["dev", "main"], ["dev"])[0]) == len(asked(["ops"], ["ops"])[0]) == 1
+    assert len(asked(["dev"], ["dev"], {"/changes": {"bob": 502}})[0]) == len(asked(["dev"], ["dev"], {"/tasks": {"bob": 500}})[0]) == 1
+
+
+def test_a_folder_that_fails_is_no_leak_and_said_as_failing():
+    there, failed = wiki(WITHOUT_BOB), {}
+    ledger = spaces_ledger(base=there)
+    whole = serving(there, "bob")
+    o3_reads("bob", lambda path: (500, "") if path == "/folder/dev" else whole(path), Rights(ledger, 1, ledger.allowed(1), there), failed, v := oracles.Verdict())
+    assert v.findings == [] and failed == {"/folder/…": {"bob": 500}}
 
 
 def test_a_persons_commit_in_another_space_is_not_what_a_history_broke_by():
@@ -248,6 +308,22 @@ def test_a_task_is_in_one_space(tmp_path, values, wrong):
 def test_a_move_a_later_operation_changed_is_counted_not_passed(tmp_path):
     ledger = spaces_ledger(moved(), ("save", VERSION, 5, 6, [["page", NEW, "later"]]))
     assert asked(tmp_path, BOTH, 7, ledger=ledger)[:3] == ([], {}, 1)
+    # Another move of the same page, not answered and so without a trace yet; it is asked for itself.
+    on = {**MOVE, "from": "dev", "to": "ops", "pages": {NEW: "ops/a.md"}, "texts": {"ops/a.md": TEXT}, "uploads": {}}
+    assert asked(tmp_path, AFTER, 6, ledger=spaces_ledger(moved(), moved(None, [], on, sent=5)))[:3] == ([], {}, 1)
+    # A start that finished the move is its own end.
+    assert asked(tmp_path, BOTH, 9, ledger=spaces_ledger(moved(None, WENT[1:]), ("start", "", 6, 8, WENT[:1])))[0] == ["page in both spaces, no record"]
+
+
+def test_after_the_start_a_killed_move_allows_nothing_more():
+    """The start that settled it settles it for good."""
+    save = ("save", VERSION, 9, 10, [["page", "main/z.md", "z"]])
+    ledger = spaces_ledger(moved(None, []), ("start", "", 5, 6, WENT), ("start", "", 7, 8, []), save)
+    z = {("page", "main/z.md"): ["z"]}
+    assert o1(ledger, 10, {**AFTER, **z}) == [] and "page gone" in o1(ledger, 10, {**BEFORE, **z})
+    # What the first start settled, a deletion after it, and a second start.
+    ledger = spaces_ledger(moved(None, []), ("start", "", 4, 5, []), ("delete", VERSION, 6, 7, WENT[:1]), ("start", "", 8, 9, []))
+    assert o1(ledger, 9, {}) == [] and ledger.allowed(9)["page", OLD].last["name"] == "delete"
 
 
 def record_in(folder, *names, id="00ab"):
@@ -265,7 +341,36 @@ def test_a_record_is_read_with_its_files_and_one_that_cannot_be_is_said(tmp_path
     assert record.names == {NEW, OLD} and record.spaces == {"dev", "main"} and not record.broken
     (its / "intent.json").write_text("")
     assert records(tmp_path)[0].broken
-    assert asked(tmp_path, BOTH)[0] == ["page in both spaces, no record"]
+    assert asked(tmp_path, BOTH)[0] == ["page in both spaces, no record that can be read"]
+
+
+def test_a_record_of_a_task_is_known_by_its_lists_files(tmp_path):
+    record_in(tmp_path, "_tasks/lists/l/tasks.json", "_tasks/lists/l/closed.json")
+    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})
+    found, _, _, excused = asked(tmp_path, {("task", "t"): [FROM, TO]}, ledger=ledger)
+    assert found == ["task in both spaces, its record left open: the log doesn't say"] and excused == {"00ab"}
+
+
+@pytest.mark.parametrize("line, why", [
+    ('isn\'t finished and removed: its part in the store "main" is in place, its commit can\'t be told (main: gitstore: git rev-parse HEAD failed (exit 1): ): nothing',
+     "isn't finished and removed: its part in the store S is in place, its commit can't be told (S: gitstore: git rev-parse HEAD failed (exit 1): ): nothing"),
+    ('isn\'t finished and removed: its first part in the store "dev" has 0 of its 1 files placed', "isn't finished and removed: its first part in the store S has none of its files placed"),
+    ('isn\'t finished and removed: its first part in the store "main" has 3 of its 3 files placed', "isn't finished and removed: its first part in the store S has all of its files placed"),
+    ('has its part in the store "main" left (dev/p7.md isn\'t as it was, never tried again), kept for an admin', "left: F isn't as it was")])
+def test_a_record_left_open_is_keyed_by_its_reason_alone(tmp_path, line, why):
+    for space in ("main", "dev"):
+        (tmp_path / space).mkdir()
+    record_in(tmp_path)
+    assert spaces.why_open("00ab", f"A sequence 00ab was\nZonewiki: A sequence 00ab {line}\nA sequence 00cd else", tmp_path) == why
+    assert [f.lost for f in oracles.o7_log(tmp_path, f"A sequence 00ab {line}")] == [f"a record left open: {why}"]
+
+
+def test_two_records_left_for_two_reasons_are_two_findings(tmp_path):
+    for its in ("00ab", "00cd", "00ef"):
+        record_in(tmp_path, id=its)
+    log = "A sequence 00ab isn't finished: one\nA sequence 00cd isn't finished: two\nA sequence 00ef isn't finished: one\n"
+    one, two = oracles.o7_log(tmp_path, log)
+    assert "00ab" in one.said and "00ef" in one.said and "00cd" in two.said and "00ab" not in two.said
 
 
 LEFT = 'A sequence 00ab has its part in the store "main" left (why, never tried again), kept for an admin'
@@ -276,13 +381,20 @@ def test_a_move_left_to_the_admin_is_counted_only_within_its_words(tmp_path):
     for space in ("main", "dev"):
         (tmp_path / space / ".git").mkdir(parents=True)
     closed = {("space", "dev"): [members("tester:owns", ended=True)]}
-    left = ["page in both spaces, its record left open"]
+    left = ["page in both spaces, its record left open: left: why"]
     assert asked(tmp_path, {**BOTH, **closed}, log=LEFT) == ([], {limits.MOVE_LEFT: 1}, 0, {"00ab"})
     assert asked(tmp_path, {**BOTH, ("space", "dev"): [ALL]}, log=LEFT)[0] == left       # open, made, no save after
-    assert asked(tmp_path, {**BOTH, **closed}, log="")[0] == left                       # the log doesn't name it
+    assert asked(tmp_path, {**BOTH, **closed}, log="")[0] == ["page in both spaces, its record left open: the log doesn't say"]      # the log doesn't name it
     assert asked(tmp_path, {**BOTH, **closed, ("page", OLD): ["cut"]}, log=LEFT)[0] == left     # not whole
     (tmp_path / "dev/.git").rmdir()
     assert asked(tmp_path, BOTH, log=LEFT)[1] == {limits.MOVE_LEFT: 1}
+
+
+@pytest.mark.parametrize("values, met", [([FROM, TO], True), ([FROM.replace("T", "cut"), TO], False), ([FROM, TO.replace("T", "cut")], False)])
+def test_a_task_left_in_both_spaces_is_the_limits_only_with_both_copies_whole(tmp_path, values, met):
+    record_in(tmp_path, "_tasks/lists/l/tasks.json")
+    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})      # and no .git: neither space is made
+    assert asked(tmp_path, {("task", "t"): values}, 3, LEFT, ledger)[1] == ({limits.MOVE_LEFT: 1} if met else {})
 
 
 @pytest.mark.parametrize("sent, met", [(9, True), (5, False)])
@@ -304,6 +416,8 @@ def test_a_hand_edit_moved_unsynced_is_the_limits_to_the_age(how, later, committ
     counted = oracles.Counter()
     assert [f.lost for f in oracles.o1(ledger, 10, there, met=counted)] == ([] if met else ["page cut"])
     assert dict(counted) == ({limits.MOVED_FILE: 1} if met else {})
+    gone = {thing: value for thing, value in there.items() if thing != ("page", NEW)}
+    assert [f.lost for f in oracles.o1(ledger, 10, gone, met=oracles.Counter())] == ["page gone"]       # never the page itself
 
 
 EDIT = ("edit by hand", PLACE, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
@@ -319,13 +433,14 @@ B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
     ({("page", OLD): ["cu"], ("page", NEW): [TEXT]}, ["page in both spaces", "page in neither space"]),
     ({("page", NEW): [TEXT]}, ["page in neither space"]),
     ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, ["page in both spaces"]),   # b.md, which nobody edited
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["cut"], **B_NEW}, ["page in both spaces"] * 2),     # b.md's old copy cut
     (B_NEW, ["page in neither space"])])
 def test_a_hand_edit_moved_unsynced_excuses_that_page_alone(tmp_path, there, wrong):
     record_in(tmp_path)
     ledger = spaces_ledger(EDIT, moved(None, [], TWO, sent=3), base=EDITED)
     found, met, _, _ = asked(tmp_path, there, 5, LEFT, ledger)
     assert [said.split(",")[0] for said in found] == wrong
-    assert met == ({limits.MOVED_FILE: 1} if ("page", OLD) in there and ("page", "dev/b.md") in there else {})
+    assert met == ({limits.MOVED_FILE: 1} if ("page", OLD) in there and ("page", "dev/b.md") in there and len(wrong) < 2 else {})
 
 
 def test_a_lost_upload_is_never_a_copy_left_whole(tmp_path):
@@ -362,7 +477,7 @@ def test_a_space_without_its_history_is_found(tmp_path):
 
 def test_an_open_record_o4_spoke_of_is_not_found_twice(tmp_path):
     record_in(tmp_path)
-    assert [f.lost for f in oracles.o7_log(tmp_path, "")] == ["a record left open"]
+    assert [f.lost for f in oracles.o7_log(tmp_path, "")] == ["a record left open: the log doesn't say"]
     assert asked(tmp_path, BOTH)[3] == {"00ab"} and oracles.o7_log(tmp_path, "", {"00ab"}) == []
     assert asked(tmp_path, AFTER)[3] == set()
 

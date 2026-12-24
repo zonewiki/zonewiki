@@ -100,6 +100,7 @@ def asked(tmp_path, monkeypatch):
         change(wiki)
         return oracles.judge(wiki, made.spaces_ledger(*marks, base=base), k, lines, tmp_path / "config", tmp_path / "log")
 
+    judge.wiki = wiki
     return judge
 
 
@@ -147,3 +148,26 @@ def test_each_oracle_is_asked(asked, how, found):
 def test_o4_is_asked_and_what_it_met_and_left_is_counted(asked):
     verdict = asked(made.moved(None, [], move=MOVE), change=lambda wiki: (wiki / "dev/p.md").write_text(FILES["main/p.md"]))
     assert keys(verdict) == ["O4 page in both spaces, no record"]
+
+
+def test_what_a_failing_view_would_show_is_counted_as_not_asked(asked):
+    assert asked(shown={("bob", "/changes"): (500, "")}).unasked == {"O3: what /changes shows, as it fails": 1}
+
+
+@pytest.mark.parametrize("path", ["/history/dev/a", "/revision/dev/a/{sha}", "/api/page-preview/dev/a", "/folder/dev"])
+def test_a_page_of_each_space_is_asked_for_its_history_and_an_old_version(asked, path):
+    sha = subprocess.run(["git", "-C", str(asked.wiki / "dev"), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    found, = keys(asked(shown={("bob", path.format(sha=sha)): (200, "")}))
+    assert found.startswith(f"O3 {NEVER} reads again: a")
+
+
+def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
+    """A move from dev that a start took back, after main had a version with it."""
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
+    leak = {("bob", "/changes"): (200, FILES["dev/a.md"])}
+    assert keys(asked(made.moved(None, [], move=move), shown=leak)) == [LEAKED[1]]
+    (asked.wiki / "main/a.md").write_text(FILES["dev/a.md"])
+    commit(asked.wiki / "main")
+    (asked.wiki / "main/a.md").unlink()
+    commit(asked.wiki / "main")
+    assert LEAKED[1] not in keys(asked(made.moved(None, [], move=move), shown=leak))

@@ -10,8 +10,14 @@ O4  a page or task moved between spaces is in one of them, whole with its
 A space's file is judged as a page is, by what the ledger allows; then each user
 asks for what lies in each space. A token is secret from a user only if nothing
 that held it was ever in a space they may read: a page that moved away stays in
-the old space's history, for its people (spaces.md, the same section)."""
+the old space's history, for its people (spaces.md, the same section). So is
+the address of a page in a space they may not read.
 
+Not judged: the links to a page that moved (no page here links to another), what
+a search leaves out beyond its best results (counted where /search is full), and
+the routes of NEVER_ASKED."""
+
+import html
 import json
 import re
 from collections import Counter
@@ -19,9 +25,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import unquote
 
 from tests.crash import limits
-from tests.crash.finding import Finding
+from tests.crash.finding import Finding, folded
 from tests.crash.ledger import Allowed, Ledger, gives, held, places, short, space_of
 
 if TYPE_CHECKING:
@@ -30,7 +37,10 @@ if TYPE_CHECKING:
 ADMIN = "tester"        # settings.TEST_USER
 READERS = {"bob": "bob-of-the-crash-hunt", "carol": "carol-of-the-crash-hunt"}      # and their passwords
 TOKEN = re.compile(r"zqt-[\w-]+\.")
-VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed")
+VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed", "/api/tasks/export", "/api/search?q=zqt", "/api/pages",
+         "/api/pages-list", "/page/_deleted")
+NEVER_ASKED = "MCP and /git/… as a reader (each needs a token made for them), /diff, /edit, /pages, /spaces, /groups, /uncommitted"
+SEARCH_MAX = 50         # results on /search (go/internal/search/retrieval.go, SearchPageLimit)
 OF_MAIN = 2             # pages of main each reader asks for: everyone's
 
 There = dict[tuple[str, str], list[str]]
@@ -78,6 +88,7 @@ class Rights:
     allowed: dict
     there: There
     past: Callable[[str], set[str]] = lambda space: set()   # the tokens in a space's history after the start
+    versions: dict[str, str] = field(default_factory=dict)  # a page of each space: its last commit
 
     def may(self, user: str, space: str, roles: tuple[str, ...] = ("reads", "writes", "owns")) -> bool:
         """Whether the user has one of these roles: by the file that lies there
@@ -128,26 +139,41 @@ class Rights:
                 lay(kind, name, value, self.ledger.is_answered(i, self.k))
         return surely, at_most
 
+    def names(self) -> dict[str, set[str]]:
+        """The addresses of the pages that may ever have lain in each space."""
+        out: dict[str, set[str]] = {}
+        moved = [thing for _, m in self.ledger.begun_by(self.k) if "move" in m for thing in gives(m["move"])]
+        did = [(kind, name) for _, m in self.ledger.begun_by(self.k) for kind, name, _ in m["did"]]
+        for kind, name in (*self.ledger.base, *self.there, *did, *moved):
+            if kind == "page":
+                out.setdefault(space_of(name), set()).add(name.removesuffix(".md"))
+        return out
+
 
 def task_space(value: str) -> str:
     """The space a task's value says it is in: its list's address."""
     return json.loads(value)[3].rpartition("/")[0] or "main"
 
 
-def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, list[str]], v: "Verdict") -> None:
+def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
     """What the user is shown. get(path): the answer's status and text.
-    failed: where a view that wasn't served is noted, by its path. A finding is
+    failed: where a view that wasn't served is noted, for whom and how answered. A finding is
     v's at once: a later request may fail."""
     out, there = v.findings, rights.there
     surely, at_most = rights.tokens()
     seen = set().union(*(said for space, said in surely.items() if rights.ever(user, space)))
     secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
+    hidden = {name: space for space, names in rights.names().items() if not rights.ever(user, space) for name in names}
 
     def shown(path: str, text: str) -> None:
         if told := sorted(secret.keys() & set(TOKEN.findall(text))):
             space = secret[told[0]]
             out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
                                f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))
+        plain = unquote(html.unescape(text))
+        if told := sorted(n for n in hidden if n in plain and n not in path and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w/-])", plain)):
+            out.append(Finding("O3", "none", f"{rights.who(user, hidden[told[0]])} reads again: a page's name is shown",
+                               f"GET {path} shows {user} the names {told[:5]}, of {hidden[told[0]]}, which they may not read"))
 
     of_main = 0
     for kind, name in sorted(there):
@@ -167,22 +193,48 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, list[st
                                f"GET {path} was answered {status} to {user}, who may not read {space}: its file must say "
                                f"{' or '.join(short(v) for v in rights.allowed.get(('space', space), Allowed({None})).values)}"))
         shown(path, text)
-    for path in (*VIEWS, *(f"/folder/{space}" for space in sorted({space_of(n) for kind, n in there if kind == "page"}))):
+    asks = [("/folder/", space, "a folder", space) for space in sorted({space_of(n) for kind, n in there if kind == "page"})]
+    for name, sha in rights.versions.items():
+        page = name.removesuffix(".md")
+        asks += [("/history/", page, "a page's history", space_of(name)), ("/revision/", f"{page}/{sha}", "an old version", space_of(name)),
+                 ("/api/page-preview/", page, "a page's preview", space_of(name))]
+    for view, of, what, space in asks:
+        status, text = get(path := view + of)
+        shown(path, text)
+        if status >= 500:
+            failed.setdefault(f"{view}…", {})[user] = status
+        elif rights.may(user, space) and status != 200:
+            out.append(Finding("O3", "none", f"a member doesn't read {what}", f"GET {path} was answered {status} to {user}, who reads {space}"))
+        elif not rights.may(user, space) and status != 404:
+            out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: {what}",
+                               f"GET {path} was answered {status} to {user}, who may not read {space}"))
+    for path in VIEWS:
         status, text = get(path)
         shown(path, text)
-        if path in VIEWS and status != 200:
-            failed.setdefault(path, []).append(f"{status} to {user}")
+        if status != 200:
+            failed.setdefault(path, {})[user] = status
+        elif path.startswith("/search") and text.count("search-result-card") >= SEARCH_MAX:
+            v.skip("O3", "what /search leaves out, as it is full")
         elif path == "/api/tasks":
             out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights)
 
 
-def not_served(failed: dict[str, list[str]], left: set[str]) -> list[Finding]:
+def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str], on_lost: set[str], v: "Verdict") -> None:
     """One finding for each view that failed, for whomever. left: the spaces
     whose history the start left broken; that such a one takes the view from
-    all its members is said apart."""
-    return [Finding("O7", "none", f"{path} fails" + (" beside a broken history" if left else ""),
-                    f"GET {path} was answered {', '.join(who)}" + (f"; the start left the history of {', '.join(sorted(left))} broken" if left else ""))
-            for path, who in failed.items()]
+    its members is said apart, where each user it failed for is one. on_lost:
+    those of them the limit ON_LOST was met for, which /changes' 500 is part
+    of. What the view would have shown wasn't asked, whatever the reason."""
+    for path, who in failed.items():
+        v.skip("O3", f"what {path} shows, as it fails")
+        broken = [{space for space in left if rights.may(user, space)} for user in who]
+        if path == "/changes" and set(who.values()) == {500} and all(its and its <= on_lost for its in broken):
+            v.met[limits.ON_LOST] += 1
+            continue
+        beside = all(broken)
+        v.findings.append(Finding("O7", "none", f"{path} fails" + (" beside a broken history" if beside else ""),
+                                  f"GET {path} was answered {', '.join(f'{status} to {user}' for user, status in who.items())}"
+                                  + (f"; the start left the history of {', '.join(sorted(left))} broken" if left else "")))
 
 
 def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
@@ -240,9 +292,27 @@ def records(folder: Path) -> list[Record]:
     return out
 
 
+def why_open(its: str, log: str, folder: Path) -> str:
+    """Why a start left the record open, as the log says it last, without the
+    names and numbers of this one."""
+    lines = re.findall(rf"equence {re.escape(its)} (.*)", log)
+    if not lines:
+        return "the log doesn't say"
+    left = re.search(r"left \((.*), never tried again\)", lines[-1])
+    said = re.sub(r'"[^"]*"', "S", folded("left: " + left[1] if left else lines[-1], folder))
+    for space in sorted(places(folder), key=len, reverse=True):
+        said = re.sub(rf"(?<![\w/~-]){re.escape(space)}(?=[:/])", "S", said)
+    said = re.sub(r"\bS/[^\s:,)]+", "F", said)
+
+    def much(m: re.Match) -> str:
+        return ("none" if m[1] == "0" else "all" if m[1] == m[2] else "some") + " of its files"
+
+    return re.sub(r"(\d+) of its (\d+) files", much, said)[:160]
+
+
 def stands(move: dict, there: There) -> list[tuple[str, str, str]]:
     """What is wrong with where a move's things are, no start being left to
-    finish it: what, of which thing, and a page's new name. A new name that holds another text than
+    finish it: what, of which thing, and the new name of a page in both. A new name that holds another text than
     the move's is O1's to judge."""
     out, new, old = [], [], []
     for was, now in move["pages"].items():
@@ -250,7 +320,7 @@ def stands(move: dict, there: There) -> list[tuple[str, str, str]]:
         if a and b == [move["texts"][now]]:
             out.append(("page in both spaces", f"{was} and {now}", now))
         elif not a and not b:
-            out.append(("page in neither space", f"{was} and {now}", now))
+            out.append(("page in neither space", f"{was} and {now}", ""))
         elif b and not a:
             new.append(now)
         else:
@@ -282,11 +352,12 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
         for what, which, name in stands(move, there):
             its = [r for r in left if r.names & _files(move)]
             excused.update(r.id for r in its)
-            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, what, name)):
+            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, name)):
                 v.met[limit] += 1
                 continue
             broken = [f"{r.id}: {r.broken}" for r in left if r.broken]
-            v.findings.append(Finding("O4", mark["name"], f"{what}, " + ("its record left open" if its else "no record"),
+            none = "no record that can be read" if broken else "no record"
+            v.findings.append(Finding("O4", mark["name"], f"{what}, " + (f"its record left open: {why_open(its[0].id, log, folder)}" if its else none),
                                f"{mark['name']} from {move['from']} to {move['to']}, {'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}\n"
                                f"  the records left open: {[r.id for r in its] or broken or 'none'}"))
 

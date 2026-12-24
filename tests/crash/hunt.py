@@ -23,6 +23,7 @@ from tests.crash.epoch import judge_again
 from tests.crash.limits import SAID
 from tests.crash.ops import make_base, set_up
 from tests.crash.oracles import SPEC, Serving, reachable, spaces
+from tests.crash.spaces import NEVER_ASKED
 from tests.crash.trace import HarnessError
 from tests.goserver import REPO, binary, config_text, write_config, write_main_space
 
@@ -85,6 +86,7 @@ class Totals:
         out += [f"  {self.limits[name]:6} {name}: {said}" for name, said in SAID.items()]
         out.append("not asked, of cuts and kills judged, by oracle:" + ("" if self.unasked else " nothing"))
         out += [f"  {n:6} {said}" for said, n in sorted(self.unasked.items())]
+        out.append(f"never asked, of who reads what (O3): {NEVER_ASKED}")
         out.append(f"waited for room or memory: {self.waited:.0f} s of {self.went:.0f} s")
         out.append("findings:" if self.found else "findings: none")
         for key, n in self.found.most_common():
@@ -164,9 +166,14 @@ def _marked(epoch: str) -> list[int]:
 
 
 def _end(running: Running) -> None:
-    """Ends an epoch with all it started."""
+    """Ends an epoch with all it started. A process that just began a program
+    has no environment to be told by for a moment: it is over once two looks
+    find none."""
+    none = 0
     for _ in range(50):
-        if not (left := _marked(str(running.out))):
+        left = _marked(str(running.out)) + [running.proc.pid] * (running.proc.poll() is None)
+        none = 0 if left else none + 1
+        if none == 2:
             break
         for pid in left:
             try:

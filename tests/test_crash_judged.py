@@ -97,7 +97,8 @@ def test_a_deletion_holds_and_a_new_page_is_nowhere_before():
 
 def test_an_edit_in_place_spoils_the_file_until_zonewiki_syncs_it():
     ledger = judged_ledger((PLACE, 1, 2, "by hand"), (VERSION, 5, 6, "new"))
-    assert wrong(ledger, 4, "") == wrong(ledger, 4, "by h") == wrong(ledger, 5, None) == []
+    assert wrong(ledger, 4, "") == wrong(ledger, 4, "by h") == []
+    assert wrong(ledger, 5, None) == ["page gone"]      # an edit in place takes no name away
     assert wrong(ledger, 6, "") == ["page empty"]
     ledger = judged_ledger((PLACE, 1, 2, "by hand", {"open": [P]}), (COMMIT, 5, 6, []))
     assert wrong(ledger, 5, "") == [] and wrong(ledger, 6, "") == ["page empty"] and wrong(ledger, 6, "by hand") == []
@@ -123,6 +124,7 @@ def test_a_task_is_in_no_more_files_than_allowed():
     ledger = judged_ledger((VERSION, 1, 2, [["task", "t", "open"]]), (VERSION, 3, 5, [["task", "t", "closed"]]), base=())
     assert oracles.o1(ledger, 4, task("open", "closed")) == [] and oracles.o1(ledger, 5, task("closed")) == []
     assert [f.lost for f in oracles.o1(ledger, 5, task("open", "closed"))] == ["task twice"]
+    assert [f.lost for f in oracles.o1(ledger, 5, task("closed", "closed"))] == ["task twice"]
     assert [f.lost for f in oracles.o1(ledger, 4, {})] == ["task gone"]
 
 
@@ -291,7 +293,7 @@ def test_o7_a_panic_and_a_record_left_open(tmp_path):
     (tmp_path / ".zone/sequences").mkdir(parents=True)
     assert oracles.o7_log(tmp_path, "") == []
     (tmp_path / ".zone/sequences/7").mkdir()
-    assert [f.lost for f in oracles.o7_log(tmp_path, "x\npanic: no\n")] == ["panic", "a record left open"]
+    assert [f.lost for f in oracles.o7_log(tmp_path, "x\npanic: no\n")] == ["panic", "a record left open: the log doesn't say"]
 
 
 def test_what_was_wrong_before_any_cut_is_a_finding():
@@ -370,7 +372,7 @@ def judged(repo, monkeypatch):
     (repo.wiki / ".zone").mkdir()
     (repo.wiki / "config").write_text("")
     lines = oracles.lines_of(repo.wiki)
-    marks = ((PERSONS, 8, 9, [], {"sha": sha, "synced": False}), (VERSION, 9, 10, "new"))
+    marks = ((SAFE, 6, 7, [["page", "main/q.md", "by hand"]], {"open": ["main/q.md"]}), (PERSONS, 8, 9, [], {"sha": sha, "synced": False}), (VERSION, 9, 10, "new"))
     base = {("page", "main/q.md"): ["by hand"], ("page", P): ["old 2"]}
 
     def judge(change=lambda: None, log="", error=None, did=None, up=True, more=()):
@@ -456,6 +458,74 @@ def test_a_whole_history_the_start_calls_broken_is_a_finding(judged):
     other = judged.repo.git("rev-parse", "HEAD")
     verdict, _ = judged(log=LEFT_LOST.replace("{sha}", other))
     assert verdict.findings[0].op == "none"
+
+
+def test_one_cause_is_one_key_whatever_the_process_and_the_folder():
+    said = "the history in {0} isn't whole, or that can't be told, and was left as it is (open {0}/.git/objects/pack/.tmp-{1}-pack-{2}.pack: no such file or directory): saves"
+    whys = {oracles._why(said.format(f"/work/{at}/main", pid, sha * 40) + " there may not be committed; torn objects, if any, are in x\n", oracles.Path(f"/work/{at}/main"), "")
+            for at, pid, sha in (("epoch-20/image-0", 45270, "a"), ("judge/image", 1056550, "b"))}
+    assert whys == {"open .git/objects/pack/.tmp-N-pack-N.pack: no such file or directory"}
+
+
+# A person's whole commit on one of Zonewiki's the cut lost.
+
+STANDS = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", "someone else's commit {sha} is newer than the last save")
+
+
+def on_lost_met(judged, change, log=STANDS):
+    verdict, found = judged(change, log)
+    return verdict.met[limits.ON_LOST], found
+
+
+@pytest.mark.parametrize("how", ["missing", "empty", "unreadable"])
+def test_a_persons_whole_commit_on_a_lost_one_is_the_limits(judged, how):
+    under = judged.repo.git("rev-parse", f"{judged.sha}~1")
+    path = judged.repo.repo / ".git/objects" / under[:2] / under[2:]
+
+    def lose():
+        path.chmod(0o644)
+        path.unlink() if how == "missing" else path.write_bytes(b"" if how == "empty" else b"no object")
+
+    met, found = on_lost_met(judged, lose)
+    # The commit under it is 98 s old at the cut, and so its loss is a finding.
+    assert met == 1 and found == ["O5 old commits gone"]
+
+
+def test_only_a_persons_whole_commit_on_a_lost_one_is_the_limits(judged):
+    repo, under = judged.repo, judged.repo.git("rev-parse", f"{judged.sha}~1")
+    left = "O5 a whole history left as broken: someone else's commit N is newer than the last save"
+    assert on_lost_met(judged, lambda: None) == (0, [left])                 # its parents are whole
+    repo.torn(under)
+    assert on_lost_met(judged, lambda: None, STANDS.replace("{sha}", "ab" * 20))[0] == 0      # the log speaks of another
+    assert on_lost_met(judged, lambda: None, STANDS.replace("someone else's commit {sha}", "a file"))[0] == 0     # or of none
+    assert on_lost_met(judged, lambda: (repo.repo / "p.md").write_text(""))[0] == 0     # a text is lost
+    (repo.repo / "p.md").write_text("new")
+    assert on_lost_met(judged, lambda: repo.torn(f"{judged.sha}:q.md"))[0] == 0         # it isn't whole itself
+
+
+def test_what_stands_on_a_lost_commit_is_read_from_the_objects(repo):
+    old, first, second = (repo.save(text) for text in ("old", "one", "two"))
+    marks = [(how, n, n + 1, [], {"sha": sha, "space": "main", "open": [P] * (how == SAFE)})
+             for n, sha in ((1, first), (4, second)) for how, n in ((SAFE, n), (PERSONS, n + 1))]
+    asked = lambda k=9, space="main": oracles.on_lost(repo.repo, judged_ledger(*marks), k, space)
+    assert asked() == set()
+    repo.torn(old)
+    assert asked() == {old, first, second} and asked(4) == {old, first} and asked(space="dev") == set()
+    repo.torn(first)        # a person's own: no commit of Zonewiki's is lost under the second
+    assert asked() == set()
+
+
+def test_a_commit_stands_on_a_lost_one_over_saves_without_their_texts_only(repo):
+    lost, between, sha = repo.save("one"), repo.save("two", "a.md"), repo.save("hand", "h.md")
+    marks = (SAFE, 1, 2, [], {"open": ["main/h.md"]}), (PERSONS, 3, 4, [], {"sha": sha})
+    asked = lambda *marks: oracles.on_lost(repo.repo, judged_ledger(*marks), 9, "main")
+    repo.torn(lost)
+    assert asked(*marks) == set()                       # the save between is whole
+    repo.torn(f"{between}:a.md")
+    assert asked(*marks) == {lost, between, sha}        # a text of its own commit's tree, and not its own
+    assert asked(marks[1]) == set()                     # which page it committed isn't known
+    repo.torn(f"{sha}:h.md")
+    assert asked(*marks) == set()
 
 
 def test_a_task_file_an_old_version_has_is_not_uncommitted(repo):
@@ -668,6 +738,7 @@ def test_what_wasnt_asked_and_the_time_waited_are_in_the_summary():
         totals.add({**result(), "unasked": {"O6: the start didn't check": 3}})
     totals.waited, totals.went = 29.0, 60.0
     said = totals.summary(60)
+    assert "never asked, of who reads what (O3): MCP" in said
     assert "     6 O6: the start didn't check" in said and "waited for room or memory: 29 s of 60 s" in said and totals.code() == 0
     totals.waited = 31.0
     assert totals.code() == 2

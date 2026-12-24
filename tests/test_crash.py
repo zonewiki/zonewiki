@@ -767,6 +767,27 @@ def test_a_killed_call_that_cant_have_taken_effect_is_tried_and_left(tmp_path):
     assert files(record.self_check(rec, a_wiki(tmp_path, b=b"text"))) == {"b": b"text"}
 
 
+@pytest.mark.parametrize("call", ["symlinkat(NULL, 5, 0x7ffd10", "symlinkat(0x55d0, 5, 0x7ffd10", "mkdir(NULL, 0777", "write(5, NULL, 0"])
+def test_a_killed_call_with_arguments_never_printed_counts_as_not_done_where_the_folder_is_so(tmp_path, call):
+    for name in ("cut", "asked", "did"):
+        (tmp_path / name).mkdir()
+    for name, answer in (("cut", [" <unfinished ...>"]), ("asked", [") = ?"])):
+        rec = a_recording(tmp_path / name, f"1 {call}{answer[0]}", KILLED, start={"a": b"text"})
+        assert files(record.self_check(rec, a_wiki(tmp_path / name, a=b"text"))) == {"a": b"text"}
+        assert rec.odd == {"killed calls whose arguments weren't printed": 1}
+    # Had it taken effect, nothing in the log could say so: still an error.
+    rec = a_recording(tmp_path / "did", f"1 {call} <unfinished ...>", KILLED, start={"a": b"text"})
+    with pytest.raises(HarnessError, match="isn't the folder"):
+        record.self_check(rec, a_wiki(tmp_path / "did", a=b"text", new=b""))
+    with pytest.raises(HarnessError, match="not a whole string|without a name"):
+        told(f"1 {call}) = 0")
+
+
+def test_a_killed_call_with_a_string_cut_short_stays_an_error():
+    with pytest.raises(HarnessError, match="not a whole string"):
+        told("1 mkdir(\"‹/w/d›\"..., 0777 <unfinished ...>", KILLED)
+
+
 def test_a_later_call_shows_that_a_killed_one_took_effect(tmp_path):
     """A lock a killed git made, removed by the next start: without the first
     the second can't be."""

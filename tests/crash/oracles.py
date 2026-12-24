@@ -33,7 +33,7 @@ from types import SimpleNamespace
 
 from tests import settings
 from tests.crash import limits, spaces as access
-from tests.crash.finding import Finding
+from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks
 from tests.crash.ledger import DRAFT, HAND, PERSONS, VERSION, Kept, Ledger, look, places, short, space_of
@@ -203,6 +203,47 @@ def rest(repo: Path, line: list[tuple[str, int]], lost: str, now: float) -> tupl
     return objects, gone
 
 
+def _parents(repo: Path, sha: str) -> list[str] | None:
+    """The commit's parents; None where it is missing, empty or unreadable."""
+    r = git(repo, "cat-file", "commit", sha)
+    if r.returncode or hashlib.sha1(b"commit %d\0" % len(r.stdout) + r.stdout).hexdigest() != sha:
+        return None
+    return [line[7:].decode() for line in r.stdout.partition(b"\n\n")[0].split(b"\n") if line.startswith(b"parent ")]
+
+
+def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
+    """A person's whole commits in the repository a cut left that stand on one
+    of Zonewiki's it lost, or on such a one of a person's; and those under them,
+    down to the lost. Whole: the commit and the pages it committed; another
+    file's text may have gone with the save that brought it. It stands on a lost
+    one also over saves that are there without all their texts, never over one
+    that is whole."""
+    out: set[str] = set()
+    persons = {m["sha"]: i for i, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
+
+    def holds(sha: str, name: str) -> bool:
+        said = git(repo, "cat-file", "blob", f"{sha}:{name.removeprefix(space + '/')}")
+        return not said.returncode and blob(said.stdout) == git(repo, "rev-parse", f"{sha}:{name.removeprefix(space + '/')}").stdout.decode().strip()
+
+    for sha, i in persons.items():
+        parents, pages = _parents(repo, sha), [name for name in ledger.committed(i) if space_of(name) == space]
+        if parents is None or not pages or not all(holds(sha, name) for name in pages):
+            continue
+        under, lost = [], False
+        while parents:
+            under.append(at := parents[0])
+            if at in persons:
+                lost = at in out
+                break
+            if (parents := _parents(repo, at)) is None:
+                lost = True
+            elif not reachable(repo, "--no-walk", at)[1]:
+                break
+        if lost:
+            out |= {sha, *under}
+    return out
+
+
 def noted(repo: Path) -> dict[str, list]:
     """What the saved note in repo says of each file: its times and sizes, None
     for gone, the last one last."""
@@ -236,7 +277,8 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, met: Counter |
         if a is None:
             out.append(Finding("O1", "none", f"{thing[0]} from nowhere", f"{thing[1]} is there, and no operation made it: {short(got)}"))
             continue
-        if a.unjudged or all(g in a.values for g in got) and (got or None in a.values):
+        # An edit in place spoils a text, never its name.
+        if got and a.unjudged or all(g in a.values for g in got) and (got or None in a.values) and (len(got) < 2 or len(a.values) > 1):
             continue
         if met is not None and thing[0] == "page" and got and limits.moved_file(ledger, k, thing[1]):
             met[limits.MOVED_FILE] += 1
@@ -341,9 +383,10 @@ def o7_log(folder: Path, log: str, excused: set[str] = frozenset()) -> list[Find
             out.append(Finding("O7", "none", "panic", f"the server's log has {word!r}:\n" + log[log.index(word):][:3000]))
             break
     left = folder / ".zone" / "sequences"
-    if left.is_dir() and (records := sorted(p.name for p in left.iterdir() if p.name not in excused)):
-        out.append(Finding("O7", "none", "a record left open", f"in .zone/sequences: {records}"))
-    return out
+    whys: dict[str, list[str]] = {}
+    for its in sorted(p.name for p in left.iterdir() if p.name not in excused) if left.is_dir() else ():
+        whys.setdefault(access.why_open(its, log, folder), []).append(its)
+    return out + [Finding("O7", "none", f"a record left open: {why}", f"in .zone/sequences: {records}") for why, records in whys.items()]
 
 
 # The server.
@@ -440,13 +483,14 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
     v = Verdict()
     now = ledger.time(k)
     shutil.copy2(config, folder / ".zone" / "config")
-    before, whole_ones, notes = {}, {}, {}
+    before, whole_ones, notes, standing = {}, {}, {}, {}
     for space in spaces(folder):
         # Head and line alone: a git that finds the history broken says less.
         h = before[space] = history(folder / space, check=False)
         whole_ones[space] = newest_whole(folder / space, h.head, [sha for sha, _ in lines.get(space, [])])
         notes[space] = noted(folder / space)
-    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, now, v, killed)
+        standing[space] = on_lost(folder / space, ledger, k, space)
+    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, now, v, killed)
     if young := [lock for lock in locks(folder) if time.time() - lock.stat().st_mtime < 60]:
         with v.part("a start beside a young lock"):
             _beside_young(ask, young, logs)
@@ -528,11 +572,13 @@ class _Ask:
     before: dict[str, History]
     whole_ones: dict[str, str]
     notes: dict[str, dict]
+    standing: dict[str, set[str]]                   # what on_lost says of each space
     now: float
     v: Verdict
     killed: bool
     starts: int = 1
     left: set[str] = field(default_factory=set)     # the spaces whose history the start left broken
+    on_lost: set[str] = field(default_factory=set)  # those of them the limit ON_LOST was met for
     excused: set[str] = field(default_factory=set)  # the records left open that O4 has spoken of
 
     def all(self, server: Serving | None, begun: int = 0) -> None:
@@ -540,7 +586,7 @@ class _Ask:
         v = self.v
         self.there = look(self.folder)
         allowed = self.ledger.allowed(self.k, self.killed)
-        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space))
+        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions())
         texts = o1(self.ledger, self.k, self.there, self.killed, v.met)
         v.findings += texts + access.o3_lists(self.ledger, allowed, self.there)
         if not server:      # the texts are asked all the same: they lie on the disk
@@ -561,10 +607,23 @@ class _Ask:
         for user, client in users.items():
             with v.part(f"what {user} reads"):
                 access.o3_reads(user, _get(client), self.rights, failed, v)
-        v.findings += access.not_served(failed, self.left)
+        access.not_served(failed, self.rights, self.left, self.on_lost, v)
         with v.part("a save after the start"):
             _saves_again(server, self.folder, self.rights, self.left, v)
         self.writes(users)
+
+    def versions(self) -> dict[str, str]:
+        """A page of each space with the last commit that changed it."""
+        out = {}
+        for space in spaces(self.folder):
+            for name in sorted(name for kind, name in self.there if kind == "page" and space_of(name) == space):
+                said = git(self.folder / space, "log", "-1", "--format=%H", "HEAD", "--", name.removeprefix(f"{space}/")).stdout.decode().strip()
+                if said:
+                    out[name] = said
+                    break
+            else:
+                self.v.skip("O3", "a page's history and old version, as git gives none of the space")
+        return out
 
     def writes(self, users: dict) -> None:
         for space in sorted({name for kind, name in self.there if kind == "space"} - {"main"}):
@@ -589,6 +648,9 @@ class _Ask:
             objects |= set() if after.broken else after.objects
             if lost:
                 v.met[limits.PERSONS_COMMIT] += 1
+            elif limits.persons_on_lost(_named(said, repo), self.standing.get(space, set()), texts_hold):
+                v.met[limits.ON_LOST] += 1
+                self.on_lost.add(space)
             else:
                 v.findings.append(Finding("O5", _persons(why, said, ledger, k, space), ("history broken: " if after.broken else "a whole history left as broken: ") + why,
                                           f"{space} after the start: {after.broken or 'whole'}\n  the log: {_about(said)}"))
@@ -667,13 +729,13 @@ def _why(said: str, repo: Path, broken: str) -> str:
     """Why the start left the history as it is, without the ids; "" where it is
     whole and the log doesn't call it otherwise."""
     if left := _left_so(re.escape(str(repo))).search(said):
-        return re.sub(r"[0-9a-f]{40,64}", "N", left[1])[:120]
+        return folded(left[1], repo)[:120]
     return "the log doesn't say" if broken or f"the history in {repo} isn't whole" in said else ""
 
 
-def _named(said: str) -> set[str]:
-    """The commits the log names in that reason."""
-    return {sha for why in _left_so("[^\\n]*?").findall(said) for sha in re.findall(r"[0-9a-f]{40,64}", why)}
+def _named(said: str, repo: Path | None = None) -> set[str]:
+    """The commits the log names in that reason, of any history or repo's."""
+    return {sha for why in _left_so(re.escape(str(repo)) if repo else "[^\\n]*?").findall(said) for sha in re.findall(r"[0-9a-f]{40,64}", why)}
 
 
 def _about(said: str) -> str:
