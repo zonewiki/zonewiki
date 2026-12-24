@@ -69,8 +69,11 @@ func (st *Store) AdoptedHead(m RepoMade) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// No graft names another parent (.git/info/grafts, which --no-replace-objects
+	// doesn't stop). Only here, not for every git: a prune that reads none takes
+	// away for good the history that only a graft joins.
 	args := append(git, "rev-list", "--parents", "--max-count=1", "HEAD")
-	res := r.RunGit(args...)
+	res := r.RunGitEnv(history.GitTimeout, "", []string{"GIT_GRAFT_FILE=/dev/null"}, args...)
 	if err := history.GitError("rev-list", res); err != nil {
 		return "", fmt.Errorf("its last commit can't be read: %w", err)
 	}

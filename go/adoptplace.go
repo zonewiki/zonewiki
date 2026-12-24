@@ -39,7 +39,7 @@ func (r *adoptRun) checkCut(wk *wiki.Wiki, cut store.RepoMade) {
 	case err != nil && r.kind == adopt.KindPersonal:
 		r.refuse("taken", "%s is there already: %v", r.key, err)
 	case err != nil:
-		r.refuse("taken", "%s was adopted already, and %v. Where the space's file is gone, restore it from a backup", r.key, err)
+		r.refuse("taken", "%s was adopted already, and %v. If this is no adopt cut off but a space that lost its file, restore that file from a backup instead", r.key, err)
 	case from != r.found.Head:
 		r.refuse("taken", "%s holds the history of the commit %s, which an adopt put there, and %s is at %s. To finish that adopt, "+
 			"give a clone of its source set to that commit; to adopt this one, stop Zonewiki, move %s out of the wiki's folder, take its line out of .zone/%s, then adopt again",

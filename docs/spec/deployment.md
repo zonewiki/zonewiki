@@ -1152,12 +1152,14 @@ A run that was killed is one of the last two: the next start, or the next run, t
 Killed once the space's file was written, it was done: the next run is refused, as the space is there.
 A personal space has no file, so it is its user's as soon as it is in place; a second run then says that it is adopted.
 
-A second run finishes only what is the source's and nothing else (`Store.AdoptedHead`), as the people it names would read whatever lies there. Else it is refused (exit 3) and names the way out:
+A second run finishes only what is the source's and nothing else (`Store.AdoptedHead`), as the people it names would read whatever lies there. A graft in the space's `.git` doesn't change which commit that is. Else it is refused (exit 3) and names the way out:
 
 - **The source has another last commit** than the one adopted: give a clone of the source set to that commit, or begin anew (below).
 - **The space's folder holds files its last commit doesn't**, ignored ones too: move them out of the wiki's folder, then run it again.
 - **Files of its last commit are changed or missing**: begin anew, as moving files can't mend that.
-- **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already; a lost file comes back from a backup.
+- **The space was written in since** (a personal space, or one whose file was lost long ago): it is adopted already.
+
+For a made or private space every refusal but the first ends with the other case: if this is no adopt cut off but a space that lost its file, that file comes back from a backup instead.
 
 To begin anew: stop Zonewiki, move the space's folder out of the wiki's folder, take its line out of `.zone/repos`, adopt again. Move it away, never delete it: someone may have written there.
 

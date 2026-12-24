@@ -1,7 +1,8 @@
-// The name rows of design-8 4.3 that need no registry: whether FOLDER,
-// as the command names it, is a store's key a space can be adopted
-// into, and which kind of space. Whether the name is taken, listed or
-// its user known is the registry's (the spaces' book, .zone/repos).
+// The name rows of design-8 4.3 that need no registry: whether SPACE,
+// as the command names it (SOURCE is what it adopts), is a store's key a
+// space can be adopted into, and which kind of space. Whether the name is
+// taken, listed or its user known is the registry's (the spaces' book,
+// .zone/repos).
 
 package adopt
 

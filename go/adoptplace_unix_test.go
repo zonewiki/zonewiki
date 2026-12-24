@@ -321,13 +321,17 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 			formatFrameWrite(t, dir, key+"/since.md", "# Written since\n")
 			formatFrameCommit(t, filepath.Join(dir, key))
 			if key == "dev" {
-				refused("written in since", "restore it from a backup")
+				refused("written in since", adoptPlaceLostFile)
 			} else {
 				refused("written in since", "is there already")
 			}
 		})
 	}
 }
+
+// adoptPlaceLostFile: how a second run's refusal ends for a made or private
+// space: the backup is the way out of another case than the one before it.
+const adoptPlaceLostFile = "If this is no adopt cut off but a space that lost its file, restore that file from a backup instead"
 
 // TestAdoptSecondRunAsksTheFiles: a second run opens no file the last commit
 // at the space's place doesn't hold, nor says that a home with a page or a
@@ -363,6 +367,9 @@ func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
 				code, out, errs := adoptFrameRun(getenv, args...)
 				if code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" || !strings.Contains(errs, c.says) || strings.Contains(out, "is adopted") {
 					t.Errorf("the second run: %d %s %s, want taken refused, %q named", code, out, errs, c.says)
+				}
+				if strings.Contains(errs, "from a backup") != (key != "~/alice/home") || strings.Contains(errs, "from a backup") && !strings.Contains(errs, adoptPlaceLostFile) {
+					t.Errorf("%s, want the backup only for a space with a file, as the other case", errs)
 				}
 				if adoptKindsRead(t, dir, ".zone/spaces/dev")+adoptKindsRead(t, dir, ".zone/spaces/~alice/journal") != "" {
 					t.Error("the space's file is written")

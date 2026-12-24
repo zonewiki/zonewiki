@@ -30,17 +30,24 @@ func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 // TestAdoptedHeadOnlyTheAdoptsOwn: the source's commit is told only where
 // the list's commit is the last at the key's place and lies on one: with one
 // more on top, none below, no commit on the list, or no such commit there,
-// it is an error, so a second run finishes nothing.
+// it is an error, so a second run finishes nothing. A graft in the
+// repository names no other.
 func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	st, shas := adoptedHeadSpace(t, "a", "b")
 	one, alone := adoptedHeadSpace(t, "a")
 	cloneGit(t, one.repoOf("dev").dir(), "update-ref", "HEAD", alone[0])
+	grafted, ids := adoptedHeadSpace(t, "a", "b")
+	info := filepath.Join(grafted.repoOf("dev").dir(), ".git", "info")
+	if err := errors.Join(os.MkdirAll(info, 0o700), os.WriteFile(filepath.Join(info, "grafts"), []byte(ids[2]+" "+ids[0]+"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		st        *Store
 		sha, want string
 		says      string
 	}{
 		"its commit last":  {st, shas[2], shas[1], ""},
+		"grafted":          {grafted, ids[2], ids[1], ""},
 		"one more on top":  {st, shas[1], "", "it was written in since"},
 		"none below":       {one, alone[0], "", "lies on no single commit"},
 		"no commit listed": {st, "", "", "its folder"},

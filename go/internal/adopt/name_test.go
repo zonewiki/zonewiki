@@ -9,7 +9,7 @@ import (
 
 // TestAdoptKeyKind: each syntactic row of design-8 4.3: a made space's
 // name, a private space's and a personal space's key are told apart;
-// every other FOLDER is refused with the word name.
+// every other SPACE is refused with the word name.
 func TestAdoptKeyKind(t *testing.T) {
 	for key, want := range map[string]string{
 		"dev": KindMade, "garden-2": KindMade,
