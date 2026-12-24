@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from playwright.sync_api import expect
 
-from editor_driver import markdown_field, switch_editor
+from editor_driver import composed_key, markdown_field, switch_editor
 from test_format_bar import hint_scrolls
 from tests import layout, settings
 
@@ -626,6 +626,11 @@ def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
     box.get_by_role("button", name="Remove tag alpha").click()
     tldr = box.get_by_role("textbox", name="TL;DR")
     tldr.fill("New summary")
+    # The keys that end a composition neither put it back nor write it.
+    for key in ("Escape", "Enter"):
+        composed_key(tldr, key)
+        expect(tldr).to_have_value("New summary")
+    assert "Old summary." in visual_front_text(page)
     tldr.press("Enter")
     want = FRONT_PAGE.replace("[alpha, beta]", "[beta, gamma, delta]").replace("Old summary.", "New summary")
     assert visual_front_text(page) == want

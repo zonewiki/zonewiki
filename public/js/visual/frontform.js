@@ -288,7 +288,6 @@ export function frontForm(src, { write, editable }) {
   } else requestAnimationFrame(fit);
   const commitTldr = () => { if (line.value.replace(/\s+/g, ' ').trim() !== tldr) put(writeTldr(src, line.value), '.zv-front-tldr'); };
   line.addEventListener('keydown', e => {
-    if (composing(e)) return;
     if (e.key === 'Enter') { e.preventDefault(); commitTldr(); }
     else if (e.key === 'Escape') { line.value = tldr; fit(); }
   });
