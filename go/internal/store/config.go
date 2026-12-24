@@ -35,7 +35,7 @@ const AppName = "Zonewiki"
 // the patch for fixes. Between releases it carries "-dev" and names the next one
 // ("0.10.0-dev"); the release commit drops the suffix and gets the tag, the next commit
 // starts the next "-dev".
-const Version = "0.10.0-dev"
+const Version = "0.9.1"
 
 // Where this version's source is, linked from the shortcuts dialog. The AGPL has
 // whoever runs a changed Zonewiki for others offer them its source: a fork changes this.
